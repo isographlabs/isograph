@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { transform } from '@babel/core';
 import { afterAll, describe, expect, test } from 'vitest';
+import isoCalls from '../../crates/iso_calls/tests/fixtures/iso_calls.json';
 import loadableFolders from '../../crates/typescript_artifacts/tests/fixtures/loadable_folders.json';
 import plugin from './BabelPluginIsograph';
 
@@ -81,6 +82,18 @@ function transformIn(
 describe('Babel plugin Isograph', () => {
   const project = projectWithConfig({ source_files: ['src/**'] });
 
+  test.each(isoCalls)(
+    'the example $source is replaced or has its first mistake',
+    ({ source, ignored, mistakes: [mistake] }) => {
+      if (mistake != null) {
+        expect(() => transformIn(source, project)).toThrow(mistake);
+        return;
+      }
+      const templates = transformIn(source, project).matchAll(/`([^`]*)`/g);
+      expect(Array.from(templates, ([, text]) => text)).toEqual(ignored);
+    },
+  );
+
   test('loadable imports do not use another plugin’s scope data', () => {
     /** @type {import('@babel/core').PluginObj} */
     const other = {
@@ -105,20 +118,6 @@ describe('Babel plugin Isograph', () => {
         plugins: [[plugin, { searchFrom: project }]],
       }),
     ).toThrow('needs a filename to import a function');
-  });
-
-  test('should return an identity for non called iso function', () => {
-    const code = `
-      export const HomeRoute = iso(\`
-          field Root.HomeRoute @component {
-            pets {
-              id
-            }
-          }
-        \`);
-      `;
-
-    expect(transformIn(code, project)).toBe('export const HomeRoute = x => x;');
   });
 
   test('should preserve function call when iso applied', () => {
@@ -149,7 +148,7 @@ describe('Babel plugin Isograph', () => {
     const code = 'export const p = iso(`pointer Root.p to Pet { id }`)(f);';
 
     expect(() => transformIn(code, project)).toThrow(
-      'Malformed iso literal. I hope the iso compiler failed to accept this literal!',
+      "Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'.",
     );
   });
 
@@ -266,18 +265,6 @@ describe('Babel plugin Isograph', () => {
     ).toBe('const A = void 0;');
   });
 
-  test('should reject an entity literal that is not called with no arguments', () => {
-    const message =
-      'Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>().';
-
-    expect(() =>
-      transformIn('const a = iso(`entity Owner`);', project),
-    ).toThrow(message);
-    expect(() =>
-      transformIn('const a = iso(`entity Owner`)(f);', project),
-    ).toThrow(message);
-  });
-
   test('should remove a struct statement', () => {
     const code =
       'iso(`struct Cursor(String)`); const a = 1; function f() { iso(`struct Range(Number)`); }';
@@ -293,14 +280,6 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
-  test('should reject a struct literal that is not a statement', () => {
-    expect(() =>
-      transformIn('const a = iso(`struct Cursor(String)`);', project),
-    ).toThrow(
-      'Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);',
-    );
-  });
-
   test('should remove an enum statement', () => {
     const code = 'iso(`  enum Size { Compact, Full }`); const a = 1;';
 
@@ -313,19 +292,11 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
-  test('should reject an enum literal that is not a statement', () => {
-    expect(() =>
-      transformIn('const a = iso(`enum Void {}`);', project),
-    ).toThrow(
-      'Invalid iso tag usage. An enum literal must be a statement like iso(`enum Name { A, B }`);',
-    );
-  });
-
   test('should reject an unknown keyword', () => {
     const code = 'const a = iso(`unknown Root.HomeRoute`);';
 
     expect(() => transformIn(code, project)).toThrow(
-      'Malformed iso literal. I hope the iso compiler failed to accept this literal!',
+      "Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'.",
     );
   });
 
@@ -333,7 +304,7 @@ describe('Babel plugin Isograph', () => {
     const code = 'export const p = iso(`unknown fieldx.y`)(f);';
 
     expect(() => transformIn(code, project)).toThrow(
-      'Malformed iso literal. I hope the iso compiler failed to accept this literal!',
+      "Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'.",
     );
   });
 
@@ -343,7 +314,7 @@ describe('Babel plugin Isograph', () => {
       const code = `export const p = iso(\`${text}\`)(f);`;
 
       expect(() => transformIn(code, project)).toThrow(
-        'Malformed iso literal. I hope the iso compiler failed to accept this literal!',
+        "Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'.",
       );
     },
   );
@@ -351,22 +322,6 @@ describe('Babel plugin Isograph', () => {
   test('a field call preserves the spread operator', () => {
     const code = 'const a = iso(`field Root.HomeRoute`)(...fields);';
     expect(transformIn(code, project)).toBe('const a = (x => x)(...fields);');
-  });
-
-  test.each(['', 'f, g'])('rejects a field call with (%s)', (args) => {
-    const code = `const a = iso(\`field Root.HomeRoute\`)(${args});`;
-
-    expect(() => transformIn(code, project)).toThrow(
-      'Invalid iso tag usage. The iso function should be passed exactly one argument.',
-    );
-  });
-
-  test('should reject a substitution', () => {
-    const code = 'const a = iso(`field Root.${x} { id }`)(f);';
-
-    expect(() => transformIn(code, project)).toThrow(
-      'BabelPluginIsograph: Substitutions are not allowed in iso fragments.',
-    );
   });
 
   test.each([

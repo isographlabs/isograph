@@ -1,6 +1,10 @@
 'use strict';
 
-const compileTag = require('./compileTag');
+const {
+  checkImport,
+  checkTaggedTemplate,
+  compileTag,
+} = require('./compileTag');
 const cosmiconfig = require('cosmiconfig');
 const loadScriptConfig = require('./loadScriptConfig');
 
@@ -51,6 +55,12 @@ module.exports = function BabelPluginIsograph(context, options) {
 
   /** @type {babel.Visitor<import('./compileTag').FileContext>} */
   const visitor = {
+    ImportDeclaration(path) {
+      checkImport(types, path);
+    },
+    TaggedTemplateExpression(path) {
+      checkTaggedTemplate(types, path);
+    },
     CallExpression: {
       exit(path, file) {
         const callee = path.get('callee');

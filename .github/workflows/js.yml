@@ -39,7 +39,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-babel-plugin-${{ hashFiles('libs/**', 'crates/typescript_artifacts/tests/fixtures/loadable_folders.json', 'crates/isograph_cli/src/*.js', 'demos/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', '.node-version', 'tsconfig.build.json', 'tsdown.config.ts', 'turbo.json', 'vitest.config.ts', '.oxlintrc.json', '.github/actions/setup-js/**', '.github/workflows/ci.yml', '.github/workflows/js.yml') }}
+          key: passed-babel-plugin-${{ hashFiles('libs/**', 'crates/iso_calls/tests/fixtures/iso_calls.json', 'crates/typescript_artifacts/tests/fixtures/loadable_folders.json', 'crates/isograph_cli/src/*.js', 'demos/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', '.node-version', 'tsconfig.build.json', 'tsdown.config.ts', 'turbo.json', 'vitest.config.ts', '.oxlintrc.json', '.github/actions/setup-js/**', '.github/workflows/ci.yml', '.github/workflows/js.yml') }}
       - uses: ./.github/actions/setup-js
         if: steps.passed.outputs.cache-hit != 'true'
       - name: Typecheck
