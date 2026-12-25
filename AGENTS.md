@@ -267,6 +267,17 @@ If a function does not return every variant of an enum, return something narrowe
 
 Calling a function that takes `Option<T>` when you have a `T` (`foo(t.wrap_some())`) is the same defect on the input side. The callee still admits `None`. That is generally an anti-pattern, especially when `foo` contains business logic. If we own `foo`, rewrite it to take `T`, and add a `foo_opt` that takes `Option<T>` and calls `foo` internally.
 
+### Kinds that the grammar distinguishes
+
+The syntax says whether a name is an entity, a selectable, a variant or a parameter. There is never any doubt about it, so no data structure merges them. An enum such as `Entity | Selectable | Variant` loses a fact that the syntax node had, and each of its readers matches to get the fact back.
+
+- A function that says what a name refers to exists once for each kind of node and returns the exact type: an `EntityName`, a `SelectableKey`.
+- A feature matches on the node once. After that, each path has the exact type. Rename of an entity and rename of a selectable are two functions.
+- A collection holds one kind. An index of references has a separate list for entities and for selectables.
+- A member of a struct is a selectable, not another kind.
+
+The same holds for everything else that is known when a literal is parsed, for example whether it declares a `field`, an `entity` or a `fn`.
+
 ## Result
 
 Do not `match` a `Result` to bind the success value and return or convert the error. Write `let value = expr.map_err(...)?;`. Same type on both arms: `expr.unwrap_or_else(|err| ...)`.
