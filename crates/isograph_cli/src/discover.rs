@@ -310,7 +310,11 @@ pub(crate) enum PortError {
 }
 
 pub(crate) fn connect_to_daemon(path: &PortFilePath) -> Result<TcpStream, PortError> {
-    let port = read_port(path)?.port.get();
+    connect_to(read_port(path)?.reference())
+}
+
+pub(crate) fn connect_to(daemon: &PortFile) -> Result<TcpStream, PortError> {
+    let port = daemon.port.get();
     TcpStream::connect((Ipv4Addr::LOCALHOST, port))
         .map_err(|source| PortError::Connect(Connect { port, source }))
 }

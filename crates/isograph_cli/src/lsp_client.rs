@@ -7,7 +7,7 @@ use lsp_types::notification::{Initialized, Notification};
 use lsp_types::request::{Initialize, Request};
 use prelude::Postfix;
 
-use crate::discover::DiscoverError;
+use crate::discover::{DiscoverError, PortFilePath};
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum LspError {
@@ -36,12 +36,40 @@ pub(crate) fn current_exe() -> Result<PathBuf, LspError> {
     std::env::current_exe().map_err(LspError::CurrentExe)
 }
 
-/// Runs `executable start`, which starts the daemon if needed, and returns the
-/// write and read streams.
+pub(crate) struct DaemonConnection {
+    pub to_daemon: TcpStream,
+    pub from_daemon: TcpStream,
+    pub process: DaemonProcess,
+}
+
+pub(crate) struct DaemonProcess {
+    pid: u32,
+    port_path: PortFilePath,
+}
+
+#[derive(Debug)]
+pub(crate) enum DaemonExit {
+    /// `isograph stop`, `isograph restart` or the idle shutdown ended it.
+    Stopped,
+    Crashed,
+}
+
+impl DaemonProcess {
+    /// How the process ended, once its connection is closed. A daemon that
+    /// stops removes its port file before its connections close.
+    pub(crate) fn exit(&self) -> DaemonExit {
+        match crate::discover::read_port(self.port_path.reference()) {
+            Ok(port_file) if port_file.pid == self.pid => DaemonExit::Crashed,
+            Ok(_) | Err(_) => DaemonExit::Stopped,
+        }
+    }
+}
+
+/// Runs `executable start`, which starts the daemon if needed, and connects.
 pub(crate) fn connect(
     executable: &Path,
     config: Option<&Path>,
-) -> Result<(TcpStream, TcpStream), LspError> {
+) -> Result<DaemonConnection, LspError> {
     let (config, instance) = crate::discover::instance_for_config_path(config)?;
     #[cfg(windows)]
     stop_inheriting_stdio().map_err(LspError::Spawn)?;
@@ -61,10 +89,18 @@ pub(crate) fn connect(
         })
         .wrap_err();
     }
-    let stream =
-        crate::discover::connect_to_daemon(&crate::discover::port_file(instance.lock_file()))?;
-    let to_daemon = stream.try_clone().map_err(LspError::Clone)?;
-    (to_daemon, stream).wrap_ok()
+    let port_path = crate::discover::port_file(instance.lock_file());
+    let port_file = crate::discover::read_port(port_path.reference())?;
+    let from_daemon = crate::discover::connect_to(port_file.reference())?;
+    DaemonConnection {
+        to_daemon: from_daemon.try_clone().map_err(LspError::Clone)?,
+        from_daemon,
+        process: DaemonProcess {
+            pid: port_file.pid,
+            port_path,
+        },
+    }
+    .wrap_ok()
 }
 
 /// On Windows a child inherits every inheritable handle, not only its three

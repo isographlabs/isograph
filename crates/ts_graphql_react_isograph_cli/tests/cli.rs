@@ -1593,6 +1593,32 @@ fn lsp_survives_a_rebuild_and_a_daemon_restart() {
     assert!(status.success(), "proxy exit: {status}");
 }
 
+#[cfg(unix)]
+#[test]
+fn a_crash_of_the_daemon_ends_the_proxy() {
+    let daemon = daemon_with_empty_source_files();
+    let mut child = daemon.spawn(["lsp"].reference());
+    // The open stream shows that the proxy does not end because of the editor.
+    let mut stdin = child.stdin.take().expect("the child has stdin");
+    let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
+    write_initialize(&mut stdin);
+    read_initialize_result(&mut stdout);
+
+    let port_file = std::fs::read_to_string(port_file_path(daemon.reference()))
+        .expect("the daemon wrote its port file");
+    let port_file = serde_json::from_str::<serde_json::Value>(port_file.reference())
+        .expect("the port file is JSON");
+    let killed = Command::new("kill")
+        .args(["-ABRT", port_file["pid"].to_string().as_str()].reference())
+        .status()
+        .expect("unix has kill");
+    assert!(killed.success());
+
+    let status = poll(|| child.try_wait().expect("the proxy is a child"));
+    assert!(!status.success());
+    assert!(!daemon.isograph(["status"].reference()).status.success());
+}
+
 fn write_project_file(daemon: &Daemon, relative: &str, contents: &str) {
     let path = daemon.0.path().join(relative);
     let folder = path.parent().expect("the file is in the project");

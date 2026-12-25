@@ -14,7 +14,7 @@ use crate::compile::{
     IsographErrorsRequest, WatchErrorsRequest,
 };
 use crate::excerpt::Excerpt;
-use crate::lsp_client::{self, LspClientError, LspError};
+use crate::lsp_client::{self, DaemonConnection, LspClientError, LspError};
 
 #[derive(clap::Args, Debug)]
 pub(crate) struct ErrorsArgs {
@@ -99,9 +99,12 @@ fn request_reports(
     id: &ConfigFlag,
     method: &'static str,
 ) -> Result<(BufReader<TcpStream>, Vec<CompilerErrorReport>), ErrorsCommandError> {
-    let (mut writer, stream) =
-        lsp_client::connect(lsp_client::current_exe()?.as_path(), id.config.as_deref())?;
-    let mut reader = BufReader::new(stream);
+    let DaemonConnection {
+        to_daemon: mut writer,
+        from_daemon,
+        process: _,
+    } = lsp_client::connect(lsp_client::current_exe()?.as_path(), id.config.as_deref())?;
+    let mut reader = BufReader::new(from_daemon);
     lsp_client::initialize(&mut writer, &mut reader)?;
     let id = lsp_server::RequestId::from(2);
     lsp_server::Message::Request(lsp_server::Request {

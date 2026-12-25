@@ -11,6 +11,7 @@ use lsp_types::request::{Initialize, Request as _, SemanticTokensRefresh};
 use prelude::Postfix;
 use serde::Deserialize;
 
+use crate::lsp_client::DaemonExit;
 use crate::lsp_frame::{Frame, ReadMessageError};
 
 const PROXY_INITIALIZE_ID: &str = "isograph-lsp/initialize";
@@ -18,7 +19,15 @@ const PROXY_INITIALIZE_ID: &str = "isograph-lsp/initialize";
 #[derive(Debug)]
 pub(crate) enum ProxyEvent {
     Editor(StreamEvent),
-    Daemon(StreamEvent),
+    DaemonMessage(Frame),
+    DaemonClosed(DaemonClosedEvent),
+}
+
+#[derive(Debug)]
+pub(crate) struct DaemonClosedEvent {
+    pub exit: DaemonExit,
+    /// `None` when the stream ended after a whole message.
+    pub error: Option<ReadMessageError>,
 }
 
 #[derive(Debug)]
@@ -49,6 +58,8 @@ pub(crate) enum ProxyError {
     Editor(ReadMessageError),
     #[error("reading from the daemon: {0}")]
     Daemon(ReadMessageError),
+    #[error("the isograph daemon crashed; `isograph logs` prints its log")]
+    DaemonCrashed,
 }
 
 /// What the editor sent that a new daemon connection needs to be sent again.
@@ -111,12 +122,25 @@ pub(crate) fn handle(state: &mut ProxyState, event: ProxyEvent) -> Vec<ProxyEffe
             ProxyEffect::Report(ProxyError::Editor(error)),
             ProxyEffect::Exit(ExitCode::FAILURE),
         ],
-        ProxyEvent::Daemon(StreamEvent::Message(frame)) => from_daemon(state, frame),
-        ProxyEvent::Daemon(StreamEvent::Ended) => daemon_closed(state),
-        ProxyEvent::Daemon(StreamEvent::Failed(error)) => {
-            let mut effects = ProxyEffect::Report(ProxyError::Daemon(error)).wrap_vec();
-            effects.extend(daemon_closed(state));
-            effects
+        ProxyEvent::DaemonMessage(frame) => from_daemon(state, frame),
+        ProxyEvent::DaemonClosed(DaemonClosedEvent { exit, error }) => {
+            let effects = match exit {
+                DaemonExit::Stopped => daemon_closed(state),
+                // An open document can crash every new daemon, so the editor
+                // decides whether to start the proxy again. VS Code keeps the
+                // diagnostics when it does.
+                DaemonExit::Crashed => clear_diagnostics(state)
+                    .chain([
+                        ProxyEffect::Report(ProxyError::DaemonCrashed),
+                        ProxyEffect::Exit(ExitCode::FAILURE),
+                    ])
+                    .collect::<Vec<_>>(),
+            };
+            error
+                .map(|error| ProxyEffect::Report(ProxyError::Daemon(error)))
+                .into_iter()
+                .chain(effects)
+                .collect::<Vec<_>>()
         }
     }
 }
@@ -400,4 +424,55 @@ fn finish_replay(state: &mut ProxyState) -> Vec<ProxyEffect> {
 
 fn proxy_initialize_id() -> RequestId {
     RequestId::from(PROXY_INITIALIZE_ID.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use lsp_server::{Message, Notification};
+    use lsp_types::notification::{Notification as _, PublishDiagnostics};
+    use prelude::Postfix;
+
+    use super::{DaemonClosedEvent, Outgoing, ProxyEffect, ProxyEvent, ProxyState, handle};
+    use crate::lsp_client::DaemonExit;
+    use crate::lsp_frame::Frame;
+
+    #[test]
+    fn a_crash_of_the_daemon_clears_its_diagnostics_before_the_exit() {
+        let mut state = ProxyState::default();
+        let uri = "file:///tmp/proj/src/x.ts";
+        let range = lsp_types::Range::default();
+        let published = Frame {
+            bytes: Vec::new(),
+            message: Notification {
+                method: PublishDiagnostics::METHOD.to_owned(),
+                params: serde_json::json!({
+                    "uri": uri,
+                    "diagnostics": [{ "range": range, "message": "an error" }]
+                }),
+            }
+            .to(),
+        };
+        handle(&mut state, ProxyEvent::DaemonMessage(published));
+
+        let effects = handle(
+            &mut state,
+            ProxyEvent::DaemonClosed(DaemonClosedEvent {
+                exit: DaemonExit::Crashed,
+                error: None,
+            }),
+        );
+        let [
+            ProxyEffect::WriteEditor(Outgoing::Composed(Message::Notification(cleared))),
+            ProxyEffect::Report(_),
+            ProxyEffect::Exit(_),
+        ] = effects.as_slice()
+        else {
+            panic!("the proxy clears one file, reports the crash and exits");
+        };
+        assert_eq!(cleared.method, PublishDiagnostics::METHOD);
+        assert_eq!(
+            cleared.params,
+            serde_json::json!({ "uri": uri, "diagnostics": [] })
+        );
+    }
 }

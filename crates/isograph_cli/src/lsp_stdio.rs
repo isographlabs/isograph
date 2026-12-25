@@ -9,9 +9,11 @@ use crossbeam::channel::{Receiver, Sender};
 use prelude::Postfix;
 
 use crate::LspArgs;
-use crate::lsp_client::{LspError, connect, current_exe};
+use crate::lsp_client::{DaemonConnection, DaemonProcess, LspError, connect, current_exe};
 use crate::lsp_frame::Frame;
-use crate::lsp_proxy::{Outgoing, ProxyEffect, ProxyEvent, ProxyState, StreamEvent, handle};
+use crate::lsp_proxy::{
+    DaemonClosedEvent, Outgoing, ProxyEffect, ProxyEvent, ProxyState, StreamEvent, handle,
+};
 use crate::lsp_without_daemon;
 
 /// The streams the proxy writes to, and what a reconnect needs.
@@ -28,10 +30,10 @@ struct ProxyIo<'a> {
 #[expect(clippy::print_stderr)]
 pub fn run(args: &LspArgs) -> ExitCode {
     let connected = current_exe().and_then(|executable| {
-        let (daemon, from_daemon) = connect(executable.as_path(), args.id.config.as_deref())?;
-        (executable, daemon, from_daemon).wrap_ok()
+        let connection = connect(executable.as_path(), args.id.config.as_deref())?;
+        (executable, connection).wrap_ok()
     });
-    let (executable, daemon, from_daemon) = match connected {
+    let (executable, connection) = match connected {
         Ok(connected) => connected,
         Err(error) => {
             eprintln!("{error}");
@@ -54,7 +56,7 @@ pub fn run(args: &LspArgs) -> ExitCode {
             editor_events.reference(),
         );
     });
-    spawn_daemon_reader(from_daemon, events.clone());
+    spawn_daemon_reader(connection.from_daemon, connection.process, events.clone());
     run_event_loop(
         received.reference(),
         ProxyIo {
@@ -62,7 +64,7 @@ pub fn run(args: &LspArgs) -> ExitCode {
             executable,
             events,
             stdout: io::stdout(),
-            daemon,
+            daemon: connection.to_daemon,
         },
     )
 }
@@ -82,11 +84,21 @@ fn exit_code(error: &LspError) -> ExitCode {
     }
 }
 
-fn spawn_daemon_reader(stream: TcpStream, events: Sender<ProxyEvent>) {
+fn spawn_daemon_reader(stream: TcpStream, process: DaemonProcess, events: Sender<ProxyEvent>) {
+    let closed = move |error| {
+        ProxyEvent::DaemonClosed(DaemonClosedEvent {
+            exit: process.exit(),
+            error,
+        })
+    };
     thread::spawn(move || {
         read_stream(
             BufReader::new(stream),
-            ProxyEvent::Daemon,
+            |event| match event {
+                StreamEvent::Message(frame) => ProxyEvent::DaemonMessage(frame),
+                StreamEvent::Ended => closed(None),
+                StreamEvent::Failed(error) => closed(error.wrap_some()),
+            },
             events.reference(),
         );
     });
@@ -95,7 +107,7 @@ fn spawn_daemon_reader(stream: TcpStream, events: Sender<ProxyEvent>) {
 /// Sends each message read from `reader`, then `Ended` or `Failed`.
 fn read_stream(
     mut reader: impl BufRead,
-    event: fn(StreamEvent) -> ProxyEvent,
+    event: impl Fn(StreamEvent) -> ProxyEvent,
     events: &Sender<ProxyEvent>,
 ) {
     let end = loop {
@@ -112,8 +124,8 @@ fn read_stream(
     let _ = events.send(event(end));
 }
 
-/// Every reader thread ends by sending `Ended` or `Failed`, and the editor's
-/// `Ended` and `Failed` exit, so the channel does not close while this runs.
+/// The editor's `Ended` and `Failed` exit, and its reader sends one of them, so
+/// the channel does not close while this runs.
 fn run_event_loop(received: &Receiver<ProxyEvent>, mut io: ProxyIo<'_>) -> ExitCode {
     let mut state = ProxyState::default();
     received
@@ -142,9 +154,13 @@ fn perform(io: &mut ProxyIo<'_>, effect: ProxyEffect) -> ControlFlow<ExitCode> {
         }
         ProxyEffect::Reconnect => {
             match connect(io.executable.as_path(), io.args.id.config.as_deref()) {
-                Ok((daemon, from_daemon)) => {
-                    spawn_daemon_reader(from_daemon, io.events.clone());
-                    io.daemon = daemon;
+                Ok(DaemonConnection {
+                    to_daemon,
+                    from_daemon,
+                    process,
+                }) => {
+                    spawn_daemon_reader(from_daemon, process, io.events.clone());
+                    io.daemon = to_daemon;
                     ControlFlow::Continue(())
                 }
                 Err(error) => {
