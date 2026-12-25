@@ -2,8 +2,8 @@ use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, LiteralSpan,
     entity_definition_locations, selectable_definition_locations,
-    selectable_for_selectable_name_path, type_parameter_for_path, value_key_definitions,
-    variable_for_path, variant_definitions,
+    selectable_for_selectable_name_path, type_parameter_for_path, variable_for_path,
+    variant_definitions,
 };
 use isograph_parser::{
     IsographResolutionNode as Node, SelectionItem, SelectionNameWrapperParent,
@@ -13,7 +13,7 @@ use isograph_parser::{
 use prelude::Postfix;
 
 use crate::hover::{file_span_of_literal_span, resolved_position_at_lsp_position};
-use crate::reference_index::{entity_of_value_key, literal_references_by_id};
+use crate::reference_index::{literal_references_by_id, member_of_value_key};
 
 pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -62,10 +62,7 @@ fn definitions_of_name<TProfile: CompilationProfile>(
             }
         }
         Node::ValueKeyNameWrapper(name) => {
-            let mut definitions =
-                value_key_definitions(db, client, entity_of_value_key(name), name.inner.0)
-                    .flatten()
-                    .collect::<Vec<_>>();
+            let mut definitions = of_field(member_of_value_key(db, client, name));
             add_declaration(&mut definitions, declared_value_key(db, literal, name));
             definitions.wrap_some()
         }

@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{EntityName, RelativePathToSourceFile, ValueKeyName, VariantName};
+use common_lang_types::{EntityName, RelativePathToSourceFile, VariantName};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, LiteralSpan,
     SelectableKey, entity_definition_locations, selectable_definition_locations,
-    selectable_for_selectable_name_path, type_parameter_for_path, value_key_definitions,
-    variable_for_path, variant_definitions,
+    selectable_for_selectable_name_path, type_parameter_for_path, variable_for_path,
+    variant_definitions,
 };
 use isograph_parser::{
     IsographResolutionNode as Node, SelectionItem, SelectionNameWrapperParent, resolve_offset,
@@ -19,8 +19,8 @@ use crate::definition::{
 use crate::hover::ast_at_lsp_position;
 use crate::line_index::iso_literal_line_index;
 use crate::reference_index::{
-    Place, entity_of_value_key, entity_uses, literal_references_by_id, selectable_uses,
-    type_parameter_uses, value_key_uses, variable_uses, variant_uses,
+    Place, entity_uses, literal_references_by_id, member_of_value_key, selectable_uses,
+    type_parameter_uses, variable_uses, variant_uses,
 };
 
 pub(crate) type RangesByFile = BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Range>>;
@@ -84,8 +84,8 @@ fn references_of_name<TProfile: CompilationProfile>(
             selectable_references(db, client, field).clone()
         }
         Node::ValueKeyNameWrapper(name) => {
-            let references =
-                value_key_references(db, client, entity_of_value_key(name), name.inner.0);
+            let member = member_of_value_key(db, client, name);
+            let references = selectable_references(db, client, member);
             with_declaration(references.clone(), declared_value_key(db, literal, name))
         }
         Node::SelectionNameWrapper(name) => match name.parent.reference() {
@@ -148,18 +148,6 @@ fn selectable_references<TProfile: CompilationProfile>(
 ) -> Option<References> {
     let definitions = selectable_definition_locations(db, client, field).map(Some);
     let uses = selectable_uses(db, client, field);
-    references_to(db, client, definitions, uses)
-}
-
-#[memo]
-fn value_key_references<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    name: ValueKeyName,
-) -> Option<References> {
-    let definitions = value_key_definitions(db, client, entity, name);
-    let uses = value_key_uses(db, client, entity, name);
     references_to(db, client, definitions, uses)
 }
 

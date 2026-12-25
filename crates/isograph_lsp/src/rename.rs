@@ -1,8 +1,8 @@
 use std::fmt::Display;
 
 use common_lang_types::{
-    EntityName, RelativePathToSourceFile, SelectableName, TypeParameterName, ValueKeyName,
-    VariableName, VariantName,
+    EntityName, RelativePathToSourceFile, SelectableName, TypeParameterName, VariableName,
+    VariantName,
 };
 use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
@@ -10,11 +10,11 @@ use isograph_compiler::{
     LiteralId, LiteralSpan, RecordStep, SelectableKey, SelectionParent,
     annotation_that_can_name_a_type_parameter, editable_calls, entities_ignoring_case,
     entity_definition_locations, entity_name_error, field_parent, fields_ignoring_case,
-    iso_literals_in_file, item_context, item_context_with, overlapping_field_definitions,
-    parsed_iso_literal, selectable_for_selectable_name_path, selectable_named,
-    selection_body_context_with, source_file_paths, type_parameter_for_path,
-    type_parameter_name_error, unreadable_source_files, value_key_definitions, variable_for_path,
-    variable_name_error, variant_definitions, variant_name_error, written_field_name,
+    iso_literals_in_file, item_context, item_context_with, member_key,
+    overlapping_field_definitions, parsed_iso_literal, selectable_for_selectable_name_path,
+    selectable_named, selection_body_context_with, source_file_paths, type_parameter_for_path,
+    type_parameter_name_error, unreadable_source_files, variable_for_path, variable_name_error,
+    variant_definitions, variant_name_error, written_field_name,
 };
 use isograph_parser::{
     IsographResolutionNode as Node, LoadableDeclarationParent, LoadableDeclarationPath,
@@ -33,8 +33,8 @@ use crate::hover::{iso_literal_at_file_offset, resolved_position_at_lsp_position
 use crate::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use crate::markdown::{document_iso_literal, parsed_iso_literal_by_id};
 use crate::reference_index::{
-    Place, entity_of_value_key, entity_uses, literal_references_by_id, project_references,
-    selectable_uses, type_parameter_uses, value_key_uses, variable_uses, variant_uses,
+    Place, entity_of_value_key, entity_uses, literal_references_by_id, member_of_value_key,
+    project_references, selectable_uses, type_parameter_uses, variable_uses, variant_uses,
 };
 use crate::references::{RangesByFile, ranges_by_file};
 
@@ -121,7 +121,7 @@ fn places_of_name<TProfile: CompilationProfile>(
             selectable_places(db, client, field).clone()
         }
         Node::ValueKeyNameWrapper(name) => {
-            value_key_places(db, client, entity_of_value_key(name), name.inner.0).clone()
+            selectable_places(db, client, member_of_value_key(db, client, name)).clone()
         }
         Node::SelectionNameWrapper(name) => match name.parent.reference() {
             SelectionNameWrapperParent::Selection(selection) => {
@@ -169,13 +169,10 @@ fn rename_name<TProfile: CompilationProfile>(
             let field = selectable_for_selectable_name_path(db, client, name).ok()?;
             rename_selectable(db, client, field, new_name)
         }
-        Node::ValueKeyNameWrapper(name) => rename_value_key(
-            db,
-            client,
-            entity_of_value_key(name),
-            name.inner.0,
-            new_name,
-        ),
+        Node::ValueKeyNameWrapper(name) => {
+            let member = member_of_value_key(db, client, name);
+            rename_selectable(db, client, member, new_name)
+        }
         Node::SelectionNameWrapper(name) => match name.parent.reference() {
             SelectionNameWrapperParent::Selection(selection) => {
                 let field = references()?.selected_field(selection.inner)?;
@@ -211,18 +208,6 @@ fn rename_selectable<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<RangesByFile> {
     let places = selectable_places(db, client, field).clone()?;
     check_selectable_name(db, client, field, new_identifier(new_name)?.to()).clone()?;
-    places.wrap_ok()
-}
-
-fn rename_value_key<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    name: ValueKeyName,
-    new_name: &str,
-) -> LSPRuntimeResult<RangesByFile> {
-    let places = value_key_places(db, client, entity, name).clone()?;
-    check_value_key_name(db, client, entity, new_identifier(new_name)?.to())?;
     places.wrap_ok()
 }
 
@@ -293,21 +278,6 @@ fn selectable_places<TProfile: CompilationProfile>(
     let uses = selectable_uses(db, client, field);
     check_selections(db, client, uses)?;
     uses_and_definition(db, client, uses, definition)
-}
-
-#[memo]
-fn value_key_places<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    name: ValueKeyName,
-) -> LSPRuntimeResult<RangesByFile> {
-    unique(entity_definition_locations(db, client, entity))
-        .ok_or(LSPRuntimeError::ExpectedError)?;
-    let definition = unique(value_key_definitions(db, client, entity, name)).flatten();
-    check_sources_readable(db, client)?;
-    let uses = value_key_uses(db, client, entity, name);
-    editable_places(db, client, definition, uses)
 }
 
 #[memo]
@@ -474,23 +444,6 @@ fn check_selectable_name<TProfile: CompilationProfile>(
         client,
         selectable_uses(db, client, field),
         new_name.lookup(),
-    )
-}
-
-fn check_value_key_name<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    new_name: ValueKeyName,
-) -> LSPRuntimeResult<()> {
-    free_name(
-        new_name,
-        value_key_definitions(db, client, entity, new_name),
-    )?;
-    no_undefined_use(
-        new_name,
-        format_args!("{entity}.{new_name}"),
-        value_key_uses(db, client, entity, new_name),
     )
 }
 
@@ -814,6 +767,7 @@ fn check_selection<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<()> {
     let node = reference_node(db, client, path, span).ok_or(LSPRuntimeError::ExpectedError)?;
     let arm = match node.reference() {
+        Node::ValueKeyNameWrapper(_) => return ().wrap_ok(),
         Node::VariantNameWrapper(name) => match name.parent.reference() {
             VariantNameWrapperParent::Value(_) => return ().wrap_ok(),
             VariantNameWrapperParent::MatchArm(arm) => arm.wrap_some(),
@@ -911,8 +865,8 @@ fn unique_field_definition<TProfile: CompilationProfile>(
     ))
 }
 
-/// Returns an error when a selection of `new_name` without a definition would
-/// refer to `field` after the rename.
+/// Returns an error when a selection or a value uses `new_name` without a
+/// definition and would refer to `field` after the rename.
 fn check_undefined_selections<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -945,7 +899,8 @@ fn check_undefined_selections<TProfile: CompilationProfile>(
     }
 }
 
-/// The field that the selection at `span` would select if its name were `name`.
+/// The field that the name at `span`, of a selection or of the key of a value,
+/// would refer to if it were `name`.
 fn selected_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -954,8 +909,15 @@ fn selected_key<TProfile: CompilationProfile>(
     name: SelectableName,
 ) -> Option<SelectableKey> {
     let node = reference_node(db, client, path, span)?;
-    let parent = item_context(db, client, selection_item(node.reference())?).ok()?;
-    parent.key(db, client, name).ok()
+    match node.reference() {
+        Node::ValueKeyNameWrapper(key) => {
+            member_key(db, client, entity_of_value_key(key), name).wrap_some()
+        }
+        node => item_context(db, client, selection_item(node)?)
+            .ok()?
+            .key(db, client, name)
+            .ok(),
+    }
 }
 
 fn reference_node<TProfile: CompilationProfile>(

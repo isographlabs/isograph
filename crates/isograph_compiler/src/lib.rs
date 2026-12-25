@@ -91,9 +91,9 @@ pub use schema::{
     Selectable, SelectableKind, declared_field_keys, embedded_entity_names,
     entity_definition_locations, entity_literal_context, entity_named, entity_names,
     entity_of_declaration, key_signature, key_signature_of_declaration, keys_for_entity,
-    loadable_literals, loadable_text, name_location, named_type_head, named_type_parameters,
-    selectable_definition_locations, selectable_kind, selectable_named, selectables_for_record,
-    value_key_definitions, variant_definitions, variant_signature,
+    loadable_literals, loadable_text, member_key, name_location, named_type_head,
+    named_type_parameters, selectable_definition_locations, selectable_kind, selectable_named,
+    selectables_for_record, variant_definitions, variant_signature,
     variant_signature_of_declaration, variants_for_entity,
 };
 use schema::{EntityMember, MemberName, MemberType, member_type};

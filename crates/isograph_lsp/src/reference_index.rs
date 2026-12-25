@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{EntityName, RelativePathToSourceFile, ValueKeyName, VariantName};
+use common_lang_types::{EntityName, RelativePathToSourceFile, VariantName};
 use isograph_compiler::{
     ClientId, CompilationProfile, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralId,
     LiteralRecords, LiteralSpan, SelectableKey, for_each_path_with_records,
-    iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal, source_file_paths,
-    type_parameter_for_path, variable_for_path,
+    iso_literal_starts_in_file, iso_literals_in_file, member_key, parsed_iso_literal,
+    source_file_paths, type_parameter_for_path, variable_for_path,
 };
 use isograph_parser::{
     EntityNameWrapperParent, IsographResolutionNode as Node, Selection, SelectionNameWrapperParent,
@@ -22,9 +22,8 @@ use crate::markdown::document_iso_literal;
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct LiteralReferences {
     pub(crate) entities: BTreeMap<LiteralSpan, EntityName>,
+    /// The names of selections and of the keys of values.
     pub(crate) selectables: BTreeMap<LiteralSpan, SelectableKey>,
-    /// The struct and the name of the key.
-    pub(crate) value_keys: BTreeMap<LiteralSpan, (EntityName, ValueKeyName)>,
     /// The enum and the name of the variant.
     pub(crate) variants: BTreeMap<LiteralSpan, (EntityName, VariantName)>,
 }
@@ -80,7 +79,6 @@ pub(crate) fn literal_references<TProfile: CompilationProfile>(
     let parsed = parsed_iso_literal(db, iso_literal_text);
     let mut entities = BTreeMap::new();
     let mut selectables = BTreeMap::new();
-    let mut value_keys = BTreeMap::new();
     let mut variants = BTreeMap::new();
     for_each_path_with_records(parsed, |path, records| {
         let location = LiteralSpan(path.location);
@@ -103,8 +101,7 @@ pub(crate) fn literal_references<TProfile: CompilationProfile>(
             }
             Node::ValueKeyNameWrapper(name) => {
                 if let ValueKeyNameWrapperParent::ObjectEntry(_) = name.parent.reference() {
-                    let entity = entity_of_value_key(name.reference());
-                    value_keys.insert(location, (entity, name.inner.0));
+                    selectables.insert(location, member_of_value_key(db, client, name.reference()));
                 }
             }
             Node::VariantNameWrapper(name) => {
@@ -120,7 +117,6 @@ pub(crate) fn literal_references<TProfile: CompilationProfile>(
     LiteralReferences {
         entities,
         selectables,
-        value_keys,
         variants,
     }
 }
@@ -132,6 +128,16 @@ pub(crate) fn literal_references_by_id<TProfile: CompilationProfile>(
 ) -> Option<&LiteralReferences> {
     let document = document_iso_literal(db, literal).as_ref()?;
     literal_references(db, literal.client, document.iso_literal_text.clone()).wrap_some()
+}
+
+/// The member of a struct that a declaration or a value names.
+pub(crate) fn member_of_value_key<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: &ValueKeyNameWrapperPath<'_>,
+) -> SelectableKey {
+    let name = path.inner.0.unchecked_conversion();
+    member_key(db, client, entity_of_value_key(path), name)
 }
 
 /// The struct whose declaration or value has the key.
@@ -210,18 +216,6 @@ pub(crate) fn selectable_uses<TProfile: CompilationProfile>(
 ) -> Vec<Place> {
     uses_in_project(db, client, field, |references| {
         references.selectables.reference()
-    })
-}
-
-#[memo]
-pub(crate) fn value_key_uses<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    name: ValueKeyName,
-) -> Vec<Place> {
-    uses_in_project(db, client, (entity, name), |references| {
-        references.value_keys.reference()
     })
 }
 
@@ -305,7 +299,7 @@ fn uses_in_literal<TProfile: CompilationProfile>(
 mod tests {
     use std::collections::BTreeMap;
 
-    use common_lang_types::EntityName;
+    use common_lang_types::{EntityName, SelectableName};
     use intern::string_key::Intern;
     use prelude::Postfix;
     use span::Span;
@@ -507,6 +501,22 @@ mod tests {
     }
 
     #[test]
+    fn a_key_in_a_value_and_a_selection_refer_to_the_same_member() {
+        let edge = "iso(`struct Edge<T> { node: T }`)";
+        let literal = "field Edge<Pet>.page(pet: Pet) { node, page(Edge<Pet> { node: pet }) }";
+        let db = db(&[PET, edge]);
+        let node = "node".intern().to::<SelectableName>();
+        let selectables = references(db.reference(), literal).selectables.values();
+        let nodes = selectables
+            .filter(|field| field.selectable == node)
+            .collect::<Vec<_>>();
+        let [selected, constructed] = nodes.as_slice() else {
+            panic!("the literal has two references to `node`");
+        };
+        assert_eq!(selected, constructed);
+    }
+
+    #[test]
     fn a_duplicated_parent_entity_does_not_stop_the_selection_walk() {
         assert_eq!(selectables(&[PET, PET], "field Pet.x { id }"), ["Pet.id"]);
     }
@@ -525,7 +535,6 @@ mod tests {
                 &LiteralReferences {
                     entities: BTreeMap::new(),
                     selectables: BTreeMap::new(),
-                    value_keys: BTreeMap::new(),
                     variants: BTreeMap::new(),
                 },
                 "{literal:?}"

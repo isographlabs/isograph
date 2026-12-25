@@ -157,27 +157,6 @@ pub(crate) enum MemberType {
     Variant((VariantName, IsoType)),
 }
 
-/// The definitions of the key `name` of `entity`, whose keys are those of its
-/// first definition. A built-in key has no location.
-pub fn value_key_definitions<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    name: ValueKeyName,
-) -> impl Iterator<Item = Option<DefinitionLocation>> {
-    let provided = built_in(entity)
-        .and_then(|entry| provided_member(entry.entity.shape.reference(), MemberName::Key(name)))
-        .map(|_| None);
-    provided.into_iter().chain(
-        std::iter::once_with(move || entity_literal(db, client, entity).ok().flatten())
-            .flatten()
-            .flat_map(move |source| {
-                record_keys(source.item, name)
-                    .map(move |entry| name_location(db, source.id, entry.key.location))
-            }),
-    )
-}
-
 /// The definitions of the variant `name` of `entity`, whose variants are those
 /// of its first definition. A built-in variant has no location.
 pub fn variant_definitions<TProfile: CompilationProfile>(
@@ -350,6 +329,32 @@ pub(crate) fn generic_entity(
         .apply::<()>(arguments.map(Ok).collect())
         .ok()?
         .ok()
+}
+
+/// `None` when `entity` or its type parameters have an error.
+#[memo]
+fn generic_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+) -> Option<IsoType> {
+    let literal = entity_literal(db, client, entity).ok()??;
+    let parameters = resolved_type_parameters(literal.item).ok()?;
+    generic_entity(entity, parameters.as_slice()).map(IsoType::Entity)
+}
+
+/// The key of the member `name` of the struct `entity`, which may not declare
+/// it.
+pub fn member_key<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    name: SelectableName,
+) -> SelectableKey {
+    generic_type(db, client, entity).as_ref().map_or_else(
+        || SelectableKey::bare(entity, name),
+        |parent| field_key(name, parent),
+    )
 }
 
 #[memo]
