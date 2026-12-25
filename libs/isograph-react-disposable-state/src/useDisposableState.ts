@@ -1,6 +1,5 @@
 import type { ItemCleanupPair, ParentCache } from '@isograph/disposable-types';
-import { useEffect, useRef } from 'react';
-import { useCachedResponsivePrecommitValue } from './useCachedResponsivePrecommitValue';
+import { useItemOfCache } from './useItemOfCache';
 import {
   UNASSIGNED_STATE,
   type UnassignedState,
@@ -14,76 +13,15 @@ type UseUpdatableDisposableStateReturnValue<T> = {
   ) => void;
 };
 
+/**
+ * Returns the item of the cache until the first `setState`, and then the item
+ * that `setState` received last.
+ */
 export function useDisposableState<T = never>(
   parentCache: ParentCache<T>,
 ): UseUpdatableDisposableStateReturnValue<T> {
-  const itemCleanupPairRef = useRef<ItemCleanupPair<T> | null>(null);
-
-  const preCommitItem = useCachedResponsivePrecommitValue(
-    parentCache,
-    (pair) => {
-      itemCleanupPairRef.current = pair;
-    },
-  );
-
-  const { state: stateFromDisposableStateHook, setState } =
-    useUpdatableDisposableState<T>();
-
-  useEffect(
-    function cleanupItemCleanupPairRefAfterSetState() {
-      if (stateFromDisposableStateHook !== UNASSIGNED_STATE) {
-        if (itemCleanupPairRef.current != null) {
-          itemCleanupPairRef.current[1]();
-          itemCleanupPairRef.current = null;
-        }
-      }
-    },
-    [stateFromDisposableStateHook],
-  );
-
-  useEffect(
-    function cleanupItemCleanupPairRefIfSetStateNotCalled() {
-      return () => {
-        if (itemCleanupPairRef.current != null) {
-          itemCleanupPairRef.current[1]();
-          // Forgotten so that nothing can release this pair a second time
-          // before an effect re-run (StrictMode, Fast Refresh) stores a new
-          // one.
-          itemCleanupPairRef.current = null;
-        }
-      };
-    },
-    [parentCache],
-  );
-  const state: T | undefined =
-    (stateFromDisposableStateHook !== UNASSIGNED_STATE
-      ? stateFromDisposableStateHook
-      : null) ??
-    preCommitItem?.state ??
-    itemCleanupPairRef.current?.[0];
-
-  if (state != null) {
-    return {
-      state: state,
-      setState,
-    };
-  }
-  // Safety: we can be in one of three states. Pre-commit, in which case
-  // preCommitItem is assigned, post-commit but before setState has been
-  // called, in which case itemCleanupPairRef.current is assigned, or
-  // after setState has been called, in which case
-  // stateFromDisposableStateHook is assigned.
-  //
-  // Therefore, the type of state is T, not T | undefined. But the fact
-  // that we are in one of the three states is not reflected in the types.
-  // So we have to cast to T.
-  //
-  // Note that in the post-commit post-setState state, itemCleanupPairRef
-  // can still be assigned, during the render before the
-  // cleanupItemCleanupPairRefAfterSetState effect is called.
-  throw new Error(
-    'state was unexpectedly null. This indicates a bug in react-disposable-state.',
-  );
+  const { state: replacement, setState } = useUpdatableDisposableState<T>();
+  return { state: useItemOfCache(parentCache, replacement), setState };
 }
 
 // @ts-ignore
