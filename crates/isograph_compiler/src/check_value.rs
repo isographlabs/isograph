@@ -1,4 +1,4 @@
-use crate::declaration::{constructor_shape, resolve_type_with};
+use crate::declaration::{constructor_shape, resolve_entity_type_with, scoped_type_parameter};
 use crate::validation::extra_argument_removal;
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb, LiteralSpan,
@@ -80,15 +80,19 @@ fn resolve_constructor<'db, TProfile: CompilationProfile>(
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> Option<(&'db NamedEntity<ConstructorShape>, WrittenValueType)> {
     let name = written.item.name;
+    if let Some(parameter) = scoped_type_parameter(type_parameters, name.item.0) {
+        report(Diagnostic::new(
+            format!("`{parameter}` is a type parameter, so it has no constructor."),
+            LiteralSpan(name.location),
+        ));
+        return None;
+    }
     let found = if written.item.arguments.is_none() {
         WrittenValueType::Name(name.item.0)
     } else {
-        let IsoType::Entity(applied) =
-            resolve_type_with(db, client, type_parameters, written, report).ok()?
-        else {
-            return None;
-        };
-        WrittenValueType::Applied(applied)
+        WrittenValueType::Applied(
+            resolve_entity_type_with(db, client, type_parameters, written, report).ok()?,
+        )
     };
     let named = constructor_shape(db, client, name.item.0)
         .as_ref()

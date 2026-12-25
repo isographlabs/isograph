@@ -1,4 +1,4 @@
-use super::{FIXTURE, db_with, error, fixture_errors};
+use super::{FIXTURE, db_with, db_with_fixture, error, fixture_errors};
 use prelude::Postfix;
 
 fn selection_errors(declarations: &str, selection: &str) -> Vec<(String, String)> {
@@ -30,6 +30,24 @@ fn only_the_overflowing_number_argument_gets_a_diagnostic() {
             "This number has no finite value as a `Number`."
         )]
     );
+}
+
+#[test]
+fn a_type_parameter_constructs_no_value() {
+    for value in ["T(1)", "T.Foo", "T<Number>(1)"] {
+        let db = db_with_fixture(
+            format!("iso(`field<T> T.use(a: Number)`) iso(`field<T> T.page {{ use({value}) }}`)")
+                .as_str(),
+        );
+        assert_eq!(
+            fixture_errors(db.reference()),
+            [error(
+                "T",
+                "`T` is a type parameter, so it has no constructor."
+            )],
+            "{value}"
+        );
+    }
 }
 
 #[test]

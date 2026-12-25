@@ -398,7 +398,7 @@ fn check_wrapper(
     items_that_parsed(slots).for_each(|item| check(item.item.0.reference(), errors));
 }
 
-fn scoped_type_parameter(
+pub(crate) fn scoped_type_parameter(
     type_parameters: &Slice<TypeParameterName>,
     name: EntityName,
 ) -> Option<TypeParameterName> {
@@ -442,7 +442,9 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
     resolve_entity_type_with(db, client, type_parameters, annotation, report).map(IsoType::Entity)
 }
 
-fn resolve_entity_type_with<TProfile: CompilationProfile>(
+/// The entity that `annotation` names. The caller has checked that the name is
+/// not a type parameter.
+pub(crate) fn resolve_entity_type_with<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
