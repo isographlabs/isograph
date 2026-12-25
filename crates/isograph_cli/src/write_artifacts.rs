@@ -309,7 +309,7 @@ fn write_artifact(file: &AbsolutePath, text: &str) -> Result<(), WriteArtifactsE
         })?;
     }
     crate::write_file::stage_file(file, text)
-        .and_then(|temp| temp.persist(file.as_path()).map_err(io::Error::from))
+        .and_then(|temp| crate::write_file::replace_file(temp, file))
         .map_err(|source| {
             WriteArtifactsError::Write(PathError {
                 path: file.as_path().to_owned(),

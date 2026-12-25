@@ -1947,6 +1947,18 @@ fn a_corrected_folder_is_not_written_again() {
 }
 
 #[test]
+fn format_replaces_a_file_that_is_open_for_reading() {
+    let daemon = new_model_project("struct  UserId(String)");
+    let _reader = std::fs::File::open(daemon.0.path().join("model.iso")).expect("the file exists");
+    let output = daemon.isograph(["format"].reference());
+    assert!(output.status.success(), "{}", stderr(output.reference()));
+    assert_eq!(
+        read_project_file(daemon.reference(), "model.iso"),
+        "struct UserId(String)\n"
+    );
+}
+
+#[test]
 fn compile_uses_the_config_on_disk() {
     let daemon = new_model_project("struct UserId(String)");
     assert_compiles(daemon.reference());

@@ -27,6 +27,15 @@ pub(crate) fn stage_file(path: &AbsolutePath, text: &str) -> io::Result<TempPath
     temp.into_temp_path().wrap_ok()
 }
 
+/// `TempPath::persist` fails on Windows if a reader has `path` open, and
+/// `std::fs::rename` does not.
+pub(crate) fn replace_file(temp: TempPath, path: &AbsolutePath) -> io::Result<()> {
+    let staged = temp.keep()?;
+    std::fs::rename(staged.reference(), path.as_path()).inspect_err(|_| {
+        let _ = std::fs::remove_file(staged.reference());
+    })
+}
+
 #[cfg(unix)]
 fn new_file(directory: &Path) -> io::Result<NamedTempFile> {
     use std::os::unix::fs::PermissionsExt;
@@ -50,7 +59,7 @@ mod tests {
     use prelude::Postfix;
     use tempfile::NamedTempFile;
 
-    use super::stage_file;
+    use super::{replace_file, stage_file};
     use crate::discover::absolute_path_for_test;
 
     #[test]
@@ -71,7 +80,8 @@ mod tests {
         let file = NamedTempFile::new()?;
         fs::set_permissions(file.path(), fs::Permissions::from_mode(0o640))?;
 
-        stage_file(absolute_path_for_test(file.path()).reference(), "new")?.persist(file.path())?;
+        let path = absolute_path_for_test(file.path());
+        replace_file(stage_file(path.reference(), "new")?, path.reference())?;
         assert_eq!(fs::read_to_string(file.path())?, "new");
         assert_eq!(
             fs::metadata(file.path())?.permissions().mode() & 0o7777,

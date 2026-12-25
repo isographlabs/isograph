@@ -278,8 +278,7 @@ fn write_file(path: &AbsolutePath, original: &str, formatted: &str) -> io::Resul
     if std::fs::read_to_string(path.as_path())? != original {
         return io::Error::other("the file changed during formatting").wrap_err();
     }
-    temp.persist(path.as_path())?;
-    ().wrap_ok()
+    crate::write_file::replace_file(temp, path)
 }
 
 #[cfg(test)]
