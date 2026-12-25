@@ -101,7 +101,7 @@ flowchart LR
     n$Term.Lineage("Lineage"):::computed
     n$Term.Nameplate("Nameplate"):::computed
     n$Term.TimelineRow("TimelineRow"):::computed
-    n$Term.TimelineRow.fn$145{{"fn loadFacts"}}:::fn
+    n$Term.TimelineRow.fn$148{{"fn loadFacts"}}:::fn
     n$Term.number("number: TermNumber"):::computed
     n$Term.predecessor("predecessor: Option#lt;Term>"):::computed
     n$Term.president("president: President"):::computed
@@ -203,9 +203,9 @@ flowchart LR
   n$Term.Nameplate --> n$TermEnd.when.Completed
   n$Term.Nameplate --> n$TermEnd.when.DiedInOffice
   n$Term.Nameplate --> n$TermEnd.when.Resigned
-  n$Term.TimelineRow --> n$Term.TimelineRow.fn$145
+  n$Term.TimelineRow --> n$Term.TimelineRow.fn$148
   n$Term.TimelineRow --> n$President.facts
   n$Term.TimelineRow --> n$Term.Card
   n$Term.TimelineRow --> n$Term.president
-  n$Term.TimelineRow.fn$145 -.-> n$President.facts
+  n$Term.TimelineRow.fn$148 -.-> n$President.facts
   n$Term.predecessor --> n$Term.number

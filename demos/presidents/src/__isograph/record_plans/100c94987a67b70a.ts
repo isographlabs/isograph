@@ -8,7 +8,12 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructDisposableOpaqueField',
       field: President__facts__resolver,
-      args: [],
+      args: [
+        {
+          kind: 'Variable',
+          index: 0,
+        },
+      ],
       data: null,
     },
   ],

@@ -8,7 +8,7 @@ import {
   portraitCredit as President__portraitCredit__resolver,
   portraitUrl as President__portraitUrl__resolver,
 } from '../../data-layer/fields.ts';
-import record_plan__482763a48d545d19 from './482763a48d545d19';
+import record_plan__100c94987a67b70a from './100c94987a67b70a';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -77,12 +77,17 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructDisposableOpaqueField',
       field: President__facts__resolver,
-      args: [],
+      args: [
+        {
+          kind: 'Literal',
+          value: 0,
+        },
+      ],
       data: null,
     },
     {
       kind: 'Loadable',
-      plan: record_plan__482763a48d545d19,
+      plan: record_plan__100c94987a67b70a,
       capturedVariables: [],
       capturedValues: [],
     },

@@ -177,10 +177,10 @@ export const birthplace = iso(`
 type Facts = { readonly birthplace: string; readonly funFact: string };
 
 export const facts = iso(`
-  field President.facts @disposable
-  "One request returns the birthplace and the fun fact."
-`)(({ self }) => {
-  const subject = `President(${self.name}).facts`;
+  field President.facts(attempt: Number) @disposable
+  "One request returns the birthplace and the fun fact. Each attempt sends one."
+`)(({ parameters: [attempt], self }) => {
+  const subject = `President(${self.name}).facts(${attempt})`;
   log('constructing', subject);
   const [wrapper, cancel] = fetchWithCache<Facts>(
     `/facts?${new URLSearchParams({ id: self.id })}`,

@@ -11,9 +11,9 @@ export type Term__TimelineRow__param = {
     readonly president: ReturnType<
       typeof Term__president__read<{
         readonly facts: President__facts__output_type;
-        readonly loadFacts: () => ItemCleanupPair<
-          President__facts__output_type
-        >;
+        readonly loadFacts: (
+          attempt: number,
+        ) => ItemCleanupPair<President__facts__output_type>;
       }>
     >;
   }>;
