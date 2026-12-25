@@ -7,9 +7,9 @@ use common_lang_types::{DiagnosticResult, EntityName, LoadableText, SelectableNa
 use intern::Lookup;
 use iso_types::{ParentKey, ParentKeyKind};
 use isograph_compiler::{
-    ArgumentValue, ArtifactPath, CompilationProfile, FieldOwner, IsographDb, PlanVariable,
-    ReaderBody, ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
-    RecordPlanKey, RecordPlanReader, SelectableKey,
+    ArgumentValue, ArtifactPath, CompilationProfile, FieldOwner, IsographDb, LoadablePlanKey,
+    PlanVariable, ReaderBody, ReaderMatch, ReaderSelection, ReaderSelectionItem,
+    ReaderSelectionSet, RecordPlanReader, SelectableKey,
 };
 use isograph_parser::Boolean;
 use prelude::Postfix;
@@ -212,7 +212,7 @@ pub(crate) struct RecordPlanHash(u64);
 
 pub(crate) fn record_plan_hash<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    key: &RecordPlanKey,
+    key: &LoadablePlanKey,
 ) -> RecordPlanHash {
     RecordPlanHash(hash_of_text(text_for_hash(db, key).as_str()))
 }
@@ -229,10 +229,10 @@ fn hash_of_text(text: &str) -> u64 {
 /// different texts.
 fn text_for_hash<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    key: &RecordPlanKey,
+    key: &LoadablePlanKey,
 ) -> String {
     let mut text = String::new();
-    key.readers().iter().for_each(|reader| {
+    key.selection.readers().iter().for_each(|reader| {
         push_reader_text(db, &mut text, reader);
         text.push('\n');
     });

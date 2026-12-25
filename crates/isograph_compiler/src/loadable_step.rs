@@ -10,3 +10,23 @@ pub struct LoadableStep {
     pub selection: RecordPlanKey,
     pub captured_variables: Vec<PlanVariable>,
 }
+
+/// The key of one plan.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct LoadablePlanKey {
+    pub selection: RecordPlanKey,
+}
+
+impl LoadableStep {
+    pub fn plan_key(&self) -> LoadablePlanKey {
+        LoadablePlanKey {
+            selection: self.selection.clone(),
+        }
+    }
+}
+
+impl From<RecordPlanKey> for LoadablePlanKey {
+    fn from(selection: RecordPlanKey) -> Self {
+        Self { selection }
+    }
+}
