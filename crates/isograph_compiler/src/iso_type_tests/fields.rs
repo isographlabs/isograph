@@ -247,6 +247,21 @@ fn only_a_partial_overlap_reports_a_common_record() {
 }
 
 #[test]
+fn an_overlap_names_the_type_parameters_as_the_declarations_do() {
+    let db = db_with_fixture(
+        "iso(`field<T> Result<T, Number>.a`) iso(`field<U, V> Result<Option<U>, V>.a`)",
+    );
+    let errors = fixture_errors(db.reference());
+    let [(_, message)] = errors.as_slice() else {
+        panic!("the fixture has one error: {errors:?}")
+    };
+    assert!(
+        message.contains("a record of type `Result<Option<U>, Number>` matches"),
+        "{message}"
+    );
+}
+
+#[test]
 fn a_rejected_overlap_does_not_hide_a_later_disjoint_field() {
     let db = db_with_fixture(
         "iso(`field Array<Number>.first`) \
