@@ -27,9 +27,10 @@ use crate::check_value::{
 };
 use crate::declaration::{check_type_parameter, resolve_type_with, unparsed_type};
 use crate::resolve_selection::{
-    enum_variants, field_of_key, record_type, resolve_selection, resolve_variant,
+    enum_variants, field_key, field_parents, literal_with_key, record_type, resolve_selection,
+    resolve_variant,
 };
-use crate::schema::{LiteralContextOf, SelectableLiteral, source_selectable_definitions};
+use crate::schema::{LiteralContextOf, SelectableLiteral, literal_item};
 use crate::selectable_definition::SelectableDefinition;
 use crate::validation::{EnumSelection, ParentType, SelectableKey, TypeSource, no_target_message};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, written_field_name};
@@ -39,7 +40,7 @@ pub(crate) fn field_literal<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> Option<SelectableLiteral<'_, TProfile::HostLanguage>> {
-    source_selectable_definitions(db, client, field).next()
+    literal_item(db, literal_with_key(db, client, field)?)?.selectable()
 }
 
 pub fn field_literal_context<TProfile: CompilationProfile>(
@@ -454,8 +455,11 @@ pub fn field_parent<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> DiagnosticResult<IsoType> {
-    field_of_key(db, client, key)
-        .map(|candidate| candidate.parent.clone())
+    field_parents(db, client, key.entity(), key.selectable)
+        .iter()
+        .flatten()
+        .find(|parent| field_key(key.selectable, parent) == key)
+        .cloned()
         .ok_or_else(|| field_declaration_diagnostic(key))
 }
 

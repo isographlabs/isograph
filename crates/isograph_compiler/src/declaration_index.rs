@@ -7,24 +7,25 @@ use isograph_parser::IsoLiteralItem;
 use pico_macros::memo;
 use prelude::Postfix;
 
+use crate::selectable_definition::SelectableDefinition;
 use crate::{
-    ClientId, CompilationProfile, IsographDb, LiteralId, iso_literals_in_file, parsed_iso_literal,
-    source_file_paths,
+    ClientId, CompilationProfile, FieldOwner, IsographDb, LiteralId, iso_literals_in_file,
+    parsed_iso_literal, source_file_paths,
 };
 
-/// The literals that declare each name, in path order and then in the order of
+/// The literals that define each name, in path order and then in the order of
 /// the file.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct DeclarationIndex {
     pub entities: BTreeMap<EntityName, BTreeSet<LiteralId>>,
-    pub fields: BTreeMap<SelectableName, BTreeSet<LiteralId>>,
+    pub fields: BTreeMap<FieldOwner, BTreeMap<SelectableName, BTreeSet<LiteralId>>>,
     pub loadables: BTreeSet<LiteralId>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct DeclarationsInFile {
     entities: Vec<(EntityName, LiteralId)>,
-    fields: Vec<(SelectableName, LiteralId)>,
+    fields: Vec<(FieldOwner, SelectableName, LiteralId)>,
     loadables: Vec<LiteralId>,
 }
 
@@ -40,8 +41,9 @@ pub(crate) fn declaration_index<TProfile: CompilationProfile>(
             let literals = index.entities.entry(name.dereference()).or_default();
             literals.insert(literal.dereference());
         });
-        file.fields.iter().for_each(|(name, literal)| {
-            let literals = index.fields.entry(name.dereference()).or_default();
+        file.fields.iter().for_each(|(owner, name, literal)| {
+            let names = index.fields.entry(owner.dereference()).or_default();
+            let literals = names.entry(name.dereference()).or_default();
             literals.insert(literal.dereference());
         });
         index.loadables.extend(file.loadables.iter());
@@ -62,17 +64,60 @@ pub(crate) fn literals_declaring_entity<TProfile: CompilationProfile>(
         .unwrap_or_default()
 }
 
+/// The literals that define `name` on `owner` or on a type parameter.
 #[memo]
-pub(crate) fn literals_declaring_field<TProfile: CompilationProfile>(
+pub(crate) fn literals_defining<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: FieldOwner,
+    name: SelectableName,
+) -> BTreeSet<LiteralId> {
+    let index = declaration_index(db, client);
+    [owner, FieldOwner::EveryType]
+        .into_iter()
+        .filter_map(|owner| index.fields.get(owner.reference())?.get(name.reference()))
+        .flatten()
+        .copied()
+        .collect()
+}
+
+/// The names of the fields on `owner`.
+#[memo]
+pub(crate) fn field_names<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: FieldOwner,
+) -> BTreeSet<SelectableName> {
+    let fields = declaration_index(db, client).fields.get(owner.reference());
+    fields
+        .into_iter()
+        .flat_map(BTreeMap::keys)
+        .copied()
+        .collect()
+}
+
+/// What has at least one field.
+#[memo]
+pub(crate) fn field_owners<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeSet<FieldOwner> {
+    let fields = declaration_index(db, client).fields.reference();
+    fields.keys().copied().collect()
+}
+
+/// What has a field called `name`.
+#[memo]
+pub(crate) fn owners_defining<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: SelectableName,
-) -> BTreeSet<LiteralId> {
-    declaration_index(db, client)
-        .fields
-        .get(name.reference())
-        .cloned()
-        .unwrap_or_default()
+) -> BTreeSet<FieldOwner> {
+    let fields = declaration_index(db, client).fields.iter();
+    fields
+        .filter(|(_, names)| names.contains_key(name.reference()))
+        .map(|(owner, _)| owner.dereference())
+        .collect()
 }
 
 /// The grammar allows only ASCII characters in a name, so two names with the
@@ -81,23 +126,22 @@ fn lowercase<TName: Lookup + From<StringKey>>(name: TName) -> TName {
     name.lookup().to_ascii_lowercase().intern().to()
 }
 
-fn names_by_lowercase_name<TName: Copy + Ord + Lookup + From<StringKey>>(
-    names: impl Iterator<Item = TName>,
-) -> BTreeMap<TName, BTreeSet<TName>> {
+fn names_by_key<TKey: Ord, TName: Ord>(
+    names: impl Iterator<Item = (TKey, TName)>,
+) -> BTreeMap<TKey, BTreeSet<TName>> {
     let mut index = BTreeMap::<_, BTreeSet<_>>::new();
-    names.for_each(|name| {
-        index.entry(lowercase(name)).or_default().insert(name);
+    names.for_each(|(key, name)| {
+        index.entry(key).or_default().insert(name);
     });
     index
 }
 
-/// Empty when none of the names differs from `name`.
-fn ignoring_case<TName: Copy + Ord + Lookup + From<StringKey>>(
-    index: &BTreeMap<TName, BTreeSet<TName>>,
+/// Empty when none of `names` differs from `name`.
+fn ignoring_case<TName: Copy + Ord>(
+    names: Option<&BTreeSet<TName>>,
     name: TName,
 ) -> BTreeSet<TName> {
-    index
-        .get(lowercase(name).reference())
+    names
         .filter(|names| names.iter().any(|other| other.dereference() != name))
         .cloned()
         .unwrap_or_default()
@@ -108,7 +152,8 @@ fn entity_names_by_lowercase_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeMap<EntityName, BTreeSet<EntityName>> {
-    names_by_lowercase_name(declaration_index(db, client).entities.keys().copied())
+    let names = declaration_index(db, client).entities.keys().copied();
+    names_by_key(names.map(|name| (lowercase(name), name)))
 }
 
 /// The names of the declared entities that are `name` when case is ignored.
@@ -119,26 +164,33 @@ pub(crate) fn entity_names_ignoring_case<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> BTreeSet<EntityName> {
-    ignoring_case(entity_names_by_lowercase_name(db, client), name)
+    let names = entity_names_by_lowercase_name(db, client);
+    ignoring_case(names.get(lowercase(name).reference()), name)
 }
 
 #[memo]
 fn field_names_by_lowercase_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> BTreeMap<SelectableName, BTreeSet<SelectableName>> {
-    names_by_lowercase_name(declaration_index(db, client).fields.keys().copied())
+) -> BTreeMap<(FieldOwner, SelectableName), BTreeSet<SelectableName>> {
+    let fields = declaration_index(db, client).fields.iter();
+    names_by_key(fields.flat_map(|(owner, names)| {
+        let names = names.keys().copied();
+        names.map(|name| ((owner.dereference(), lowercase(name)), name))
+    }))
 }
 
-/// The names of the declared fields that are `name` when case is ignored.
+/// The names of the fields on `owner` that are `name` when case is ignored.
 /// Empty when none of them differs from `name`.
 #[memo]
 pub(crate) fn field_names_ignoring_case<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    owner: FieldOwner,
     name: SelectableName,
 ) -> BTreeSet<SelectableName> {
-    ignoring_case(field_names_by_lowercase_name(db, client), name)
+    let names = field_names_by_lowercase_name(db, client);
+    ignoring_case(names.get((owner, lowercase(name)).reference()), name)
 }
 
 #[memo]
@@ -167,7 +219,9 @@ fn declarations_in_file<TProfile: CompilationProfile>(
                     declarations.entities.push((declaration.name.item.0, id));
                 }
                 IsoLiteralItem::Selectable(declaration) => {
-                    declarations.fields.push((declaration.name.item.0, id));
+                    let definition = SelectableDefinition::Field(declaration);
+                    let name = definition.name().item;
+                    declarations.fields.push((definition.owner(), name, id));
                 }
                 IsoLiteralItem::Loadable(_) => declarations.loadables.push(id),
             }
@@ -179,14 +233,13 @@ fn declarations_in_file<TProfile: CompilationProfile>(
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use common_lang_types::{RelativePathToSourceFile, SelectableName};
-    use intern::string_key::Intern;
+    use common_lang_types::RelativePathToSourceFile;
     use pico_macros::memo;
     use prelude::Postfix;
 
-    use super::{declarations_in_file, literals_declaring_field};
-    use crate::test_profile::{CLIENT, TestProfile, db_with, source_path};
-    use crate::{ClientId, CompilationProfile, IsographDb, LiteralId};
+    use super::{declarations_in_file, literals_defining};
+    use crate::test_profile::{CLIENT, TestProfile, db_with, key, source_path};
+    use crate::{ClientId, CompilationProfile, IsographDb, LiteralId, SelectableKey};
 
     fn literal(path: &str, index: usize) -> LiteralId {
         LiteralId {
@@ -197,7 +250,8 @@ mod tests {
     }
 
     fn literals_of_field(db: &IsographDb<TestProfile>, name: &str) -> Vec<LiteralId> {
-        literals_declaring_field(db, CLIENT, name.intern().to())
+        let key = key("Root", name);
+        literals_defining(db, CLIENT, key.entity(), key.selectable)
             .iter()
             .copied()
             .collect()
@@ -231,19 +285,19 @@ mod tests {
     fn literal_count<TProfile: CompilationProfile>(
         db: &IsographDb<TProfile>,
         client: ClientId,
-        name: SelectableName,
+        key: SelectableKey,
     ) -> usize {
         LITERAL_READS.fetch_add(1, Ordering::SeqCst);
-        literals_declaring_field(db, client, name).len()
+        literals_defining(db, client, key.entity(), key.selectable).len()
     }
 
     #[test]
     fn a_reader_of_a_name_does_not_run_after_another_name_is_declared() {
-        let name = "a".intern().to();
+        let key = key("Root", "a");
         let mut db = db_with(&[("src/a.ts", "iso(`field Root.a`)")]);
-        literal_count(db.reference(), CLIENT, name);
+        literal_count(db.reference(), CLIENT, key);
         db.insert_disk_file(source_path("src/b.ts"), "iso(`field Root.b`)".to_owned());
-        literal_count(db.reference(), CLIENT, name);
+        literal_count(db.reference(), CLIENT, key);
         assert_eq!(LITERAL_READS.load(Ordering::SeqCst), 1);
     }
 
@@ -251,7 +305,7 @@ mod tests {
     fn the_literals_of_a_name_are_in_path_order_and_then_in_file_order() {
         let db = db_with(&[
             ("src/b.ts", "iso(`field Root.a`)"),
-            ("src/a.ts", "iso(`field Root.a`) iso(`field User.a`)"),
+            ("src/a.ts", "iso(`field Root.a`) iso(`field Root.a`)"),
         ]);
         assert_eq!(
             literals_of_field(db.reference(), "a"),

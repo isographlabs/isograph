@@ -107,6 +107,15 @@ pub enum FieldOwner {
     EveryType,
 }
 
+impl From<&IsoType> for FieldOwner {
+    fn from(parent: &IsoType) -> Self {
+        match parent {
+            IsoType::Entity(entity) => Self::Entity(entity.name()),
+            IsoType::Parameter(_) => Self::EveryType,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};

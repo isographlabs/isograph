@@ -11,17 +11,16 @@ use prelude::{ErrClone, Postfix};
 use span::WithSpan;
 
 use crate::declaration::{constructor_shape, resolve_type_arguments, resolve_type_with};
-use crate::declaration_index::literals_declaring_field;
-use crate::field_declaration::parent_parameters;
+use crate::declaration_index::{literals_defining, owners_defining};
 use crate::schema::{literal_item, selectable_name_location};
 use crate::validation::{
     EnumSelection, NonEnumType, ParentType, ReplaceableSelection, expected_enum_message,
     field_to_create, selections_in_other_fields,
 };
 use crate::{
-    ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId,
-    LiteralSpan, QuickFix, SelectableKey, field_argument_definitions, field_target,
-    field_type_parameters,
+    ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, FieldOwner, IsographDb,
+    LiteralId, LiteralSpan, QuickFix, SelectableKey, field_argument_definitions, field_parent,
+    field_target, field_type_parameters,
 };
 
 pub(crate) use crate::field_key::field_key;
@@ -102,125 +101,22 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     (entity, payload.substitute(bindings.reference())).wrap_some()
 }
 
-/// The entity of the parent, or `None` when the parent can be a type parameter,
-/// which matches every record.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct UnresolvedParent(pub Option<EntityName>);
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct KeyedField {
-    pub key: SelectableKey,
-    pub parent: IsoType,
-    pub overlaps: Vec<FieldOverlap>,
-}
-
-/// An earlier field of the same name that a record can also match.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct FieldOverlap {
-    /// The position of the earlier field in the fields of the name.
-    pub earlier: usize,
-    /// `None` when the two fields have the same key.
-    pub record: Option<iso_types::CommonRecord>,
-}
-
-/// The parent of each field of a name, or why it has none.
-pub(crate) type FieldParent = Result<KeyedField, UnresolvedParent>;
-
-/// Has one item for each literal that declares `name`, in the order of
-/// `literals_declaring_field`.
+/// The parent type of each definition of `name` on `owner` or on a type
+/// parameter, in path order. `None` when the parent has an error.
 #[memo]
-pub(crate) fn fields_named<TProfile: CompilationProfile>(
+pub(crate) fn field_parents<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    owner: FieldOwner,
     name: SelectableName,
-) -> Vec<FieldParent> {
-    let mut fields = Vec::new();
-    literals_declaring_field(db, client, name)
+) -> Vec<Option<IsoType>> {
+    literals_defining(db, client, owner, name)
         .iter()
-        .filter_map(|literal| literal_item(db, literal.dereference())?.selectable())
-        .for_each(|source| {
-            let definition = source.item;
-            let parameters = parent_parameters(definition);
-            let parent = definition
-                .parent(db, client)
-                .map(|parent| keyed_field(name, parent, fields.as_slice()))
-                .map_err(|_| {
-                    let entity = definition.parent_name();
-                    let parameter = entity.unchecked_conversion::<TypeParameterName>();
-                    UnresolvedParent(if parameters.contains(parameter.reference()) {
-                        None
-                    } else {
-                        entity.wrap_some()
-                    })
-                });
-            fields.push(parent);
-        });
-    fields
-}
-
-/// Each literal that declares `name`, with its item of `fields_named`.
-pub(crate) fn fields_with_literals<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: SelectableName,
-) -> impl Iterator<Item = (LiteralId, &FieldParent)> {
-    literals_declaring_field(db, client, name)
-        .iter()
-        .copied()
-        .zip(fields_named(db, client, name))
-}
-
-fn keyed_field(name: SelectableName, parent: IsoType, earlier: &[FieldParent]) -> KeyedField {
-    let key = field_key(name, parent.reference());
-    let overlaps = earlier
-        .iter()
-        .enumerate()
-        .filter_map(|(index, field)| {
-            let first = field.as_ref().ok()?;
-            if !first.overlaps.is_empty() {
-                return None;
-            }
-            let record = if first.key == key {
-                None
-            } else {
-                iso_types::common_record(first.parent.reference(), parent.reference())?.wrap_some()
-            };
-            FieldOverlap {
-                earlier: index,
-                record,
-            }
-            .wrap_some()
+        .map(|literal| {
+            let source = literal_item(db, literal.dereference())?.selectable()?;
+            source.item.parent(db, client).ok()
         })
-        .collect();
-    KeyedField {
-        key,
-        parent,
-        overlaps,
-    }
-}
-
-pub(crate) fn field_of_key<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    key: SelectableKey,
-) -> Option<&KeyedField> {
-    fields_named(db, client, key.selectable)
-        .iter()
-        .filter_map(|parent| parent.as_ref().ok())
-        .find(|candidate| candidate.key == key)
-}
-
-pub fn overlapping_field_definitions<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    key: SelectableKey,
-    name: SelectableName,
-) -> impl Iterator<Item = DefinitionLocation> {
-    let parent = field_of_key(db, client, key).map(|field| field.parent.reference());
-    fields_with_literals(db, client, name).filter_map(move |(literal, other)| {
-        iso_types::common_record(parent?, other.as_ref().ok()?.parent.reference())?;
-        selectable_name_location(db, literal)
-    })
+        .collect()
 }
 
 /// A field on a record.
@@ -240,17 +136,183 @@ pub(crate) fn selected_field<TProfile: CompilationProfile>(
     record: &IsoType,
     name: SelectableName,
 ) -> Option<SelectedField> {
-    fields_named(db, client, name)
+    first_field_parents(db, client, record.to(), name).find_map(|parent| {
+        SelectedField {
+            field: field_key(name, parent),
+            bindings: match_parent(parent, record)?,
+        }
+        .wrap_some()
+    })
+}
+
+/// The definitions of `name` on `owner` or on a type parameter whose parent
+/// resolves, in path order.
+pub(crate) fn definitions_on<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: FieldOwner,
+    name: SelectableName,
+) -> impl Iterator<Item = (LiteralId, &IsoType)> {
+    literals_defining(db, client, owner, name)
         .iter()
-        .filter_map(|parent| parent.as_ref().ok())
-        .filter(|candidate| candidate.overlaps.is_empty())
-        .find_map(|candidate| {
-            SelectedField {
-                field: candidate.key,
-                bindings: match_parent(candidate.parent.reference(), record)?,
+        .copied()
+        .zip(field_parents(db, client, owner, name))
+        .filter_map(|(literal, parent)| (literal, parent.as_ref()?).wrap_some())
+}
+
+/// The parent of the first definition of `name` in the project, when it is a
+/// type parameter. Every record matches it, so each later definition has an
+/// earlier one. Reads the definitions on entities only when a definition on a
+/// type parameter exists.
+#[memo]
+fn first_field_on_type_parameter<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: SelectableName,
+) -> Option<IsoType> {
+    let mut on_type_parameters = field_parents(db, client, FieldOwner::EveryType, name)
+        .iter()
+        .flatten();
+    let (_, first) =
+        overlapping_definitions(db, client, on_type_parameters.next()?, name).pop_first()?;
+    matches!(first, IsoType::Parameter(_))
+        .to_option()
+        .map(|()| first.clone())
+}
+
+/// The definitions of `name` that share no record with an earlier one of these.
+/// `definitions` has the ones on one entity and on type parameters, in path
+/// order.
+fn first_definitions<'db, TProfile: CompilationProfile, T>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    name: SelectableName,
+    definitions: impl Iterator<Item = (T, &'db IsoType)>,
+) -> impl Iterator<Item = (T, &'db IsoType)> {
+    let on_type_parameter = first_field_on_type_parameter(db, client, name).is_some();
+    definitions
+        .filter(|(_, parent)| matches!(parent, IsoType::Parameter(_)) == on_type_parameter)
+        .fold(Vec::new(), |mut first: Vec<(T, &IsoType)>, definition| {
+            let overlaps = |(_, earlier): &(T, &IsoType)| {
+                iso_types::common_record(earlier, definition.1).is_some()
+            };
+            if !first.iter().any(overlaps) {
+                first.push(definition);
             }
-            .wrap_some()
+            first
         })
+        .into_iter()
+}
+
+/// The parents of the fields called `name` that a record of `owner` can match.
+pub(crate) fn first_field_parents<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: FieldOwner,
+    name: SelectableName,
+) -> impl Iterator<Item = &IsoType> {
+    let parents = field_parents(db, client, owner, name).iter().flatten();
+    first_definitions(db, client, name, parents.map(|parent| ((), parent)))
+        .map(|((), parent)| parent)
+}
+
+/// What a definition of `name` on `owner` can share a record with.
+fn owners_beside<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: FieldOwner,
+    name: SelectableName,
+) -> Vec<FieldOwner> {
+    match owner {
+        FieldOwner::Entity(_) => owner.wrap_vec(),
+        FieldOwner::EveryType => owners_defining(db, client, name).iter().copied().collect(),
+    }
+}
+
+/// The definitions of `name` that a record of `parent` can match, in path
+/// order.
+pub(crate) fn overlapping_definitions<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    parent: &IsoType,
+    name: SelectableName,
+) -> BTreeMap<LiteralId, &'db IsoType> {
+    owners_beside(db, client, parent.to(), name)
+        .into_iter()
+        .flat_map(|owner| definitions_on(db, client, owner, name))
+        .filter(|(_, other)| iso_types::common_record(parent, other).is_some())
+        .collect()
+}
+
+/// The literal of the first definition with the key `key`.
+pub(crate) fn literal_with_key<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    key: SelectableKey,
+) -> Option<LiteralId> {
+    definitions_on(db, client, key.entity(), key.selectable)
+        .find(|(_, parent)| field_key(key.selectable, parent) == key)
+        .map(|(literal, _)| literal)
+}
+
+/// The literals that define the field of `key`, the first definition first. A
+/// field that an earlier one excludes has no further definitions.
+pub(crate) fn literals_of_field<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    key: SelectableKey,
+) -> Vec<LiteralId> {
+    let name = key.selectable;
+    let Ok(parent) = field_parent(db, client, key) else {
+        return Vec::new();
+    };
+    let mut literals = overlapping_definitions(db, client, parent, name)
+        .into_iter()
+        .skip_while(|(_, parent)| field_key(name, parent) != key)
+        .map(|(literal, _)| literal);
+    if first_field_parents(db, client, parent.to(), name).any(|first| first == parent) {
+        literals.collect()
+    } else {
+        literals.next().into_iter().collect()
+    }
+}
+
+/// The definitions before `literal` that exclude its definition of `name` on
+/// `parent`. Each comes with the record that both match, or `None` when the two
+/// have the same key.
+pub(crate) fn earlier_definitions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    parent: &IsoType,
+    name: SelectableName,
+) -> impl Iterator<Item = (LiteralId, Option<iso_types::CommonRecord>)> {
+    let key = field_key(name, parent);
+    owners_beside(db, literal.client, parent.to(), name)
+        .into_iter()
+        .flat_map(|owner| {
+            let definitions = definitions_on(db, literal.client, owner, name);
+            first_definitions(db, literal.client, name, definitions)
+        })
+        .collect::<BTreeMap<_, _>>()
+        .into_iter()
+        .take_while(move |(earlier, _)| *earlier < literal)
+        .filter_map(move |(earlier, first)| {
+            let record = iso_types::common_record(first, parent)?;
+            let same_key = field_key(name, first) == key;
+            (earlier, if same_key { None } else { record.wrap_some() }).wrap_some()
+        })
+}
+
+pub fn overlapping_field_definitions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    key: SelectableKey,
+    name: SelectableName,
+) -> impl Iterator<Item = DefinitionLocation> {
+    field_parent(db, client, key)
+        .iter()
+        .flat_map(move |parent| overlapping_definitions(db, client, parent, name))
+        .filter_map(move |(literal, _)| selectable_name_location(db, literal))
 }
 
 pub(crate) fn record_type<TProfile: CompilationProfile>(
@@ -270,13 +332,14 @@ fn unmatched<TProfile: CompilationProfile>(
     record: &IsoType,
     field: SelectableName,
 ) -> Option<String> {
-    if fields_named(db, client, field)
+    let incomplete = field_parents(db, client, record.to(), field)
         .iter()
-        .any(|candidate| match candidate.as_ref() {
-            Ok(keyed) => match_parent(keyed.parent.reference(), record).is_some(),
-            Err(unresolved) => unresolved.0.is_none() || unresolved.0 == record.entity_name(),
-        })
-    {
+        .any(|parent| {
+            parent
+                .as_ref()
+                .is_none_or(|parent| match_parent(parent, record).is_some())
+        });
+    if incomplete {
         return None;
     }
     format!("Field `{record}.{field}` is not defined.").wrap_some()
@@ -480,33 +543,97 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use common_lang_types::SelectableName;
-    use intern::string_key::Intern;
+    use iso_types::root_type;
     use pico_macros::memo;
     use prelude::Postfix;
 
-    use super::fields_named;
-    use crate::test_profile::{CLIENT, db_with, source_path};
-    use crate::{ClientId, CompilationProfile, IsographDb};
+    use super::{overlapping_definitions, selected_field, unmatched};
+    use crate::test_profile::{CLIENT, db_with, key, source_path};
+    use crate::{ClientId, CompilationProfile, IsographDb, SelectableKey, field_parent};
 
-    static FIELD_READS: AtomicUsize = AtomicUsize::new(0);
+    static MOVES: AtomicUsize = AtomicUsize::new(0);
 
     #[memo]
-    fn field_count<TProfile: CompilationProfile>(
+    fn key_after_a_move<TProfile: CompilationProfile>(
         db: &IsographDb<TProfile>,
         client: ClientId,
         name: SelectableName,
-    ) -> usize {
-        FIELD_READS.fetch_add(1, Ordering::SeqCst);
-        fields_named(db, client, name).len()
+    ) -> Option<SelectableKey> {
+        MOVES.fetch_add(1, Ordering::SeqCst);
+        selected_field(db, client, root_type().reference(), name).map(|selected| selected.field)
     }
 
     #[test]
     fn a_reader_of_a_field_does_not_run_after_its_literal_moves() {
-        let name = "a".intern().to::<SelectableName>();
-        let mut db = db_with(&[("src/a.ts", "iso(`field Root.a`)")]);
-        field_count(db.reference(), CLIENT, name);
-        db.insert_disk_file(source_path("src/a.ts"), "\niso(`field Root.a`)".to_owned());
-        field_count(db.reference(), CLIENT, name);
-        assert_eq!(FIELD_READS.load(Ordering::SeqCst), 1);
+        let key = key("Root", "a");
+        let field = "iso(`field Root.a`)";
+        let mut db = db_with(&[("src/a.ts", field)]);
+        key_after_a_move(db.reference(), CLIENT, key.selectable);
+        let moved = format!("iso(`field Root.b`)\n{field}");
+        db.insert_disk_file(source_path("src/a.ts"), moved);
+        let selected = key_after_a_move(db.reference(), CLIENT, key.selectable);
+        assert_eq!(selected.dereference(), key.wrap_some());
+        assert_eq!(MOVES.load(Ordering::SeqCst), 1);
+    }
+
+    static LOOKUPS: AtomicUsize = AtomicUsize::new(0);
+
+    /// Asks each question about the field of `key`, which is on `Root`.
+    #[memo]
+    fn lookup_count<TProfile: CompilationProfile>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        key: SelectableKey,
+    ) -> usize {
+        LOOKUPS.fetch_add(1, Ordering::SeqCst);
+        let definitions = field_parent(db, client, key)
+            .iter()
+            .flat_map(|parent| overlapping_definitions(db, client, parent, key.selectable));
+        let selected = selected_field(db, client, root_type().reference(), key.selectable);
+        selected.iter().count() + definitions.count()
+    }
+
+    #[test]
+    fn a_reader_of_a_field_does_not_run_after_its_name_is_defined_on_another_entity() {
+        let key = key("Root", "id");
+        let mut db = db_with(&[
+            ("src/pet.ts", "iso(`entity Pet`)"),
+            ("src/z.ts", "iso(`field Root.id`)"),
+        ]);
+        assert_eq!(lookup_count(db.reference(), CLIENT, key), &2);
+        db.insert_disk_file(source_path("src/a.ts"), "iso(`field Pet.id`)".to_owned());
+        assert_eq!(lookup_count(db.reference(), CLIENT, key), &2);
+        assert_eq!(LOOKUPS.load(Ordering::SeqCst), 1);
+    }
+
+    static MISSES: AtomicUsize = AtomicUsize::new(0);
+
+    #[memo]
+    fn message_of_an_unknown_field<TProfile: CompilationProfile>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        name: SelectableName,
+    ) -> Option<String> {
+        MISSES.fetch_add(1, Ordering::SeqCst);
+        unmatched(db, client, root_type().reference(), name)
+    }
+
+    #[test]
+    fn the_check_of_an_unknown_field_does_not_run_after_another_name_is_defined() {
+        let name = key("Root", "missing").selectable;
+        let mut db = db_with(&[("src/pet.ts", "iso(`entity Pet`)")]);
+        let message = "Field `Root.missing` is not defined."
+            .to_owned()
+            .wrap_some();
+        assert_eq!(
+            message_of_an_unknown_field(db.reference(), CLIENT, name),
+            &message
+        );
+        db.insert_disk_file(source_path("src/a.ts"), "iso(`field Pet.other`)".to_owned());
+        assert_eq!(
+            message_of_an_unknown_field(db.reference(), CLIENT, name),
+            &message
+        );
+        assert_eq!(MISSES.load(Ordering::SeqCst), 1);
     }
 }

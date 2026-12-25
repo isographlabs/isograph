@@ -1,5 +1,5 @@
 use common_lang_types::{DescriptionValue, DiagnosticResult, EntityName, SelectableName};
-use iso_types::IsoType;
+use iso_types::{IsoType, TypeParameterName};
 use isograph_parser::{
     IsoLiteralItem, IsographFieldDirectiveList, SelectableDeclaration, SelectionSet,
     TypeAnnotation, TypeParameterList, VariableDeclarationList, canonical_header, canonical_type,
@@ -10,7 +10,7 @@ use span::{WithSpan, WithSpanPostfix};
 use crate::directive_set::written_description;
 use crate::field_declaration::parent_parameters;
 use crate::resolve_selection::record_type;
-use crate::{ClientId, CompilationProfile, IsographDb};
+use crate::{ClientId, CompilationProfile, FieldOwner, IsographDb};
 
 /// A definition of a selectable. Its text is the parent and the name as they
 /// are written, like `Edge<T>.node`.
@@ -37,6 +37,17 @@ impl<'db> SelectableDefinition<'db> {
     pub(crate) fn parent_name(self) -> EntityName {
         let Self::Field(field) = self;
         field.parent_name().item.0
+    }
+
+    /// The parent as it is written. Its type arguments are not read.
+    pub(crate) fn owner(self) -> FieldOwner {
+        let name = self.parent_name();
+        let parameter = name.unchecked_conversion::<TypeParameterName>();
+        if parent_parameters(self).contains(parameter.reference()) {
+            FieldOwner::EveryType
+        } else {
+            FieldOwner::Entity(name)
+        }
     }
 
     /// The type of the parent. Its type parameters stay parameters.

@@ -10,7 +10,7 @@ use span::WithSpan;
 
 use super::fields_ignoring_case;
 use crate::field_key::FieldOwner;
-use crate::resolve_selection::{SelectedField, fields_named, selected_field};
+use crate::resolve_selection::{SelectedField, definitions_on, selected_field};
 use crate::schema::fields_of_record;
 use crate::{
     ClientId, CompilationProfile, EntityNameAndSelectableName, IsographDb, LiteralEdit,
@@ -122,10 +122,8 @@ pub(crate) fn field_to_create<TProfile: CompilationProfile>(
     let parent_entity_name = record.entity_name()?;
     let selectable_name = name.item.0.unchecked_conversion();
     let owner = FieldOwner::Entity(parent_entity_name);
-    let conflicts = fields_named(db, client, selectable_name)
-        .iter()
-        .flatten()
-        .any(|field| field.key.entity() == owner)
+    let conflicts = definitions_on(db, client, owner, selectable_name)
+        .any(|(_, parent)| FieldOwner::from(parent) == owner)
         || fields_ignoring_case(db, client, owner, selectable_name)
             .next()
             .is_some();

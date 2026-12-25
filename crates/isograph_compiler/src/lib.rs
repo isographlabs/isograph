@@ -84,7 +84,6 @@ pub use project_graph::{
     project_graph,
 };
 pub use record_plan_key::{RecordPlanKey, RecordPlanReader};
-use resolve_selection::fields_named;
 pub use resolve_selection::{SelectionDetails, overlapping_field_definitions};
 pub use schema::{
     CompletionCandidate, DefinitionLocation, Entity, EntityKeyword, KeySignature, LiteralContextOf,

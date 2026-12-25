@@ -44,14 +44,13 @@ use crate::check_value::{
 use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_with};
 use crate::declaration_index::{
     entity_names_ignoring_case, field_names_ignoring_case, literals_declaring_entity,
-    literals_declaring_field,
 };
 use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
 use crate::field_key::FieldOwner;
 use crate::growing_argument::growing_argument_errors;
 use crate::resolve_selection::{
-    KeyedField, enum_variants, field_key, fields_with_literals, resolve_selection, resolve_variant,
-    wildcard_payload,
+    definitions_on, earlier_definitions, enum_variants, field_key, resolve_selection,
+    resolve_variant, wildcard_payload,
 };
 use crate::schema::{
     EntityKeyword, SelectableLiteral, keyword_of, literal_item, source_entity_definitions,
@@ -486,20 +485,17 @@ pub fn fields_ignoring_case<TProfile: CompilationProfile>(
     entity: FieldOwner,
     name: SelectableName,
 ) -> impl Iterator<Item = (SelectableKey, LiteralId)> {
-    field_names_ignoring_case(db, client, name)
+    field_names_ignoring_case(db, client, entity, name)
         .iter()
-        .flat_map(move |name| {
-            let literals = literals_declaring_field(db, client, name.dereference());
-            literals.iter().map(move |literal| (literal, name))
+        .copied()
+        .flat_map(|name| {
+            let definitions = definitions_on(db, client, entity, name);
+            definitions.map(move |(literal, parent)| (literal, field_key(name, parent)))
         })
+        .filter(|(_, key)| key.entity() == entity)
         .collect::<BTreeMap<_, _>>()
         .into_iter()
-        .filter_map(move |(literal, name)| {
-            let key = declared_field(db, literal.dereference(), name.dereference())?.key;
-            (key.entity() == entity)
-                .to_option()
-                .map(|()| (key, literal.dereference()))
-        })
+        .map(|(literal, key)| (key, literal))
 }
 
 /// The error of a declaration whose name differs only in case from the name of
@@ -530,18 +526,6 @@ fn entity_case_error<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The field called `name` that `literal` declares. `None` when its parent does
-/// not resolve.
-fn declared_field<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    literal: LiteralId,
-    name: SelectableName,
-) -> Option<&KeyedField> {
-    let (_, field) = fields_with_literals(db, literal.client, name)
-        .find(|(candidate, _)| candidate == literal.reference())?;
-    field.as_ref().ok()
-}
-
 /// The errors of `definition`, which `literal` has, when an earlier definition
 /// has its name, or a name on the same entity that differs only in case.
 fn repeated_definition_errors<TProfile: CompilationProfile>(
@@ -550,7 +534,7 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
     definition: SelectableDefinition<'_>,
 ) -> Vec<Diagnostic<LiteralSpan>> {
     let name = definition.name();
-    let Some(field) = declared_field(db, literal, name.item) else {
+    let Ok(parent) = definition.parent(db, literal.client) else {
         return Vec::new();
     };
     let error = |message: String, earlier: &SelectableLiteral<'_, TProfile::HostLanguage>| {
@@ -560,14 +544,10 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
             ..Diagnostic::new(message, LiteralSpan(name.location))
         }
     };
-    let duplicates = field
-        .overlaps
-        .iter()
-        .filter_map(|overlap| {
-            let (earlier, _) =
-                fields_with_literals(db, literal.client, name.item).nth(overlap.earlier)?;
+    let duplicates = earlier_definitions(db, literal, parent.reference(), name.item)
+        .filter_map(|(earlier, record)| {
             let earlier = literal_item(db, earlier)?.selectable()?;
-            let record = common_record_text(overlap.record.as_ref());
+            let record = common_record_text(record.as_ref());
             let message = format!("Field `{definition}` is defined more than once{record}.");
             error(message, earlier.reference()).wrap_some()
         })
@@ -575,7 +555,7 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
     if !duplicates.is_empty() {
         return duplicates;
     }
-    fields_ignoring_case(db, literal.client, field.key.entity(), name.item)
+    fields_ignoring_case(db, literal.client, parent.reference().to(), name.item)
         .take_while(|(_, earlier)| earlier.dereference() != literal)
         .find(|(other, _)| other.selectable != name.item)
         .and_then(|(_, earlier)| literal_item(db, earlier)?.selectable())

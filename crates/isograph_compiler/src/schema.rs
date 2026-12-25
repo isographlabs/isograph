@@ -22,16 +22,20 @@ use crate::declaration::{
     resolve_payload, resolve_type_with, resolve_wrapper, resolved_type_parameters,
     unknown_entity_message,
 };
-use crate::declaration_index::{declaration_index, literals_declaring_entity};
+use crate::declaration_index::{
+    declaration_index, field_names, field_owners, literals_declaring_entity,
+};
 use crate::directive_set::written_description;
 use crate::field_declaration::{field_declaration_diagnostic, field_literal, field_target};
-use crate::resolve_selection::{SelectedField, fields_with_literals, selected_field};
+use crate::resolve_selection::{
+    SelectedField, field_key, first_field_parents, literals_of_field, selected_field,
+};
 use crate::selectable_definition::SelectableDefinition;
 use crate::validation::SelectableKey;
 use crate::{
-    ClientId, CompilationProfile, FileSpan, HostLanguage, IsoLiteral, IsoLiteralStartIndex,
-    IsographDb, LiteralId, LiteralSpan, NameProblem, fields_named, iso_literal, iso_literal_start,
-    parsed_iso_literal,
+    ClientId, CompilationProfile, FieldOwner, FileSpan, HostLanguage, IsoLiteral,
+    IsoLiteralStartIndex, IsographDb, LiteralId, LiteralSpan, NameProblem, iso_literal,
+    iso_literal_start, parsed_iso_literal,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -454,24 +458,18 @@ pub fn declared_field_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeSet<SelectableKey> {
-    field_names(db, client)
+    field_owners(db, client)
         .iter()
-        .flat_map(|name| fields_named(db, client, name.dereference()))
-        .filter_map(|parent| parent.as_ref().ok())
-        .filter(|candidate| candidate.overlaps.is_empty())
-        .map(|candidate| candidate.key)
-        .collect()
-}
-
-#[memo]
-fn field_names<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> BTreeSet<SelectableName> {
-    declaration_index(db, client)
-        .fields
-        .keys()
         .copied()
+        .flat_map(|owner| {
+            field_names(db, client, owner)
+                .iter()
+                .copied()
+                .flat_map(move |name| {
+                    first_field_parents(db, client, owner, name)
+                        .map(move |parent| field_key(name, parent))
+                })
+        })
         .collect()
 }
 
@@ -644,9 +642,13 @@ pub(crate) fn fields_of_record<TProfile: CompilationProfile>(
     client: ClientId,
     record: &IsoType,
 ) -> impl Iterator<Item = SelectedField> {
-    field_names(db, client)
-        .iter()
-        .filter_map(move |name| selected_field(db, client, record, name.dereference()))
+    [record.to(), FieldOwner::EveryType]
+        .into_iter()
+        .flat_map(|owner| field_names(db, client, owner))
+        .copied()
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .filter_map(move |name| selected_field(db, client, record, name))
 }
 
 #[memo]
@@ -712,23 +714,9 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> impl Iterator<Item = SelectableLiteral<'_, TProfile::HostLanguage>> {
-    let first = fields_named(db, client, key.selectable)
-        .iter()
-        .position(|parent| parent.as_ref().is_ok_and(|candidate| candidate.key == key));
-    fields_with_literals(db, client, key.selectable)
-        .enumerate()
-        .filter_map(move |(index, (literal, parent))| {
-            let first = first?;
-            if index != first {
-                parent
-                    .as_ref()
-                    .ok()?
-                    .overlaps
-                    .iter()
-                    .find(|overlap| overlap.earlier == first)?;
-            }
-            literal_item(db, literal)?.selectable()
-        })
+    literals_of_field(db, client, key)
+        .into_iter()
+        .filter_map(move |literal| literal_item(db, literal)?.selectable())
 }
 
 pub(crate) struct SourceIsoLiteralItem<'db, THost: HostLanguage, TItem = &'db IsoLiteralItem> {
