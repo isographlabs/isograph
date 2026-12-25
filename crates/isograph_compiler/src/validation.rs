@@ -14,8 +14,8 @@ use opaque_selection::selection_set_removal;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    Diagnostic, RelatedInformation, RelativePathToSourceFile, SelectableName, VariableName,
-    VariantName,
+    Diagnostic, EntityName, RelatedInformation, RelativePathToSourceFile, SelectableName,
+    VariableName, VariantName,
 };
 use indexmap::IndexSet;
 use indexmap::set::Slice;
@@ -104,14 +104,16 @@ pub fn iso_literal_validation_errors<TProfile: CompilationProfile>(
         return Vec::new();
     };
     let parsed = parsed_iso_literal(db, source.iso_literal_text.clone());
+    let mut errors = Vec::new();
     match source.declaration(parsed) {
-        Err(error) => error.wrap_vec(),
-        Ok(None) => Vec::new(),
-        Ok(Some(item)) => item_validation_errors(db, literal, item, parsed).collect(),
+        Err(error) => errors.push(error),
+        Ok(None) => {}
+        Ok(Some(item)) => {
+            item_validation_errors(db, literal, item, parsed, &mut |error| errors.push(error));
+        }
     }
+    errors
 }
-
-type ValidationErrors<'a> = Box<dyn Iterator<Item = Diagnostic<LiteralSpan>> + 'a>;
 
 fn removal(declaration: LiteralId, span: Span, title: StringKey) -> QuickFix {
     QuickFix {
@@ -150,48 +152,42 @@ fn unique_declaration<TProfile: CompilationProfile>(
         .map(|()| (literal, source))
 }
 
-fn item_validation_errors<'a, TProfile: CompilationProfile>(
-    db: &'a IsographDb<TProfile>,
+fn item_validation_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
     literal: LiteralId,
-    item: &'a IsoLiteralItem,
-    parsed: &'a ParsedIsoLiteral,
-) -> ValidationErrors<'a> {
+    item: &IsoLiteralItem,
+    parsed: &ParsedIsoLiteral,
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) {
     let client = literal.client;
     match item {
         IsoLiteralItem::Entity(declaration) => {
-            let mut errors = duplicate_entity_error(db, literal, declaration.name)
-                .or_else(|| entity_case_error(db, literal, declaration.name))
-                .into_iter()
-                .chain(declaration_errors(db, client, declaration))
-                .collect::<Vec<_>>();
+            check_entity_name(db, literal, declaration.name, report);
+            declaration_errors(db, client, declaration, report);
             if let Some(list) = declaration.directive_set.as_ref() {
                 check_directives(
                     db,
                     client,
                     DirectiveTarget::Entity(keyword_of(declaration)),
                     list.item.reference(),
-                    &mut |error| errors.push(error),
+                    report,
                 );
             }
-            errors.into_iter().boxed()
         }
         IsoLiteralItem::Selectable(declaration) => {
-            let mut errors = Vec::new();
+            selectable_declaration_errors(db, literal, declaration, parsed, report);
             if let Some(list) = declaration.directive_set.as_ref() {
                 check_directives(
                     db,
                     client,
                     DirectiveTarget::Field,
                     list.item.reference(),
-                    &mut |error| errors.push(error),
+                    report,
                 );
             }
-            selectable_declaration_errors(db, literal, declaration, parsed)
-                .chain(errors)
-                .boxed()
         }
         IsoLiteralItem::Loadable(declaration) => {
-            loadable_errors(db, client, declaration, parsed).boxed()
+            loadable_errors(db, client, declaration, parsed, report);
         }
     }
 }
@@ -201,8 +197,8 @@ fn loadable_errors<TProfile: CompilationProfile>(
     client: ClientId,
     declaration: &LoadableDeclaration,
     parsed: &ParsedIsoLiteral,
-) -> impl Iterator<Item = Diagnostic<LiteralSpan>> + use<TProfile> {
-    let mut problems = Vec::new();
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) {
     validate_loadable(
         db,
         client,
@@ -217,10 +213,10 @@ fn loadable_errors<TProfile: CompilationProfile>(
         },
         declaration,
         parsed.extra(),
-        &mut |error| problems.push(error),
+        report,
     );
-    unused_parameter_errors(parsed, &mut |error| problems.push(error));
-    selection_syntax_errors(db, client, parsed, &mut |error| problems.push(error));
+    unused_parameter_errors(parsed, report);
+    selection_syntax_errors(db, client, parsed, report);
     let directives = declaration
         .selection
         .as_ref()
@@ -232,10 +228,9 @@ fn loadable_errors<TProfile: CompilationProfile>(
             client,
             DirectiveTarget::Loadable,
             list.item.reference(),
-            &mut |error| problems.push(error),
+            report,
         );
     }
-    problems.into_iter()
 }
 
 /// `extra` holds the items that did not parse after the selection.
@@ -272,10 +267,13 @@ fn validate_loadable<TProfile: CompilationProfile>(
                 report,
             );
         });
-    duplicate_argument_definition_errors(scope.owner, scope.variables.unwrap_or_default(), list)
-        .map(|(error, _)| error)
-        .chain(literal_argument_name_errors(list))
-        .for_each(&mut *report);
+    duplicate_argument_definition_errors(
+        scope.owner,
+        scope.variables.unwrap_or_default(),
+        list,
+        &mut |error, _| report(error),
+    );
+    literal_argument_name_errors(list, report);
     let Ok(selection) = loadable.selection.as_ref() else {
         return;
     };
@@ -361,63 +359,60 @@ fn unused_names<TName: Copy + Ord>(
     })
 }
 
-/// The error of a declaration that is not the first definition of its name.
-fn duplicate_entity_error<TProfile: CompilationProfile>(
+/// Reports that an earlier entity has the same name, or a name that differs
+/// only in case.
+fn check_entity_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     name: WithSpan<EntityNameWrapper>,
-) -> Option<Diagnostic<LiteralSpan>> {
-    let related_information = if built_in(name.item.0).is_some() {
-        Vec::new()
-    } else {
-        let (earlier, source) =
-            source_entity_definitions(db, literal.client, name.item.0).next()?;
-        if earlier == literal {
-            return None;
-        }
-        earlier_declaration(earlier, source.item.name.location).wrap_vec()
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) {
+    let own = name.item.0;
+    let Some((other, earlier)) = earlier_entity(db, literal, own) else {
+        return;
     };
-    Diagnostic {
-        related_information,
-        ..Diagnostic::new(
-            format!("Entity `{}` is defined more than once.", name.item.0),
-            LiteralSpan(name.location),
-        )
-    }
-    .wrap_some()
+    let message = if other == own {
+        format!("Entity `{own}` is defined more than once.")
+    } else {
+        format!("The names of the entities `{own}` and `{other}` differ only in case.")
+    };
+    report(Diagnostic {
+        related_information: earlier.into_iter().collect(),
+        ..Diagnostic::new(message, LiteralSpan(name.location))
+    });
 }
 
-/// The error of a declaration whose name differs only in case from the name of
-/// an earlier definition.
-fn entity_case_error<TProfile: CompilationProfile>(
+/// The entity called `name` that is defined before `literal`, or else one whose
+/// name differs from `name` only in case. A built-in entity has no declaration.
+fn earlier_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
-    name: WithSpan<EntityNameWrapper>,
-) -> Option<Diagnostic<LiteralSpan>> {
-    let own = name.item.0;
+    name: EntityName,
+) -> Option<(EntityName, Option<RelatedInformation>)> {
+    if built_in(name).is_some() {
+        return (name, None).wrap_some();
+    }
+    if let Some((first, source)) = source_entity_definitions(db, literal.client, name).next()
+        && first != literal
+    {
+        let earlier = earlier_declaration(first, source.item.name.location);
+        return (name, earlier.wrap_some()).wrap_some();
+    }
     let built_in = BUILT_INS
         .iter()
         .map(|entry| entry.name)
-        .find(|built_in| built_in.lookup().eq_ignore_ascii_case(own.lookup()));
-    let (other, related_information) = if let Some(built_in) = built_in {
-        (built_in, Vec::new())
-    } else {
-        let (_, earlier) =
-            earlier_declarations_in_another_case(db, literal, DeclaredName::Entity(own)).next()?;
-        let other = literal_item(db, earlier)?.entity()?.item.name;
-        (
-            other.item.0,
-            earlier_declaration(earlier, other.location).wrap_vec(),
-        )
-    };
-    Diagnostic {
-        related_information,
-        ..Diagnostic::new(
-            format!("The names of the entities `{own}` and `{other}` differ only in case."),
-            LiteralSpan(name.location),
-        )
+        .find(|built_in| built_in.lookup().eq_ignore_ascii_case(name.lookup()));
+    if let Some(built_in) = built_in {
+        return (built_in, None).wrap_some();
     }
-    .wrap_some()
+    let (_, earlier) =
+        earlier_declarations_in_another_case(db, literal, DeclaredName::Entity(name)).next()?;
+    let other = literal_item(db, earlier)?.entity()?.item.name;
+    (
+        other.item.0,
+        earlier_declaration(earlier, other.location).wrap_some(),
+    )
+        .wrap_some()
 }
 
 /// The field called `name` that `literal` declares. `None` when its parent does
@@ -432,42 +427,50 @@ fn declared_field<TProfile: CompilationProfile>(
     field.as_ref().ok()
 }
 
-/// The error of a field whose name differs only in case from the name of an
-/// earlier field on the same entity. A field that is defined more than once has
-/// the error of a duplicate instead.
+/// Reports that the name of an earlier field on the same entity differs only in
+/// case. A field that is defined more than once has the error of a duplicate
+/// instead.
 fn field_case_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     name: WithSpan<SelectableName>,
-) -> Option<Diagnostic<LiteralSpan>> {
-    let field = declared_field(db, literal, name.item)?;
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) {
+    let Some(field) = declared_field(db, literal, name.item) else {
+        return;
+    };
     if !field.overlaps.is_empty() {
-        return None;
+        return;
     }
-    earlier_declarations_in_another_case(db, literal, DeclaredName::Selectable(name.item)).find_map(
-        |(other, earlier)| {
-            let DeclaredName::Selectable(other) = other else {
-                return None;
-            };
-            let other = declared_field(db, earlier, other)?;
-            if other.key.entity() != field.key.entity() {
-                return None;
-            }
-            let source = literal_item(db, earlier)?.selectable()?;
-            Diagnostic {
-                related_information: earlier_declaration(earlier, source.item.name.location)
-                    .wrap_vec(),
-                ..Diagnostic::new(
-                    format!(
-                        "The names of the fields `{}` and `{}` differ only in case.",
-                        field.key, other.key
-                    ),
-                    LiteralSpan(name.location),
+    let earlier =
+        earlier_declarations_in_another_case(db, literal, DeclaredName::Selectable(name.item))
+            .find_map(|(other, earlier)| {
+                let DeclaredName::Selectable(other) = other else {
+                    return None;
+                };
+                let other = declared_field(db, earlier, other)?;
+                if other.key.entity() != field.key.entity() {
+                    return None;
+                }
+                let source = literal_item(db, earlier)?.selectable()?;
+                (
+                    other.key,
+                    earlier_declaration(earlier, source.item.name.location),
                 )
-            }
-            .wrap_some()
-        },
-    )
+                    .wrap_some()
+            });
+    if let Some((other, earlier)) = earlier {
+        report(Diagnostic {
+            related_information: earlier.wrap_vec(),
+            ..Diagnostic::new(
+                format!(
+                    "The names of the fields `{}` and `{other}` differ only in case.",
+                    field.key
+                ),
+                LiteralSpan(name.location),
+            )
+        });
+    }
 }
 
 /// `name` is the span of the name that `literal` declares.
@@ -497,19 +500,17 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     literal: LiteralId,
     declaration: &SelectableDeclaration,
     parsed: &ParsedIsoLiteral,
-) -> impl Iterator<Item = Diagnostic<LiteralSpan>> {
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) {
     let client = literal.client;
-    let mut problems = Vec::new();
-    let (parent, parameters) = field_header_check(db, client, declaration, &mut |error| {
-        problems.push(error);
-    });
+    let (parent, parameters) = field_header_check(db, client, declaration, report);
     let name = declaration.name.item.0;
     let key = parent.as_ref().map_or_else(
         || SelectableKey::bare(declaration.parent_name().item.0, name),
         |parent| field_key(name, parent),
     );
     if let Some(candidate) = declared_field(db, literal, name) {
-        problems.extend(candidate.overlaps.iter().map(|overlap| {
+        candidate.overlaps.iter().for_each(|overlap| {
             let message = format!(
                 "Field `{}` is defined more than once{}.",
                 candidate.key,
@@ -521,35 +522,30 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
                     let source = literal_item(db, earlier)?.selectable()?;
                     earlier_declaration(earlier, source.item.name.location).wrap_some()
                 });
-            Diagnostic {
+            report(Diagnostic {
                 related_information: earlier.into_iter().collect(),
                 ..Diagnostic::new(message, LiteralSpan(declaration.name.location))
-            }
-        }));
+            });
+        });
     }
-    problems.extend(field_case_error(
+    field_case_error(
         db,
         literal,
         name.with_span(declaration.name.location),
-    ));
+        report,
+    );
     let owner = SelectionOwner::Field(key);
     let variables = declaration.variable_definitions.as_ref();
-    duplicate_argument_definition_errors(owner, &[], variables).for_each(|(error, annotation)| {
-        problems.push(error);
-        let _ = resolve_type_with(
-            db,
-            client,
-            parameters.as_slice(),
-            annotation,
-            &mut |error| problems.push(error),
-        );
+    duplicate_argument_definition_errors(owner, &[], variables, &mut |error, annotation| {
+        report(error);
+        let _ = resolve_type_with(db, client, parameters.as_slice(), annotation, report);
     });
-    problems.extend(literal_argument_name_errors(variables));
+    literal_argument_name_errors(variables, report);
     let Some(selection_set) = declaration.selection_set.as_ref() else {
-        return problems.into_iter();
+        return;
     };
-    selection_syntax_errors(db, client, parsed, &mut |error| problems.push(error));
-    unused_parameter_errors(parsed, &mut |error| problems.push(error));
+    selection_syntax_errors(db, client, parsed, report);
+    unused_parameter_errors(parsed, report);
     if let Some(parent) = parent {
         let variables = argument_definitions(db, client, parameters.as_slice(), variables);
         let scope = Scope {
@@ -566,7 +562,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
                 type_source: None,
             },
             selection_set.item.reference(),
-            &mut |error| problems.push(error),
+            report,
         );
         self_selection_errors(
             db,
@@ -574,19 +570,20 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             key,
             parent.reference(),
             selection_set.item.reference(),
-            &mut |error| problems.push(error),
+            report,
         );
-        growing_argument_errors(db, client, key, parsed, &mut |error| problems.push(error));
+        growing_argument_errors(db, client, key, parsed, report);
     }
-    problems.into_iter()
 }
 
-/// The names of `enclosing` count as declared.
-pub(crate) fn duplicate_argument_definition_errors<'a>(
+/// The names of `enclosing` count as declared. `report` also receives the type
+/// of the variable that repeats a name.
+pub(crate) fn duplicate_argument_definition_errors(
     owner: SelectionOwner,
     enclosing: &[ArgumentDefinition],
-    variables: Option<&'a WithSpan<VariableDeclarationList>>,
-) -> impl Iterator<Item = (Diagnostic<LiteralSpan>, &'a WithSpan<TypeAnnotation>)> + use<'a> {
+    variables: Option<&WithSpan<VariableDeclarationList>>,
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>, &WithSpan<TypeAnnotation>),
+) {
     let mut seen = enclosing
         .iter()
         .map(|definition| definition.name)
@@ -594,30 +591,32 @@ pub(crate) fn duplicate_argument_definition_errors<'a>(
     variables
         .into_iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .filter_map(move |variable| {
+        .for_each(|variable| {
             let name = variable.item.name.reference();
-            let DuplicateKey(duplicate) =
-                insert_into_set_if_unique(&mut seen, name.item.0).err()?;
-            let message = format!("`{owner}` declares `{duplicate}` more than once.");
-            (
-                Diagnostic::new(message, LiteralSpan(name.location)),
-                variable.item.type_.reference(),
-            )
-                .wrap_some()
-        })
+            if let Err(DuplicateKey(duplicate)) = insert_into_set_if_unique(&mut seen, name.item.0)
+            {
+                let message = format!("`{owner}` declares `{duplicate}` more than once.");
+                report(
+                    Diagnostic::new(message, LiteralSpan(name.location)),
+                    variable.item.type_.reference(),
+                );
+            }
+        });
 }
 
 pub(crate) fn literal_argument_name_errors(
     variables: Option<&WithSpan<VariableDeclarationList>>,
-) -> impl Iterator<Item = Diagnostic<LiteralSpan>> + '_ {
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) {
     variables
         .into_iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .filter_map(|variable| {
+        .for_each(|variable| {
             let name = variable.item.name;
-            variable_name_error(name.item.0)
-                .map(|message| Diagnostic::new(message, LiteralSpan(name.location)))
-        })
+            if let Some(message) = variable_name_error(name.item.0) {
+                report(Diagnostic::new(message, LiteralSpan(name.location)));
+            }
+        });
 }
 
 pub fn variable_name_error(name: VariableName) -> Option<&'static str> {

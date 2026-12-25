@@ -237,7 +237,7 @@ fn type_parameters<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &EntityDeclaration,
-    mut report: impl FnMut(Diagnostic<LiteralSpan>),
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> IndexSet<TypeParameterName> {
     let mut parameters = IndexSet::new();
     declaration
@@ -246,7 +246,7 @@ fn type_parameters<TProfile: CompilationProfile>(
         .flatten()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
         .for_each(|parameter| {
-            check_type_parameter(db, client, &mut parameters, parameter, &mut report);
+            check_type_parameter(db, client, &mut parameters, parameter, report);
         });
     parameters
 }
@@ -294,48 +294,45 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     declaration: &EntityDeclaration,
-) -> Vec<Diagnostic<LiteralSpan>> {
-    let mut errors = Vec::new();
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) {
     let name = declaration.name;
     if let Some(message) = entity_name_error(name.item.0) {
-        errors.push(Diagnostic::new(message, LiteralSpan(name.location)));
+        report(Diagnostic::new(message, LiteralSpan(name.location)));
     }
-    let parameters = type_parameters(db, client, declaration, |error| errors.push(error));
+    let parameters = type_parameters(db, client, declaration, report);
+    let parameters = parameters.as_slice();
     let Some(Ok(body)) = declaration.body.as_ref() else {
-        return errors;
-    };
-    let mut check_type = |annotation: &WithSpan<TypeAnnotation>,
-                          errors: &mut Vec<Diagnostic<LiteralSpan>>| {
-        let _ = resolve_type_with(
-            db,
-            client,
-            parameters.as_slice(),
-            annotation,
-            &mut |error| errors.push(error),
-        );
+        return;
     };
     match body.item.reference() {
         EntityBody::Wrapper(wrapped) => {
-            check_wrapper(wrapped, body.location, &mut check_type, &mut errors);
+            check_wrapper(db, client, parameters, wrapped, body.location, report);
         }
         EntityBody::Record(record) => {
             let mut keys = BTreeSet::new();
             items_that_parsed(record.0.reference()).for_each(|member| {
                 let key = member.item.key;
                 if let Err(DuplicateKey(name)) = insert_into_set_if_unique(&mut keys, key.item.0) {
-                    errors.push(Diagnostic::new(
+                    report(Diagnostic::new(
                         format!("This record declares the key `{name}` more than once."),
                         LiteralSpan(key.location),
                     ));
                 }
-                check_type(member.item.type_.reference(), &mut errors);
+                let _ = resolve_type_with(
+                    db,
+                    client,
+                    parameters,
+                    member.item.type_.reference(),
+                    report,
+                );
                 if let Some(list) = member.item.directive_set.as_ref() {
                     check_directives(
                         db,
                         client,
                         DirectiveTarget::RecordKey,
                         list.item.reference(),
-                        &mut |error| errors.push(error),
+                        report,
                     );
                 }
             });
@@ -343,59 +340,65 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
             let ids = items_that_parsed(record.0.reference()).filter_map(|member| {
                 directive_named(member.item.directive_set.as_ref()?.item.reference(), id)
             });
-            errors.extend(ids.skip(1).map(|directive| {
-                Diagnostic::new(
+            ids.skip(1).for_each(|directive| {
+                report(Diagnostic::new(
                     "A struct accepts `@id` on only one key. For an ID with several parts, use a struct as the type of the key.",
                     LiteralSpan(directive.location),
-                )
-            }));
+                ));
+            });
         }
         EntityBody::Enum(variants) => {
             let mut names = BTreeSet::new();
             items_that_parsed(variants.0.reference()).for_each(|variant| {
                 let name = variant.item.name;
                 if let Some(message) = variant_name_error(name.item.0) {
-                    errors.push(Diagnostic::new(message, LiteralSpan(name.location)));
+                    report(Diagnostic::new(message, LiteralSpan(name.location)));
                 }
                 if let Err(DuplicateKey(duplicate)) =
                     insert_into_set_if_unique(&mut names, name.item.0)
                 {
-                    errors.push(Diagnostic::new(
+                    report(Diagnostic::new(
                         format!("This enum declares the variant `{duplicate}` more than once."),
                         LiteralSpan(name.location),
                     ));
                 }
                 if let Some(payload) = variant.item.payload.as_ref() {
                     check_wrapper(
+                        db,
+                        client,
+                        parameters,
                         payload.item.reference(),
                         payload.location,
-                        &mut check_type,
-                        &mut errors,
+                        report,
                     );
                 }
             });
         }
     }
-    errors
 }
 
-fn check_wrapper(
+fn check_wrapper<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
     wrapped: &WrappedType,
     location: Span,
-    check: &mut impl FnMut(&WithSpan<TypeAnnotation>, &mut Vec<Diagnostic<LiteralSpan>>),
-    errors: &mut Vec<Diagnostic<LiteralSpan>>,
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     let slots = wrapped.0.as_slice();
     if let Ok(items) = every_item(slots)
         && items.len() != 1
     {
         let location = items.get(1).map_or(location, |second| second.location);
-        errors.push(Diagnostic::new(
+        report(Diagnostic::new(
             "A payload in parentheses holds exactly one type, as in `(String)`.",
             LiteralSpan(location),
         ));
     }
-    items_that_parsed(slots).for_each(|item| check(item.item.0.reference(), errors));
+    items_that_parsed(slots).for_each(|item| {
+        let annotation = item.item.0.reference();
+        let _ = resolve_type_with(db, client, type_parameters, annotation, report);
+    });
 }
 
 fn scoped_type_parameter(
