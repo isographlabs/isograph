@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { portraitCredit as resolver } from '../../../../data-layer/fields';
+import type { portraitCredit as resolver } from '../../../../data-layer/fields.ts';
 
 export declare function President__portraitCredit__constructed_field(
   constructedField: ReturnType<typeof resolver>,

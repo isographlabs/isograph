@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { uppercase as resolver } from '../../../../data-layer/fields';
+import type { uppercase as resolver } from '../../../../data-layer/fields.ts';
 
 export declare function String__uppercase__constructed_field(
   constructedField: ReturnType<typeof resolver>,

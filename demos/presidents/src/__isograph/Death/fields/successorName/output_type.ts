@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { successorName as resolver } from '../../../../data-layer/fields';
+import type { successorName as resolver } from '../../../../data-layer/fields.ts';
 
 export declare function Death__successorName__constructed_field(
   constructedField: ReturnType<typeof resolver>,

@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { number as resolver } from '../../../../data-layer/fields';
+import type { number as resolver } from '../../../../data-layer/fields.ts';
 
 export declare function Term__number__constructed_field(
   constructedField: ReturnType<typeof resolver>,

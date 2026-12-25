@@ -610,10 +610,10 @@ where
     .wrap_ok()
 }
 
-/// `target` is a path from the artifact folder, without an extension. A module
-/// in the folder of `importer` gets the specifier `./<file>`. Any other module
-/// gets one `..` for each folder between the artifact folder and `importer`,
-/// followed by `target`.
+/// `target` is a path from the artifact folder. A module in the folder of
+/// `importer` gets the specifier `./<file>`. Any other module gets one `..` for
+/// each folder between the artifact folder and `importer`, followed by
+/// `target`.
 fn relative_module(importer: ArtifactPath, target: &str) -> ImportedModule {
     let importer_folder = importer.as_str().rsplit_once('/').map(|(folder, _)| folder);
     let from_importer = match target.rsplit_once('/') {

@@ -69,6 +69,31 @@ Add two aliases to your `tsconfig.json`'s `compilerOptions` field. These alias s
 }
 ```
 
+## Allow imports with a TypeScript extension
+
+The generated files import your source files with their extension, for example `'../HomePage.tsx'`. TypeScript accepts such an import of a value only with a setting in the `compilerOptions` of your `tsconfig.json`. Which one depends on whether `tsc` writes the JavaScript of your project:
+
+- If a bundler such as NextJS or Vite does, `tsc` only checks types, and `noEmit` is `true`. Add [`allowImportingTsExtensions`](https://www.typescriptlang.org/tsconfig/#allowImportingTsExtensions). This is the case in this quickstart:
+
+  ```json
+  {
+    "compilerOptions": {
+      "noEmit": true,
+      "allowImportingTsExtensions": true
+    }
+  }
+  ```
+
+- If `tsc` does, add [`rewriteRelativeImportExtensions`](https://www.typescriptlang.org/tsconfig/#rewriteRelativeImportExtensions) instead. TypeScript then accepts these imports and writes `'../HomePage.js'` into the JavaScript. It needs TypeScript 5.7 or later. TypeScript does not accept `allowImportingTsExtensions` in a project that writes JavaScript.
+
+  ```json
+  {
+    "compilerOptions": {
+      "rewriteRelativeImportExtensions": true
+    }
+  }
+  ```
+
 ## Create a `.babelrc.js`
 
 To enable Babel and the Isograph Babel plugin, create a `.babelrc.js` with the following contents:

@@ -1,6 +1,6 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { readFields, returnData } from '@isograph/runtime';
-import { terms as Root__terms__resolver } from '../../../data-layer/fields';
+import { terms as Root__terms__resolver } from '../../../data-layer/fields.ts';
 import Term__record_plan__b9861bf7c4bdb32b from '../../Term/record_plans/b9861bf7c4bdb32b';
 
 let recordPlan: NestedPlan | null = null;

@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { edges as resolver } from '../../../../data-layer/connection';
+import type { edges as resolver } from '../../../../data-layer/connection.ts';
 
 declare const typed: (<T>() => ReturnType<typeof resolver>) & typeof resolver;
 export declare function Connection__edges__constructed_field<T>(

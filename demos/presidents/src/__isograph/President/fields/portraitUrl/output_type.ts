@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { portraitUrl as resolver } from '../../../../data-layer/fields';
+import type { portraitUrl as resolver } from '../../../../data-layer/fields.ts';
 
 export declare function President__portraitUrl__constructed_field(
   constructedField: ReturnType<typeof resolver>,

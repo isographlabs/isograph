@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { presidentsConnection as resolver } from '../../../../data-layer/fields';
+import type { presidentsConnection as resolver } from '../../../../data-layer/fields.ts';
 
 export declare function Root__presidentsConnection__constructed_field(
   constructedField: ReturnType<typeof resolver>[0],

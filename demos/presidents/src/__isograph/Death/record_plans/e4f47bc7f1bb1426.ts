@@ -4,7 +4,7 @@ import {
   date as Death__date__resolver,
   reason as Death__reason__resolver,
   successorName as Death__successorName__resolver,
-} from '../../../data-layer/fields';
+} from '../../../data-layer/fields.ts';
 import DeathReason__record_plan__8f914dadc91f6b37 from '../../DeathReason/record_plans/8f914dadc91f6b37';
 
 let recordPlan: NestedPlan | null = null;

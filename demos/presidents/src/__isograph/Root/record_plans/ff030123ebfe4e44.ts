@@ -1,7 +1,7 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { readFields } from '@isograph/runtime';
-import { LineagePage as Root__LineagePage__resolver } from '../../../application/pages/LineagePage';
-import { term as Root__term__resolver } from '../../../data-layer/fields';
+import { LineagePage as Root__LineagePage__resolver } from '../../../application/pages/LineagePage.tsx';
+import { term as Root__term__resolver } from '../../../data-layer/fields.ts';
 import Option__record_plan__c2c652a2770b4f71 from '../../Option/record_plans/c2c652a2770b4f71';
 
 let recordPlan: NestedPlan | null = null;

@@ -3,7 +3,7 @@ import { readFields, returnData } from '@isograph/runtime';
 import {
   birthplace as President__birthplace__resolver,
   funFact as President__funFact__resolver,
-} from '../../../data-layer/fields';
+} from '../../../data-layer/fields.ts';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {

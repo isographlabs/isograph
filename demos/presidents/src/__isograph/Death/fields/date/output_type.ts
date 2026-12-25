@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { date as resolver } from '../../../../data-layer/fields';
+import type { date as resolver } from '../../../../data-layer/fields.ts';
 
 export declare function Death__date__constructed_field(
   constructedField: ReturnType<typeof resolver>,

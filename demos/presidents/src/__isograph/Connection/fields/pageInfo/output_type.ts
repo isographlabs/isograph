@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { pageInfo as resolver } from '../../../../data-layer/connection';
+import type { pageInfo as resolver } from '../../../../data-layer/connection.ts';
 
 declare const typed: (<T>() => ReturnType<typeof resolver>) & typeof resolver;
 export declare function Connection__pageInfo__constructed_field<T>(

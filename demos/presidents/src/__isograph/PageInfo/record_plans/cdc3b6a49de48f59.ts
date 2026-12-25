@@ -3,7 +3,7 @@ import { readFields, wholeRecord } from '@isograph/runtime';
 import {
   endCursor as PageInfo__endCursor__resolver,
   hasNextPage as PageInfo__hasNextPage__resolver,
-} from '../../../data-layer/connection';
+} from '../../../data-layer/connection.ts';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {

@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { asString as resolver } from '../../../../data-layer/fields';
+import type { asString as resolver } from '../../../../data-layer/fields.ts';
 
 export declare function Name__asString__constructed_field(
   constructedField: ReturnType<typeof resolver>,

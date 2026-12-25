@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { hasNextPage as resolver } from '../../../../data-layer/connection';
+import type { hasNextPage as resolver } from '../../../../data-layer/connection.ts';
 
 export declare function PageInfo__hasNextPage__constructed_field(
   constructedField: ReturnType<typeof resolver>,

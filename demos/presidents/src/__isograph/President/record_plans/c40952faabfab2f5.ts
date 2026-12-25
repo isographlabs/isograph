@@ -5,21 +5,21 @@ import {
   returnData,
   wholeRecord,
 } from '@isograph/runtime';
-import { NameplateControls as President__NameplateControls__resolver } from '../../../application/components/NameplateControls';
-import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait';
-import { RevealFunFact as President__RevealFunFact__resolver } from '../../../application/components/RevealFunFact';
-import { TabTitle as President__TabTitle__resolver } from '../../../application/components/TabTitle';
+import { NameplateControls as President__NameplateControls__resolver } from '../../../application/components/NameplateControls.tsx';
+import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait.tsx';
+import { RevealFunFact as President__RevealFunFact__resolver } from '../../../application/components/RevealFunFact.tsx';
+import { TabTitle as President__TabTitle__resolver } from '../../../application/components/TabTitle.ts';
 import {
   ZoomControls as President__ZoomControls__resolver,
   ZoomablePortrait as President__ZoomablePortrait__resolver,
-} from '../../../application/components/ZoomablePortrait';
+} from '../../../application/components/ZoomablePortrait.tsx';
 import {
   isFavorite as President__isFavorite__resolver,
   name as President__name__resolver,
   portraitCredit as President__portraitCredit__resolver,
   portraitUrl as President__portraitUrl__resolver,
   zoom as President__zoom__resolver,
-} from '../../../data-layer/fields';
+} from '../../../data-layer/fields.ts';
 import Name__record_plan__78c500c0227a6713 from '../../Name/record_plans/78c500c0227a6713';
 import President__record_plan__ea0584c2dd65aed3 from './ea0584c2dd65aed3';
 

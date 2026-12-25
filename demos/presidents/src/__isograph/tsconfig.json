@@ -3,6 +3,8 @@
         "noUnusedLocals": false,
         "noUnusedParameters": false,
         "jsx": "preserve",
-        "esModuleInterop": true
+        "esModuleInterop": true,
+        "allowImportingTsExtensions": true,
+        "noEmit": true
     }
 }

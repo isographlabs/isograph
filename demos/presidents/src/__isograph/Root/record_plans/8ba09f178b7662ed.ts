@@ -1,6 +1,6 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { readFields } from '@isograph/runtime';
-import { presidentsConnection as Root__presidentsConnection__resolver } from '../../../data-layer/fields';
+import { presidentsConnection as Root__presidentsConnection__resolver } from '../../../data-layer/fields.ts';
 import Connection__record_plan__ce71b9801ec7b29d from '../../Connection/record_plans/ce71b9801ec7b29d';
 
 let recordPlan: NestedPlan | null = null;

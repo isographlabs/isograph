@@ -1,11 +1,11 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { readFields } from '@isograph/runtime';
-import { Stepper as Root__Stepper__resolver } from '../../../application/components/Stepper';
-import { GalleryPage as Root__GalleryPage__resolver } from '../../../application/pages/GalleryPage';
+import { Stepper as Root__Stepper__resolver } from '../../../application/components/Stepper.tsx';
+import { GalleryPage as Root__GalleryPage__resolver } from '../../../application/pages/GalleryPage.tsx';
 import {
   neighbor as Root__neighbor__resolver,
   term as Root__term__resolver,
-} from '../../../data-layer/fields';
+} from '../../../data-layer/fields.ts';
 import Option__record_plan__143bea67869a1fc6 from '../../Option/record_plans/143bea67869a1fc6';
 import Option__record_plan__b254cc3cd9deb2de from '../../Option/record_plans/b254cc3cd9deb2de';
 

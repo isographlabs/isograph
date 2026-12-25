@@ -1,12 +1,12 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { readFields, returnData, wholeRecord } from '@isograph/runtime';
-import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait';
+import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait.tsx';
 import {
   isFavorite as President__isFavorite__resolver,
   name as President__name__resolver,
   portraitCredit as President__portraitCredit__resolver,
   portraitUrl as President__portraitUrl__resolver,
-} from '../../../data-layer/fields';
+} from '../../../data-layer/fields.ts';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {

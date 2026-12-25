@@ -57,7 +57,8 @@ where
     SourceExport { name, path }.wrap_ok()
 }
 
-/// The path has no extension and uses `/` as the separator.
+/// The path keeps the extension of the source file, because `a.ts` and `a.tsx`
+/// can stand next to each other. Its separator is `/`.
 #[memo]
 pub(crate) fn source_from_artifact_folder<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -70,12 +71,7 @@ pub(crate) fn source_from_artifact_folder<TProfile: CompilationProfile>(
     directory
         .join(path)
         .relative_to(directory.join_artifact_folder(artifact_folder).as_absolute_path())
-        .map(|relative| {
-            relative
-                .with_extension("")
-                .to_string_lossy()
-                .replace('\\', "/")
-        })
+        .map(|relative| relative.to_string_lossy().replace('\\', "/"))
         .map_err(|error| {
             Diagnostic::new(
                 format!(

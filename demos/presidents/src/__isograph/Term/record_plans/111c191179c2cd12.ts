@@ -1,11 +1,11 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { readFields, wholeRecord } from '@isograph/runtime';
-import { Card as Term__Card__resolver } from '../../../application/components/Card';
+import { Card as Term__Card__resolver } from '../../../application/components/Card.tsx';
 import {
   number as Term__number__resolver,
   president as Term__president__resolver,
   yearsInOffice as Term__yearsInOffice__resolver,
-} from '../../../data-layer/fields';
+} from '../../../data-layer/fields.ts';
 import President__record_plan__7f4b94d3fa18626e from '../../President/record_plans/7f4b94d3fa18626e';
 
 let recordPlan: NestedPlan | null = null;

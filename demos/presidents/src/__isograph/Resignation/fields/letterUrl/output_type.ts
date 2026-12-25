@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { letterUrl as resolver } from '../../../../data-layer/fields';
+import type { letterUrl as resolver } from '../../../../data-layer/fields.ts';
 
 export declare function Resignation__letterUrl__constructed_field(
   constructedField: ReturnType<typeof resolver>,

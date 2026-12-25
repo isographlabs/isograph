@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { endCursor as resolver } from '../../../../data-layer/connection';
+import type { endCursor as resolver } from '../../../../data-layer/connection.ts';
 
 export declare function PageInfo__endCursor__constructed_field(
   constructedField: ReturnType<typeof resolver>,

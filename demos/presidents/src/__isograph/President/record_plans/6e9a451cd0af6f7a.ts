@@ -5,14 +5,14 @@ import {
   returnData,
   wholeRecord,
 } from '@isograph/runtime';
-import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait';
+import { Portrait as President__Portrait__resolver } from '../../../application/components/Portrait.tsx';
 import {
   facts as President__facts__resolver,
   isFavorite as President__isFavorite__resolver,
   name as President__name__resolver,
   portraitCredit as President__portraitCredit__resolver,
   portraitUrl as President__portraitUrl__resolver,
-} from '../../../data-layer/fields';
+} from '../../../data-layer/fields.ts';
 import President__record_plan__630c58d73be1b2cf from './630c58d73be1b2cf';
 
 let recordPlan: NestedPlan | null = null;

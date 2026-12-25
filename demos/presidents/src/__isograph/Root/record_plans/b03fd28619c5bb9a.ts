@@ -1,7 +1,7 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { readFields } from '@isograph/runtime';
-import { MountRushmorePage as Root__MountRushmorePage__resolver } from '../../../application/pages/MountRushmorePage';
-import { term as Root__term__resolver } from '../../../data-layer/fields';
+import { MountRushmorePage as Root__MountRushmorePage__resolver } from '../../../application/pages/MountRushmorePage.tsx';
+import { term as Root__term__resolver } from '../../../data-layer/fields.ts';
 import Option__record_plan__b5215b85a494aa70 from '../../Option/record_plans/b5215b85a494aa70';
 
 let recordPlan: NestedPlan | null = null;

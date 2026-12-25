@@ -3,7 +3,7 @@ import { readFields, wholeRecord } from '@isograph/runtime';
 import {
   effectiveDate as Resignation__effectiveDate__resolver,
   letterUrl as Resignation__letterUrl__resolver,
-} from '../../../data-layer/fields';
+} from '../../../data-layer/fields.ts';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {

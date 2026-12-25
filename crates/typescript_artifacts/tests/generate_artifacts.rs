@@ -112,11 +112,11 @@ fn position(text: &str, needle: &str) -> usize {
 }
 
 #[test]
-fn tsconfig_json_is_upstreams_text_with_a_trailing_newline() {
+fn tsconfig_json_accepts_the_imports_of_source_files() {
     let artifacts = generated(&[]);
     assert_eq!(
         text_at(artifacts.as_slice(), "tsconfig.json"),
-        "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true\n    }\n}\n"
+        "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true,\n        \"allowImportingTsExtensions\": true,\n        \"noEmit\": true\n    }\n}\n"
     );
 }
 
@@ -225,14 +225,31 @@ fn a_source_file_is_imported_relative_to_each_artifact() {
     for (path, specifier) in [
         (
             "Pet/fields/owner/output_type.ts",
-            "from '../../../../pages/Home'",
+            "from '../../../../pages/Home.tsx'",
         ),
         ("Pet/fields/owner/param_type.ts", "from '../../../types'"),
-        ("types.ts", "from '../pages/Home'"),
+        ("types.ts", "from '../pages/Home.tsx'"),
     ] {
         let text = text_at(artifacts.as_slice(), path);
         assert!(text.contains(specifier), "{path}\n{text}");
     }
+}
+
+#[test]
+fn two_source_files_that_differ_only_in_the_extension_are_imported_separately() {
+    let artifacts = generated(&[
+        ("src/a.ts", "export const A = iso(`entity A`)<null>();"),
+        ("src/a.tsx", "export const B = iso(`entity B`)<null>();"),
+    ]);
+    let types = text_at(artifacts.as_slice(), "types.ts");
+    assert!(
+        types.contains("{ A as A__entity } from '../a.ts'"),
+        "{types}"
+    );
+    assert!(
+        types.contains("{ B as B__entity } from '../a.tsx'"),
+        "{types}"
+    );
 }
 
 #[test]
@@ -1188,7 +1205,7 @@ fn an_output_directory_outside_the_config_directory_is_supported() {
     let artifacts = artifacts_of(db.reference());
     let plan = plan_of_loadable(artifacts.as_slice(), "fn() => Only");
     assert!(
-        plan.contains("'../../../../project/src/HomePage'"),
+        plan.contains("'../../../../project/src/HomePage.tsx'"),
         "{plan}"
     );
 }

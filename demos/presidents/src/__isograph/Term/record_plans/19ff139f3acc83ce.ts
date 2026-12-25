@@ -1,12 +1,12 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
 import { readFields, wholeRecord } from '@isograph/runtime';
-import { Nameplate as Term__Nameplate__resolver } from '../../../application/components/Nameplate';
+import { Nameplate as Term__Nameplate__resolver } from '../../../application/components/Nameplate.tsx';
 import {
   number as Term__number__resolver,
   president as Term__president__resolver,
   termEnd as Term__termEnd__resolver,
   yearsInOffice as Term__yearsInOffice__resolver,
-} from '../../../data-layer/fields';
+} from '../../../data-layer/fields.ts';
 import President__record_plan__c40952faabfab2f5 from '../../President/record_plans/c40952faabfab2f5';
 import TermEnd__record_plan__49b4339715547ba2 from '../../TermEnd/record_plans/49b4339715547ba2';
 

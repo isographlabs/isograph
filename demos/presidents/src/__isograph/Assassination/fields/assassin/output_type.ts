@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { assassin as resolver } from '../../../../data-layer/fields';
+import type { assassin as resolver } from '../../../../data-layer/fields.ts';
 
 export declare function Assassination__assassin__constructed_field(
   constructedField: ReturnType<typeof resolver>,
