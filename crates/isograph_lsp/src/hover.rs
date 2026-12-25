@@ -8,7 +8,7 @@ use isograph_compiler::{
     FileSpan, HostLanguage, IsographDb, KeySignature, LiteralId, LiteralSpan, ParentKeyKind,
     Selectable, SelectableDefinition, SelectionDetails, anonymous_field, document_language,
     entity_named, field_header, field_target, field_type_parameters, field_value_parameters,
-    item_context, key_signature, key_signature_of_declaration, loadable_literals, loadable_text,
+    key_signature, key_signature_of_declaration, loadable_literals, loadable_text,
     parameter_for_argument, selection_hover, target_detail_of_declaration, variable_for_path,
     variant_signature, variant_signature_of_declaration,
 };
@@ -24,9 +24,9 @@ use isograph_parser::{
 };
 use prelude::Postfix;
 
-use crate::entity_or_selectable::entity_of_selection_set;
 use crate::line_index::{byte_offset_at_lsp_position, iso_literal_line_index};
 use crate::markdown::{document_iso_literal, document_iso_literals, parsed_iso_literal_by_id};
+use crate::reference_index::literal_references_by_id;
 
 /// The range of the hover is the char under `position`. `artifact_uri` returns
 /// `None` when the project has no folder for generated files.
@@ -61,6 +61,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
     artifact_uri: impl Fn(ArtifactPath) -> Option<lsp_types::Uri>,
 ) -> Option<String> {
     let client = literal_id.client;
+    let references = || literal_references_by_id(db, literal_id);
     match node.reference() {
         IsographResolutionNode::SelectableNameWrapper(name) => {
             selectable_name_hover(db, client, name)
@@ -70,7 +71,6 @@ fn hover_markdown<TProfile: CompilationProfile>(
                 selection_hover_markdown(db, client, selection)
             }
             SelectionNameWrapperParent::AliasedSelection(selection) => {
-                let set = selection.parent.parent.reference();
                 match selection.inner.item.item.reference() {
                     SelectionItem::SelectionSet(_) => None,
                     SelectionItem::Field(_) | SelectionItem::Loadable(_) => {
@@ -78,8 +78,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
                         selection_hover_markdown(db, client, field.reference())
                     }
                     SelectionItem::Variant(variant) => {
-                        let entity = entity_of_selection_set(db, client, set)?;
-                        let name = variant.name.item.0;
+                        let (entity, name) = references()?.selected_variant(variant)?;
                         variant_hover_markdown(name, variant_signature(db, client, entity, name).as_ref()?).wrap_some()
                     }
                 }
@@ -116,17 +115,11 @@ fn hover_markdown<TProfile: CompilationProfile>(
                     variant.parent.parent.parent.inner,
                     variant.inner,
                 ),
-                VariantNameWrapperParent::Value(value) => {
-                    variant_signature(db, client, value.inner.entity.item.name.item.0, name.inner.0).as_ref()?
-                }
-                VariantNameWrapperParent::MatchArm(arm) => {
-                    let entity = isograph_compiler::entity_for_match_arms_path(db, client, arm.parent.parent.reference())?;
-                    variant_signature(db, client, entity, name.inner.0).as_ref()?
-                }
-                VariantNameWrapperParent::Selection(selection) => {
-                    let parent = item_context(db, client, selection.parent.reference()).ok()?;
-                    let entity = parent.entity_name()?;
-                    variant_signature(db, client, entity, name.inner.0).as_ref()?
+                VariantNameWrapperParent::Value(_)
+                | VariantNameWrapperParent::MatchArm(_)
+                | VariantNameWrapperParent::Selection(_) => {
+                    let (entity, variant) = references()?.variant(name)?;
+                    variant_signature(db, client, entity, variant).as_ref()?
                 }
             };
             variant_hover_markdown(name.inner.0, signature).wrap_some()
