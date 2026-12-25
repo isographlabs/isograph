@@ -1,6 +1,6 @@
 enum Empty {}
 struct Nothing(Never)
-struct Unit {}
+struct Blank {}
 struct Slot<T>(Option<T>)
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/empty.iso"},"position":{"line":0,"character":5}}}

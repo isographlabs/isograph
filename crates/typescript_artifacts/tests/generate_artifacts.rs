@@ -236,20 +236,26 @@ fn an_extracted_child_still_identifies_the_entity_of_its_parent() {
 }
 
 #[test]
-fn the_type_of_root_is_null() {
-    let artifacts = generated(&[(
-        HOME_PAGE,
-        "export const a = iso(`field Root.a(other: Option<Root>)`)(() => null);",
-    )]);
-    let param = text_at(artifacts.as_slice(), "entities/Root/fields/a/param_type.ts");
-    assert!(param.contains("readonly self: null;"), "{param}");
-    let parameters = text_at(
-        artifacts.as_slice(),
-        "entities/Root/fields/a/parameters_type.ts",
-    );
-    assert!(parameters.contains("other: Option<null>"), "{parameters}");
-    let types = text_at(artifacts.as_slice(), "types.ts");
-    assert!(!types.contains("Root"), "{types}");
+fn the_types_of_root_and_unit_are_null() {
+    for entity in ["Root", "Unit"] {
+        let field = format!(
+            "export const a = iso(`field {entity}.a(other: Option<{entity}>)`)(() => null);"
+        );
+        let artifacts = generated(&[(HOME_PAGE, field.as_str())]);
+        let folder = format!("entities/{entity}/fields/a");
+        let param = text_at(
+            artifacts.as_slice(),
+            format!("{folder}/param_type.ts").as_str(),
+        );
+        assert!(param.contains("readonly self: null;"), "{param}");
+        let parameters = text_at(
+            artifacts.as_slice(),
+            format!("{folder}/parameters_type.ts").as_str(),
+        );
+        assert!(parameters.contains("other: Option<null>"), "{parameters}");
+        let types = text_at(artifacts.as_slice(), "types.ts");
+        assert!(!types.contains(entity), "{types}");
+    }
 }
 
 #[test]
