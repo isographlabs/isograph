@@ -1,8 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, LoadableText, SelectionName, VariableName,
-    VariantName,
+    Diagnostic, DiagnosticResult, EntityName, LoadableText, SelectionName, VariantName,
 };
 use indexmap::{IndexMap, IndexSet};
 use pico_macros::memo;
@@ -153,7 +152,8 @@ pub fn loadable_record_plan_key<TProfile: CompilationProfile>(
     text: LoadableText,
 ) -> DiagnosticResult<RecordPlanKey> {
     let declared = anonymous_field(db, client, text).clone_err()?;
-    let loadable = compose_loadable(BTreeMap::new().reference(), declared);
+    let loadable = compose_loadable(BTreeMap::new().reference(), declared)
+        .expect("a `fn` outside a field has no variables around it");
     loadable_plan(db, loadable.reference()).wrap_ok()
 }
 
@@ -188,41 +188,44 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
                 .zip(arguments.iter())
                 .collect::<BTreeMap<_, _>>();
             compose_selection_set(received.reference(), selection_set)
+                .expect("check_value accepts only declared variables and each has a received value")
         })
         .wrap_ok()
 }
 
-fn compose_selection_set(
-    received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
-    selection_set: &ReaderSelectionSet<VariableName>,
-) -> ReaderSelectionSet<PlanVariable, ()> {
-    ReaderSelectionSet(
-        selection_set
-            .0
-            .iter()
-            .map(|(alias, item)| (alias.dereference(), compose_item(received, item)))
-            .collect(),
-    )
+/// Replaces each variable by its value in `received`, as each `compose_*`
+/// function does. The result is `None` only if a variable has no value there.
+fn compose_selection_set<V: Copy + Ord, A>(
+    received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
+    selection_set: &ReaderSelectionSet<V, A>,
+) -> Option<ReaderSelectionSet<PlanVariable, ()>> {
+    selection_set
+        .0
+        .iter()
+        .map(|(alias, item)| (alias.dereference(), compose_item(received, item)?).wrap_some())
+        .collect::<Option<_>>()
+        .map(ReaderSelectionSet)
 }
 
-fn compose_item(
-    received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
-    item: &ReaderSelectionItem<VariableName>,
-) -> ReaderSelectionItem<PlanVariable, ()> {
+fn compose_item<V: Copy + Ord, A>(
+    received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
+    item: &ReaderSelectionItem<V, A>,
+) -> Option<ReaderSelectionItem<PlanVariable, ()>> {
     match item {
         ReaderSelectionItem::Field(field) => {
-            ReaderSelectionItem::Field(compose_selection(received, field))
+            compose_selection(received, field).map(ReaderSelectionItem::Field)
         }
         ReaderSelectionItem::Variant(variant) => ReaderSelectionItem::Variant(ReaderVariant {
             entity: variant.entity,
             variant: variant.variant,
-            selection_set: compose_selection_set(received, variant.selection_set.reference()),
-        }),
+            selection_set: compose_selection_set(received, variant.selection_set.reference())?,
+        })
+        .wrap_some(),
         ReaderSelectionItem::SelectionSet(set) => {
-            ReaderSelectionItem::SelectionSet(compose_selection_set(received, set))
+            compose_selection_set(received, set).map(ReaderSelectionItem::SelectionSet)
         }
         ReaderSelectionItem::Loadable(loadable) => {
-            ReaderSelectionItem::Loadable(compose_loadable(received, loadable))
+            compose_loadable(received, loadable).map(ReaderSelectionItem::Loadable)
         }
     }
 }
@@ -235,27 +238,32 @@ impl<TVariable, TTypeArguments> ReaderSelection<TVariable, TTypeArguments> {
     }
 }
 
-fn compose_nested(
-    received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
-    set: &NestedSelectionSet<VariableName>,
-) -> NestedSelectionSet<PlanVariable, ()> {
+fn compose_nested<V: Copy + Ord, A>(
+    received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
+    set: &NestedSelectionSet<V, A>,
+) -> Option<NestedSelectionSet<PlanVariable, ()>> {
     match set {
-        ReaderBody::Fields(fields) => ReaderBody::Fields(compose_selection_set(received, fields)),
+        ReaderBody::Fields(fields) => {
+            compose_selection_set(received, fields).map(ReaderBody::Fields)
+        }
         ReaderBody::Match(matched) => ReaderBody::Match(ReaderMatch {
             entity: matched.entity,
             arms: matched
                 .arms
                 .iter()
-                .map(|(variant, body)| (variant.dereference(), compose_nested(received, body)))
-                .collect(),
-        }),
+                .map(|(variant, body)| {
+                    (variant.dereference(), compose_nested(received, body)?).wrap_some()
+                })
+                .collect::<Option<_>>()?,
+        })
+        .wrap_some(),
     }
 }
 
-fn compose_selection(
-    received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
-    selection: &ReaderSelection<VariableName>,
-) -> ReaderSelection<PlanVariable, ()> {
+fn compose_selection<V: Copy + Ord, A>(
+    received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
+    selection: &ReaderSelection<V, A>,
+) -> Option<ReaderSelection<PlanVariable, ()>> {
     ReaderSelection {
         name: selection.name,
         type_arguments: (),
@@ -263,40 +271,31 @@ fn compose_selection(
             .arguments
             .iter()
             .map(|argument| compose_value(received, argument))
-            .collect(),
-        selection_set: selection.selection_set.as_ref().map(|nested| {
-            nested
-                .as_ref()
-                .map(|set| compose_nested(received, set))
-                .map_err(Postfix::dereference)
-        }),
+            .collect::<Option<_>>()?,
+        selection_set: match selection.selection_set.as_ref() {
+            Some(Ok(set)) => compose_nested(received, set)?.wrap_ok().wrap_some(),
+            Some(Err(())) => ().wrap_err().wrap_some(),
+            None => None,
+        },
     }
+    .wrap_some()
 }
 
-fn compose_value(
-    received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
-    value: &ArgumentValue<VariableName>,
-) -> ArgumentValue<PlanVariable> {
-    replace_variables(value, &mut |name| {
-        received_value(received, name.dereference()).clone()
+fn compose_value<V: Ord>(
+    received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
+    value: &ArgumentValue<V>,
+) -> Option<ArgumentValue<PlanVariable>> {
+    replace_variables(value, &mut |variable| {
+        received.get(variable).copied().cloned()
     })
 }
 
-fn received_value<'a>(
-    received: &BTreeMap<VariableName, &'a ArgumentValue<PlanVariable>>,
-    name: VariableName,
-) -> &'a ArgumentValue<PlanVariable> {
-    received
-        .get(name.reference())
-        .expect("check_value accepts only declared variables and each has a received value")
-}
-
-fn replace_variables<TVariable>(
-    value: &ArgumentValue<TVariable>,
-    replace: &mut impl FnMut(&TVariable) -> ArgumentValue<PlanVariable>,
-) -> ArgumentValue<PlanVariable> {
+fn replace_variables<V>(
+    value: &ArgumentValue<V>,
+    replace: &mut impl FnMut(&V) -> Option<ArgumentValue<PlanVariable>>,
+) -> Option<ArgumentValue<PlanVariable>> {
     match value {
-        ArgumentValue::Variable(variable) => replace(variable),
+        ArgumentValue::Variable(variable) => return replace(variable),
         ArgumentValue::String(string) => ArgumentValue::String(string.dereference()),
         ArgumentValue::Number(number) => ArgumentValue::Number(number.dereference()),
         ArgumentValue::Boolean(boolean) => ArgumentValue::Boolean(boolean.dereference()),
@@ -305,20 +304,22 @@ fn replace_variables<TVariable>(
             entries: record
                 .entries
                 .iter()
-                .map(|(key, entry)| (key.dereference(), replace_variables(entry, replace)))
-                .collect(),
+                .map(|(key, entry)| {
+                    (key.dereference(), replace_variables(entry, replace)?).wrap_some()
+                })
+                .collect::<Option<_>>()?,
         }),
         ArgumentValue::List(items) => ArgumentValue::List(
             items
                 .iter()
                 .map(|item| replace_variables(item, replace))
-                .collect(),
+                .collect::<Option<_>>()?,
         ),
         ArgumentValue::Wrapper(wrapper) => ArgumentValue::Wrapper(
             WrapperArgumentValue {
                 entity: wrapper.entity,
                 declared_payload: wrapper.declared_payload.clone(),
-                payload: replace_variables(wrapper.payload.reference(), replace),
+                payload: replace_variables(wrapper.payload.reference(), replace)?,
             }
             .boxed(),
         ),
@@ -326,34 +327,35 @@ fn replace_variables<TVariable>(
             VariantArgumentValue {
                 entity: variant.entity,
                 variant: variant.variant,
-                payload: variant
-                    .payload
-                    .as_ref()
-                    .map(|payload| replace_variables(payload, replace)),
+                payload: match variant.payload.as_ref() {
+                    Some(payload) => replace_variables(payload, replace)?.wrap_some(),
+                    None => None,
+                },
             }
             .boxed(),
         ),
     }
+    .wrap_some()
 }
 
 /// Numbers the variables of the function: `captured`, then its parameters.
-fn compose_loadable(
-    received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
-    loadable: &ReaderLoadable<VariableName>,
-) -> ReaderLoadable<PlanVariable, ()> {
+fn compose_loadable<V: Copy + Ord, A>(
+    received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
+    loadable: &ReaderLoadable<V, A>,
+) -> Option<ReaderLoadable<PlanVariable, ()>> {
     let mut captured = IndexSet::new();
     let mut values = loadable
         .captured
         .iter()
         .map(|variable| {
-            let value =
-                replace_variables(received_value(received, variable.outside), &mut |outside| {
-                    let (index, _) = captured.insert_full(outside.dereference());
-                    ArgumentValue::Variable(PlanVariable(index))
-                });
-            (variable.inside, value)
+            let received = received.get(variable.outside.reference())?;
+            let value = replace_variables(received, &mut |outside| {
+                let (index, _) = captured.insert_full(outside.dereference());
+                ArgumentValue::Variable(PlanVariable(index)).wrap_some()
+            })?;
+            (variable.inside, value).wrap_some()
         })
-        .collect::<Vec<_>>();
+        .collect::<Option<Vec<_>>>()?;
     let parameters = (captured.len()..)
         .map(PlanVariable)
         .take(loadable.parameters.len())
@@ -367,11 +369,11 @@ fn compose_loadable(
     );
     let inside = values
         .iter()
-        .map(|(name, value)| (name.dereference(), value))
+        .map(|(variable, value)| (variable.dereference(), value))
         .collect::<BTreeMap<_, _>>();
     ReaderLoadable {
         type_parameters: Vec::new(),
-        selection: compose_item(inside.reference(), loadable.selection.reference()).boxed(),
+        selection: compose_item(inside.reference(), loadable.selection.reference())?.boxed(),
         parameters,
         parameter_types: (),
         captured: captured
@@ -383,6 +385,7 @@ fn compose_loadable(
             })
             .collect(),
     }
+    .wrap_some()
 }
 
 /// Inserts the field of `selection` into `step_order` after the fields that its
