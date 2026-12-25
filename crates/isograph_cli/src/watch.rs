@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, RelativePathToSourceFile,
+    AbsolutePath, CurrentWorkingDirectory, Diagnostic, RelativePathToSourceFile,
     relative_path_from_absolute_and_working_directory,
 };
 use isograph_compiler::{
@@ -135,8 +135,8 @@ pub(crate) enum ReadProjectError {
     Join(#[from] tokio::task::JoinError),
 }
 
-/// Fails when any source file cannot be read. An invalid config is not a
-/// failure.
+/// Fails when a folder that can hold source files cannot be listed, or when the
+/// path of a source file is not UTF-8. An invalid config is not a failure.
 pub(crate) fn try_read_project<TProfile: CompilationProfile>(
     filesystem: Filesystem,
     config_path: &ConfigPath,
@@ -361,7 +361,7 @@ fn visit_files(
             canonical,
             parent: None,
         },
-        Err(error) => return visit(read_file_error(dir, error).wrap_err()),
+        Err(error) => return visit(folder_read_error(dir, error).wrap_err()),
     };
     visit_directory(
         dir,
@@ -383,12 +383,12 @@ fn visit_directory(
 ) {
     let entries = match std::fs::read_dir(dir.as_path()) {
         Ok(entries) => entries,
-        Err(error) => return visit(read_file_error(dir, error).wrap_err()),
+        Err(error) => return visit(folder_read_error(dir, error).wrap_err()),
     };
     entries.for_each(|entry| {
         let entry = match entry {
             Ok(entry) => entry,
-            Err(error) => return visit(read_file_error(dir, error).wrap_err()),
+            Err(error) => return visit(folder_read_error(dir, error).wrap_err()),
         };
         let path = dir.entry(entry.reference());
         if matches!(symlinks, Symlinks::Skip) && path.as_path().is_symlink() {
@@ -409,7 +409,9 @@ fn visit_directory(
         let canonical = if path.as_path().is_symlink() {
             match path.as_path().canonicalize() {
                 Ok(target) => target,
-                Err(error) => return visit(read_file_error(path.reference(), error).wrap_err()),
+                Err(error) => {
+                    return visit(folder_read_error(path.reference(), error).wrap_err());
+                }
             }
         } else {
             walked.canonical.join(entry.file_name())
@@ -458,7 +460,7 @@ fn rescan<TProfile: CompilationProfile>(
         match file {
             Ok(Some(file)) => {
                 debug!(path = %file.path.as_path().display(), bytes = file.text.len(), "disk present");
-                scan.files.push((file.relative, file.text.wrap_some()));
+                scan.files.push((file.relative, file.text.wrap_ok()));
             }
             Ok(None) => {}
             Err(ReadFileError::NotFound(_)) => {
@@ -466,16 +468,25 @@ fn rescan<TProfile: CompilationProfile>(
                     scan.complete_subtrees.insert(relative);
                 }
             }
-            Err(ReadFileError::Unreadable(error)) => {
-                if !error.path.as_path().is_file() {
-                    scan.complete_subtrees.remove(relative.reference());
-                } else if let Ok(file) = relative_path_from_absolute_and_working_directory(
+            Err(ReadFileError::Folder(error)) => {
+                scan.complete_subtrees.remove(relative.reference());
+                on_unreadable(error);
+            }
+            Err(ReadFileError::File(error)) => {
+                match relative_path_from_absolute_and_working_directory(
                     config_directory,
                     error.path.reference(),
                 ) {
-                    scan.files.push((file, None));
+                    Ok(file) => {
+                        match globs.should_include_source_file::<TProfile>(file, config_directory) {
+                            IncludeFile::Skip => {}
+                            IncludeFile::Include => {
+                                scan.files.push((file, error.diagnostic().wrap_err()));
+                            }
+                        }
+                    }
+                    Err(_) => on_unreadable(error),
                 }
-                on_unreadable(error);
             }
         }
     };
@@ -490,8 +501,12 @@ fn rescan<TProfile: CompilationProfile>(
 pub(crate) enum ReadFileError {
     #[error("{} does not exist", .0.as_path().display())]
     NotFound(AbsolutePath),
+    /// The folder could not be listed, so the set of its files is unknown.
     #[error("{0}")]
-    Unreadable(UnreadableFileError),
+    Folder(UnreadableFileError),
+    /// The path is not a folder, and its text could not be read.
+    #[error("{0}")]
+    File(UnreadableFileError),
 }
 
 /// An I/O error other than `NotFound`, after which it is unknown whether a file
@@ -503,10 +518,28 @@ pub(crate) struct UnreadableFileError {
     error: std::io::Error,
 }
 
+impl UnreadableFileError {
+    fn diagnostic(&self) -> Diagnostic {
+        Diagnostic::new(format!("The file could not be read: {}", self.error), None)
+    }
+}
+
+fn folder_read_error(path: &AbsolutePath, error: std::io::Error) -> ReadFileError {
+    read_error(path, error, ReadFileError::Folder)
+}
+
 fn read_file_error(path: &AbsolutePath, error: std::io::Error) -> ReadFileError {
+    read_error(path, error, ReadFileError::File)
+}
+
+fn read_error(
+    path: &AbsolutePath,
+    error: std::io::Error,
+    unreadable: fn(UnreadableFileError) -> ReadFileError,
+) -> ReadFileError {
     match error.kind() {
         std::io::ErrorKind::NotFound => ReadFileError::NotFound(path.clone()),
-        _ => ReadFileError::Unreadable(UnreadableFileError {
+        _ => unreadable(UnreadableFileError {
             path: path.clone(),
             error,
         }),
@@ -517,7 +550,7 @@ pub(crate) fn warn_unreadable(error: UnreadableFileError) {
     warn!(
         error = %error.error,
         path = %error.path.as_path().display(),
-        "could not read; keeping the last text read"
+        "could not read; keeping what was read before"
     );
 }
 
@@ -1069,7 +1102,7 @@ mod tests {
         h.write("src/b.in", "keep");
         assert_eq!(
             h.scan_project().files,
-            (interned("src/b.in"), "keep".to_owned().wrap_some()).wrap_vec()
+            (interned("src/b.in"), "keep".to_owned().wrap_ok()).wrap_vec()
         );
     }
 
@@ -1155,7 +1188,7 @@ mod tests {
     }
 
     #[test]
-    fn a_file_that_is_not_utf8_posts_nothing_and_keeps_the_last_text() {
+    fn a_file_that_is_not_utf8_has_a_read_error_instead_of_its_last_text() {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         let a = h.abs("src/a.in");
@@ -1168,10 +1201,15 @@ mod tests {
             interned("src/a.in"),
             SourceFileEvent::ReadFile,
         )]));
-        assert_eq!(
-            contents(h.state.reference(), "src/a.in").as_deref(),
-            "a".wrap_some()
-        );
+        assert!(contents(h.state.reference(), "src/a.in").is_none());
+        assert!(matches!(
+            isograph_compiler::compiler_errors_in_file(
+                h.state.db.reference(),
+                isograph_compiler::ClientId(1),
+                interned("src/a.in"),
+            ),
+            Some(Err(_))
+        ));
     }
 
     #[test]
@@ -1253,10 +1291,6 @@ mod tests {
         h.ingest_event(Event::new(EventKind::Any).add_path(h.abs("src")));
         assert!(contents(h.state.reference(), "src/deleted.in").is_none());
         assert_eq!(
-            contents(h.state.reference(), "src/a.in").as_deref(),
-            "old".wrap_some()
-        );
-        assert_eq!(
             contents(h.state.reference(), "src/b.in").as_deref(),
             "new".wrap_some()
         );
@@ -1298,6 +1332,25 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn a_link_to_itself_that_matches_the_globs_has_a_read_error() {
+        let mut h = Harness::new(&["src/**/*.in"]);
+        h.write("src/a.in", "a");
+        let link = h.abs("src/loop.in");
+        std::os::unix::fs::symlink(link.reference(), link.reference())
+            .expect("a test can create a symlink");
+        h.ingest_event(Event::new(EventKind::Any).add_path(h.abs("src")));
+        assert!(matches!(
+            isograph_compiler::compiler_errors_in_file(
+                h.state.db.reference(),
+                isograph_compiler::ClientId(1),
+                interned("src/loop.in"),
+            ),
+            Some(Err(_))
+        ));
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn an_unreadable_folder_without_source_files_does_not_hide_a_deleted_file() {
         use std::fs::{Permissions, set_permissions};
         use std::os::unix::fs::PermissionsExt;
@@ -1331,7 +1384,7 @@ mod tests {
         std::os::unix::fs::symlink(".", h.abs("src/loop")).expect("the test owns the project");
         assert_eq!(
             h.scan_project().files,
-            [(interned("src/a.in"), "a".to_owned().wrap_some())]
+            [(interned("src/a.in"), "a".to_owned().wrap_ok())]
         );
     }
 
@@ -1348,7 +1401,7 @@ mod tests {
             h.scan_project().files,
             [(
                 interned(format!("{relative}/a.in").as_str()),
-                "a".to_owned().wrap_some()
+                "a".to_owned().wrap_ok()
             )]
         );
     }

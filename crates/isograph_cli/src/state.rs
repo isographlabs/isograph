@@ -492,9 +492,9 @@ fn apply_disk_scan<TProfile: CompilationProfile>(
         .files
         .into_iter()
         .map(|(path, contents)| {
-            let updated = contents.filter(|text| {
+            let updated = contents.wrap_some().filter(|contents| {
                 db.try_get(DiskFile::id_for_key(path.reference()))
-                    .is_none_or(|old| old.contents.as_ref() != text.wrap_ok())
+                    .is_none_or(|old| old.contents != *contents)
             });
             (path, updated)
         })
@@ -517,7 +517,7 @@ fn apply_disk_scan<TProfile: CompilationProfile>(
     };
     let mut writes = files
         .into_iter()
-        .filter_map(|(path, contents)| contents.map(|text| (path, text)))
+        .filter_map(|(path, updated)| (path, updated?).wrap_some())
         .peekable();
     if removed.is_empty() && writes.peek().is_none() {
         return DiskScanResult::Unchanged;
@@ -526,7 +526,7 @@ fn apply_disk_scan<TProfile: CompilationProfile>(
         db.remove_disk_file(path);
     }
     for (path, contents) in writes {
-        db.insert_disk_file(path, contents);
+        db.set_disk_file(path, contents);
     }
     DiskScanResult::Changed
 }
@@ -4509,7 +4509,7 @@ mod tests {
             handle(&mut state, invalid());
             let scan = DiskScanEvent {
                 complete_subtrees: BTreeSet::from([RelativePathToSourceFile::config_directory()]),
-                files: (interned("lib/x.ts"), CLEAN.to_owned().wrap_some()).wrap_vec(),
+                files: (interned("lib/x.ts"), CLEAN.to_owned().wrap_ok()).wrap_vec(),
             };
             handle(&mut state, valid(&["lib/**"], "one", scan));
             assert!(

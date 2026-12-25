@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
+use common_lang_types::{AbsolutePath, DiagnosticResult, RelativePathToSourceFile};
 use isograph_compiler::ClientId;
 use prelude::Postfix;
 
@@ -197,8 +197,8 @@ pub struct DiskScanEvent {
     /// Relative to the config directory. Only a complete walk proves that
     /// unlisted files disappeared.
     pub complete_subtrees: BTreeSet<RelativePathToSourceFile>,
-    /// A file we could list but not read has no new text.
-    pub files: Vec<(RelativePathToSourceFile, Option<String>)>,
+    /// The text of each file, or the error of reading it.
+    pub files: Vec<(RelativePathToSourceFile, DiagnosticResult<String>)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]

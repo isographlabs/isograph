@@ -1253,7 +1253,7 @@ mod generation_tests {
             ),
             scan: DiskScanEvent {
                 complete_subtrees: BTreeSet::from([RelativePathToSourceFile::config_directory()]),
-                files: (source_path("src/Home.ts"), text.to_owned().wrap_some()).wrap_vec(),
+                files: (source_path("src/Home.ts"), text.to_owned().wrap_ok()).wrap_vec(),
             },
         }
         .wrap_ok();

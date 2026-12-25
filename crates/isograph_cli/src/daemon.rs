@@ -530,7 +530,7 @@ mod tests {
         };
         assert_eq!(
             scan.files,
-            [(source_path("new.iso"), String::new().wrap_some())]
+            [(source_path("new.iso"), String::new().wrap_ok())]
         );
     }
 

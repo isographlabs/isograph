@@ -2112,15 +2112,39 @@ fn compile_prints_source_errors_and_writes_nothing() {
     assert!(!daemon.0.path().join("__isograph").exists());
 }
 
+fn make_unreadable(daemon: &Daemon, relative: &str) {
+    std::fs::write(daemon.0.path().join(relative), [0xff]).expect("the test owns the project");
+}
+
 #[test]
-fn compile_fails_on_an_unreadable_source_and_keeps_the_artifacts() {
+fn an_unreadable_source_is_reported_beside_other_errors_and_keeps_the_artifacts() {
     let daemon = new_model_project("struct UserId(String)");
     assert_compiles(daemon.reference());
-    std::fs::write(daemon.0.path().join("model.iso"), [0xff]).expect("the test owns the project");
-    let output = compile(daemon.reference());
-    assert_eq!(output.status.code(), 2.wrap_some());
-    assert!(stderr(output.reference()).contains("model.iso"));
+    make_unreadable(daemon.reference(), "model.iso");
+    assert_eq!(compile(daemon.reference()).status.code(), 1.wrap_some());
     assert!(read_project_file(daemon.reference(), "__isograph/types.ts").contains("UserId"));
+    write_project_file(daemon.reference(), "b.iso", "struct Card { id: Missing }");
+    for command in ["compile", "errors"] {
+        let output = daemon.isograph([command].reference());
+        assert_eq!(output.status.code(), 1.wrap_some(), "{command}");
+        let errors = stdout(output.reference());
+        assert!(errors.contains("model.iso: The file"), "{errors}");
+        assert!(errors.contains("b.iso:1:19"), "{errors}");
+    }
+}
+
+#[test]
+fn errors_watch_reports_a_source_that_becomes_unreadable() {
+    let daemon = new_model_project("struct UserId(String)");
+    let mut child = daemon.spawn(["errors", "--watch"].reference());
+    let mut lines = BufReader::new(child.stdout.take().expect("the test pipes stdout"))
+        .lines()
+        .map(|line| line.expect("the output is UTF-8"));
+    assert_eq!(lines.next(), "0 errors".to_owned().wrap_some());
+    make_unreadable(daemon.reference(), "model.iso");
+    assert!(lines.any(|line| line.contains("model.iso: The file")));
+    assert!(daemon.isograph(STOP).status.success());
+    child.wait().expect("the command ends with the daemon");
 }
 
 #[cfg(unix)]
