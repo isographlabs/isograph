@@ -82,14 +82,15 @@ module.exports = function BabelPluginIsograph(context, options) {
   };
 
   return {
-    visitor: {
-      Program(path, state) {
-        path.traverse(visitor, {
-          artifactFolder,
-          filename: state.filename,
-          imports: new Map(),
-        });
-      },
+    // Babel calls `pre` of every plugin before any visitor, so a plugin that
+    // comes earlier in the list does not change the calls first.
+    pre(file) {
+      file.path.traverse(visitor, {
+        artifactFolder,
+        filename: this.filename,
+        imports: new Map(),
+      });
     },
+    visitor: {},
   };
 };

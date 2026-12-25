@@ -419,6 +419,27 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
+  test('a plugin that comes first in the list visits the replaced calls', () => {
+    /** @type {string | undefined} */
+    let visited;
+    /** @type {import('@babel/core').PluginObj} */
+    const other = {
+      visitor: {
+        Program(path) {
+          visited = path.toString();
+        },
+      },
+    };
+
+    transform('const x = iso(`field Root.x`)(f);', {
+      babelrc: false,
+      configFile: false,
+      filename: path.join(project, 'File.ts'),
+      plugins: [other, [plugin, { searchFrom: project }]],
+    });
+    expect(visited).toBe('const x = f;');
+  });
+
   test('should reject a project without a config', () => {
     const directory = fs.mkdtempSync(
       path.join(os.tmpdir(), 'isograph-babel-no-config-'),

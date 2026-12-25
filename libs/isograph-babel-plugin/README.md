@@ -28,6 +28,10 @@ A `field` literal called with the field's function becomes that function. An `en
 
 The artifact is under `output_directory` from the config, relative to the config file. Without `output_directory`, it is under the config file's directory.
 
+## Where does it go in the list of plugins?
+
+The plugin replaces the calls in `pre`, before the visitor of any plugin runs. The React Compiler can therefore be the first plugin in the list, as React recommends. A plugin that changes the calls in its own `pre` has to come after this one.
+
 ## Requirements
 
 For this babel plugin to work, it must find an `isograph.config.json`, `isograph.config.js` or `isograph.config.ts` file. It is safe to put one at the root of your project. If a folder has more than one of them, the first name in that list wins, as in the compiler. The plugin evaluates a `.js` or `.ts` config with the same programs as the compiler: `bun`, `deno` (version 2), or `node`. Node runs the config with `tsx` if the project has `tsx` installed. Without `tsx`, a `.ts` config needs Node 22.18 or later, and not 23.0 to 23.5.
