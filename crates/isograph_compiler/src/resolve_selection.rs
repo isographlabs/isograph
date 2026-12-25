@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName, VariantName};
 use indexmap::set::Slice;
 use intern::string_key::Intern;
-use iso_types::{EntityName, EntityType, IsoType, TypeParameterName, match_parent};
+use iso_types::{ARRAY, EntityName, EntityType, IsoType, TypeParameterName, match_parent};
 use iso_value_check::{ConstructorShape, MemberNames, unknown_variant_message};
 use isograph_parser::{Selection, TypeAnnotation, TypeArgumentList};
 use pico_macros::memo;
@@ -54,9 +54,7 @@ pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
     let non_enum = match named.shape.reference() {
         ConstructorShape::Enum(variants) => return variants.wrap_some(),
         ConstructorShape::Wrapper(_) | ConstructorShape::Record(_) => NonEnumType::Struct,
-        ConstructorShape::Opaque if record.name() == "Array".intern().to::<EntityName>() => {
-            NonEnumType::List
-        }
+        ConstructorShape::Opaque if record.name() == *ARRAY => NonEnumType::List,
         ConstructorShape::Opaque => NonEnumType::Opaque,
     };
     report(expected_enum_message(

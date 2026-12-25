@@ -18,6 +18,7 @@ pub struct BuiltIn {
     pub entity: NamedEntity,
 }
 
+pub static ARRAY: LazyLock<EntityName> = LazyLock::new(|| "Array".intern().to());
 pub(crate) static ROOT: LazyLock<EntityName> = LazyLock::new(|| "Root".intern().to());
 
 pub(crate) static UNIT: LazyLock<EntityName> = LazyLock::new(|| "Unit".intern().to());
@@ -48,7 +49,7 @@ pub static BUILT_INS: LazyLock<[BuiltIn; 9]> = LazyLock::new(|| {
             Shape::Opaque,
         ),
         define(
-            "Array",
+            ARRAY.lookup(),
             "A list. Every item has the type `T`.",
             IndexSet::from([t]),
             Shape::Opaque,

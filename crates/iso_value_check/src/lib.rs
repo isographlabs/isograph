@@ -8,8 +8,8 @@ pub use argument_value::{
 };
 use intern::string_key::Intern;
 use iso_types::{
-    BuiltIn, EntityName, IsoType, MemberName, NamedEntity, Parameter, Payload, Shape, ValueKeyName,
-    VariableName, VariantName, written_payload,
+    ARRAY, BuiltIn, EntityName, IsoType, MemberName, NamedEntity, Parameter, Payload, Shape,
+    ValueKeyName, VariableName, VariantName, written_payload,
 };
 use isograph_parser::{
     ArgumentList, ConstructorPayload, NonConstantValue, ObjectLiteral, ValueType, VariantValue,
@@ -374,7 +374,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
         }
         NonConstantValue::List(list) => {
             let element = match expected {
-                Some(_) => literal("Array".intern().to())?.first(),
+                Some(_) => literal(*ARRAY)?.first(),
                 None => None,
             };
             let items = list.0.iter().fold(
@@ -523,7 +523,7 @@ pub fn unknown_variant_message(entity: impl Display, variant: VariantName) -> St
 }
 
 fn opaque_message(name: EntityName, written: &WrittenValueType) -> String {
-    if name == "Array".intern().to::<EntityName>() {
+    if name == *ARRAY {
         format!("`{written}` is a list, so its value is written `[<items>]`.")
     } else {
         format!("`{written}` is an opaque entity, so it has no constructed value.")
