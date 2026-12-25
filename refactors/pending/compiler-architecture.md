@@ -112,18 +112,16 @@ pub struct ResolvedSelections<T> {
     /// What the plan and the generated types read. `None` when a selection has
     /// an error.
     pub value: Option<T>,
-    /// The field of each selection, by the location of its name.
-    pub fields: BTreeMap<LiteralSpan, SelectedField>,
-    /// The variant of each `when` and each arm, by the location of its name.
-    pub variants: BTreeMap<LiteralSpan, SelectedVariant>,
-    pub errors: Vec<Diagnostic<LiteralSpan>>,
+    pub facts: SelectionFacts,
 }
 
-pub struct SelectedVariant {
-    pub entity: EntityName,
-    pub variant: VariantName,
-    /// `None` for a variant without a payload.
-    pub payload: Option<DiagnosticResult<IsoType>>,
+pub struct SelectionFacts {
+    /// The field of each selection, by the location of its name.
+    pub fields: BTreeMap<LiteralSpan, SelectedField>,
+    /// The record that each body reads, by the location of the body. A body is
+    /// the selection set of a declaration, a field, a `when` or an arm.
+    pub records: BTreeMap<LiteralSpan, IsoType>,
+    pub errors: Vec<Diagnostic<LiteralSpan>>,
 }
 
 /// `None` when the literal is not a field with a selection set, or when its
@@ -141,26 +139,31 @@ pub fn resolved_loadable(text: String) -> Option<ResolvedSelections<ReaderLoadab
 - The key is the text, as it is for the parse. What a selection refers to does not depend on the file that contains it. The same function therefore serves a literal in a Markdown document.
 - `check_arguments` already works like this. It returns the values and reports the errors in one pass, and the new pass calls it for each selection.
 - The payload of `_` is a type parameter of that arm. Its body can select the fields that are on every type. The pass walks the body once and puts the payload of each variant in place of the parameter.
+- An arm names its variant wherever it stands, also after `_`. The errors, the plan and the editor each have a different rule for this today.
 
 `value` has no positions and states each case exactly:
 
 ```rust
 // from crates/isograph_compiler/src/field_declaration.rs
-pub struct ReaderSelection<TVariable, TTypeArguments = Vec<IsoType>> {
+pub struct ReaderSelection<TVariable, TType = IsoType> {
     pub name: SelectableKey,
-    pub type_arguments: TTypeArguments,
+    /// Empty in a plan, which has no types.
+    pub type_arguments: Vec<TType>,
     pub arguments: Vec<ArgumentValue<TVariable>>,
-    pub target: SelectedTarget<TVariable, TTypeArguments>,
+    pub target: SelectedTarget<TVariable, TType>,
 }
 
-pub enum SelectedTarget<TVariable, TTypeArguments> {
+pub enum SelectedTarget<TVariable, TType = IsoType> {
     /// The field has no `to`.
     Opaque,
-    /// The field has a `to`, and the selection has no selection set.
-    WholeRecord,
-    Body(ReaderBody<ReaderSelectionSet<TVariable, TTypeArguments>, ReaderMatch<TVariable, TTypeArguments>>),
+    /// The field has a `to`, and the selection has no selection set. Holds the
+    /// type of the record.
+    WholeRecord(TType),
+    Body(ReaderBody<ReaderSelectionSet<TVariable, TType>, ReaderMatch<TVariable, TType>>),
 }
 ```
+
+`WholeRecord` holds the type because the generated parameter type of the field contains it. Without it, `param_type.rs` looks up the target of the field a second time.
 
 A selection set on a field without `to` cannot be written in this type. The pass reports that mistake, and nothing after the pass asks about it again. That was the subject of #1855.
 
@@ -190,13 +193,14 @@ This memo has no positions in its result, so a new line inside a literal runs `r
 
 ```rust
 // from crates/isograph_compiler/src/selectable_for_path.rs
-/// The record that the selections of `set` read. Goes from `set` to the name
-/// of the enclosing selection, variant or declaration, and returns its target,
-/// its payload or its parent.
-pub fn record_of_selection_set<T>(resolved: &ResolvedSelections<T>, set: &SelectionSetPath<'_>) -> Option<IsoType>;
+/// The record that the selections of `set` read: the entry in `records` for the
+/// body that contains `set`.
+pub fn record_of_selection_set(facts: &SelectionFacts, set: &SelectionSetPath<'_>) -> Option<IsoType>;
 ```
 
-- Hover, go to definition, references and semantic tokens on a selection read `fields` at the location of the name. On a variant they read `variants`.
+- Hover, go to definition and semantic tokens on a selection read `fields` at the location of the name.
+- On a variant, they read the record of the enclosing body. The record is an enum, and the entity of the variant is the entity of that enum.
+- References use the record and the name, because they also list the uses of a field that nobody has declared yet.
 - Completion inside braces calls `record_of_selection_set` and then `fields_on`.
 - Each feature matches once on the kind of node under the caret and then has an `EntityName`, a `SelectableKey` or a variant. There is no `ReferenceTarget`.
 - Rename needs one definition, places that it can edit and a free name. It does not check the selections around a reference. The errors do that after the edit.
@@ -211,7 +215,7 @@ pub fn record_of_selection_set<T>(resolved: &ResolvedSelections<T>, set: &Select
 
 ## What the user sees
 
-- More mistakes at once, because an unknown name no longer hides the mistakes inside it.
+- More mistakes at once, because an unknown name no longer hides the mistakes inside it. In `match o { _ => { nada }, None => {} }` only the position of `_` is an error today, and afterwards the unknown field `nada` is one too. In `g(1, true) { nada }` with a missing type argument, `true` and `nada` are also reported.
 - When the parent type of a field has an error, as in `field Missing.Page { a }`, the selections in it have no hover, completion or go to definition until the parent is fixed. Today the editor guesses from the name.
 - The duplicate check compares each field with every earlier field of the same name that can be on the same record. Today it skips earlier fields that are themselves duplicates. With three definitions, where the second overlaps both others, the third is now also an error until the second is removed.
 
@@ -229,6 +233,6 @@ Steps 1 to 4 do not wait for each other:
 Steps 5 and 6 follow in order:
 
 5. `resolved_field` and `resolved_loadable`, for the errors and the plan. The two old walks go away in the same PR. This needs `field_on` from step 1, the payloads from step 2, the smaller checks from step 3 and the type from step 4.
-6. The editor reads the resolved selections, and `selectable_for_path.rs` shrinks to `record_of_selection_set`.
+6. The editor reads `facts`, first `fields` and then `records`, and `selectable_for_path.rs` shrinks to the functions that go from a node to its body.
 
 This work does not depend on the document at all: the layout of the generated folder, the directives, the `iso` calls of the compiler and the plugins, the values that a `fn` captures, the timers of the daemon, the record of the generated folder, and the default output folder.
