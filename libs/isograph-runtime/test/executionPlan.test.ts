@@ -4,7 +4,6 @@ import {
   applyDirectly,
   createNoopStore,
   getPromiseState,
-  loadable,
   readFields,
   readMatch,
   readRecord,
@@ -1881,15 +1880,12 @@ describe('createNoopStore', () => {
           nested: () => ({
             steps: [
               {
-                kind: 'ConstructDisposableOpaqueField',
-                field: loadable(
-                  planOf(
-                    disposableOpaque('foo', ({ self }) => ({ self })),
-                    [],
-                  ),
+                kind: 'Loadable',
+                plan: planOf(
+                  disposableOpaque('foo', ({ self }) => ({ self })),
+                  [],
                 ),
-                args: [],
-                data: null,
+                capturedVariables: [],
               },
             ],
             selectionSets: [
@@ -1933,10 +1929,9 @@ describe('createNoopStore', () => {
       const [later, dispose] = execute(
         [
           {
-            kind: 'ConstructDisposableOpaqueField',
-            field: loadable(() => ({ steps: [], selectionSets: [] })),
-            args: [],
-            data: null,
+            kind: 'Loadable',
+            plan: () => ({ steps: [], selectionSets: [] }),
+            capturedVariables: [],
           },
         ],
         [],
@@ -1948,18 +1943,15 @@ describe('createNoopStore', () => {
       );
     });
 
-    test('the variables of the plan are the arguments of the step and then those of the call, and the field does not receive an extra argument', () => {
+    test('the variables of the plan are the captured ones and then the arguments of the call, and the field does not receive an extra argument', () => {
       const plan: ExecutionPlan = [
         {
-          kind: 'ConstructDisposableOpaqueField',
-          field: loadable(
-            planOf(
-              disposableOpaque('termsAfter', ({ parameters }) => parameters),
-              [1, 0],
-            ),
+          kind: 'Loadable',
+          plan: planOf(
+            disposableOpaque('termsAfter', ({ parameters }) => parameters),
+            [1, 0],
           ),
-          args: [{ kind: 'Variable', index: 1 }],
-          data: null,
+          capturedVariables: [1],
         },
       ];
       const [firstPage] = execute(plan, ['other', 20], null);
@@ -1999,10 +1991,9 @@ describe('createNoopStore', () => {
       const [later] = execute(
         [
           {
-            kind: 'ConstructDisposableOpaqueField',
-            field: loadable(() => user),
-            args: [],
-            data: null,
+            kind: 'Loadable',
+            plan: () => user,
+            capturedVariables: [],
           },
         ],
         [],
@@ -2027,10 +2018,9 @@ describe('createNoopStore', () => {
       const results: NestedPlan = {
         steps: [
           {
-            kind: 'ConstructDisposableOpaqueField',
-            field: loadable(() => results),
-            args: [],
-            data: null,
+            kind: 'Loadable',
+            plan: () => results,
+            capturedVariables: [],
           },
           {
             kind: 'ConstructOpaqueField',

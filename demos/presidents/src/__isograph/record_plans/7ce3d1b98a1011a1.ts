@@ -1,10 +1,5 @@
 import type { NestedPlan, SelectionName } from '@isograph/runtime';
-import {
-  loadable,
-  readFields,
-  returnData,
-  wholeRecord,
-} from '@isograph/runtime';
+import { readFields, returnData, wholeRecord } from '@isograph/runtime';
 import { Portrait as President__Portrait__resolver } from '../../application/components/Portrait.tsx';
 import {
   facts as President__facts__resolver,
@@ -86,10 +81,9 @@ export default (): NestedPlan => (recordPlan ??= {
       data: null,
     },
     {
-      kind: 'ConstructDisposableOpaqueField',
-      field: loadable(record_plan__482763a48d545d19),
-      args: [],
-      data: null,
+      kind: 'Loadable',
+      plan: record_plan__482763a48d545d19,
+      capturedVariables: [],
     },
   ],
   selectionSets: [
