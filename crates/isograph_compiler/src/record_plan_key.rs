@@ -16,14 +16,14 @@ pub enum RecordPlanReader {
     /// The reader of a selection without a selection set. It receives the
     /// record itself.
     WholeRecord,
-    Fields(MemoRef<ReaderSelectionSet<PlanVariable, ()>>),
-    Match(MemoRef<ReaderMatch<PlanVariable, ()>>),
+    Fields(MemoRef<ReaderSelectionSet<PlanVariable, (), ()>>),
+    Match(MemoRef<ReaderMatch<PlanVariable, (), ()>>),
 }
 
 /// A reader of a record, borrowed from the composed selection set that holds
 /// it.
 pub(crate) type Reader<'a> =
-    ReaderBody<&'a ReaderSelectionSet<PlanVariable, ()>, &'a ReaderMatch<PlanVariable, ()>>;
+    ReaderBody<&'a ReaderSelectionSet<PlanVariable, (), ()>, &'a ReaderMatch<PlanVariable, (), ()>>;
 
 impl RecordPlanKey {
     /// `None` is the reader of the whole record.

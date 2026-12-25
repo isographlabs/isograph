@@ -12,8 +12,8 @@ use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
     ArgumentValue, CapturedVariable, ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable,
     ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, ReaderVariant,
-    VariantArgumentValue, WrapperArgumentValue, field_argument_names, field_target, loaded_alias,
-    selectable_reader_selection_set,
+    SelectedTarget, VariantArgumentValue, WrapperArgumentValue, field_argument_names, field_target,
+    loaded_alias, selectable_reader_selection_set,
 };
 use crate::loadable_step::{LoadablePlanKey, LoadableStep};
 use crate::record_plan_key::{Reader, RecordPlanKey, RecordPlanReader};
@@ -68,7 +68,7 @@ pub struct ExecutionPlanStep {
 
 type VariantKey = (EntityName, VariantName);
 
-impl ReaderVariant<PlanVariable, ()> {
+impl ReaderVariant<PlanVariable, (), ()> {
     fn key(&self) -> VariantKey {
         (self.entity, self.variant)
     }
@@ -90,10 +90,10 @@ enum OrderedStep<'db> {
 }
 
 struct StepLoadable<'db> {
-    loadable: &'db ReaderLoadable<PlanVariable, ()>,
+    loadable: &'db ReaderLoadable<PlanVariable, (), ()>,
     /// The value in the plan of the step, and the selection of the same value
     /// in the variables of the `fn`.
-    captured: BTreeMap<FieldValue<'db>, &'db ReaderSelection<PlanVariable, ()>>,
+    captured: BTreeMap<FieldValue<'db>, &'db ReaderSelection<PlanVariable, (), ()>>,
 }
 
 pub(crate) type FieldKey<'db> = (SelectableKey, &'db [ArgumentValue<PlanVariable>]);
@@ -108,14 +108,17 @@ pub(crate) type FieldValue<'db> = (FieldKey<'db>, Option<Reader<'db>>);
 #[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 enum StepKey<'db> {
     Field(FieldKey<'db>),
-    Loadable(&'db ReaderLoadable<PlanVariable, ()>),
+    Loadable(&'db ReaderLoadable<PlanVariable, (), ()>),
 }
 
-impl ReaderSelection<PlanVariable, ()> {
+impl ReaderSelection<PlanVariable, (), ()> {
     fn value(&self) -> FieldValue<'_> {
         (
             (self.name, self.arguments.as_slice()),
-            self.selection_set.as_ref().map(ReaderBody::as_ref),
+            match self.target.reference() {
+                SelectedTarget::Opaque | SelectedTarget::WholeRecord(()) => None,
+                SelectedTarget::Body(body) => body.as_ref().wrap_some(),
+            },
         )
     }
 }
@@ -175,7 +178,7 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
     arguments: Vec<ArgumentValue<PlanVariable>>,
-) -> DiagnosticResult<Option<ReaderSelectionSet<PlanVariable, ()>>> {
+) -> DiagnosticResult<Option<ReaderSelectionSet<PlanVariable, (), ()>>> {
     let names = field_argument_names(db, client, field).clone_err()?;
     if names.len() != arguments.len() {
         return Diagnostic::new(
@@ -206,10 +209,10 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
 
 /// Replaces each variable by its value in `received`, as each `compose_*`
 /// function does. The result is `None` only if a variable has no value there.
-fn compose_selection_set<V: Copy + Ord, A>(
+fn compose_selection_set<V: Copy + Ord, A, R>(
     received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
-    selection_set: &ReaderSelectionSet<V, A>,
-) -> Option<ReaderSelectionSet<PlanVariable, ()>> {
+    selection_set: &ReaderSelectionSet<V, A, R>,
+) -> Option<ReaderSelectionSet<PlanVariable, (), ()>> {
     selection_set
         .0
         .iter()
@@ -218,10 +221,10 @@ fn compose_selection_set<V: Copy + Ord, A>(
         .map(ReaderSelectionSet)
 }
 
-fn compose_item<V: Copy + Ord, A>(
+fn compose_item<V: Copy + Ord, A, R>(
     received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
-    item: &ReaderSelectionItem<V, A>,
-) -> Option<ReaderSelectionItem<PlanVariable, ()>> {
+    item: &ReaderSelectionItem<V, A, R>,
+) -> Option<ReaderSelectionItem<PlanVariable, (), ()>> {
     match item {
         ReaderSelectionItem::Field(field) => {
             compose_selection(received, field).map(ReaderSelectionItem::Field)
@@ -241,10 +244,10 @@ fn compose_item<V: Copy + Ord, A>(
     }
 }
 
-fn compose_nested<V: Copy + Ord, A>(
+fn compose_nested<V: Copy + Ord, A, R>(
     received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
-    set: &NestedSelectionSet<V, A>,
-) -> Option<NestedSelectionSet<PlanVariable, ()>> {
+    set: &NestedSelectionSet<V, A, R>,
+) -> Option<NestedSelectionSet<PlanVariable, (), ()>> {
     match set {
         ReaderBody::Fields(fields) => {
             compose_selection_set(received, fields).map(ReaderBody::Fields)
@@ -263,10 +266,10 @@ fn compose_nested<V: Copy + Ord, A>(
     }
 }
 
-fn compose_selection<V: Copy + Ord, A>(
+fn compose_selection<V: Copy + Ord, A, R>(
     received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
-    selection: &ReaderSelection<V, A>,
-) -> Option<ReaderSelection<PlanVariable, ()>> {
+    selection: &ReaderSelection<V, A, R>,
+) -> Option<ReaderSelection<PlanVariable, (), ()>> {
     ReaderSelection {
         name: selection.name,
         type_arguments: (),
@@ -275,9 +278,10 @@ fn compose_selection<V: Copy + Ord, A>(
             .iter()
             .map(|argument| compose_value(received, argument))
             .collect::<Option<_>>()?,
-        selection_set: match selection.selection_set.as_ref() {
-            Some(set) => compose_nested(received, set)?.wrap_some(),
-            None => None,
+        target: match selection.target.reference() {
+            SelectedTarget::Opaque => SelectedTarget::Opaque,
+            SelectedTarget::WholeRecord(_) => SelectedTarget::WholeRecord(()),
+            SelectedTarget::Body(body) => SelectedTarget::Body(compose_nested(received, body)?),
         },
     }
     .wrap_some()
@@ -341,10 +345,10 @@ fn replace_variables<V>(
 }
 
 /// Numbers the variables of the function: `captured`, then its parameters.
-fn compose_loadable<V: Copy + Ord, A>(
+fn compose_loadable<V: Copy + Ord, A, R>(
     received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
-    loadable: &ReaderLoadable<V, A>,
-) -> Option<ReaderLoadable<PlanVariable, ()>> {
+    loadable: &ReaderLoadable<V, A, R>,
+) -> Option<ReaderLoadable<PlanVariable, (), ()>> {
     let mut captured = IndexSet::new();
     let mut values = loadable
         .captured
@@ -399,7 +403,7 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     step_order: &mut StepOrder<'db>,
-    selection: &'db ReaderSelection<PlanVariable, ()>,
+    selection: &'db ReaderSelection<PlanVariable, (), ()>,
 ) -> DiagnosticResult<()> {
     let value = selection.value();
     if step_order.captured.contains(value.reference()) {
@@ -460,7 +464,7 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     step_order: &mut StepOrder<'db>,
-    selection_set: &'db ReaderSelectionSet<PlanVariable, ()>,
+    selection_set: &'db ReaderSelectionSet<PlanVariable, (), ()>,
 ) -> DiagnosticResult<()> {
     selection_set.0.values().try_for_each(|item| match item {
         ReaderSelectionItem::Field(field) => insert_selection(db, client, step_order, field),
@@ -538,7 +542,10 @@ impl<'db> StepOrder<'db> {
 }
 
 /// Whether `set` selects a step in `steps` on the record of `set`.
-fn selects_any(set: &ReaderSelectionSet<PlanVariable, ()>, steps: &HashSet<StepKey<'_>>) -> bool {
+fn selects_any(
+    set: &ReaderSelectionSet<PlanVariable, (), ()>,
+    steps: &HashSet<StepKey<'_>>,
+) -> bool {
     set.0.values().any(|item| match item {
         ReaderSelectionItem::Field(field) => {
             let (key, _) = field.value();
@@ -591,8 +598,8 @@ fn capture_values(step_order: &mut StepOrder<'_>) {
 fn captured_values<'db>(
     parent: &StepOrder<'db>,
     readers: &HashSet<StepKey<'db>>,
-    loadable: &'db ReaderLoadable<PlanVariable, ()>,
-) -> BTreeMap<FieldValue<'db>, &'db ReaderSelection<PlanVariable, ()>> {
+    loadable: &'db ReaderLoadable<PlanVariable, (), ()>,
+) -> BTreeMap<FieldValue<'db>, &'db ReaderSelection<PlanVariable, (), ()>> {
     let mut captured = BTreeMap::new();
     let mut needed = VecDeque::from([loadable.selection.as_ref()]);
     while let Some(item) = needed.pop_front() {
@@ -618,9 +625,9 @@ fn captured_values<'db>(
 /// enclosing plan that it captures. `None` if `selection` uses a parameter of
 /// the `fn`.
 fn renumbered(
-    selection: &ReaderSelection<PlanVariable, ()>,
+    selection: &ReaderSelection<PlanVariable, (), ()>,
     variables: &[CapturedVariable<PlanVariable>],
-) -> Option<ReaderSelection<PlanVariable, ()>> {
+) -> Option<ReaderSelection<PlanVariable, (), ()>> {
     let values = variables
         .iter()
         .map(|variable| (variable.inside, ArgumentValue::Variable(variable.outside)))
@@ -709,7 +716,7 @@ fn steps<'db, TProfile: CompilationProfile>(
 
 fn loadable_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    loadable: &ReaderLoadable<PlanVariable, ()>,
+    loadable: &ReaderLoadable<PlanVariable, (), ()>,
 ) -> RecordPlanKey {
     let selection_set = ReaderSelectionSet(BTreeMap::from([(
         loaded_alias(),
@@ -829,7 +836,7 @@ impl ExecutionPlan {
 struct StepField<'db> {
     key: FieldKey<'db>,
     declared: DeclaredField,
-    declaration_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, ()>>,
+    declaration_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, (), ()>>,
     /// `None` is the reader of a selection without a selection set.
     readers: BTreeSet<Option<Reader<'db>>>,
 }
@@ -837,13 +844,13 @@ struct StepField<'db> {
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum ReaderItem<'db> {
     Field(FieldValue<'db>),
-    Loadable(&'db ReaderLoadable<PlanVariable, ()>),
+    Loadable(&'db ReaderLoadable<PlanVariable, (), ()>),
     Variant((VariantKey, Reader<'db>)),
-    SelectionSet(&'db ReaderSelectionSet<PlanVariable, ()>),
+    SelectionSet(&'db ReaderSelectionSet<PlanVariable, (), ()>),
 }
 
 fn reader_fields(
-    set: &ReaderSelectionSet<PlanVariable, ()>,
+    set: &ReaderSelectionSet<PlanVariable, (), ()>,
 ) -> impl Iterator<Item = (SelectionName, ReaderItem<'_>)> {
     set.0.iter().map(|(alias, item)| {
         let reader = match item {
@@ -880,7 +887,7 @@ impl<'db> ValuePositions<'db> {
         }
     }
 
-    fn match_projection(&self, matched: &'db ReaderMatch<PlanVariable, ()>) -> MatchProjection {
+    fn match_projection(&self, matched: &'db ReaderMatch<PlanVariable, (), ()>) -> MatchProjection {
         let arms = matched
             .arms
             .iter()
@@ -900,7 +907,7 @@ impl<'db> ValuePositions<'db> {
     /// no position yet. `steps` already holds the steps of the fields.
     fn plan_selection_set(
         &mut self,
-        selection_set: &'db ReaderSelectionSet<PlanVariable, ()>,
+        selection_set: &'db ReaderSelectionSet<PlanVariable, (), ()>,
         steps: &mut Vec<PlanStep>,
     ) -> PlanSelectionSet {
         selection_set.0.values().for_each(|item| {
@@ -1090,7 +1097,7 @@ mod tests {
 
     fn record_plan_key(
         db: &IsographDb<TestProfile>,
-        nested_selection_sets: &[&ReaderSelectionSet<PlanVariable, ()>],
+        nested_selection_sets: &[&ReaderSelectionSet<PlanVariable, (), ()>],
     ) -> RecordPlanKey {
         RecordPlanKey::new(
             db,
@@ -1548,7 +1555,7 @@ mod tests {
     fn declaration_selection_set_of(
         db: &IsographDb<TestProfile>,
         field: SelectableKey,
-    ) -> &ReaderSelectionSet<PlanVariable, ()> {
+    ) -> &ReaderSelectionSet<PlanVariable, (), ()> {
         composed_selection_set(db, CLIENT, field, Vec::new())
             .clone_err()
             .expect("the fixture defines the field once")
