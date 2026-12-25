@@ -579,7 +579,9 @@ fn the_step_of_a_loadable_in_a_field_holds_the_plan_of_the_field_under_it() {
         .nth(1)
         .and_then(|rest| rest.split(',').next())
         .expect("the plan has a step for the `fn`");
-    let step = format!("{{kind:'Loadable',plan:record_plan__{hash},capturedVariables:[0,],}}");
+    let step = format!(
+        "{{kind:'Loadable',plan:record_plan__{hash},capturedVariables:[0,],capturedValues:[],}}"
+    );
     assert!(plan.contains(step.as_str()), "{plan}");
     let record_plan = without_whitespace(record_plan(artifacts.as_slice(), hash));
     assert!(

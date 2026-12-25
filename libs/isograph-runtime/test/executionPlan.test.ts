@@ -1867,6 +1867,35 @@ describe('createNoopStore', () => {
       return () => plan;
     };
 
+    /** The step of a field whose value is its name. */
+    const constant = (name: string): ExecutionPlan[number] => ({
+      kind: 'ConstructOpaqueField',
+      field: opaque(name, () => name),
+      args: [],
+      data: null,
+    });
+
+    const object = (
+      aliases: Record<string, number>,
+    ): ExecutionPlan[number] => ({
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      args: [],
+      data: Object.entries(aliases).map(([alias, index]) =>
+        select(alias, index),
+      ),
+    });
+
+    const capturing = (
+      steps: ExecutionPlan,
+      capturedValues: ReadonlyArray<number>,
+    ): ExecutionPlan[number] => ({
+      kind: 'Loadable',
+      plan: () => ({ steps, selectionSets: [] }),
+      capturedVariables: [],
+      capturedValues,
+    });
+
     test('each call constructs the field on the record that the function was read from, and its cleanup still works after the cleanup of the page', () => {
       const plan: ExecutionPlan = [
         {
@@ -1886,6 +1915,7 @@ describe('createNoopStore', () => {
                   [],
                 ),
                 capturedVariables: [],
+                capturedValues: [],
               },
             ],
             selectionSets: [
@@ -1932,6 +1962,7 @@ describe('createNoopStore', () => {
             kind: 'Loadable',
             plan: () => ({ steps: [], selectionSets: [] }),
             capturedVariables: [],
+            capturedValues: [],
           },
         ],
         [],
@@ -1952,6 +1983,7 @@ describe('createNoopStore', () => {
             [1, 0],
           ),
           capturedVariables: [1],
+          capturedValues: [],
         },
       ];
       const [firstPage] = execute(plan, ['other', 20], null);
@@ -1959,6 +1991,77 @@ describe('createNoopStore', () => {
         'cursor',
         20,
       ]);
+    });
+
+    test('the first values of the plan are the captured ones, in the order of the step', () => {
+      const [later] = execute(
+        [
+          constant('name'),
+          constant('number'),
+          constant('party'),
+          capturing(
+            [constant('funFact'), object({ funFact: 2, name: 1, party: 0 })],
+            [2, 0],
+          ),
+        ],
+        [],
+        null,
+      );
+      expect((later as Later)()[0]).toEqual({
+        funFact: 'funFact',
+        name: 'name',
+        party: 'party',
+      });
+    });
+
+    test('a function in a function captures a value that the outer one captured', () => {
+      const [outer] = execute(
+        [constant('name'), capturing([capturing([], [0])], [0])],
+        [],
+        null,
+      );
+      const [inner] = (outer as Later)();
+      expect((inner as Later)()[0]).toBe('name');
+    });
+
+    test('a field that receives the function can call it while the plan still runs', () => {
+      const [value] = execute(
+        [
+          constant('name'),
+          capturing([], [0]),
+          {
+            kind: 'ConstructOpaqueField',
+            field: (input: Input) => (selected(input)['later'] as Later)()[0],
+            args: [],
+            data: [select('later', 1)],
+          },
+        ],
+        [],
+        null,
+      );
+      expect(value).toBe('name');
+    });
+
+    test('the cleanup of a call does not dispose a captured value', () => {
+      const [later, dispose] = execute(
+        [
+          {
+            kind: 'ConstructDisposableOpaqueField',
+            field: disposableOpaque('name', () => 'name'),
+            args: [],
+            data: null,
+          },
+          capturing([], [0]),
+        ],
+        [],
+        null,
+      );
+      const [value, disposeCall] = (later as Later)();
+      expect(value).toBe('name');
+      disposeCall();
+      expect(log).toEqual(['construct name']);
+      dispose();
+      expect(log).toEqual(['construct name', 'dispose name']);
     });
 
     test('with a selection set, each call constructs its own record, and its cleanup disposes the fields and then the request', async () => {
@@ -1994,6 +2097,7 @@ describe('createNoopStore', () => {
             kind: 'Loadable',
             plan: () => user,
             capturedVariables: [],
+            capturedValues: [],
           },
         ],
         [],
@@ -2021,6 +2125,7 @@ describe('createNoopStore', () => {
             kind: 'Loadable',
             plan: () => results,
             capturedVariables: [],
+            capturedValues: [],
           },
           {
             kind: 'ConstructOpaqueField',
