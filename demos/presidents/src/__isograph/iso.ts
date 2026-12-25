@@ -6,6 +6,11 @@ import type {
   MatchesExactString,
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
+import type loadable__32a30f608cb659a9 from './$loadables/32a30f608cb659a9/loadable';
+import type loadable__3e3a43e463de91fe from './$loadables/3e3a43e463de91fe/loadable';
+import type loadable__69e1e2a1a39aa6e7 from './$loadables/69e1e2a1a39aa6e7/loadable';
+import type loadable__8b0f5dd4ebeb4483 from './$loadables/8b0f5dd4ebeb4483/loadable';
+import type loadable__8d5045f10563d686 from './$loadables/8d5045f10563d686/loadable';
 import type { Assassination__assassin__param } from './Assassination/fields/assassin/param_type';
 import type { Connection__edges__param } from './Connection/fields/edges/param_type';
 import type { Connection__pageInfo__param } from './Connection/fields/pageInfo/param_type';
@@ -52,11 +57,6 @@ import type { Term__predecessor__param } from './Term/fields/predecessor/param_t
 import type { Term__president__param } from './Term/fields/president/param_type';
 import type { Term__termEnd__param } from './Term/fields/termEnd/param_type';
 import type { Term__yearsInOffice__param } from './Term/fields/yearsInOffice/param_type';
-import type loadable__32a30f608cb659a9 from './loadables/32a30f608cb659a9/loadable';
-import type loadable__3e3a43e463de91fe from './loadables/3e3a43e463de91fe/loadable';
-import type loadable__69e1e2a1a39aa6e7 from './loadables/69e1e2a1a39aa6e7/loadable';
-import type loadable__8b0f5dd4ebeb4483 from './loadables/8b0f5dd4ebeb4483/loadable';
-import type loadable__8d5045f10563d686 from './loadables/8d5045f10563d686/loadable';
 import type {
   Connection,
   Cursor,

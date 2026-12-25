@@ -33,7 +33,7 @@ where
     printed(loadable_module(db, client, text)?)
 }
 
-/// The module `loadables/<hash>/loadable.ts` default-exports a function
+/// The module `$loadables/<hash>/loadable.ts` default-exports a function
 /// that runs the loadable's plan on the value of `Root`, in the store of the
 /// environment and with the arguments that it receives.
 pub(crate) fn loadable_module<TProfile: CompilationProfile>(

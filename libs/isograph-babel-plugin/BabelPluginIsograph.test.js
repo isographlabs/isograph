@@ -158,7 +158,7 @@ describe('Babel plugin Isograph', () => {
 
     expect(transformIn(code, project)).toBe(
       [
-        'import _loadable from "../../../../__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";',
+        'import _loadable from "../../../../__isograph/$loadables/ec89c1d503b6a7b9/loadable.ts";',
         'function test() {',
         '  const a = _loadable;',
         '}',
@@ -170,7 +170,7 @@ describe('Babel plugin Isograph', () => {
     'the folder of %j is %s',
     (text, folder) => {
       expect(transformIn(`iso(\`${text}\`);`, project)).toContain(
-        `/__isograph/loadables/${folder}/loadable.ts"`,
+        `/__isograph/$loadables/${folder}/loadable.ts"`,
       );
     },
   );
@@ -181,7 +181,7 @@ describe('Babel plugin Isograph', () => {
 
     expect(transformIn(code, project)).toBe(
       [
-        'import _loadable from "../../../../__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";',
+        'import _loadable from "../../../../__isograph/$loadables/ec89c1d503b6a7b9/loadable.ts";',
         'const a = _loadable;',
         'const b = _loadable;',
       ].join('\n'),
@@ -199,7 +199,7 @@ describe('Babel plugin Isograph', () => {
         'script',
       ),
     ).toBe(
-      'const a = require("../../../../__isograph/loadables/ec89c1d503b6a7b9/loadable.ts").default;',
+      'const a = require("../../../../__isograph/$loadables/ec89c1d503b6a7b9/loadable.ts").default;',
     );
   });
 
@@ -212,7 +212,7 @@ describe('Babel plugin Isograph', () => {
 
     expect(transformIn(code, outputProject, 'src/pages/Home.ts')).toBe(
       [
-        'import _loadable from "../generated/__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";',
+        'import _loadable from "../generated/__isograph/$loadables/ec89c1d503b6a7b9/loadable.ts";',
         'const a = _loadable;',
       ].join('\n'),
     );
@@ -223,7 +223,7 @@ describe('Babel plugin Isograph', () => {
 
     expect(transformIn(code, project, 'File.ts')).toBe(
       [
-        'import _loadable from "./__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";',
+        'import _loadable from "./__isograph/$loadables/ec89c1d503b6a7b9/loadable.ts";',
         'const a = _loadable;',
       ].join('\n'),
     );
@@ -238,7 +238,7 @@ describe('Babel plugin Isograph', () => {
 
     expect(transformIn(code, outputProject, 'File.ts')).toBe(
       [
-        'import _loadable from "./src/generated/__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";',
+        'import _loadable from "./src/generated/__isograph/$loadables/ec89c1d503b6a7b9/loadable.ts";',
         'const a = _loadable;',
       ].join('\n'),
     );

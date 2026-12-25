@@ -39,7 +39,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
 
     expect(code).toBe(
       [
-        'import _loadable__ec89c1d503b6a7b9 from "../../__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";',
+        'import _loadable__ec89c1d503b6a7b9 from "../../__isograph/$loadables/ec89c1d503b6a7b9/loadable.ts";',
         'export const a = _loadable__ec89c1d503b6a7b9;',
         '',
       ].join('\n'),
@@ -54,7 +54,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
         config,
       });
 
-      expect(code).toContain(`/__isograph/loadables/${folder}/loadable.ts"`);
+      expect(code).toContain(`/__isograph/$loadables/${folder}/loadable.ts"`);
     },
   );
 
@@ -95,7 +95,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
 
     expect(code).toBe(
       [
-        'import _loadable__ec89c1d503b6a7b9 from "../../__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";',
+        'import _loadable__ec89c1d503b6a7b9 from "../../__isograph/$loadables/ec89c1d503b6a7b9/loadable.ts";',
         'export const a = _loadable__ec89c1d503b6a7b9(id);',
         '',
       ].join('\n'),

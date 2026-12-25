@@ -361,7 +361,7 @@ pub(crate) fn loadable_artifact_path(key: LoadableFile) -> String {
 
 /// The path is relative to the artifact folder and has no `.ts` extension.
 pub(crate) fn loadable_artifact_module(key: LoadableFile) -> String {
-    format!("loadables/{:016x}/loadable", key.0)
+    format!("$loadables/{:016x}/loadable", key.0)
 }
 
 #[cfg(test)]
@@ -381,7 +381,7 @@ mod tests {
         for (text, folder) in folders {
             assert_eq!(
                 loadable_artifact_path(loadable_file(loadable_text(text.as_str()))),
-                format!("loadables/{folder}/loadable.ts"),
+                format!("$loadables/{folder}/loadable.ts"),
                 "{text:?}"
             );
         }

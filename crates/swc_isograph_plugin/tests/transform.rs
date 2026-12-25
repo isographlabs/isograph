@@ -193,7 +193,7 @@ function test() {
 }
 "#,
         r#"
-import _loadable__ec89c1d503b6a7b9 from "../../__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";
+import _loadable__ec89c1d503b6a7b9 from "../../__isograph/$loadables/ec89c1d503b6a7b9/loadable.ts";
 
 function test() {
   const a = _loadable__ec89c1d503b6a7b9;
@@ -215,7 +215,7 @@ fn the_folder_of_a_loadable_is_the_hash_of_its_text() {
             SourceType::Module,
             format!("const a = iso(`{text}`);").as_str(),
             format!(
-                "import _loadable__{folder} from \"../../__isograph/loadables/{folder}/loadable.ts\";\nconst a = _loadable__{folder};"
+                "import _loadable__{folder} from \"../../__isograph/$loadables/{folder}/loadable.ts\";\nconst a = _loadable__{folder};"
             )
             .as_str(),
         );
@@ -235,7 +235,7 @@ const { fragmentReference } = useLazyReference(
 );
 "#,
         r#"
-const { fragmentReference } = useLazyReference(require("../../__isograph/loadables/ec89c1d503b6a7b9/loadable.ts").default, {});
+const { fragmentReference } = useLazyReference(require("../../__isograph/$loadables/ec89c1d503b6a7b9/loadable.ts").default, {});
 "#,
     );
 }
@@ -261,7 +261,7 @@ export const HomeRoute = iso(`
 });
 "#,
         r#"
-import _loadable__8b3c9465bb424237 from "../../__isograph/loadables/8b3c9465bb424237/loadable.ts";
+import _loadable__8b3c9465bb424237 from "../../__isograph/$loadables/8b3c9465bb424237/loadable.ts";
 
 export const HomeRoute = function HomeRouteComponent({ data }) {
   const { fragmentReference } = useImperativeReference(_loadable__8b3c9465bb424237);
@@ -282,7 +282,7 @@ const a = iso(`fn() => HomeRoute`);
 const b = iso(`fn() => HomeRoute`);
 "#,
         r#"
-import _loadable__ec89c1d503b6a7b9 from "../../__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";
+import _loadable__ec89c1d503b6a7b9 from "../../__isograph/$loadables/ec89c1d503b6a7b9/loadable.ts";
 
 const a = _loadable__ec89c1d503b6a7b9;
 const b = _loadable__ec89c1d503b6a7b9;
@@ -298,7 +298,7 @@ fn the_artifact_is_under_the_output_directory() {
         SourceType::Module,
         "const a = iso(`fn() => HomeRoute`);",
         r#"
-import _loadable__ec89c1d503b6a7b9 from "../generated/__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";
+import _loadable__ec89c1d503b6a7b9 from "../generated/__isograph/$loadables/ec89c1d503b6a7b9/loadable.ts";
 
 const a = _loadable__ec89c1d503b6a7b9;
 "#,
@@ -313,7 +313,7 @@ fn an_artifact_in_the_files_directory_gets_a_dot_slash_prefix() {
         SourceType::Module,
         "const a = iso(`fn() => HomeRoute`);",
         r#"
-import _loadable__ec89c1d503b6a7b9 from "./__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";
+import _loadable__ec89c1d503b6a7b9 from "./__isograph/$loadables/ec89c1d503b6a7b9/loadable.ts";
 
 const a = _loadable__ec89c1d503b6a7b9;
 "#,
@@ -328,7 +328,7 @@ fn an_artifact_below_the_file_gets_a_dot_slash_prefix() {
         SourceType::Module,
         "const a = iso(`fn() => HomeRoute`);",
         r#"
-import _loadable__ec89c1d503b6a7b9 from "./src/generated/__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";
+import _loadable__ec89c1d503b6a7b9 from "./src/generated/__isograph/$loadables/ec89c1d503b6a7b9/loadable.ts";
 
 const a = _loadable__ec89c1d503b6a7b9;
 "#,
@@ -398,8 +398,8 @@ fn a_called_loadable_in_a_module_stays_a_call_of_the_import() {
         SourceType::Module,
         "const a = iso(`fn() => HomeRoute`)(id, iso(`fn() => Other`));",
         r#"
-import _loadable__ec89c1d503b6a7b9 from "../../__isograph/loadables/ec89c1d503b6a7b9/loadable.ts";
-import _loadable__9e013c88bbd51009 from "../../__isograph/loadables/9e013c88bbd51009/loadable.ts";
+import _loadable__ec89c1d503b6a7b9 from "../../__isograph/$loadables/ec89c1d503b6a7b9/loadable.ts";
+import _loadable__9e013c88bbd51009 from "../../__isograph/$loadables/9e013c88bbd51009/loadable.ts";
 
 const a = _loadable__ec89c1d503b6a7b9(id, _loadable__9e013c88bbd51009);
 "#,
@@ -414,7 +414,7 @@ fn a_called_loadable_in_a_script_stays_a_call_of_the_require() {
         SourceType::Script,
         "const a = iso(`fn() => HomeRoute`)(id);",
         r#"
-const a = require("../../__isograph/loadables/ec89c1d503b6a7b9/loadable.ts").default(id);
+const a = require("../../__isograph/$loadables/ec89c1d503b6a7b9/loadable.ts").default(id);
 "#,
     );
 }

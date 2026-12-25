@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use common_lang_types::{
@@ -86,7 +87,7 @@ fn text_at<'a>(artifacts: &'a [(ArtifactPath, String)], path: &str) -> &'a str {
 /// The path of a file in the folder of the loadable `text`.
 fn in_loadable(text: &str, file: &str) -> String {
     let hash = format!("{:x}", Sha256::digest(text));
-    format!("loadables/{}/{file}", &hash[..16])
+    format!("$loadables/{}/{file}", &hash[..16])
 }
 
 /// The text of the record plan that the file of the loadable `text` imports.
@@ -195,6 +196,25 @@ fn the_type_of_root_is_null() {
     assert!(parameters.contains("other: Option<null>"), "{parameters}");
     let types = text_at(artifacts.as_slice(), "types.ts");
     assert!(!types.contains("Root"), "{types}");
+}
+
+#[test]
+fn an_entity_called_loadables_has_its_own_folder() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            iso(`struct Loadables(String)`);
+            export const name = iso(`field Loadables.name`)(f);
+            export const page = iso(`field Root.page`)(f);
+            iso(`fn() => page`);
+        ",
+    )]);
+    let folders = artifacts
+        .iter()
+        .filter_map(|(path, _)| path.as_str().split_once('/'))
+        .map(|(folder, _)| folder)
+        .collect::<BTreeSet<_>>();
+    assert_eq!(folders, BTreeSet::from(["$loadables", "Loadables", "Root"]));
 }
 
 #[test]

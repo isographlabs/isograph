@@ -2084,8 +2084,8 @@ mod tests {
             .expect("the keyword has a hover");
         assert!(
             hover.ends_with(
-                "Generated file: [__isograph/loadables/c7c54f08a65ed4da/loadable.ts]\
-                 (file:///tmp/proj/src/__isograph/loadables/c7c54f08a65ed4da/loadable.ts)\n\
+                "Generated file: [__isograph/$loadables/c7c54f08a65ed4da/loadable.ts]\
+                 (file:///tmp/proj/src/__isograph/$loadables/c7c54f08a65ed4da/loadable.ts)\n\
                  The compiler writes it when the project has no errors."
             ),
             "{hover}"

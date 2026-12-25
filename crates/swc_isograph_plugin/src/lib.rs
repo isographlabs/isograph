@@ -366,7 +366,7 @@ impl LoadableLiteral {
             .ok_or(IsographTransformError::ArtifactPathUnavailable)?;
 
         let file_to_artifact = PathBuf::from(format!(
-            "{}/loadables/{}/loadable.ts",
+            "{}/$loadables/{}/loadable.ts",
             file_to_artifact_dir.display(),
             self.0,
         ));

@@ -184,7 +184,7 @@ function compileImportStatement(t, path, hash, file) {
   );
 
   const fileToArtifactDir = pathModule.relative(folder, artifactDirectory);
-  const artifactDirToArtifact = `/__isograph/loadables/${hash}/loadable.ts`;
+  const artifactDirToArtifact = `/__isograph/$loadables/${hash}/loadable.ts`;
   let fileToArtifact = pathModule.join(
     fileToArtifactDir,
     artifactDirToArtifact,
