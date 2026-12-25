@@ -58,6 +58,6 @@ impl PartialOrd for SelectableKey {
 pub enum FieldOwner {
     #[display("{_0}")]
     Entity(EntityName),
-    #[display("$any")]
+    #[display("every_type")]
     EveryType,
 }

@@ -4438,7 +4438,7 @@ mod tests {
                     .files
                     .0
                     .keys()
-                    .any(|path| path.as_str() == "Root/fields/x/output_type.ts")
+                    .any(|path| path.as_str() == "entities/Root/fields/x/output_type.ts")
             );
         }
     }

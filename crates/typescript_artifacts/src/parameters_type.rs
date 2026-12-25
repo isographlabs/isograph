@@ -37,7 +37,7 @@ where
     .wrap_ok()
 }
 
-/// The module `<E>/fields/<f>/parameters_type.ts` exports the tuple type of
+/// The module `parameters_type.ts` of a field exports the tuple type of
 /// the arguments that the field's function receives as `parameters`.
 fn parameters_type_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

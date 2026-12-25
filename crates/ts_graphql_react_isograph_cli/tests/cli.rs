@@ -1641,7 +1641,7 @@ fn an_edit_of_the_output_directory_writes_every_file_to_the_new_folder() {
             file("iso.ts")?,
             file("types.ts")?,
             file("tsconfig.json")?,
-            file("Root/fields/x/output_type.ts")?,
+            file("entities/Root/fields/x/output_type.ts")?,
         ])
     };
     write_project_file(

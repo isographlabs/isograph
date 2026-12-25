@@ -72,7 +72,7 @@ pub(crate) enum ImportedName {
     ParamType(SelectableKey),
     ParametersType(SelectableKey),
     Loadable(LoadableHash),
-    /// `import <E>__record_plan__<hash> from '<path to E/record_plans/hash>'`
+    /// `import record_plan__<hash> from '<path to record_plans/hash>'`
     RecordPlan(RecordPlanFile),
 }
 

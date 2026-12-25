@@ -4,7 +4,7 @@ There is now a typesafe way to write data into the Isograph store. This can be u
 
 ## Example: preloading
 
-Entrypoints have raw response types, which are types that describe the shape of the network response one would receive from the GraphQL endpoint. (In this example, the raw response type might be located at `__isograph/Query/fields/UserDetailPage/raw_response_type.ts`.)
+Entrypoints have raw response types, which are types that describe the shape of the network response one would receive from the GraphQL endpoint. (In this example, the raw response type might be located at `__isograph/entities/Query/fields/UserDetailPage/raw_response_type.ts`.)
 
 In this example, we call `getRawResponseData()`, which somehow procures data in the correct shape, and preloads the data for the `UserDetailPage`.
 

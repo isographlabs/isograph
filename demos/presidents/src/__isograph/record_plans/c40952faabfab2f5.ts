@@ -1,0 +1,196 @@
+import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import {
+  loadable,
+  readFields,
+  returnData,
+  wholeRecord,
+} from '@isograph/runtime';
+import { NameplateControls as President__NameplateControls__resolver } from '../../application/components/NameplateControls.tsx';
+import { Portrait as President__Portrait__resolver } from '../../application/components/Portrait.tsx';
+import { RevealFunFact as President__RevealFunFact__resolver } from '../../application/components/RevealFunFact.tsx';
+import { TabTitle as President__TabTitle__resolver } from '../../application/components/TabTitle.ts';
+import {
+  ZoomControls as President__ZoomControls__resolver,
+  ZoomablePortrait as President__ZoomablePortrait__resolver,
+} from '../../application/components/ZoomablePortrait.tsx';
+import {
+  isFavorite as President__isFavorite__resolver,
+  name as President__name__resolver,
+  portraitCredit as President__portraitCredit__resolver,
+  portraitUrl as President__portraitUrl__resolver,
+  zoom as President__zoom__resolver,
+} from '../../data-layer/fields.ts';
+import record_plan__78c500c0227a6713 from './78c500c0227a6713';
+import record_plan__ea0584c2dd65aed3 from './ea0584c2dd65aed3';
+
+let recordPlan: NestedPlan | null = null;
+export default (): NestedPlan => (recordPlan ??= {
+  steps: [
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__isFavorite__resolver,
+      args: [],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__NameplateControls__resolver,
+      args: [],
+      data: [
+        {
+          alias: 'isFavorite' as SelectionName,
+          valueIndex: 0,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructField',
+      field: President__name__resolver,
+      args: [],
+      data: null,
+      nested: record_plan__78c500c0227a6713,
+    },
+    {
+      kind: 'ConstructField',
+      field: President__portraitCredit__resolver,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructDisposableOpaqueField',
+      field: loadable(record_plan__ea0584c2dd65aed3),
+      args: [],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__RevealFunFact__resolver,
+      args: [],
+      data: [
+        {
+          alias: 'loadFacts' as SelectionName,
+          valueIndex: 5,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructDisposableOpaqueField',
+      field: President__TabTitle__resolver,
+      args: [],
+      data: [
+        {
+          alias: 'name' as SelectionName,
+          valueIndex: 2,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructField',
+      field: President__portraitUrl__resolver,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      args: [],
+      data: [
+        {
+          alias: 'credit' as SelectionName,
+          valueIndex: 4,
+        },
+        {
+          alias: 'url' as SelectionName,
+          valueIndex: 8,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__Portrait__resolver,
+      args: [],
+      data: [
+        {
+          alias: 'isFavorite' as SelectionName,
+          valueIndex: 0,
+        },
+        {
+          alias: 'name' as SelectionName,
+          valueIndex: 2,
+        },
+        {
+          alias: 'portrait' as SelectionName,
+          valueIndex: 9,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__zoom__resolver,
+      args: [],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__ZoomControls__resolver,
+      args: [],
+      data: [
+        {
+          alias: 'zoom' as SelectionName,
+          valueIndex: 11,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__ZoomablePortrait__resolver,
+      args: [],
+      data: [
+        {
+          alias: 'Portrait' as SelectionName,
+          valueIndex: 10,
+        },
+        {
+          alias: 'ZoomControls' as SelectionName,
+          valueIndex: 12,
+        },
+        {
+          alias: 'zoom' as SelectionName,
+          valueIndex: 11,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'NameplateControls' as SelectionName,
+        valueIndex: 1,
+      },
+      {
+        alias: 'name' as SelectionName,
+        valueIndex: 3,
+      },
+      {
+        alias: 'portraitCredit' as SelectionName,
+        valueIndex: 4,
+      },
+    ]),
+    readFields([
+      {
+        alias: 'RevealFunFact' as SelectionName,
+        valueIndex: 6,
+      },
+      {
+        alias: 'TabTitle' as SelectionName,
+        valueIndex: 7,
+      },
+      {
+        alias: 'ZoomablePortrait' as SelectionName,
+        valueIndex: 13,
+      },
+    ]),
+  ],
+});

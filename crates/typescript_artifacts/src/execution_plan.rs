@@ -33,7 +33,7 @@ where
     printed(record_plan_module(db, client, key.reference())?)
 }
 
-/// Builds the module `<E>/record_plans/<hash>.ts`. Its default export builds
+/// Builds the module `record_plans/<hash>.ts`. Its default export builds
 /// the record plan of `key` on the first call and returns the same plan on
 /// every later call.
 pub(crate) fn record_plan_module<TProfile: CompilationProfile>(

@@ -29,7 +29,8 @@ pub(crate) enum GeneratedFile {
     Module(GeneratedModule),
 }
 
-/// A TypeScript module of the artifact folder.
+/// A TypeScript module of the artifact folder. Each variant is one fixed entry
+/// of the root.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum GeneratedModule {
     Iso,
@@ -91,16 +92,14 @@ impl GeneratedModule {
                 arguments,
                 file: FieldFile { field, artifact },
             }) => format!(
-                "{entity}/fields/{field}{}/{}",
+                "entities/{entity}/fields/{field}{}/{}",
                 arguments_suffix(arguments),
                 artifact.stem()
             ),
             Self::EveryType(FieldFile { field, artifact }) => {
-                format!("$any/fields/{field}/{}", artifact.stem())
+                format!("every_type/fields/{field}/{}", artifact.stem())
             }
-            Self::RecordPlans(RecordPlanFile { entity, hash }) => {
-                format!("{}/record_plans/{hash:016x}", record_directory(entity))
-            }
+            Self::RecordPlans(RecordPlanFile(hash)) => format!("record_plans/{hash:016x}"),
             Self::Loadables(LoadableHash(hash)) => {
                 format!("loadables/{hash:016x}/loadable")
             }
@@ -213,19 +212,13 @@ fn record_directory(entity: Option<EntityName>) -> &'static str {
 
 /// The file of one record plan.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct RecordPlanFile {
-    pub entity: Option<EntityName>,
-    pub hash: u64,
-}
+pub(crate) struct RecordPlanFile(u64);
 
 pub(crate) fn record_plan_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     key: &RecordPlanKey,
 ) -> RecordPlanFile {
-    RecordPlanFile {
-        entity: key.entity,
-        hash: hash_of_text(text_for_hash(db, key).as_str()),
-    }
+    RecordPlanFile(hash_of_text(text_for_hash(db, key).as_str()))
 }
 
 /// The first 8 bytes of the SHA-256 of `text`, most significant byte first.
@@ -329,9 +322,13 @@ fn push_item_text(text: &mut String, item: &ReaderSelectionItem<PlanVariable, ()
 
 fn push_selection_text(text: &mut String, selection: &ReaderSelection<PlanVariable, ()>) {
     let key = selection.name;
+    let entity = match key.entity() {
+        FieldOwner::Entity(entity) => entity.wrap_some(),
+        FieldOwner::EveryType => None,
+    };
     let name = format!(
         "{}.{}{}",
-        key.entity(),
+        record_directory(entity),
         key.selectable,
         arguments_suffix(specialized_arguments(key))
     );
@@ -413,11 +410,7 @@ fn push_argument_value_text(text: &mut String, value: &ArgumentValue<PlanVariabl
 }
 
 pub(crate) fn record_plan_alias(file: RecordPlanFile) -> String {
-    format!(
-        "{}__record_plan__{:016x}",
-        record_directory(file.entity),
-        file.hash
-    )
+    format!("record_plan__{:016x}", file.0)
 }
 
 #[cfg(test)]

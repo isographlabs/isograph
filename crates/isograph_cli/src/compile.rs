@@ -931,13 +931,13 @@ mod generation_tests {
     const BROKEN: &str = "iso(`fn`)";
 
     const ARTIFACT_FILES: [&str; 9] = [
-        "Root/fields/HomeRoute/output_type.ts",
-        "Root/fields/HomeRoute/param_type.ts",
-        "Root/fields/id/output_type.ts",
-        "Root/fields/id/param_type.ts",
-        "Root/record_plans/c628e5ae4a574012.ts",
+        "entities/Root/fields/HomeRoute/output_type.ts",
+        "entities/Root/fields/HomeRoute/param_type.ts",
+        "entities/Root/fields/id/output_type.ts",
+        "entities/Root/fields/id/param_type.ts",
         "iso.ts",
         "loadables/ec89c1d503b6a7b9/loadable.ts",
+        "record_plans/c628e5ae4a574012.ts",
         "tsconfig.json",
         "types.ts",
     ];
@@ -1312,7 +1312,7 @@ mod generation_tests {
             paths(generated(&mut state).reference()),
             ARTIFACT_FILES
                 .into_iter()
-                .filter(|path| !path.starts_with("loadables/") && !path.contains("/record_plans/"))
+                .filter(|path| !path.starts_with("loadables/") && !path.starts_with("record_plans/"))
                 .collect::<Vec<_>>()
         );
     }
@@ -1424,11 +1424,11 @@ mod generation_tests {
         for path in [
             "iso.ts",
             "loadables/8b0f5dd4ebeb4483/loadable.ts",
-            "Root/fields/GalleryPage/parameters_type.ts",
+            "entities/Root/fields/GalleryPage/parameters_type.ts",
             "loadables/8d5045f10563d686/loadable.ts",
-            "Root/fields/term/parameters_type.ts",
-            "Root/fields/neighbor/parameters_type.ts",
-            "Root/fields/Stepper/parameters_type.ts",
+            "entities/Root/fields/term/parameters_type.ts",
+            "entities/Root/fields/neighbor/parameters_type.ts",
+            "entities/Root/fields/Stepper/parameters_type.ts",
             "loadables/69e1e2a1a39aa6e7/loadable.ts",
         ] {
             assert!(written.contains(&path), "{path}");
