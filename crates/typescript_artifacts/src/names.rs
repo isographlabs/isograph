@@ -298,7 +298,11 @@ fn push_item_text(text: &mut String, item: &ReaderSelectionItem<PlanVariable, ()
             text.push_str("loadable ");
             text.push_str(loadable.parameters.len().to_string().as_str());
             text.push('(');
-            push_separated(text, loadable.captured.iter().copied(), push_variable_text);
+            push_separated(
+                text,
+                loadable.captured.iter().map(|variable| variable.outside),
+                push_variable_text,
+            );
             text.push_str(") ");
             push_item_text(text, loadable.selection.reference());
         }

@@ -55,7 +55,7 @@ pub use execution_plan::{
     record_plan_keys,
 };
 pub use field_declaration::{
-    ArgumentDefinition, ArgumentValue, FieldTypeParameters, NestedSelectionSet,
+    ArgumentDefinition, ArgumentValue, CapturedVariable, FieldTypeParameters, NestedSelectionSet,
     ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable, ReaderMatch, ReaderSelection,
     ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, VariantArgumentValue,
     WrapperArgumentValue, field_argument_definitions, field_argument_names,

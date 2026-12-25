@@ -11,9 +11,9 @@ use prelude::{ErrClone, Postfix};
 use crate::anonymous_field::anonymous_field;
 use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
-    ArgumentValue, ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable, ReaderMatch,
-    ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, VariantArgumentValue,
-    WrapperArgumentValue, field_argument_names, field_target, loaded_alias,
+    ArgumentValue, CapturedVariable, ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable,
+    ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, ReaderVariant,
+    VariantArgumentValue, WrapperArgumentValue, field_argument_names, field_target, loaded_alias,
     selectable_reader_selection_set,
 };
 use crate::loadable_step::LoadableStep;
@@ -337,7 +337,6 @@ fn replace_variables<TVariable>(
 }
 
 /// Numbers the variables of the function: `captured`, then its parameters.
-/// `captured` of the result holds the variables of the enclosing plan.
 fn compose_loadable(
     received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
     loadable: &ReaderLoadable<VariableName>,
@@ -346,13 +345,13 @@ fn compose_loadable(
     let mut values = loadable
         .captured
         .iter()
-        .copied()
-        .map(|name| {
-            let value = replace_variables(received_value(received, name), &mut |variable| {
-                let (index, _) = captured.insert_full(variable.dereference());
-                ArgumentValue::Variable(PlanVariable(index))
-            });
-            (name, value)
+        .map(|variable| {
+            let value =
+                replace_variables(received_value(received, variable.outside), &mut |outside| {
+                    let (index, _) = captured.insert_full(outside.dereference());
+                    ArgumentValue::Variable(PlanVariable(index))
+                });
+            (variable.inside, value)
         })
         .collect::<Vec<_>>();
     let parameters = (captured.len()..)
@@ -375,7 +374,14 @@ fn compose_loadable(
         selection: compose_item(inside.reference(), loadable.selection.reference()).boxed(),
         parameters,
         parameter_types: (),
-        captured: captured.into_iter().collect(),
+        captured: captured
+            .into_iter()
+            .enumerate()
+            .map(|(index, outside)| CapturedVariable {
+                outside,
+                inside: PlanVariable(index),
+            })
+            .collect(),
     }
 }
 
@@ -516,7 +522,11 @@ fn steps<'db, TProfile: CompilationProfile>(
                 positions.push(ReaderItem::Loadable(loadable));
                 PlanStep::Loadable(LoadableStep {
                     selection: loadable_plan(db, loadable),
-                    captured_variables: loadable.captured.clone(),
+                    captured_variables: loadable
+                        .captured
+                        .iter()
+                        .map(|variable| variable.outside)
+                        .collect(),
                 })
             }
         };
