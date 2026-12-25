@@ -1,10 +1,12 @@
 use std::ops::Range;
 
 use prelude::Postfix;
-use span::WithSpan;
+use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::matched_brackets::group_closed_by;
-use crate::{BracketToken, IsographLangTokenKind as Token, SplitToken, tokenize};
+use crate::{
+    BracketToken, Comment, IsographLangTokenKind as Token, SplitToken, comments, tokenize,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString)]
 #[strum(serialize_all = "lowercase")]
@@ -16,14 +18,50 @@ pub enum DeclarationKeyword {
     Field,
 }
 
+/// The first token that is not a line break.
+pub(crate) fn first_token(text: &str) -> Option<WithSpan<Token>> {
+    tokenize(text).find(|token| token.item != Token::LineBreak)
+}
+
 pub fn declaration_keyword(text: &str) -> Option<WithSpan<DeclarationKeyword>> {
-    let token = tokenize(text).next()?;
+    let token = first_token(text)?;
     let keyword = text[token.location.as_usize_range()].parse().ok()?;
     token.map(|_| keyword).wrap_some()
 }
 
-/// The byte ranges of standalone declarations, excluding surrounding whitespace.
-pub fn standalone_declarations(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
+/// A part of a `.iso` file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum StandaloneItem {
+    Declaration(Range<usize>),
+    /// A comment outside of the declarations.
+    Comment(WithSpan<Comment>),
+}
+
+/// The declarations and the comments of a `.iso` file, in source order. Only
+/// whitespace is between them.
+pub fn standalone_items(text: &str) -> impl Iterator<Item = StandaloneItem> + '_ {
+    let mut end = 0;
+    standalone_declarations(text)
+        .map(Some)
+        .chain(std::iter::once(None))
+        .flat_map(move |declaration| {
+            let start = end;
+            let next = declaration.as_ref().map_or(text.len(), |next| next.start);
+            end = declaration.as_ref().map_or(text.len(), |next| next.end);
+            comments(&text[start..next])
+                .into_iter()
+                .map(move |comment| {
+                    let range = comment.location.as_usize_range();
+                    let location = Span::from_usize(start + range.start, start + range.end);
+                    StandaloneItem::Comment(comment.item.with_span(location))
+                })
+                .chain(declaration.map(StandaloneItem::Declaration))
+        })
+}
+
+/// The byte ranges of standalone declarations, excluding the whitespace and the
+/// comments around them.
+fn standalone_declarations(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
     let mut tokens = tokenize(text).peekable();
     let mut previous = Token::LineBreak;
     let mut current = None;
@@ -71,7 +109,36 @@ pub fn standalone_declarations(text: &str) -> impl Iterator<Item = Range<usize>>
 
 #[cfg(test)]
 mod tests {
-    use super::standalone_declarations;
+    use super::{StandaloneItem, standalone_declarations, standalone_items};
+
+    #[test]
+    fn a_comment_around_a_declaration_belongs_to_no_declaration() {
+        let items = [
+            "// don't {",
+            "/*\nstruct Old {\n*/",
+            "struct A {\n  a: String\n}",
+            "// é",
+            "/* b */",
+            "enum B {}",
+            "// end",
+        ];
+        let [quote, block, record, same_line, before, variants, end] = items;
+        let text = format!("{quote}\n\n{block}\n{record} {same_line}\n{before} {variants}\n{end}");
+        let found = standalone_items(text.as_str()).map(|item| match item {
+            StandaloneItem::Declaration(range) => (&text[range], "declaration"),
+            StandaloneItem::Comment(comment) => {
+                (&text[comment.location.as_usize_range()], "comment")
+            }
+        });
+        assert!(found.eq(items.map(|item| {
+            let kind = if [record, variants].contains(&item) {
+                "declaration"
+            } else {
+                "comment"
+            };
+            (item, kind)
+        })));
+    }
 
     #[test]
     fn declaration_keywords_can_name_record_keys_and_variants() {

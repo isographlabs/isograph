@@ -288,6 +288,22 @@ Each literal defines a named entity. A selectable declaration can point at one w
 
 The directive `@id` after the type of a key states that the key is the ID of the record. A struct has at most one key with `@id`. For an ID with several parts, the type of that key is a struct. Nothing uses the ID yet: `@id` changes no generated file, plan or type.
 
+### Comments
+
+In a `.iso` file, `// text` to the end of the line and `/* text */` are comments, as in TypeScript. A block comment can span lines, and block comments do not nest.
+
+```text
+// The people of the application.
+struct User {
+  name: String
+}
+
+/* A user has one address. */
+struct Address(String) // A postal address.
+```
+
+A comment stands before, between or after the declarations. It belongs to none of them, and it has no meaning for the compiler. A comment inside a declaration is an error. A description documents a declaration or one of its parts, and the editor shows it.
+
 ## Selectable
 
 A selectable is a named pointer from the records of a type to a value of a type. The project declares some. A compiler plugin can provide others.

@@ -10,10 +10,10 @@ use span::{Span, WithSpan, WithSpanPostfix};
 use crate::assert_semantic_tokens::assert_semantic_tokens;
 use crate::parsed_items::{as_parsed, description_or, error_texts, expected, span_of};
 use crate::{
-    BracketKind, CloseBracket, DeclarationOrReference, EntityBody, EntityDeclaration,
-    EntityNameWrapper, EntityNameWrapperParent, Expectation, Found, IsoLiteralItem,
-    IsographResolutionNode, IsographSemanticToken, NonBracketTokenKind, OpenBracket,
-    ParsedIsoLiteral, RecordDeclaration, RecordKeyDeclaration, SelectableDeclaration,
+    BracketKind, CloseBracket, DECLARATION_KEYWORD, DeclarationOrReference, EntityBody,
+    EntityDeclaration, EntityNameWrapper, EntityNameWrapperParent, Expectation, Found,
+    IsoLiteralItem, IsographResolutionNode, IsographSemanticToken, NonBracketTokenKind,
+    OpenBracket, ParsedIsoLiteral, RecordDeclaration, RecordKeyDeclaration, SelectableDeclaration,
     TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath, TypeParameterNameWrapper,
     ValueKeyNameWrapper, VariableNameWrapper, VariantDeclaration, VariantList, VariantNameWrapper,
     VariantNameWrapperParent, WrappedType, WrappedTypeParent, items_that_parsed, parse_iso_literal,
@@ -792,6 +792,58 @@ fn an_enum_declaration_parses() {
         ]
     );
     assert!(variants.iter().all(|variant| variant.payload.is_none()));
+}
+
+#[test]
+fn a_comment_in_a_field_is_an_error_and_the_rest_parses_without_it() {
+    let comment = "// don't { é";
+    let literal = format!("field User.Card {{\n  name {comment}\n  age\n}}");
+    let parsed = parse_iso_literal(literal.as_str());
+    assert_eq!(
+        error_texts(parsed.errors.as_slice()),
+        "A comment is not allowed here. Comments can stand only outside of the declarations of a `.iso` file."
+            .to_string()
+            .with_span(span_of(literal.as_str(), comment))
+            .wrap_vec()
+    );
+    let without_comment = literal.replace(comment, " ".repeat(comment.len()).as_str());
+    assert_eq!(
+        parsed.item,
+        parse_iso_literal(without_comment.as_str()).item
+    );
+}
+
+#[test]
+fn an_unclosed_comment_after_a_declaration_is_an_error() {
+    let literal = "struct User { name: String } /* the end";
+    assert_eq!(
+        error_texts(parse_iso_literal(literal).errors.as_slice()),
+        "Unclosed '/*'"
+            .to_string()
+            .with_span(span_of(literal, "/* the end"))
+            .wrap_vec()
+    );
+}
+
+#[test]
+fn a_comment_without_a_declaration_adds_no_second_error() {
+    for (literal, message) in [
+        (
+            "// todo",
+            "Expected a declaration. An isograph literal cannot be empty.".to_string(),
+        ),
+        (
+            "// a\nf",
+            expected(
+                DECLARATION_KEYWORD,
+                Found::Token(NonBracketTokenKind::Identifier),
+            ),
+        ),
+        ("/* open", "Unclosed '/*'".to_string()),
+    ] {
+        let messages = errors_of(literal).into_iter().map(|error| error.item);
+        assert!(messages.eq([message]), "{:?}", errors_of(literal));
+    }
 }
 
 #[test]

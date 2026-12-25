@@ -10,16 +10,17 @@ use crate::chunk_stream::{ChunkStream, GroupKind, ItemCursor};
 use crate::layout::Group;
 use crate::string_value::intern_quoted_string;
 use crate::{
-    BracketError, ChunkedLevel, ChunkedRoot, DECLARATION_KEYWORD, DeclarationOrReference,
+    BracketError, ChunkedLevel, ChunkedRoot, Comment, DECLARATION_KEYWORD, DeclarationOrReference,
     Expectation, ExpectedFound, Found, IsographFieldDirectiveList, IsographResolutionNode,
     IsographSemanticToken, NonBracketTokenKind, RecordDeclaration, RecordKeyDeclarationPath,
     RecordedToken, Selection, SelectionItem, SelectionItemParent, SelectionSet, Slot,
-    TypeAnnotation, TypeAnnotationPath, TypeParameterList, UnparsedChunkItems,
+    TypeAnnotation, TypeAnnotationPath, TypeParameterList, UNCLOSED_COMMENT, UnparsedChunkItems,
     UnparsedChunkItemsParent, VariableDeclarationList, VariableDeclarationPath,
-    VariantDeclarationPath, VariantList, VariantSelection, WrappedType, chunk, consume_directives,
-    consume_selection_set, consume_type_parameter_list, consume_variable_declaration_list,
-    consume_wrapped_type, intern_block_string_value, match_brackets, parse_record_declaration,
-    parse_selection_item, parse_stream, parse_type_annotation, parse_variant_list, require_arrow,
+    VariantDeclarationPath, VariantList, VariantSelection, WrappedType, chunk, comments,
+    consume_directives, consume_selection_set, consume_type_parameter_list,
+    consume_variable_declaration_list, consume_wrapped_type, declaration_keyword, first_token,
+    intern_block_string_value, match_brackets, parse_record_declaration, parse_selection_item,
+    parse_stream, parse_type_annotation, parse_variant_list, require_arrow,
     require_interned_identifier, tokenize,
 };
 
@@ -273,13 +274,28 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
     let mut tokens = Vec::new();
     let location = tree.location;
     let item = parse_chunked_iso_literal(text, tree, &mut ast_errors, &mut tokens);
-    if matches!(item, Err(UnparsedIsoLiteral::Empty)) && bracket_errors.is_empty() {
+    let comments = comments(text);
+    if matches!(item, Err(UnparsedIsoLiteral::Empty))
+        && bracket_errors.is_empty()
+        && comments
+            .iter()
+            .all(|comment| comment.item == Comment::Closed)
+    {
         ast_errors.push(Diagnostic::new(
             "Expected a declaration. An isograph literal cannot be empty.",
             LiteralSpan(location),
         ));
     }
     record_unmatched_closes(&mut tokens, bracket_errors.as_slice());
+    let allowed_before = comments_allowed_before(text);
+    let comment_errors = comments.into_iter().filter_map(|comment| {
+        let message = match comment.item {
+            Comment::Closed if comment.location.start < allowed_before => return None,
+            Comment::Closed => MISPLACED_COMMENT,
+            Comment::Unclosed => UNCLOSED_COMMENT,
+        };
+        Diagnostic::new(message, LiteralSpan(comment.location)).wrap_some()
+    });
     let bracket_errors = bracket_errors.into_iter().map(|error| {
         let location = match error.reference() {
             BracketError::UnmatchedOpen(open) => open.location,
@@ -292,6 +308,7 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
         .map(|error| Diagnostic::new(error.to_string(), LiteralSpan(error.0)));
     let mut errors = bracket_errors
         .chain(comma_errors)
+        .chain(comment_errors)
         .chain(ast_errors)
         .collect::<Vec<_>>();
     errors.sort_by_key(|error| error.location.0.start);
@@ -299,6 +316,17 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
         item,
         errors,
         tokens,
+    }
+}
+
+const MISPLACED_COMMENT: &str = "A comment is not allowed here. Comments can stand only outside of the declarations of a `.iso` file.";
+
+/// A comment is an error if it starts at this offset or after it. A literal
+/// without a keyword already has an error, so a comment in front adds none.
+fn comments_allowed_before(text: &str) -> u32 {
+    match declaration_keyword(text) {
+        Some(_) => 0,
+        None => first_token(text).map_or(text.len() as u32, |token| token.location.start),
     }
 }
 

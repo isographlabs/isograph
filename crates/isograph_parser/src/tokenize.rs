@@ -1,17 +1,25 @@
 use logos::Logos;
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::IsographLangTokenKind;
+use crate::{Comment, IsographLangTokenKind};
 use prelude::Postfix;
 
-/// Spaces are skipped, so the spans of consecutive tokens need not touch.
+/// Spaces and comments are skipped, so the spans of consecutive tokens need not
+/// touch.
 pub(crate) fn tokenize(literal: &str) -> impl Iterator<Item = WithSpan<IsographLangTokenKind>> {
     let mut lexer = IsographLangTokenKind::lexer(literal);
     std::iter::from_fn(move || {
         let kind = lexer.next()?;
-        let kind = lexer.extras.0.take().unwrap_or(kind);
+        let kind = lexer.extras.error.take().unwrap_or(kind);
         kind.with_span(lexer.span().to()).wrap_some()
     })
+}
+
+/// The comments that `tokenize` skips.
+pub(crate) fn comments(text: &str) -> Vec<WithSpan<Comment>> {
+    let mut lexer = IsographLangTokenKind::lexer(text);
+    lexer.by_ref().for_each(drop);
+    lexer.extras.comments
 }
 
 pub fn identifier(text: &str) -> Option<intern::string_key::StringKey> {
@@ -25,8 +33,8 @@ pub fn identifier(text: &str) -> Option<intern::string_key::StringKey> {
 
 #[cfg(test)]
 mod tests {
-    use super::tokenize;
-    use crate::IsographLangTokenKind;
+    use super::{comments, tokenize};
+    use crate::{Comment, IsographLangTokenKind};
     use span::{Span, WithSpan};
 
     fn tokenized(literal: &str) -> Vec<WithSpan<IsographLangTokenKind>> {
@@ -187,6 +195,48 @@ mod tests {
             unterminated_at_newline[1].item,
             IsographLangTokenKind::LineBreak
         );
+    }
+
+    #[test]
+    fn a_comment_is_no_token_and_its_text_has_no_meaning() {
+        for (text, comment, closed) in [
+            ("a // don't { é\n b", "// don't { é", Comment::Closed),
+            (
+                "a /* \" { \n // é */\n b",
+                "/* \" { \n // é */",
+                Comment::Closed,
+            ),
+            ("a /** x **/\n b", "/** x **/", Comment::Closed),
+            ("a\n b //", "//", Comment::Closed),
+            ("a\n b /*/", "/*/", Comment::Unclosed),
+        ] {
+            let kinds = tokenized(text)
+                .iter()
+                .map(|token| token.item)
+                .collect::<Vec<_>>();
+            assert_eq!(
+                kinds,
+                [
+                    IsographLangTokenKind::Identifier,
+                    IsographLangTokenKind::LineBreak,
+                    IsographLangTokenKind::Identifier,
+                ],
+                "{text:?}"
+            );
+            let [found] = comments(text)
+                .try_into()
+                .expect("each text has one comment");
+            assert_eq!(found.item, closed, "{text:?}");
+            assert_eq!(&text[found.location.as_usize_range()], comment);
+        }
+    }
+
+    #[test]
+    fn a_string_can_contain_the_start_of_a_comment() {
+        for text in ["\"// /*\"", "\"\"\"\n// /*\n\"\"\""] {
+            assert_eq!(tokenized(text).len(), 1, "{text:?}");
+            assert_eq!(comments(text), []);
+        }
     }
 
     #[test]

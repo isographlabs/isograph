@@ -3,11 +3,12 @@ use std::path::Path;
 use common_lang_types::{Diagnostic, RelativePathToSourceFile};
 use intern::Lookup;
 use isograph_parser::{
-    DeclarationKeyword, IsoLiteralItem, ParsedIsoLiteral, declaration_keyword, parse_iso_literal,
-    standalone_declarations,
+    Comment, DeclarationKeyword, IsoLiteralItem, ParsedIsoLiteral, StandaloneItem,
+    UNCLOSED_COMMENT, declaration_keyword, parse_iso_literal, standalone_items,
 };
 use pico_macros::memo;
 use prelude::Postfix;
+use span::WithSpan;
 
 use crate::host_language::{
     CompilationProfile, ExtractedIsoLiterals, HostLanguage, IsoLiteral, IsoLiteralExtraction,
@@ -39,16 +40,21 @@ fn extract_iso_literals<TProfile: CompilationProfile>(
             TProfile::HostLanguage::extract_iso_literals_from_text(path, contents)
         }
         IsoSourceKind::Standalone => {
-            let literals = standalone_declarations(contents)
-                .map(|range| IsoLiteralExtraction {
+            let mut literals = Vec::new();
+            let mut errors = Vec::new();
+            standalone_items(contents).for_each(|item| match item {
+                StandaloneItem::Declaration(range) => literals.push(IsoLiteralExtraction {
                     iso_literal_start_index: IsoLiteralStartIndex(range.start),
                     literal: IsoLiteral {
                         iso_literal_text: contents[range].to_owned(),
                         context: None,
                     },
-                })
-                .collect();
-            (literals, Vec::new())
+                }),
+                StandaloneItem::Comment(comment) => {
+                    errors.extend(standalone_comment_error(comment));
+                }
+            });
+            (literals, errors)
         }
     }
     .wrap_some()
@@ -80,6 +86,16 @@ pub fn editable_calls<TProfile: CompilationProfile>(
             file_contents(db, client, path).as_deref()?,
         )
         .ok(),
+    }
+}
+
+/// The error of a comment outside of the declarations of a `.iso` file.
+fn standalone_comment_error(comment: WithSpan<Comment>) -> Option<Diagnostic<FileSpan>> {
+    match comment.item {
+        Comment::Closed => None,
+        Comment::Unclosed => {
+            Diagnostic::new(UNCLOSED_COMMENT, FileSpan(comment.location)).wrap_some()
+        }
     }
 }
 

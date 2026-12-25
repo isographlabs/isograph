@@ -1,4 +1,4 @@
-use std::borrow::Borrow;
+use std::borrow::{Borrow, Cow};
 use std::io;
 use std::path::{Component, Path};
 use std::process::ExitCode;
@@ -11,8 +11,8 @@ use isograph_compiler::{
 };
 use isograph_lsp::LineIndex;
 use isograph_parser::{
-    LineEnding, ParsedIsoLiteral, format_recorded, format_standalone_declaration, line_width,
-    parse_iso_literal, standalone_declarations,
+    Comment, LineEnding, ParsedIsoLiteral, Spacing, StandaloneItem, format_recorded,
+    format_standalone_declaration, line_width, parse_iso_literal, standalone_items,
 };
 use prelude::Postfix;
 
@@ -165,6 +165,9 @@ pub(crate) fn parse_for_formatting<P: Borrow<ParsedIsoLiteral>>(
     }
 }
 
+/// One blank line stands between two declarations without a comment between
+/// them. A comment keeps its place, which is on the line of the item before it,
+/// on the next line, or after a blank line.
 pub(crate) fn format_standalone<P: Borrow<ParsedIsoLiteral>>(
     contents: &str,
     mut parse: impl FnMut(IsoLiteralStartIndex, &str) -> Option<P>,
@@ -174,29 +177,53 @@ pub(crate) fn format_standalone<P: Borrow<ParsedIsoLiteral>>(
     if contents.starts_with('\u{feff}') {
         out.push('\u{feff}');
     }
-    let mut declarations = standalone_declarations(contents).enumerate().peekable();
-    while let Some((i, range)) = declarations.next() {
-        let start = range.start;
-        let text = &contents[range];
-        let formatted = parse(IsoLiteralStartIndex(start), text).map(|parsed| {
-            format_standalone_declaration(text, parsed.borrow().tokens.as_slice(), ending)
-        });
-        if declarations.peek().is_none() {
+    let mut items = standalone_items(contents).enumerate().peekable();
+    while let Some((i, item)) = items.next() {
+        let range = match item.reference() {
+            StandaloneItem::Declaration(range) => range.clone(),
+            StandaloneItem::Comment(comment) => comment.location.as_usize_range(),
+        };
+        let text = &contents[range.clone()];
+        let formatted = match item.reference() {
+            StandaloneItem::Comment(comment) if comment.item == Comment::Closed => {
+                Cow::Borrowed(text).wrap_some()
+            }
+            // The parser reports the unclosed comment.
+            StandaloneItem::Declaration(_) | StandaloneItem::Comment(_) => {
+                parse(IsoLiteralStartIndex(range.start), text).map(|parsed| {
+                    let tokens = parsed.borrow().tokens.as_slice();
+                    Cow::Owned(format_standalone_declaration(text, tokens, ending))
+                })
+            }
+        };
+        let Some((_, next)) = items.peek() else {
             match formatted {
                 Some(formatted) => {
-                    out.push_str(formatted.as_str());
+                    out.push_str(formatted.as_ref());
                     out.push_str(ending.as_str());
                 }
                 None if i == 0 => return None,
                 // A trailing newline would become part of an unterminated
-                // string.
-                None => out.push_str(&contents[start..]),
+                // string or comment.
+                None => out.push_str(&contents[range.start..]),
             }
             break;
-        }
+        };
         out.push_str(formatted.as_deref().unwrap_or(text));
-        out.push_str(ending.as_str());
-        out.push_str(ending.as_str());
+        let spacing = match (item, next) {
+            (StandaloneItem::Declaration(_), StandaloneItem::Declaration(_)) => Spacing::BlankLine,
+            (StandaloneItem::Comment(_), _) | (_, StandaloneItem::Comment(_)) => {
+                Spacing::before(&contents[range.end..])
+            }
+        };
+        match spacing {
+            Spacing::SameLine => out.push(' '),
+            Spacing::NextLine => out.push_str(ending.as_str()),
+            Spacing::BlankLine => {
+                out.push_str(ending.as_str());
+                out.push_str(ending.as_str());
+            }
+        }
     }
     if out == contents {
         None
@@ -334,6 +361,55 @@ mod tests {
             "\u{feff}struct Id(String)\r\n\r\nstruct Name(String) \"unfinished"
         );
         assert_eq!(format(formatted.as_str()), None);
+    }
+
+    #[test]
+    fn formatting_a_standalone_file_keeps_the_place_of_each_comment() {
+        let mut messages = Vec::new();
+        let mut format = |text: &str| {
+            format_file::<TestProfile>(Path::new("types.iso"), text, &mut |message| {
+                messages.push(message);
+            })
+            .expect("the fixture is a standalone file")
+        };
+        for (text, expected) in [
+            (
+                "\n // only  \n\n\n/* comments */",
+                "// only  \n\n/* comments */\n",
+            ),
+            (
+                "// License\n\n\n  // About A\nstruct  A(String) // é\nstruct B(String)",
+                "// License\n\n// About A\nstruct A(String) // é\nstruct B(String)\n",
+            ),
+            (
+                "struct A(String)\n// a\n\nstruct B(String)\nstruct C(String)",
+                "struct A(String)\n// a\n\nstruct B(String)\n\nstruct C(String)\n",
+            ),
+            (
+                "/* a\r\n   b */   struct A{a:B}  /* c */\r\n// d",
+                "/* a\r\n   b */ struct A {\r\n  a: B\r\n} /* c */\r\n// d\r\n",
+            ),
+            (
+                "  // a\nstruct  A(String)\n  /* never closed",
+                "// a\nstruct A(String)\n/* never closed",
+            ),
+            (
+                "//  a\nstruct  A {\n  // inside\n}\n  // b",
+                "//  a\nstruct  A {\n  // inside\n}\n// b\n",
+            ),
+        ] {
+            assert_eq!(format(text).as_deref(), expected.wrap_some());
+            assert_eq!(format(expected), None, "{expected:?}");
+        }
+        messages.dedup();
+        assert_eq!(
+            messages,
+            [
+                "types.iso:3:3: Unclosed '/*'",
+                "types.iso:3:1: Unclosed '/*'",
+                "types.iso:3:3: A comment is not allowed here. Comments can stand only outside of the declarations of a `.iso` file.",
+            ]
+        );
     }
 
     #[test]

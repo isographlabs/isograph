@@ -1,13 +1,23 @@
-use logos::{Lexer, Logos};
+use logos::{Lexer, Logos, Skip};
 use prelude::Postfix;
+use span::{WithSpan, WithSpanPostfix};
+
+use crate::Comment;
 
 #[derive(Default)]
-pub(crate) struct TokenKindExtras(pub(crate) Option<IsographLangTokenKind>);
+pub(crate) struct TokenKindExtras {
+    /// The kind of an error token.
+    pub(crate) error: Option<IsographLangTokenKind>,
+    /// The comments up to the current token.
+    pub(crate) comments: Vec<WithSpan<Comment>>,
+}
 
 #[derive(Logos, Copy, Clone, Debug, Eq, PartialEq, derive_more::Display)]
 #[logos(extras = TokenKindExtras)]
 pub(crate) enum IsographLangTokenKind {
     #[regex(r"[ \t\f\ufeff]+", logos::skip)]
+    #[regex(r"//[^\r\n]*", |lexer| skip_comment(lexer, Comment::Closed))]
+    #[token("/*", skip_block_comment)]
     #[error]
     #[display("error")]
     Error,
@@ -145,7 +155,7 @@ fn lex_string(lexer: &mut Lexer<'_, IsographLangTokenKind>) -> bool {
                 return match first_error {
                     None => true,
                     Some(kind) => {
-                        lexer.extras.0 = kind.wrap_some();
+                        lexer.extras.error = kind.wrap_some();
                         false
                     }
                 };
@@ -181,8 +191,25 @@ fn fail_with(
     kind: IsographLangTokenKind,
 ) -> bool {
     lexer.bump(n);
-    lexer.extras.0 = kind.wrap_some();
+    lexer.extras.error = kind.wrap_some();
     false
+}
+
+fn skip_block_comment(lexer: &mut Lexer<'_, IsographLangTokenKind>) -> Skip {
+    const CLOSING: &str = "*/";
+    let remainder = lexer.remainder();
+    let (length, comment) = match remainder.find(CLOSING) {
+        Some(start) => (start + CLOSING.len(), Comment::Closed),
+        None => (remainder.len(), Comment::Unclosed),
+    };
+    lexer.bump(length);
+    skip_comment(lexer, comment)
+}
+
+fn skip_comment(lexer: &mut Lexer<'_, IsographLangTokenKind>, comment: Comment) -> Skip {
+    let comment = comment.with_span(lexer.span().to());
+    lexer.extras.comments.push(comment);
+    Skip
 }
 
 fn lex_block_string(lexer: &mut Lexer<'_, IsographLangTokenKind>) -> bool {

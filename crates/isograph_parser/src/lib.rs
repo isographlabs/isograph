@@ -1,6 +1,7 @@
 mod arguments;
 mod chunk;
 mod chunk_stream;
+mod comment;
 mod directives;
 mod format;
 mod isograph_resolution_node;
@@ -45,6 +46,7 @@ pub use chunk::{
     UnclosedAnglePath, UnparsedChunkItems, UnparsedChunkItemsParent, UnparsedChunkItemsPath,
     every_item, items_that_parsed, positioned_items,
 };
+pub use comment::{Comment, Spacing, UNCLOSED_COMMENT};
 pub use directives::{
     IsographDirectiveNameWrapper, IsographDirectiveNameWrapperPath, IsographFieldDirective,
     IsographFieldDirectiveList, IsographFieldDirectiveListParent, IsographFieldDirectiveListPath,
@@ -79,7 +81,7 @@ pub(crate) use semantic_token::leftover_token;
 pub use semantic_token::{
     DeclarationOrReference, IsographSemanticToken, RecordedToken, delimited_spans,
 };
-pub use standalone::{DeclarationKeyword, declaration_keyword, standalone_declarations};
+pub use standalone::{DeclarationKeyword, StandaloneItem, declaration_keyword, standalone_items};
 pub use types::{
     RecordDeclaration, RecordDeclarationPath, RecordKeyDeclaration, RecordKeyDeclarationPath,
     RecordKeyDeclarationSlotPath, TypeAnnotation, TypeAnnotationParent, TypeAnnotationPath,
@@ -107,9 +109,10 @@ pub(crate) use matched_brackets::{
 pub(crate) use non_bracket_token::{BracketToken, SplitToken};
 pub(crate) use parse_error::{DECLARATION_KEYWORD, Expectation, ExpectedFound, Found};
 pub(crate) use selections::{consume_selection_set, parse_selection_item, require_arrow};
+pub(crate) use standalone::first_token;
 pub(crate) use string_value::intern_block_string_value;
 pub(crate) use token_kind::IsographLangTokenKind;
-pub(crate) use tokenize::tokenize;
+pub(crate) use tokenize::{comments, tokenize};
 pub(crate) use types::{
     consume_type_parameter_list, consume_wrapped_type, parse_record_declaration,
     parse_type_annotation, parse_variant_list,
