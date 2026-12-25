@@ -93,6 +93,15 @@ pnpm compile-libs
 
 Each lib's `exports` point at its `dist`, so the demos resolve `@isograph/runtime` only after one of these has run.
 
+### Build the Babel plugin
+
+```sh
+rustup target add wasm32-unknown-unknown
+pnpm --filter @isograph/babel-plugin build
+```
+
+The Babel plugin contains Rust code of the compiler as a WASM file, which is not in Git. The tests of the plugin and the presidents demo need the file. Run the build again after a change of the crates `babel_isograph_plugin`, `iso_calls` or `isograph_config`.
+
 ### Format the code
 
 ```sh

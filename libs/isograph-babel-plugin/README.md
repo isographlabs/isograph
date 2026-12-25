@@ -28,6 +28,14 @@ A `field` literal called with the field's function becomes that function. An `en
 
 The artifact is under `output_directory` from the config, relative to the config file. Without `output_directory`, it is under the config file's directory.
 
+## How does it find the literals?
+
+The plugin passes the text of each file to `babel_isograph_plugin.wasm`, which contains the Rust code with which the compiler finds the literals and checks the config. A wrong call of `iso`, such as one without a template literal, and a config that is not valid are errors of the plugin too. So is a syntax error in a file that calls `iso`, also for syntax that Babel can parse with a plugin and the compiler cannot, such as `a |> f`.
+
+The text must be the one that Babel parsed. A program that calls `transformFromAst` has to pass the text as the second argument.
+
+In the repository of Isograph, the WASM file is not in Git. `pnpm --filter @isograph/babel-plugin build` creates it, and needs the Rust target from `rustup target add wasm32-unknown-unknown`. Run the command again after a change of the Rust code.
+
 ## Where does it go in the list of plugins?
 
 The plugin replaces the calls in `pre`, before the visitor of any plugin runs. The React Compiler can therefore be the first plugin in the list, as React recommends. A plugin that changes the calls in its own `pre` has to come after this one.

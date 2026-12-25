@@ -25,9 +25,20 @@ jobs:
         uses: actions/cache@v4
         with:
           path: docs-website/build
-          key: website-${{ inputs.site-url || 'default' }}-${{ hashFiles('docs-website/**', 'libs/**', 'demos/presidents/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', 'tsconfig.build.json', 'tsdown.config.ts', 'turbo.json', '.github/actions/setup-js/**', '.github/workflows/ci.yml', '.github/workflows/build-website.yml') }}
+          key: website-${{ inputs.site-url || 'default' }}-${{ hashFiles('docs-website/**', 'libs/**', 'demos/presidents/**', 'crates/babel_isograph_plugin/**', 'crates/iso_calls/**', 'crates/isograph_config/**', 'crates/prelude/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', 'tsconfig.build.json', 'tsdown.config.ts', 'turbo.json', '.github/actions/setup-js/**', '.github/workflows/ci.yml', '.github/workflows/build-website.yml') }}
+      - name: Install Rust
+        if: steps.website-cache.outputs.cache-hit != 'true'
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          toolchain: stable
+          target: wasm32-unknown-unknown
+          cache-save-if: ${{ github.ref == 'refs/heads/i2' || github.ref == 'refs/heads/main' }}
       - uses: ./.github/actions/setup-js
         if: steps.website-cache.outputs.cache-hit != 'true'
+      # The presidents demo in the website uses the Babel plugin.
+      - name: Build the wasm file of the Babel plugin
+        if: steps.website-cache.outputs.cache-hit != 'true'
+        run: pnpm --filter @isograph/babel-plugin build
       - name: Build website
         if: steps.website-cache.outputs.cache-hit != 'true'
         run: pnpm build

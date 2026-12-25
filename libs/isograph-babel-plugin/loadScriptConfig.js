@@ -55,7 +55,7 @@ function findExecutor(directory) {
  * Evaluates a `.js` or `.ts` config in another process, as the compiler does.
  * A Babel plugin cannot wait for the `import` of an ES module.
  * @param {string} filepath
- * @returns {Record<string, unknown>}
+ * @returns {string} the text that the program printed
  */
 module.exports = function loadScriptConfig(filepath) {
   const directory = path.dirname(filepath);
@@ -75,11 +75,5 @@ module.exports = function loadScriptConfig(filepath) {
   if (status !== 0) {
     throw new Error(`${program} failed on ${filepath}: ${stderr}`);
   }
-  try {
-    return JSON.parse(stdout);
-  } catch (cause) {
-    throw new Error(`${filepath}: The config is not valid: ${String(cause)}`, {
-      cause,
-    });
-  }
+  return stdout;
 };

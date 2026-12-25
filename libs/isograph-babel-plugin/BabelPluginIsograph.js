@@ -1,13 +1,15 @@
 'use strict';
 
-const {
-  checkImport,
-  checkTaggedTemplate,
-  compileTag,
-} = require('./compileTag');
+const { addDefault } = require('@babel/helper-module-imports');
 const cosmiconfig = require('cosmiconfig');
 const pathModule = require('path');
+const compileFile = require('./isoCompiler');
 const loadScriptConfig = require('./loadScriptConfig');
+
+/**
+ * @typedef {import("@babel/core")} babel
+ * @typedef {import("./isoCompiler").Range} Range
+ */
 
 const configExplorer = cosmiconfig('isograph', {
   // The compiler has the same names in the same order.
@@ -16,13 +18,14 @@ const configExplorer = cosmiconfig('isograph', {
     'isograph.config.js',
     'isograph.config.ts',
   ],
+  // Rust reads the text of a config and reports its mistakes.
+  ignoreEmptySearchPlaces: false,
   loaders: {
-    '.json': cosmiconfig.loadJson,
-    '.js': { sync: loadScriptConfig },
-    '.ts': { sync: loadScriptConfig },
+    '.json': { sync: (_, text) => ({ text }) },
+    '.js': { sync: (filepath) => ({ text: loadScriptConfig(filepath) }) },
+    '.ts': { sync: (filepath) => ({ text: loadScriptConfig(filepath) }) },
   },
 });
-/** @typedef {import("@babel/core")} babel*/
 
 /**
  * @typedef {Object} Context
@@ -54,43 +57,196 @@ module.exports = function BabelPluginIsograph(context, options) {
     );
   }
 
-  // `RelativePathToArtifactFolder` in the compiler is the same folder.
-  const artifactFolder = pathModule.join(
-    pathModule.dirname(config.filepath),
-    config.config['output_directory'] ?? '.',
-    '__isograph',
-  );
-
-  /** @type {babel.Visitor<import('./compileTag').FileContext>} */
-  const visitor = {
-    ImportDeclaration(path) {
-      checkImport(types, path);
-    },
-    TaggedTemplateExpression(path) {
-      checkTaggedTemplate(types, path);
-    },
-    CallExpression: {
-      exit(path, file) {
-        const callee = path.get('callee');
-        if (callee.isCallExpression()) {
-          compileTag(types, callee, file);
-        } else if (!path.parentPath.isCallExpression({ callee: path.node })) {
-          compileTag(types, path, file);
-        }
-      },
-    },
-  };
-
   return {
     // Babel calls `pre` of every plugin before any visitor, so a plugin that
     // comes earlier in the list does not change the calls first.
     pre(file) {
-      file.path.traverse(visitor, {
-        artifactFolder,
-        filename: this.filename,
-        imports: new Map(),
-      });
+      const { filename } = this;
+      const program = file.path;
+      if (filename == null) {
+        throw new Error(
+          'The Isograph Babel plugin needs the name of the file.',
+        );
+      }
+      if (file.code === '' && program.node.body.length > 0) {
+        throw new Error(
+          'The Isograph Babel plugin needs the text of the file. Pass it to transformFromAst.',
+        );
+      }
+      const compiled = compileFile(
+        {
+          // Vite passes names such as `/src/C.tsx?split`.
+          filename: filename.replace(/(\.[cm]?[jt]sx?)\?.*$/s, '$1'),
+          root: pathModule.dirname(config.filepath),
+          config: config.isEmpty === true ? '' : config.config['text'],
+        },
+        file.code,
+      );
+      switch (compiled.kind) {
+        case 'Replacements':
+          replaceCalls(types, program, file.code, compiled.value);
+          break;
+        case 'Mistake':
+          throw errorAt(
+            program,
+            file.code,
+            compiled.value.range,
+            compiled.value.message,
+          );
+        case 'SyntaxError':
+          // Only Babel can parse some files, and most of them do not call
+          // `iso`.
+          if (callsIso(types, program.node)) {
+            throw errorAt(
+              program,
+              file.code,
+              compiled.value.range,
+              compiled.value.message,
+            );
+          }
+          break;
+        case 'InvalidConfig':
+          throw new Error(`${config.filepath}: ${compiled.value}`);
+      }
     },
     visitor: {},
   };
 };
+
+/**
+ * @param {typeof babel.types} t
+ * @param {babel.types.Program} program
+ */
+function callsIso(t, program) {
+  let calls = false;
+  t.traverseFast(program, (node) => {
+    calls ||=
+      // `import { iso as other }`
+      (t.isImportSpecifier(node) &&
+        t.isIdentifier(node.imported, { name: 'iso' }) &&
+        node.local.name !== 'iso') ||
+      (t.isCallExpression(node) &&
+        t.isIdentifier(node.callee, { name: 'iso' })) ||
+      (t.isTaggedTemplateExpression(node) &&
+        t.isIdentifier(node.tag, { name: 'iso' }));
+  });
+  return calls;
+}
+
+/**
+ * @param {typeof babel.types} t
+ * @param {babel.NodePath<babel.types.Program>} program
+ * @param {string} code
+ * @param {ReadonlyArray<import("./isoCompiler").ReplacedCall>} calls
+ */
+function replaceCalls(t, program, code, calls) {
+  if (calls.length === 0) {
+    return;
+  }
+  /** @param {{ start?: number | null, end?: number | null }} range */
+  const key = ({ start, end }) => `${start}:${end}`;
+  const replacements = new Map(
+    calls.map(({ call, replacement }) => [key(call), replacement]),
+  );
+  /** @type {Set<string>} */
+  const replaced = new Set();
+  /** @type {Map<string, babel.types.Identifier>} */
+  const imports = new Map();
+
+  program.traverse({
+    CallExpression: {
+      exit(call) {
+        const replacement = replacements.get(key(call.node));
+        if (replacement == null) {
+          return;
+        }
+        replaced.add(key(call.node));
+        switch (replacement.kind) {
+          case 'Undefined':
+            call.replaceWith(call.scope.buildUndefinedNode());
+            break;
+          case 'NoStatement':
+            removeStatement(t, call.parentPath);
+            break;
+          case 'Argument':
+            call.replaceWith(
+              /** @type {babel.types.Expression} */ (call.node.arguments[0]),
+            );
+            break;
+          case 'Identity':
+            call.replaceWith(
+              t.arrowFunctionExpression([t.identifier('x')], t.identifier('x')),
+            );
+            break;
+          case 'Loadable': {
+            const path = replacement.value;
+            if (program.node.sourceType !== 'module') {
+              call.replaceWith(
+                t.memberExpression(
+                  t.callExpression(t.identifier('require'), [
+                    t.stringLiteral(path),
+                  ]),
+                  t.identifier('default'),
+                ),
+              );
+              break;
+            }
+            const loadable =
+              imports.get(path) ??
+              addDefault(call, path, { nameHint: 'loadable' });
+            imports.set(path, loadable);
+            call.replaceWith(t.cloneNode(loadable));
+            break;
+          }
+        }
+      },
+    },
+  });
+
+  const missing = calls.find(({ call }) => !replaced.has(key(call)));
+  if (missing != null) {
+    throw errorAt(
+      program,
+      code,
+      missing.call,
+      'The Isograph Babel plugin cannot find this call in the syntax tree of Babel. Another plugin changed the file before it.',
+    );
+  }
+}
+
+/**
+ * @param {typeof babel.types} t
+ * @param {babel.NodePath} statement
+ */
+function removeStatement(t, statement) {
+  // A string after the removed statement would become a directive.
+  const next = statement.key === 0 ? statement.getNextSibling().node : null;
+  if (
+    !statement.inList ||
+    (t.isExpressionStatement(next) && t.isStringLiteral(next.expression))
+  ) {
+    statement.replaceWith(t.blockStatement([]));
+  } else {
+    statement.remove();
+  }
+}
+
+/**
+ * @param {babel.NodePath} program
+ * @param {string} code
+ * @param {Range} range
+ * @param {string} message
+ */
+function errorAt(program, code, range, message) {
+  /** @param {number} position */
+  const location = (position) => {
+    const lines = code.slice(0, position).split(/\r\n|[\n\r\u2028\u2029]/);
+    return { line: lines.length, column: lines[lines.length - 1]?.length ?? 0 };
+  };
+  const loc = { start: location(range.start), end: location(range.end) };
+  return program.hub.buildError(
+    /** @type {babel.types.Node} */ (/** @type {unknown} */ ({ loc })),
+    message,
+    SyntaxError,
+  );
+}

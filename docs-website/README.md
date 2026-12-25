@@ -42,4 +42,6 @@ The Docusaurus build extracts the archive and adds static social preview tags to
 
 `pnpm build` compiles the libraries in `libs/`, then builds `demos/presidents` with Vite into `build/demos/presidents`, with `/demos/presidents/` as the base of its asset URLs. The production build serves the demo at `/demos/presidents/`. The page `docs/presidents-demo.md` links to it. `pnpm start` does not build or serve the demo, so that link leads to a missing page there.
 
+The demo needs the WASM file of the Babel plugin. Run `pnpm --filter @isograph/babel-plugin build` before `pnpm build`.
+
 Run `pnpm build && pnpm serve` in `docs-website` to preview the demos and documentation together.

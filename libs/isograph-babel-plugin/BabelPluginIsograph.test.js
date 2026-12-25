@@ -1,7 +1,8 @@
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
-import { transform } from '@babel/core';
+import { transform, transformFromAstSync, types } from '@babel/core';
 import { afterAll, describe, expect, test } from 'vitest';
 import artifactFolders from '../../crates/isograph_config/tests/fixtures/artifact_folders.json';
 import isoCalls from '../../crates/iso_calls/tests/fixtures/iso_calls.json';
@@ -112,13 +113,13 @@ describe('Babel plugin Isograph', () => {
     expect(result?.code).toContain('/loadable.ts');
   });
 
-  test('a loadable import needs a source filename', () => {
+  test('a file needs a name', () => {
     expect(() =>
       transform('iso(`fn() => HomeRoute`);', {
         babelrc: false,
         plugins: [[plugin, { searchFrom: project }]],
       }),
-    ).toThrow('needs a filename to import a function');
+    ).toThrow('needs the name of the file');
   });
 
   test('should preserve function call when iso applied', () => {
@@ -340,11 +341,17 @@ describe('Babel plugin Isograph', () => {
   });
 
   test.each([
-    ['isograph.config.js', 'module.exports = { output_directory: "gen" };'],
-    ['isograph.config.js', 'export default { output_directory: "gen" };'],
+    [
+      'isograph.config.js',
+      'module.exports = { source_files: [], output_directory: "gen" };',
+    ],
+    [
+      'isograph.config.js',
+      'export default { source_files: [], output_directory: "gen" };',
+    ],
     [
       'isograph.config.ts',
-      'const output_directory: string = "gen"; export default { output_directory };',
+      'const output_directory: string = "gen"; export default { source_files: [], output_directory };',
     ],
   ])('reads %s with the text %s', (name, text) => {
     const directory = projectWithConfigFiles({ [name]: text });
@@ -359,7 +366,7 @@ describe('Babel plugin Isograph', () => {
     projectDirectories.push(directory);
     fs.writeFileSync(
       path.join(directory, 'isograph.config.js'),
-      'export default { output_directory: "gen" };',
+      'export default { source_files: [], output_directory: "gen" };',
     );
 
     expect(transformIn('iso(`fn() => HomeRoute`);', directory)).toContain(
@@ -375,7 +382,10 @@ describe('Babel plugin Isograph', () => {
       Object.fromEntries(
         extensions.map((extension) => {
           const name = `isograph.config.${extension}`;
-          const config = JSON.stringify({ output_directory: name });
+          const config = JSON.stringify({
+            source_files: [],
+            output_directory: name,
+          });
           return [
             name,
             extension === 'json' ? config : `export default ${config};`,
@@ -419,6 +429,124 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
+  test('a misspelled key in the config is an error', () => {
+    const directory = projectWithConfig({ source_files: [], output_dir: 'a' });
+
+    expect(() => transformIn('const a = 1;', directory)).toThrow(
+      `${path.join(directory, 'isograph.config.json')}: The config is not valid: unknown field \`output_dir\``,
+    );
+  });
+
+  test('an absolute output directory is an error', () => {
+    const directory = projectWithConfig({
+      source_files: [],
+      output_directory: '/project/out',
+    });
+
+    expect(() => transformIn('const a = 1;', directory)).toThrow(
+      '`output_directory` must be relative to the folder of the config: `/project/out` has a root or a drive letter',
+    );
+  });
+
+  test('an empty config is an error', () => {
+    const directory = projectWithConfigFiles({ 'isograph.config.json': '' });
+
+    expect(() => transformIn('const a = 1;', directory)).toThrow(
+      'The config is not valid: EOF while parsing',
+    );
+  });
+
+  test('a call of an enum named iso is not replaced', () => {
+    const code = 'enum iso { A } iso(`fn() => a`);';
+
+    expect(transformIn(code, project)).toContain('iso(`fn() => a`)');
+  });
+
+  test('a letter outside ASCII is a part of the first word', () => {
+    expect(() => transformIn('iso(`fné() => a`);', project)).toThrow(
+      "Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'.",
+    );
+  });
+
+  test.each([
+    ['a character outside the BMP', "const s = '😀é';"],
+    ['a byte order mark and CRLF', '\ufeffconst s = 1;\r\n'],
+    ['a shebang', '#!/usr/bin/env node\n'],
+  ])('a call after %s is replaced', (_, before) => {
+    expect(
+      transformIn(`${before} const x = iso(\`field Root.x\`)(f);`, project),
+    ).toContain('const x = f;');
+  });
+
+  test('syntax that only Babel can parse is an error in a file with a literal', () => {
+    /** @param {string} code */
+    const transformPipeline = (code) =>
+      transform(code, {
+        babelrc: false,
+        configFile: false,
+        filename: path.join(project, 'File.ts'),
+        highlightCode: false,
+        parserOpts: { plugins: [['pipelineOperator', { proposal: 'fsharp' }]] },
+        plugins: [[plugin, { searchFrom: project }]],
+      })?.code;
+
+    expect(transformPipeline('// iso\nconst a = `b` |> f;')).toContain('|> f');
+    expect(() =>
+      transformPipeline('iso(`field Root.x`)(f);\nconst a = b |> f;'),
+    ).toThrow('> 2 | const a = b |> f;');
+    expect(() =>
+      transformPipeline(
+        "import { iso as other } from '@iso';\nconst a = `b` |> f;",
+      ),
+    ).toThrow('> 2 | const a = `b` |> f;');
+  });
+
+  test('a query after the name of a file does not change its syntax', () => {
+    const result = transform('const x = iso(`field Root.x`)(() => <a>b</a>);', {
+      babelrc: false,
+      configFile: false,
+      filename: path.join(project, 'File.tsx?split'),
+      parserOpts: { plugins: ['jsx'] },
+      plugins: [[plugin, { searchFrom: project }]],
+    });
+
+    expect(result?.code).toBe('const x = () => <a>b</a>;');
+  });
+
+  test('a question mark in the name of a folder is a part of the path', () => {
+    const result = transform('iso(`fn() => a`);', {
+      babelrc: false,
+      configFile: false,
+      filename: path.join(project, 'what?', 'File.ts'),
+      plugins: [[plugin, { searchFrom: project }]],
+    });
+
+    expect(result?.code).toContain('"../__isograph/loadables/');
+  });
+
+  test('a file that makes SWC panic is an error, and the next file works', () => {
+    const code = 'iso(`entity X`)(); const y = -`\\u`;';
+    const ast = types.file(
+      types.program([
+        types.expressionStatement(
+          types.callExpression(types.identifier('iso'), []),
+        ),
+      ]),
+    );
+
+    expect(() =>
+      transformFromAstSync(ast, code, {
+        babelrc: false,
+        configFile: false,
+        filename: path.join(project, 'File.ts'),
+        plugins: [[plugin, { searchFrom: project }]],
+      }),
+    ).toThrow('The TypeScript parser panicked');
+    expect(transformIn('const x = iso(`field Root.x`)(f);', project)).toBe(
+      'const x = f;',
+    );
+  });
+
   test('a plugin that comes first in the list visits the replaced calls', () => {
     /** @type {string | undefined} */
     let visited;
@@ -438,6 +566,35 @@ describe('Babel plugin Isograph', () => {
       plugins: [other, [plugin, { searchFrom: project }]],
     });
     expect(visited).toBe('const x = f;');
+  });
+
+  test('a call that another plugin changed is an error', () => {
+    /** @type {import('@babel/core').PluginObj} */
+    const other = {
+      pre(file) {
+        file.path.node.body = [];
+      },
+      visitor: {},
+    };
+
+    expect(() =>
+      transform('iso(`fn() => a`);', {
+        babelrc: false,
+        configFile: false,
+        filename: path.join(project, 'File.ts'),
+        plugins: [other, [plugin, { searchFrom: project }]],
+      }),
+    ).toThrow('Another plugin changed the file before it');
+  });
+
+  test('a missing WASM file is an error that names the command', () => {
+    const directory = projectWithConfig({});
+    const copy = path.join(directory, 'isoCompiler.js');
+    fs.copyFileSync(path.join(__dirname, 'isoCompiler.js'), copy);
+
+    expect(() => createRequire(copy)(copy)).toThrow(
+      '`pnpm --filter @isograph/babel-plugin build` creates it',
+    );
   });
 
   test('should reject a project without a config', () => {
