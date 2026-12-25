@@ -92,5 +92,5 @@ pub use selectable_kinds::selectable_kinds_in_literal;
 pub use type_parameter_for_path::{type_parameter_for_path, variable_for_path};
 pub use validation::{
     SelectableKey, iso_literal_validation_errors, iso_literal_validation_errors_in_file,
-    no_target_message, variable_name_error,
+    variable_name_error,
 };

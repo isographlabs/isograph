@@ -4,6 +4,7 @@ iso(`fn( pageId:Number )=>page( pageId,3 )`);
 iso(`fn() => `);
 iso(`fn(id: Number) => `);
 iso(`fn(id) => page(1, 2)`);
+iso(`fn() => page(1, 2) { id }`);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":42}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":47}}}
@@ -20,3 +21,4 @@ iso(`fn(id) => page(1, 2)`);
 {"jsonrpc":"2.0","id":13,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":5}}}
 {"jsonrpc":"2.0","id":14,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":4,"character":5}}}
 {"jsonrpc":"2.0","id":15,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":5,"character":5}}}
+{"jsonrpc":"2.0","id":16,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":6,"character":5}}}

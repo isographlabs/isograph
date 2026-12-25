@@ -254,10 +254,8 @@ fn push_selection_text(text: &mut String, selection: &ReaderSelection<PlanVariab
         push_separated(text, selection.arguments.iter(), push_argument_value_text);
         text.push(')');
     }
-    match selection.selection_set.as_ref() {
-        Some(Ok(nested)) => push_nested_text(text, nested),
-        Some(Err(())) => text.push('!'),
-        None => {}
+    if let Some(nested) = selection.selection_set.as_ref() {
+        push_nested_text(text, nested);
     }
 }
 

@@ -246,14 +246,6 @@ fn compose_item(
     }
 }
 
-impl<TVariable, TTypeArguments> ReaderSelection<TVariable, TTypeArguments> {
-    fn nested_for_plan(&self) -> Option<&NestedSelectionSet<TVariable, TTypeArguments>> {
-        self.selection_set
-            .as_ref()
-            .and_then(|nested| nested.as_ref().ok())
-    }
-}
-
 fn compose_fields(
     received: &BTreeMap<VariableName, &ArgumentValue<PlanVariable>>,
     set: &NestedFields<VariableName>,
@@ -298,12 +290,10 @@ fn compose_selection(
             .iter()
             .map(|argument| compose_value(received, argument))
             .collect(),
-        selection_set: selection.selection_set.as_ref().map(|nested| {
-            nested
-                .as_ref()
-                .map(|set| compose_nested(received, set))
-                .map_err(Postfix::dereference)
-        }),
+        selection_set: selection
+            .selection_set
+            .as_ref()
+            .map(|set| compose_nested(received, set)),
     }
 }
 
@@ -492,7 +482,7 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
     selection_set.0.values().try_for_each(|item| {
         let (key, nested) = match item {
             ReaderSelectionItem::Field(field) => {
-                (StepKey::of_field(field), field.nested_for_plan())
+                (StepKey::of_field(field), field.selection_set.as_ref())
             }
             ReaderSelectionItem::Loadable(loadable) => (StepKey::Loadable(loadable), None),
             ReaderSelectionItem::Variant(variant) => {
@@ -814,7 +804,7 @@ fn reader_fields(
         let reader = match item {
             ReaderSelectionItem::Field(field) => ReaderItem::Field((
                 StepKey::of_field(field),
-                field.nested_for_plan().map(NestedSelectionSet::reader),
+                field.selection_set.as_ref().map(NestedSelectionSet::reader),
             )),
             ReaderSelectionItem::Variant(variant) => ReaderItem::Variant((
                 variant.key(),
@@ -2349,14 +2339,6 @@ mod tests {
         assert_eq!(
             nested_under(db.reference(), user),
             opaque_user_name().reference()
-        );
-    }
-
-    #[test]
-    fn a_selection_set_under_a_field_without_to_does_not_change_the_plan() {
-        assert_eq!(
-            page_plan("iso(`field Root.name`) iso(`field Root.Page { name { length } }`)",),
-            page_plan("iso(`field Root.name`) iso(`field Root.Page { name }`)")
         );
     }
 
