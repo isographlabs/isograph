@@ -18,8 +18,8 @@ export const TabTitle = iso(`
   ) {
     name
   }
-`)(({ data, self }) => {
-  const subject = `President(${self.name}).TabTitle`;
+`)(({ data }) => {
+  const subject = `President(${data.getUnsafe().name}).TabTitle`;
   log('constructing', subject);
   const key = Symbol(subject);
   const showName = ({ name }: { readonly name: string }) => {

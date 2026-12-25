@@ -38,10 +38,35 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructField',
-      field: Term__yearsInOffice__resolver,
+      field: selectMember('end'),
       selfKey: null,
       args: [],
       data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectMember('start'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: Term__yearsInOffice__resolver,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'end' as SelectionName,
+          valueIndex: 4 as ValueIndex,
+        },
+        {
+          alias: 'start' as SelectionName,
+          valueIndex: 5 as ValueIndex,
+        },
+      ],
       nested: wholeRecord,
     },
     {
@@ -64,7 +89,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
         {
           alias: 'yearsInOffice' as SelectionName,
-          valueIndex: 4 as ValueIndex,
+          valueIndex: 6 as ValueIndex,
         },
       ],
     },
@@ -89,11 +114,11 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'Card' as SelectionName,
-          valueIndex: 5 as ValueIndex,
+          valueIndex: 7 as ValueIndex,
         },
         {
           alias: 'predecessor' as SelectionName,
-          valueIndex: 6 as ValueIndex,
+          valueIndex: 8 as ValueIndex,
         },
       ],
     },
@@ -102,7 +127,7 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'Lineage' as SelectionName,
-        valueIndex: 7 as ValueIndex,
+        valueIndex: 9 as ValueIndex,
       },
       {
         alias: 'president' as SelectionName,

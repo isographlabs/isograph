@@ -98,9 +98,11 @@ digraph {
     "Term.Lineage" [label="Lineage" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
     "Term.Nameplate" [label="Nameplate" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
     "Term.TimelineRow" [label="TimelineRow" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.end" [label="end: Year" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
     "Term.number" [label="number: TermNumber" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
     "Term.predecessor" [label="predecessor: Option<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
     "Term.president" [label="president: President" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.start" [label="start: Year" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
     "Term.termEnd" [label="termEnd: TermEnd" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
     "Term.yearsInOffice" [label="yearsInOffice: String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
   }
@@ -204,4 +206,6 @@ digraph {
   "Term.TimelineRow" -> "Term.Card" [style=solid]
   "Term.TimelineRow" -> "Term.president" [style=solid]
   "Term.predecessor" -> "Term.number" [style=solid]
+  "Term.yearsInOffice" -> "Term.end" [style=solid]
+  "Term.yearsInOffice" -> "Term.start" [style=solid]
 }

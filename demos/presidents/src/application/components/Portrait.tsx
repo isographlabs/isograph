@@ -16,8 +16,8 @@ export const Portrait = iso(`
     }
     isFavorite
   }
-`)(({ data, self }) => {
-  log('constructing', `President(${self.name}).Portrait`);
+`)(({ data }) => {
+  log('constructing', `President(${data.getUnsafe().name}).Portrait`);
   return function PortraitComponent({ width }: { readonly width: number }) {
     const { name, portrait, isFavorite } = useCell(data);
     const favorite = useCell(isFavorite) === 'true';

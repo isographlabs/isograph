@@ -31,8 +31,12 @@ export const zoom = iso(`
 export const yearsInOffice = iso(`
   field Term.yearsInOffice to String @description(
     "Washington’s term reads 1789–1797. Garfield’s reads 1881."
-  )
-`)(({ self: { start, end } }) => {
+  ) {
+    start
+    end
+  }
+`)(({ data }) => {
+  const { start, end } = data.getUnsafe();
   log('constructing', `Term(${start}, ${end}).yearsInOffice`);
   const years = start === end ? String(start) : `${start}–${end}`;
   return applyDirectly(years);

@@ -105,9 +105,11 @@ flowchart LR
     n$Term.Lineage("Lineage"):::computed
     n$Term.Nameplate("Nameplate"):::computed
     n$Term.TimelineRow("TimelineRow"):::computed
+    n$Term.end("end: Year"):::computed
     n$Term.number("number: TermNumber"):::computed
     n$Term.predecessor("predecessor: Option#lt;Term>"):::computed
     n$Term.president("president: President"):::computed
+    n$Term.start("start: Year"):::computed
     n$Term.termEnd("termEnd: TermEnd"):::computed
     n$Term.yearsInOffice("yearsInOffice: String"):::computed
   end
@@ -212,3 +214,5 @@ flowchart LR
   n$Term.TimelineRow --> n$Term.Card
   n$Term.TimelineRow --> n$Term.president
   n$Term.predecessor --> n$Term.number
+  n$Term.yearsInOffice --> n$Term.end
+  n$Term.yearsInOffice --> n$Term.start
