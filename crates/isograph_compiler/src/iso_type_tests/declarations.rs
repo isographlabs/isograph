@@ -61,6 +61,21 @@ fn a_mistake_in_a_declaration_is_reported_only_where_it_is_written() {
 }
 
 #[test]
+fn a_second_definition_of_an_entity_is_checked_and_a_use_of_the_entity_has_no_error() {
+    let db = db_with_fixture(
+        "iso(`struct User { a: Number }`) iso(`struct User { b: Missing }`) \
+         iso(`field Root.user to User`)",
+    );
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [
+            error("User", "Entity `User` is defined more than once."),
+            unknown("Missing"),
+        ]
+    );
+}
+
+#[test]
 fn a_use_of_a_type_is_not_checked_against_type_parameters_that_did_not_parse() {
     assert_eq!(
         mistakes("iso(`struct Box<5>(Number)`) iso(`field String.p to Box<String>`)"),

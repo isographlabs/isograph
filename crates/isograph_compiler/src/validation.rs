@@ -159,14 +159,11 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
     let client = literal.client;
     match item {
         IsoLiteralItem::Entity(declaration) => {
-            let mut errors = duplicate_entity_error(db, literal, declaration.name).map_or_else(
-                || {
-                    let mut errors = declaration_errors(db, client, declaration);
-                    errors.extend(entity_case_error(db, literal, declaration.name));
-                    errors
-                },
-                Postfix::wrap_vec,
-            );
+            let mut errors = duplicate_entity_error(db, literal, declaration.name)
+                .or_else(|| entity_case_error(db, literal, declaration.name))
+                .into_iter()
+                .chain(declaration_errors(db, client, declaration))
+                .collect::<Vec<_>>();
             if let Some(list) = declaration.directive_set.as_ref() {
                 check_directives(
                     db,
