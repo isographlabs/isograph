@@ -4,7 +4,7 @@ use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, LoadableText,
     RelativePathToSourceFile, SelectableName, ValueKeyName, VariantName,
 };
-use indexmap::{IndexSet, set::Slice};
+use indexmap::IndexSet;
 use intern::string_key::Intern;
 use iso_types::{
     BUILT_INS, EntityHead, EntityType, IsoType, Shape, TypeParameterName, built_in, written_payload,
@@ -214,7 +214,7 @@ pub fn variant_signature<TProfile: CompilationProfile>(
 ) -> Option<(String, Option<String>, Option<DescriptionValue>)> {
     let Some(literal) = entity_literal(db, client, entity).ok()? else {
         let entry = built_in(entity)?;
-        let parent = generic_entity(entity, entry.entity.type_parameters.as_ref())?;
+        let parent = EntityType::declared(entity, entry.entity.type_parameters.as_ref());
         let payload = variant_payload(db, client, entity, name).as_ref().ok()?;
         return (
             parent.to_string(),
@@ -283,18 +283,6 @@ pub fn key_signature_of_declaration(
     }
 }
 
-/// The entity with its own type parameters as type arguments.
-pub(crate) fn generic_entity(
-    entity: EntityName,
-    parameters: &Slice<TypeParameterName>,
-) -> Option<EntityType> {
-    let arguments = parameters.iter().copied().map(IsoType::Parameter);
-    EntityHead::resolve(entity, || parameters.wrap_some())?
-        .apply::<()>(arguments.map(Ok).collect())
-        .ok()?
-        .ok()
-}
-
 /// `None` when `entity` or its type parameters have an error.
 #[memo]
 fn generic_type<TProfile: CompilationProfile>(
@@ -304,7 +292,7 @@ fn generic_type<TProfile: CompilationProfile>(
 ) -> Option<IsoType> {
     let literal = entity_literal(db, client, entity).ok()??;
     let parameters = resolved_type_parameters(literal.item).ok()?;
-    generic_entity(entity, parameters.as_slice()).map(IsoType::Entity)
+    IsoType::Entity(EntityType::declared(entity, parameters.as_slice())).wrap_some()
 }
 
 /// The key of the member `name` of the struct `entity`, which may not declare

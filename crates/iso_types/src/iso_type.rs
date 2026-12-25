@@ -79,6 +79,19 @@ impl EntityHead {
 }
 
 impl EntityType {
+    /// The type with its own type parameters as the arguments, like
+    /// `Option<T>`.
+    pub fn declared(name: EntityName, type_parameters: &Slice<TypeParameterName>) -> Self {
+        Self {
+            name,
+            arguments: type_parameters
+                .iter()
+                .copied()
+                .map(IsoType::Parameter)
+                .collect(),
+        }
+    }
+
     pub fn name(&self) -> EntityName {
         self.name
     }

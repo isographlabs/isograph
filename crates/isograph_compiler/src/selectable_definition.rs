@@ -1,7 +1,5 @@
-use common_lang_types::{
-    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, SelectableName,
-};
-use iso_types::{ARRAY, IsoType, TypeParameterName};
+use common_lang_types::{DescriptionValue, DiagnosticResult, EntityName, SelectableName};
+use iso_types::{ARRAY, EntityType, IsoType, TypeParameterName};
 use isograph_parser::{
     EntityDeclaration, IsoLiteralItem, IsographFieldDirectiveList, RecordKeyDeclaration,
     SelectableDeclaration, SelectionSet, TypeAnnotation, TypeParameterList,
@@ -11,11 +9,11 @@ use isograph_parser::{
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::declaration::{NameProblem, resolved_type_parameters};
+use crate::declaration::resolved_type_parameters;
 use crate::directive_set::written_description;
 use crate::field_declaration::parent_parameters;
 use crate::resolve_selection::record_type;
-use crate::schema::{declared_keys, generic_entity};
+use crate::schema::declared_keys;
 use crate::{ClientId, CompilationProfile, FieldOwner, IsographDb};
 
 /// A definition of a selectable. Its text is the parent and the name as they
@@ -110,10 +108,12 @@ impl<'db> SelectableDefinition<'db> {
                 field.parent_type.reference(),
             ),
             Self::Member((entity, _)) => {
-                let name = entity.name.item.0;
-                generic_entity(name, resolved_type_parameters(entity)?.as_slice())
-                    .map(IsoType::Entity)
-                    .ok_or_else(|| Diagnostic::from(NameProblem::InvalidDeclaration(name)))
+                let parameters = resolved_type_parameters(entity)?;
+                IsoType::Entity(EntityType::declared(
+                    entity.name.item.0,
+                    parameters.as_slice(),
+                ))
+                .wrap_ok()
             }
         }
     }
