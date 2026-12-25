@@ -3,7 +3,8 @@ import { createConstantCell, type ReadonlyCell } from './cell';
 
 /**
  * Steps that run in order on one record. Each step appends its results to one
- * array of values, which `Selection.valueIndex` indexes.
+ * array of values, which `Selection.valueIndex` indexes. In the plan of a `fn`,
+ * the array starts with the values that the `fn` captured.
  */
 export type ExecutionPlan = ReadonlyArray<ExecutionPlanStep>;
 
@@ -70,14 +71,17 @@ type ConstructDisposableOpaqueFieldStep = {
  * The step of a `fn` in a selection set. Its value is a function that runs the
  * steps of `plan` on the record of this step. `capturedVariables` holds indices
  * into the variables with which this step runs. The variables of `plan` are the
- * variables at these indices, then the arguments of the call. After the cleanup
- * of this step, the function throws. The cleanups that it returned before are
- * still the caller's to run.
+ * variables at these indices, then the arguments of the call. `capturedValues`
+ * holds indices into the values of the steps before this step. The values at
+ * these indices are the first values of `plan`. After the cleanup of this step,
+ * the function throws. The cleanups that it returned before are still the
+ * caller's to run.
  */
 type LoadableStep = {
   readonly kind: 'Loadable';
   readonly plan: () => NestedPlan;
   readonly capturedVariables: ReadonlyArray<number>;
+  readonly capturedValues: ReadonlyArray<number>;
 };
 
 /**
@@ -292,15 +296,23 @@ export type Store = {
  * the cleanup for earlier steps. A cleanup that throws stops the reverse walk.
  */
 export function createNoopStore(): Store {
-  return { execute };
+  return {
+    execute: (plan, variables, record) => execute(plan, variables, record, []),
+  };
 }
 
 function execute(
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
+  capturedValues: ReadonlyArray<unknown>,
 ): ItemCleanupPair<unknown> {
-  const [{ values }, dispose] = runPlan(plan, variables, record);
+  const [{ values }, dispose] = runPlan(
+    plan,
+    variables,
+    record,
+    capturedValues,
+  );
   return [values[values.length - 1], dispose];
 }
 
@@ -312,12 +324,18 @@ function runPlan(
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
+  capturedValues: ReadonlyArray<unknown>,
 ): ItemCleanupPair<ConstructedRecord> {
-  const values: Array<unknown> = [];
+  const values = [...capturedValues];
   const cleanups: Array<CleanupFn> = [];
   for (const step of plan) {
     if (step.kind === 'Loadable') {
-      const [call, cleanup] = constructLoadable(step, variables, record);
+      const [call, cleanup] = constructLoadable(
+        step,
+        variables,
+        values,
+        record,
+      );
       cleanups.push(cleanup);
       values.push(call);
       continue;
@@ -385,7 +403,7 @@ function pushSelectionSetResults(
 ): CleanupFn {
   const { steps, selectionSets } = step.nested();
   const [constructed, dispose] = constructedField.mergedSelectionSet((record) =>
-    runPlan(steps, variables, record),
+    runPlan(steps, variables, record, []),
   );
   for (const read of selectionSets) {
     mutableValues.push(constructedField.readerSelectionSet(constructed, read));
@@ -396,11 +414,15 @@ function pushSelectionSetResults(
 function constructLoadable(
   step: LoadableStep,
   variables: Variables,
+  values: ReadonlyArray<unknown>,
   record: unknown,
 ): ItemCleanupPair<
   (...parameters: ReadonlyArray<unknown>) => ItemCleanupPair<unknown>
 > {
-  const captured = step.capturedVariables.map((index) => variables[index]);
+  const capturedVariables = step.capturedVariables.map(
+    (index) => variables[index],
+  );
+  const capturedValues = step.capturedValues.map((index) => values[index]);
   let isCleanedUp = false;
   return [
     (...parameters) => {
@@ -409,7 +431,12 @@ function constructLoadable(
           'A `fn` in a selection set was called after the values of that selection set were cleaned up.',
         );
       }
-      return execute(step.plan().steps, [...captured, ...parameters], record);
+      return execute(
+        step.plan().steps,
+        [...capturedVariables, ...parameters],
+        record,
+        capturedValues,
+      );
     },
     () => {
       isCleanedUp = true;
