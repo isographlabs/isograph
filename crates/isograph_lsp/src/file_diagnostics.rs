@@ -1398,14 +1398,21 @@ mod validation_tests {
     }
 
     #[test]
-    fn the_arguments_of_a_directive_are_not_counted_while_one_does_not_parse() {
-        for directives in ["@disposable(1, : 2)", "@disposable(: 2)"] {
-            let errors = errors_in(
+    fn an_argument_of_a_directive_that_does_not_parse_is_not_counted() {
+        let errors_of = |directives: &str| {
+            errors_in(
                 format!("iso(`field Root.Header {directives} {{ user }}`)").as_str(),
                 &[ROOT],
-            );
-            assert_eq!(errors, vec![], "{directives}");
-        }
+            )
+        };
+        assert_eq!(errors_of("@disposable(: 2)"), vec![]);
+        let [(message, argument)] = <[_; 1]>::try_from(errors_of("@disposable(1, : 2)"))
+            .expect("one argument of the fixture parses");
+        assert_eq!(
+            message,
+            "Too many arguments for `@disposable`. Expected 0, got 1."
+        );
+        assert_eq!(argument, "1");
     }
 
     #[test]

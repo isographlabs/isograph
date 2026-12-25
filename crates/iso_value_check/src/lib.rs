@@ -94,26 +94,30 @@ pub fn check_arguments<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
         });
         return None;
     };
-    let arguments = every_item(passed).ok();
-    if let Some(arguments) = arguments.as_ref() {
+    let every_argument = every_item(passed).ok();
+    if let Some(every_argument) = every_argument.as_ref() {
         declared
             .iter()
-            .skip(arguments.len())
+            .skip(every_argument.len())
             .for_each(|definition| {
                 emit(
                     report,
                     ValueError::MissingFieldArgument(definition.name).with_span(name),
                 );
             });
-        arguments.iter().skip(declared.len()).for_each(|argument| {
-            emit(
-                report,
-                ValueError::TooManyFieldArguments((declared.len(), arguments.len()))
-                    .with_span(argument.location),
-            );
-        });
     }
-    let checked = arguments
+    let surplus = arguments
+        .into_iter()
+        .flat_map(|list| list.item.surplus(declared.len()))
+        .collect::<Vec<_>>();
+    let count = declared.len() + surplus.len();
+    for argument in surplus {
+        emit(
+            report,
+            ValueError::TooManyFieldArguments((declared.len(), count)).with_span(argument.location),
+        );
+    }
+    let checked = every_argument
         .filter(|arguments| arguments.len() == declared.len())
         .map(|arguments| Vec::with_capacity(arguments.len()));
     passed
@@ -541,17 +545,13 @@ fn check_wrapped<TReport>(
         &mut TReport,
     ) -> Option<ArgumentValue<VariableName>>,
 ) -> Option<ArgumentValue<VariableName>> {
-    let slots = wrapped.slots();
-    if let Ok(items) = every_item(slots)
-        && items.len() != 1
-    {
-        let location = items.get(1).map_or(location, |second| second.location);
+    if let Some(location) = wrapped.not_one_item(location) {
         emit(
             report,
             ValueError::Message(takes_one_value_message(constructor)).with_span(location),
         );
     }
-    let (first, extra) = slots.split_first()?;
+    let (first, extra) = wrapped.slots().split_first()?;
     let checked = first
         .item
         .as_ref()
