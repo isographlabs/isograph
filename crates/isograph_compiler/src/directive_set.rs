@@ -5,13 +5,16 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::string_type;
 use isograph_parser::{
-    Boolean, EntityDeclaration, IsographFieldDirective, IsographFieldDirectiveList,
-    NonConstantValue, ParsedIsoLiteral, RecordKeyDeclaration,
+    Boolean, ConstructorPayload, EntityDeclaration, IsographFieldDirective,
+    IsographFieldDirectiveList, NonConstantValue, ParsedIsoLiteral, RecordKeyDeclaration,
+    WrappedValue, items_that_parsed, positioned_items,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 use serde::Deserialize;
-use serde::de::value::SeqDeserializer;
+use serde::de::value::{
+    BorrowedStrDeserializer, MapAccessDeserializer, MapDeserializer, SeqDeserializer,
+};
 use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
 use span::WithSpan;
 
@@ -221,15 +224,8 @@ impl<'de> Deserializer<'de> for DirectiveDeserializer<'de> {
             .0
             .arguments
             .iter()
-            .flat_map(|list| list.item.0.iter())
-            .map(|slot| {
-                ValueDeserializer(
-                    slot.item
-                        .as_ref()
-                        .ok()
-                        .map(|argument| argument.item.item.0.item.reference()),
-                )
-            });
+            .flat_map(|list| positioned_items(list.item.0.as_slice()))
+            .map(|argument| ValueDeserializer(argument.item.0.item.reference()));
         visitor.visit_seq(SeqDeserializer::new(arguments))
     }
 
@@ -240,8 +236,7 @@ impl<'de> Deserializer<'de> for DirectiveDeserializer<'de> {
     }
 }
 
-/// `None` is an argument that did not parse.
-struct ValueDeserializer<'de>(Option<&'de NonConstantValue>);
+struct ValueDeserializer<'de>(&'de NonConstantValue);
 
 impl<'de> IntoDeserializer<'de, DeserializationError> for ValueDeserializer<'de> {
     type Deserializer = Self;
@@ -258,10 +253,7 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
         self,
         visitor: V,
     ) -> Result<V::Value, DeserializationError> {
-        let Some(value) = self.0 else {
-            return DeserializationError::custom("An argument did not parse.").wrap_err();
-        };
-        match value {
+        match self.0 {
             NonConstantValue::String(value) => visitor.visit_borrowed_str(value.0.lookup()),
             NonConstantValue::Number(value) => {
                 let number = value
@@ -279,12 +271,42 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
                 DeserializationError::custom("A directive argument cannot be a variable.")
                     .wrap_err()
             }
-            NonConstantValue::Entity(_) | NonConstantValue::Variant(_) => {
-                DeserializationError::custom("A directive argument cannot be a constructed value.")
-                    .wrap_err()
+            NonConstantValue::List(list) => {
+                let items = positioned_items(list.0.as_slice())
+                    .map(|item| ValueDeserializer(item.item.value.item.reference()));
+                visitor.visit_seq(SeqDeserializer::new(items))
             }
-            NonConstantValue::List(_) => {
-                DeserializationError::custom("A directive argument cannot be a list.").wrap_err()
+            NonConstantValue::Entity(value) => {
+                let payload = value.payload.as_ref().map_err(|()| did_not_parse())?;
+                match payload.item.reference() {
+                    ConstructorPayload::Wrapped(wrapped) => {
+                        visitor.visit_seq(SeqDeserializer::new(wrapped_values(wrapped)))
+                    }
+                    ConstructorPayload::Record(record) => {
+                        let entries = items_that_parsed(record.0.reference()).filter_map(|entry| {
+                            let value = entry.item.value.as_ref().ok()?;
+                            (
+                                entry.item.name.item.0.lookup(),
+                                ValueDeserializer(value.item.reference()),
+                            )
+                                .wrap_some()
+                        });
+                        visitor.visit_map(MapDeserializer::new(entries))
+                    }
+                }
+            }
+            NonConstantValue::Variant(value) => {
+                let variant = value.variant.as_ref().map_err(|()| did_not_parse())?;
+                let name = variant.item.0.lookup();
+                match value.payload.as_ref() {
+                    None => visitor.visit_enum(BorrowedStrDeserializer::new(name)),
+                    Some(payload) => {
+                        let entries =
+                            wrapped_values(payload.item.reference()).map(|value| (name, value));
+                        visitor
+                            .visit_enum(MapAccessDeserializer::new(MapDeserializer::new(entries)))
+                    }
+                }
             }
         }
     }
@@ -293,7 +315,19 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
         self,
         visitor: V,
     ) -> Result<V::Value, DeserializationError> {
-        visitor.visit_some(self)
+        if let NonConstantValue::Variant(value) = self.0
+            && let Ok(variant) = value.variant.as_ref()
+        {
+            let payload = value.payload.as_ref();
+            let payload =
+                payload.and_then(|payload| wrapped_values(payload.item.reference()).next());
+            match (variant.item.0.lookup(), payload) {
+                ("None", _) => return visitor.visit_none(),
+                ("Some", Some(payload)) => return visitor.visit_some(payload),
+                _ => {}
+            }
+        }
+        self.deserialize_any(visitor)
     }
 
     serde::forward_to_deserialize_any! {
@@ -303,12 +337,25 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
     }
 }
 
+/// The values in the parentheses of `Year(1789)` or `Option.Some(1789)`.
+fn wrapped_values(wrapped: &WrappedValue) -> impl Iterator<Item = ValueDeserializer<'_>> {
+    positioned_items(wrapped.0.as_slice())
+        .map(|value| ValueDeserializer(value.item.0.item.reference()))
+}
+
+fn did_not_parse() -> DeserializationError {
+    DeserializationError::custom("An argument did not parse.")
+}
+
 #[cfg(test)]
 mod tests {
     use common_lang_types::Diagnostic;
     use intern::Lookup;
     use intern::string_key::Intern;
-    use isograph_parser::{EntityBody, IsoLiteralItem, items_that_parsed, parse_iso_literal};
+    use isograph_parser::{
+        EntityBody, IsoLiteralItem, IsographFieldDirectiveList, items_that_parsed,
+        parse_iso_literal,
+    };
     use prelude::Postfix;
 
     use serde::Deserialize;
@@ -379,18 +426,9 @@ mod tests {
     #[test]
     fn the_arguments_of_a_directive_are_read_in_the_order_of_its_parameters() {
         let read = |arguments: &str| {
-            let text = format!("field Root.a @example{arguments}");
-            let Ok(IsoLiteralItem::Selectable(declaration)) = parse_iso_literal(text.as_str())
-                .item
-                .map(|item| item.item.item.item)
-            else {
-                panic!("the fixture is a field declaration");
-            };
-            let list = declaration
-                .directive_set
-                .expect("the fixture writes a directive");
+            let list = directives_of_field(format!("field Root.a @example{arguments}").as_str());
             directive_parameters::<ExampleDirectiveParameters>(
-                list.item.reference(),
+                list.reference(),
                 "example".intern().to(),
             )
             .ok()
@@ -409,6 +447,55 @@ mod tests {
         ] {
             assert_eq!(read(arguments), None, "{arguments}");
         }
+    }
+
+    fn directives_of_field(text: &str) -> IsographFieldDirectiveList {
+        let Ok(IsoLiteralItem::Selectable(declaration)) =
+            parse_iso_literal(text).item.map(|item| item.item.item.item)
+        else {
+            panic!("the fixture is a field declaration");
+        };
+        declaration
+            .directive_set
+            .expect("the fixture writes a directive")
+            .item
+    }
+
+    #[derive(Deserialize, Debug, PartialEq)]
+    struct TermDirectiveParameters {
+        term: Term,
+    }
+
+    #[derive(Deserialize, Debug, PartialEq)]
+    struct Term {
+        start: Option<Year>,
+        end: Option<Year>,
+        parties: Vec<Party>,
+    }
+
+    #[derive(Deserialize, Debug, PartialEq)]
+    struct Year(f64);
+
+    #[derive(Deserialize, Debug, PartialEq)]
+    enum Party {
+        None,
+        Named(String),
+    }
+
+    #[test]
+    fn an_argument_can_be_every_constant_value() {
+        let list = directives_of_field(
+            r#"field Root.a @example(Term { end: Option.None, start: Option.Some(Year(1789)), parties: [Party.None, Party.Named("a")] })"#,
+        );
+        let term = Term {
+            start: Year(1789.0).wrap_some(),
+            end: None,
+            parties: vec![Party::None, Party::Named("a".to_owned())],
+        };
+        assert_eq!(
+            directive_parameters(list.reference(), "example".intern().to()),
+            TermDirectiveParameters { term }.wrap_some().wrap_ok()
+        );
     }
 
     #[test]
