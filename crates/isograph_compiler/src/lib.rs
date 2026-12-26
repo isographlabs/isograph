@@ -36,9 +36,9 @@ mod validation;
 pub use anonymous_field::anonymous_field;
 pub use built_ins_file::built_ins_file;
 pub use common_lang_types::{
-    ArtifactFolder, ArtifactPath, ClientId, DeclarationId, DefinitionLocation,
-    EntityNameAndSelectableName, FileSpan, IsoLiteralStartIndex, LiteralEdit, LiteralId,
-    LiteralSpan, QuickFix, RelatedInformation,
+    ArtifactFolder, ArtifactPath, ClientId, DefinitionLocation, EntityNameAndSelectableName,
+    FileSpan, IsoLiteralStartIndex, LiteralEdit, LiteralId, LiteralSpan, QuickFix,
+    RelatedInformation,
 };
 pub use compiler_errors::{
     compiler_errors_in_file, editable_literal_start, unreadable_source_files,

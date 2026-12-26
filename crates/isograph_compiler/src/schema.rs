@@ -29,7 +29,7 @@ use crate::resolve_selection::{
 use crate::selectable_definition::{SelectableDefinition, SelectableFunction, definitions_in_item};
 use crate::validation::SelectableKey;
 use crate::{
-    ClientId, CompilationProfile, DeclarationId, FieldOwner, HostLanguage, IsographDb, iso_literal,
+    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, LiteralId, iso_literal,
     iso_literal_start, parsed_iso_literal,
 };
 
@@ -67,10 +67,9 @@ pub type LiteralContextOf<TProfile> =
 
 pub fn name_location<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    literal: DeclarationId,
+    literal: LiteralId,
     name: Span,
 ) -> Option<DefinitionLocation> {
-    let DeclarationId::Literal(literal) = literal;
     DefinitionLocation::of_name(literal.path, iso_literal_start(db, literal)?, name).wrap_some()
 }
 
@@ -99,7 +98,7 @@ pub fn selectable_definition_locations<TProfile: CompilationProfile>(
 /// The locations of `name` where `literal` defines a selectable with this name.
 pub(crate) fn selectable_name_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    literal: DeclarationId,
+    literal: LiteralId,
     name: SelectableName,
 ) -> impl Iterator<Item = DefinitionLocation> {
     literal_item(db, literal)
@@ -343,7 +342,7 @@ pub fn loadable_literals<TProfile: CompilationProfile>(
     declaration_index(db, client)
         .loadables
         .iter()
-        .filter_map(|literal| literal_item(db, literal.dereference().to()))
+        .filter_map(|literal| literal_item(db, literal.dereference()))
         .map(|source| loadable_text(source.text))
         .collect()
 }
@@ -421,9 +420,8 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
 /// `None` when no host file contains the literal.
 pub(crate) fn literal_context<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    literal: DeclarationId,
+    literal: LiteralId,
 ) -> Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)> {
-    let DeclarationId::Literal(literal) = literal;
     let source = iso_literal(db, literal).as_ref()?;
     (literal.path, source.context.as_ref()?).wrap_some()
 }
@@ -597,7 +595,7 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
 }
 
 pub(crate) struct SourceIsoLiteralItem<'db, TItem = &'db IsoLiteralItem> {
-    pub id: DeclarationId,
+    pub id: LiteralId,
     pub text: &'db str,
     pub item: TItem,
 }
@@ -631,10 +629,9 @@ impl<'db> SourceIsoLiteralItem<'db> {
 /// A literal with parse errors still contributes the item that it parsed.
 pub(crate) fn literal_item<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    id: DeclarationId,
+    id: LiteralId,
 ) -> Option<SourceIsoLiteralItem<'_>> {
-    let DeclarationId::Literal(literal) = id;
-    let source = iso_literal(db, literal).as_ref()?;
+    let source = iso_literal(db, id).as_ref()?;
     let parsed = parsed_iso_literal(db, source.iso_literal_text.clone());
     SourceIsoLiteralItem {
         id,

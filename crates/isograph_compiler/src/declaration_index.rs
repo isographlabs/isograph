@@ -10,8 +10,8 @@ use prelude::Postfix;
 use crate::directive_set::readonly_directive_of;
 use crate::selectable_definition::{SelectableDefinition, definitions_in_item};
 use crate::{
-    ClientId, CompilationProfile, DeclarationId, FieldOwner, IsographDb, LiteralId,
-    iso_literals_in_file, parsed_iso_literal, source_file_paths,
+    ClientId, CompilationProfile, FieldOwner, IsographDb, LiteralId, iso_literals_in_file,
+    parsed_iso_literal, source_file_paths,
 };
 
 /// The literals that define each name, in path order and then in the order of
@@ -20,8 +20,8 @@ use crate::{
 /// first definition of a struct defines members.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct DeclarationIndex {
-    pub entities: BTreeMap<EntityName, Vec<DeclarationId>>,
-    pub fields: BTreeMap<FieldOwner, BTreeMap<SelectableName, BTreeSet<DeclarationId>>>,
+    pub entities: BTreeMap<EntityName, Vec<LiteralId>>,
+    pub fields: BTreeMap<FieldOwner, BTreeMap<SelectableName, BTreeSet<LiteralId>>>,
     pub loadables: BTreeSet<LiteralId>,
 }
 
@@ -49,20 +49,19 @@ pub(crate) fn declaration_index<TProfile: CompilationProfile>(
     let others = files.iter().flat_map(|file| file.other_entities.iter());
     read_only.chain(others).for_each(|(name, literal)| {
         let literals = index.entities.entry(name.dereference()).or_default();
-        literals.push(literal.dereference().to());
+        literals.push(literal.dereference());
     });
     for file in files {
         file.fields.iter().for_each(|(owner, name, literal)| {
             let names = index.fields.entry(owner.dereference()).or_default();
             let literals = names.entry(name.dereference()).or_default();
-            literals.insert(literal.dereference().to());
+            literals.insert(literal.dereference());
         });
         members.extend(file.members.iter());
         index.loadables.extend(file.loadables.iter());
     }
     for (entity, name, literal) in members {
         let definitions = index.entities.get(entity.reference());
-        let literal = DeclarationId::from(literal);
         if definitions.and_then(|literals| literals.first()) == literal.reference().wrap_some() {
             let names = index.fields.entry(FieldOwner::Entity(entity)).or_default();
             names.entry(name).or_default().insert(literal);
@@ -76,7 +75,7 @@ pub(crate) fn literals_declaring_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> Vec<DeclarationId> {
+) -> Vec<LiteralId> {
     declaration_index(db, client)
         .entities
         .get(name.reference())
@@ -91,7 +90,7 @@ pub(crate) fn literals_defining<TProfile: CompilationProfile>(
     client: ClientId,
     owner: FieldOwner,
     name: SelectableName,
-) -> BTreeSet<DeclarationId> {
+) -> BTreeSet<LiteralId> {
     let index = declaration_index(db, client);
     [owner, FieldOwner::EveryType]
         .into_iter()
@@ -269,19 +268,17 @@ mod tests {
 
     use super::{declarations_in_file, literals_defining};
     use crate::test_profile::{CLIENT, TestProfile, db_with, key, source_path};
-    use crate::{
-        ClientId, CompilationProfile, DeclarationId, IsographDb, LiteralId, SelectableKey,
-    };
+    use crate::{ClientId, CompilationProfile, IsographDb, LiteralId, SelectableKey};
 
-    fn literal(path: &str, index: usize) -> DeclarationId {
-        DeclarationId::Literal(LiteralId {
+    fn literal(path: &str, index: usize) -> LiteralId {
+        LiteralId {
             client: CLIENT,
             path: source_path(path),
             index,
-        })
+        }
     }
 
-    fn literals_of_field(db: &IsographDb<TestProfile>, name: &str) -> Vec<DeclarationId> {
+    fn literals_of_field(db: &IsographDb<TestProfile>, name: &str) -> Vec<LiteralId> {
         let key = key("Root", name);
         literals_defining(db, CLIENT, key.entity(), key.selectable)
             .iter()

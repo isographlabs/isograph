@@ -316,7 +316,7 @@ mod tests {
 mod validation_tests {
     use common_lang_types::RelativePathToSourceFile;
     use isograph_compiler::{
-        ClientId, DeclarationId, IsographDb, LiteralId, iso_literal_validation_errors_in_file,
+        ClientId, IsographDb, LiteralId, iso_literal_validation_errors_in_file,
     };
     use prelude::Postfix;
 
@@ -736,12 +736,10 @@ mod validation_tests {
                 .map(|related| related.literal)
                 .collect::<Vec<_>>()
         };
-        let first_of = |file| {
-            DeclarationId::Literal(LiteralId {
-                client: client(),
-                path: path(file),
-                index: 0,
-            })
+        let first_of = |file| LiteralId {
+            client: client(),
+            path: path(file),
+            index: 0,
         };
         let twice = "iso(`field Owner.d`) iso(`field Owner.d`)";
         let db = db_with(&[("src/Owner.ts", OWNER), ("src/a.ts", twice)]);

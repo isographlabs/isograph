@@ -1,4 +1,4 @@
-use common_lang_types::{DeclarationId, LiteralId};
+use common_lang_types::LiteralId;
 use prelude::Postfix;
 
 use super::{db_with_fixture, error, fixture_errors, fixture_path};
@@ -89,14 +89,14 @@ fn the_error_is_in_the_file_with_the_later_path_and_points_to_the_earlier_one() 
             })
             .collect::<Vec<_>>()
     };
-    assert_eq!(earlier("src/a.ts"), Vec::<Vec<DeclarationId>>::new());
+    assert_eq!(earlier("src/a.ts"), Vec::<Vec<LiteralId>>::new());
     assert_eq!(
         earlier("src/b.ts"),
-        DeclarationId::Literal(LiteralId {
+        LiteralId {
             client: CLIENT,
             path: source_path("src/a.ts"),
             index: 0,
-        })
+        }
         .wrap_vec()
         .wrap_vec()
     );
