@@ -2,18 +2,19 @@ use std::fmt::{self, Display, Formatter};
 
 use prelude::Postfix;
 
-use crate::diagram::{Diagram, LiteralBox, LiteralBoxKind, Node, NodeKind, node_id};
+use crate::diagram::{Diagram, LabelPart, LiteralBox, LiteralBoxKind, Node, NodeKind, node_id};
 
 /// `compound` lets an arrow end at a box.
 const STYLES: &str = "  \
-  graph [compound=true rankdir=TB fontname=\"Helvetica\"]
-  node [fontname=\"Helvetica\"]
+  graph [compound=true rankdir=TB fontname=\"Avenir Next,Helvetica,Arial,sans-serif\" fontsize=17 nodesep=0.3 ranksep=0.45 pad=0.4 bgcolor=\"#ffffff\"]
+  node [fontname=\"Avenir Next,Helvetica,Arial,sans-serif\" fontsize=15 fontcolor=\"#000000\" shape=box style=\"filled,rounded\" penwidth=1.2 margin=\"0.16,0.09\"]
+  edge [color=\"#8d98a8\" penwidth=1.3 arrowsize=0.7]
 ";
 
 /// The look of an arrow to a box.
-const TO_BOX: &str = "penwidth=1.8";
+const TO_BOX: &str = "color=\"#4f6fc4\" penwidth=1.8";
 
-const LOADABLE_LOOK: &str = "shape=hexagon style=filled color=\"#b37400\" fillcolor=\"#ffe8b3\"";
+const LOADABLE_COLORS: &str = "color=\"#eeb0b0\" fillcolor=\"#fde8e8\"";
 
 /// A directed graph in the DOT language. Graphviz draws a box around a subgraph
 /// whose ID starts with `cluster`.
@@ -27,7 +28,7 @@ pub(crate) fn graphviz(diagram: &Diagram) -> impl Display {
                 out,
                 function.id.as_str(),
                 function.label.reference(),
-                LOADABLE_LOOK,
+                LOADABLE_COLORS,
             )
         })?;
         diagram
@@ -64,15 +65,15 @@ fn write_box(
         nodes,
     }: &LiteralBox,
 ) -> fmt::Result {
-    let color = match kind {
-        LiteralBoxKind::Field => "#1f6feb",
-        LiteralBoxKind::Loadable => "#b37400",
+    let colors = match kind {
+        LiteralBoxKind::Field => "color=\"#9db4ec\" fillcolor=\"#f3f6fe\"",
+        LiteralBoxKind::Loadable => "color=\"#eeb0b0\" fillcolor=\"#fef6f6\"",
     };
     writeln!(out, "  subgraph \"cluster {id}\" {{")?;
     writeln!(
         out,
-        "    graph [label=\"{}\" labeljust=l style=filled color=\"{color}\" fillcolor=\"{color}1a\"]",
-        escaped(title)
+        "    graph [label=<{}> labeljust=l margin=14 style=\"filled,rounded\" penwidth=1.4 {colors}]",
+        html(title)
     )?;
     if nodes.is_empty() {
         writeln!(out, "    \"{}\" [style=invis]", node_id(id, 0))?;
@@ -110,32 +111,39 @@ fn write_nodes(out: &mut Formatter<'_>, parent: &str, nodes: &[Node]) -> fmt::Re
         .enumerate()
         .try_for_each(|(index, Node { label, kind, nodes })| {
             let id = node_id(parent, index);
-            let look = match kind {
-                NodeKind::Field | NodeKind::FieldWithBox(_) => {
-                    "shape=box style=\"filled,rounded\" color=\"#1f6feb\" fillcolor=\"#cfe5ff\""
-                }
-                NodeKind::Variant => {
-                    "shape=ellipse style=filled color=\"#8250df\" fillcolor=\"#e6d6ff\""
-                }
-                NodeKind::Loadable => LOADABLE_LOOK,
+            let colors = match kind {
+                NodeKind::Field => "color=\"#a3d3bd\" fillcolor=\"#e6f4ee\"",
+                NodeKind::FieldWithBox(_) => "color=\"#9db4ec\" fillcolor=\"#d5e0fb\"",
+                NodeKind::Variant => "color=\"#f0cf8e\" fillcolor=\"#fff7e6\"",
+                NodeKind::Loadable => "color=\"#c9b3ec\" fillcolor=\"#f1eafc\"",
             };
             out.write_str("  ")?;
-            write_node(out, id.as_str(), label, look)?;
+            write_node(out, id.as_str(), label, colors)?;
             write_nodes(out, id.as_str(), nodes)
         })
 }
 
-fn write_node(out: &mut Formatter<'_>, id: &str, label: &str, look: &str) -> fmt::Result {
-    writeln!(out, "  \"{id}\" [label=\"{}\" {look}]", escaped(label))
+fn write_node(out: &mut Formatter<'_>, id: &str, label: &[LabelPart], colors: &str) -> fmt::Result {
+    writeln!(out, "  \"{id}\" [label=<{}> {colors}]", html(label))
 }
 
-/// A label has escape sequences like `\n` and entities like `&lt;`.
+/// A label between `<` and `>` is HTML with escape sequences like `\N`.
+fn html(label: &[LabelPart]) -> impl Display {
+    fmt::from_fn(move |out| {
+        label.iter().try_for_each(|part| match part {
+            LabelPart::Plain(text) => write!(out, "{}", escaped(text)),
+            LabelPart::Bold(text) => write!(out, "<B>{}</B>", escaped(text)),
+        })
+    })
+}
+
 fn escaped(text: &str) -> impl Display {
     fmt::from_fn(move |out| {
         text.chars().try_for_each(|char| match char {
             '\\' => out.write_str("\\\\"),
-            '"' => out.write_str("\\\""),
             '&' => out.write_str("&amp;"),
+            '<' => out.write_str("&lt;"),
+            '>' => out.write_str("&gt;"),
             _ => write!(out, "{char}"),
         })
     })
@@ -149,32 +157,32 @@ mod tests {
     use crate::diagram::tests::{EACH_KIND, diagram_of};
 
     #[test]
-    fn each_kind_of_node_has_its_own_shape() {
+    fn each_kind_of_node_has_its_own_color() {
         assert_eq!(
             graphviz(diagram_of(EACH_KIND).reference()).to_string(),
             format!(
                 "digraph {{\n{STYLES}{}",
-                r##"  "fn$1" [label="fn(id: String) => Page(id)" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
+                r##"  "fn$1" [label=<fn(id: String) =&gt; <B>Page</B>(id)> color="#eeb0b0" fillcolor="#fde8e8"]
   subgraph "cluster fn$0" {
-    graph [label="fn()" labeljust=l style=filled color="#b37400" fillcolor="#b374001a"]
-    "fn$0$0" [label="Root.user to Option<User>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    graph [label=<fn()> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#eeb0b0" fillcolor="#fef6f6"]
+    "fn$0$0" [label=<<B>Root.user</B> to <B>Option&lt;User&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "fn$0$0"}
   }
   subgraph "cluster Option.isSome" {
-    graph [label="field Option<T>.isSome to Boolean" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
+    graph [label=<field <B>Option&lt;T&gt;.isSome</B> to <B>Boolean</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
     "Option.isSome$0" [style=invis]
     {rank=same}
   }
   subgraph "cluster Root.Page" {
-    graph [label="field Root.Page" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
-    "Root.Page$0" [label="Root.user to Option<User>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Root.Page$0$0" [label="Option<T>.isSome to Boolean" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Root.Page$0$1" [label="when Some" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
-    "Root.Page$0$1$0" [label="User.id to String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Root.Page$1" [label="fn load" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
-    "Root.Page$1$0" [label="Root.Page" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Root.Page$2" [label="details" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
-    "Root.Page$2$0" [label="Root.user to Option<User>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    graph [label=<field <B>Root.Page</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
+    "Root.Page$0" [label=<<B>Root.user</B> to <B>Option&lt;User&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.Page$0$0" [label=<<B>Option&lt;T&gt;.isSome</B> to <B>Boolean</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.Page$0$1" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "Root.Page$0$1$0" [label=<<B>User.id</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.Page$1" [label=<fn load> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.Page$1$0" [label=<<B>Root.Page</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.Page$2" [label=<details> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.Page$2$0" [label=<<B>Root.user</B> to <B>Option&lt;User&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "Root.Page$0"; "Root.Page$1"; "Root.Page$2"}
   }
   "Root.Page$0" -> "Root.Page$0$0"
@@ -182,13 +190,13 @@ mod tests {
   "Root.Page$0$1" -> "Root.Page$0$1$0"
   "Root.Page$1" -> "Root.Page$1$0"
   "Root.Page$2" -> "Root.Page$2$0"
-  "fn$1" -> "Root.Page$0" [lhead="cluster Root.Page" penwidth=1.8 minlen=3]
-  "Root.Page$0$0" -> "Option.isSome$0" [lhead="cluster Option.isSome" penwidth=1.8 minlen=3]
+  "fn$1" -> "Root.Page$0" [lhead="cluster Root.Page" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.Page$0$0" -> "Option.isSome$0" [lhead="cluster Option.isSome" color="#4f6fc4" penwidth=1.8 minlen=3]
   subgraph "cluster Root.Page" {
     "Root.Page$title" [shape=point style=invis width=0 height=0]
     "Root.Page$title" -> "Root.Page$0" [style=invis]
   }
-  "Root.Page$1$0" -> "Root.Page$title" [penwidth=1.8 constraint=false]
+  "Root.Page$1$0" -> "Root.Page$title" [color="#4f6fc4" penwidth=1.8 constraint=false]
 }
 "##
             )
@@ -197,9 +205,6 @@ mod tests {
 
     #[test]
     fn a_label_has_no_character_that_ends_it() {
-        assert_eq!(
-            escaped(r#"a"b\n&lt;<c"#).to_string(),
-            r#"a\"b\\n&amp;lt;<c"#
-        );
+        assert_eq!(escaped(r"a<b>&lt;\n").to_string(), r"a&lt;b&gt;&amp;lt;\\n");
     }
 }

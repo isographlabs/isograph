@@ -1,159 +1,163 @@
 ---
 config:
   look: classic
+  flowchart:
+    wrappingWidth: 600
 ---
 flowchart TB
-  classDef fn fill:#ffe8b3,stroke:#b37400,color:#000
-  classDef computed fill:#cfe5ff,stroke:#1f6feb,color:#000
-  classDef variant fill:#e6d6ff,stroke:#8250df,color:#000
-  classDef fieldBox fill:#1f6feb1a,stroke:#1f6feb,color:#000
-  classDef fnBox fill:#b374001a,stroke:#b37400,color:#000
-  n$fn$0{{"fn() => MountRushmorePage"}}:::fn
-  n$fn$2{{"fn(pageSize: Number) => TimelinePage(pageSize)"}}:::fn
-  n$fn$3{{"fn(termNumber: TermNumber) => GalleryPage(termNumber)"}}:::fn
-  n$fn$4{{"fn(termNumber: TermNumber) => LineagePage(termNumber)"}}:::fn
+  classDef fn fill:#fde8e8,stroke:#eeb0b0,color:#000
+  classDef field fill:#e6f4ee,stroke:#a3d3bd,color:#000
+  classDef fieldWithBox fill:#d5e0fb,stroke:#9db4ec,color:#000
+  classDef variant fill:#fff7e6,stroke:#f0cf8e,color:#000
+  classDef nestedFn fill:#f1eafc,stroke:#c9b3ec,color:#000
+  classDef fieldBox fill:#f3f6fe,stroke:#9db4ec,color:#000
+  classDef fnBox fill:#fef6f6,stroke:#eeb0b0,color:#000
+  n$fn$0("fn() => <b>MountRushmorePage</b>"):::fn
+  n$fn$2("fn(pageSize: Number) => <b>TimelinePage</b>(pageSize)"):::fn
+  n$fn$3("fn(termNumber: TermNumber) => <b>GalleryPage</b>(termNumber)"):::fn
+  n$fn$4("fn(termNumber: TermNumber) => <b>LineagePage</b>(termNumber)"):::fn
   subgraph n$fn$1["fn(ids: Array#lt;PresidentId>)"]
-    n$fn$1$0("Root.terms to Term"):::computed
-    n$fn$1$0$0("Term.Card"):::computed
-    n$fn$1$0$1("Term.number to TermNumber"):::computed
+    n$fn$1$0("<b>Root.terms</b> to <b>Term</b>"):::field
+    n$fn$1$0$0("<b>Term.Card</b>"):::fieldWithBox
+    n$fn$1$0$1("<b>Term.number</b> to <b>TermNumber</b>"):::field
   end
-  subgraph n$President.NameplateControls["field President.NameplateControls"]
-    n$President.NameplateControls$0("President.isFavorite"):::computed
+  subgraph n$President.NameplateControls["field <b>President.NameplateControls</b>"]
+    n$President.NameplateControls$0("<b>President.isFavorite</b>"):::field
   end
-  subgraph n$President.Portrait["field President.Portrait"]
-    n$President.Portrait$0("President.isFavorite"):::computed
-    n$President.Portrait$1("President.name to Name"):::computed
-    n$President.Portrait$2{{"portrait"}}:::fn
-    n$President.Portrait$2$0("President.portraitCredit to String"):::computed
-    n$President.Portrait$2$1("President.portraitUrl to String"):::computed
+  subgraph n$President.Portrait["field <b>President.Portrait</b>"]
+    n$President.Portrait$0("<b>President.isFavorite</b>"):::field
+    n$President.Portrait$1("<b>President.name</b> to <b>Name</b>"):::field
+    n$President.Portrait$2("portrait"):::nestedFn
+    n$President.Portrait$2$0("<b>President.portraitCredit</b> to <b>String</b>"):::field
+    n$President.Portrait$2$1("<b>President.portraitUrl</b> to <b>String</b>"):::field
   end
-  subgraph n$President.RevealFunFact["field President.RevealFunFact"]
-    n$President.RevealFunFact$0{{"fn loadFacts"}}:::fn
-    n$President.RevealFunFact$0$0("President.birthplace"):::computed
-    n$President.RevealFunFact$0$1("President.funFact"):::computed
-    n$President.RevealFunFact$0$2("President.name to Name"):::computed
+  subgraph n$President.RevealFunFact["field <b>President.RevealFunFact</b>"]
+    n$President.RevealFunFact$0("fn loadFacts"):::nestedFn
+    n$President.RevealFunFact$0$0("<b>President.birthplace</b>"):::field
+    n$President.RevealFunFact$0$1("<b>President.funFact</b>"):::field
+    n$President.RevealFunFact$0$2("<b>President.name</b> to <b>Name</b>"):::field
   end
-  subgraph n$President.TabTitle["field President.TabTitle"]
-    n$President.TabTitle$0("President.name to Name"):::computed
+  subgraph n$President.TabTitle["field <b>President.TabTitle</b>"]
+    n$President.TabTitle$0("<b>President.name</b> to <b>Name</b>"):::field
   end
-  subgraph n$President.ZoomControls["field President.ZoomControls"]
-    n$President.ZoomControls$0("President.zoom"):::computed
+  subgraph n$President.ZoomControls["field <b>President.ZoomControls</b>"]
+    n$President.ZoomControls$0("<b>President.zoom</b>"):::field
   end
-  subgraph n$President.ZoomablePortrait["field President.ZoomablePortrait"]
-    n$President.ZoomablePortrait$0("President.Portrait"):::computed
-    n$President.ZoomablePortrait$1("President.ZoomControls"):::computed
-    n$President.ZoomablePortrait$2("President.zoom"):::computed
+  subgraph n$President.ZoomablePortrait["field <b>President.ZoomablePortrait</b>"]
+    n$President.ZoomablePortrait$0("<b>President.Portrait</b>"):::fieldWithBox
+    n$President.ZoomablePortrait$1("<b>President.ZoomControls</b>"):::fieldWithBox
+    n$President.ZoomablePortrait$2("<b>President.zoom</b>"):::field
   end
-  subgraph n$Root.GalleryPage["field Root.GalleryPage"]
-    n$Root.GalleryPage$0("Root.Stepper"):::computed
-    n$Root.GalleryPage$1("Root.neighbor to Option#lt;Term>"):::computed
-    n$Root.GalleryPage$1$0(["when Some"]):::variant
-    n$Root.GalleryPage$1$0$0("Term.Card"):::computed
-    n$Root.GalleryPage$2("Root.neighbor to Option#lt;Term>"):::computed
-    n$Root.GalleryPage$2$0(["when Some"]):::variant
-    n$Root.GalleryPage$2$0$0("Term.Card"):::computed
-    n$Root.GalleryPage$3("Root.term to Option#lt;Term>"):::computed
-    n$Root.GalleryPage$3$0(["when Some"]):::variant
-    n$Root.GalleryPage$3$0$0("Term.Nameplate"):::computed
-    n$Root.GalleryPage$3$0$1("Term.president to President"):::computed
-    n$Root.GalleryPage$3$0$1$0("President.RevealFunFact"):::computed
-    n$Root.GalleryPage$3$0$1$1("President.TabTitle"):::computed
-    n$Root.GalleryPage$3$0$1$2("President.ZoomablePortrait"):::computed
+  subgraph n$Root.GalleryPage["field <b>Root.GalleryPage</b>"]
+    n$Root.GalleryPage$0("<b>Root.Stepper</b>"):::fieldWithBox
+    n$Root.GalleryPage$1("<b>Root.neighbor</b> to <b>Option#lt;Term></b>"):::field
+    n$Root.GalleryPage$1$0("when <b>Some</b>"):::variant
+    n$Root.GalleryPage$1$0$0("<b>Term.Card</b>"):::fieldWithBox
+    n$Root.GalleryPage$2("<b>Root.neighbor</b> to <b>Option#lt;Term></b>"):::field
+    n$Root.GalleryPage$2$0("when <b>Some</b>"):::variant
+    n$Root.GalleryPage$2$0$0("<b>Term.Card</b>"):::fieldWithBox
+    n$Root.GalleryPage$3("<b>Root.term</b> to <b>Option#lt;Term></b>"):::field
+    n$Root.GalleryPage$3$0("when <b>Some</b>"):::variant
+    n$Root.GalleryPage$3$0$0("<b>Term.Nameplate</b>"):::fieldWithBox
+    n$Root.GalleryPage$3$0$1("<b>Term.president</b> to <b>President</b>"):::field
+    n$Root.GalleryPage$3$0$1$0("<b>President.RevealFunFact</b>"):::fieldWithBox
+    n$Root.GalleryPage$3$0$1$1("<b>President.TabTitle</b>"):::fieldWithBox
+    n$Root.GalleryPage$3$0$1$2("<b>President.ZoomablePortrait</b>"):::fieldWithBox
   end
-  subgraph n$Root.LineagePage["field Root.LineagePage"]
-    n$Root.LineagePage$0("Root.term to Option#lt;Term>"):::computed
-    n$Root.LineagePage$0$0(["when Some"]):::variant
-    n$Root.LineagePage$0$0$0("Term.Lineage"):::computed
-    n$Root.LineagePage$0$0$1("Term.president to President"):::computed
-    n$Root.LineagePage$0$0$1$0("President.TabTitle"):::computed
+  subgraph n$Root.LineagePage["field <b>Root.LineagePage</b>"]
+    n$Root.LineagePage$0("<b>Root.term</b> to <b>Option#lt;Term></b>"):::field
+    n$Root.LineagePage$0$0("when <b>Some</b>"):::variant
+    n$Root.LineagePage$0$0$0("<b>Term.Lineage</b>"):::fieldWithBox
+    n$Root.LineagePage$0$0$1("<b>Term.president</b> to <b>President</b>"):::field
+    n$Root.LineagePage$0$0$1$0("<b>President.TabTitle</b>"):::fieldWithBox
   end
-  subgraph n$Root.MountRushmorePage["field Root.MountRushmorePage"]
-    n$Root.MountRushmorePage$0("Root.term to Option#lt;Term>"):::computed
-    n$Root.MountRushmorePage$0$0(["when Some"]):::variant
-    n$Root.MountRushmorePage$0$0$0("Term.Card"):::computed
-    n$Root.MountRushmorePage$1("Root.term to Option#lt;Term>"):::computed
-    n$Root.MountRushmorePage$1$0(["when Some"]):::variant
-    n$Root.MountRushmorePage$1$0$0("Term.Card"):::computed
-    n$Root.MountRushmorePage$2("Root.term to Option#lt;Term>"):::computed
-    n$Root.MountRushmorePage$2$0(["when Some"]):::variant
-    n$Root.MountRushmorePage$2$0$0("Term.Card"):::computed
-    n$Root.MountRushmorePage$3("Root.term to Option#lt;Term>"):::computed
-    n$Root.MountRushmorePage$3$0(["when Some"]):::variant
-    n$Root.MountRushmorePage$3$0$0("Term.Card"):::computed
+  subgraph n$Root.MountRushmorePage["field <b>Root.MountRushmorePage</b>"]
+    n$Root.MountRushmorePage$0("<b>Root.term</b> to <b>Option#lt;Term></b>"):::field
+    n$Root.MountRushmorePage$0$0("when <b>Some</b>"):::variant
+    n$Root.MountRushmorePage$0$0$0("<b>Term.Card</b>"):::fieldWithBox
+    n$Root.MountRushmorePage$1("<b>Root.term</b> to <b>Option#lt;Term></b>"):::field
+    n$Root.MountRushmorePage$1$0("when <b>Some</b>"):::variant
+    n$Root.MountRushmorePage$1$0$0("<b>Term.Card</b>"):::fieldWithBox
+    n$Root.MountRushmorePage$2("<b>Root.term</b> to <b>Option#lt;Term></b>"):::field
+    n$Root.MountRushmorePage$2$0("when <b>Some</b>"):::variant
+    n$Root.MountRushmorePage$2$0$0("<b>Term.Card</b>"):::fieldWithBox
+    n$Root.MountRushmorePage$3("<b>Root.term</b> to <b>Option#lt;Term></b>"):::field
+    n$Root.MountRushmorePage$3$0("when <b>Some</b>"):::variant
+    n$Root.MountRushmorePage$3$0$0("<b>Term.Card</b>"):::fieldWithBox
   end
-  subgraph n$Root.Stepper["field Root.Stepper"]
-    n$Root.Stepper$0("Root.neighbor to Option#lt;Term>"):::computed
-    n$Root.Stepper$0$0(["when Some"]):::variant
-    n$Root.Stepper$0$0$0("Term.number to TermNumber"):::computed
-    n$Root.Stepper$1("Root.neighbor to Option#lt;Term>"):::computed
-    n$Root.Stepper$1$0(["when Some"]):::variant
-    n$Root.Stepper$1$0$0("Term.number to TermNumber"):::computed
+  subgraph n$Root.Stepper["field <b>Root.Stepper</b>"]
+    n$Root.Stepper$0("<b>Root.neighbor</b> to <b>Option#lt;Term></b>"):::field
+    n$Root.Stepper$0$0("when <b>Some</b>"):::variant
+    n$Root.Stepper$0$0$0("<b>Term.number</b> to <b>TermNumber</b>"):::field
+    n$Root.Stepper$1("<b>Root.neighbor</b> to <b>Option#lt;Term></b>"):::field
+    n$Root.Stepper$1$0("when <b>Some</b>"):::variant
+    n$Root.Stepper$1$0$0("<b>Term.number</b> to <b>TermNumber</b>"):::field
   end
-  subgraph n$Root.TimelinePage["field Root.TimelinePage"]
-    n$Root.TimelinePage$0("Root.presidentsConnection to Connection#lt;Term>"):::computed
-    n$Root.TimelinePage$0$0("Connection#lt;T>.edges to Array#lt;Edge#lt;T>>"):::computed
-    n$Root.TimelinePage$0$0$0("Edge#lt;T>.node to T"):::computed
-    n$Root.TimelinePage$0$0$0$0("Term.TimelineRow"):::computed
-    n$Root.TimelinePage$0$0$0$1("Term.number to TermNumber"):::computed
-    n$Root.TimelinePage$0$1("Connection#lt;T>.pageInfo to PageInfo"):::computed
-    n$Root.TimelinePage$0$1$0("PageInfo.endCursor to Option#lt;Cursor>"):::computed
-    n$Root.TimelinePage$0$1$1("PageInfo.hasNextPage to Boolean"):::computed
-    n$Root.TimelinePage$1{{"fn loadMoreTerms"}}:::fn
-    n$Root.TimelinePage$1$0("Root.presidentsConnection to Connection#lt;Term>"):::computed
-    n$Root.TimelinePage$1$0$0("Connection#lt;T>.edges to Array#lt;Edge#lt;T>>"):::computed
-    n$Root.TimelinePage$1$0$0$0("Edge#lt;T>.node to T"):::computed
-    n$Root.TimelinePage$1$0$0$0$0("Term.TimelineRow"):::computed
-    n$Root.TimelinePage$1$0$0$0$1("Term.number to TermNumber"):::computed
-    n$Root.TimelinePage$1$0$1("Connection#lt;T>.pageInfo to PageInfo"):::computed
-    n$Root.TimelinePage$1$0$1$0("PageInfo.endCursor to Option#lt;Cursor>"):::computed
-    n$Root.TimelinePage$1$0$1$1("PageInfo.hasNextPage to Boolean"):::computed
+  subgraph n$Root.TimelinePage["field <b>Root.TimelinePage</b>"]
+    n$Root.TimelinePage$0("<b>Root.presidentsConnection</b> to <b>Connection#lt;Term></b>"):::field
+    n$Root.TimelinePage$0$0("<b>Connection#lt;T>.edges</b> to <b>Array#lt;Edge#lt;T>></b>"):::field
+    n$Root.TimelinePage$0$0$0("<b>Edge#lt;T>.node</b> to <b>T</b>"):::field
+    n$Root.TimelinePage$0$0$0$0("<b>Term.TimelineRow</b>"):::fieldWithBox
+    n$Root.TimelinePage$0$0$0$1("<b>Term.number</b> to <b>TermNumber</b>"):::field
+    n$Root.TimelinePage$0$1("<b>Connection#lt;T>.pageInfo</b> to <b>PageInfo</b>"):::field
+    n$Root.TimelinePage$0$1$0("<b>PageInfo.endCursor</b> to <b>Option#lt;Cursor></b>"):::field
+    n$Root.TimelinePage$0$1$1("<b>PageInfo.hasNextPage</b> to <b>Boolean</b>"):::field
+    n$Root.TimelinePage$1("fn loadMoreTerms"):::nestedFn
+    n$Root.TimelinePage$1$0("<b>Root.presidentsConnection</b> to <b>Connection#lt;Term></b>"):::field
+    n$Root.TimelinePage$1$0$0("<b>Connection#lt;T>.edges</b> to <b>Array#lt;Edge#lt;T>></b>"):::field
+    n$Root.TimelinePage$1$0$0$0("<b>Edge#lt;T>.node</b> to <b>T</b>"):::field
+    n$Root.TimelinePage$1$0$0$0$0("<b>Term.TimelineRow</b>"):::fieldWithBox
+    n$Root.TimelinePage$1$0$0$0$1("<b>Term.number</b> to <b>TermNumber</b>"):::field
+    n$Root.TimelinePage$1$0$1("<b>Connection#lt;T>.pageInfo</b> to <b>PageInfo</b>"):::field
+    n$Root.TimelinePage$1$0$1$0("<b>PageInfo.endCursor</b> to <b>Option#lt;Cursor></b>"):::field
+    n$Root.TimelinePage$1$0$1$1("<b>PageInfo.hasNextPage</b> to <b>Boolean</b>"):::field
   end
-  subgraph n$Term.Card["field Term.Card"]
-    n$Term.Card$0("Term.number to TermNumber"):::computed
-    n$Term.Card$1("Term.president to President"):::computed
-    n$Term.Card$1$0("President.Portrait"):::computed
-    n$Term.Card$1$1("President.name to Name"):::computed
-    n$Term.Card$1$2("T.luckyNumber"):::computed
-    n$Term.Card$2("Term.yearsInOffice to String"):::computed
-    n$Term.Card$3("T.luckyNumber"):::computed
+  subgraph n$Term.Card["field <b>Term.Card</b>"]
+    n$Term.Card$0("<b>Term.number</b> to <b>TermNumber</b>"):::field
+    n$Term.Card$1("<b>Term.president</b> to <b>President</b>"):::field
+    n$Term.Card$1$0("<b>President.Portrait</b>"):::fieldWithBox
+    n$Term.Card$1$1("<b>President.name</b> to <b>Name</b>"):::field
+    n$Term.Card$1$2("<b>T.luckyNumber</b>"):::field
+    n$Term.Card$2("<b>Term.yearsInOffice</b> to <b>String</b>"):::fieldWithBox
+    n$Term.Card$3("<b>T.luckyNumber</b>"):::field
   end
-  subgraph n$Term.Lineage["field Term.Lineage"]
-    n$Term.Lineage$0("Term.Card"):::computed
-    n$Term.Lineage$1("Term.predecessor to Option#lt;Term>"):::computed
-    n$Term.Lineage$1$0(["when Some"]):::variant
-    n$Term.Lineage$1$0$0("Term.Lineage"):::computed
+  subgraph n$Term.Lineage["field <b>Term.Lineage</b>"]
+    n$Term.Lineage$0("<b>Term.Card</b>"):::fieldWithBox
+    n$Term.Lineage$1("<b>Term.predecessor</b> to <b>Option#lt;Term></b>"):::field
+    n$Term.Lineage$1$0("when <b>Some</b>"):::variant
+    n$Term.Lineage$1$0$0("<b>Term.Lineage</b>"):::fieldWithBox
   end
-  subgraph n$Term.Nameplate["field Term.Nameplate"]
-    n$Term.Nameplate$0("Term.number to TermNumber"):::computed
-    n$Term.Nameplate$1("Term.president to President"):::computed
-    n$Term.Nameplate$1$0("President.NameplateControls"):::computed
-    n$Term.Nameplate$1$1("President.name to Name"):::computed
-    n$Term.Nameplate$1$1$0("Name.asString to String"):::computed
-    n$Term.Nameplate$1$1$0$0("String.uppercase to String"):::computed
-    n$Term.Nameplate$1$2("President.portraitCredit to String"):::computed
-    n$Term.Nameplate$2("Term.termEnd to TermEnd"):::computed
-    n$Term.Nameplate$2$0(["when Completed"]):::variant
-    n$Term.Nameplate$2$1(["when DiedInOffice"]):::variant
-    n$Term.Nameplate$2$1$0("Death.date to String"):::computed
-    n$Term.Nameplate$2$1$1("Death.reason to DeathReason"):::computed
-    n$Term.Nameplate$2$1$1$0(["when Assassination"]):::variant
-    n$Term.Nameplate$2$1$1$0$0("Assassination.assassin to Name"):::computed
-    n$Term.Nameplate$2$1$1$1(["when Medical"]):::variant
-    n$Term.Nameplate$2$1$1$1$0("Medical.reason to String"):::computed
-    n$Term.Nameplate$2$1$2("Death.successorName to Name"):::computed
-    n$Term.Nameplate$2$2(["when Resigned"]):::variant
-    n$Term.Nameplate$2$2$0("Resignation.effectiveDate to String"):::computed
-    n$Term.Nameplate$2$2$1("Resignation.letterUrl to String"):::computed
-    n$Term.Nameplate$3("Term.yearsInOffice to String"):::computed
+  subgraph n$Term.Nameplate["field <b>Term.Nameplate</b>"]
+    n$Term.Nameplate$0("<b>Term.number</b> to <b>TermNumber</b>"):::field
+    n$Term.Nameplate$1("<b>Term.president</b> to <b>President</b>"):::field
+    n$Term.Nameplate$1$0("<b>President.NameplateControls</b>"):::fieldWithBox
+    n$Term.Nameplate$1$1("<b>President.name</b> to <b>Name</b>"):::field
+    n$Term.Nameplate$1$1$0("<b>Name.asString</b> to <b>String</b>"):::field
+    n$Term.Nameplate$1$1$0$0("<b>String.uppercase</b> to <b>String</b>"):::field
+    n$Term.Nameplate$1$2("<b>President.portraitCredit</b> to <b>String</b>"):::field
+    n$Term.Nameplate$2("<b>Term.termEnd</b> to <b>TermEnd</b>"):::field
+    n$Term.Nameplate$2$0("when <b>Completed</b>"):::variant
+    n$Term.Nameplate$2$1("when <b>DiedInOffice</b>"):::variant
+    n$Term.Nameplate$2$1$0("<b>Death.date</b> to <b>String</b>"):::field
+    n$Term.Nameplate$2$1$1("<b>Death.reason</b> to <b>DeathReason</b>"):::field
+    n$Term.Nameplate$2$1$1$0("when <b>Assassination</b>"):::variant
+    n$Term.Nameplate$2$1$1$0$0("<b>Assassination.assassin</b> to <b>Name</b>"):::field
+    n$Term.Nameplate$2$1$1$1("when <b>Medical</b>"):::variant
+    n$Term.Nameplate$2$1$1$1$0("<b>Medical.reason</b> to <b>String</b>"):::field
+    n$Term.Nameplate$2$1$2("<b>Death.successorName</b> to <b>Name</b>"):::field
+    n$Term.Nameplate$2$2("when <b>Resigned</b>"):::variant
+    n$Term.Nameplate$2$2$0("<b>Resignation.effectiveDate</b> to <b>String</b>"):::field
+    n$Term.Nameplate$2$2$1("<b>Resignation.letterUrl</b> to <b>String</b>"):::field
+    n$Term.Nameplate$3("<b>Term.yearsInOffice</b> to <b>String</b>"):::fieldWithBox
   end
-  subgraph n$Term.TimelineRow["field Term.TimelineRow"]
-    n$Term.TimelineRow$0("Term.Card"):::computed
-    n$Term.TimelineRow$1("Term.president to President"):::computed
-    n$Term.TimelineRow$1$0("President.facts"):::computed
+  subgraph n$Term.TimelineRow["field <b>Term.TimelineRow</b>"]
+    n$Term.TimelineRow$0("<b>Term.Card</b>"):::fieldWithBox
+    n$Term.TimelineRow$1("<b>Term.president</b> to <b>President</b>"):::field
+    n$Term.TimelineRow$1$0("<b>President.facts</b>"):::field
   end
-  subgraph n$Term.yearsInOffice["field Term.yearsInOffice to String"]
-    n$Term.yearsInOffice$0("Term.end to Year"):::computed
-    n$Term.yearsInOffice$1("Term.start to Year"):::computed
+  subgraph n$Term.yearsInOffice["field <b>Term.yearsInOffice</b> to <b>String</b>"]
+    n$Term.yearsInOffice$0("<b>Term.end</b> to <b>Year</b>"):::field
+    n$Term.yearsInOffice$1("<b>Term.start</b> to <b>Year</b>"):::field
   end
   n$fn$1$0 --> n$fn$1$0$0
   n$fn$1$0 --> n$fn$1$0$1
@@ -255,6 +259,8 @@ flowchart TB
   n$Term.Nameplate$3 ==> n$Term.yearsInOffice
   n$Term.TimelineRow$0 ==> n$Term.Card
   n$Term.Lineage$1$0$0 ==> n$Term.Lineage
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70 stroke:#8d98a8
+  linkStyle 71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93,94,95,96,97,98,99 stroke:#4f6fc4
   class n$fn$1 fnBox
   class n$President.NameplateControls fieldBox
   class n$President.Portrait fieldBox

@@ -1,8 +1,9 @@
 use std::fmt::{self, Display, Formatter};
+use std::ops::Range;
 
 use prelude::Postfix;
 
-use crate::diagram::{Diagram, LiteralBox, LiteralBoxKind, Node, NodeKind, node_id};
+use crate::diagram::{Diagram, LabelPart, LiteralBox, LiteralBoxKind, Node, NodeKind, node_id};
 
 /// The number of arrows that Mermaid accepts by default before version 13.
 /// Version 13 accepts 5,000, and a diagram with more arrows than that also
@@ -31,34 +32,28 @@ const HEADER: &str = "\
 ---
 config:
   look: classic
+  flowchart:
+    wrappingWidth: 600
 ---
 flowchart TB
-  classDef fn fill:#ffe8b3,stroke:#b37400,color:#000
-  classDef computed fill:#cfe5ff,stroke:#1f6feb,color:#000
-  classDef variant fill:#e6d6ff,stroke:#8250df,color:#000
-  classDef fieldBox fill:#1f6feb1a,stroke:#1f6feb,color:#000
-  classDef fnBox fill:#b374001a,stroke:#b37400,color:#000
+  classDef fn fill:#fde8e8,stroke:#eeb0b0,color:#000
+  classDef field fill:#e6f4ee,stroke:#a3d3bd,color:#000
+  classDef fieldWithBox fill:#d5e0fb,stroke:#9db4ec,color:#000
+  classDef variant fill:#fff7e6,stroke:#f0cf8e,color:#000
+  classDef nestedFn fill:#f1eafc,stroke:#c9b3ec,color:#000
+  classDef fieldBox fill:#f3f6fe,stroke:#9db4ec,color:#000
+  classDef fnBox fill:#fef6f6,stroke:#eeb0b0,color:#000
 ";
 
-/// The opening and the closing characters of the shape, and the class.
-const LOADABLE_LOOK: (&str, &str, &str) = ("{{", "}}", "fn");
-
-/// A Mermaid flowchart. A hexagon is a `fn` or a selection set without a field,
-/// a rounded node is a field, and a stadium is a variant of an enum. A thick
-/// arrow leads to the box of a field.
-/// Each ID starts with `n$`, because Mermaid reads an ID that starts with a
-/// word like `end` as a keyword.
+/// A Mermaid flowchart. A thick arrow leads to the box of a field. Each ID
+/// starts with `n$`, because Mermaid reads an ID that starts with a word like
+/// `end` as a keyword.
 pub(crate) fn mermaid(diagram: &Diagram) -> impl Display {
     fmt::from_fn(move |out| {
         let arrows = diagram.arrows();
         out.write_str(HEADER)?;
         diagram.functions.iter().try_for_each(|function| {
-            write_node(
-                out,
-                function.id.as_str(),
-                function.label.reference(),
-                LOADABLE_LOOK,
-            )
+            write_node(out, function.id.as_str(), function.label.reference(), "fn")
         })?;
         diagram
             .boxes
@@ -73,6 +68,9 @@ pub(crate) fn mermaid(diagram: &Diagram) -> impl Display {
             .iter()
             .chain(arrows.own_box.iter())
             .try_for_each(|(from, to)| writeln!(out, "  n${from} ==> n${to}"))?;
+        let nodes = arrows.nodes.len();
+        write_arrow_color(out, 0..nodes, "#8d98a8")?;
+        write_arrow_color(out, nodes..arrows.len(), "#4f6fc4")?;
         // An arrow to a box removes the class that the box has before it.
         diagram
             .boxes
@@ -81,6 +79,20 @@ pub(crate) fn mermaid(diagram: &Diagram) -> impl Display {
                 writeln!(out, "  class n${id} {}", class_of_box(kind.dereference()))
             })
     })
+}
+
+/// Mermaid numbers the arrows in their order in the text.
+fn write_arrow_color(
+    out: &mut Formatter<'_>,
+    mut arrows: Range<usize>,
+    color: &str,
+) -> fmt::Result {
+    let Some(first) = arrows.next() else {
+        return ().wrap_ok();
+    };
+    write!(out, "  linkStyle {first}")?;
+    arrows.try_for_each(|index| write!(out, ",{index}"))?;
+    writeln!(out, " stroke:{color}")
 }
 
 fn class_of_box(kind: LiteralBoxKind) -> &'static str {
@@ -99,9 +111,9 @@ fn write_box(
     }: &LiteralBox,
 ) -> fmt::Result {
     if nodes.is_empty() {
-        return writeln!(out, "  n${id}(\"{}\")", escaped(title));
+        return writeln!(out, "  n${id}(\"{}\")", html(title));
     }
-    writeln!(out, "  subgraph n${id}[\"{}\"]", escaped(title))?;
+    writeln!(out, "  subgraph n${id}[\"{}\"]", html(title))?;
     write_nodes(out, id, nodes)?;
     writeln!(out, "  end")
 }
@@ -113,32 +125,40 @@ fn write_nodes(out: &mut Formatter<'_>, parent: &str, nodes: &[Node]) -> fmt::Re
         .enumerate()
         .try_for_each(|(index, Node { label, kind, nodes })| {
             let id = node_id(parent, index);
-            let look = match kind {
-                NodeKind::Field | NodeKind::FieldWithBox(_) => ("(", ")", "computed"),
-                NodeKind::Variant => ("([", "])", "variant"),
-                NodeKind::Loadable => LOADABLE_LOOK,
+            let class = match kind {
+                NodeKind::Field => "field",
+                NodeKind::FieldWithBox(_) => "fieldWithBox",
+                NodeKind::Variant => "variant",
+                NodeKind::Loadable => "nestedFn",
             };
             out.write_str("  ")?;
-            write_node(out, id.as_str(), label, look)?;
+            write_node(out, id.as_str(), label, class)?;
             write_nodes(out, id.as_str(), nodes)
         })
 }
 
-fn write_node(
-    out: &mut Formatter<'_>,
-    id: &str,
-    label: &str,
-    (open, close, class): (&str, &str, &str),
-) -> fmt::Result {
-    writeln!(out, "  n${id}{open}\"{}\"{close}:::{class}", escaped(label))
+fn write_node(out: &mut Formatter<'_>, id: &str, label: &[LabelPart], class: &str) -> fmt::Result {
+    writeln!(out, "  n${id}(\"{}\"):::{class}", html(label))
 }
 
-/// A Mermaid label has entities like `#lt;`, and `\n` is a line break.
+/// The text of a label can have HTML tags.
+fn html(label: &[LabelPart]) -> impl Display {
+    fmt::from_fn(move |out| {
+        label.iter().try_for_each(|part| match part {
+            LabelPart::Plain(text) => write!(out, "{}", escaped(text)),
+            LabelPart::Bold(text) => write!(out, "<b>{}</b>", escaped(text)),
+        })
+    })
+}
+
+/// A Mermaid label has entities like `#lt;`. In a label with a tag, Mermaid
+/// decodes `#92;` before it replaces `\n` with a line break, so a tag separates
+/// the two characters.
 fn escaped(text: &str) -> impl Display {
     fmt::from_fn(move |out| {
         text.chars().try_for_each(|char| match char {
             '#' => out.write_str("#35;"),
-            '\\' => out.write_str("#92;"),
+            '\\' => out.write_str("#92;<wbr>"),
             '"' => out.write_str("#quot;"),
             '&' => out.write_str("#amp;"),
             '<' => out.write_str("#lt;"),
@@ -155,25 +175,25 @@ mod tests {
     use crate::diagram::tests::{EACH_KIND, diagram_of};
 
     #[test]
-    fn each_kind_of_node_has_its_own_shape() {
+    fn each_kind_of_node_has_its_own_class() {
         assert_eq!(
             mermaid(diagram_of(EACH_KIND).reference()).to_string(),
             format!(
                 "{HEADER}{}",
-                r#"  n$fn$1{{"fn(id: String) => Page(id)"}}:::fn
+                r#"  n$fn$1("fn(id: String) => <b>Page</b>(id)"):::fn
   subgraph n$fn$0["fn()"]
-    n$fn$0$0("Root.user to Option#lt;User>"):::computed
+    n$fn$0$0("<b>Root.user</b> to <b>Option#lt;User></b>"):::field
   end
-  n$Option.isSome("field Option#lt;T>.isSome to Boolean")
-  subgraph n$Root.Page["field Root.Page"]
-    n$Root.Page$0("Root.user to Option#lt;User>"):::computed
-    n$Root.Page$0$0("Option#lt;T>.isSome to Boolean"):::computed
-    n$Root.Page$0$1(["when Some"]):::variant
-    n$Root.Page$0$1$0("User.id to String"):::computed
-    n$Root.Page$1{{"fn load"}}:::fn
-    n$Root.Page$1$0("Root.Page"):::computed
-    n$Root.Page$2{{"details"}}:::fn
-    n$Root.Page$2$0("Root.user to Option#lt;User>"):::computed
+  n$Option.isSome("field <b>Option#lt;T>.isSome</b> to <b>Boolean</b>")
+  subgraph n$Root.Page["field <b>Root.Page</b>"]
+    n$Root.Page$0("<b>Root.user</b> to <b>Option#lt;User></b>"):::field
+    n$Root.Page$0$0("<b>Option#lt;T>.isSome</b> to <b>Boolean</b>"):::fieldWithBox
+    n$Root.Page$0$1("when <b>Some</b>"):::variant
+    n$Root.Page$0$1$0("<b>User.id</b> to <b>String</b>"):::field
+    n$Root.Page$1("fn load"):::nestedFn
+    n$Root.Page$1$0("<b>Root.Page</b>"):::fieldWithBox
+    n$Root.Page$2("details"):::nestedFn
+    n$Root.Page$2$0("<b>Root.user</b> to <b>Option#lt;User></b>"):::field
   end
   n$Root.Page$0 --> n$Root.Page$0$0
   n$Root.Page$0 --> n$Root.Page$0$1
@@ -183,6 +203,8 @@ mod tests {
   n$fn$1 ==> n$Root.Page
   n$Root.Page$0$0 ==> n$Option.isSome
   n$Root.Page$1$0 ==> n$Root.Page
+  linkStyle 0,1,2,3,4 stroke:#8d98a8
+  linkStyle 5,6,7 stroke:#4f6fc4
   class n$fn$0 fnBox
   class n$Option.isSome fieldBox
   class n$Root.Page fieldBox
@@ -195,7 +217,7 @@ mod tests {
     fn a_label_has_no_character_that_ends_it() {
         assert_eq!(
             escaped(r#"a"b#c&d<e\n"#).to_string(),
-            "a#quot;b#35;c#amp;d#lt;e#92;n"
+            "a#quot;b#35;c#amp;d#lt;e#92;<wbr>n"
         );
     }
 

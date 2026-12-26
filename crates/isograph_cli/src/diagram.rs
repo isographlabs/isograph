@@ -22,7 +22,7 @@ pub(crate) struct Diagram {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct FunctionNode {
     pub id: String,
-    pub label: String,
+    pub label: Vec<LabelPart>,
     /// The ID of the box of the selected field. `None` when the field has no
     /// box.
     pub field_box: Option<String>,
@@ -32,7 +32,7 @@ pub(crate) struct FunctionNode {
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct LiteralBox {
     pub id: String,
-    pub title: String,
+    pub title: Vec<LabelPart>,
     pub kind: LiteralBoxKind,
     pub nodes: Vec<Node>,
 }
@@ -47,7 +47,7 @@ pub(crate) enum LiteralBoxKind {
 /// A selection. Its ID is the `node_id` of its position.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Node {
-    pub label: String,
+    pub label: Vec<LabelPart>,
     pub kind: NodeKind,
     /// The selections directly in this one.
     pub nodes: Vec<Node>,
@@ -62,6 +62,12 @@ pub(crate) enum NodeKind {
     Variant,
     /// A `fn` in a selection set, or a selection set without a field.
     Loadable,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub(crate) enum LabelPart {
+    Plain(String),
+    Bold(String),
 }
 
 /// The arrows of a diagram. Each is the ID of its start and the ID of its end.
@@ -152,7 +158,7 @@ pub(crate) fn diagram<TProfile: CompilationProfile>(
                 }),
                 EntryPointSelection::Selections(selections) => boxes.push(LiteralBox {
                     id,
-                    title: header.to_owned(),
+                    title: LabelPart::Plain(header.to_owned()).wrap_vec(),
                     kind: LiteralBoxKind::Loadable,
                     nodes: nodes(selections),
                 }),
@@ -160,13 +166,12 @@ pub(crate) fn diagram<TProfile: CompilationProfile>(
         });
     boxes.extend(graph.fields.iter().map(|(field, selections)| {
         let field = field.dereference();
+        let keyword = format!("{} ", DeclarationKeyword::Field.into_str());
         LiteralBox {
             id: field_id(field),
-            title: format!(
-                "{} {}",
-                DeclarationKeyword::Field.into_str(),
-                field_label(db, client, field)
-            ),
+            title: std::iter::once(LabelPart::Plain(keyword))
+                .chain(field_label(db, client, field))
+                .collect(),
             kind: LiteralBoxKind::Field,
             nodes: nodes(selections),
         }
@@ -174,12 +179,19 @@ pub(crate) fn diagram<TProfile: CompilationProfile>(
     Diagram { functions, boxes }
 }
 
-fn function_label(header: &str, EntryPointField { field, arguments }: &EntryPointField) -> String {
+fn function_label(
+    header: &str,
+    EntryPointField { field, arguments }: &EntryPointField,
+) -> Vec<LabelPart> {
     let name = match field {
         RootField::Resolved(key) => key.selectable,
         RootField::Unresolved(name) => name.dereference(),
     };
-    format!("{header} => {name}{arguments}")
+    vec![
+        LabelPart::Plain(format!("{header} => ")),
+        LabelPart::Bold(name.to_string()),
+        LabelPart::Plain(arguments.clone()),
+    ]
 }
 
 /// The parent, the name and the type as the first definition of `field` writes
@@ -188,12 +200,18 @@ fn field_label<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> String {
-    let name = written_field_name(db, client, field);
-    match field_type(db, client, field) {
-        Some(Ok(type_)) => format!("{name} to {type_}"),
-        Some(Err(_)) | None => name.to_string(),
-    }
+) -> impl Iterator<Item = LabelPart> {
+    let name = written_field_name(db, client, field).to_string();
+    let type_ = field_type(db, client, field)
+        .iter()
+        .flatten()
+        .flat_map(|type_| {
+            [
+                LabelPart::Plain(" to ".to_owned()),
+                LabelPart::Bold(type_.to_string()),
+            ]
+        });
+    std::iter::once(LabelPart::Bold(name)).chain(type_)
 }
 
 fn nodes<TProfile: CompilationProfile>(
@@ -209,18 +227,27 @@ fn nodes<TProfile: CompilationProfile>(
                 GraphSelectionItem::Field(field) => {
                     let field = field.dereference();
                     (
-                        field_label(db, client, field),
+                        field_label(db, client, field).collect(),
                         box_of_field(graph, field).map_or(NodeKind::Field, NodeKind::FieldWithBox),
                     )
                 }
-                GraphSelectionItem::Variant(name) => (format!("when {name}"), NodeKind::Variant),
+                GraphSelectionItem::Variant(name) => (
+                    vec![
+                        LabelPart::Plain("when ".to_owned()),
+                        LabelPart::Bold(name.to_string()),
+                    ],
+                    NodeKind::Variant,
+                ),
                 GraphSelectionItem::Loadable(name) => {
                     let keyword = DeclarationKeyword::Fn.into_str();
                     let text =
                         name.map_or_else(|| keyword.to_owned(), |name| format!("{keyword} {name}"));
-                    (text, NodeKind::Loadable)
+                    (LabelPart::Plain(text).wrap_vec(), NodeKind::Loadable)
                 }
-                GraphSelectionItem::SelectionSet(name) => (name.to_string(), NodeKind::Loadable),
+                GraphSelectionItem::SelectionSet(name) => (
+                    LabelPart::Plain(name.to_string()).wrap_vec(),
+                    NodeKind::Loadable,
+                ),
             };
             Node {
                 label,
