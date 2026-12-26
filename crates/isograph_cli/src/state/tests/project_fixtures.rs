@@ -4,7 +4,11 @@ use std::path::{MAIN_SEPARATOR_STR, Path};
 
 use anstream::StripStream;
 use common_lang_types::AbsolutePath;
-use isograph_compiler::ClientId;
+use intern::Lookup;
+use isograph_compiler::{
+    ClientId, FileOffset, entity_definition_locations, entity_names, file_contents,
+};
+use isograph_lsp::LineIndex;
 use lsp_server::Message;
 use lsp_types::request::Request;
 use prelude::Postfix;
@@ -32,7 +36,7 @@ const DEFAULT_CONFIG: &str = r#"{"source_files":["src/**"]}"#;
 fn compile_fixtures() {
     check_fixtures("compile", |case| {
         let project = Project::new(case);
-        let reports = compile(project.config_path.reference());
+        let (state, reports) = compile(project.config_path.reference());
         let mut printed = StripStream::new(Vec::new());
         let directory = AbsolutePath::from(project.config_path.directory());
         write_reports(&mut printed, reports.as_slice(), directory.reference())
@@ -46,6 +50,7 @@ fn compile_fixtures() {
         BTreeMap::from([
             ("compile".to_owned(), project.portable(printed)),
             ("generated-files".to_owned(), generated),
+            ("entities".to_owned(), entities(state.reference())),
         ])
     });
 }
@@ -133,9 +138,31 @@ impl Project {
     }
 }
 
+/// The entities of the project, by name, with the location of each definition
+/// that go to definition finds.
+fn entities(state: &IsographState<TestProfile>) -> String {
+    let (db, client) = (state.db.reference(), state.compiler_client);
+    entity_names(db, client)
+        .iter()
+        .flat_map(|name| {
+            entity_definition_locations(db, client, name.dereference())
+                .map(move |location| (name, location))
+        })
+        .map(|(name, location)| {
+            let text = file_contents(db, client, location.path)
+                .as_deref()
+                .expect("a file with a definition has a text");
+            let start = LineIndex::new(text).position(FileOffset(location.span.0.start));
+            let path = location.path.lookup();
+            format!("{name} {path}:{}:{}\n", start.line + 1, start.character + 1)
+        })
+        .collect::<Vec<_>>()
+        .concat()
+}
+
 /// Answers the request of `isograph compile` with the state, the reader and the
 /// writer of the daemon.
-fn compile(config_path: &ConfigPath) -> Vec<CompilerErrorReport> {
+fn compile(config_path: &ConfigPath) -> (IsographState<TestProfile>, Vec<CompilerErrorReport>) {
     let mut state = IsographState::<TestProfile>::new(config_path.clone(), ClientId(0));
     let (sender, responses) = crossbeam::channel::unbounded();
     let client = start_client(&mut state, sender);
@@ -176,5 +203,7 @@ fn compile(config_path: &ConfigPath) -> Vec<CompilerErrorReport> {
     let reports = response
         .result
         .expect("the files of a case can be read and written");
-    serde_json::from_value(reports).expect("the response has the type of the request")
+    let reports =
+        serde_json::from_value(reports).expect("the response has the type of the request");
+    (state, reports)
 }
