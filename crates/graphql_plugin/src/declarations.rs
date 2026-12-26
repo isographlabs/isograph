@@ -1,11 +1,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    Diagnostic, EntityName, FileSpan, RelativePathToSourceFile, SelectableName, VariantName,
+    Diagnostic, EntityName, FileSpan, RelativePathToSourceFile, SelectableName, VariableName,
+    VariantName,
 };
 use graphql_schema_parser::{
-    Description, EnumTypeDefinition, FieldDefinition, NullableTypeAnnotation, ObjectTypeDefinition,
-    TypeAnnotation, TypeDefinition, UnionTypeDefinition,
+    Description, EnumTypeDefinition, FieldDefinition, InputObjectTypeDefinition,
+    NullableTypeAnnotation, ObjectTypeDefinition, TypeAnnotation, TypeDefinition,
+    UnionTypeDefinition,
 };
 use intern::string_key::Intern;
 use line_index::LineIndex;
@@ -14,8 +16,8 @@ use span::{Span, WithSpan};
 
 use crate::LibraryFunction;
 use crate::iso_text::{
-    EnumDeclaration, FieldDeclaration, IsoType, Member, Origin, PayloadVariant, StructDeclaration,
-    UnitVariant, formatted,
+    EnumDeclaration, FieldDeclaration, IsoType, Member, MemberKind, Origin, Parameter,
+    PayloadVariant, StructDeclaration, UnitVariant, formatted,
 };
 use crate::names::{EntityNames, NameKind, by_iso_name};
 use crate::schema::{Schema, entity_name, innermost_type};
@@ -52,10 +54,9 @@ impl DeclarationReader<'_> {
                 TypeDefinition::Object(object) => self.add_object(object),
                 TypeDefinition::Enum(enum_) => self.add_enum(enum_),
                 TypeDefinition::Union(union) => self.add_union(union),
+                TypeDefinition::InputObject(input) => self.add_input_object(input),
                 // The author declares a custom scalar.
-                TypeDefinition::Scalar(_)
-                | TypeDefinition::Interface(_)
-                | TypeDefinition::InputObject(_) => {}
+                TypeDefinition::Scalar(_) | TypeDefinition::Interface(_) => {}
             }
         }
         self.declarations
@@ -98,18 +99,20 @@ impl DeclarationReader<'_> {
             .into_iter()
             .filter(|(_, field)| schema.is_declared(field))
             .filter_map(|(name, field)| {
+                let parameters = self.parameters(type_, field);
                 let entity = self.entity(field.type_.reference())?;
-                (name, field, entity).wrap_some()
+                (name, field, parameters?, entity).wrap_some()
             })
-            .partition::<Vec<_>, _>(|(_, field, _)| is_member(object, field));
+            .partition::<Vec<_>, _>(|(_, field, _, _)| is_member(object, field));
         let struct_ = StructDeclaration {
             name: parent,
             origin: self.origin(object.name.location, object.description),
             members: members
                 .into_iter()
-                .map(|(name, field, entity)| Member {
+                .map(|(name, field, _, entity)| Member {
                     name,
                     type_: IsoType::new(field.type_.item.reference(), entity),
+                    kind: MemberKind::Id,
                     origin: self.origin(field.name.location, field.description),
                 })
                 .collect(),
@@ -117,15 +120,50 @@ impl DeclarationReader<'_> {
         self.declarations
             .texts
             .insert((parent, None), formatted(struct_.reference()));
-        for (name, field, entity) in fields {
-            self.add_field((parent, name), field, entity);
+        for (name, field, parameters, entity) in fields {
+            self.add_field((parent, name), field, parameters, entity);
         }
+    }
+
+    /// In the order of the schema. `None` if the type of an argument has an
+    /// error.
+    fn parameters(&mut self, type_: EntityName, field: &FieldDefinition) -> Option<Vec<Parameter>> {
+        let arguments = field.arguments.iter().map(|argument| {
+            let argument = argument.item.reference();
+            (argument.name.map(|name| name.0), argument)
+        });
+        let arguments = by_iso_name::<_, VariableName, _>(arguments, NameKind::Argument, |name| {
+            self.errors.push(Diagnostic::new(
+                format!(
+                    "Field `{type_}.{}` has the argument `{}` more than once.",
+                    field.name.item.0, name.item
+                ),
+                name.location,
+            ));
+        });
+        let mut arguments = arguments.into_iter().collect::<Vec<_>>();
+        arguments.sort_unstable_by_key(|(_, argument)| argument.name.location);
+        // Each argument reports its errors.
+        let parameters = arguments
+            .into_iter()
+            .map(|(name, argument)| {
+                let entity = self.entity(argument.type_.reference())?;
+                Parameter {
+                    name,
+                    type_: IsoType::new(argument.type_.item.reference(), entity),
+                    description: argument.description.map(|description| description.item.0),
+                }
+                .wrap_some()
+            })
+            .collect::<Vec<_>>();
+        parameters.into_iter().collect::<Option<Vec<_>>>()
     }
 
     fn add_field(
         &mut self,
         key: (EntityName, SelectableName),
         field: &FieldDefinition,
+        parameters: Vec<Parameter>,
         entity: EntityName,
     ) {
         let (parent, name) = key;
@@ -133,6 +171,7 @@ impl DeclarationReader<'_> {
         let declaration = FieldDeclaration {
             parent,
             name,
+            parameters,
             target,
             origin: self.origin(field.name.location, field.description),
         };
@@ -141,6 +180,44 @@ impl DeclarationReader<'_> {
             formatted(declaration.reference()),
         );
         self.declarations.functions.insert(key, function);
+    }
+
+    fn add_input_object(&mut self, input: &InputObjectTypeDefinition) {
+        let type_ = input.name.item.0;
+        let Some(parent) = self.names.get(type_) else {
+            return;
+        };
+        let members = input.fields.iter().map(|member| {
+            let member = member.item.reference();
+            let name = member
+                .name
+                .map(|name| name.0.unchecked_conversion::<SelectableName>());
+            (name, member)
+        });
+        let members = by_iso_name::<_, SelectableName, _>(members, NameKind::Selectable, |name| {
+            self.errors.push(repeated_field_error(type_, name));
+        });
+        let members = members
+            .into_iter()
+            .filter_map(|(name, member)| {
+                let entity = self.entity(member.type_.reference())?;
+                Member {
+                    name,
+                    type_: IsoType::new(member.type_.item.reference(), entity),
+                    kind: MemberKind::Value,
+                    origin: self.origin(member.name.location, member.description),
+                }
+                .wrap_some()
+            })
+            .collect::<Vec<_>>();
+        let struct_ = StructDeclaration {
+            name: parent,
+            origin: self.origin(input.name.location, input.description),
+            members,
+        };
+        self.declarations
+            .texts
+            .insert((parent, None), formatted(struct_.reference()));
     }
 
     fn add_enum(&mut self, enum_: &EnumTypeDefinition) {

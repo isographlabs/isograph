@@ -1,7 +1,8 @@
 use std::fmt;
 
 use common_lang_types::{
-    DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, VariantName,
+    DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, VariableName,
+    VariantName,
 };
 use graphql_schema_parser::{NullableTypeAnnotation, TypeAnnotation};
 use intern::Lookup;
@@ -47,23 +48,45 @@ pub(crate) struct PayloadVariant {
 }
 
 #[derive(derive_more::Display)]
-#[display("{name}: {type_} @id {origin}")]
+#[display("{name}: {type_} {kind}{origin}")]
 pub(crate) struct Member {
     pub name: SelectableName,
     pub type_: IsoType,
+    pub kind: MemberKind,
     pub origin: Origin,
 }
 
 #[derive(derive_more::Display)]
-#[display("field {parent}.{name} to {target} @readonly @provided {origin}")]
+pub(crate) enum MemberKind {
+    #[display("@id ")]
+    Id,
+    #[display("")]
+    Value,
+}
+
+#[derive(derive_more::Display)]
+#[display(
+    "field {parent}.{name}{} to {target} @readonly @provided {origin}",
+    parameter_list(parameters)
+)]
 pub(crate) struct FieldDeclaration {
     pub parent: EntityName,
     pub name: SelectableName,
+    pub parameters: Vec<Parameter>,
     pub target: IsoType,
     pub origin: Origin,
 }
 
-/// The type of a member, or the type after the `to` of a field.
+#[derive(derive_more::Display)]
+#[display("{name}: {type_}{}", description_directive(*description))]
+pub(crate) struct Parameter {
+    pub name: VariableName,
+    pub type_: IsoType,
+    pub description: Option<DescriptionValue>,
+}
+
+/// The type of a member or of a parameter, or the type after the `to` of a
+/// field.
 #[derive(derive_more::Display)]
 pub(crate) enum IsoType {
     Entity(EntityName),
@@ -102,16 +125,21 @@ impl fmt::Display for Origin {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "@source({}, Option.Some(SourceRange {{ start: {}, end: {} }}))",
+            "@source({}, Option.Some(SourceRange {{ start: {}, end: {} }})){}",
             iso_string(self.path.lookup()),
             source_position(self.range.start),
             source_position(self.range.end),
-        )?;
-        if let Some(description) = self.description {
-            write!(f, " @description({})", iso_string(description.lookup()))?;
-        }
-        ().wrap_ok()
+            description_directive(self.description),
+        )
     }
+}
+
+/// The directive with a space before it. Empty without a description.
+fn description_directive(description: Option<DescriptionValue>) -> impl fmt::Display {
+    fmt::from_fn(move |f| match description {
+        Some(description) => write!(f, " @description({})", iso_string(description.lookup())),
+        None => ().wrap_ok(),
+    })
 }
 
 /// The numbers of `position` count from 0, and those of iso count from 1.
@@ -124,6 +152,14 @@ fn source_position(position: Position) -> impl fmt::Display {
 /// An iso string has the escapes of a JSON string.
 fn iso_string(text: &str) -> impl fmt::Display {
     serde_json::Value::from(text)
+}
+
+/// The list with its parentheses. A field without parameters has no list.
+fn parameter_list(parameters: &[Parameter]) -> impl fmt::Display {
+    fmt::from_fn(|f| match parameters {
+        [] => ().wrap_ok(),
+        _ => write!(f, "({})", comma_separated(parameters)),
+    })
 }
 
 fn comma_separated(items: &[impl fmt::Display]) -> impl fmt::Display {

@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use common_lang_types::{Diagnostic, EntityName};
 use graphql_schema_parser::{
     DefinitionError, DefinitionName, EntityNameWrapper, EnumTypeDefinition, FieldDefinition,
-    NullableTypeAnnotation, ObjectTypeDefinition, OperationType, ParsedSchema,
-    RootOperationTypeDefinition, TypeAnnotation, TypeDefinition, TypeExtension,
+    InputObjectTypeDefinition, NullableTypeAnnotation, ObjectTypeDefinition, OperationType,
+    ParsedSchema, RootOperationTypeDefinition, TypeAnnotation, TypeDefinition, TypeExtension,
     TypeSystemDefinition, TypeSystemDefinitionOrExtension, TypeSystemExtension,
     UnionTypeDefinition, parse_schema,
 };
@@ -138,28 +138,38 @@ impl Schema {
                 .iter()
                 .map(|field| field.item.reference())
                 .filter(|field| self.is_declared(field))
-                .map(|field| innermost_type(field.type_.reference()).item)
+                .flat_map(|field| {
+                    field
+                        .arguments
+                        .iter()
+                        .map(|argument| argument.item.type_.reference())
+                        .chain(std::iter::once(field.type_.reference()))
+                })
+                .map(|type_| innermost_type(type_).item)
+                .collect(),
+            TypeDefinition::InputObject(input) => input
+                .fields
+                .iter()
+                .map(|member| innermost_type(member.item.type_.reference()).item)
                 .collect(),
             TypeDefinition::Union(union) => union
                 .member_types
                 .iter()
                 .map(|member| member.item.0)
                 .collect(),
-            TypeDefinition::Scalar(_)
-            | TypeDefinition::Interface(_)
-            | TypeDefinition::Enum(_)
-            | TypeDefinition::InputObject(_) => Vec::new(),
+            TypeDefinition::Scalar(_) | TypeDefinition::Interface(_) | TypeDefinition::Enum(_) => {
+                Vec::new()
+            }
         }
     }
 
     /// Whether the iso text has a declaration for `field`.
     pub fn is_declared(&self, field: &FieldDefinition) -> bool {
         let type_ = innermost_type(field.type_.reference()).item;
-        field.arguments.is_empty()
-            && !matches!(
-                self.types.get(type_.reference()),
-                Some(TypeDefinition::Interface(_) | TypeDefinition::InputObject(_))
-            )
+        !matches!(
+            self.types.get(type_.reference()),
+            Some(TypeDefinition::Interface(_))
+        )
     }
 
     fn extend(&mut self, extension: TypeExtension, errors: &mut Vec<Diagnostic<Span>>) {
@@ -181,9 +191,13 @@ impl Schema {
                     union.member_types.extend(extension.member_types);
                 }
             }
-            TypeExtension::Scalar(_)
-            | TypeExtension::Interface(_)
-            | TypeExtension::InputObject(_) => {}
+            TypeExtension::InputObject(extension) => {
+                if let Some(input) = self.input_object_type(entity_name(extension.name), errors) {
+                    input.fields.extend(extension.fields);
+                }
+            }
+            // The iso text does not depend on these extensions.
+            TypeExtension::Scalar(_) | TypeExtension::Interface(_) => {}
         }
     }
 
@@ -219,6 +233,18 @@ impl Schema {
     ) -> Option<&mut UnionTypeDefinition> {
         self.type_of_kind("a union", name, errors, |type_| match type_ {
             TypeDefinition::Union(union) => union.wrap_some(),
+            _ => None,
+        })
+    }
+
+    /// Returns `None` after it reports that `name` is not an input object.
+    fn input_object_type(
+        &mut self,
+        name: WithSpan<EntityName>,
+        errors: &mut Vec<Diagnostic<Span>>,
+    ) -> Option<&mut InputObjectTypeDefinition> {
+        self.type_of_kind("an input object", name, errors, |type_| match type_ {
+            TypeDefinition::InputObject(input) => input.wrap_some(),
             _ => None,
         })
     }

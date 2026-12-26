@@ -4,6 +4,7 @@ use common_lang_types::{Diagnostic, EntityName};
 use graphql_schema_parser::TypeDefinition;
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
+use isograph_parser::Boolean;
 use prelude::{DuplicateKey, Postfix, vacant_entry_if_unique};
 use span::{Span, WithSpan};
 
@@ -15,6 +16,7 @@ pub(crate) enum NameKind {
     Entity,
     Selectable,
     Variant,
+    Argument,
 }
 
 impl NameKind {
@@ -23,6 +25,10 @@ impl NameKind {
         match self {
             Self::Entity | Self::Variant => with_uppercase_start(name),
             Self::Selectable => name.to_owned(),
+            Self::Argument => match name.parse::<Boolean>() {
+                Ok(Boolean::True | Boolean::False) => format!("{name}_"),
+                Err(_) => name.to_owned(),
+            },
         }
     }
 
@@ -30,7 +36,7 @@ impl NameKind {
     fn compared_name(self, name: &str) -> String {
         match self {
             Self::Entity | Self::Selectable => name.to_ascii_lowercase(),
-            Self::Variant => name.to_owned(),
+            Self::Variant | Self::Argument => name.to_owned(),
         }
     }
 }
