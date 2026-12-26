@@ -175,12 +175,13 @@ pub(crate) fn readonly_directive_of(
     directive_named(directives?.item.reference(), readonly_directive().name)
 }
 
-/// The directive `@provided` says that the host language has the type of the
-/// entity. `Err` when no directive has the name and a directive did not parse.
+/// The directive `@provided` says that the host language has the type of an
+/// entity, or that a plugin has the function of a field. `Err` when no
+/// directive has the name and a directive did not parse.
 pub(crate) fn provided_directive_of(
-    declaration: &EntityDeclaration,
+    directives: Option<&WithSpan<IsographFieldDirectiveList>>,
 ) -> DiagnosticResult<Option<&WithSpan<IsographFieldDirective>>> {
-    let Some(list) = declaration.directive_set.as_ref() else {
+    let Some(list) = directives else {
         return None.wrap_ok();
     };
     find_directive(list.item.reference(), provided_directive().name)

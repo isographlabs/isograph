@@ -86,7 +86,7 @@ pub(crate) fn provided_text<TProfile: CompilationProfile>(
 
 /// `None` when an error of the config or of a file prevents the call.
 #[memo]
-fn declarations_of_plugin<TProfile: CompilationProfile>(
+pub(crate) fn declarations_of_plugin<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: PluginName,
