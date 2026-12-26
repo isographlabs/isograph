@@ -44,7 +44,6 @@ pub struct LiveSession {
     /// Each subscriber can receive its initial report between two compiles.
     pub(crate) errors_subscription: Option<Vec<crate::compile::CompilerErrorReport>>,
     pub published_diagnostics: crate::diagnostics::PublishedDiagnostics,
-    pub outstanding: std::collections::BTreeSet<lsp_server::RequestId>,
 }
 
 #[derive(Debug, Default)]
@@ -63,22 +62,19 @@ impl AfterCompute {
 }
 
 impl LiveSessions {
-    pub fn reply(&mut self, client: ClientId, id: lsp_server::RequestId) -> Option<AfterCompute> {
-        let session = self.0.get_mut(&client)?;
-        session.outstanding.insert(id.clone());
-        AfterCompute { client, id }.wrap_some()
+    pub fn reply(&self, client: ClientId, id: lsp_server::RequestId) -> Option<AfterCompute> {
+        self.0
+            .contains_key(&client)
+            .to_option()
+            .map(|()| AfterCompute { client, id })
     }
 
     pub fn after_compute(
-        &mut self,
+        &self,
         after: AfterCompute,
         body: Result<serde_json::Value, lsp_server::ResponseError>,
     ) -> Option<crate::effect::SendLspResponseEffect> {
-        let session = self.0.get_mut(&after.client)?;
-        if !session.outstanding.remove(&after.id) {
-            return None;
-        }
-        let sender = session.sender.clone();
+        let sender = self.0.get(&after.client)?.sender.clone();
         let (result, error) = match body {
             Ok(value) => (value.wrap_some(), None),
             Err(error) => (None, error.wrap_some()),

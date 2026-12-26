@@ -310,7 +310,7 @@ where
 {
     match request_params::<TRequest>(params) {
         Ok(()) => IsographEffect::ReadProject(project_request(request)).wrap_vec(),
-        Err(error) => send_lsp_response(&mut state.live_sessions, request, error.wrap_err()),
+        Err(error) => send_lsp_response(state.live_sessions.reference(), request, error.wrap_err()),
     }
 }
 
@@ -332,7 +332,11 @@ pub(crate) fn compile_for_request<TProfile: CompilationProfile>(
         }
         ControlFlow::Break(body) => {
             effects.extend(write_built_ins(state));
-            effects.extend(send_lsp_response(&mut state.live_sessions, request, body));
+            effects.extend(send_lsp_response(
+                state.live_sessions.reference(),
+                request,
+                body,
+            ));
         }
     }
     effects
@@ -366,7 +370,7 @@ pub(crate) fn finish_compile_request<TProfile: CompilationProfile>(
         Ok(()) => reports_body(Vec::new()),
         Err(error) => failed_body(error),
     };
-    send_lsp_response(&mut state.live_sessions, replaced.request, body)
+    send_lsp_response(state.live_sessions.reference(), replaced.request, body)
 }
 
 pub(crate) fn fail_request<TProfile: CompilationProfile>(
@@ -374,7 +378,7 @@ pub(crate) fn fail_request<TProfile: CompilationProfile>(
     request: AfterCompute,
     error: impl std::fmt::Display,
 ) -> Vec<IsographEffect> {
-    send_lsp_response(&mut state.live_sessions, request, failed_body(error))
+    send_lsp_response(state.live_sessions.reference(), request, failed_body(error))
 }
 
 fn reports_body(reports: Vec<CompilerErrorReport>) -> ResponseBody {
@@ -1008,7 +1012,7 @@ mod generation_tests {
     use crate::effect::IsographEffect;
     use crate::event::{
         ArtifactCycleEvent, ArtifactsReplacedEvent, ConfigChangedEvent, DiskScanEvent,
-        IsographEvent, LspEvent, LspRequest, ProjectReadEvent,
+        IsographEvent, LspEvent, LspRequest, ProjectReadEvent, ProjectRequest,
     };
     use crate::state::{ArtifactFiles, IsographState, ProjectVersion, handle};
     use crate::test_profile::{
@@ -1217,6 +1221,17 @@ mod generation_tests {
         text: &str,
     ) -> (Vec<IsographEffect>, crossbeam::channel::Sender<Message>) {
         let (client, sender) = connect(state);
+        let request = project_request(state, client, method);
+        let effects = handle(state, project_read(request, output_directory, text));
+        (effects, sender)
+    }
+
+    /// Sends a request with the ID 1, which waits for a disk read.
+    fn project_request(
+        state: &mut IsographState<TestProfile>,
+        client: ClientId,
+        method: &str,
+    ) -> ProjectRequest {
         let request = LspRequest {
             client,
             request: lsp_server::Request {
@@ -1231,6 +1246,10 @@ mod generation_tests {
         else {
             panic!("the request reads the project");
         };
+        request
+    }
+
+    fn project_read(request: ProjectRequest, output_directory: &str, text: &str) -> IsographEvent {
         let read = ConfigChangedEvent {
             config: crate::discover::config_for_test(&["src/**"], output_directory),
             scan: DiskScanEvent {
@@ -1239,8 +1258,7 @@ mod generation_tests {
             },
         }
         .wrap_ok();
-        let effects = handle(state, ProjectReadEvent { request, read }.to());
-        (effects, sender)
+        ProjectReadEvent { request, read }.to()
     }
 
     fn response(
@@ -1256,6 +1274,20 @@ mod generation_tests {
             .expect("the effects answer the request");
         assert!(respond.sender.same_channel(sender));
         respond.response
+    }
+
+    #[test]
+    fn two_waiting_requests_with_one_id_each_get_an_answer() {
+        let mut state = state();
+        let (client, sender) = connect(&mut state);
+        let first = project_request(&mut state, client, "isograph/errors");
+        let second = project_request(&mut state, client, "isograph/errors");
+        for request in [first, second] {
+            let effects = handle(&mut state, project_read(request, "src", HOME_ROUTE));
+            let response = response(effects, sender.reference());
+            assert_eq!(response.id, 1.to());
+            assert_eq!(response.result, serde_json::json!([]).wrap_some());
+        }
     }
 
     #[test]
