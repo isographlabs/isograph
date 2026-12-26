@@ -1,10 +1,9 @@
 The expression ``iso(`entity Ignored`)`` is prose.
 
 ```iso
-
-  struct File {
-    name: String
-  }
+struct File {
+  name: String
+}
 ```
 
 ```ts
@@ -18,6 +17,5 @@ iso(`struct Ignored(Number)`);
 ```
 
 ```iso
-
-  fn(id: Number) => Page(id)
+fn(id: Number) => Page(id)
 ```

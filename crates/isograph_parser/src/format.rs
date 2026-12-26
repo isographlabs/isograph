@@ -110,7 +110,7 @@ pub fn format_recorded(
     parsed: &ParsedIsoLiteral,
     line_ending: LineEnding,
     initial_indent: &str,
-    host_width: Option<usize>,
+    host_width: usize,
 ) -> String {
     let group = Layout::Open(parsed.outer_group());
     let instructions = std::iter::once((group, ""))
@@ -124,13 +124,7 @@ pub fn format_standalone_declaration(
     tokens: &[RecordedToken],
     line_ending: LineEnding,
 ) -> String {
-    crate::layout::render(
-        instructions(text, tokens),
-        80,
-        line_ending,
-        "",
-        0.wrap_some(),
-    )
+    crate::layout::render(instructions(text, tokens), 80, line_ending, "", 0)
 }
 
 fn instructions<'a>(
@@ -154,19 +148,13 @@ mod tests {
     fn formatted(text: &str) -> String {
         let parsed = parse_iso_literal(text);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        format_recorded(text, parsed.reference(), LineEnding::Lf, "", 0.wrap_some())
+        format_recorded(text, parsed.reference(), LineEnding::Lf, "", 0)
     }
 
     #[test]
     fn no_tokens_is_a_newline() {
         assert_eq!(
-            format_recorded(
-                "",
-                parse_iso_literal("").reference(),
-                LineEnding::Lf,
-                "",
-                0.wrap_some()
-            ),
+            format_recorded("", parse_iso_literal("").reference(), LineEnding::Lf, "", 0),
             "\n"
         );
     }

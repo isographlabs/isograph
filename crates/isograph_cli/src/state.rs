@@ -1975,36 +1975,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn formatting_an_iso_block_is_the_edit_of_the_same_literal_in_typescript() {
-        let mut state = with_config();
-        let one = live_client(&mut state);
-        handle(
-            &mut state,
-            did_open(one.client, X_URI, "iso(`field Root.x{id}\n`)"),
-        );
-        handle(
-            &mut state,
-            did_open_markdown(one.client, README_URI, "```iso\nfield Root.x{id}\n```\n"),
-        );
-        let typescript = formatting_edits(&mut state, &one, X_URI).expect("the buffer has text");
-        let markdown = formatting_edits(&mut state, &one, README_URI).expect("the buffer has text");
-        let [typescript_edit] = typescript.as_slice() else {
-            panic!("expected one edit, got {typescript:?}");
-        };
-        assert_eq!(
-            markdown,
-            lsp_types::TextEdit {
-                range: lsp_types::Range::new(
-                    lsp_types::Position::new(1, 0),
-                    lsp_types::Position::new(2, 0)
-                ),
-                new_text: typescript_edit.new_text.clone(),
-            }
-            .wrap_vec()
-        );
-    }
-
     fn hover_params(uri: &str, line: u32, character: u32) -> serde_json::Value {
         serde_json::json!({
             "textDocument": { "uri": uri },

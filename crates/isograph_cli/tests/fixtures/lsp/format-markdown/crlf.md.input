@@ -1,0 +1,9 @@
+```iso
+struct File { name: String }
+```
+
+```iso
+fn(id: Number) => Page(id)
+```
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/crlf.md"},"options":{"tabSize":2,"insertSpaces":true}}}

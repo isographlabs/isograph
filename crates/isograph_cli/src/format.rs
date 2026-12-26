@@ -234,6 +234,10 @@ pub(crate) fn format_standalone<P: Borrow<ParsedIsoLiteral>>(
 
 /// The literals whose text changes, with their new texts.
 ///
+/// A literal that starts its line is the content of a fenced code block, and has
+/// the layout of a declaration in a `.iso` file. Any other literal stands
+/// between backticks.
+///
 /// The host suffix ends at the next line break or the next literal.
 /// Each prefix includes the formatted width of earlier calls on the line.
 pub(crate) fn format_literals<P: Borrow<ParsedIsoLiteral>>(
@@ -271,18 +275,22 @@ pub(crate) fn format_literals<P: Borrow<ParsedIsoLiteral>>(
         let suffix = suffix
             .split_once(['\r', '\n'])
             .map_or(suffix, |(line, _)| line);
-        // A standalone block needs its final newline before the closing fence.
-        let host_width = (prefix > line_width(indent))
-            .to_option()
-            .map(|()| prefix + line_width(suffix));
         previous_end = range.end;
-        let formatted = format_recorded(
-            &contents[range],
-            parsed.borrow(),
-            line_ending,
-            indent,
-            host_width,
-        );
+        let text = &contents[range];
+        let formatted = if prefix > line_width(indent) {
+            format_recorded(
+                text,
+                parsed.borrow(),
+                line_ending,
+                indent,
+                prefix + line_width(suffix),
+            )
+        } else {
+            let tokens = parsed.borrow().tokens.as_slice();
+            let mut formatted = format_standalone_declaration(text, tokens, line_ending);
+            formatted.push_str(line_ending.as_str());
+            formatted
+        };
         column = formatted.rsplit_once(['\r', '\n']).map_or_else(
             || prefix + line_width(formatted.as_str()),
             |(_, last)| line_width(last),

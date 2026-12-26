@@ -86,7 +86,7 @@ pub(crate) fn render<'a>(
     width: usize,
     line_ending: LineEnding,
     initial_indent: &str,
-    host_width: Option<usize>,
+    host_width: usize,
 ) -> String {
     let newline = line_ending.as_str();
     let mut out = String::new();
@@ -114,7 +114,7 @@ pub(crate) fn render<'a>(
         out.push_str(text);
         if let Layout::Open(style) = layout {
             let available = if groups.is_empty() {
-                host_width.map_or(0, |host| width.saturating_sub(host))
+                width.saturating_sub(host_width)
             } else {
                 width
             };
