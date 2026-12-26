@@ -396,6 +396,28 @@ mod tests {
     }
 
     #[test]
+    fn the_graph_has_the_variants_and_the_fields_of_the_arms_of_a_match() {
+        let db = project(&[
+            "entity User",
+            "field User.name",
+            "field Root.maybe to Option<User>",
+            "fn() => { m: match maybe { Some => { name }, _ => {} } }",
+        ]);
+        let some = ("Option".intern().to(), "Some".intern().to());
+        let graph = project_graph(db.reference(), CLIENT);
+        let selections = graph.entry_points[0].selections.reference();
+        assert_eq!(
+            selections.fields,
+            [
+                (Selector::Literal, key("Root", "maybe")),
+                (Selector::Literal, key("User", "name")),
+            ]
+            .into()
+        );
+        assert_eq!(selections.variants, [(Selector::Literal, some)].into());
+    }
+
+    #[test]
     fn a_project_without_a_fn_has_an_empty_graph() {
         let db = project(&["field Root.a"]);
         assert_eq!(

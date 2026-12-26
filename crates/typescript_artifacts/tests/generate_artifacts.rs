@@ -607,6 +607,52 @@ fn the_step_of_a_fn_lists_the_positions_of_what_it_captures() {
 }
 
 #[test]
+fn a_fn_captures_the_variables_inside_a_record_a_wrapper_and_a_variant() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            iso(`struct Range { from: Number, until: Number }`);
+            iso(`struct Id(Number)`);
+            iso(`enum Size { Compact, Custom(Number) }`);
+            export const f = iso(`field Root.f(range: Range, id: Id, size: Size)`)(get);
+            export const Page = iso(`
+                field Root.Page(x: Number, y: Number, z: Number) {
+                    load: fn(u: Number) => f(Range { from: x, until: u }, Id(y), Size.Custom(z))
+                }
+            `)(read);
+            iso(`fn(x: Number, y: Number, z: Number) => Page(x, y, z)`);
+        ",
+    )]);
+    let plan = plan_of_loadable(
+        artifacts.as_slice(),
+        "fn(x: Number, y: Number, z: Number) => Page(x, y, z)",
+    );
+    let captured = without_whitespace(plan);
+    assert!(
+        captured
+            .contains("capturedVariables:[0asVariableIndex,1asVariableIndex,2asVariableIndex,],"),
+        "{captured}"
+    );
+    let nested = without_whitespace(record_plan(artifacts.as_slice(), nested_plan_hash(plan)));
+    assert!(
+        nested.contains(
+            "args:[\
+             {kind:'Object',value:[\
+             ['from',{kind:'Variable',index:0asVariableIndex,},],\
+             ['until',{kind:'Variable',index:3asVariableIndex,},],\
+             ],},\
+             {kind:'Variable',index:1asVariableIndex,},\
+             {kind:'Object',value:[\
+             ['kind',{kind:'Literal',value:'Size.Custom',},],\
+             ['value',{kind:'Variable',index:2asVariableIndex,},],\
+             ],},\
+             ],"
+        ),
+        "{nested}"
+    );
+}
+
+#[test]
 fn fns_with_equal_selections_have_different_files_if_they_capture_different_values() {
     let page = "
         export const a = iso(`field Root.a to User`)(get);
@@ -1254,22 +1300,69 @@ fn reserved_argument_names_get_escaped_tuple_labels() {
 }
 
 #[test]
-fn two_selection_sets_that_differ_in_one_argument_value_have_two_record_plan_files() {
-    let artifacts = generated(&[(
-        HOME_PAGE,
-        "
-            export const User = iso(`entity User`)<null>();
-            export const user = iso(`field Root.user to User`)(() => null);
-            export const name = iso(`field User.name(length: Number)`)(() => null);
-            export const A = iso(`field Root.A { user { name(1) } }`)(() => null);
-            export const B = iso(`field Root.B { user { name(2) } }`)(() => null);
-            iso(`fn() => A`);
-            iso(`fn() => B`);
-        ",
-    )]);
-    let [a, b] = ["fn() => A", "fn() => B"]
-        .map(|loadable| nested_plan_hash(plan_of_loadable(artifacts.as_slice(), loadable)));
-    assert_ne!(a, b);
+fn two_selection_sets_that_differ_in_one_place_have_two_record_plan_files() {
+    let plan_of_user = |selection: &str| {
+        let page = format!(
+            "export const Page = iso(`field Root.Page {{ user {{ {selection} }} }}`)(read);"
+        );
+        let artifacts = generated(&[(
+            HOME_PAGE,
+            [
+                "
+                    export const User = iso(`entity User`)<null>();
+                    iso(`struct Range { from: Number }`);
+                    iso(`struct Id(Number)`);
+                    iso(`enum Size { Compact, Full, Custom(Number) }`);
+                    export const user = iso(`field Root.user to User`)(get);
+                    export const friend = iso(`field User.friend to User`)(get);
+                    export const last = iso(`field User.last to Option<User>`)(get);
+                    export const name = iso(`field User.name`)(get);
+                    export const age = iso(`field User.age`)(get);
+                    export const text = iso(`field User.text(value: String)`)(get);
+                    export const flag = iso(`field User.flag(value: Boolean)`)(get);
+                    export const count = iso(`field User.count(value: Number)`)(get);
+                    export const range = iso(`field User.range(value: Range)`)(get);
+                    export const id = iso(`field User.id(value: Id)`)(get);
+                    export const size = iso(`field User.size(value: Size)`)(get);
+                    export const list = iso(`field User.list(value: Array<Number>)`)(get);
+                    iso(`fn() => Page`);
+                ",
+                page.as_str(),
+            ]
+            .concat()
+            .as_str(),
+        )]);
+        nested_plan_hash(plan_of_loadable(artifacts.as_slice(), "fn() => Page")).to_owned()
+    };
+    for (one, other) in [
+        ("name", "age"),
+        ("x: name", "y: name"),
+        ("text(\"a\")", "text(\"b\")"),
+        ("flag(true)", "flag(false)"),
+        ("count(1)", "count(2)"),
+        ("range(Range { from: 1 })", "range(Range { from: 2 })"),
+        ("id(Id(1))", "id(Id(2))"),
+        ("size(Size.Compact)", "size(Size.Full)"),
+        ("size(Size.Custom(1))", "size(Size.Custom(2))"),
+        ("list([1, 2])", "list([12])"),
+        ("friend { name }", "friend { age }"),
+        ("x: { name }", "x: { age }"),
+        (
+            "last { x: when Some { name } }",
+            "last { x: when Some { age } }",
+        ),
+        (
+            "match last { Some => { name }, None => {} }",
+            "match last { Some => { age }, None => {} }",
+        ),
+        ("load: fn() => name", "load: fn() => age"),
+        (
+            "load: fn(a: Number, b: Number) => count(a)",
+            "load: fn(a: Number, b: Number) => count(b)",
+        ),
+    ] {
+        assert_ne!(plan_of_user(one), plan_of_user(other), "{one}, {other}");
+    }
 }
 
 #[test]
