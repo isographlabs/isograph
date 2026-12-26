@@ -34,7 +34,6 @@ pub enum LspEvent {
 #[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
 #[serde(tag = "kind")]
 pub enum InternalEvent {
-    HelloWorld,
     Quit,
 }
 

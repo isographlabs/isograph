@@ -32,7 +32,6 @@ pub struct AssignClientIdEffect {
 
 #[derive(Debug)]
 pub enum IsographEffect {
-    LogHelloWorld,
     Kill,
     SendLspResponse(Box<SendLspResponseEffect>),
     PublishDiagnostics(Box<PublishDiagnosticsEffect>),

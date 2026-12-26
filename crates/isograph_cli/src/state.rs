@@ -356,7 +356,6 @@ fn method_not_found(
 
 fn handle_internal_event(internal: InternalEvent) -> Vec<IsographEffect> {
     match internal {
-        InternalEvent::HelloWorld => IsographEffect::LogHelloWorld.wrap_vec(),
         InternalEvent::Quit => IsographEffect::Kill.wrap_vec(),
     }
 }
@@ -633,16 +632,6 @@ mod tests {
     ) -> Option<&str> {
         isograph_compiler::file_contents(state.db.reference(), state.compiler_client, path)
             .as_deref()
-    }
-
-    #[test]
-    fn hello_world_returns_log_hello_world() {
-        let mut state = empty();
-        let effects = handle(&mut state, InternalEvent::HelloWorld.to());
-        assert!(matches!(
-            effects.as_slice(),
-            [IsographEffect::LogHelloWorld]
-        ));
     }
 
     #[test]
@@ -2637,23 +2626,6 @@ mod tests {
     }
 
     #[test]
-    fn lsp_isograph_event_hello_world_returns_log_hello_world() {
-        let mut state = empty();
-        let client = start_a_client(&mut state);
-        let effects = handle(
-            &mut state,
-            event_notification(
-                client,
-                serde_json::to_value(InternalEvent::HelloWorld).expect("serializes"),
-            ),
-        );
-        assert!(matches!(
-            effects.as_slice(),
-            [IsographEffect::LogHelloWorld]
-        ));
-    }
-
-    #[test]
     fn lsp_isograph_event_quit_returns_kill() {
         let mut state = empty();
         let client = start_a_client(&mut state);
@@ -2730,7 +2702,7 @@ mod tests {
             &mut state,
             event_notification(
                 ClientId(1),
-                serde_json::to_value(InternalEvent::HelloWorld).expect("serializes"),
+                serde_json::to_value(InternalEvent::Quit).expect("serializes"),
             ),
         );
         assert!(effects.is_empty());
@@ -2751,7 +2723,7 @@ mod tests {
             &mut state,
             event_notification(
                 client,
-                serde_json::to_value(InternalEvent::HelloWorld).expect("serializes"),
+                serde_json::to_value(InternalEvent::Quit).expect("serializes"),
             ),
         );
         assert!(effects.is_empty());

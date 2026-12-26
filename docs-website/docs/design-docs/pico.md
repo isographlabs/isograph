@@ -510,7 +510,7 @@ A missing key is an absent state, and readers depend on that absence. A read doe
 pub struct IsographState<TProfile: CompilationProfile> {
     pub db: IsographDb<TProfile>,
     pub live_sessions: LiveSessions,
-    pub(crate) hello_world_debounce: Option<freddie_timer::TimerGuard>,
+    pub(crate) timers: Timers,
 }
 ```
 

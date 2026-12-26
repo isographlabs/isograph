@@ -613,11 +613,11 @@ mod tests {
         })
     }
 
-    fn hello_world() -> lsp_server::Notification {
-        lsp_server::Notification {
-            method: IsographEventNotification::METHOD.to_owned(),
-            params: serde_json::to_value(InternalEvent::HelloWorld).expect("HelloWorld serializes"),
-        }
+    fn quit() -> lsp_server::Notification {
+        lsp_server::Notification::new(
+            IsographEventNotification::METHOD.to_owned(),
+            InternalEvent::Quit,
+        )
     }
 
     fn posted_internal(event: IsographEvent) -> InternalEvent {
@@ -675,19 +675,6 @@ mod tests {
         }
     }
 
-    /// Sends `event` with `notify` on a new connection, then awaits that
-    /// connection's `Started` and its notification on `event_rx`. The event
-    /// loop receives `event` before any event that a later connection sends.
-    async fn notify_and_await(
-        port: u16,
-        event_rx: &mut UnboundedReceiver<IsographEvent>,
-        event: InternalEvent,
-    ) {
-        notify(connect(port), event).expect("notify returns");
-        take_started(event_rx).await;
-        posted_internal(event_rx.recv().await.expect("the notification arrived"));
-    }
-
     #[test]
     fn sending_does_not_wait_for_a_client_that_does_not_read() {
         let listener =
@@ -703,18 +690,18 @@ mod tests {
         });
         sender.send(large).expect("the writer runs");
         sender
-            .try_send(hello_world().to())
+            .try_send(quit().to())
             .expect("the message waits in the channel");
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn notify_hello_world_arrives_as_an_event() {
+    async fn notify_arrives_as_an_event() {
         let (port, mut event_rx) = listen_for_events().await;
-        notify(connect(port), InternalEvent::HelloWorld).expect("notify returns");
+        notify(connect(port), InternalEvent::Quit).expect("notify returns");
         let started = take_started_and_assign(&mut event_rx, ClientId(1)).await;
         assert!(matches!(
-            posted_internal(event_rx.recv().await.expect("HelloWorld arrived")),
-            InternalEvent::HelloWorld
+            posted_internal(event_rx.recv().await.expect("Quit arrived")),
+            InternalEvent::Quit
         ));
         assert_eq!(take_gone(&mut event_rx).await, started);
     }
@@ -724,9 +711,9 @@ mod tests {
         let (port, mut event_rx) = listen_for_events().await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
-        write_message(&mut writer, Message::Notification(hello_world()));
+        write_message(&mut writer, Message::Notification(quit()));
         initialize(&mut writer, &mut reader);
-        write_message(&mut writer, Message::Notification(hello_world()));
+        write_message(&mut writer, Message::Notification(quit()));
         write_message(
             &mut writer,
             Message::Notification(lsp_server::Notification {
@@ -736,8 +723,8 @@ mod tests {
         );
         let _started = take_started_and_assign(&mut event_rx, ClientId(1)).await;
         assert!(matches!(
-            posted_internal(event_rx.recv().await.expect("the later HelloWorld arrived")),
-            InternalEvent::HelloWorld
+            posted_internal(event_rx.recv().await.expect("the later Quit arrived")),
+            InternalEvent::Quit
         ));
         let IsographEvent::Lsp(crate::event::LspEvent::Notification(
             crate::event::LspNotification {
@@ -775,7 +762,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn unknown_request_after_initialize_is_method_not_found_then_hello_world() {
+    async fn unknown_request_after_initialize_is_method_not_found_and_an_event_still_arrives() {
         let (port, mut event_rx) = listen_and_reply().await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
@@ -795,35 +782,42 @@ mod tests {
             response.error.expect("an error").code,
             ErrorCode::MethodNotFound as i32
         );
-        write_message(&mut writer, Message::Notification(hello_world()));
+        write_message(&mut writer, Message::Notification(quit()));
         let _started = take_started(&mut event_rx).await;
         assert!(matches!(
-            posted_internal(event_rx.recv().await.expect("HelloWorld arrived")),
-            InternalEvent::HelloWorld
+            posted_internal(event_rx.recv().await.expect("Quit arrived")),
+            InternalEvent::Quit
         ));
     }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn shutdown_is_answered_with_null_and_does_not_quit() {
-        let (port, mut event_rx) = listen_and_reply().await;
-        let stream = connect(port);
-        let (mut writer, mut reader) = split(stream);
+        let (port, _event_rx) = listen_and_reply().await;
+        let (mut writer, mut reader) = split(connect(port));
         initialize(&mut writer, &mut reader);
-        write_message(
+        let response = request_response(
             &mut writer,
-            Message::Request(Request {
-                id: RequestId::from(2),
-                method: Shutdown::METHOD.to_owned(),
-                params: serde_json::json!(null),
-            }),
+            &mut reader,
+            2,
+            Shutdown::METHOD,
+            serde_json::Value::Null,
         );
-        let Message::Response(response) = read_message(&mut reader) else {
-            panic!("a request is answered with a response");
-        };
         assert!(response.error.is_none(), "{response:?}");
         assert_eq!(response.result, None, "a null result decodes as None");
-        take_started(&mut event_rx).await;
-        notify_and_await(port, &mut event_rx, InternalEvent::HelloWorld).await;
+        // The event loop answers another connection.
+        let (mut writer, mut reader) = split(connect(port));
+        initialize(&mut writer, &mut reader);
+        let response = request_response(
+            &mut writer,
+            &mut reader,
+            2,
+            "textDocument/unsupported",
+            serde_json::json!({}),
+        );
+        assert_eq!(
+            response.error.expect("an error").code,
+            ErrorCode::MethodNotFound as i32
+        );
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -840,7 +834,7 @@ mod tests {
             serde_json::Value::Null,
         );
         assert!(response.error.is_none(), "{response:?}");
-        write_message(&mut writer, Message::Notification(hello_world()));
+        write_message(&mut writer, Message::Notification(quit()));
         for (id, method) in [(3, HoverRequest::METHOD), (4, Shutdown::METHOD)] {
             write_message(
                 &mut writer,
@@ -870,7 +864,7 @@ mod tests {
                 .write_all(b"Content-Length: 100\r\n\r\n{")
                 .expect("writing a truncated body");
         }
-        hello_world_on_a_new_connection(port, &mut event_rx, ClientId(1)).await;
+        quit_on_a_new_connection(port, &mut event_rx, ClientId(1)).await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -887,7 +881,7 @@ mod tests {
             }),
         );
         let _ = read_message(&mut reader);
-        write_message(&mut writer, Message::Notification(hello_world()));
+        write_message(&mut writer, Message::Notification(quit()));
         drop(writer);
         drop(reader);
         let event = first_event_after_a_second_connection(port, &mut event_rx).await;
@@ -924,10 +918,10 @@ mod tests {
             panic!("session posts Lsp::Notification");
         };
         assert_eq!(unknown.method, "window/logMessage");
-        write_message(&mut writer, Message::Notification(hello_world()));
+        write_message(&mut writer, Message::Notification(quit()));
         assert!(matches!(
-            posted_internal(event_rx.recv().await.expect("HelloWorld arrived")),
-            InternalEvent::HelloWorld
+            posted_internal(event_rx.recv().await.expect("Quit arrived")),
+            InternalEvent::Quit
         ));
     }
 
@@ -955,61 +949,34 @@ mod tests {
         };
         assert_eq!(bad.method, IsographEventNotification::METHOD);
         assert_eq!(bad.params, serde_json::json!({"kind":"Nope"}));
-        write_message(&mut writer, Message::Notification(hello_world()));
+        write_message(&mut writer, Message::Notification(quit()));
         assert!(matches!(
-            posted_internal(event_rx.recv().await.expect("HelloWorld arrived")),
-            InternalEvent::HelloWorld
+            posted_internal(event_rx.recv().await.expect("Quit arrived")),
+            InternalEvent::Quit
         ));
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn a_second_connection_can_hello_world() {
+    async fn a_second_connection_can_send_an_event() {
         let (port, mut event_rx) = listen_for_events().await;
-        notify(connect(port), InternalEvent::HelloWorld).expect("first notify");
-        let first = take_started_and_assign(&mut event_rx, ClientId(1)).await;
-        assert!(matches!(
-            posted_internal(event_rx.recv().await.expect("first HelloWorld")),
-            InternalEvent::HelloWorld
-        ));
-        assert_eq!(take_gone(&mut event_rx).await, first);
-        notify(connect(port), InternalEvent::HelloWorld).expect("second notify");
-        let second = take_started_and_assign(&mut event_rx, ClientId(2)).await;
-        assert!(matches!(
-            posted_internal(event_rx.recv().await.expect("second HelloWorld")),
-            InternalEvent::HelloWorld
-        ));
-        assert_eq!(take_gone(&mut event_rx).await, second);
+        quit_on_a_new_connection(port, &mut event_rx, ClientId(1)).await;
+        quit_on_a_new_connection(port, &mut event_rx, ClientId(2)).await;
     }
 
-    /// Sends `HelloWorld` with `notify` on a new connection, assigns the
-    /// connection `client`, and awaits its `HelloWorld` and its `Gone`.
-    async fn hello_world_on_a_new_connection(
+    /// Sends `Quit` with `notify` on a new connection, assigns the
+    /// connection `client`, and awaits its `Quit` and its `Gone`.
+    async fn quit_on_a_new_connection(
         port: u16,
         event_rx: &mut UnboundedReceiver<IsographEvent>,
         client: ClientId,
     ) {
-        notify(connect(port), InternalEvent::HelloWorld).expect("notify returns");
+        notify(connect(port), InternalEvent::Quit).expect("notify returns");
         take_started_and_assign(event_rx, client).await;
         assert!(matches!(
-            posted_internal(event_rx.recv().await.expect("HelloWorld arrived")),
-            InternalEvent::HelloWorld
+            posted_internal(event_rx.recv().await.expect("Quit arrived")),
+            InternalEvent::Quit
         ));
         assert_eq!(take_gone(event_rx).await, client);
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn two_connections_both_hello_world() {
-        let (port, mut event_rx) = listen_for_events().await;
-        hello_world_on_a_new_connection(port, &mut event_rx, ClientId(1)).await;
-        hello_world_on_a_new_connection(port, &mut event_rx, ClientId(2)).await;
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn two_sequential_notifys_then_a_third() {
-        let (port, mut event_rx) = listen_for_events().await;
-        hello_world_on_a_new_connection(port, &mut event_rx, ClientId(1)).await;
-        hello_world_on_a_new_connection(port, &mut event_rx, ClientId(2)).await;
-        hello_world_on_a_new_connection(port, &mut event_rx, ClientId(3)).await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1504,7 +1471,7 @@ mod tests {
             }),
         );
         let started = take_started(&mut event_rx).await;
-        write_message(&mut writer, Message::Notification(hello_world()));
+        write_message(&mut writer, Message::Notification(quit()));
         started
             .assign
             .send(ClientId(7))

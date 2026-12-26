@@ -327,10 +327,6 @@ pub(crate) fn perform(
     disk_tx: &UnboundedSender<DiskRequest>,
 ) -> ControlFlow<()> {
     match effect {
-        IsographEffect::LogHelloWorld => {
-            tracing::info!("hello world");
-            ControlFlow::Continue(())
-        }
         IsographEffect::Kill => {
             tracing::info!("kill: exiting");
             ControlFlow::Break(())
@@ -483,19 +479,6 @@ mod tests {
 
     fn empty_state() -> IsographState<TestProfile> {
         IsographState::for_test(std::path::Path::new("/tmp/proj"), &["src/**"], ".")
-    }
-
-    #[tokio::test]
-    async fn sending_hello_world_emits_log_hello_world() {
-        let (event_tx, event_rx) = unbounded_channel();
-        let (effect_tx, mut effect_rx) = unbounded_channel();
-        event_tx
-            .send(InternalEvent::HelloWorld.to())
-            .expect("the test sends HelloWorld");
-        drop(event_tx);
-        run_event_loop(empty_state(), event_rx, effect_tx).await;
-        let effect = effect_rx.recv().await.expect("handle sent one effect");
-        assert!(matches!(effect, IsographEffect::LogHelloWorld));
     }
 
     #[tokio::test]
@@ -1098,39 +1081,6 @@ mod tests {
             event,
             IsographEvent::Internal(InternalEvent::Quit)
         ));
-    }
-
-    #[tokio::test]
-    async fn hello_world_through_event_and_effect_loops_returns_log_hello_world() {
-        let (event_tx, event_rx) = unbounded_channel();
-        let (effect_tx, mut effect_rx) = unbounded_channel();
-        event_tx
-            .send(InternalEvent::HelloWorld.to())
-            .expect("the test sends HelloWorld");
-        let token = crate::effect::SideEffectToken::mint();
-        let event_loop = run_event_loop(empty_state(), event_rx, effect_tx);
-        let effect_loop = async {
-            loop {
-                let effect = effect_rx.recv().await.expect("effects until LogHelloWorld");
-                if matches!(effect, IsographEffect::LogHelloWorld) {
-                    break;
-                }
-                assert!(
-                    perform(
-                        token.reference(),
-                        effect,
-                        &mut crate::write_artifacts::ArtifactWriter::default(),
-                        event_tx.reference(),
-                        unbounded_channel().0.reference()
-                    )
-                    .is_continue()
-                );
-            }
-        };
-        tokio::select! {
-            () = event_loop => panic!("event loop ended before LogHelloWorld"),
-            () = effect_loop => {}
-        }
     }
 
     #[tokio::test]
