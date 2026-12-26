@@ -268,19 +268,19 @@ struct SourceRange @readonly { start: SourcePosition, end: SourcePosition }
 
 ```rust
 // from crates/common_lang_types/src/source_directive.rs
-/// `Display` writes the directive, and `Deserialize` reads its arguments.
+/// `Deserialize` reads the arguments of the directive.
 pub struct SourceDirective<'a> { pub file: &'a str, pub range: Option<SourceRange> }
 /// `end` is the position after the last character.
 pub struct SourceRange { pub start: SourcePosition, pub end: SourcePosition }
 /// Both numbers count from 1. A column counts UTF-16 code units.
-pub struct SourcePosition { pub line: NonZeroU32, pub column: NonZeroU32 }
+pub struct SourcePosition { pub line: f64, pub column: f64 }
 // from crates/line_index/src/lib.rs, which gets `LineIndex` from crates/isograph_lsp. `FileOffset` moves to crates/common_lang_types.
 /// Its lines and columns count from 0. The plugin adds 1 when it writes `@source`.
 impl LineIndex { pub fn range(&self, span: FileSpan) -> lsp_types::Range; }
 ```
 
 - `entity`, `struct`, `enum` and `field` accept both directives. A key of a struct and a variant accept `@source`. A parameter, a `fn` and a selection accept neither. The grammar does not change.
-- The path is relative to the folder of the config. If only the file is known, the second argument is `Option.None`, as in `@source("schema.graphql", Option.None)`, because a directive has no default values. `line: 0` is an error.
+- The path is relative to the folder of the config. If only the file is known, the second argument is `Option.None`, as in `@source("schema.graphql", Option.None)`, because a directive has no default values. A line and a column are ordinary numbers, so `line: 0` and `line: 1.5` are not errors. Go to definition opens line 1 for both, because it drops the fraction and takes a number below 1 as the first line.
 - Only go to definition reads `@source`. The compiler does not check that the file or the range exists, because the path can name a file that it does not read. With a wrong path or range, the editor opens a missing file or a wrong place.
 - `@source` itself does not need `LineIndex` (#2225 to #2227). The plugin does, because the parser of the schema gives offsets, and the plugin cannot depend on `isograph_lsp`, which depends on core.
 - Each project gets the names `SourcePosition` and `SourceRange`, as it gets `Never` today.
@@ -375,7 +375,7 @@ pub(crate) struct ProjectFiles { pub last_valid: Option<ConfigText>, pub globs: 
 PRs 1 to 4 are open. PRs 12 to 16 need only PRs 3 and 6, so they can be built at the same time as PRs 7 to 11.
 
 1. `@provided` on an `entity` (#2222), and `@readonly` in every file (#2223).
-2. An argument of a directive can be a struct, an `Option` or a whole number (#2225).
+2. The compiler can read a struct, an `Option` and a list in the arguments of a directive (#2225).
 3. `built_ins.iso` declares `SourcePosition` and `SourceRange`, and declarations, keys and variants accept `@source` (#2226).
 4. Go to definition on the name in a declaration opens the place of its `@source` (#2227). #2164 is closed.
 5. `provided_texts` replaces `built_ins_path`, and `WriteProvidedFilesEffect` replaces `WriteBuiltInsEffect`, still with one file. It is `d0a9540d3` with other names.
