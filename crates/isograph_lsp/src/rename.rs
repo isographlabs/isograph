@@ -419,16 +419,14 @@ fn check_entity_name<TProfile: CompilationProfile>(
     let other_case = entities_ignoring_case(db, client, new_name)
         .filter(|(other, _)| other.dereference() != name)
         .map(drop);
-    check_free_name(
-        new_name,
-        same_name.chain(other_case),
-        undefined_uses(new_name, entity_uses(db, client, new_name)),
-    )?;
     let parameter = new_name.unchecked_conversion::<TypeParameterName>();
+    let parameters = type_parameters_in_project(db, client)
+        .filter(|other| other.dereference() == parameter)
+        .map(drop);
     check_free_name(
         new_name,
-        type_parameters_in_project(db, client).filter(|other| other.dereference() == parameter),
-        None,
+        same_name.chain(other_case).chain(parameters),
+        undefined_uses(new_name, entity_uses(db, client, new_name)),
     )
 }
 
@@ -509,9 +507,7 @@ fn check_variable_name<TProfile: CompilationProfile>(
     variable: LiteralSpan,
     new_name: VariableName,
 ) -> LSPRuntimeResult<()> {
-    if variable_name_error(new_name).is_some() {
-        return name_conflict(new_name).wrap_err();
-    }
+    valid_name(variable_name_error(new_name))?;
     let parsed = parsed_iso_literal_by_id(db, literal);
     let scopes = variable_scopes(parsed);
     let scope = scope_of(scopes.as_slice(), variable);
@@ -529,9 +525,9 @@ fn check_variable_name<TProfile: CompilationProfile>(
 }
 
 /// `error` is the error that a definition with the new name would have.
-fn valid_name(error: Option<String>) -> LSPRuntimeResult<()> {
+fn valid_name(error: Option<impl Into<String>>) -> LSPRuntimeResult<()> {
     match error {
-        Some(error) => LSPRuntimeError::RequestFailed(error).wrap_err(),
+        Some(error) => LSPRuntimeError::RequestFailed(error.to()).wrap_err(),
         None => ().wrap_ok(),
     }
 }
@@ -554,7 +550,10 @@ fn check_free_name(
     undefined: impl IntoIterator<Item = UndefinedUse>,
 ) -> LSPRuntimeResult<()> {
     if others.next().is_some() {
-        return name_conflict(new_name).wrap_err();
+        return LSPRuntimeError::RequestFailed(format!(
+            "Renaming to `{new_name}` would conflict with another name in this scope."
+        ))
+        .wrap_err();
     }
     match undefined.into_iter().next() {
         Some(UndefinedUse { name, path }) => LSPRuntimeError::RequestFailed(format!(
@@ -565,12 +564,6 @@ fn check_free_name(
         .wrap_err(),
         None => ().wrap_ok(),
     }
-}
-
-fn name_conflict(new_name: impl Display) -> LSPRuntimeError {
-    LSPRuntimeError::RequestFailed(format!(
-        "Renaming to `{new_name}` would conflict with another name in this scope."
-    ))
 }
 
 /// `uses` are the uses of `name`.

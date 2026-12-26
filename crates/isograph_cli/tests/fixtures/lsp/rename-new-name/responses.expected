@@ -1,3 +1,3 @@
 {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"Entity `T` is not defined.","range":{"end":{"character":46,"line":1},"start":{"character":45,"line":1}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/view.ts"}}
-{"error":{"code":-32803,"message":"Cannot rename to `T`. `src/view.ts` uses `T`, which has no definition, and that use could then refer to the renamed definition."},"id":1,"jsonrpc":"2.0"}
-{"error":{"code":-32803,"message":"Renaming to `true` would conflict with another name in this scope."},"id":2,"jsonrpc":"2.0"}
+{"error":{"code":-32803,"message":"Renaming to `T` would conflict with another name in this scope."},"id":1,"jsonrpc":"2.0"}
+{"error":{"code":-32803,"message":"Naming variables `true` or `false` is not allowed."},"id":2,"jsonrpc":"2.0"}
