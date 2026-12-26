@@ -407,8 +407,8 @@ fn generate_artifacts<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The files of `provided_files` do not depend on the errors of the project.
-/// Returns `None` if the config is not valid or if the writer stopped.
+/// Also for a project with errors. Returns `None` if the config is not valid or
+/// if the writer stopped.
 fn write_provided_files<TProfile: CompilationProfile>(
     state: &IsographState<TProfile>,
 ) -> Option<IsographEffect> {
@@ -418,7 +418,7 @@ fn write_provided_files<TProfile: CompilationProfile>(
     }
     IsographEffect::WriteProvidedFiles(WriteProvidedFilesEffect {
         folder: artifact_folder(input.db).as_ref().ok()?.clone(),
-        files: ArtifactFiles(provided_files()),
+        files: ArtifactFiles(provided_files(input.db, input.client)),
         version: state.version,
     })
     .wrap_some()
@@ -432,7 +432,7 @@ fn generated_files<TProfile: CompilationProfile>(
     let files = TProfile::HostLanguage::generate_artifacts(input.db, input.client)?
         .into_iter()
         .cloned()
-        .chain(provided_files());
+        .chain(provided_files(input.db, input.client));
     (folder, ArtifactFiles(files.collect())).wrap_ok()
 }
 
@@ -1083,7 +1083,7 @@ mod tests {
 
 #[cfg(test)]
 mod generation_tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
 
     use common_lang_types::RelativePathToSourceFile;
@@ -1103,7 +1103,7 @@ mod generation_tests {
     use crate::state::{ArtifactFiles, IsographState, ProjectVersion, handle};
     use crate::test_profile::{
         TestProfile, armed_timer, assert_diagnostics_timers, file_saved, fire_timer, source_path,
-        start_session, written,
+        start_session, state_with_shapes, written,
     };
     use crate::timer::TimerPayload;
     use crate::write_artifacts::{PathError, WriteArtifactsError};
@@ -1204,6 +1204,45 @@ mod generation_tests {
         );
     }
 
+    /// The files that a compile of a project with errors writes.
+    fn provided_files_written(shapes: &str) -> Vec<&'static str> {
+        let mut state = state_with_shapes(shapes);
+        present(&mut state, "/tmp/proj/src/Home.ts", BROKEN);
+        let effects = fire(&mut state);
+        let [IsographEffect::WriteProvidedFiles(write)] = effects.as_slice() else {
+            panic!("expected one write of the provided files, found {effects:?}");
+        };
+        write.files.0.keys().map(ArtifactPath::as_str).collect()
+    }
+
+    #[test]
+    fn an_error_of_the_author_does_not_stop_the_file_of_a_plugin() {
+        assert_eq!(
+            provided_files_written("struct Shape {}"),
+            ["sources/built_ins.iso", "sources/shapes.iso"]
+        );
+    }
+
+    #[test]
+    fn an_error_of_a_plugin_stops_its_file() {
+        assert_eq!(
+            provided_files_written("struct Shape {}\n// ?"),
+            ["sources/built_ins.iso"]
+        );
+    }
+
+    #[test]
+    fn a_compile_writes_the_text_of_a_plugin() {
+        let mut state = state_with_shapes("struct Shape {}");
+        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
+        let files = written(fire(&mut state)).files.0;
+        let shapes = files
+            .iter()
+            .find(|(path, _)| path.as_str() == "sources/shapes.iso")
+            .map(|(_, text)| text.as_str());
+        assert_eq!(shapes, "struct Shape {}".wrap_some());
+    }
+
     fn assert_writes_only_the_built_ins(effects: &[IsographEffect]) {
         let [IsographEffect::WriteProvidedFiles(write)] = effects else {
             panic!("expected one write of the built-ins, found {effects:?}");
@@ -1211,7 +1250,7 @@ mod generation_tests {
         assert_eq!(write.folder, folder());
         assert_eq!(
             write.files,
-            ArtifactFiles(isograph_compiler::provided_files())
+            ArtifactFiles(BTreeMap::from([isograph_compiler::built_ins_file()]))
         );
     }
 
