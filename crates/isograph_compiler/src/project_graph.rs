@@ -1,15 +1,17 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
+use std::iter::Peekable;
 
 use common_lang_types::{EntityName, SelectableName, SelectionName, VariantName};
 use iso_types::IsoType;
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     ArmPattern, IsoLiteralItem, IsographResolutionNode as Node, LoadableDeclarationParent,
-    ParsedIsoLiteral, SelectionItemParent,
+    SelectionItemParent,
 };
 use pico_macros::memo;
 use prelude::Postfix;
+use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::declaration_index::declaration_index;
 use crate::field_declaration::field_literal;
@@ -70,6 +72,27 @@ pub struct LiteralSelections {
     pub fields: BTreeSet<(Selector, SelectableKey)>,
     /// The variants that exist.
     pub variants: BTreeSet<(Selector, (EntityName, VariantName))>,
+    /// The same selections with the ones in each of them.
+    pub tree: Vec<GraphSelection>,
+}
+
+/// A selection that resolves, and the selections directly in it.
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct GraphSelection {
+    pub item: GraphSelectionItem,
+    /// In the order of `Ord`, not in the order of the literal.
+    pub selections: Vec<GraphSelection>,
+}
+
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum GraphSelectionItem {
+    Field(SelectableKey),
+    /// A `when` or an arm of a `match`.
+    Variant(VariantName),
+    /// A `fn`, by the name of its value in the selection set. `None` when it
+    /// has no name, which is an error, and for a `fn` directly after another
+    /// `fn`.
+    Loadable(Option<SelectionName>),
 }
 
 /// The function whose call constructs a selection.
@@ -202,7 +225,7 @@ fn loadable_selections<TProfile: CompilationProfile>(
     client: ClientId,
     iso_literal_text: String,
 ) -> LiteralSelections {
-    literal_selections(db, client, parsed_iso_literal(db, iso_literal_text))
+    literal_selections(db, client, iso_literal_text.reference())
 }
 
 /// What the declaration of `field` selects.
@@ -213,17 +236,20 @@ fn field_selections<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> LiteralSelections {
     field_literal(db, client, field).map_or_default(|source| {
-        let text = source.literal.iso_literal_text.clone();
-        literal_selections(db, client, parsed_iso_literal(db, text))
+        literal_selections(db, client, source.literal.iso_literal_text.reference())
     })
 }
 
 fn literal_selections<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    parsed: &ParsedIsoLiteral,
+    iso_literal_text: &str,
 ) -> LiteralSelections {
-    let mut literal = LiteralSelections::default();
+    let parsed = parsed_iso_literal(db, iso_literal_text.to_owned());
+    let mut literal = LiteralSelections {
+        tree: graph_selections(db, client, iso_literal_text),
+        ..LiteralSelections::default()
+    };
     let mut insert_variant = |selector, record: IsoType, variant| {
         if let Some(entity) = record.entity_name()
             && let Some(definition) = entity_definition(db, client, entity)
@@ -303,18 +329,125 @@ fn selector<'a>(
     }
 }
 
+/// The selections of a literal. The ones in a selection that does not resolve
+/// do not resolve either. A selection set without a field and a `_` arm are not
+/// selections of the graph, so what they contain is in the selection around
+/// them.
+fn graph_selections<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    iso_literal_text: &str,
+) -> Vec<GraphSelection> {
+    let has_variant = |record: &IsoType, variant| {
+        record
+            .entity_name()
+            .and_then(|entity| entity_definition(db, client, entity).as_ref())
+            .is_some_and(|definition| variants(definition).any(|declared| declared == variant))
+    };
+    let parsed = parsed_iso_literal(db, iso_literal_text.to_owned());
+    let mut items = Vec::new();
+    for_each_path_with_records(parsed, |path, records| {
+        let item = match path.item {
+            Node::LoadableDeclaration(loadable) => match loadable.parent.reference() {
+                LoadableDeclarationParent::Literal(_) => None,
+                LoadableDeclarationParent::Selection(parent) => {
+                    let name = match parent {
+                        SelectionItemParent::AliasedSelection(selection) => {
+                            selection.inner.response_name().map(|name| name.item.0)
+                        }
+                        SelectionItemParent::Loadable(_) => None,
+                    };
+                    records
+                        .item_context(db, client, parent)
+                        .ok()
+                        .map(|_| GraphSelectionItem::Loadable(name))
+                }
+            },
+            Node::Selection(selection) => {
+                let name = selection.inner.name.item.0.unchecked_conversion();
+                records
+                    .item_context(db, client, selection.parent.reference())
+                    .ok()
+                    .and_then(|record| selected_field(db, client, record.reference(), name))
+                    .map(|selected| GraphSelectionItem::Field(selected.field))
+            }
+            Node::VariantSelection(selection) => {
+                let variant = selection.inner.name.item.0;
+                records
+                    .item_context(db, client, selection.parent.reference())
+                    .ok()
+                    .filter(|record| has_variant(record, variant))
+                    .map(|_| GraphSelectionItem::Variant(variant))
+            }
+            Node::MatchArm(arm) => match arm.inner.pattern.item.reference() {
+                ArmPattern::Variant(variant) => records
+                    .body_context(db, client, arm.parent.parent.parent.reference())
+                    .ok()
+                    .filter(|record| has_variant(record, variant.0))
+                    .map(|_| GraphSelectionItem::Variant(variant.0)),
+                ArmPattern::Wildcard(_) => None,
+            },
+            _ => None,
+        };
+        items.extend(item.map(|item| item.with_span(path.location)));
+    });
+    let literal = Span::from_usize(0, iso_literal_text.len());
+    selections_in(literal, &mut items.into_iter().peekable())
+}
+
+/// Takes the selections in `span` from the front of `items`, which has each
+/// selection in front of the ones in it.
+fn selections_in(
+    span: Span,
+    items: &mut Peekable<impl Iterator<Item = WithSpan<GraphSelectionItem>>>,
+) -> Vec<GraphSelection> {
+    let mut selections = Vec::new();
+    while let Some(item) = items.next_if(|item| span.contains(item.location)) {
+        selections.push(GraphSelection {
+            item: item.item,
+            selections: selections_in(item.location, items),
+        });
+    }
+    selections.sort();
+    selections
+}
+
 #[cfg(test)]
 mod tests {
     use intern::string_key::Intern;
     use prelude::Postfix;
     use span::Span;
 
-    use super::{GraphEntity, ProjectGraph, Selector, project_graph};
+    use super::{
+        GraphEntity, GraphSelection, GraphSelectionItem, ProjectGraph, Selector, project_graph,
+    };
     use crate::test_profile::{CLIENT, TestProfile, db_with, file, key};
     use crate::{IsographDb, LiteralSpan};
 
     fn project(literals: &[&str]) -> IsographDb<TestProfile> {
         db_with(&[("src/a.ts", file(literals).as_str())])
+    }
+
+    /// Each selection with the ones in it in braces.
+    fn outline(selections: &[GraphSelection]) -> String {
+        selections
+            .iter()
+            .map(|GraphSelection { item, selections }| {
+                let item = match item {
+                    GraphSelectionItem::Field(key) => {
+                        format!("{}.{}", key.entity(), key.selectable)
+                    }
+                    GraphSelectionItem::Variant(name) => format!("when {name}"),
+                    GraphSelectionItem::Loadable(None) => "fn".to_owned(),
+                    GraphSelectionItem::Loadable(Some(name)) => format!("fn {name}"),
+                };
+                match selections.as_slice() {
+                    [] => item,
+                    selections => format!("{item} {{ {} }}", outline(selections)),
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(", ")
     }
 
     fn field_names(graph: &ProjectGraph<'_>) -> Vec<String> {
@@ -358,6 +491,35 @@ mod tests {
                 (nested, key("Root", "b"))
             ]
             .into()
+        );
+    }
+
+    #[test]
+    fn a_selection_contains_the_selections_in_its_braces() {
+        let db = project(&[
+            "enum End { Now, Later(String) }",
+            "field<T> T.x",
+            "field Root.end to End",
+            "fn() => {
+                load: fn() => fn() => end { when Now {}, x },
+                a: end { x, x },
+                match end { Later => { x }, _ => { x } },
+                details: { x },
+                missing { load: fn() => x }
+            }",
+        ]);
+        assert_eq!(
+            outline(
+                project_graph(db.reference(), CLIENT).entry_points[0]
+                    .selections
+                    .tree
+                    .as_slice()
+            ),
+            "\
+                Root.end { every_type.x, every_type.x }, \
+                Root.end { every_type.x, when Later { every_type.x } }, \
+                every_type.x, \
+                fn load { fn { Root.end { every_type.x, when Now } } }"
         );
     }
 
