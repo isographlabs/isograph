@@ -130,3 +130,5 @@ How long a store keeps a record that nothing uses is a policy of that store. It 
 - A cell that a function returns is the cell of the field. The reader then gets the current value in `data`, and a writer selects a second field that returns the setter.
 - A selection of a record without braces gives a reference.
 - The function of a field on a struct without `@id` gets `self: null` and reads everything from `data`.
+- An environment has one `Root` where IDs are global. Otherwise each call of a top-level `fn` has its own `Root`.
+- The function of a field with `to` returns values of the target type or references. The store writes each value into the graph, and the cell of the field holds the references.
