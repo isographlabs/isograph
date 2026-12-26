@@ -71,6 +71,7 @@ Steps 1 and 2 do not depend on an open question.
 
 - Step 5: which store the demo starts with.
 - Step 5: when two arguments are equal. The [comparison of field arguments](record-cache.md) lists the cases: `-0` and `0`, lists, structs, enum values, and host objects or functions.
+- Step 5: how a store recognizes a record for `field<T> T.describe`. The function receives the record as `self`, so the step has `selfKey: null`, also for a `President` with an ID. The store then constructs `describe` again after each request, and a component that it returns is mounted again. The type of the record, which a step will state, can also give the store the key of the ID.
 - Step 6: how a store finds the records inside a response, and when it releases a record.
 - Step 6: Pico needs joins for nodes that list what they read, to follow a link such as `user.bestFriend.name`. The [draft](https://github.com/isographlabs/isograph/pull/1029) has none.
 - Step 6: what a `fn` returns when its result can change. Until then it returns a plain value.
