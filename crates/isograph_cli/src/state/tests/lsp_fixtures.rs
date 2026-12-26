@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use super::{
     TestClient, did_change, did_open_with_language, document_notification, fire_project,
-    formatting_edits, handle, lsp_request, only_response, perform_all, read,
+    formatting_edits, handle, lsp_request, notifications, read, response_to,
     start_with_capabilities, with_config,
 };
 use crate::adapter::tests::apply_text_edits;
@@ -69,7 +69,7 @@ fn lsp_fixtures() -> std::fmt::Result {
 fn outputs(case: &Path) -> Result<BTreeMap<String, String>, std::fmt::Error> {
     let mut state = with_config();
     handle(&mut state, project_on_disk(case).to());
-    let (client, rx) = start_with_capabilities(
+    let (client, sender) = start_with_capabilities(
         &mut state,
         serde_json::from_value(json!({
             "textDocument": {
@@ -114,10 +114,12 @@ fn outputs(case: &Path) -> Result<BTreeMap<String, String>, std::fmt::Error> {
                        output: &mut String| {
         let guard = state.timers.guard(TimerPayload::DiagnosticsDebounce);
         let open_files = armed_timer(armed.as_slice(), guard).event;
-        perform_all(fire_timer(state, open_files));
-        perform_all(fire_project(state, armed));
-        rx.try_iter()
-            .try_for_each(|message| record(output, message))
+        let effects = [fire_timer(state, open_files), fire_project(state, armed)]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<_>>();
+        notifications(effects.as_slice(), sender.reference())
+            .try_for_each(|notification| record(output, notification.clone().to()))
     };
     diagnostics(&mut state, armed, &mut output)?;
 
@@ -135,7 +137,7 @@ fn outputs(case: &Path) -> Result<BTreeMap<String, String>, std::fmt::Error> {
                     request.method.as_str(),
                     request.params,
                 );
-                let response = only_response(handle(&mut state, event), rx.reference());
+                let response = response_to(handle(&mut state, event), sender.reference());
                 assert_eq!(response.id, request.id);
                 assert!(
                     response.error.as_ref().is_none_or(|error| {
@@ -158,7 +160,7 @@ fn outputs(case: &Path) -> Result<BTreeMap<String, String>, std::fmt::Error> {
             Message::Response(_) => panic!("expected a client event in {case:?}: {line}"),
         }
     }
-    let client = TestClient { client, rx };
+    let client = TestClient { client, sender };
     let mut outputs = sources
         .into_iter()
         .map(|(name, source)| {

@@ -1031,6 +1031,31 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn performing_diagnostics_sends_each_notification_in_order() {
+        let (sender, messages) = crossbeam::channel::unbounded();
+        let publish = crate::effect::PublishDiagnosticsEffect {
+            sender,
+            notifications: ["first", "second"]
+                .map(|method| lsp_server::Notification::new(method.to_owned(), ()))
+                .to_vec(),
+        };
+        let _ = perform(
+            IsographEffect::PublishDiagnostics(publish.boxed()),
+            &mut crate::write_artifacts::ArtifactWriter::default(),
+            unbounded_channel().0.reference(),
+            unbounded_channel().0.reference(),
+        );
+        let methods = messages
+            .try_iter()
+            .map(|message| match message {
+                lsp_server::Message::Notification(notification) => notification.method,
+                message => panic!("expected a notification, got {message:?}"),
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(methods, ["first", "second"]);
+    }
+
     #[tokio::test]
     async fn sending_quit_emits_kill() {
         let (event_tx, event_rx) = unbounded_channel();

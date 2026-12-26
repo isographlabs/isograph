@@ -21,9 +21,9 @@ fn code_actions(
     range: Option<Range>,
 ) -> Vec<CodeAction> {
     let mut state = with_config();
-    let (client, rx) = diagnostics_client(&mut state);
+    let (client, sender) = diagnostics_client(&mut state);
     let armed = handle(&mut state, did_open(client, X_URI, buffer));
-    let diagnostics = published(fire(&mut state, armed), rx.reference());
+    let diagnostics = published(fire(&mut state, armed).as_slice(), sender.reference());
     let problems = diagnostics[X_URI]
         .iter()
         .filter(|diagnostic| diagnostic.message.contains(problem))
@@ -41,7 +41,7 @@ fn code_actions(
     });
     let result = request_result(
         &mut state,
-        &TestClient { client, rx },
+        &TestClient { client, sender },
         CodeActionRequest::METHOD,
         json!({
             "textDocument": { "uri": X_URI },
@@ -146,16 +146,16 @@ fn a_quick_fix_request_outside_the_diagnostic_returns_no_edits() {
 #[test]
 fn a_stale_diagnostic_cannot_remove_an_argument_the_field_now_accepts() {
     let mut state = with_config();
-    let (client, rx) = diagnostics_client(&mut state);
+    let (client, sender) = diagnostics_client(&mut state);
     let armed = handle(&mut state, did_open(client, X_URI, SURPLUS));
-    let previous = published(fire(&mut state, armed), rx.reference());
+    let previous = published(fire(&mut state, armed).as_slice(), sender.reference());
     let diagnostics = previous[X_URI].as_slice();
     assert_eq!(diagnostics.len(), 1);
     let updated = SURPLUS.replace("String.name", "String.name(n: Number)");
     handle(&mut state, change(client, X_URI, updated.as_str()));
     let result = request_result(
         &mut state,
-        &TestClient { client, rx },
+        &TestClient { client, sender },
         CodeActionRequest::METHOD,
         json!({
             "textDocument": { "uri": X_URI },
@@ -169,14 +169,14 @@ fn a_stale_diagnostic_cannot_remove_an_argument_the_field_now_accepts() {
 #[test]
 fn a_quick_fix_after_a_blank_line_is_added_above_edits_the_same_text() {
     let mut state = with_config();
-    let (client, rx) = diagnostics_client(&mut state);
+    let (client, sender) = diagnostics_client(&mut state);
     let armed = handle(&mut state, did_open(client, X_URI, SURPLUS));
-    published(fire(&mut state, armed), rx.reference());
+    fire(&mut state, armed);
     let moved = format!("\n{SURPLUS}");
     handle(&mut state, change(client, X_URI, moved.as_str()));
     let result = request_result(
         &mut state,
-        &TestClient { client, rx },
+        &TestClient { client, sender },
         CodeActionRequest::METHOD,
         json!({
             "textDocument": { "uri": X_URI },
@@ -225,19 +225,19 @@ fn invalid_typescript_prevents_edits_to_a_guessed_literal() {
 #[test]
 fn invalid_typescript_in_the_file_of_the_declaration_keeps_the_edit() {
     let mut state = with_config();
-    let (client, rx) = diagnostics_client(&mut state);
+    let (client, sender) = diagnostics_client(&mut state);
     let declaration = "export const name = iso(`field String.name`)(read); const broken = ;";
     let page = "export const page = iso(`field String.page { name(1) }`)(view);";
     handle(&mut state, did_open(client, Y_URI, declaration));
     let armed = handle(&mut state, did_open(client, X_URI, page));
-    let diagnostics = published(fire(&mut state, armed), rx.reference());
+    let diagnostics = published(fire(&mut state, armed).as_slice(), sender.reference());
     let [problem] = diagnostics[X_URI].as_slice() else {
         panic!("the page passes one surplus argument");
     };
     assert!(problem.message.contains("Too many arguments"));
     let result = request_result(
         &mut state,
-        &TestClient { client, rx },
+        &TestClient { client, sender },
         CodeActionRequest::METHOD,
         json!({
             "textDocument": { "uri": X_URI },

@@ -1194,18 +1194,18 @@ mod generation_tests {
 
     fn connect(
         state: &mut IsographState<TestProfile>,
-    ) -> (ClientId, crossbeam::channel::Receiver<Message>) {
-        let (sender, messages) = crossbeam::channel::unbounded();
+    ) -> (ClientId, crossbeam::channel::Sender<Message>) {
+        let (sender, _) = crossbeam::channel::unbounded();
         let capabilities = lsp_types::ClientCapabilities::default();
-        let (client, _) = start_session(state, sender, capabilities);
-        (client, messages)
+        let (client, _) = start_session(state, sender.clone(), capabilities);
+        (client, sender)
     }
 
     fn request_compile(
         state: &mut IsographState<TestProfile>,
         output_directory: &str,
         text: &str,
-    ) -> (Vec<IsographEffect>, crossbeam::channel::Receiver<Message>) {
+    ) -> (Vec<IsographEffect>, crossbeam::channel::Sender<Message>) {
         request_project(state, "isograph/compile", output_directory, text)
     }
 
@@ -1215,8 +1215,8 @@ mod generation_tests {
         method: &str,
         output_directory: &str,
         text: &str,
-    ) -> (Vec<IsographEffect>, crossbeam::channel::Receiver<Message>) {
-        let (client, messages) = connect(state);
+    ) -> (Vec<IsographEffect>, crossbeam::channel::Sender<Message>) {
+        let (client, sender) = connect(state);
         let request = LspRequest {
             client,
             request: lsp_server::Request {
@@ -1240,12 +1240,12 @@ mod generation_tests {
         }
         .wrap_ok();
         let effects = handle(state, ProjectReadEvent { request, read }.to());
-        (effects, messages)
+        (effects, sender)
     }
 
     fn response(
         effects: Vec<IsographEffect>,
-        messages: &crossbeam::channel::Receiver<Message>,
+        sender: &crossbeam::channel::Sender<Message>,
     ) -> lsp_server::Response {
         let respond = effects
             .into_iter()
@@ -1254,14 +1254,8 @@ mod generation_tests {
                 _ => None,
             })
             .expect("the effects answer the request");
-        respond
-            .sender
-            .send(respond.response.to())
-            .expect("the test holds the receiver");
-        let Ok(Message::Response(response)) = messages.try_recv() else {
-            panic!("the effect sends one response");
-        };
-        response
+        assert!(respond.sender.same_channel(sender));
+        respond.response
     }
 
     #[test]
@@ -1269,7 +1263,7 @@ mod generation_tests {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/Deleted.ts", BROKEN);
         assert!(state.timers.guard(TimerPayload::CompileDebounce).is_some());
-        let (effects, messages) = request_compile(&mut state, "src", HOME_ROUTE);
+        let (effects, sender) = request_compile(&mut state, "src", HOME_ROUTE);
         assert!(state.timers.guard(TimerPayload::CompileDebounce).is_none());
         let request = written(effects)
             .request
@@ -1278,7 +1272,7 @@ mod generation_tests {
             request,
             result: ().wrap_ok(),
         };
-        let response = response(handle(&mut state, replaced.to()), messages.reference());
+        let response = response(handle(&mut state, replaced.to()), sender.reference());
         assert_eq!(response.result, serde_json::json!([]).wrap_some());
     }
 
@@ -1306,7 +1300,7 @@ mod generation_tests {
     #[test]
     fn an_errors_request_reports_a_file_that_the_watcher_did_not_report_yet() {
         let mut state = state();
-        let (effects, messages) = request_project(&mut state, "isograph/errors", "src", BROKEN);
+        let (effects, sender) = request_project(&mut state, "isograph/errors", "src", BROKEN);
         assert!(state.timers.guard(TimerPayload::CompileDebounce).is_some());
         assert!(
             state
@@ -1314,7 +1308,7 @@ mod generation_tests {
                 .guard(TimerPayload::GarbageCollection)
                 .is_some()
         );
-        let response = response(effects, messages.reference());
+        let response = response(effects, sender.reference());
         let reports = response.result.expect("source errors are a result");
         assert_eq!(reports[0]["path"], "/tmp/proj/src/Home.ts");
     }
@@ -1323,8 +1317,8 @@ mod generation_tests {
     fn a_graph_request_shows_a_file_that_the_watcher_did_not_report_yet() {
         let mut state = state();
         let text = "iso(`field Root.a {}`); iso(`fn() => a`);";
-        let (effects, messages) = request_project(&mut state, "isograph/graph", "src", text);
-        let response = response(effects, messages.reference());
+        let (effects, sender) = request_project(&mut state, "isograph/graph", "src", text);
+        let response = response(effects, sender.reference());
         let diagram = response.result.expect("the request succeeds");
         assert_eq!(diagram["boxes"][0]["id"], "Root.a");
     }
@@ -1332,14 +1326,14 @@ mod generation_tests {
     #[test]
     fn a_compile_request_arms_the_diagnostics_debounces() {
         let mut state = state();
-        let (effects, _messages) = request_compile(&mut state, "src", HOME_ROUTE);
+        let (effects, _) = request_compile(&mut state, "src", HOME_ROUTE);
         assert_diagnostics_timers(state.reference(), effects.as_slice());
     }
 
     #[test]
     fn a_failed_write_fails_the_request() {
         let mut state = state();
-        let (effects, messages) = request_compile(&mut state, "src", HOME_ROUTE);
+        let (effects, sender) = request_compile(&mut state, "src", HOME_ROUTE);
         let request = written(effects)
             .request
             .expect("the write is for the request");
@@ -1351,14 +1345,14 @@ mod generation_tests {
             request,
             result: WriteArtifactsError::Write(error).wrap_err(),
         };
-        let response = response(handle(&mut state, replaced.to()), messages.reference());
+        let response = response(handle(&mut state, replaced.to()), sender.reference());
         assert!(response.error.is_some());
     }
 
     #[test]
     fn a_compile_request_with_source_errors_writes_the_built_ins_before_the_response() {
         let mut state = state();
-        let (effects, messages) = request_compile(&mut state, "src", BROKEN);
+        let (effects, sender) = request_compile(&mut state, "src", BROKEN);
         let writes_and_response = effects
             .iter()
             .filter(|effect| {
@@ -1377,7 +1371,7 @@ mod generation_tests {
                 IsographEffect::SendLspResponse(_)
             ]
         ));
-        let response = response(effects, messages.reference());
+        let response = response(effects, sender.reference());
         let reports = response.result.expect("source errors are a result");
         assert_eq!(reports[0]["path"], "/tmp/proj/src/Home.ts");
     }
@@ -1418,7 +1412,7 @@ mod generation_tests {
     fn a_stopped_writer_is_an_error_that_the_scheduled_compile_reports() {
         let mut state = state();
         handle(&mut state, scan(HOME_ROUTE).to());
-        let (client, _messages) = connect(&mut state);
+        let (client, _) = connect(&mut state);
         crate::compile::watch_errors(&mut state, client, serde_json::Value::Null)
             .expect("the watch request has unit parameters and a config directory");
         let version = state.version;
@@ -1497,7 +1491,7 @@ mod generation_tests {
 
     #[test]
     fn a_compile_request_makes_a_stopped_writer_write_again() {
-        let (effects, _messages) = request_compile(&mut stopped_state(), "src", HOME_ROUTE);
+        let (effects, _) = request_compile(&mut stopped_state(), "src", HOME_ROUTE);
         written(effects);
     }
 

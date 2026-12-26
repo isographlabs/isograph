@@ -686,8 +686,7 @@ mod tests {
     #[test]
     fn lsp_request_returns_method_not_found() {
         let mut state = empty();
-        let (tx, rx) = crossbeam::channel::unbounded();
-        let client = start_client(&mut state, tx);
+        let TestClient { client, sender } = live_client(&mut state);
         let id = lsp_server::RequestId::from(1);
         let effects = handle(
             &mut state,
@@ -698,26 +697,7 @@ mod tests {
                 serde_json::json!({}),
             ),
         );
-        assert_eq!(effects.len(), 1);
-        let effect = effects
-            .into_iter()
-            .next()
-            .expect("handle returned one effect");
-        assert!(
-            matches!(effect, crate::effect::IsographEffect::SendLspResponse(_)),
-            "handle of LspRequest returns SendLspResponseEffect"
-        );
-        let (event_tx, _event_rx) = tokio::sync::mpsc::unbounded_channel();
-        let _ = crate::daemon::perform(
-            effect,
-            &mut crate::write_artifacts::ArtifactWriter::default(),
-            event_tx.reference(),
-            tokio::sync::mpsc::unbounded_channel().0.reference(),
-        );
-        let lsp_server::Message::Response(response) = rx.recv().expect("perform sends on reply")
-        else {
-            panic!("perform sends Message::Response");
-        };
+        let response = response_to(effects, sender.reference());
         assert_eq!(response.id, id);
         assert!(response.result.is_none());
         let error = response.error.as_ref().expect("MethodNotFound is an error");
@@ -740,8 +720,7 @@ mod tests {
     #[test]
     fn lsp_formatting_of_a_live_client_without_a_file_is_null() {
         let mut state = with_config();
-        let (tx, rx) = crossbeam::channel::unbounded();
-        let client = start_client(&mut state, tx);
+        let TestClient { client, sender } = live_client(&mut state);
         let id = lsp_server::RequestId::from(1);
         let effects = handle(
             &mut state,
@@ -752,26 +731,7 @@ mod tests {
                 formatting_params(),
             ),
         );
-        assert_eq!(effects.len(), 1);
-        let effect = effects
-            .into_iter()
-            .next()
-            .expect("handle returned one effect");
-        assert!(
-            matches!(effect, crate::effect::IsographEffect::SendLspResponse(_)),
-            "handle of Formatting returns SendLspResponseEffect"
-        );
-        let (event_tx, _event_rx) = tokio::sync::mpsc::unbounded_channel();
-        let _ = crate::daemon::perform(
-            effect,
-            &mut crate::write_artifacts::ArtifactWriter::default(),
-            event_tx.reference(),
-            tokio::sync::mpsc::unbounded_channel().0.reference(),
-        );
-        let lsp_server::Message::Response(response) = rx.recv().expect("perform sends on reply")
-        else {
-            panic!("perform sends Message::Response");
-        };
+        let response = response_to(effects, sender.reference());
         assert_eq!(response.id, id);
         assert_eq!(response.result, serde_json::Value::Null.wrap_some());
         assert!(
@@ -788,8 +748,7 @@ mod tests {
     #[test]
     fn lsp_formatting_of_a_live_client_with_empty_params_returns_an_error() {
         let mut state = empty();
-        let (tx, rx) = crossbeam::channel::unbounded();
-        let client = start_client(&mut state, tx);
+        let TestClient { client, sender } = live_client(&mut state);
         let id = lsp_server::RequestId::from(1);
         let effects = handle(
             &mut state,
@@ -800,26 +759,7 @@ mod tests {
                 serde_json::json!({}),
             ),
         );
-        assert_eq!(effects.len(), 1);
-        let effect = effects
-            .into_iter()
-            .next()
-            .expect("handle returned one effect");
-        assert!(
-            matches!(effect, crate::effect::IsographEffect::SendLspResponse(_)),
-            "handle of Formatting with empty params returns SendLspResponseEffect"
-        );
-        let (event_tx, _event_rx) = tokio::sync::mpsc::unbounded_channel();
-        let _ = crate::daemon::perform(
-            effect,
-            &mut crate::write_artifacts::ArtifactWriter::default(),
-            event_tx.reference(),
-            tokio::sync::mpsc::unbounded_channel().0.reference(),
-        );
-        let lsp_server::Message::Response(response) = rx.recv().expect("perform sends on reply")
-        else {
-            panic!("perform sends Message::Response");
-        };
+        let response = response_to(effects, sender.reference());
         assert_eq!(response.id, id);
         assert!(response.result.is_none());
         assert!(response.error.is_some());
@@ -865,7 +805,7 @@ mod tests {
                     &mut state,
                     lsp_request(client.client, id.clone(), method, params.clone()),
                 );
-                let response = only_response(effects, client.rx.reference());
+                let response = response_to(effects, client.sender.reference());
                 assert_eq!(response.id, id);
                 assert!(response.result.is_none(), "{method} {params}");
                 let error = response.error.expect("malformed params are an error");
@@ -942,8 +882,7 @@ mod tests {
     #[test]
     fn lsp_request_from_a_sibling_client_returns_no_effects() {
         let mut state = empty();
-        let (tx, rx) = crossbeam::channel::unbounded();
-        start_client(&mut state, tx);
+        started(&mut state);
         let effects = handle(
             &mut state,
             lsp_request(
@@ -954,14 +893,12 @@ mod tests {
             ),
         );
         assert!(effects.is_empty());
-        assert!(rx.try_recv().is_err());
     }
 
     #[test]
     fn lsp_request_after_gone_returns_no_effects() {
         let mut state = empty();
-        let (tx, rx) = crossbeam::channel::unbounded();
-        let client = start_client(&mut state, tx);
+        let client = started(&mut state);
         handle(&mut state, ClientConnectionEvent::Gone(client).to());
         let effects = handle(
             &mut state,
@@ -973,7 +910,6 @@ mod tests {
             ),
         );
         assert!(effects.is_empty());
-        assert!(rx.try_recv().is_err());
     }
 
     #[test]
@@ -1030,26 +966,25 @@ mod tests {
         );
     }
 
-    fn only_response(
+    /// Returns the response of the only effect, which is for `sender`.
+    fn response_to(
         effects: Vec<IsographEffect>,
-        rx: &crossbeam::channel::Receiver<lsp_server::Message>,
+        sender: &crossbeam::channel::Sender<lsp_server::Message>,
     ) -> lsp_server::Response {
-        let [effect] = <[IsographEffect; 1]>::try_from(effects)
-            .unwrap_or_else(|effects| panic!("expected one effect, got {}", effects.len()));
-        perform_send(effect);
-        let lsp_server::Message::Response(response) = rx.recv().expect("perform sends on reply")
+        let [IsographEffect::SendLspResponse(respond)] = <[IsographEffect; 1]>::try_from(effects)
+            .unwrap_or_else(|effects| panic!("expected one effect, got {effects:?}"))
         else {
-            panic!("perform sends Message::Response");
+            panic!("the effect is a response");
         };
-        response
+        assert!(respond.sender.same_channel(sender));
+        respond.response
     }
 
     #[cfg(unix)]
     #[test]
     fn semantic_tokens_of_a_non_utf8_file_uri_is_an_error_response() {
         let mut state = with_config();
-        let (tx, rx) = crossbeam::channel::unbounded();
-        let client = start_client(&mut state, tx);
+        let TestClient { client, sender } = live_client(&mut state);
         let effects = handle(
             &mut state,
             lsp_request(
@@ -1059,7 +994,7 @@ mod tests {
                 serde_json::json!({ "textDocument": { "uri": "file:///tmp/proj/%FF.ts" } }),
             ),
         );
-        let response = only_response(effects, rx.reference());
+        let response = response_to(effects, sender.reference());
         let error = response.error.expect("a non-UTF-8 path is an error");
         assert_eq!(error.code, lsp_server::ErrorCode::UnknownErrorCode as i32);
         assert_eq!(error.message, "the relative path is not UTF-8");
@@ -1068,8 +1003,7 @@ mod tests {
     #[test]
     fn formatting_without_a_working_directory_is_an_error_response() {
         let mut state = empty();
-        let (tx, rx) = crossbeam::channel::unbounded();
-        let client = start_client(&mut state, tx);
+        let TestClient { client, sender } = live_client(&mut state);
         let effects = handle(
             &mut state,
             lsp_request(
@@ -1079,7 +1013,7 @@ mod tests {
                 formatting_params(),
             ),
         );
-        let response = only_response(effects, rx.reference());
+        let response = response_to(effects, sender.reference());
         let error = response
             .error
             .expect("a missing working directory is an error");
@@ -1281,14 +1215,11 @@ mod tests {
     #[test]
     fn shutdown_drops_the_clients_buffers_and_its_diagnostics() {
         let mut state = with_disk_x();
-        let (client_1, rx_1) = diagnostics_client(&mut state);
-        let (client_2, _rx_2) = diagnostics_client(&mut state);
-        let one = TestClient {
-            client: client_1,
-            rx: rx_1,
-        };
+        let (client, sender) = diagnostics_client(&mut state);
+        let (client_2, _) = diagnostics_client(&mut state);
+        let one = TestClient { client, sender };
         let armed = handle(&mut state, did_open(one.client, X_URI, BROKEN));
-        published(fire(&mut state, armed), one.rx.reference());
+        fire(&mut state, armed);
         let result = request_result(
             &mut state,
             one.reference(),
@@ -1302,7 +1233,7 @@ mod tests {
         );
         let armed = handle(&mut state, did_open(client_2, X_URI, BROKEN));
         let effects = fire(&mut state, armed);
-        assert!(published(effects, one.rx.reference()).is_empty());
+        assert!(published(effects.as_slice(), one.sender.reference()).is_empty());
     }
 
     #[test]
@@ -1421,13 +1352,13 @@ mod tests {
 
     struct TestClient {
         client: ClientId,
-        rx: crossbeam::channel::Receiver<lsp_server::Message>,
+        sender: crossbeam::channel::Sender<lsp_server::Message>,
     }
 
     fn live_client(state: &mut IsographState<TestProfile>) -> TestClient {
-        let (tx, rx) = crossbeam::channel::unbounded();
-        let client = start_client(state, tx);
-        TestClient { client, rx }
+        let (sender, _) = crossbeam::channel::unbounded();
+        let client = start_client(state, sender.clone());
+        TestClient { client, sender }
     }
 
     fn request_result(
@@ -1445,7 +1376,7 @@ mod tests {
                 params,
             ),
         );
-        only_response(effects, client.rx.reference())
+        response_to(effects, client.sender.reference())
             .result
             .expect("the request succeeds")
     }
@@ -2769,25 +2700,11 @@ mod tests {
         );
     }
 
-    fn insert_live_session(
-        sessions: &mut LiveSessions,
-        client: ClientId,
-    ) -> crossbeam::channel::Receiver<lsp_server::Message> {
-        let (tx, rx) = crossbeam::channel::unbounded();
+    fn insert_live_session(sessions: &mut LiveSessions, client: ClientId) {
+        let (tx, _) = crossbeam::channel::unbounded();
         sessions.0.insert(
             client,
             dummy_session(tx, lsp_types::ClientCapabilities::default()),
-        );
-        rx
-    }
-
-    fn perform_send(effect: crate::effect::IsographEffect) {
-        let (event_tx, _event_rx) = tokio::sync::mpsc::unbounded_channel();
-        let _ = crate::daemon::perform(
-            effect,
-            &mut crate::write_artifacts::ArtifactWriter::default(),
-            event_tx.reference(),
-            tokio::sync::mpsc::unbounded_channel().0.reference(),
         );
     }
 
@@ -2802,11 +2719,11 @@ mod tests {
     }
 
     #[test]
-    fn reply_then_after_compute_of_a_live_client_sends_the_closed_over_id() {
+    fn reply_then_after_compute_of_a_live_client_is_a_response_with_the_id() {
         let mut sessions = LiveSessions::default();
         let client = ClientId(1);
         let id = lsp_server::RequestId::from(1);
-        let rx = insert_live_session(&mut sessions, client);
+        insert_live_session(&mut sessions, client);
         let after = sessions
             .reply(client, id.clone())
             .expect("reply of a live client is Some");
@@ -2829,13 +2746,12 @@ mod tests {
                 .outstanding
                 .is_empty()
         );
-        perform_send(crate::effect::IsographEffect::SendLspResponse(
-            respond.boxed(),
-        ));
-        let lsp_server::Message::Response(response) = rx.recv().expect("perform sends on reply")
-        else {
-            panic!("perform sends Message::Response");
-        };
+        assert!(
+            respond
+                .sender
+                .same_channel(sessions.0[&client].sender.reference())
+        );
+        let response = respond.response;
         assert_eq!(response.id, id);
         assert_eq!(response.result, serde_json::json!([]).wrap_some());
         assert!(response.error.is_none());
@@ -2845,7 +2761,7 @@ mod tests {
     fn after_compute_after_removing_the_client_is_none() {
         let mut sessions = LiveSessions::default();
         let client = ClientId(1);
-        let rx = insert_live_session(&mut sessions, client);
+        insert_live_session(&mut sessions, client);
         let after = sessions
             .reply(client, lsp_server::RequestId::from(1))
             .expect("reply of a live client is Some");
@@ -2855,7 +2771,6 @@ mod tests {
                 .after_compute(after, serde_json::json!([]).wrap_ok())
                 .is_none()
         );
-        assert!(rx.try_recv().is_err());
     }
 
     #[test]
@@ -2863,7 +2778,7 @@ mod tests {
         let mut sessions = LiveSessions::default();
         let client = ClientId(1);
         let id = lsp_server::RequestId::from(1);
-        let rx = insert_live_session(&mut sessions, client);
+        insert_live_session(&mut sessions, client);
         let after = sessions
             .reply(client, id.clone())
             .expect("reply of a live client is Some");
@@ -2878,21 +2793,20 @@ mod tests {
                 .after_compute(after, serde_json::json!([]).wrap_ok())
                 .is_none()
         );
-        assert!(rx.try_recv().is_err());
     }
 
     fn start_with_capabilities(
         state: &mut IsographState<TestProfile>,
         capabilities: lsp_types::ClientCapabilities,
-    ) -> (ClientId, crossbeam::channel::Receiver<lsp_server::Message>) {
-        let (tx, rx) = crossbeam::channel::unbounded();
-        let (client, _) = start_session(state, tx, capabilities);
-        (client, rx)
+    ) -> (ClientId, crossbeam::channel::Sender<lsp_server::Message>) {
+        let (sender, _) = crossbeam::channel::unbounded();
+        let (client, _) = start_session(state, sender.clone(), capabilities);
+        (client, sender)
     }
 
     fn diagnostics_client(
         state: &mut IsographState<TestProfile>,
-    ) -> (ClientId, crossbeam::channel::Receiver<lsp_server::Message>) {
+    ) -> (ClientId, crossbeam::channel::Sender<lsp_server::Message>) {
         start_with_capabilities(state, diagnostics_capabilities())
     }
 
@@ -2923,43 +2837,43 @@ mod tests {
         fire_timer(state, timer)
     }
 
-    /// Performs every effect and returns every notification that `rx` received,
-    /// keyed by URI.
+    /// The notifications that `effects` send to `sender`, in their order.
+    fn notifications<'a>(
+        effects: &'a [IsographEffect],
+        sender: &'a crossbeam::channel::Sender<lsp_server::Message>,
+    ) -> impl Iterator<Item = &'a lsp_server::Notification> {
+        effects
+            .iter()
+            .map(|effect| match effect {
+                IsographEffect::PublishDiagnostics(publish) => publish,
+                effect => panic!("expected notifications, got {effect:?}"),
+            })
+            .filter(|publish| publish.sender.same_channel(sender))
+            .flat_map(|publish| publish.notifications.iter())
+    }
+
+    /// The diagnostics that `effects` send to `sender`, keyed by URI.
     fn published(
-        effects: Vec<IsographEffect>,
-        rx: &crossbeam::channel::Receiver<lsp_server::Message>,
+        effects: &[IsographEffect],
+        sender: &crossbeam::channel::Sender<lsp_server::Message>,
     ) -> HashMap<String, Vec<lsp_types::Diagnostic>> {
-        perform_all(effects);
-        drained(rx)
-    }
-
-    fn perform_all(effects: Vec<IsographEffect>) {
-        effects.into_iter().for_each(perform_send);
-    }
-
-    fn uris(sent: &HashMap<String, Vec<lsp_types::Diagnostic>>) -> HashSet<&str> {
-        sent.keys().map(String::as_str).collect()
-    }
-
-    fn drained(
-        rx: &crossbeam::channel::Receiver<lsp_server::Message>,
-    ) -> HashMap<String, Vec<lsp_types::Diagnostic>> {
-        rx.try_iter()
-            .map(|message| {
-                let lsp_server::Message::Notification(notification) = message else {
-                    panic!("diagnostics arrive as notifications");
-                };
+        notifications(effects, sender)
+            .map(|notification| {
                 assert_eq!(
                     notification.method,
                     <lsp_types::notification::PublishDiagnostics as Notification>::METHOD
                 );
                 let params: lsp_types::PublishDiagnosticsParams =
-                    serde_json::from_value(notification.params)
+                    serde_json::from_value(notification.params.clone())
                         .expect("the notification carries PublishDiagnosticsParams");
                 assert_eq!(params.version, None);
                 (params.uri.as_str().to_owned(), params.diagnostics)
             })
             .collect()
+    }
+
+    fn uris(sent: &HashMap<String, Vec<lsp_types::Diagnostic>>) -> HashSet<&str> {
+        sent.keys().map(String::as_str).collect()
     }
 
     fn change(client: ClientId, uri: &str, text: &str) -> IsographEvent {
@@ -2977,14 +2891,14 @@ mod tests {
     #[test]
     fn did_open_of_a_broken_literal_publishes_its_errors_when_the_timer_fires() {
         let mut state = with_config();
-        let (client_1, rx) = diagnostics_client(&mut state);
+        let (client_1, sender) = diagnostics_client(&mut state);
         let armed = handle(&mut state, did_open(client_1, X_URI, BROKEN));
         let effects = fire(&mut state, armed);
         assert!(matches!(
             effects.as_slice(),
             [IsographEffect::PublishDiagnostics(_)]
         ));
-        let sent = published(effects, rx.reference());
+        let sent = published(effects.as_slice(), sender.reference());
         assert_eq!(uris(sent.reference()), HashSet::from([X_URI]));
         let diagnostics = sent.get(X_URI).expect("the open file is published");
         assert!(!diagnostics.is_empty());
@@ -2998,13 +2912,13 @@ mod tests {
     #[test]
     fn diagnostic_columns_are_utf16_code_units() {
         let mut state = with_config();
-        let (client_1, rx) = diagnostics_client(&mut state);
+        let (client_1, sender) = diagnostics_client(&mut state);
         let armed = handle(
             &mut state,
             did_open(client_1, X_URI, "const é = 1;\nconst 😀 = iso(`fn`)"),
         );
         let effects = fire(&mut state, armed);
-        let sent = published(effects, rx.reference());
+        let sent = published(effects.as_slice(), sender.reference());
         let parsed = isograph_parser::parse_iso_literal("fn");
         let first = sent.get(X_URI).expect("the open file is published")[0]
             .range
@@ -3019,13 +2933,13 @@ mod tests {
     #[test]
     fn crlf_before_the_literal_puts_its_diagnostics_on_line_one() {
         let mut state = with_config();
-        let (client_1, rx) = diagnostics_client(&mut state);
+        let (client_1, sender) = diagnostics_client(&mut state);
         let armed = handle(
             &mut state,
             did_open(client_1, X_URI, "const a = 1;\r\niso(`fn`)"),
         );
         let effects = fire(&mut state, armed);
-        let sent = published(effects, rx.reference());
+        let sent = published(effects.as_slice(), sender.reference());
         let diagnostics = sent.get(X_URI).expect("the open file is published");
         assert!(!diagnostics.is_empty());
         assert!(
@@ -3038,7 +2952,7 @@ mod tests {
     #[test]
     fn a_file_with_no_literals_publishes_nothing() {
         let mut state = with_config();
-        let (client_1, _rx) = diagnostics_client(&mut state);
+        let (client_1, _) = diagnostics_client(&mut state);
         let armed = handle(&mut state, did_open(client_1, X_URI, "const a = 1;"));
         assert!(fire(&mut state, armed).is_empty());
     }
@@ -3046,10 +2960,10 @@ mod tests {
     #[test]
     fn a_whitespace_only_literal_publishes_the_empty_literal_error() {
         let mut state = with_config();
-        let (client_1, rx) = diagnostics_client(&mut state);
+        let (client_1, sender) = diagnostics_client(&mut state);
         let armed = handle(&mut state, did_open(client_1, X_URI, EMPTY_LITERAL));
         let effects = fire(&mut state, armed);
-        let sent = published(effects, rx.reference());
+        let sent = published(effects.as_slice(), sender.reference());
         let diagnostics = sent.get(X_URI).expect("the open file is published");
         assert_eq!(
             diagnostics
@@ -3063,13 +2977,13 @@ mod tests {
     #[test]
     fn an_editor_buffer_selecting_an_undefined_field_publishes_that_validation_error() {
         let mut state = with_config();
-        let (client_1, rx) = diagnostics_client(&mut state);
+        let (client_1, sender) = diagnostics_client(&mut state);
         let text = "export const x = iso(`field Root.x { nope }`)(() => null)";
         let armed = handle(&mut state, did_open(client_1, X_URI, text));
         let effects = fire(&mut state, armed);
         let start = text.find("nope").expect("the fixture selects nope") as u32;
         assert_eq!(
-            published(effects, rx.reference()),
+            published(effects.as_slice(), sender.reference()),
             HashMap::from([(
                 X_URI.to_owned(),
                 lsp_types::Diagnostic {
@@ -3102,12 +3016,12 @@ mod tests {
             .wrap_some(),
             ..Default::default()
         };
-        let (client_1, rx) = start_with_capabilities(&mut state, capabilities);
+        let (client_1, sender) = start_with_capabilities(&mut state, capabilities);
         let text = "iso(`struct Cursor(String)`); iso(`struct Cursor(String)`);";
         let armed = handle(&mut state, did_open(client_1, X_URI, text));
         let effects = fire(&mut state, armed);
         let first = text.find("Cursor").expect("the fixture declares Cursor") as u32;
-        let sent = published(effects, rx.reference());
+        let sent = published(effects.as_slice(), sender.reference());
         let diagnostics = sent.get(X_URI).expect("the open file is published");
         assert_eq!(
             diagnostics[0].related_information,
@@ -3129,14 +3043,14 @@ mod tests {
     #[test]
     fn a_literal_with_only_a_host_language_problem_publishes_that_problem() {
         let mut state = with_config();
-        let (client_1, rx) = diagnostics_client(&mut state);
+        let (client_1, sender) = diagnostics_client(&mut state);
         let armed = handle(
             &mut state,
             did_open(client_1, X_URI, "export const User = iso`entity User`"),
         );
         let effects = fire(&mut state, armed);
         assert_eq!(
-            published(effects, rx.reference())[X_URI]
+            published(effects.as_slice(), sender.reference())[X_URI]
                 .iter()
                 .map(|diagnostic| diagnostic.message.as_str())
                 .collect::<Vec<_>>(),
@@ -3148,14 +3062,14 @@ mod tests {
     #[test]
     fn fixing_a_published_file_publishes_an_empty_list_once() {
         let mut state = with_config();
-        let (client_1, rx) = diagnostics_client(&mut state);
+        let (client_1, sender) = diagnostics_client(&mut state);
         let armed = handle(&mut state, did_open(client_1, X_URI, BROKEN));
         let effects = fire(&mut state, armed);
-        assert!(!published(effects, rx.reference())[X_URI].is_empty());
+        assert!(!published(effects.as_slice(), sender.reference())[X_URI].is_empty());
         let armed = handle(&mut state, change(client_1, X_URI, CLEAN));
         let effects = fire(&mut state, armed);
         assert_eq!(
-            published(effects, rx.reference()),
+            published(effects.as_slice(), sender.reference()),
             HashMap::from([(X_URI.to_owned(), Vec::new())])
         );
         let armed = handle(&mut state, change(client_1, X_URI, CLEAN));
@@ -3165,22 +3079,22 @@ mod tests {
     #[test]
     fn breaking_a_clean_file_publishes_its_errors() {
         let mut state = with_config();
-        let (client_1, rx) = diagnostics_client(&mut state);
+        let (client_1, sender) = diagnostics_client(&mut state);
         let armed = handle(&mut state, did_open(client_1, X_URI, CLEAN));
         assert!(fire(&mut state, armed).is_empty());
         let armed = handle(&mut state, change(client_1, X_URI, BROKEN));
         let effects = fire(&mut state, armed);
-        assert!(!published(effects, rx.reference())[X_URI].is_empty());
+        assert!(!published(effects.as_slice(), sender.reference())[X_URI].is_empty());
     }
 
     #[test]
     fn an_identical_change_after_a_publish_publishes_nothing() {
         let mut state = with_config();
-        let (client_1, rx) = diagnostics_client(&mut state);
+        let (client_1, sender) = diagnostics_client(&mut state);
         let armed = handle(&mut state, did_open(client_1, X_URI, BROKEN));
         let effects = fire(&mut state, armed);
         assert_eq!(
-            uris(published(effects, rx.reference()).reference()),
+            uris(published(effects.as_slice(), sender.reference()).reference()),
             HashSet::from([X_URI])
         );
         let armed = handle(&mut state, change(client_1, X_URI, BROKEN));
@@ -3190,7 +3104,7 @@ mod tests {
     #[test]
     fn two_changes_before_a_fire_publish_the_second_text_once() {
         let mut state = with_config();
-        let (client_1, rx) = diagnostics_client(&mut state);
+        let (client_1, sender) = diagnostics_client(&mut state);
         let first = handle(&mut state, did_open(client_1, X_URI, BROKEN));
         let first = armed_timer(
             first.as_slice(),
@@ -3200,7 +3114,7 @@ mod tests {
         let second = handle(&mut state, change(client_1, X_URI, EMPTY_LITERAL));
         assert!(handle(&mut state, first.to()).is_empty());
         let effects = fire(&mut state, second);
-        let sent = published(effects, rx.reference());
+        let sent = published(effects.as_slice(), sender.reference());
         assert_eq!(
             sent[X_URI]
                 .iter()
@@ -3213,7 +3127,7 @@ mod tests {
     #[test]
     fn the_same_firing_delivered_twice_publishes_once() {
         let mut state = with_config();
-        let (client_1, _rx) = diagnostics_client(&mut state);
+        let (client_1, _) = diagnostics_client(&mut state);
         let armed = handle(&mut state, did_open(client_1, X_URI, BROKEN));
         let timer = armed_timer(
             armed.as_slice(),
@@ -3240,11 +3154,11 @@ mod tests {
                     .db
                     .insert_disk_file(interned("src/x.ts"), disk.to_owned());
             }
-            let (client_1, rx) = diagnostics_client(&mut state);
+            let (client_1, sender) = diagnostics_client(&mut state);
             let armed = handle(&mut state, did_open(client_1, X_URI, BROKEN));
             let effects = fire(&mut state, armed);
             assert_eq!(
-                uris(published(effects, rx.reference()).reference()),
+                uris(published(effects.as_slice(), sender.reference()).reference()),
                 HashSet::from([X_URI]),
                 "{disk:?}"
             );
@@ -3256,7 +3170,7 @@ mod tests {
             .event;
             assert!(fire_timer(&mut state, short).is_empty());
             let effects = fire_project(&mut state, armed);
-            let sent = published(effects, rx.reference());
+            let sent = published(effects.as_slice(), sender.reference());
             assert_eq!(uris(sent.reference()), HashSet::from([X_URI]));
             assert_eq!(
                 sent[X_URI]
@@ -3277,10 +3191,10 @@ mod tests {
         let mut state = with_config();
         let y = "export const b = iso(`field Root.b { a }`)(() => null)";
         save_file(&mut state, "/tmp/proj/src/y.ts", y);
-        let (client, rx) = diagnostics_client(&mut state);
+        let (client, sender) = diagnostics_client(&mut state);
         handle(&mut state, did_open(client, X_URI, DECLARATION));
         let armed = handle(&mut state, change(client, X_URI, RENAMED));
-        (state, TestClient { client, rx }, armed)
+        (state, TestClient { client, sender }, armed)
     }
 
     const DECLARATION: &str = "export const a = iso(`field Root.a`)(() => null)";
@@ -3294,9 +3208,9 @@ mod tests {
 
     #[test]
     fn the_long_timer_publishes_the_errors_of_a_compile_for_a_file_that_is_not_open() {
-        let (mut state, TestClient { rx, .. }, armed) = renamed_in_an_editor();
+        let (mut state, TestClient { sender, .. }, armed) = renamed_in_an_editor();
         let effects = fire_project(&mut state, armed);
-        let sent = published(effects, rx.reference());
+        let sent = published(effects.as_slice(), sender.reference());
         assert_eq!(uris(sent.reference()), HashSet::from([UNOPENED_URI]));
 
         save_file(&mut state, "/tmp/proj/src/x.ts", RENAMED);
@@ -3334,19 +3248,18 @@ mod tests {
 
     #[test]
     fn the_short_timer_keeps_the_errors_of_a_file_that_is_not_open() {
-        let (mut state, TestClient { client, rx }, armed) = renamed_in_an_editor();
-        let effects = fire_project(&mut state, armed);
-        published(effects, rx.reference());
+        let (mut state, TestClient { client, sender }, armed) = renamed_in_an_editor();
+        fire_project(&mut state, armed);
         let armed = handle(&mut state, change(client, X_URI, BROKEN));
         let effects = fire(&mut state, armed);
         assert_eq!(
-            uris(published(effects, rx.reference()).reference()),
+            uris(published(effects.as_slice(), sender.reference()).reference()),
             HashSet::from([X_URI])
         );
         let armed = handle(&mut state, change(client, X_URI, DECLARATION));
         let effects = fire_project(&mut state, armed);
         assert_eq!(
-            published(effects, rx.reference()),
+            published(effects.as_slice(), sender.reference()),
             HashMap::from([
                 (X_URI.to_owned(), Vec::new()),
                 (UNOPENED_URI.to_owned(), Vec::new())
@@ -3356,13 +3269,12 @@ mod tests {
 
     #[test]
     fn deleting_a_file_that_is_not_open_clears_its_errors() {
-        let (mut state, TestClient { rx, .. }, armed) = renamed_in_an_editor();
-        let effects = fire_project(&mut state, armed);
-        published(effects, rx.reference());
+        let (mut state, TestClient { sender, .. }, armed) = renamed_in_an_editor();
+        fire_project(&mut state, armed);
         let deleted = handle(&mut state, path_deleted("/tmp/proj/src/y.ts"));
         let effects = fire_project(&mut state, deleted);
         assert_eq!(
-            published(effects, rx.reference()),
+            published(effects.as_slice(), sender.reference()),
             HashMap::from([(UNOPENED_URI.to_owned(), Vec::new())])
         );
     }
@@ -3414,7 +3326,7 @@ mod tests {
     #[test]
     fn a_compile_firing_does_not_clear_the_diagnostics_debounce() {
         let mut state = with_config();
-        let (client_1, _rx) = diagnostics_client(&mut state);
+        let (client_1, _) = diagnostics_client(&mut state);
         handle(&mut state, did_open(client_1, X_URI, BROKEN));
         let armed = handle(&mut state, file_saved("/tmp/proj/src/a.ts", CLEAN));
         let compile = armed_timer(
@@ -3434,7 +3346,7 @@ mod tests {
     #[test]
     fn a_diagnostics_firing_does_not_clear_the_compile_debounce() {
         let mut state = with_config();
-        let (client_1, _rx) = diagnostics_client(&mut state);
+        let (client_1, _) = diagnostics_client(&mut state);
         handle(&mut state, file_saved("/tmp/proj/src/a.ts", CLEAN));
         let armed = handle(&mut state, did_open(client_1, X_URI, BROKEN));
         fire(&mut state, armed);
@@ -3465,7 +3377,7 @@ mod tests {
     #[test]
     fn did_open_does_not_arm_the_compile_debounce() {
         let mut state = with_config();
-        let (client_1, _rx) = diagnostics_client(&mut state);
+        let (client_1, _) = diagnostics_client(&mut state);
         handle(&mut state, did_open(client_1, X_URI, BROKEN));
         assert!(state.timers.guard(TimerPayload::CompileDebounce).is_none());
     }
@@ -3474,11 +3386,11 @@ mod tests {
     fn a_client_without_an_open_document_receives_the_errors_of_the_project() {
         let mut state = with_config();
         save_file(&mut state, "/tmp/proj/src/x.ts", BROKEN);
-        let (tx, rx) = crossbeam::channel::unbounded();
-        let (_, armed) = start_session(&mut state, tx, diagnostics_capabilities());
+        let (sender, _) = crossbeam::channel::unbounded();
+        let (_, armed) = start_session(&mut state, sender.clone(), diagnostics_capabilities());
         let effects = fire_project(&mut state, armed);
         assert_eq!(
-            uris(published(effects, rx.reference()).reference()),
+            uris(published(effects.as_slice(), sender.reference()).reference()),
             HashSet::from([X_URI])
         );
     }
@@ -3508,16 +3420,19 @@ mod tests {
         state
             .db
             .set_disk_file(interned("src/x.ts"), error.wrap_err());
-        let (tx, rx) = crossbeam::channel::unbounded();
-        let (_, armed) = start_session(&mut state, tx, diagnostics_capabilities());
-        let sent = published(fire_project(&mut state, armed), rx.reference());
+        let (sender, _) = crossbeam::channel::unbounded();
+        let (_, armed) = start_session(&mut state, sender.clone(), diagnostics_capabilities());
+        let sent = published(
+            fire_project(&mut state, armed).as_slice(),
+            sender.reference(),
+        );
         assert_eq!(uris(sent.reference()), HashSet::from([X_URI]));
     }
 
     #[test]
     fn editor_buffers_outside_the_globs_or_skipped_by_the_host_publish_nothing() {
         let mut state = with_config();
-        let (client_1, _rx) = diagnostics_client(&mut state);
+        let (client_1, _) = diagnostics_client(&mut state);
         handle(
             &mut state,
             did_open(client_1, "file:///tmp/proj/other/x.ts", BROKEN),
@@ -3532,7 +3447,7 @@ mod tests {
     #[test]
     fn a_parse_error_in_an_iso_block_publishes_at_its_range_in_the_markdown_buffer() {
         let mut state = with_config();
-        let (client_1, rx) = diagnostics_client(&mut state);
+        let (client_1, sender) = diagnostics_client(&mut state);
         let literal = "fn\n";
         let armed = handle(
             &mut state,
@@ -3566,7 +3481,7 @@ mod tests {
             .collect::<Vec<_>>();
         assert!(!expected.is_empty());
         assert_eq!(
-            published(effects, rx.reference())[README_URI]
+            published(effects.as_slice(), sender.reference())[README_URI]
                 .iter()
                 .map(|diagnostic| (diagnostic.range, diagnostic.message.clone()))
                 .collect::<Vec<_>>(),
@@ -3577,7 +3492,7 @@ mod tests {
     #[test]
     fn an_undeclared_entity_or_a_missing_export_in_a_markdown_buffer_publishes_nothing() {
         let mut state = with_config();
-        let (client_1, _rx) = diagnostics_client(&mut state);
+        let (client_1, _) = diagnostics_client(&mut state);
         let armed = handle(
             &mut state,
             did_open_markdown(
@@ -3592,8 +3507,8 @@ mod tests {
     #[test]
     fn two_clients_with_one_path_each_receive_diagnostics_of_their_own_buffer() {
         let mut state = with_config();
-        let (client_1, rx_1) = diagnostics_client(&mut state);
-        let (client_2, rx_2) = diagnostics_client(&mut state);
+        let (client_1, sender_1) = diagnostics_client(&mut state);
+        let (client_2, sender_2) = diagnostics_client(&mut state);
         handle(&mut state, did_open(client_1, X_URI, BROKEN));
         let armed = handle(&mut state, did_open(client_2, X_URI, EMPTY_LITERAL));
         let effects = fire(&mut state, armed);
@@ -3608,9 +3523,8 @@ mod tests {
         .into_iter()
         .map(|error| error.into_lsp(|_| None))
         .collect::<Vec<_>>();
-        perform_all(effects);
-        let sent_1 = drained(rx_1.reference());
-        let sent_2 = drained(rx_2.reference());
+        let sent_1 = published(effects.as_slice(), sender_1.reference());
+        let sent_2 = published(effects.as_slice(), sender_2.reference());
         assert_eq!(sent_1, HashMap::from([(X_URI.to_owned(), expected_1)]));
         assert!(
             sent_1[X_URI]
@@ -3627,48 +3541,40 @@ mod tests {
         let armed = handle(&mut state, change(client_2, X_URI, CLEAN));
         let effects = fire(&mut state, armed);
         assert_eq!(effects.len(), 1);
-        perform_all(effects);
         assert_eq!(
-            drained(rx_2.reference()),
+            published(effects.as_slice(), sender_2.reference()),
             HashMap::from([(X_URI.to_owned(), Vec::new())])
         );
-        assert!(matches!(
-            rx_1.try_recv(),
-            Err(crossbeam::channel::TryRecvError::Empty)
-        ));
+        assert!(published(effects.as_slice(), sender_1.reference()).is_empty());
     }
 
     #[test]
     fn another_clients_editor_buffer_is_not_published_to_a_client() {
         let mut state = with_config();
-        let (client_1, rx_1) = diagnostics_client(&mut state);
-        let (_, rx_2) = diagnostics_client(&mut state);
+        let (client_1, sender_1) = diagnostics_client(&mut state);
+        let (_, sender_2) = diagnostics_client(&mut state);
         let armed = handle(&mut state, did_open(client_1, X_URI, BROKEN));
         let effects = fire(&mut state, armed);
         assert_eq!(effects.len(), 1);
-        perform_all(effects);
         assert_eq!(
-            uris(drained(rx_1.reference()).reference()),
+            uris(published(effects.as_slice(), sender_1.reference()).reference()),
             HashSet::from([X_URI])
         );
-        assert!(matches!(
-            rx_2.try_recv(),
-            Err(crossbeam::channel::TryRecvError::Empty)
-        ));
+        assert!(published(effects.as_slice(), sender_2.reference()).is_empty());
     }
 
     #[test]
     fn a_client_gone_before_the_fire_receives_nothing() {
         let mut state = with_config();
-        let (client_1, _rx_1) = diagnostics_client(&mut state);
-        let (client_2, rx_2) = diagnostics_client(&mut state);
+        let (client_1, _) = diagnostics_client(&mut state);
+        let (client_2, sender_2) = diagnostics_client(&mut state);
         handle(&mut state, did_open(client_2, X_URI, BROKEN));
         let armed = handle(&mut state, did_open(client_1, X_URI, BROKEN));
         handle(&mut state, ClientConnectionEvent::Gone(client_1).to());
         let effects = fire(&mut state, armed);
         assert_eq!(effects.len(), 1);
         assert_eq!(
-            uris(published(effects, rx_2.reference()).reference()),
+            uris(published(effects.as_slice(), sender_2.reference()).reference()),
             HashSet::from([X_URI])
         );
     }
@@ -3682,20 +3588,16 @@ mod tests {
         };
         for capabilities in [without_text_document, without_publish_diagnostics] {
             let mut state = with_config();
-            let (client_1, rx) = start_with_capabilities(&mut state, capabilities);
+            let (client_1, _) = start_with_capabilities(&mut state, capabilities);
             let armed = handle(&mut state, did_open(client_1, X_URI, BROKEN));
             assert!(fire(&mut state, armed).is_empty());
-            assert!(matches!(
-                rx.try_recv(),
-                Err(crossbeam::channel::TryRecvError::Empty)
-            ));
         }
     }
 
     #[test]
     fn rejected_document_notifications_do_not_arm_the_debounce() {
         let mut state = with_config();
-        let (client_1, _rx) = diagnostics_client(&mut state);
+        let (client_1, _) = diagnostics_client(&mut state);
         let ranged = serde_json::json!([{
             "range": {
                 "start": { "line": 0, "character": 0 },
@@ -4065,11 +3967,11 @@ mod tests {
         #[test]
         fn the_error_of_the_config_is_published_until_the_config_is_corrected() {
             let mut state = state();
-            let (_, rx) = diagnostics_client(&mut state);
+            let (_, sender) = diagnostics_client(&mut state);
             let uri = "file:///tmp/proj/isograph.config.json";
 
             let armed = handle(&mut state, invalid());
-            let sent = published(fire(&mut state, armed), rx.reference());
+            let sent = published(fire(&mut state, armed).as_slice(), sender.reference());
             assert_eq!(uris(sent.reference()), HashSet::from([uri]));
             let [error] = sent[uri].as_slice() else {
                 panic!("the config has one error");
@@ -4088,7 +3990,7 @@ mod tests {
                 valid(&["src/**"], "one", DiskScanEvent::default()),
             );
             assert_eq!(
-                published(fire(&mut state, armed), rx.reference()),
+                published(fire(&mut state, armed).as_slice(), sender.reference()),
                 HashMap::from([(uri.to_owned(), Vec::new())])
             );
         }
