@@ -1,13 +1,14 @@
 use std::collections::BTreeSet;
 
 use common_lang_types::{EntityName, RelativePathToSourceFile, SelectionName, TypeParameterName};
-use intern::string_key::Intern;
+use intern::string_key::{Intern, Lookup};
 use isograph_compiler::{
-    BOOLEAN, ClientId, CompilationProfile, CompletionCandidate, EntityKeyword, IsoType, IsographDb,
-    annotation_that_can_name_a_type_parameter, directives_to_add, entities_for_value,
-    entity_definition, entity_description, entity_for_match_arms_path, entity_names, expected_type,
-    item_context, keys_for_entity, selectables_for_record, type_parameters_for_annotation,
-    variables_for_value, variants_for_entity, variants_for_record, written_description,
+    ARRAY, BOOLEAN, ClientId, CompilationProfile, CompletionCandidate, ConstructorShape,
+    EntityKeyword, IsoType, IsographDb, annotation_that_can_name_a_type_parameter,
+    directives_to_add, entities_for_value, entity_definition, entity_description,
+    entity_for_match_arms_path, entity_names, expected_type, item_context, keys_for_entity,
+    selectables_for_record, type_parameters_for_annotation, variables_for_value,
+    variants_for_entity, variants_for_record, written_description,
 };
 use isograph_parser::{
     ArmPattern, Boolean, IsographResolutionNode, MatchArmsPath, NonConstantValueParent,
@@ -278,7 +279,8 @@ fn variable_item(variable: &VariableDeclaration) -> lsp_types::CompletionItem {
     }
 }
 
-/// `true`, `false`, and each variant behind the name of its enum.
+/// `true`, `false`, and each variant behind the name of its enum. When the type
+/// that is needed is known, also its constructor.
 fn constant_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -313,8 +315,38 @@ fn constant_items<TProfile: CompilationProfile>(
                     lsp_types::CompletionItemKind::ENUM_MEMBER,
                 )
             });
-        booleans.chain(variants)
+        let constructor =
+            expected.and_then(|expected| constructor_item(db, client, entity, expected));
+        booleans.chain(variants).chain(constructor)
     })
+}
+
+/// The start of a struct or a list of type `expected`. Its entity is `entity`.
+fn constructor_item<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    expected: &IsoType,
+) -> Option<lsp_types::CompletionItem> {
+    let definition = entity_definition(db, client, entity).as_ref()?;
+    let (name, kind) = match definition.body.as_ref().ok()? {
+        ConstructorShape::Wrapper(_) | ConstructorShape::Record(_) => {
+            (entity.lookup(), lsp_types::CompletionItemKind::STRUCT)
+        }
+        ConstructorShape::Opaque if entity == *ARRAY => {
+            ("[]", lsp_types::CompletionItemKind::VALUE)
+        }
+        ConstructorShape::Opaque | ConstructorShape::Enum(_) => return None,
+    };
+    completion_item(
+        &CompletionCandidate {
+            name,
+            description: entity_description(db, client, entity),
+            detail: expected.to_string().wrap_some(),
+        },
+        kind,
+    )
+    .wrap_some()
 }
 
 fn key_items<TProfile: CompilationProfile>(
@@ -788,6 +820,12 @@ mod tests {
             ("same<T>(|)", &["t", "u"]),
             ("same<T>(t, Option.Some(|))", &["t", "u"]),
             ("maybe { or(|) }", &["u"]),
+            ("range(|)", &["Range", "u"]),
+            ("meters(|)", &["Meters", "u"]),
+            ("pair(|)", &["Pair", "u"]),
+            ("list(|)", &["[]", "u"]),
+            ("same<Array<Range>>([|], Option.None)", &["Range", "u"]),
+            ("same<Pet>(|)", &["u"]),
             ("fn(n: String) => same<String>(|)", &["n", "s", "u"]),
         ] {
             assert_eq!(labels_by_type(selections), labels(expected), "{selections}");
@@ -867,6 +905,21 @@ mod tests {
     fn a_parameter_that_did_not_parse_leaves_the_types_of_the_others_known() {
         let marked = "iso(`field Pet.number(value: Number)`) iso(`field Pet.card(5, n: Number, s: String) { number(|) }`)";
         assert_eq!(labels_at(marked), labels(&["n"]));
+    }
+
+    #[test]
+    fn a_constructor_is_offered_with_the_type_that_is_needed() {
+        let items = items_at("iso(`struct Pair<A> @description(\"Two of a kind.\") { item: A }`) iso(`field Pet.pair(value: Pair<String>)`) iso(`field Pet.card { pair(|) }`)")
+            .expect("the caret is in a literal");
+        let [pair] = items.as_slice() else {
+            panic!("only the constructor fits");
+        };
+        assert_eq!(pair.kind, lsp_types::CompletionItemKind::STRUCT.wrap_some());
+        assert_eq!(pair.detail, "Pair<String>".to_owned().wrap_some());
+        assert_eq!(
+            pair.documentation,
+            lsp_types::Documentation::String("Two of a kind.".to_owned()).wrap_some()
+        );
     }
 
     #[test]
