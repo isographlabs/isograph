@@ -243,8 +243,14 @@ function removeStatement(t, statement) {
 function errorAt(program, code, range, message) {
   /** @param {number} position */
   const location = (position) => {
-    const lines = code.slice(0, position).split(/\r\n|[\n\r\u2028\u2029]/);
-    return { line: lines.length, column: lines[lines.length - 1]?.length ?? 0 };
+    const lineBreaks = [
+      ...code.slice(0, position).matchAll(/\r\n|[\n\r\u2028\u2029]/g),
+    ];
+    const last = lineBreaks.at(-1);
+    return {
+      line: lineBreaks.length + 1,
+      column: position - (last == null ? 0 : last.index + last[0].length),
+    };
   };
   const loc = { start: location(range.start), end: location(range.end) };
   return program.hub.buildError(
