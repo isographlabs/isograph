@@ -6,10 +6,9 @@ use prelude::Postfix;
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
-/// The name of the folder that the compiler writes for a loadable. It is a hash
-/// of the text between the backticks.
-#[derive(Debug, Clone)]
-pub struct LoadableHash(pub String);
+/// The hash of the text between the backticks of a loadable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct LoadableHash(u64);
 
 impl LoadableHash {
     pub fn of(raw: &str) -> Self {
@@ -18,13 +17,23 @@ impl LoadableHash {
             .iter()
             .take(8)
             .fold(0, |hash, byte| (hash << 8) | byte.dereference().to::<u64>());
-        Self(format!("{hash:016x}"))
+        Self(hash)
+    }
+
+    /// The name of the folder that the compiler writes for the loadable.
+    pub fn folder(self) -> String {
+        format!("{:016x}", self.0)
+    }
+
+    /// The path of the generated file from the artifact folder.
+    pub fn path_without_extension(self) -> String {
+        format!("loadables/{}/loadable", self.folder())
     }
 
     /// The path of the generated file, for an import in the file
     /// `real_filepath`. `root_dir` is the directory of the config.
     pub fn import_path(
-        &self,
+        self,
         real_filepath: &Path,
         config: &IsographProjectConfig,
         root_dir: &Path,
@@ -46,9 +55,9 @@ impl LoadableHash {
             .ok_or(ArtifactPathUnavailable)?;
 
         let file_to_artifact = PathBuf::from(format!(
-            "{}/loadables/{}/loadable.ts",
+            "{}/{}.ts",
             file_to_artifact_dir.display(),
-            self.0,
+            self.path_without_extension(),
         ));
 
         let file_to_artifact = if cfg!(target_os = "windows") {

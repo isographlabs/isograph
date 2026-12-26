@@ -2,6 +2,7 @@ use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile};
 use intern::Lookup;
+use iso_calls::LoadableHash;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_compiler::{
     ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, SelectableKey,
@@ -14,10 +15,9 @@ use crate::iso_type::typescript_type;
 use crate::module::TypeParam;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
-    DISPOSABLE_TYPES, FieldArtifact, GeneratedModule, ITEM_CLEANUP_PAIR, LoadableHash, RESOLVER,
-    RUNTIME, RecordPlanHash, constructed_field_name, entity_alias, loadable_import_name,
-    output_type_name, param_type_name, parameters_type_name, read_name, record_plan_alias,
-    resolver_alias,
+    DISPOSABLE_TYPES, FieldArtifact, GeneratedModule, ITEM_CLEANUP_PAIR, RESOLVER, RUNTIME,
+    RecordPlanHash, constructed_field_name, entity_alias, loadable_import_name, output_type_name,
+    param_type_name, parameters_type_name, read_name, record_plan_alias, resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 

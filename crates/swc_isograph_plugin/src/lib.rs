@@ -241,7 +241,7 @@ impl IsoLiteralCompilerVisitor<'_> {
                 let item = if let Some(import) = imports.iter().find(|import| import.path == path) {
                     import.item.clone()
                 } else {
-                    let ident_name = format!("_loadable__{}", hash.0);
+                    let ident_name = format!("_loadable__{}", hash.folder());
                     let item = Ident::new_private(ident_name.to(), DUMMY_SP);
                     imports.push(IsographImport {
                         path,

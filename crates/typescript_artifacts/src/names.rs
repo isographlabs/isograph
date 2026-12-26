@@ -5,7 +5,7 @@ use std::fmt;
 
 use common_lang_types::{DiagnosticResult, EntityName, LoadableText, SelectableName, VariantName};
 use intern::Lookup;
-use iso_calls::ISO_FILE;
+use iso_calls::{ISO_FILE, LoadableHash};
 use iso_types::{ParentKey, ParentKeyKind};
 use isograph_compiler::{
     ArgumentValue, ArtifactPath, CompilationProfile, FieldOwner, IsographDb, LoadablePlanKey,
@@ -100,9 +100,7 @@ impl GeneratedModule {
                 format!("every_type/fields/{field}/{}", artifact.stem())
             }
             Self::RecordPlans(RecordPlanHash(hash)) => format!("record_plans/{hash:016x}"),
-            Self::Loadables(LoadableHash(hash)) => {
-                format!("loadables/{hash:016x}/loadable")
-            }
+            Self::Loadables(hash) => hash.path_without_extension(),
         }
     }
 }
@@ -186,16 +184,12 @@ pub(crate) fn resolver_alias(key: SelectableKey) -> String {
     field_name(key, "resolver")
 }
 
-/// The hash of the text of a loadable.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct LoadableHash(u64);
-
 pub(crate) fn loadable_hash(text: LoadableText) -> LoadableHash {
-    LoadableHash(hash_of_text(text.lookup()))
+    LoadableHash::of(text.lookup())
 }
 
 pub(crate) fn loadable_import_name(key: LoadableHash) -> String {
-    format!("loadable__{:016x}", key.0)
+    format!("loadable__{}", key.folder())
 }
 
 pub(crate) fn variant_tag(entity: EntityName, variant: VariantName) -> String {
@@ -214,15 +208,12 @@ pub(crate) fn record_plan_hash<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     key: &LoadablePlanKey,
 ) -> RecordPlanHash {
-    RecordPlanHash(hash_of_text(text_for_hash(db, key).as_str()))
-}
-
-/// The first 8 bytes of the SHA-256 of `text`, most significant byte first.
-fn hash_of_text(text: &str) -> u64 {
-    Sha256::digest(text)
+    // The first 8 bytes, most significant byte first.
+    let hash = Sha256::digest(text_for_hash(db, key))
         .iter()
         .take(8)
-        .fold(0, |hash, byte| (hash << 8) | byte.dereference().to::<u64>())
+        .fold(0, |hash, byte| (hash << 8) | byte.dereference().to::<u64>());
+    RecordPlanHash(hash)
 }
 
 /// Each reader and each captured value of `key` on its own line. Two keys of
