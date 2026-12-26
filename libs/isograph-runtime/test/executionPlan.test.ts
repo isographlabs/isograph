@@ -431,6 +431,27 @@ describe('createNoopStore', () => {
       expect(value).toEqual(['b', 'a', 3, 'text', { key: 'a' }, ['b']]);
     });
 
+    test('two runs of a plan pass the same object for a literal', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructOpaqueField',
+          field: opaque('a', ({ parameters: [side] }) => side),
+          selfKey: null,
+          args: [
+            {
+              kind: 'Literal',
+              value: { kind: 'Neighbor.Successor', value: null },
+            },
+          ],
+          data: null,
+        },
+      ];
+      const [first] = execute(plan, [], null);
+      const [second] = execute(plan, [], null);
+      expect(first).toEqual({ kind: 'Neighbor.Successor', value: null });
+      expect(second).toBe(first);
+    });
+
     test('a field of a step without arguments receives empty parameters', () => {
       const plan: ExecutionPlan = [
         {

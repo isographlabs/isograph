@@ -157,15 +157,21 @@ type SelectionData = { readonly [alias: SelectionName]: unknown };
 
 type ArgumentValue =
   | { readonly kind: 'Variable'; readonly index: VariableIndex }
-  | {
-      readonly kind: 'Literal';
-      readonly value: string | number | boolean | null;
-    }
+  /** The field receives `value` itself, so each run passes the same object. */
+  | { readonly kind: 'Literal'; readonly value: LiteralValue }
   | {
       readonly kind: 'Object';
       readonly value: ReadonlyArray<readonly [string, ArgumentValue]>;
     }
   | { readonly kind: 'List'; readonly value: ReadonlyArray<ArgumentValue> };
+
+type LiteralValue =
+  | string
+  | number
+  | boolean
+  | null
+  | ReadonlyArray<LiteralValue>
+  | { readonly [name: string]: LiteralValue };
 
 /** An array of variables. Only a `VariableIndex` can read from it. */
 type Variables = { readonly [index: VariableIndex]: unknown };
