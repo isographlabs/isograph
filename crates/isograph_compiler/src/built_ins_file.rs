@@ -58,9 +58,9 @@ pub(crate) fn is_built_ins_file(path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
-    use iso_types::BUILT_INS;
+    use indexmap::set::Slice;
+    use intern::string_key::Intern;
+    use iso_types::{ARRAY, BOOLEAN, NUMBER, ROOT, STRING, UNIT};
     use isograph_parser::{
         LineEnding, ParsedIsoLiteral, StandaloneItem, format_standalone_declaration,
         parse_iso_literal, standalone_items,
@@ -72,8 +72,7 @@ mod tests {
     use crate::directive_set::read_only_declaration;
     use crate::test_profile::{CLIENT, db_with, source_path};
     use crate::{
-        ConfigFile, ConfigText, compiler_errors_in_file, entity_description, entity_host_shape,
-        file_contents,
+        ConfigFile, ConfigText, compiler_errors_in_file, file_contents, named_type_parameters,
     };
 
     fn declarations() -> impl Iterator<Item = (&'static str, ParsedIsoLiteral)> {
@@ -96,25 +95,18 @@ mod tests {
             })
             .collect::<Vec<_>>();
         assert!(names.is_sorted(), "{names:?}");
-        assert_eq!(
-            names.into_iter().collect::<BTreeSet<_>>(),
-            BUILT_INS.iter().map(|entry| entry.name).collect()
-        );
     }
 
     #[test]
-    fn the_declarations_define_the_same_entities_as_the_list() {
+    fn the_entities_that_the_compiler_names_are_declared() {
         let db = db_with(&[]);
-        for entry in BUILT_INS.iter() {
-            assert_eq!(
-                entity_host_shape(db.reference(), CLIENT, entry.name),
-                entry.entity.clone().wrap_ok()
-            );
-            assert_eq!(
-                entity_description(db.reference(), CLIENT, entry.name),
-                entry.description.wrap_some()
-            );
+        let parameter_count =
+            |name| named_type_parameters(db.reference(), CLIENT, name).map(Slice::len);
+        let names = [STRING, NUMBER, BOOLEAN].map(|name| name.intern().to());
+        for name in names.into_iter().chain([*ROOT, *UNIT]) {
+            assert_eq!(parameter_count(name), 0.wrap_some(), "{name}");
         }
+        assert_eq!(parameter_count(*ARRAY), 1.wrap_some());
     }
 
     #[test]

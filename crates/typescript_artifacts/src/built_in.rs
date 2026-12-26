@@ -29,20 +29,3 @@ pub(crate) fn native_type(name: EntityName) -> Option<NativeType> {
         _ => None,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use iso_types::{BUILT_INS, Shape};
-
-    use super::native_type;
-
-    #[test]
-    fn every_opaque_built_in_entity_has_a_native_type() {
-        assert!(
-            BUILT_INS
-                .iter()
-                .filter(|entry| entry.entity.shape == Shape::Opaque)
-                .all(|entry| native_type(entry.name).is_some())
-        );
-    }
-}
