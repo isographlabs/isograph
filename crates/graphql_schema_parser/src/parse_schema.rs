@@ -3,7 +3,7 @@ use nonempty::NonEmpty;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::keyword::{BooleanOrNullKeyword, DefinitionKeyword, ExtensionKeyword};
+use crate::keyword::{BooleanOrNullKeyword, DefinitionKeyword, EXTEND, ExtensionKeyword, ON};
 use crate::recovery::skip_failed_definition;
 use crate::string_value::consume_string_value_if;
 use crate::token_cursor::TokenCursor;
@@ -86,7 +86,7 @@ fn parse_definition_or_extension_or_skip(
 fn parse_type_system_definition_or_extension(
     cursor: &mut TokenCursor<'_>,
 ) -> Result<TypeSystemDefinitionOrExtension, DefinitionError> {
-    if cursor.consume_keyword_if("extend").is_some() {
+    if cursor.consume_keyword_if(EXTEND).is_some() {
         return TypeSystemDefinitionOrExtension::Extension(parse_type_system_extension(cursor)?)
             .wrap_ok();
     }
@@ -472,8 +472,8 @@ fn parse_directive_definition(
             None => DirectiveRepeatability::NotRepeatable,
         };
         cursor
-            .require_keyword("on")
-            .map_err(|()| cursor.expected(Expectation::Keyword("on")))?;
+            .require_keyword(ON)
+            .map_err(|()| cursor.expected(Expectation::Keyword(ON)))?;
         DirectiveDefinition {
             description,
             name,

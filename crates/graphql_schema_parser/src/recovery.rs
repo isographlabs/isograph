@@ -3,7 +3,7 @@ use std::str::FromStr;
 use span::WithSpan;
 
 use crate::GraphQLTokenKind;
-use crate::keyword::DefinitionKeyword;
+use crate::keyword::{DefinitionKeyword, EXTEND};
 use crate::token_cursor::{TokenCursor, TokenIndex};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -62,5 +62,5 @@ fn starts_definition(cursor: &TokenCursor<'_>) -> bool {
 fn is_top_level_keyword(cursor: &TokenCursor<'_>, token: WithSpan<GraphQLTokenKind>) -> bool {
     let text = &cursor.text()[token.location.as_usize_range()];
     token.item == GraphQLTokenKind::Identifier
-        && (text == "extend" || DefinitionKeyword::from_str(text).is_ok())
+        && (text == EXTEND || DefinitionKeyword::from_str(text).is_ok())
 }
