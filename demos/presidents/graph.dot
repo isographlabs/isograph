@@ -121,6 +121,7 @@ digraph {
   "President.RevealFunFact" -> "President.RevealFunFact.fn$90" [style=solid]
   "President.RevealFunFact.fn$90" -> "President.birthplace" [style=dashed]
   "President.RevealFunFact.fn$90" -> "President.funFact" [style=dashed]
+  "President.RevealFunFact.fn$90" -> "President.name" [style=dashed]
   "President.TabTitle" -> "President.name" [style=solid]
   "President.ZoomControls" -> "President.zoom" [style=solid]
   "President.ZoomablePortrait" -> "President.Portrait" [style=solid]

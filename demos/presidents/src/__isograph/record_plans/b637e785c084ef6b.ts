@@ -27,11 +27,15 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'birthplace' as SelectionName,
-          valueIndex: 0 as ValueIndex,
+          valueIndex: 1 as ValueIndex,
         },
         {
           alias: 'funFact' as SelectionName,
-          valueIndex: 1 as ValueIndex,
+          valueIndex: 2 as ValueIndex,
+        },
+        {
+          alias: 'name' as SelectionName,
+          valueIndex: 0 as ValueIndex,
         },
       ],
     },
@@ -40,7 +44,7 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 2 as ValueIndex,
+        valueIndex: 3 as ValueIndex,
       },
     ]),
   ],

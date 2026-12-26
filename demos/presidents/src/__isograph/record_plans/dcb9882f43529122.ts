@@ -16,7 +16,7 @@ import {
   zoom as President__zoom__resolver,
 } from '../../data-layer/fields.ts';
 import record_plan__2bd69ad8cacc840d from './2bd69ad8cacc840d';
-import record_plan__c91c4e5aea184eb6 from './c91c4e5aea184eb6';
+import record_plan__b637e785c084ef6b from './b637e785c084ef6b';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -53,23 +53,6 @@ export default (): NestedPlan => (recordPlan ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'Loadable',
-      plan: record_plan__c91c4e5aea184eb6,
-      capturedVariables: [],
-      capturedValues: [],
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: President__RevealFunFact__resolver,
-      args: [],
-      data: [
-        {
-          alias: 'loadFacts' as SelectionName,
-          valueIndex: 5 as ValueIndex,
-        },
-      ],
-    },
-    {
       kind: 'ConstructDisposableOpaqueField',
       field: President__TabTitle__resolver,
       args: [],
@@ -98,7 +81,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
         {
           alias: 'url' as SelectionName,
-          valueIndex: 8 as ValueIndex,
+          valueIndex: 6 as ValueIndex,
         },
       ],
     },
@@ -117,7 +100,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
         {
           alias: 'portrait' as SelectionName,
-          valueIndex: 9 as ValueIndex,
+          valueIndex: 7 as ValueIndex,
         },
       ],
     },
@@ -134,7 +117,7 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'zoom' as SelectionName,
-          valueIndex: 11 as ValueIndex,
+          valueIndex: 9 as ValueIndex,
         },
       ],
     },
@@ -145,15 +128,34 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'Portrait' as SelectionName,
-          valueIndex: 10 as ValueIndex,
+          valueIndex: 8 as ValueIndex,
         },
         {
           alias: 'ZoomControls' as SelectionName,
-          valueIndex: 12 as ValueIndex,
+          valueIndex: 10 as ValueIndex,
         },
         {
           alias: 'zoom' as SelectionName,
-          valueIndex: 11 as ValueIndex,
+          valueIndex: 9 as ValueIndex,
+        },
+      ],
+    },
+    {
+      kind: 'Loadable',
+      plan: record_plan__b637e785c084ef6b,
+      capturedVariables: [],
+      capturedValues: [
+        2 as ValueIndex,
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__RevealFunFact__resolver,
+      args: [],
+      data: [
+        {
+          alias: 'loadFacts' as SelectionName,
+          valueIndex: 12 as ValueIndex,
         },
       ],
     },
@@ -176,15 +178,15 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'RevealFunFact' as SelectionName,
-        valueIndex: 6 as ValueIndex,
+        valueIndex: 13 as ValueIndex,
       },
       {
         alias: 'TabTitle' as SelectionName,
-        valueIndex: 7 as ValueIndex,
+        valueIndex: 5 as ValueIndex,
       },
       {
         alias: 'ZoomablePortrait' as SelectionName,
-        valueIndex: 13 as ValueIndex,
+        valueIndex: 11 as ValueIndex,
       },
     ]),
   ],

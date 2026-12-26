@@ -47,7 +47,9 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'Loadable',
       plan: record_plan__dde7138859b346cf,
-      capturedVariables: [],
+      capturedVariables: [
+        0 as VariableIndex,
+      ],
       capturedValues: [],
     },
     {

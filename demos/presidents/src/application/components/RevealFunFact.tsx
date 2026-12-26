@@ -14,6 +14,7 @@ export const RevealFunFact = iso(`
   "Both requests start at the click."
   {
     loadFacts: fn() => {
+      name
       funFact
       birthplace
     }
@@ -76,7 +77,11 @@ export const RevealFunFact = iso(`
                 )}
               >
                 <ReadRequest request={state.birthplace}>
-                  {(birthplace) => <p>Born in {birthplace}.</p>}
+                  {(birthplace) => (
+                    <p>
+                      {state.name} was born in {birthplace}.
+                    </p>
+                  )}
                 </ReadRequest>
               </ErrorBoundary>
             </Suspense>

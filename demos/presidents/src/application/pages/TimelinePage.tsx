@@ -1,7 +1,8 @@
 import { useCell, useConnectionSpecPagination } from '@isograph/react';
 import { getPromiseState, readPromise } from '@isograph/runtime';
-import { Suspense, useEffect, useRef } from 'react';
+import { Suspense, useCallback, useEffect, useRef } from 'react';
 import { iso } from '../../__isograph/iso';
+import type { Cursor, Option } from '../../__isograph/types';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
 import { ErrorBoundary } from '../components/ErrorBoundary';
@@ -23,10 +24,10 @@ export const TimelinePage = iso(`
         endCursor
       }
     }
-    loadMoreTerms: fn(
-      first: Number
-      after: Option<Cursor>
-    ) => presidentsConnection(first, after) {
+    loadMoreTerms: fn(after: Option<Cursor>) => presidentsConnection(
+      pageSize
+      after
+    ) {
       edges {
         node {
           number
@@ -44,8 +45,12 @@ export const TimelinePage = iso(`
 
   function TermList({ onSelect }: SelectProps) {
     const { loadMoreTerms, firstPage } = useCell(data);
+    const loadPage = useCallback(
+      (_first: number, after: Option<Cursor>) => loadMoreTerms(after),
+      [loadMoreTerms],
+    );
     const { results, requestId, latest } = useConnectionSpecPagination(
-      loadMoreTerms,
+      loadPage,
       readPromise(firstPage),
     );
     return (
