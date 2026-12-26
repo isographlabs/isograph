@@ -1,5 +1,5 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { DataCell } from '@isograph/runtime';
+import type { DataCell, ReadonlyCell } from '@isograph/runtime';
 import type { Root__presidentsConnection__read } from '../../../../entities/Root/fields/presidentsConnection/output_type';
 import type { Term__TimelineRow__output_type } from '../../../../entities/Term/fields/TimelineRow/output_type';
 import type { Cursor, Option, TermNumber } from '../../../../types';
@@ -26,7 +26,9 @@ export type Root__TimelinePage__param = {
       after: Option<Cursor>,
       attempt: number,
     ) => ItemCleanupPair<
-      ReturnType<typeof Root__presidentsConnection__read<Type0__Term>>
+      ReadonlyCell<
+        ReturnType<typeof Root__presidentsConnection__read<Type0__Term>>
+      >
     >;
   }>;
   readonly parameters: Root__TimelinePage__parameters;

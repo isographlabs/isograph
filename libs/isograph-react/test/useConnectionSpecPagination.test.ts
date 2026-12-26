@@ -1,5 +1,10 @@
 // @vitest-environment happy-dom
-import { getPromiseState, readPromise, wrapPromise } from '@isograph/runtime';
+import {
+  getPromiseState,
+  type ReadonlyCell,
+  readPromise,
+  wrapPromise,
+} from '@isograph/runtime';
 import { act, renderHook } from '@testing-library/react';
 import { assert, expect, test, vi } from 'vitest';
 import { useConnectionSpecPagination } from '../src/index';
@@ -28,9 +33,14 @@ const firstPage = {
   pageInfo: { hasNextPage: true, endCursor: 'cursor b' },
 };
 
+const constantCell = <T>(value: T): ReadonlyCell<T> => ({
+  subscribe: () => [value, () => {}],
+  getUnsafe: () => value,
+});
+
 function openList(fetch: typeof fetchPage, first = firstPage) {
   const load = (first: number, after: string | null) =>
-    [wrapPromise(fetch(first, after)), () => {}] as const;
+    [constantCell(wrapPromise(fetch(first, after))), () => {}] as const;
   return renderHook(() => useConnectionSpecPagination(load, first));
 }
 

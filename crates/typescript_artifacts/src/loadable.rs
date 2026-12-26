@@ -168,7 +168,7 @@ fn literal_function_type<TProfile: CompilationProfile>(
     loadable_function_type(db, client, TypeOwner::Loadable, loadable, imports)
 }
 
-/// `<T>(<parameters>) => ItemCleanupPair<value>`
+/// `<T>(<parameters>) => ItemCleanupPair<ReadonlyCell<value>>`
 pub(crate) fn loadable_function_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -198,10 +198,11 @@ pub(crate) fn loadable_function_type<TProfile: CompilationProfile>(
             .wrap_ok()
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
+    let cell = imports.generic_runtime_type(RuntimeTypeName::ReadonlyCell, value.wrap_vec())?;
     FunctionType {
         type_params,
         params,
-        return_type: imports.item_cleanup_pair(value)?,
+        return_type: imports.item_cleanup_pair(cell)?,
     }
     .wrap_ok()
 }

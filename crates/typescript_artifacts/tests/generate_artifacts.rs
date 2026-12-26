@@ -349,7 +349,7 @@ fn a_loadable_returns_what_a_selection_of_its_field_without_a_selection_set_read
     );
     assert!(
         without_whitespace(loadable)
-            .contains("asItemCleanupPair<ReturnType<typeofRoot__user__read<User>>>;"),
+            .contains("asItemCleanupPair<ReadonlyCell<ReturnType<typeofRoot__user__read<User>>>>;"),
         "{loadable}"
     );
     let plan = plan_of_loadable(artifacts.as_slice(), "fn() => user");
@@ -361,7 +361,8 @@ fn a_loadable_returns_what_a_selection_of_its_field_without_a_selection_set_read
         in_loadable("fn() => Page", "loadable.ts").as_str(),
     );
     assert!(
-        without_whitespace(page).contains("asItemCleanupPair<Root__Page__output_type>;"),
+        without_whitespace(page)
+            .contains("asItemCleanupPair<ReadonlyCell<Root__Page__output_type>>;"),
         "{page}"
     );
 }
@@ -1276,7 +1277,7 @@ fn a_loadable_with_a_selection_set_returns_the_object_of_the_set() {
     );
     assert!(
         without_whitespace(loadable).contains(
-            "asItemCleanupPair<ReturnType<typeofRoot__user__read<{readonlyname:User__name__output_type;}>>>;"
+            "asItemCleanupPair<ReadonlyCell<ReturnType<typeofRoot__user__read<{readonlyname:User__name__output_type;}>>>>;"
         ),
         "{loadable}"
     );
@@ -1346,7 +1347,8 @@ fn a_loadable_with_a_set_returns_an_object() {
             in_loadable(literal, "loadable.ts").as_str(),
         );
         assert!(
-            without_whitespace(loadable).contains(format!("asItemCleanupPair<{result}>").as_str()),
+            without_whitespace(loadable)
+                .contains(format!("asItemCleanupPair<ReadonlyCell<{result}>>").as_str()),
             "{loadable}"
         );
     }
@@ -2046,19 +2048,23 @@ fn a_loadable_in_a_field_is_a_function_in_the_parameter_type() {
     for (path, expected) in [
         (
             "entities/User/fields/Page/param_type.ts",
-            "readonlydetails:(size:number)=>ItemCleanupPair<{readonlyphoto:User__photo__output_type;}>;readonlyempty:()=>ItemCleanupPair<Record<PropertyKey,never>>;readonlylater:()=>ItemCleanupPair<ReturnType<typeofUser__friend__read<User>>>;readonlyname:()=>ItemCleanupPair<User__name__output_type>;readonlyphoto:(size:number)=>ItemCleanupPair<User__photo__output_type>;readonlywithBraces:()=>ItemCleanupPair<ReturnType<typeofUser__friend__read<{readonlyname:User__name__output_type;readonlyphoto:(size:number,)=>ItemCleanupPair<User__photo__output_type>;}>>>;",
+            "readonlydetails:(size:number)=>ItemCleanupPair<ReadonlyCell<{readonlyphoto:User__photo__output_type;}>>;readonlyempty:()=>ItemCleanupPair<ReadonlyCell<Record<PropertyKey,never>>>;readonlylater:()=>ItemCleanupPair<ReadonlyCell<ReturnType<typeofUser__friend__read<User>>>>;readonlyname:()=>ItemCleanupPair<ReadonlyCell<User__name__output_type>>;readonlyphoto:(size:number)=>Type0__User;readonlywithBraces:()=>ItemCleanupPair<ReadonlyCell<ReturnType<typeofUser__friend__read<{readonlyname:User__name__output_type;readonlyphoto:(size:number)=>Type0__User;}>>>>;",
+        ),
+        (
+            "entities/User/fields/Page/param_type.ts",
+            "typeType0__User=ItemCleanupPair<ReadonlyCell<User__photo__output_type>>;",
         ),
         (
             "entities/Box/fields/Pair/param_type.ts",
-            "readonlyboth:(right:T)=>ItemCleanupPair<Box__both__output_type<T,T>>;",
+            "readonlyboth:(right:T,)=>ItemCleanupPair<ReadonlyCell<Box__both__output_type<T,T>>>;",
         ),
         (
             "entities/Box/fields/Generic/param_type.ts",
-            "readonlyboth:<U>(right:U,)=>ItemCleanupPair<()=>ItemCleanupPair<Box__both__output_type<T,U>>>;",
+            "readonlyboth:<U>(right:U,)=>ItemCleanupPair<ReadonlyCell<()=>ItemCleanupPair<ReadonlyCell<Box__both__output_type<T,U>>>>>;",
         ),
         (
             "entities/User/fields/Plain/param_type.ts",
-            "readonlyfind:<U>(key:U,)=>ItemCleanupPair<ReturnType<typeofUser__find__read<U,Option<U>>>>;",
+            "readonlyfind:<U>(key:U,)=>ItemCleanupPair<ReadonlyCell<ReturnType<typeofUser__find__read<U,Option<U>>>>>;",
         ),
     ] {
         let text = without_whitespace(text_at(artifacts.as_slice(), path));

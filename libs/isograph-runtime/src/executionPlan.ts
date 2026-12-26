@@ -126,7 +126,7 @@ type LoadableStep = {
  * entry of a reader with a selection set reads the values of `steps`. The entry
  * of a reader without one is `readRecord`, which comes first.
  *
- * A `fn` runs only `steps`. Its value is the last value of `steps`.
+ * A `fn` runs only `steps`. A call returns the last value of `steps` in a cell.
  *
  * A step holds a function that returns the `NestedPlan`, so that a step of a
  * `NestedPlan` can hold that same `NestedPlan`.
@@ -403,7 +403,8 @@ export function createNoopStore(): Store {
 }
 
 /**
- * Runs `plan` on `record` and returns the last value of the plan. The caller
+ * Runs `plan` on `record` and returns the last value of the plan in a cell,
+ * because a store can change it. For now, no store does. The caller
  * must run the returned cleanup exactly once. A cleanup that throws stops the
  * reverse walk.
  *
@@ -418,7 +419,7 @@ export function execute(
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
-): ItemCleanupPair<unknown> {
+): ItemCleanupPair<ReadonlyCell<unknown>> {
   return executeWithCapturedValues(store, plan, variables, record, null, []);
 }
 
@@ -429,7 +430,7 @@ function executeWithCapturedValues(
   record: unknown,
   source: Pointer,
   capturedValues: ReadonlyArray<PlanValue>,
-): ItemCleanupPair<unknown> {
+): ItemCleanupPair<ReadonlyCell<unknown>> {
   const [{ values }, dispose] = runPlan(
     store,
     plan,
@@ -442,7 +443,7 @@ function executeWithCapturedValues(
   if (last == null) {
     throw new Error('The plan of a `fn` has no value to return.');
   }
-  return [last.value, dispose];
+  return [createConstantCell(last.value), dispose];
 }
 
 /**
@@ -710,7 +711,9 @@ function constructLoadable(
   record: unknown,
   source: Pointer,
 ): ItemCleanupPair<
-  (...parameters: ReadonlyArray<unknown>) => ItemCleanupPair<unknown>
+  (
+    ...parameters: ReadonlyArray<unknown>
+  ) => ItemCleanupPair<ReadonlyCell<unknown>>
 > {
   const capturedVariables = step.capturedVariables.map(
     (index) => variables[index],

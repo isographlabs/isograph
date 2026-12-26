@@ -1,4 +1,5 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type { ReadonlyCell } from '@isograph/runtime';
 import { expect, test, vi } from 'vitest';
 import type { Root__TimelinePage__param } from '../src/__isograph/entities/Root/fields/TimelinePage/param_type';
 import { iso } from '../src/__isograph/iso';
@@ -29,10 +30,13 @@ test('the generated plan of the timeline loads two pages of the same size', asyn
     return { numbers: edges.map(({ node }) => node.number), pageInfo };
   };
 
-  const [page, disposePage] = iso(
+  const [pageCell, disposePage] = iso(
     `fn(pageSize: Number) => TimelinePage(pageSize)`,
-  )(noopEnvironment, 2) as unknown as ItemCleanupPair<TimelineData>;
+  )(noopEnvironment, 2) as unknown as ItemCleanupPair<
+    ReadonlyCell<TimelineData>
+  >;
   onTestFinished(disposePage);
+  const page = pageCell.getUnsafe();
   const first = await load(page.firstPage);
   expect(first.numbers).toEqual([1, 2]);
 
@@ -41,5 +45,5 @@ test('the generated plan of the timeline loads two pages of the same size', asyn
     1,
   );
   onTestFinished(disposeConnection);
-  expect((await load(connection)).numbers).toEqual([3, 4]);
+  expect((await load(connection.getUnsafe())).numbers).toEqual([3, 4]);
 });

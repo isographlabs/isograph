@@ -21,10 +21,67 @@ export const RevealFunFact = iso(`
   }
 `)(({ data, self }) => {
   log('constructing', `President(${self}).RevealFunFact`);
+
+  type Facts = ReturnType<ReturnType<typeof data.getUnsafe>['loadFacts']>[0];
+
+  function RevealedFacts({ facts }: { readonly facts: Facts }) {
+    const revealed = useCell(facts);
+    return (
+      <Suspense fallback={<p className="fun-fact-pending">Loading…</p>}>
+        <ErrorBoundary
+          fallback={(reset) => (
+            <>
+              <p>The fun fact did not load.</p>
+              <button
+                type="button"
+                className="step"
+                onClick={() => {
+                  revealed.funFact.retry();
+                  reset();
+                }}
+              >
+                Try again
+              </button>
+            </>
+          )}
+        >
+          <ReadRequest request={revealed.funFact}>
+            {(funFact) => <p>{funFact}</p>}
+          </ReadRequest>
+        </ErrorBoundary>
+        <ErrorBoundary
+          fallback={(reset) => (
+            <>
+              <p>The birthplace did not load.</p>
+              <button
+                type="button"
+                className="step"
+                onClick={() => {
+                  revealed.birthplace.retry();
+                  reset();
+                }}
+              >
+                Try again
+              </button>
+            </>
+          )}
+        >
+          <ReadRequest request={revealed.birthplace}>
+            {(birthplace) => (
+              <p>
+                {revealed.name} was born in {birthplace}.
+              </p>
+            )}
+          </ReadRequest>
+        </ErrorBoundary>
+      </Suspense>
+    );
+  }
+
   return function RevealFunFactComponent() {
     const { loadFacts } = useCell(data);
     const { state, setState, clearState } =
-      useUpdatableDisposableClearableState<ReturnType<typeof loadFacts>[0]>();
+      useUpdatableDisposableClearableState<Facts>();
     return (
       <div className="fun-fact">
         {state === UNASSIGNED_STATE ? (
@@ -37,54 +94,7 @@ export const RevealFunFact = iso(`
           </button>
         ) : (
           <>
-            <Suspense fallback={<p className="fun-fact-pending">Loading…</p>}>
-              <ErrorBoundary
-                fallback={(reset) => (
-                  <>
-                    <p>The fun fact did not load.</p>
-                    <button
-                      type="button"
-                      className="step"
-                      onClick={() => {
-                        state.funFact.retry();
-                        reset();
-                      }}
-                    >
-                      Try again
-                    </button>
-                  </>
-                )}
-              >
-                <ReadRequest request={state.funFact}>
-                  {(funFact) => <p>{funFact}</p>}
-                </ReadRequest>
-              </ErrorBoundary>
-              <ErrorBoundary
-                fallback={(reset) => (
-                  <>
-                    <p>The birthplace did not load.</p>
-                    <button
-                      type="button"
-                      className="step"
-                      onClick={() => {
-                        state.birthplace.retry();
-                        reset();
-                      }}
-                    >
-                      Try again
-                    </button>
-                  </>
-                )}
-              >
-                <ReadRequest request={state.birthplace}>
-                  {(birthplace) => (
-                    <p>
-                      {state.name} was born in {birthplace}.
-                    </p>
-                  )}
-                </ReadRequest>
-              </ErrorBoundary>
-            </Suspense>
+            <RevealedFacts facts={state} />
             <button type="button" className="step" onClick={clearState}>
               Hide fun fact
             </button>

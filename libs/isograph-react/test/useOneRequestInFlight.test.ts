@@ -3,25 +3,31 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   getPromiseState,
   type PromiseWrapper,
+  type ReadonlyCell,
   readPromise,
   wrapPromise,
+  wrapResolvedValue,
 } from '@isograph/runtime';
 import { act, renderHook } from '@testing-library/react';
 import { StrictMode, useLayoutEffect } from 'react';
 import { assert, expect, test, vi } from 'vitest';
 import { type Requests, useOneRequestInFlight } from '../src/index';
 
-const upper = (
+const constantCell = <T>(value: T): ReadonlyCell<T> => ({
+  subscribe: () => [value, () => {}],
+  getUnsafe: () => value,
+});
+
+type Load = (
   letter: string,
-  cleanup = () => {},
-): ItemCleanupPair<PromiseWrapper<string>> => [
-  wrapPromise(Promise.resolve(letter.toUpperCase())),
+) => ItemCleanupPair<ReadonlyCell<PromiseWrapper<string>>>;
+
+const upper = (letter: string, cleanup = () => {}): ReturnType<Load> => [
+  constantCell(wrapPromise(Promise.resolve(letter.toUpperCase()))),
   cleanup,
 ];
 
-const renderRequests = (
-  load: (letter: string) => ItemCleanupPair<PromiseWrapper<string>>,
-) =>
+const renderRequests = (load: Load) =>
   renderHook((currentLoad) => useOneRequestInFlight(currentLoad), {
     initialProps: load,
   });
@@ -86,7 +92,7 @@ test('retry repeats the failed request and keeps the earlier values', async () =
     .fn((letter: string) => upper(letter))
     .mockReturnValueOnce(upper('a'))
     .mockReturnValueOnce([
-      wrapPromise(Promise.reject('offline')),
+      constantCell(wrapPromise(Promise.reject('offline'))),
       disposeFailed,
     ]);
   const { result } = renderRequests(load);
@@ -107,7 +113,10 @@ test('retry repeats the failed request and keeps the earlier values', async () =
 test('retry of an older list keeps the values', async () => {
   const load = vi
     .fn((letter: string) => upper(letter))
-    .mockReturnValueOnce([wrapPromise(Promise.reject('offline')), () => {}]);
+    .mockReturnValueOnce([
+      constantCell(wrapPromise(Promise.reject('offline'))),
+      () => {},
+    ]);
   const { result } = renderRequests(load);
   await fetchMore(result.current, 'a');
   const state = getPromiseState(result.current.latest);
@@ -149,7 +158,8 @@ test.each(['resolve', 'reject'] as const)(
   'the result changes when the request settles with %s',
   async (settle) => {
     const request = Promise.withResolvers<string>();
-    const load = () => [wrapPromise(request.promise), () => {}] as const;
+    const load = () =>
+      [constantCell(wrapPromise(request.promise)), () => {}] as const;
     const { result } = renderRequests(load);
     await fetchMore(result.current, 'a');
     const pending = result.current;
@@ -158,3 +168,29 @@ test.each(['resolve', 'reject'] as const)(
     expect(result.current).not.toBe(pending);
   },
 );
+
+test('a later value in the cell of an earlier request replaces its value until the list unmounts', async () => {
+  let current: PromiseWrapper<string> = wrapPromise(Promise.resolve('A'));
+  const listeners = new Set<(next: PromiseWrapper<string>) => void>();
+  const cell: ReadonlyCell<PromiseWrapper<string>> = {
+    subscribe: (onChange) => {
+      listeners.add(onChange);
+      return [current, () => listeners.delete(onChange)];
+    },
+    getUnsafe: () => current,
+  };
+  const load: Load = (letter) =>
+    letter === 'a' ? [cell, () => {}] : upper(letter);
+  const { result, unmount } = renderRequests(load);
+  await fetchMore(result.current, 'a');
+  await fetchMore(result.current, 'b');
+
+  await act(async () => {
+    current = wrapResolvedValue('later A');
+    listeners.forEach((onChange) => onChange(current));
+  });
+  expect(result.current.values).toEqual(['later A', 'B']);
+
+  unmount();
+  expect(listeners.size).toBe(0);
+});

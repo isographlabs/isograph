@@ -1,5 +1,9 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { mapPromiseWrapper, type PromiseWrapper } from '@isograph/runtime';
+import {
+  mapPromiseWrapper,
+  type PromiseWrapper,
+  type ReadonlyCell,
+} from '@isograph/runtime';
 import { useMemo } from 'react';
 import { useOneRequestInFlight } from './useOneRequestInFlight';
 
@@ -39,7 +43,9 @@ export function useConnectionSpecPagination<TEdge, TCursor>(
   load: (
     first: number,
     after: TCursor,
-  ) => ItemCleanupPair<PromiseWrapper<Connection<TEdge, TCursor>>>,
+  ) => ItemCleanupPair<
+    ReadonlyCell<PromiseWrapper<Connection<TEdge, TCursor>>>
+  >,
   firstPage: Connection<TEdge, TCursor>,
 ): UsePaginationReturnValue<TEdge> {
   const requests = useOneRequestInFlight(load);

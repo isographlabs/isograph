@@ -64,6 +64,7 @@ const select = (alias: string, valueIndex: number) => ({
 });
 
 type Step = ExecutionPlan[number];
+type Load = () => ItemCleanupPair<ReadonlyCell<unknown>>;
 type Data = { readonly [alias: string]: unknown };
 
 /** A field on a president. Its value is the data that it received. */
@@ -116,7 +117,7 @@ test('a field that is kept uses what it selected', () => {
   ];
   const [galleryCard, closeGallery] = execute(store, plan, [], taft);
   const [lineageCard, closeLineage] = execute(store, plan, [], taft);
-  expect(lineageCard).toBe(galleryCard);
+  expect(lineageCard.getUnsafe()).toBe(galleryCard.getUnsafe());
   closeGallery();
   closeLineage();
 
@@ -165,12 +166,10 @@ test('a `fn` can be called until the last field that selected it is cleaned up',
   ];
   const [reveal, closeGallery] = execute(store, plan, [], taft);
   const [, closeLineage] = execute(store, plan, [], taft);
-  const { load } = reveal as {
-    readonly load: () => ItemCleanupPair<unknown>;
-  };
+  const { load } = reveal.getUnsafe() as { readonly load: Load };
 
   closeGallery();
-  expect(load()[0]).toBe('funFact');
+  expect(load()[0].getUnsafe()).toBe('funFact');
   closeLineage();
   expect(log).toEqual([
     'construct RevealFunFact',
@@ -191,7 +190,7 @@ test('a field that is kept after a call uses what the `fn` captured', () => {
     loadable([onPresident('Portrait', [select('name', 0)])], [0]),
   ];
   const [load, close] = execute(store, plan, [], taft);
-  (load as () => ItemCleanupPair<unknown>)();
+  (load.getUnsafe() as Load)();
   close();
 
   expect(unused).toHaveLength(1);
@@ -273,7 +272,7 @@ test('a page that closes during a call of a `fn` cleans up everything', () => {
     taft,
   );
 
-  (load as () => ItemCleanupPair<unknown>)();
+  (load.getUnsafe() as Load)();
   expect(log).toEqual([
     'construct name',
     'construct Portrait',

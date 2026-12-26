@@ -1,5 +1,5 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { Environment } from '@isograph/runtime';
+import type { Environment, ReadonlyCell } from '@isograph/runtime';
 import { execute } from '@isograph/runtime';
 import type { Root__GalleryPage__output_type } from '../../entities/Root/fields/GalleryPage/output_type';
 import record_plan__1db94dea6d192caf from '../../record_plans/1db94dea6d192caf';
@@ -14,4 +14,4 @@ export default (
     record_plan__1db94dea6d192caf().steps,
     parameters,
     null,
-  ) as ItemCleanupPair<Root__GalleryPage__output_type>;
+  ) as ItemCleanupPair<ReadonlyCell<Root__GalleryPage__output_type>>;
