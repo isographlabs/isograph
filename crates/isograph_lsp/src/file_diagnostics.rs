@@ -823,6 +823,17 @@ mod validation_tests {
                 "(n: Number) => page(1 n)",
                 [("The parameter `n` is not used.", "n")].as_slice(),
             ),
+            (
+                "(n: Number @description(n)) => page(1)",
+                [
+                    (
+                        "`@description` does not accept the variable `n`. A directive has no variables.",
+                        "n",
+                    ),
+                    ("The parameter `n` is not used.", "n"),
+                ]
+                .as_slice(),
+            ),
             ("(n: Number) => page(n)", [].as_slice()),
         ] {
             let contents = format!("iso(`fn{loadable}`)");
