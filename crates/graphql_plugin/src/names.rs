@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{Diagnostic, EntityName};
-use graphql_schema_parser::TypeDefinition;
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
 use isograph_parser::Boolean;
@@ -127,8 +126,8 @@ impl EntityNames {
         self.0.get(type_.reference()).copied()
     }
 
-    /// The name of the entity for a type. If the type has no entity, `errors`
-    /// has an error that says why.
+    /// The name of the entity for a type. If the type does not exist, `errors`
+    /// has an error that says so.
     pub fn entity(
         &self,
         schema: &Schema,
@@ -138,13 +137,7 @@ impl EntityNames {
         if let Some(scalar) = built_in_scalar(type_.item) {
             return scalar.intern().to::<EntityName>().wrap_some();
         }
-        if let TypeDefinition::Interface(_) = schema.type_named(type_, errors)? {
-            errors.push(Diagnostic::new(
-                format!("`{}` is an interface, which has no entity.", type_.item),
-                type_.location,
-            ));
-            return None;
-        }
+        schema.type_named(type_, errors)?;
         self.get(type_.item)
     }
 }
