@@ -86,8 +86,9 @@ pub(crate) enum ProxyError {
 pub(crate) struct ProxyState {
     handshake: Handshake,
     documents: BTreeMap<lsp_types::Uri, lsp_types::TextDocumentItem>,
-    /// Editor requests written to the daemon that the daemon has not answered.
-    pending: BTreeSet<RequestId>,
+    /// Editor requests written to the daemon that the daemon has not answered,
+    /// in their order. Two requests can have the same ID.
+    pending: Vec<RequestId>,
     /// The documents whose last diagnostics from the daemon were not empty.
     diagnosed: BTreeSet<lsp_types::Uri>,
     connection: Connection,
@@ -305,7 +306,7 @@ fn record(state: &mut ProxyState, message: &Message) {
             });
         }
         Message::Request(request) => {
-            state.pending.insert(request.id.clone());
+            state.pending.push(request.id.clone());
         }
         Message::Notification(notification) => record_notification(state, notification),
         Message::Response(_) => {}
@@ -400,9 +401,13 @@ fn from_daemon(state: &mut ProxyState, frame: Frame) -> Vec<ProxyEffect> {
                         Handshake::Answered(request.initialize)
                     }
                 }
-                handshake => handshake,
+                handshake => {
+                    if let Some(answered) = state.pending.iter().position(|id| *id == response.id) {
+                        state.pending.remove(answered);
+                    }
+                    handshake
+                }
             };
-            state.pending.remove(response.id.reference());
             ProxyEffect::WriteEditor(Outgoing::Forwarded(frame.bytes)).wrap_vec()
         }
         Message::Notification(notification)
@@ -567,7 +572,7 @@ mod tests {
         DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Initialized,
         Notification as _, PublishDiagnostics, ShowMessage,
     };
-    use lsp_types::request::{Initialize, Request as _, Shutdown};
+    use lsp_types::request::{HoverRequest, Initialize, Request as _, Shutdown};
     use prelude::Postfix;
 
     use super::{
@@ -715,6 +720,34 @@ mod tests {
         };
         assert_eq!(answer.id, RequestId::from(2));
         assert_eq!(answer.result, serde_json::Value::Null.wrap_some());
+    }
+
+    #[test]
+    fn a_crash_answers_each_waiting_request_of_one_id() {
+        let mut state = ProxyState::default();
+        for _ in 0..3 {
+            let hover = Request {
+                id: RequestId::from(2),
+                method: HoverRequest::METHOD.to_owned(),
+                params: serde_json::Value::Null,
+            };
+            handle(&mut state, from_editor(hover));
+        }
+        let answer = Frame {
+            bytes: Vec::new(),
+            message: Response::new_ok(RequestId::from(2), ()).to(),
+        };
+        handle(&mut state, ProxyEvent::DaemonMessage(answer));
+        let answers = crash(&mut state, Instant::now())
+            .into_iter()
+            .filter_map(|effect| match effect {
+                ProxyEffect::WriteEditor(Outgoing::Composed(Message::Response(answer))) => {
+                    answer.id.wrap_some()
+                }
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(answers, [RequestId::from(2), RequestId::from(2)]);
     }
 
     #[test]
