@@ -372,6 +372,7 @@ These rules cover hand-written TypeScript: the runtime, the Babel plugin, and th
 ## Framework invariants
 
 - The execution plan and the iso syntax are minimal. Get the owner’s approval before you add a variant, a field or a kind of step to the execution plan, in the runtime or in the compiler, or anything to the syntax. First look for a way to express the new case with what exists. When nothing fits, stop and bring the owner the concrete case.
+- A project never needs `useEffect` with Isograph. `useEffect` is a constructor, and the function of a field is a better place for a constructor. A side effect belongs in a field with `@disposable`: the function of the field starts it, and its cleanup ends it. A feature that forces a project to move a side effect into a component is wrong.
 - The runtime and generated code pass user values through unchanged, including promise wrappers, cells and plain data.
 - Keep the compiler core and runtime independent of where entities and selectables originate. Fields perform their own fetching. Keep network protocols, query generation, merged network selections and fetchability checks out of the core. See “Layers” in `docs-website/docs/design-docs/mental-model.md`.
 - No manual `ResolvePosition` impls. If one seems needed, that is a missing feature in `resolve_position`; add it as a prefactor first.
