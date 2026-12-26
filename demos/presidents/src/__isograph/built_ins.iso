@@ -6,8 +6,7 @@ entity Array<T> @description("A list. Every item has the type `T`.")
 
 entity Boolean @description("`true` or `false`.")
 
-enum Never @description("An enum without variants. It has no values.") {
-}
+enum Never @description("An enum without variants. It has no values.") {}
 
 entity Number @description("A 64-bit floating-point number.")
 

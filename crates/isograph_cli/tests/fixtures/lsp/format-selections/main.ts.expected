@@ -79,8 +79,7 @@ export const emptyVariant = iso(`
 `)(read);
 export const emptyMatch = iso(`
   field Pet.emptyMatch {
-    match nothing {
-    }
+    match nothing {}
   }
 `)(read);
 

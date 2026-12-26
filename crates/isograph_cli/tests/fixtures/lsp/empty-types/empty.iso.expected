@@ -1,9 +1,7 @@
-enum Empty {
-}
+enum Empty {}
 
 struct Nothing(Never)
 
-struct Blank {
-}
+struct Blank {}
 
 struct Slot<T>(Option<T>)

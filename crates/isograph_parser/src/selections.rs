@@ -257,7 +257,7 @@ pub type SelectionNameWrapperPath<'a> =
 
 pub(crate) fn consume_selection_set(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<SelectionSet>> {
     let closing = closing_of_next_group(cursor);
-    cursor.consume_group_if(GroupKind::SelectionSet, |cursor, children| {
+    cursor.consume_group_if(GroupKind::Brace, |cursor, children| {
         SelectionSet(
             children.item.parse_each_chunk(
                 cursor,

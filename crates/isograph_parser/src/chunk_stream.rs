@@ -35,7 +35,6 @@ pub(crate) enum GroupKind {
     Bracket,
     Angle,
     Brace,
-    SelectionSet,
     Record,
 }
 
@@ -46,10 +45,10 @@ impl GroupKind {
             Self::Parenthesis => (BracketKind::Parenthesis, Token::Parenthesis, Group::Compact),
             Self::Bracket => (BracketKind::Bracket, Token::Bracket, Group::Compact),
             Self::Angle => (BracketKind::Angle, Token::AngleBracket, Group::Inline),
-            Self::SelectionSet if children.0.is_empty() => {
+            Self::Brace if children.0.is_empty() => {
                 (BracketKind::Brace, Token::Brace, Group::Padded)
             }
-            Self::Brace | Self::SelectionSet => (BracketKind::Brace, Token::Brace, Group::Block),
+            Self::Brace => (BracketKind::Brace, Token::Brace, Group::Block),
             Self::Record => (BracketKind::Brace, Token::Brace, Group::Padded),
         }
     }
