@@ -375,7 +375,7 @@ pub(crate) struct ProjectFiles { pub last_valid: Option<ConfigText>, pub globs: 
 PRs 1 to 4 are open. PRs 12 to 16 need only PRs 3 and 6, so they can be built at the same time as PRs 7 to 11.
 
 1. `@provided` on an `entity` (#2222), and `@readonly` in every file (#2223).
-2. The compiler can read a struct, an `Option` and a list in the arguments of a directive (#2225).
+2. The compiler can read every constant value in the arguments of a directive (#2225).
 3. `built_ins.iso` declares `SourcePosition` and `SourceRange`, and declarations, keys and variants accept `@source` (#2226).
 4. Go to definition on the name in a declaration opens the place of its `@source` (#2227). #2164 is closed.
 5. `provided_texts` replaces `built_ins_path`, and `WriteProvidedFilesEffect` replaces `WriteBuiltInsEffect`, still with one file. It is `d0a9540d3` with other names.
