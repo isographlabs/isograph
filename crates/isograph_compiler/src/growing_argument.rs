@@ -102,7 +102,7 @@ fn receivers_of_parameters<TProfile: CompilationProfile>(
 ) -> BTreeMap<VariableName, BTreeSet<FieldParameter>> {
     let mut receivers = BTreeMap::<_, BTreeSet<_>>::new();
     if let Some(source) = field_literal(db, client, field) {
-        let parsed = parsed_iso_literal(db, source.literal.iso_literal_text.clone());
+        let parsed = parsed_iso_literal(db, source.text.to_owned());
         for_each_field_variable(parsed, |variable, value| {
             if let Some(receiver) = receiver(db, client, enclosing_argument(value)) {
                 receivers.entry(variable.item).or_default().insert(receiver);

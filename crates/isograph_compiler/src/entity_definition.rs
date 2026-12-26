@@ -19,7 +19,7 @@ use crate::declaration::{resolve_type_with, resolve_wrapper, type_parameter_name
 use crate::declaration_index::{definitions_in_order, literals_declaring_entity};
 use crate::directive_set::written_description;
 use crate::schema::{EntityKeyword, EntityLiteral, keyword_of, literal_item, record_keys};
-use crate::{ClientId, CompilationProfile, HostLanguage, IsographDb};
+use crate::{ClientId, CompilationProfile, IsographDb};
 
 /// The first definition of an entity, without its description and without the
 /// types of its members.
@@ -89,9 +89,9 @@ pub(crate) fn named_type_head<TProfile: CompilationProfile>(
 }
 
 /// One definition of an entity.
-pub(crate) struct EntitySource<'db, THost: HostLanguage> {
+pub(crate) struct EntitySource<'db> {
     /// `None` when no file contains the definition.
-    pub literal: Option<EntityLiteral<'db, THost>>,
+    pub literal: Option<EntityLiteral<'db>>,
     pub description: Option<DescriptionValue>,
     /// `Err` when the list did not parse.
     pub type_parameters: Result<Box<Slice<TypeParameterName>>, ()>,
@@ -122,7 +122,7 @@ pub(crate) fn entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> impl Iterator<Item = EntitySource<'_, TProfile::HostLanguage>> {
+) -> impl Iterator<Item = EntitySource<'_>> {
     definitions_in_order(name, literals_declaring_entity(db, client, name)).filter_map(
         move |literal| match literal {
             None => built_in(name).map(built_in_source),
@@ -131,7 +131,7 @@ pub(crate) fn entity_definitions<TProfile: CompilationProfile>(
     )
 }
 
-fn built_in_source<THost: HostLanguage>(entry: &BuiltIn) -> EntitySource<'_, THost> {
+fn built_in_source(entry: &BuiltIn) -> EntitySource<'_> {
     EntitySource {
         literal: None,
         description: entry.description.wrap_some(),
@@ -140,9 +140,7 @@ fn built_in_source<THost: HostLanguage>(entry: &BuiltIn) -> EntitySource<'_, THo
     }
 }
 
-fn declared_source<THost: HostLanguage>(
-    literal: EntityLiteral<'_, THost>,
-) -> EntitySource<'_, THost> {
+fn declared_source(literal: EntityLiteral<'_>) -> EntitySource<'_> {
     let declaration = literal.item;
     EntitySource {
         literal: literal.wrap_some(),

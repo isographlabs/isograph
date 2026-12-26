@@ -159,10 +159,10 @@ fn unique_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<SelectableLiteral<'_, TProfile::HostLanguage>> {
+) -> Option<SelectableLiteral<'_>> {
     let mut declarations = source_selectable_definitions(db, client, field);
     let source = declarations.next()?;
-    let parsed = parsed_iso_literal(db, source.literal.iso_literal_text.clone());
+    let parsed = parsed_iso_literal(db, source.text.to_owned());
     (declarations.next().is_none() && parsed.extra().is_none())
         .to_option()
         .map(|()| source)
@@ -552,7 +552,7 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
         return Vec::new();
     };
     let key = field_key(name.item, parent.reference());
-    let error = |message: String, earlier: &SelectableLiteral<'_, TProfile::HostLanguage>| {
+    let error = |message: String, earlier: &SelectableLiteral<'_>| {
         let text = earlier.item.earlier_declaration_text();
         let related = earlier_declaration(text, earlier.id, earlier.item.name().location);
         Diagnostic {

@@ -218,7 +218,7 @@ fn field_selections<TProfile: CompilationProfile>(
 ) -> Option<Vec<GraphSelection>> {
     let source = field_literal(db, client, field)?;
     source.item.selection_set()?;
-    graph_selections(db, client, source.literal.iso_literal_text.reference()).wrap_some()
+    graph_selections(db, client, source.text).wrap_some()
 }
 
 /// The selections of a literal. The ones in a selection that does not resolve

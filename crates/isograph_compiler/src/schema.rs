@@ -28,8 +28,8 @@ use crate::resolve_selection::{
 use crate::selectable_definition::{SelectableDefinition, SelectableFunction, definitions_in_item};
 use crate::validation::SelectableKey;
 use crate::{
-    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsoLiteral, IsographDb, LiteralId,
-    iso_literal, iso_literal_start, parsed_iso_literal,
+    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, LiteralId, iso_literal,
+    iso_literal_start, parsed_iso_literal,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -227,8 +227,8 @@ pub fn variant_signature_of_declaration(
     )
 }
 
-fn variant_description<THost: HostLanguage>(
-    definition: &EntitySource<'_, THost>,
+fn variant_description(
+    definition: &EntitySource<'_>,
     name: VariantName,
 ) -> Option<DescriptionValue> {
     let source = definition.literal.as_ref()?;
@@ -362,7 +362,7 @@ pub fn loadable_literals<TProfile: CompilationProfile>(
         .loadables
         .iter()
         .filter_map(|literal| literal_item(db, literal.dereference()))
-        .map(|source| loadable_text(source.literal.iso_literal_text.as_str()))
+        .map(|source| loadable_text(source.text))
         .collect()
 }
 
@@ -412,7 +412,7 @@ pub fn embedded_entity_names<TProfile: CompilationProfile>(
             let embedded =
                 entity_definitions(db, client, name.dereference()).find(|definition| {
                     let source = definition.literal.as_ref();
-                    source.is_some_and(|source| source.literal.context.is_some())
+                    source.is_some_and(|source| literal_context(db, source.id).is_some())
                 })?;
             (name.dereference(), keyword_of(embedded.body.reference())).wrap_some()
         })
@@ -438,11 +438,17 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)>> {
     entity_definitions(db, client, name)
         .next()
-        .map(|definition| {
-            let source = definition.literal?;
-            (source.id.path, source.literal.context.as_ref()?).wrap_some()
-        })
+        .map(|definition| literal_context(db, definition.literal?.id))
         .ok_or_else(|| unknown_entity_diagnostic(name))
+}
+
+/// `None` when no host file contains the literal.
+pub(crate) fn literal_context<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+) -> Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)> {
+    let source = iso_literal(db, literal).as_ref()?;
+    (literal.path, source.context.as_ref()?).wrap_some()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
@@ -595,8 +601,7 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
         .collect()
 }
 
-pub(crate) type EntityLiteral<'db, THost> =
-    SourceIsoLiteralItem<'db, THost, &'db EntityDeclaration>;
+pub(crate) type EntityLiteral<'db> = SourceIsoLiteralItem<'db, &'db EntityDeclaration>;
 
 /// The definitions of the field of `key`, the first one first. A definition
 /// whose parent does not resolve has no key.
@@ -604,38 +609,37 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     key: SelectableKey,
-) -> impl Iterator<Item = SelectableLiteral<'_, TProfile::HostLanguage>> {
+) -> impl Iterator<Item = SelectableLiteral<'_>> {
     literals_of_field(db, client, key)
         .into_iter()
         .filter_map(move |literal| literal_item(db, literal)?.selectable(key.selectable))
 }
 
-pub(crate) struct SourceIsoLiteralItem<'db, THost: HostLanguage, TItem = &'db IsoLiteralItem> {
+pub(crate) struct SourceIsoLiteralItem<'db, TItem = &'db IsoLiteralItem> {
     pub id: LiteralId,
-    pub literal: &'db IsoLiteral<THost::LiteralContext>,
+    pub text: &'db str,
     pub item: TItem,
 }
 
-pub(crate) type SelectableLiteral<'db, THost> =
-    SourceIsoLiteralItem<'db, THost, SelectableDefinition<'db>>;
+pub(crate) type SelectableLiteral<'db> = SourceIsoLiteralItem<'db, SelectableDefinition<'db>>;
 
-impl<'db, THost: HostLanguage> SourceIsoLiteralItem<'db, THost> {
-    pub(crate) fn entity(self) -> Option<EntityLiteral<'db, THost>> {
+impl<'db> SourceIsoLiteralItem<'db> {
+    pub(crate) fn entity(self) -> Option<EntityLiteral<'db>> {
         let IsoLiteralItem::Entity(item) = self.item else {
             return None;
         };
         SourceIsoLiteralItem {
             id: self.id,
-            literal: self.literal,
+            text: self.text,
             item,
         }
         .wrap_some()
     }
 
-    pub(crate) fn selectable(self, name: SelectableName) -> Option<SelectableLiteral<'db, THost>> {
+    pub(crate) fn selectable(self, name: SelectableName) -> Option<SelectableLiteral<'db>> {
         SourceIsoLiteralItem {
             id: self.id,
-            literal: self.literal,
+            text: self.text,
             item: definitions_in_item(self.item)
                 .find(|definition| definition.name().item == name)?,
         }
@@ -647,12 +651,12 @@ impl<'db, THost: HostLanguage> SourceIsoLiteralItem<'db, THost> {
 pub(crate) fn literal_item<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
-) -> Option<SourceIsoLiteralItem<'_, TProfile::HostLanguage>> {
+) -> Option<SourceIsoLiteralItem<'_>> {
     let source = iso_literal(db, literal).as_ref()?;
     let parsed = parsed_iso_literal(db, source.iso_literal_text.clone());
     SourceIsoLiteralItem {
         id: literal,
-        literal: source,
+        text: source.iso_literal_text.as_str(),
         item: source.declaration(parsed).ok()??,
     }
     .wrap_some()
