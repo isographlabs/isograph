@@ -30,26 +30,24 @@ const tabs: ReadonlyArray<{
 ];
 
 function load(route: Route) {
+  const current = environment.getUnsafe();
   switch (route.kind) {
     case 'Gallery':
       return iso(`fn(termNumber: TermNumber) => GalleryPage(termNumber)`)(
-        environment,
+        current,
         route.number,
       );
     case 'Lineage':
       return iso(`fn(termNumber: TermNumber) => LineagePage(termNumber)`)(
-        environment,
+        current,
         route.number,
       );
     case 'MountRushmore':
-      return iso(`fn() => MountRushmorePage`)(environment);
+      return iso(`fn() => MountRushmorePage`)(current);
     case 'Favorites':
-      return loadFavoritesPage(environment, favoriteIds());
+      return loadFavoritesPage(current, favoriteIds());
     case 'Timeline':
-      return iso(`fn(pageSize: Number) => TimelinePage(pageSize)`)(
-        environment,
-        10,
-      );
+      return iso(`fn(pageSize: Number) => TimelinePage(pageSize)`)(current, 10);
   }
 }
 
@@ -162,7 +160,7 @@ export function App() {
 
   // When the next route replaces this one, the cleanup destroys every field
   // that this route's function constructed and cancels each request still
-  // in flight.
+  // in flight. The cleanup of the get-or-create store does nothing.
   useEffect(() => cleanup, [cleanup]);
 
   useEffect(() => {

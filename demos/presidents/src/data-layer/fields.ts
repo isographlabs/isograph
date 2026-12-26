@@ -1,4 +1,5 @@
-import { applyDirectly } from '@isograph/runtime';
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import { applyDirectly, getPromiseState } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type { Connection, Option, Term } from '../__isograph/types';
 import { log } from '../log';
@@ -21,7 +22,7 @@ export const zoomLevels = [1, 1.5, 2, 2.5, 3] as const;
 
 export const zoom = iso(`
   field President.zoom @description(
-    "Reopening the portrait restores its original size."
+    "Reopening the portrait restores its original size, unless the store kept it."
   )
 `)(({ self }) => {
   log('constructing', `President(${self.name}).zoom`);
@@ -159,9 +160,21 @@ export const presidentsConnection = iso(`
     ...(after.value == null ? {} : { after: after.value }),
     first: String(first),
   });
-  const [wrapper, cancel] = fetchWithCache<Connection<Term>>(`/terms?${query}`);
+  const [{ latest, retry }, cancel] = sendRequest<Connection<Term>>(
+    `/terms?${query}`,
+  );
   return [
-    promisedRecord(wrapper),
+    {
+      ...promisedRecord(latest.getUnsafe()),
+      // The get-or-create store keeps this field, so “Retry” does not construct
+      // it again, but only applies the selection set again.
+      mergedSelectionSet: <C>(
+        construct: (connection: Connection<Term>) => ItemCleanupPair<C>,
+      ) => {
+        if (getPromiseState(latest.getUnsafe()).kind === 'Err') retry();
+        return promisedRecord(latest.getUnsafe()).mergedSelectionSet(construct);
+      },
+    },
     function cleanup() {
       log('destroying', subject);
       cancel();
