@@ -13,6 +13,20 @@ pub struct LiteralId {
     pub index: usize,
 }
 
+/// The place in the project that declares an entity or a field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::From)]
+pub enum DeclarationId {
+    Literal(LiteralId),
+}
+
+impl DeclarationId {
+    pub fn client(self) -> ClientId {
+        match self {
+            DeclarationId::Literal(literal) => literal.client,
+        }
+    }
+}
+
 /// The byte offset of the iso literal's text in its file.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct IsoLiteralStartIndex(pub usize);

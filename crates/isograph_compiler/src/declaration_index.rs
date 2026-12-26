@@ -10,8 +10,8 @@ use prelude::Postfix;
 
 use crate::selectable_definition::{SelectableDefinition, definitions_in_item};
 use crate::{
-    ClientId, CompilationProfile, FieldOwner, IsographDb, LiteralId, iso_literals_in_file,
-    parsed_iso_literal, source_file_paths,
+    ClientId, CompilationProfile, DeclarationId, FieldOwner, IsographDb, LiteralId,
+    iso_literals_in_file, parsed_iso_literal, source_file_paths,
 };
 
 /// The literals that define each name, in path order and then in the order of
@@ -19,8 +19,8 @@ use crate::{
 /// the first definition of a struct defines members.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct DeclarationIndex {
-    pub entities: BTreeMap<EntityName, BTreeSet<LiteralId>>,
-    pub fields: BTreeMap<FieldOwner, BTreeMap<SelectableName, BTreeSet<LiteralId>>>,
+    pub entities: BTreeMap<EntityName, BTreeSet<DeclarationId>>,
+    pub fields: BTreeMap<FieldOwner, BTreeMap<SelectableName, BTreeSet<DeclarationId>>>,
     pub loadables: BTreeSet<LiteralId>,
 }
 
@@ -43,12 +43,12 @@ pub(crate) fn declaration_index<TProfile: CompilationProfile>(
         let file = declarations_in_file(db, client, path.dereference());
         file.entities.iter().for_each(|(name, literal)| {
             let literals = index.entities.entry(name.dereference()).or_default();
-            literals.insert(literal.dereference());
+            literals.insert(literal.dereference().to());
         });
         file.fields.iter().for_each(|(owner, name, literal)| {
             let names = index.fields.entry(owner.dereference()).or_default();
             let literals = names.entry(name.dereference()).or_default();
-            literals.insert(literal.dereference());
+            literals.insert(literal.dereference().to());
         });
         members.extend(file.members.iter());
         index.loadables.extend(file.loadables.iter());
@@ -56,6 +56,7 @@ pub(crate) fn declaration_index<TProfile: CompilationProfile>(
     for (entity, name, literal) in members {
         let definitions = index.entities.get(entity.reference());
         let first = definitions.and_then(|literals| definitions_in_order(entity, literals).next());
+        let literal = DeclarationId::from(literal);
         if first == literal.wrap_some().wrap_some() {
             let names = index.fields.entry(FieldOwner::Entity(entity)).or_default();
             names.entry(name).or_default().insert(literal);
@@ -68,8 +69,8 @@ pub(crate) fn declaration_index<TProfile: CompilationProfile>(
 /// definition first. A built-in entity has a definition without a literal.
 pub(crate) fn definitions_in_order(
     entity: EntityName,
-    literals: &BTreeSet<LiteralId>,
-) -> impl Iterator<Item = Option<LiteralId>> {
+    literals: &BTreeSet<DeclarationId>,
+) -> impl Iterator<Item = Option<DeclarationId>> {
     built_in(entity)
         .map(|_| None)
         .into_iter()
@@ -81,7 +82,7 @@ pub(crate) fn literals_declaring_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> BTreeSet<LiteralId> {
+) -> BTreeSet<DeclarationId> {
     declaration_index(db, client)
         .entities
         .get(name.reference())
@@ -96,7 +97,7 @@ pub(crate) fn literals_defining<TProfile: CompilationProfile>(
     client: ClientId,
     owner: FieldOwner,
     name: SelectableName,
-) -> BTreeSet<LiteralId> {
+) -> BTreeSet<DeclarationId> {
     let index = declaration_index(db, client);
     [owner, FieldOwner::EveryType]
         .into_iter()
@@ -269,17 +270,19 @@ mod tests {
 
     use super::{declarations_in_file, literals_defining};
     use crate::test_profile::{CLIENT, TestProfile, db_with, key, source_path};
-    use crate::{ClientId, CompilationProfile, IsographDb, LiteralId, SelectableKey};
+    use crate::{
+        ClientId, CompilationProfile, DeclarationId, IsographDb, LiteralId, SelectableKey,
+    };
 
-    fn literal(path: &str, index: usize) -> LiteralId {
-        LiteralId {
+    fn literal(path: &str, index: usize) -> DeclarationId {
+        DeclarationId::Literal(LiteralId {
             client: CLIENT,
             path: source_path(path),
             index,
-        }
+        })
     }
 
-    fn literals_of_field(db: &IsographDb<TestProfile>, name: &str) -> Vec<LiteralId> {
+    fn literals_of_field(db: &IsographDb<TestProfile>, name: &str) -> Vec<DeclarationId> {
         let key = key("Root", name);
         literals_defining(db, CLIENT, key.entity(), key.selectable)
             .iter()

@@ -20,9 +20,9 @@ use crate::validation::{
     field_to_create, selections_in_other_fields,
 };
 use crate::{
-    ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, FieldOwner, IsographDb,
-    LiteralId, LiteralSpan, QuickFix, SelectableKey, field_argument_definitions, field_parent,
-    field_type_parameters,
+    ArgumentDefinition, ClientId, CompilationProfile, DeclarationId, DefinitionLocation,
+    FieldOwner, IsographDb, LiteralSpan, QuickFix, SelectableKey, field_argument_definitions,
+    field_parent, field_type_parameters,
 };
 
 pub(crate) use crate::field_key::field_key;
@@ -151,7 +151,7 @@ pub(crate) fn definitions_on<TProfile: CompilationProfile>(
     client: ClientId,
     owner: FieldOwner,
     name: SelectableName,
-) -> impl Iterator<Item = (LiteralId, &IsoType)> {
+) -> impl Iterator<Item = (DeclarationId, &IsoType)> {
     literals_defining(db, client, owner, name)
         .iter()
         .copied()
@@ -235,7 +235,7 @@ pub(crate) fn overlapping_definitions<'db, TProfile: CompilationProfile>(
     client: ClientId,
     parent: &IsoType,
     name: SelectableName,
-) -> BTreeMap<LiteralId, &'db IsoType> {
+) -> BTreeMap<DeclarationId, &'db IsoType> {
     owners_beside(db, client, parent.to(), name)
         .into_iter()
         .flat_map(|owner| definitions_on(db, client, owner, name))
@@ -248,7 +248,7 @@ pub(crate) fn literal_with_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     key: SelectableKey,
-) -> Option<LiteralId> {
+) -> Option<DeclarationId> {
     definitions_on(db, client, key.entity(), key.selectable)
         .find(|(_, parent)| field_key(key.selectable, parent) == key)
         .map(|(literal, _)| literal)
@@ -260,7 +260,7 @@ pub(crate) fn literals_of_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     key: SelectableKey,
-) -> Vec<LiteralId> {
+) -> Vec<DeclarationId> {
     let name = key.selectable;
     let Ok(parent) = field_parent(db, client, key) else {
         return Vec::new();
@@ -281,16 +281,17 @@ pub(crate) fn literals_of_field<TProfile: CompilationProfile>(
 /// have the same key.
 pub(crate) fn earlier_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    literal: LiteralId,
+    literal: DeclarationId,
     parent: &IsoType,
     name: SelectableName,
-) -> impl Iterator<Item = (LiteralId, Option<iso_types::CommonRecord>)> {
+) -> impl Iterator<Item = (DeclarationId, Option<iso_types::CommonRecord>)> {
     let key = field_key(name, parent);
-    owners_beside(db, literal.client, parent.to(), name)
+    let client = literal.client();
+    owners_beside(db, client, parent.to(), name)
         .into_iter()
         .flat_map(|owner| {
-            let definitions = definitions_on(db, literal.client, owner, name);
-            first_definitions(db, literal.client, name, definitions)
+            let definitions = definitions_on(db, client, owner, name);
+            first_definitions(db, client, name, definitions)
         })
         .collect::<BTreeMap<_, _>>()
         .into_iter()

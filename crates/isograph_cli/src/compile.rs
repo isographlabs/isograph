@@ -563,7 +563,7 @@ fn related_report<TProfile: CompilationProfile>(
 ) -> RelatedReport {
     let DefinitionLocation { path, span } = name_location(db, related.literal, related.span.0)
         .expect("an error names only literals that exist");
-    let text = isograph_compiler::file_contents(db, related.literal.client, path)
+    let text = isograph_compiler::file_contents(db, related.literal.client(), path)
         .as_deref()
         .expect("a file with a literal has a text");
     let line_index = LineIndex::new(text);
