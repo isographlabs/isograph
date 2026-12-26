@@ -22,92 +22,76 @@ use span::WithSpan;
 use crate::field_declaration::field_definition;
 use crate::{ArgumentDefinition, ClientId, CompilationProfile, IsographDb};
 
-const DISPOSABLE_DIRECTIVE: &str = "disposable";
-const ID_DIRECTIVE: &str = "id";
-const DESCRIPTION_DIRECTIVE: &str = "description";
-const READONLY_DIRECTIVE: &str = "readonly";
-const PROVIDED_DIRECTIVE: &str = "provided";
-const SOURCE_DIRECTIVE: &str = "source";
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::IntoStaticStr)]
+#[strum(serialize_all = "camelCase", const_into_str)]
+pub(crate) enum Directive {
+    Description,
+    Disposable,
+    Id,
+    Provided,
+    Readonly,
+    Source,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectiveDefinition {
-    pub name: IsographDirectiveName,
     pub hover_text: &'static str,
     pub parameters: Vec<ArgumentDefinition>,
 }
 
 /// `None` when no directive has the name.
 pub fn directive_definition(name: IsographDirectiveName) -> Option<DirectiveDefinition> {
-    [
-        description_directive(),
-        disposable_directive(),
-        id_directive(),
-        provided_directive(),
-        readonly_directive(),
-        source_directive(),
-    ]
-    .into_iter()
-    .find(|definition| definition.name == name)
+    name.lookup()
+        .parse::<Directive>()
+        .ok()
+        .map(Directive::definition)
 }
 
-pub(crate) fn disposable_directive() -> DirectiveDefinition {
-    DirectiveDefinition {
-        name: DISPOSABLE_DIRECTIVE.intern().to(),
-        hover_text: "Only field declarations accept `@disposable`. It takes no arguments. The field returns a value and a cleanup function.",
-        parameters: vec![],
+impl Directive {
+    pub(crate) fn name(self) -> IsographDirectiveName {
+        self.into_str().intern().to()
     }
-}
 
-pub(crate) fn id_directive() -> DirectiveDefinition {
-    DirectiveDefinition {
-        name: ID_DIRECTIVE.intern().to(),
-        hover_text: "Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. The function of a field on the struct receives the ID as `self`. A struct has at most one key with `@id`.",
-        parameters: vec![],
-    }
-}
-
-pub(crate) fn readonly_directive() -> DirectiveDefinition {
-    DirectiveDefinition {
-        name: READONLY_DIRECTIVE.intern().to(),
-        hover_text: "A rename that would change this declaration is refused.",
-        parameters: vec![],
-    }
-}
-
-pub(crate) fn provided_directive() -> DirectiveDefinition {
-    DirectiveDefinition {
-        name: PROVIDED_DIRECTIVE.intern().to(),
-        hover_text: "The host language provides the type of this entity.",
-        parameters: vec![],
-    }
-}
-
-pub(crate) fn description_directive() -> DirectiveDefinition {
-    DirectiveDefinition {
-        name: DESCRIPTION_DIRECTIVE.intern().to(),
-        hover_text: "A `field`, `entity`, `struct` or `enum` declaration, a record key, an enum variant and a parameter accept `@description`. It takes one string. The editor shows the string on hover.",
-        parameters: ArgumentDefinition {
-            name: "text".intern().to(),
-            type_: string_type().wrap_ok(),
+    pub(crate) fn definition(self) -> DirectiveDefinition {
+        match self {
+            Self::Description => DirectiveDefinition {
+                hover_text: "A `field`, `entity`, `struct` or `enum` declaration, a record key, an enum variant and a parameter accept `@description`. It takes one string. The editor shows the string on hover.",
+                parameters: ArgumentDefinition {
+                    name: "text".intern().to(),
+                    type_: string_type().wrap_ok(),
+                }
+                .wrap_vec(),
+            },
+            Self::Disposable => DirectiveDefinition {
+                hover_text: "Only field declarations accept `@disposable`. It takes no arguments. The field returns a value and a cleanup function.",
+                parameters: vec![],
+            },
+            Self::Id => DirectiveDefinition {
+                hover_text: "Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. The function of a field on the struct receives the ID as `self`. A struct has at most one key with `@id`.",
+                parameters: vec![],
+            },
+            Self::Provided => DirectiveDefinition {
+                hover_text: "The host language provides the type of this entity.",
+                parameters: vec![],
+            },
+            Self::Readonly => DirectiveDefinition {
+                hover_text: "A rename that would change this declaration is refused.",
+                parameters: vec![],
+            },
+            Self::Source => DirectiveDefinition {
+                hover_text: "Says where this declaration comes from. The first argument is the path of a file, relative to the folder of the config. The second one is the range in the file, if it is known. Go to definition on the name in the declaration opens this place.",
+                parameters: vec![
+                    ArgumentDefinition {
+                        name: "file".intern().to(),
+                        type_: string_type().wrap_ok(),
+                    },
+                    ArgumentDefinition {
+                        name: "range".intern().to(),
+                        type_: option_type(source_range_type()).wrap_ok(),
+                    },
+                ],
+            },
         }
-        .wrap_vec(),
-    }
-}
-
-pub(crate) fn source_directive() -> DirectiveDefinition {
-    DirectiveDefinition {
-        name: SOURCE_DIRECTIVE.intern().to(),
-        hover_text: "Says where this declaration comes from. The first argument is the path of a file, relative to the folder of the config. The second one is the range in the file, if it is known. Go to definition on the name in the declaration opens this place.",
-        parameters: vec![
-            ArgumentDefinition {
-                name: "file".intern().to(),
-                type_: string_type().wrap_ok(),
-            },
-            ArgumentDefinition {
-                name: "range".intern().to(),
-                type_: option_type(source_range_type()).wrap_ok(),
-            },
-        ],
     }
 }
 
@@ -153,7 +137,7 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
     let Some(list) = definition.directive_set() else {
         return SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok();
     };
-    let disposable = directive_parameters(list.item.reference(), disposable_directive().name)?;
+    let disposable = directive_parameters(list.item.reference(), Directive::Disposable.name())?;
     match disposable {
         Some(disposable) => {
             SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet { disposable })
@@ -169,7 +153,7 @@ pub(crate) fn record_key_directive_set(
     let Some(list) = key.directive_set.as_ref() else {
         return RecordKeyDirectiveSet::None.wrap_ok();
     };
-    match directive_parameters(list.item.reference(), id_directive().name)? {
+    match directive_parameters(list.item.reference(), Directive::Id.name())? {
         Some(IdDirectiveParameters {}) => RecordKeyDirectiveSet::Id,
         None => RecordKeyDirectiveSet::None,
     }
@@ -182,7 +166,7 @@ pub fn written_description(
     directives: Option<&WithSpan<IsographFieldDirectiveList>>,
 ) -> Option<DescriptionValue> {
     let list = directives?.item.reference();
-    directive_parameters::<DescriptionDirectiveParameters>(list, description_directive().name)
+    directive_parameters::<DescriptionDirectiveParameters>(list, Directive::Description.name())
         .ok()?
         .map(|parameters| parameters.text.intern().to())
 }
@@ -191,7 +175,7 @@ pub fn written_description(
 pub fn written_source(
     directives: Option<&WithSpan<IsographFieldDirectiveList>>,
 ) -> Option<SourceDirective<'_>> {
-    directive_parameters(directives?.item.reference(), source_directive().name).ok()?
+    directive_parameters(directives?.item.reference(), Directive::Source.name()).ok()?
 }
 
 /// The arguments of the directive `name`, as a struct with a member for each
@@ -222,7 +206,7 @@ pub(crate) fn readonly_directive_of(
     declaration: &EntityDeclaration,
 ) -> Option<&WithSpan<IsographFieldDirective>> {
     let list = declaration.directive_set.as_ref()?;
-    directive_named(list.item.reference(), readonly_directive().name)
+    directive_named(list.item.reference(), Directive::Readonly.name())
 }
 
 /// The directive `@provided` says that the host language has the type of the
@@ -233,7 +217,7 @@ pub(crate) fn provided_directive_of(
     let Some(list) = declaration.directive_set.as_ref() else {
         return None.wrap_ok();
     };
-    find_directive(list.item.reference(), provided_directive().name)
+    find_directive(list.item.reference(), Directive::Provided.name())
 }
 
 /// The declaration of an entity with the directive `@readonly`.
