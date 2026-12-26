@@ -35,11 +35,6 @@ digraph {
     "President.RevealFunFact$0$2" [label=<<B>President.name</B> to <B>Name</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "President.RevealFunFact$0"}
   }
-  subgraph "cluster President.TabTitle" {
-    graph [label=<field <B>President.TabTitle</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
-    "President.TabTitle$0" [label=<<B>President.name</B> to <B>Name</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    {rank=same; "President.TabTitle$0"}
-  }
   subgraph "cluster President.ZoomControls" {
     graph [label=<field <B>President.ZoomControls</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
     "President.ZoomControls$0" [label=<<B>President.zoom</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
@@ -51,6 +46,11 @@ digraph {
     "President.ZoomablePortrait$1" [label=<<B>President.ZoomControls</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     "President.ZoomablePortrait$2" [label=<<B>President.zoom</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "President.ZoomablePortrait$0"; "President.ZoomablePortrait$1"; "President.ZoomablePortrait$2"}
+  }
+  subgraph "cluster President.tabTitle" {
+    graph [label=<field <B>President.tabTitle</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
+    "President.tabTitle$0" [label=<<B>President.name</B> to <B>Name</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    {rank=same; "President.tabTitle$0"}
   }
   subgraph "cluster Root.GalleryPage" {
     graph [label=<field <B>Root.GalleryPage</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
@@ -66,8 +66,8 @@ digraph {
     "Root.GalleryPage$3$0$0" [label=<<B>Term.Nameplate</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     "Root.GalleryPage$3$0$1" [label=<<B>Term.president</B> to <B>President</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.GalleryPage$3$0$1$0" [label=<<B>President.RevealFunFact</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.GalleryPage$3$0$1$1" [label=<<B>President.TabTitle</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.GalleryPage$3$0$1$2" [label=<<B>President.ZoomablePortrait</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.GalleryPage$3$0$1$1" [label=<<B>President.ZoomablePortrait</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.GalleryPage$3$0$1$2" [label=<<B>President.tabTitle</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     {rank=same; "Root.GalleryPage$0"; "Root.GalleryPage$1"; "Root.GalleryPage$2"; "Root.GalleryPage$3"}
   }
   subgraph "cluster Root.LineagePage" {
@@ -76,7 +76,7 @@ digraph {
     "Root.LineagePage$0$0" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
     "Root.LineagePage$0$0$0" [label=<<B>Term.Lineage</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     "Root.LineagePage$0$0$1" [label=<<B>Term.president</B> to <B>President</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.LineagePage$0$0$1$0" [label=<<B>President.TabTitle</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.LineagePage$0$0$1$0" [label=<<B>President.tabTitle</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     {rank=same; "Root.LineagePage$0"}
   }
   subgraph "cluster Root.MountRushmorePage" {
@@ -266,10 +266,10 @@ digraph {
   "Root.GalleryPage$2$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.GalleryPage$3$0$0" -> "Term.Nameplate$0" [lhead="cluster Term.Nameplate" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.GalleryPage$3$0$1$0" -> "President.RevealFunFact$0" [lhead="cluster President.RevealFunFact" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.GalleryPage$3$0$1$1" -> "President.TabTitle$0" [lhead="cluster President.TabTitle" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.GalleryPage$3$0$1$2" -> "President.ZoomablePortrait$0" [lhead="cluster President.ZoomablePortrait" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$3$0$1$1" -> "President.ZoomablePortrait$0" [lhead="cluster President.ZoomablePortrait" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$3$0$1$2" -> "President.tabTitle$0" [lhead="cluster President.tabTitle" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.LineagePage$0$0$0" -> "Term.Lineage$0" [lhead="cluster Term.Lineage" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.LineagePage$0$0$1$0" -> "President.TabTitle$0" [lhead="cluster President.TabTitle" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.LineagePage$0$0$1$0" -> "President.tabTitle$0" [lhead="cluster President.tabTitle" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.MountRushmorePage$0$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.MountRushmorePage$1$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.MountRushmorePage$2$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]

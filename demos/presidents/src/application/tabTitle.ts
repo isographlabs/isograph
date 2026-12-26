@@ -1,5 +1,5 @@
-import { iso } from '../../__isograph/iso';
-import { log } from '../../log';
+import { iso } from '../__isograph/iso';
+import { log } from '../log';
 
 const almanackTitle = document.title;
 
@@ -12,14 +12,14 @@ function showLastTitle(): void {
 
 // While the field exists, the browser tab's title starts with the
 // president's name.
-export const TabTitle = iso(`
-  field President.TabTitle @disposable @description(
+export const tabTitle = iso(`
+  field President.tabTitle @disposable @description(
     "Leaving the page restores the original browser tab title."
   ) {
     name
   }
 `)(({ data }) => {
-  const subject = `President(${data.getUnsafe().name}).TabTitle`;
+  const subject = `President(${data.getUnsafe().name}).tabTitle`;
   log('constructing', subject);
   const key = Symbol(subject);
   const showName = ({ name }: { readonly name: string }) => {

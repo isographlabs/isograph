@@ -1,6 +1,6 @@
 import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields, selectVariant } from '@isograph/runtime';
-import record_plan__80e85d2275f7f0ff from './80e85d2275f7f0ff';
+import record_plan__b67abc9d51bf4bf5 from './b67abc9d51bf4bf5';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -11,7 +11,7 @@ export default (): NestedPlan => (recordPlan ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: record_plan__80e85d2275f7f0ff,
+      nested: record_plan__b67abc9d51bf4bf5,
     },
   ],
   selectionSets: [

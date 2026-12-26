@@ -446,7 +446,7 @@ This doc holds (b). The identity of an execution is the list of the entrypoint f
 These are the consequences.
 
 - A changed primitive argument (`3` to `4`) is a different list. The hook executes the entrypoint with the new parameters during that render. The new execution starts before the old execution's cleanup runs, and the cleanup runs after the commit (tested). Two executions are alive between the render and the commit.
-- A field whose cleanup writes a value that another execution also writes has to tolerate that order. The demo's `President.TabTitle` sets `document.title` when it is constructed, and its cleanup sets the title back (`demos/presidents/src/application/components/TabTitle.ts:12-21`). When the cleanup of the old execution runs after the `TabTitle` of the new execution was constructed, the tab shows the title without a name. In the demo the new `TabTitle` is constructed when a request has ended, and the old cleanup runs at the commit, so the name stays. Under Strict Mode the old cleanup can run 5 seconds late (section 2), and the name of the president on show then disappeared from the title (tested).
+- A field whose cleanup writes a value that another execution also writes has to tolerate that order. The demo's `President.tabTitle` sets `document.title` when it is constructed, and its cleanup sets the title back (`demos/presidents/src/application/tabTitle.ts:12-21`). When the cleanup of the old execution runs after the `tabTitle` of the new execution was constructed, the tab shows the title without a name. In the demo the new `tabTitle` is constructed when a request has ended, and the old cleanup runs at the commit, so the name stays. Under Strict Mode the old cleanup can run 5 seconds late (section 2), and the name of the president on show then disappeared from the title (tested).
 - An argument that is a new object or array on every render is a different list on every render. Three renders with an object literal as the argument are three executions (tested). The caller passes the same object on every render with `useMemo` or a module constant.
 
 ```tsx
@@ -1027,7 +1027,7 @@ createRoot(container).render(
 );
 ```
 
-Strict Mode stays off, for a different reason than today. The hook executes once under Strict Mode. The delayed cleanup of section 2 would put a route's `destroying` entries up to 5 seconds after the click that left the route, and it would let the cleanup of the old route's `TabTitle` run after the new route's `TabTitle` was constructed (section 4). This is open question 8.
+Strict Mode stays off, for a different reason than today. The hook executes once under Strict Mode. The delayed cleanup of section 2 would put a route's `destroying` entries up to 5 seconds after the click that left the route, and it would let the cleanup of the old route's `tabTitle` run after the new route's `tabTitle` was constructed (section 4). This is open question 8.
 
 This is `demos/presidents/src/application/App.tsx` before the change. The snippet leaves out `Route`, `tabs`, `describe`, `initialNumber`, `initialRoute`, `pathOf`, `kindOfSegment`, `routeOf`, `tabRoute`, `navigate` and the JSX of the header, which do not change.
 
@@ -1241,7 +1241,7 @@ This is it after the change.
 The app's state is a `Route`, a discriminated union of the three views. The route is the fragment of the page's URL: `#/gallery/3`, `#/lineage/3` or `#/mount-rushmore`, and an address that names no route opens No. 3 in the Gallery. `pathOf` and `routeOf` convert between the two. `navigate` sets the fragment, and the `hashchange` listener sets the route at the new address, so a step, the back and forward buttons and a pasted link all change the route the same way. `useLazyReference` from `@isograph/react` constructs the route's entrypoint during the render in which the route changes, and it runs the cleanup of the previous route's entrypoint after React has committed the next one.
 ```
 
-The user sees no difference in the page or in the order of the log's entries. The entries of the first address's requests and fields are written during the first render of `App`. Today they are written when `App.tsx` is evaluated, before `createRoot`. By the order of the steps in `demos/presidents/src/__isograph/Root/fields/GalleryPage/execution_plan.ts` and the reverse order of `disposeInReverse` (`libs/isograph-runtime/src/executionPlan.ts:354-358`), a step from president 3 to president 4 whose requests had ended writes these entries, today and after the change: `navigating to Gallery, No. 4`, `request start /presidents/4/successor`, `request start /presidents/4/predecessor`, `constructing Root.Stepper`, `request start /presidents/4`, `constructing Root.GalleryPage`, `destroying President.TabTitle`, `destroying Root.president`, `destroying Root.predecessor`, `destroying Root.successor`. This order was read from the code and not observed in a browser.
+The user sees no difference in the page or in the order of the log's entries. The entries of the first address's requests and fields are written during the first render of `App`. Today they are written when `App.tsx` is evaluated, before `createRoot`. By the order of the steps in `demos/presidents/src/__isograph/Root/fields/GalleryPage/execution_plan.ts` and the reverse order of `disposeInReverse` (`libs/isograph-runtime/src/executionPlan.ts:354-358`), a step from president 3 to president 4 whose requests had ended writes these entries, today and after the change: `navigating to Gallery, No. 4`, `request start /presidents/4/successor`, `request start /presidents/4/predecessor`, `constructing Root.Stepper`, `request start /presidents/4`, `constructing Root.GalleryPage`, `destroying President.tabTitle`, `destroying Root.president`, `destroying Root.predecessor`, `destroying Root.successor`. This order was read from the code and not observed in a browser.
 
 ### `useImperativeReference` in the demo
 
@@ -1291,7 +1291,7 @@ export const LineageButton = iso(`
 ```tsx
 // from demos/presidents/src/application/pages/GalleryPage.tsx
     president(number) {
-      TabTitle
+      tabTitle
       Portrait
       Nameplate
     }
@@ -1305,7 +1305,7 @@ This is it after the change.
 ```tsx
 // from demos/presidents/src/application/pages/GalleryPage.tsx
     president(number) {
-      TabTitle
+      tabTitle
       Portrait
       Nameplate
       LineageButton
@@ -1389,7 +1389,7 @@ Each question states the option that this doc holds and what the alternative cha
 5. Identity (section 4). This doc holds `Map` equality by position. Upstream's JSON string key makes an inline object argument the same key on every render, requires every argument to have a JSON form, and makes the framework inspect them.
 6. Provider or module-level map (section 7). This doc holds an environment in a provider, as upstream. A module-level map removes `IsographEnvironment`, `createIsographEnvironment` and the provider from the API, removes the environment parameter of `loadEntrypoint`, and shares executions between React roots and between server requests.
 7. The state of `useImperativeReference` (section 5). This doc holds a tagged union. Upstream's `TValue | null` makes a `null` value indistinguishable from "not loaded". `TValue | UnassignedState` exports the `UNASSIGNED_STATE` symbol to applications and adds a cast in the hook.
-8. Strict Mode in the demo. This doc holds that it stays off, with the comment in `main.tsx` rewritten. Today it is off because the effect that calls the cleanup would destroy the route on show (`demos/presidents/src/main.tsx:9-10`). With Strict Mode on, the demo shows that the hook executes once under it. The `destroying` entries of a view that was left within 5 seconds appear when those 5 seconds end, and the late cleanup of `President.TabTitle` then removes the name of the president on show from the tab's title (section 4).
+8. Strict Mode in the demo. This doc holds that it stays off, with the comment in `main.tsx` rewritten. Today it is off because the effect that calls the cleanup would destroy the route on show (`demos/presidents/src/main.tsx:9-10`). With Strict Mode on, the demo shows that the hook executes once under it. The `destroying` entries of a view that was left within 5 seconds appear when those 5 seconds end, and the late cleanup of `President.tabTitle` then removes the name of the president on show from the tab's title (section 4).
 9. The 5000 ms (section 2). This doc holds the constant, as upstream. An option on `createIsographEnvironment` gives `CacheItemOptions.temporaryRetainTime` its first reader and adds a value that every application can set differently. A larger value moves the limit of question 13 and lengthens the life of every execution that no component takes.
 10. `NoInfer` (section 8). This doc holds the signature with `NoInfer`. Without it the package works with TypeScript before 5.4, the error for a wrong argument names the single argument, and an object-literal argument with an extra property compiles.
 11. The two changes to `useLazyDisposableState` (section "The packages"). This doc holds that i2 makes them. A proposal of the same changes to upstream is separate work for `../pico/plan-iso/`. Without the changes `useLazyReference` needs a cast and throws for an entrypoint whose value is `null`.

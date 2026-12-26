@@ -6,7 +6,7 @@ import {
   wholeRecord,
 } from '@isograph/runtime';
 import { Portrait as President__Portrait__resolver } from '../../application/components/Portrait.tsx';
-import { TabTitle as President__TabTitle__resolver } from '../../application/components/TabTitle.ts';
+import { tabTitle as President__tabTitle__resolver } from '../../application/tabTitle.ts';
 import {
   isFavorite as President__isFavorite__resolver,
   luckyNumber as every_type__luckyNumber__resolver,
@@ -91,7 +91,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructDisposableOpaqueField',
-      field: President__TabTitle__resolver,
+      field: President__tabTitle__resolver,
       selfKey: 'id',
       args: [],
       data: [
@@ -119,7 +119,7 @@ export default (): NestedPlan => (recordPlan ??= {
     ]),
     readFields([
       {
-        alias: 'TabTitle' as SelectionName,
+        alias: 'tabTitle' as SelectionName,
         valueIndex: 7 as ValueIndex,
       },
     ]),

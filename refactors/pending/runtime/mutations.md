@@ -25,7 +25,7 @@ A page shows the 26th term and the terms of every president whose name contains 
 field Root.SearchPage(termNumber: TermNumber, text: String) {
   term(termNumber) {
     number
-    president { name, TabTitle, ZoomablePortrait, RenameForm }
+    president { name, tabTitle, ZoomablePortrait, RenameForm }
   }
   termsNamed(text) { number, Card }
 }
@@ -88,7 +88,7 @@ function nameCell(id: PresidentId, fetched: Name): Cell<Name> {
 `field President.name` returns the cell. The rename posts and calls `set` with the name that the server returned.
 
 - Updates: each component that calls `useCell(data.name)` renders again. Nothing remounts, and `zoom` and typed text survive. An optimistic write is one more `set`, and undoing it is another.
-- Cost to readers: every reader of `name` changes. `TabTitle` has no component, so it must subscribe. `name { asString { uppercase } }` needs a field that constructs `asString` again for each name.
+- Cost to readers: every reader of `name` changes. `tabTitle` has no component, so it must subscribe. `name { asString { uppercase } }` needs a field that constructs `asString` again for each name.
 - The list: the renamed row stays, because no cell knows which rows match. The list still has to be refetched.
 - Cleanup: the map never shrinks. It needs a count of the fields that use each cell.
 - Races: the last response to arrive wins, even if it was sent before the rename.
@@ -354,7 +354,7 @@ export const refetchedRecord = <R>(
 
 A list needs the same function over an array, as `promisedRecords` is to [`promisedRecord`](../../../demos/presidents/src/data-layer/promisedRecord.ts) in the demo.
 
-The new fields are constructed before the old ones are disposed, so that a request that both use is not canceled in between. That order breaks [`TabTitle`](../../../demos/presidents/src/application/components/TabTitle.ts) today: the new one sets the title, and then the cleanup of the old one resets it. Its cleanup would have to reset the title only if the title is still its own.
+The new fields are constructed before the old ones are disposed, so that a request that both use is not canceled in between. That order breaks [`tabTitle`](../../../demos/presidents/src/application/tabTitle.ts) today: the new one sets the title, and then the cleanup of the old one resets it. Its cleanup would have to reset the title only if the title is still its own.
 
 ### TanStack Query itself
 

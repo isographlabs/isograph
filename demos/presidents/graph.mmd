@@ -37,9 +37,6 @@ flowchart TB
     n$President.RevealFunFact$0$1("<b>President.funFact</b>"):::field
     n$President.RevealFunFact$0$2("<b>President.name</b> to <b>Name</b>"):::field
   end
-  subgraph n$President.TabTitle["field <b>President.TabTitle</b>"]
-    n$President.TabTitle$0("<b>President.name</b> to <b>Name</b>"):::field
-  end
   subgraph n$President.ZoomControls["field <b>President.ZoomControls</b>"]
     n$President.ZoomControls$0("<b>President.zoom</b>"):::field
   end
@@ -47,6 +44,9 @@ flowchart TB
     n$President.ZoomablePortrait$0("<b>President.Portrait</b>"):::fieldWithBox
     n$President.ZoomablePortrait$1("<b>President.ZoomControls</b>"):::fieldWithBox
     n$President.ZoomablePortrait$2("<b>President.zoom</b>"):::field
+  end
+  subgraph n$President.tabTitle["field <b>President.tabTitle</b>"]
+    n$President.tabTitle$0("<b>President.name</b> to <b>Name</b>"):::field
   end
   subgraph n$Root.GalleryPage["field <b>Root.GalleryPage</b>"]
     n$Root.GalleryPage$0("<b>Root.Stepper</b>"):::fieldWithBox
@@ -61,15 +61,15 @@ flowchart TB
     n$Root.GalleryPage$3$0$0("<b>Term.Nameplate</b>"):::fieldWithBox
     n$Root.GalleryPage$3$0$1("<b>Term.president</b> to <b>President</b>"):::field
     n$Root.GalleryPage$3$0$1$0("<b>President.RevealFunFact</b>"):::fieldWithBox
-    n$Root.GalleryPage$3$0$1$1("<b>President.TabTitle</b>"):::fieldWithBox
-    n$Root.GalleryPage$3$0$1$2("<b>President.ZoomablePortrait</b>"):::fieldWithBox
+    n$Root.GalleryPage$3$0$1$1("<b>President.ZoomablePortrait</b>"):::fieldWithBox
+    n$Root.GalleryPage$3$0$1$2("<b>President.tabTitle</b>"):::fieldWithBox
   end
   subgraph n$Root.LineagePage["field <b>Root.LineagePage</b>"]
     n$Root.LineagePage$0("<b>Root.term</b> to <b>Option#lt;Term></b>"):::field
     n$Root.LineagePage$0$0("when <b>Some</b>"):::variant
     n$Root.LineagePage$0$0$0("<b>Term.Lineage</b>"):::fieldWithBox
     n$Root.LineagePage$0$0$1("<b>Term.president</b> to <b>President</b>"):::field
-    n$Root.LineagePage$0$0$1$0("<b>President.TabTitle</b>"):::fieldWithBox
+    n$Root.LineagePage$0$0$1$0("<b>President.tabTitle</b>"):::fieldWithBox
   end
   subgraph n$Root.MountRushmorePage["field <b>Root.MountRushmorePage</b>"]
     n$Root.MountRushmorePage$0("<b>Root.term</b> to <b>Option#lt;Term></b>"):::field
@@ -242,10 +242,10 @@ flowchart TB
   n$Root.GalleryPage$2$0$0 ==> n$Term.Card
   n$Root.GalleryPage$3$0$0 ==> n$Term.Nameplate
   n$Root.GalleryPage$3$0$1$0 ==> n$President.RevealFunFact
-  n$Root.GalleryPage$3$0$1$1 ==> n$President.TabTitle
-  n$Root.GalleryPage$3$0$1$2 ==> n$President.ZoomablePortrait
+  n$Root.GalleryPage$3$0$1$1 ==> n$President.ZoomablePortrait
+  n$Root.GalleryPage$3$0$1$2 ==> n$President.tabTitle
   n$Root.LineagePage$0$0$0 ==> n$Term.Lineage
-  n$Root.LineagePage$0$0$1$0 ==> n$President.TabTitle
+  n$Root.LineagePage$0$0$1$0 ==> n$President.tabTitle
   n$Root.MountRushmorePage$0$0$0 ==> n$Term.Card
   n$Root.MountRushmorePage$1$0$0 ==> n$Term.Card
   n$Root.MountRushmorePage$2$0$0 ==> n$Term.Card
@@ -265,9 +265,9 @@ flowchart TB
   class n$President.NameplateControls fieldBox
   class n$President.Portrait fieldBox
   class n$President.RevealFunFact fieldBox
-  class n$President.TabTitle fieldBox
   class n$President.ZoomControls fieldBox
   class n$President.ZoomablePortrait fieldBox
+  class n$President.tabTitle fieldBox
   class n$Root.GalleryPage fieldBox
   class n$Root.LineagePage fieldBox
   class n$Root.MountRushmorePage fieldBox

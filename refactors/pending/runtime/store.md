@@ -126,7 +126,7 @@ A field uses the values that it selected, and a `fn` uses the values that it cap
 
 - The cleanup of a page ends its use of each step in reverse order. A step with `to` first cleans up the result of `mergedSelectionSet`, which releases the nested fields, and then ends its use of the field.
 - The cleanup of a field runs first, and then the field releases what it used.
-- A field that reads a member keeps the field that gave the record. If two requests return one president, `TabTitle` holds the `name` of the first one, so the first request is cleaned up after `TabTitle`.
+- A field that reads a member keeps the field that gave the record. If two requests return one president, `tabTitle` holds the `name` of the first one, so the first request is cleaned up after `tabTitle`.
 
 For example, `President.Card` selects `funFact`, which sends a request, and the store keeps nothing that is unused:
 
@@ -215,7 +215,7 @@ The stores are built one after another. Step 5 starts when the whole demo works 
 8. `createGetOrCreateStore`. It replaces #2026 and #2112.
 9. `presidentsConnection` has the parameter `attempt`.
 10. The function that loads the Favorites page receives its environment. This is #2115, rebased on `i2`.
-11. The checkbox in the demo. It takes the checkbox and the cell with the environment from #2029, without its change of `presidentsConnection`. The descriptions of `zoom` and `TabTitle` no longer promise what only the no-op store does, and `presidents-demo.md` describes the checkbox.
+11. The checkbox in the demo. It takes the checkbox and the cell with the environment from #2029, without its change of `presidentsConnection`. The descriptions of `zoom` and `tabTitle` no longer promise what only the no-op store does, and `presidents-demo.md` describes the checkbox.
 
 ## Open questions
 

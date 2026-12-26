@@ -14,7 +14,7 @@ export const GalleryPage = iso(`
     term(termNumber) {
       when Some {
         president {
-          TabTitle
+          tabTitle
           ZoomablePortrait
           RevealFunFact
         }

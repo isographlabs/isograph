@@ -8,11 +8,11 @@ import {
 import { NameplateControls as President__NameplateControls__resolver } from '../../application/components/NameplateControls.tsx';
 import { Portrait as President__Portrait__resolver } from '../../application/components/Portrait.tsx';
 import { RevealFunFact as President__RevealFunFact__resolver } from '../../application/components/RevealFunFact.tsx';
-import { TabTitle as President__TabTitle__resolver } from '../../application/components/TabTitle.ts';
 import {
   ZoomControls as President__ZoomControls__resolver,
   ZoomablePortrait as President__ZoomablePortrait__resolver,
 } from '../../application/components/ZoomablePortrait.tsx';
+import { tabTitle as President__tabTitle__resolver } from '../../application/tabTitle.ts';
 import {
   isFavorite as President__isFavorite__resolver,
   zoom as President__zoom__resolver,
@@ -59,18 +59,6 @@ export default (): NestedPlan => (recordPlan ??= {
       nested: wholeRecord,
     },
     {
-      kind: 'ConstructDisposableOpaqueField',
-      field: President__TabTitle__resolver,
-      selfKey: 'id',
-      args: [],
-      data: [
-        {
-          alias: 'name' as SelectionName,
-          valueIndex: 2 as ValueIndex,
-        },
-      ],
-    },
-    {
       kind: 'ConstructField',
       field: selectMember('portraitUrl'),
       selfKey: null,
@@ -90,7 +78,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
         {
           alias: 'url' as SelectionName,
-          valueIndex: 6 as ValueIndex,
+          valueIndex: 5 as ValueIndex,
         },
       ],
     },
@@ -110,7 +98,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
         {
           alias: 'portrait' as SelectionName,
-          valueIndex: 7 as ValueIndex,
+          valueIndex: 6 as ValueIndex,
         },
       ],
     },
@@ -129,7 +117,7 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'zoom' as SelectionName,
-          valueIndex: 9 as ValueIndex,
+          valueIndex: 8 as ValueIndex,
         },
       ],
     },
@@ -141,15 +129,27 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'Portrait' as SelectionName,
-          valueIndex: 8 as ValueIndex,
+          valueIndex: 7 as ValueIndex,
         },
         {
           alias: 'ZoomControls' as SelectionName,
-          valueIndex: 10 as ValueIndex,
+          valueIndex: 9 as ValueIndex,
         },
         {
           alias: 'zoom' as SelectionName,
-          valueIndex: 9 as ValueIndex,
+          valueIndex: 8 as ValueIndex,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructDisposableOpaqueField',
+      field: President__tabTitle__resolver,
+      selfKey: 'id',
+      args: [],
+      data: [
+        {
+          alias: 'name' as SelectionName,
+          valueIndex: 2 as ValueIndex,
         },
       ],
     },
@@ -195,11 +195,11 @@ export default (): NestedPlan => (recordPlan ??= {
         valueIndex: 13 as ValueIndex,
       },
       {
-        alias: 'TabTitle' as SelectionName,
-        valueIndex: 5 as ValueIndex,
+        alias: 'ZoomablePortrait' as SelectionName,
+        valueIndex: 10 as ValueIndex,
       },
       {
-        alias: 'ZoomablePortrait' as SelectionName,
+        alias: 'tabTitle' as SelectionName,
         valueIndex: 11 as ValueIndex,
       },
     ]),

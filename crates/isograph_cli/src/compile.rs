@@ -1631,8 +1631,8 @@ mod generation_tests {
                 ),
             ),
             (
-                "/tmp/proj/src/application/components/TabTitle.ts",
-                include_str!("../../../demos/presidents/src/application/components/TabTitle.ts"),
+                "/tmp/proj/src/application/tabTitle.ts",
+                include_str!("../../../demos/presidents/src/application/tabTitle.ts"),
             ),
             (
                 "/tmp/proj/src/application/components/Lineage.tsx",

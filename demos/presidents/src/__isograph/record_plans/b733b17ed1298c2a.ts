@@ -7,7 +7,7 @@ import type {
 import { readFields } from '@isograph/runtime';
 import { LineagePage as Root__LineagePage__resolver } from '../../application/pages/LineagePage.tsx';
 import { term as Root__term__resolver } from '../../data-layer/fields.ts';
-import record_plan__00c45572289b8749 from './00c45572289b8749';
+import record_plan__b288461ac1aa3b62 from './b288461ac1aa3b62';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -23,7 +23,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
       ],
       data: null,
-      nested: record_plan__00c45572289b8749,
+      nested: record_plan__b288461ac1aa3b62,
     },
     {
       kind: 'ConstructOpaqueField',
