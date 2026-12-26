@@ -10,18 +10,25 @@ use super::DirectiveTarget;
 use crate::check_value::{Callee, check_arguments};
 use crate::directive_set::{
     DirectiveDefinition, description_directive, disposable_directive, id_directive,
-    readonly_directive,
+    provided_directive, readonly_directive,
 };
 use crate::entity_definition::declared_body;
 use crate::schema::keyword_of;
-use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
+use crate::{ClientId, CompilationProfile, EntityKeyword, IsographDb, LiteralSpan};
 
 impl DirectiveTarget {
     fn accepted_directives(self) -> Vec<DirectiveDefinition> {
         match self {
             Self::Field => vec![description_directive(), disposable_directive()],
             Self::RecordKey => vec![description_directive(), id_directive()],
-            Self::Entity(_) => vec![description_directive(), readonly_directive()],
+            Self::Entity(EntityKeyword::Entity) => vec![
+                description_directive(),
+                provided_directive(),
+                readonly_directive(),
+            ],
+            Self::Entity(EntityKeyword::Struct | EntityKeyword::Enum) => {
+                vec![description_directive(), readonly_directive()]
+            }
             Self::Variant | Self::Parameter => description_directive().wrap_vec(),
             Self::Loadable | Self::Selection => vec![],
         }
@@ -29,7 +36,8 @@ impl DirectiveTarget {
 }
 
 /// The names of the directives that `list` accepts and does not contain yet.
-/// `@readonly` is left out, because only the compiler writes it.
+/// `@provided` and `@readonly` are left out, because only the compiler writes
+/// them.
 pub fn directives_to_add(
     list: &IsographFieldDirectiveListPath<'_>,
 ) -> impl Iterator<Item = IsographDirectiveName> {
@@ -53,7 +61,8 @@ pub fn directives_to_add(
         .into_iter()
         .map(|definition| definition.name)
         .filter(move |name| {
-            name.dereference() != readonly_directive().name && !written.contains(name)
+            ![provided_directive().name, readonly_directive().name].contains(name)
+                && !written.contains(name)
         })
 }
 

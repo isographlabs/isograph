@@ -1346,7 +1346,7 @@ mod validation_tests {
     #[test]
     fn a_file_of_the_project_does_not_accept_the_readonly_directive() {
         for declaration in [
-            "entity Page @readonly",
+            "struct Page(Number) @readonly",
             "enum Choice<T> @readonly { None, Some(T) }",
         ] {
             let error = (
@@ -1394,7 +1394,7 @@ mod validation_tests {
 
     #[test]
     fn the_readonly_directive_is_used_once_and_without_arguments() {
-        let text = "entity Page @readonly(1) @readonly";
+        let text = "enum Page @readonly(1) @readonly {}";
         let db = db_with(&[("src/a.iso", text)]);
         assert_eq!(
             errors_of(&db, "src/a.iso", text),
@@ -1414,6 +1414,34 @@ mod validation_tests {
             ]
             .map(|(message, text)| (message.to_owned(), text.to_owned()))
         );
+    }
+
+    #[test]
+    fn an_entity_whose_type_the_host_language_does_not_provide_cannot_be_provided() {
+        for (file, text, message) in [
+            (
+                "src/a.iso",
+                "entity Foo @provided",
+                "The host language does not provide a type for `Foo`.",
+            ),
+            (
+                "src/a.ts",
+                "export const Foo = iso(`entity Foo @provided`)<string>();",
+                "The iso call gives `Foo` its type, so the directive `@provided` cannot be used here.",
+            ),
+            (
+                "src/a.iso",
+                "struct Foo @provided { a: Number }",
+                "`struct` declarations do not accept the directive `@provided`.",
+            ),
+        ] {
+            let db = db_with(&[(file, text)]);
+            assert_eq!(
+                errors_of(&db, file, text),
+                (message.to_owned(), "@provided".to_owned()).wrap_vec(),
+                "{text}"
+            );
+        }
     }
 
     #[test]

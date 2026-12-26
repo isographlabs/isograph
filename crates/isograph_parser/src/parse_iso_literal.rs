@@ -220,6 +220,13 @@ impl ParsedIsoLiteral {
         parse.item.item.item.reference().wrap_some()
     }
 
+    pub fn entity(&self) -> Option<&EntityDeclaration> {
+        match self.declaration()? {
+            IsoLiteralItem::Entity(declaration) => declaration.wrap_some(),
+            IsoLiteralItem::Selectable(_) | IsoLiteralItem::Loadable(_) => None,
+        }
+    }
+
     pub fn loadable(&self) -> Option<&LoadableDeclaration> {
         match self.declaration()? {
             IsoLiteralItem::Loadable(declaration) => declaration.wrap_some(),

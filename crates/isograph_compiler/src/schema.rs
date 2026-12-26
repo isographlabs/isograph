@@ -679,6 +679,7 @@ mod tests {
         entity_definition_locations, id_member, loadable_literals, loadable_text,
         selectable_definition_locations, selectable_kind,
     };
+    use crate::declaration_index::literals_declaring_entity;
     use crate::entity_definition::named_type_head;
     use crate::test_profile::{CLIENT, DEMO, DEMO_LOADABLE, db_with, key, source_path};
     use crate::{ClientId, CompilationProfile, IsographDb, entity_definition};
@@ -748,28 +749,51 @@ mod tests {
     }
 
     #[test]
+    fn an_opaque_entity_with_an_unparsed_directive_has_only_the_parse_error() {
+        let db = db_with(&[("types.iso", "entity User @")]);
+        let errors =
+            crate::compiler_errors_in_file(db.reference(), CLIENT, source_path("types.iso"))
+                .as_ref()
+                .expect("the fixture includes types.iso")
+                .as_deref()
+                .expect("the file has text");
+        let messages = errors.iter().map(|error| error.message).collect::<Vec<_>>();
+        assert_eq!(
+            messages,
+            ["Expected identifier (e.g. 'x' or 'Foo'), found nothing more."]
+        );
+    }
+
+    #[test]
     fn a_standalone_opaque_entity_reports_its_keyword_and_defines_its_name() {
-        let text = "struct Cursor(String)\nentity User";
-        let db = db_with(&[("types.iso", text)]);
-        let errors = crate::iso_literal_validation_errors_in_file(
-            db.reference(),
-            CLIENT,
-            source_path("types.iso"),
-        )
-        .as_deref()
-        .expect("the fixture includes types.iso");
-        assert_eq!(errors.len(), 1);
-        assert_eq!(
-            errors[0].message,
-            "An opaque entity needs a host type. Declare it in an embedded iso call."
-        );
-        assert_eq!(&text[errors[0].location.0.as_usize_range()], "entity");
-        assert_eq!(
-            entity_definition_locations(db.reference(), CLIENT, "User".intern().to())
-                .map(|definition| &text[definition.span.0.as_usize_range()])
-                .collect::<Vec<_>>(),
-            ["User"]
-        );
+        let path = source_path("types.iso");
+        for (text, name) in [
+            ("struct Cursor(String)\nentity User", "User"),
+            ("struct Cursor(String)\nentity User @readonly", "User"),
+            ("struct Cursor(String)\nentity String", "String"),
+        ] {
+            let db = db_with(&[("types.iso", text)]);
+            let keywords = crate::iso_literal_validation_errors_in_file(
+                db.reference(),
+                CLIENT,
+                path,
+            )
+            .as_deref()
+            .expect("the fixture includes types.iso")
+            .iter()
+            .filter(|error| {
+                error.message
+                    == "An opaque entity needs a host type. Declare it in an embedded iso call."
+            })
+            .map(|error| &text[error.location.0.as_usize_range()])
+            .collect::<Vec<_>>();
+            assert_eq!(keywords, ["entity"], "{text}");
+            let definitions = literals_declaring_entity(db.reference(), CLIENT, name.intern().to())
+                .iter()
+                .filter(|literal| literal.path == path)
+                .count();
+            assert_eq!(definitions, 1, "{text}");
+        }
     }
 
     #[test]

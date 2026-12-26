@@ -25,7 +25,7 @@ use indexmap::IndexSet;
 use indexmap::set::Slice;
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
-use iso_types::{TypeParameterName, root_type};
+use iso_types::{OpaqueBuiltIn, TypeParameterName, root_type};
 use iso_value_check::MemberNames;
 use isograph_parser::{
     AliasedSelection, ArmPattern, Boolean, EntityDeclaration, EntityNameWrapper, IsoLiteralItem,
@@ -46,7 +46,7 @@ use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_
 use crate::declaration_index::{
     entity_names_ignoring_case, field_names_ignoring_case, literals_declaring_entity,
 };
-use crate::directive_set::readonly_directive_of;
+use crate::directive_set::{provided_directive_of, readonly_directive_of};
 use crate::entity_definition::declared_body;
 use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
 use crate::field_key::FieldOwner;
@@ -202,6 +202,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 });
             }
             errors.extend(readonly_place_error(db, literal, declaration));
+            errors.extend(provided_error(db, literal, declaration));
             errors.into_iter().boxed()
         }
         IsoLiteralItem::Selectable(declaration) => {
@@ -248,10 +249,12 @@ fn standalone_declaration_error<TProfile: CompilationProfile>(
     }
     let message = match item {
         IsoLiteralItem::Entity(declaration) => {
-            // The compiler knows the host type of a built-in entity.
-            if declaration.body.is_some() || readonly_directive_of(declaration).is_some() {
+            if declaration.body.is_some() {
                 return None;
             }
+            let Ok(None) = provided_directive_of(declaration) else {
+                return None;
+            };
             "An opaque entity needs a host type. Declare it in an embedded iso call."
         }
         IsoLiteralItem::Selectable(_) => {
@@ -487,6 +490,30 @@ fn readonly_place_error<TProfile: CompilationProfile>(
         LiteralSpan(directive.location),
     )
     .wrap_some()
+}
+
+/// The error of `@provided` on an entity that has a type from its iso call, or
+/// for which the host language has no type.
+fn provided_error<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    declaration: &EntityDeclaration,
+) -> Option<Diagnostic<LiteralSpan>> {
+    if declaration.body.is_some() {
+        return None;
+    }
+    let directive = provided_directive_of(declaration).ok()??;
+    let name = declaration.name.item.0;
+    let message = if literal_context(db, literal).is_some() {
+        format!(
+            "The iso call gives `{name}` its type, so the directive `@provided` cannot be used here."
+        )
+    } else if OpaqueBuiltIn::of_entity(name).is_none() {
+        format!("The host language does not provide a type for `{name}`.")
+    } else {
+        return None;
+    };
+    Diagnostic::new(message, LiteralSpan(directive.location)).wrap_some()
 }
 
 /// The error of a declaration that is not the first definition of its name.

@@ -5,7 +5,7 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::string_type;
 use isograph_parser::{
-    Boolean, EntityDeclaration, IsoLiteralItem, IsographFieldDirective, IsographFieldDirectiveList,
+    Boolean, EntityDeclaration, IsographFieldDirective, IsographFieldDirectiveList,
     NonConstantValue, ParsedIsoLiteral, RecordKeyDeclaration,
 };
 use pico_macros::memo;
@@ -22,6 +22,7 @@ pub const DISPOSABLE_DIRECTIVE: &str = "disposable";
 pub const ID_DIRECTIVE: &str = "id";
 pub const DESCRIPTION_DIRECTIVE: &str = "description";
 const READONLY_DIRECTIVE: &str = "readonly";
+const PROVIDED_DIRECTIVE: &str = "provided";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectiveDefinition {
@@ -46,6 +47,13 @@ pub(crate) fn id_directive() -> DirectiveDefinition {
 pub(crate) fn readonly_directive() -> DirectiveDefinition {
     DirectiveDefinition {
         name: READONLY_DIRECTIVE.intern().to(),
+        parameters: vec![],
+    }
+}
+
+pub(crate) fn provided_directive() -> DirectiveDefinition {
+    DirectiveDefinition {
+        name: PROVIDED_DIRECTIVE.intern().to(),
         parameters: vec![],
     }
 }
@@ -145,7 +153,7 @@ fn directive_parameters<'de, T: Deserialize<'de>>(
     name: IsographDirectiveName,
 ) -> DiagnosticResult<Option<T>> {
     find_directive(directives, name)?
-        .map(|directive| T::deserialize(DirectiveDeserializer(directive)))
+        .map(|directive| T::deserialize(DirectiveDeserializer(directive.item.reference())))
         .transpose()
         .map_err(|error| Diagnostic::new(error.to_string(), None))
 }
@@ -168,22 +176,31 @@ pub(crate) fn readonly_directive_of(
     directive_named(list.item.reference(), readonly_directive().name)
 }
 
+/// The directive `@provided` says that the host language has the type of the
+/// entity. `Err` when no directive has the name and a directive did not parse.
+pub(crate) fn provided_directive_of(
+    declaration: &EntityDeclaration,
+) -> DiagnosticResult<Option<&WithSpan<IsographFieldDirective>>> {
+    let Some(list) = declaration.directive_set.as_ref() else {
+        return None.wrap_ok();
+    };
+    find_directive(list.item.reference(), provided_directive().name)
+}
+
 /// The declaration of an entity with the directive `@readonly`.
 pub fn read_only_declaration(parsed: &ParsedIsoLiteral) -> Option<&EntityDeclaration> {
-    let slot = parsed.item.as_ref().ok()?;
-    let IsoLiteralItem::Entity(declaration) = slot.item.item.item.reference() else {
-        return None;
-    };
-    readonly_directive_of(declaration).map(|_| declaration)
+    parsed
+        .entity()
+        .filter(|declaration| readonly_directive_of(declaration).is_some())
 }
 
 /// `Err` when no directive has the name and a directive did not parse.
 fn find_directive(
     directives: &IsographFieldDirectiveList,
     name: IsographDirectiveName,
-) -> DiagnosticResult<Option<&IsographFieldDirective>> {
+) -> DiagnosticResult<Option<&WithSpan<IsographFieldDirective>>> {
     if let Some(directive) = directive_named(directives, name) {
-        return directive.item.reference().wrap_some().wrap_ok();
+        return directive.wrap_some().wrap_ok();
     }
     if directives.0.iter().any(Result::is_err) {
         return Diagnostic::new("A directive name did not parse.", None).wrap_err();

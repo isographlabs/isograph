@@ -1,0 +1,3 @@
+entity Foo
+
+entity Bar @readonly @provided

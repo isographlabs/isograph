@@ -1,12 +1,16 @@
-entity Array<T> @readonly @description("A list. Every item has the type `T`.")
+entity Array<T> @readonly @provided @description(
+  "A list. Every item has the type `T`."
+)
 
-entity Boolean @readonly @description("`true` or `false`.")
+entity Boolean @readonly @provided @description("`true` or `false`.")
 
 enum Never @readonly @description(
   "An enum without variants. It has no values."
 ) {}
 
-entity Number @readonly @description("A 64-bit floating-point number.")
+entity Number @readonly @provided @description(
+  "A 64-bit floating-point number."
+)
 
 enum Option<T> @readonly @description(
   "A value that can be missing. It is `Some` with a value of type `T`, or `None`."
@@ -22,12 +26,12 @@ enum Result<T, E> @readonly @description(
   Ok(T)
 }
 
-entity Root @readonly @description(
+entity Root @readonly @provided @description(
   "The start of an application. A `fn` literal selects a field of `Root`."
 )
 
-entity String @readonly @description("A piece of text.")
+entity String @readonly @provided @description("A piece of text.")
 
-entity Unit @readonly @description(
+entity Unit @readonly @provided @description(
   "A type with only one value. A variant that declares no type, such as `None`, holds this value."
 )
