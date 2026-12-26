@@ -1,6 +1,6 @@
 # The GraphQL plugin
 
-The plugin reads a GraphQL schema and provides entities and fields. Core holds them like the author's declarations. No type, function, config key or error text of core names GraphQL, a schema, a query, a server or a request. In step 1 the plugin provides declarations. In step 2 it can change what a `fn` selects. In step 3 it computes one argument for a field that it provides, and that argument holds the text of the request. Nothing in this doc was compiled. The code it refers to is at commit 5855811af. The example below shows the result of all three steps.
+A plugin provides entities and fields, and a project can use several plugins at once. Core holds these entities and fields like the author's declarations. This doc defines what core knows about a plugin, and the first plugin, which reads a GraphQL schema. No type, function, config key or error text of core names GraphQL, a schema, a query, a server or a request. In step 1 a plugin provides declarations. In step 2 it can change what a `fn` selects. In step 3 it computes one argument for a field that it provides, and for GraphQL that argument holds the text of the request. The example below shows the result of all three steps.
 
 ## What the author does and sees
 
@@ -13,36 +13,44 @@ type User implements Node { id: ID!  name: String  bio: String }
 
 ```tsx
 // from src/ProfilePage.tsx
-// isograph.config.json: { "source_files": ["src/**/*.tsx"], "plugin_files": ["schema.graphql"] }
+// isograph.config.json: { "source_files": ["src/**/*.tsx"], "plugins": { "graphql": { "files": ["schema.graphql"] } } }
 export const ProfilePage = iso(`field Root.ProfilePage { query { viewer { Profile } } }`)(/* renders Profile */);
-export const Profile = iso(`field User.Profile { name  loadBio: fn() => bio }`)(/* calls loadBio on a click */);
+export const Profile = iso(`field User.Profile { name, loadBio: fn() => bio }`)(/* calls loadBio on a click */);
 iso(`fn() => ProfilePage`);
 ```
 
-- The plugin holds the parsed schema. It provides `entity Query`, `entity User`, `struct ID(String)`, `field Query.viewer to User`, `field User.id to ID`, `field User.name to Option<String>` and `field User.bio to Option<String>`. It leaves out `Query.node`, because interfaces are left out at first. It also provides two fields that the schema does not have: `field Root.query to Query @disposable` and `field User.node to User @disposable`.
+- The GraphQL plugin holds the parsed schema. It provides `entity Query`, `entity User`, `struct ID(String)`, `field Query.viewer to User`, `field User.id to ID`, `field User.name to Option<String>` and `field User.bio to Option<String>`. It leaves out `Query.node`, because interfaces are left out at first. It also provides two fields that the schema does not have: `field Root.query to Query @disposable` and `field User.node to User @disposable`.
 - Core holds these declarations and the author's in one index. It resolves `viewer` on `Query` as it resolves any field. Hover, completion and the error for a misspelled field work on both.
-- In step 2, the plugin changes `fn() => bio` to `fn() => node { bio }`, because the page has not requested `bio`.
-- In step 3, core asks the plugin for an argument for the steps of `Root.query` and `User.node`. The plugin answers with `query { viewer { id name } }` and `query($id: ID!) { node(id: $id) { ... on User { id bio } } }`. It adds `id` to every record that has one.
+- In step 2, the GraphQL plugin changes `fn() => bio` to `fn() => node { bio }`, because the page has not requested `bio`.
+- In step 3, core asks the GraphQL plugin for an argument for the steps of `Root.query` and `User.node`. The plugin answers with `query { viewer { id name } }` and `query($id: ID!) { node(id: $id) { ... on User { id bio } } }`. It adds `id` to every record that has one.
 - The generated plan holds each text as a literal argument. When the page loads, the function of `Root.query` sends the first text. When the user clicks, the function of `User.node` sends the second one with the `id` of its record.
+- A second plugin, such as one named `sql` that reads tables, can provide `entity Order` and `field User.orders to Order @disposable { id }` for the same project. `Profile` can then select `orders { total }` next to `name`. The field `orders` selects `id` of `User`, so the plan of the record contains `id`, and the GraphQL plugin requests it. Neither plugin knows the other.
 
 ## What crosses the line
 
-`CompilationProfile` is the existing trait that selects the host language. Four functions on it cross from the plugin to core. Each has a default that provides nothing, so a project without a plugin does not change. There is no new trait.
+`CompilationProfile` is the existing trait that selects the host language. It gets a list of plugins, and a plugin is a name and four functions. There is no new trait. Plugins are compiled into the `isograph` binary, and the config names the ones that a project uses.
 
 ```rust
 // from crates/isograph_compiler/src/host_language.rs
 pub trait CompilationProfile: Sized + 'static {
     type HostLanguage: HostLanguage;
-    /// Step 1. The declarations, and the errors of the files that they come from. The default is empty.
-    fn provided_declarations(db: &IsographDb<Self>, client: ClientId) -> (Vec<ProvidedDeclaration>, Vec<Diagnostic>);
-    /// Step 1. The text of a file that a provided declaration names. The default is an error.
-    fn provided_file(db: &IsographDb<Self>, client: ClientId, path: ArtifactPath) -> DiagnosticResult<String>;
-    /// Step 2, as in #2043. The default returns `selection`.
-    fn wrap(db: &IsographDb<Self>, client: ClientId, record: &IsoType, selection: ReaderSelectionItem<VariableName>) -> DiagnosticResult<ReaderSelectionItem<VariableName>>;
-    /// Step 3. One more argument for the function of `field`, which depends on what is selected on its records. The default is `None`.
-    fn argument(db: &IsographDb<Self>, client: ClientId, field: SelectableKey, records: &RecordPlanKey) -> DiagnosticResult<Option<ArgumentValue<PlanVariable>>>;
+    const PLUGINS: &'static [Plugin<Self>] = &[];
 }
-
+// from crates/isograph_compiler/src/plugin.rs
+/// The name in the config, and of the plugin's folder in `__isograph/provided`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PluginName(pub &'static str);
+pub struct Plugin<TProfile: CompilationProfile> {
+    pub name: PluginName,
+    /// Step 1. The declarations, and the errors of the files that they come from.
+    pub provided_declarations: fn(&IsographDb<TProfile>, ClientId) -> (Vec<ProvidedDeclaration>, Vec<Diagnostic>),
+    /// Step 1. The text of a file that a declaration of this plugin names.
+    pub provided_file: fn(&IsographDb<TProfile>, ClientId, ArtifactPath) -> DiagnosticResult<String>,
+    /// Step 2. The selection of a `fn` on a record whose entity this plugin provides.
+    pub wrap: fn(&IsographDb<TProfile>, ClientId, &IsoType, ReaderSelectionItem<VariableName>) -> DiagnosticResult<ReaderSelectionItem<VariableName>>,
+    /// Step 3. One more argument for a field of this plugin, which depends on what is selected on its records.
+    pub argument: fn(&IsographDb<TProfile>, ClientId, SelectableKey, &RecordPlanKey) -> DiagnosticResult<Option<ArgumentValue<PlanVariable>>>,
+}
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProvidedDeclaration {
     pub iso_literal_text: String,
@@ -51,16 +59,14 @@ pub struct ProvidedDeclaration {
 }
 ```
 
-- `provided_declarations` is called by the memo that builds the index of names. Core parses each text and looks it up like a literal of a file. The text says that `User` has a field `name`, and nothing says where `User` comes from.
-- `provided_file` is called when the compiler writes files, once for each file that the project uses. Core writes the text and does not read it. Core has to receive it, because the compiler deletes every file in `__isograph` that it did not generate. It is a separate function because the GitHub schema has about 1,500 types and 5,900 fields, and a project selects few of them.
-- `wrap` is called when core resolves a `fn`. Core treats the result as if the author had written it. Entities and fields are not enough here: in `fn() => bio`, the function of `bio` runs on a record that has no `bio`, and no declaration can change what the author selected.
-- `argument` is called when core writes the step of a field that is declared with `to`. Core appends the value to the arguments of the step. Entities and fields are not enough here: the function of `Root.query` receives `self` and `parameters`, and both are equal on two pages that select different fields.
+- `provided_declarations` is called for each plugin that the config names, by the memo that builds the index of names. Core parses each text and looks it up like a literal of a file. The text says that `User` has a field `name`, and nothing says where `User` comes from.
+- `provided_file` is called when the compiler writes files, once for each file that the project uses, on the plugin whose declaration names the file. Core writes the text and does not read it. Core has to receive it, because the compiler deletes every file in `__isograph` that it did not generate. It is a separate function because the GitHub schema has about 1,500 types and 5,900 fields, and a project selects few of them.
+- `wrap` is called when core resolves a `fn`, on the plugin that provides the entity of the record. Core treats the result as if the author had written it. Entities and fields are not enough here: in `fn() => bio`, the function of `bio` runs on a record that has no `bio`, and no declaration can change what the author selected.
+- `argument` is called when core writes the step of a field that is declared with `to`, on the plugin that provides the field. Core appends the value to the arguments of the step. Entities and fields are not enough here: the function of `Root.query` receives `self` and `parameters`, and both are equal on two pages that select different fields.
 
-From core to the plugin, no new type crosses. The plugin calls public memos: `plugin_file_paths` (new), `file_contents`, and in step 3 `nested_record_plan`. It looks up its own facts, such as the GraphQL type of `User.name`, in its own schema by `SelectableKey`. Core therefore stores no data for the plugin.
+Core asks exactly one plugin about a file, a `fn` or a step, so plugins do not compete, and their order in `PLUGINS` has no meaning. When the entity or the field is the author's or built in, core calls no plugin. From core to a plugin, no new type crosses except `PluginName`. The plugin calls public memos: `plugin_file_paths` (new), `file_contents`, and in step 3 `nested_record_plan`. The GraphQL plugin looks up its own facts, such as the GraphQL type of `User.name`, in its own schema by `SelectableKey`. Core therefore stores no data for the plugin. Two details go beyond what the owner described. `function` also names the file with the type of an opaque entity, because `types.ts` needs a type for `User`. Errors are returned next to the declarations, as `ExtractedIsoLiterals` does, so that one broken type in the schema leaves the other types available in the editor.
 
-Two details go beyond what the owner described. `function` also names the file with the type of an opaque entity, because `types.ts` needs a type for `User`. Errors are returned next to the declarations, as `ExtractedIsoLiterals` does, so that one broken type in the schema leaves the other types available in the editor.
-
-## Step 1: the plugin provides declarations
+## Step 1: a plugin provides declarations
 
 ### Lookup
 
@@ -70,19 +76,16 @@ A provided declaration has no file, so it needs an identity next to `LiteralId`,
  // from crates/isograph_compiler/src/declaration_index.rs
 +#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 +pub enum DeclarationId { Provided(ProvidedDeclarationId), Literal(LiteralId) }
-+/// `index` is the position in the result of `provided_declarations`.
++/// `index` is the position in the result of `provided_declarations` of `plugin`.
 +#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-+pub struct ProvidedDeclarationId { pub client: ClientId, pub index: usize }
-
++pub struct ProvidedDeclarationId { pub client: ClientId, pub plugin: PluginName, pub index: usize }
  // in `declarations`
 -) -> impl Iterator<Item = (DeclaredName, LiteralId)> {
 -    source_file_paths(db, client).iter().flat_map(/* unchanged */)
 +) -> impl Iterator<Item = (DeclaredName, DeclarationId)> {
 +    let literals = source_file_paths(db, client).iter().flat_map(/* unchanged */);
-+    let provided = provided_names(db, client).iter().copied();
-+    provided
-+        .map(|(name, id)| (name, DeclarationId::Provided(id)))
-+        .chain(literals.map(|(name, id)| (name, DeclarationId::Literal(id))))
++    let provided = provided_names(db, client).iter().map(|(name, id)| (name.dereference(), DeclarationId::Provided(id.dereference())));
++    provided.chain(literals.map(|(name, id)| (name, DeclarationId::Literal(id))))
  }
 ```
 
@@ -90,14 +93,16 @@ A provided declaration has no file, so it needs an identity next to `LiteralId`,
 
 ```rust
 // from crates/isograph_compiler/src/provided_declarations.rs
-/// The name that each provided declaration declares. One that does not parse is left out.
+/// The result of `provided_declarations` of `plugin`.
+pub(crate) fn provided<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, plugin: PluginName) -> (Vec<ProvidedDeclaration>, Vec<Diagnostic>);
+/// The name that each declaration of each plugin declares, by the name of the plugin. One that does not parse is left out.
 pub(crate) fn provided_names<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId) -> Vec<(DeclaredName, ProvidedDeclarationId)>;
-/// The errors of the plugin's files, then those of the provided declarations.
+/// For each plugin, the errors of its files, then those of its declarations.
 pub fn provided_declaration_errors<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId) -> Vec<Diagnostic>;
-/// The provided declarations that the project's literals name or that `wrap` adds, and those that these name in their types and parents.
+/// The provided declarations that the project's literals name or that `wrap` adds, and those that these name in their types, parents and selections.
 pub fn used_provided_declarations<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId) -> BTreeSet<ProvidedDeclarationId>;
-/// The files that the config lists in `plugin_files`.
-pub fn plugin_file_paths<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId) -> BTreeSet<RelativePathToSourceFile>;
+/// The files that the config lists for `plugin`.
+pub fn plugin_file_paths<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, plugin: PluginName) -> BTreeSet<RelativePathToSourceFile>;
 ```
 
 ### The function of a field
@@ -116,35 +121,46 @@ pub fn plugin_file_paths<TProfile: CompilationProfile>(db: &IsographDb<TProfile>
 +pub enum HostValue<'db, TLiteralContext> { Literal((RelativePathToSourceFile, &'db TLiteralContext)), Artifact(ArtifactPath) }
 ```
 
-`IsoLiteral::declaration` gives `Provided(None)` the errors of a `.iso` file: a `field` needs a function, and an `entity` needs a type. It also refuses a provided `fn`. `field_literal_context` and `entity_literal_context` return a `HostValue` instead of a path and a context.
-
-The TypeScript generator imports the default export for `Artifact`. It writes no `param_type.ts`, no `parameters_type.ts` and no overload of `iso` for such a declaration, because no `iso` call contains it. It writes `output_type.ts` and the alias in `types.ts` only for `used_provided_declarations`, and `generated_files` adds `provided_file` for the same set.
+`IsoLiteral::declaration` gives `Provided(None)` the errors of a `.iso` file: a `field` needs a function, and an `entity` needs a type. It also refuses a provided `fn`. `field_literal_context` and `entity_literal_context` return a `HostValue` instead of a path and a context. The TypeScript generator imports the default export for `Artifact`. It writes no `param_type.ts`, no `parameters_type.ts` and no overload of `iso` for such a declaration, because no `iso` call contains it. It writes `output_type.ts` and the alias in `types.ts` only for `used_provided_declarations`, and `generated_files` adds `provided_file` for the same set.
 
 ```ts
-// generated by crates/graphql_plugin/src/files.rs, in __isograph/provided/User/name.ts
+// generated by crates/graphql_plugin/src/files.rs, in __isograph/provided/graphql/entities/User/fields/name.ts
 import { readOption } from '@isograph/graphql';
 import { applyDirectly } from '@isograph/runtime';
-import type { User } from '../../types';
+import type { User } from '../../../../../types';
 export default ({ self }: { readonly self: User }) => applyDirectly(readOption<string>(self, 'name'));
 ```
 
-`@isograph/graphql` is a new library of the plugin. Its type `GraphQLRecord<'User'>` holds the values of one response object, and it is the type of `User`. `readOption` throws an error that names the field when the record has no value for it.
+`__isograph/provided` has one folder for each plugin, with the name of the plugin and nothing else in it. Inside its folder, the GraphQL plugin writes `entities/User/type.ts` and `entities/User/fields/name.ts`, so a folder never mixes fixed names with names from the schema. A `function` outside the folder of its plugin is an error of that declaration. `@isograph/graphql` is a new library of the GraphQL plugin. Its type `GraphQLRecord<'User'>` holds the values of one response object, and it is the type of `User`. `readOption` throws an error that names the field when the record has no value for it.
 
-### Files that the plugin reads
+### The config and the files of a plugin
 
-`plugin_files` is a new config key with the glob syntax of `source_files`. It needs the owner's approval. Core watches and loads these files and does not search them for iso literals. `ProjectGlobs` gets the field `plugin_files: Globs`. `should_include_file`, `matches_source_files` and `directory_walk` accept a path that either list matches, and `should_include_source_file` still reads only `source_files`. While the config is invalid, `source_file_paths` returns every file on disk, so it must then leave out files that are neither `.iso` nor of the host language. When the schema changes, the watcher loads the file, and `provided_declarations` and the index run again. A declaration with the same text gives the same result, so the memos that read it do not run again.
+```diff
+ // from crates/isograph_config/src/compilation_options.rs
+ pub struct IsographProjectConfig {
++    /// The plugins that the project uses, by name.
++    #[serde(default)] pub plugins: BTreeMap<String, PluginConfig>,
+ }
++/// `files` holds glob patterns with the syntax of `source_files`.
++#[derive(Clone, Debug, Deserialize, Eq, JsonSchema, PartialEq)]
++#[serde(deny_unknown_fields)] pub struct PluginConfig { pub files: Vec<String> }
+```
+
+The new config key needs the owner's approval. A name that is not in `PLUGINS` is an error of the config: "This compiler has no plugin `rest`. It has `graphql`." Core calls only the plugins that the config names. A project cannot use one plugin with two schemas in the first version, because both schemas would provide `entity Query` and `field Root.query`.
+
+Core watches and loads the files and does not search them for iso literals. `ProjectGlobs` gets the field `plugins: BTreeMap<PluginName, Globs>`. `should_include_file`, `matches_source_files` and `directory_walk` accept a path that any list matches, and `should_include_source_file` still reads only `source_files`. While the config is invalid, the plugins and their files are those of the last valid config, as `source_file_paths` keeps the files on disk. For this, `apply_project` stores `plugins` in a Pico singleton when the config is valid. `source_file_paths` must then leave out files that are neither `.iso` nor of the host language. When a file of a plugin changes, `provided_declarations` of the plugins that read it and the index run again. A declaration with the same text gives the same result, so the memos that read it do not run again.
 
 ### Errors and collisions
 
-`project_errors` puts `provided_declaration_errors` after the errors of the config. An error of the schema has a location in the schema file. An error in a provided declaration has no location, so it is reported at the config file with the text of the declaration. Built-in entities come first, then provided declarations, then the author's. The first definition of a name is its definition, and each later one is an error, as today.
+`project_errors` puts `provided_declaration_errors` after the errors of the config. An error in a file of a plugin has a location in that file. An error in a provided declaration has no location, so it is reported at the config file with the name of the plugin and the text of the declaration. Built-in entities come first, then provided declarations, then the author's. The first definition of a name is its definition, and each later one is an error, as today.
 
 - The schema has `User` and the author writes `entity User`. The error "Entity `User` is defined more than once." is at the author's literal. `field User.Avatar` is not a collision, and the author can write it.
 - The schema has a type `Option`, or `url` and `URL` on one type. The error is at the provided declaration.
-- Two plugins provide `User`. A profile with two plugins concatenates their lists, and the error is at the second declaration.
+- Two plugins provide `entity User`. This is the same error, at the declaration of the plugin whose name comes later in the alphabet. Open question 5 covers what the author can do. Two plugins can provide different fields on one entity, as `User.name` and `User.orders` above.
 
 ### In the editor
 
-Completion, hover and the errors in selections need no change. Hover shows the declaration and the description from the schema, which the plugin writes as `@description`. Rename refuses a provided name. For fields this needs a fix: `selectable_definition_locations` drops a definition without a location, and must return `None` for it as `entity_definition_locations` does. Go to definition returns nothing at first. A later PR adds `location: Option<EmbeddedLocation>` to `ProvidedDeclaration`, an existing type that holds a path and a span. Go to definition then opens the schema, and an error in a provided declaration has that location.
+Completion, hover and the errors in selections need no change. Hover shows the declaration and the description, which the plugin writes as `@description`. Rename refuses a provided name. For fields this needs a fix: `selectable_definition_locations` drops a definition without a location, and must return `None` for it as `entity_definition_locations` does. Go to definition returns nothing at first. A later PR adds `location: Option<EmbeddedLocation>` to `ProvidedDeclaration`, an existing type that holds a path and a span. Go to definition then opens the file of the plugin, and an error in a provided declaration has that location.
 
 ### From GraphQL to iso
 
@@ -152,68 +168,52 @@ Completion, hover and the errors in selections need no change. Hover shows the d
 - Lists: `tags: [String!]!` is `field Repo.tags to Array<String>`. `friends: [User!]!` is `field User.friends to User`, and its function returns an array (open question 1).
 - Objects: `type User` is `entity User` with one `field` for each GraphQL field. It is not a `struct`, because a `struct` says that every record has every key, and a response has only the requested ones.
 - Arguments: `avatarUrl(size: Int): String!` is `field User.avatarUrl(size: Option<Number>) to String`. A selection passes every argument, as in `avatarUrl(Option.None)`.
-- Enums: `enum Order { ASC desc }` is `enum Order { ASC Desc }`. A type or a variant in iso starts with an uppercase letter, so the plugin changes the first letter and its functions convert the values.
-- Input objects: `input StarInput { repo: ID!  note: String }` is `struct StarInput { repo: ID  note: Option<String> }`.
-- Unions: `union Owner = User | Team` is `enum Owner { User(User) Team(Team) }`, and a selection reads it with `when User { name }`.
+- Enums: `enum Order { ASC desc }` is `enum Order { ASC, Desc }`. A type or a variant in iso starts with an uppercase letter, so the plugin changes the first letter and its functions convert the values.
+- Input objects and unions: `input StarInput { repo: ID!  note: String }` is `struct StarInput { repo: ID, note: Option<String> }`. `union Owner = User | Team` is `enum Owner { User(User), Team(Team) }`, and a selection reads it with `when User { name }`.
 - Left out at first: interfaces, mutations, subscriptions, names that start with `_`, and every field whose type or argument uses one of these. A selection of such a field gives the error that the field is not defined.
 
-### The plugin and the built-in entities
+### The GraphQL plugin and the built-in entities
 
-The new crate `graphql_plugin` depends on core and on the existing crate `graphql_schema_parser`. The profile in `crates/ts_graphql_react_isograph_cli/src/main.rs` implements the functions of the trait by calling it. Until step 3, the author writes the request in a field such as `field Root.viewer to User` and returns `graphqlRecord('User', response.viewer)` from the library.
+The new crate `graphql_plugin` depends on core and on the existing crate `graphql_schema_parser`. It exports `pub const fn plugin<TProfile: CompilationProfile>() -> Plugin<TProfile>`, and the profile in `crates/ts_graphql_react_isograph_cli/src/main.rs` has `const PLUGINS: &'static [Plugin<Self>] = &[graphql_plugin::plugin()];`. Until step 3, the author writes the request in a field such as `field Root.viewer to User` and returns `graphqlRecord('User', response.viewer)` from the library. `built_ins.iso` is a generated file on disk, and the plan is to read it as an ordinary source with `@builtin` on its declarations. Provided declarations exist only in memory. Both use the parser, the index and the lookups above. They cannot also share the file, because the schema must not produce a generated iso file.
 
-The planned `built_ins.iso` is a file on disk with `@builtin` on its declarations. Provided declarations exist only in memory. Both use the parser, the index and the lookups above. They cannot also share the file, because the schema must not produce a generated iso file.
+## Step 2: a plugin changes what a `fn` selects
 
-## Step 2: the plugin changes what a `fn` selects
+`reader_loadable` has the type of the record. It looks up the first definition of the record's entity and calls `wrap` of the plugin that provides it. It calls no plugin when the entity is the author's, when it is built in, as `Root` is, or when the type of the record is a type parameter. The lookup reads no selection, so it cannot be part of a cycle. If the type has an `id`, the GraphQL plugin puts the selection under `node`, unless the selection is `node` already. The author who writes `loadBio: fn() => bio` receives the value of `node`, a pending request for `{ bio }`, and the generated type says so. `wrap` cannot read what a field selects, because the memo that computes it can be the one that called `wrap`, and Pico panics on a cycle. `fn() => Card` therefore becomes `node { Card }` even if `Card` reads no GraphQL field, and so does `fn() => orders`, where `orders` belongs to another plugin. The request then asks for `id` and for what these fields select. A plugin that adds a field to the entity of another plugin cannot change a `fn` there.
 
-`wrap` receives the type of the record and the selection of each `fn`. If the schema has that type and the type has an `id`, the plugin puts the selection under `node`, unless the selection is `node` already. The author who writes `loadBio: fn() => bio` receives the value of `node`, a pending request for `{ bio }`, and the generated type says so. `wrap` cannot read what an author's field selects, because the memo that computes it can be the one that called `wrap`, and Pico panics on a cycle. `fn() => Card` therefore becomes `node { Card }` even if `Card` reads no GraphQL field.
+## Step 3: a plugin computes an argument
 
-## Step 3: the plugin computes the request
+The plan of a record holds the merged selections of every field that reads the record, with all arguments substituted. `argument` receives the key of that plan. The GraphQL plugin reads it with `nested_record_plan`, writes the text, and continues into the records of the fields in its schema. It leaves out every other field, because the plan already contains what that field selects. It stops at a `fn` and at another field that sends a request. In the generated plan, the step of `Root.query` then has `args: [{ kind: 'List', value: [{ kind: 'Literal', value: 'query { viewer { id name } }' }, { kind: 'List', value: [] }] }]` instead of `args: []`. The inner list holds the values of the variables in the text. The plugin's function receives the outer list as its last parameter. This changes the plan and needs the owner's approval. `ExecutionPlanStep.arguments` is documented as "One value for each parameter of `field`", and a printed step can now have one more. There is no new kind of step, no new field of a step and no change in the runtime.
 
-The plan of a record holds the merged selections of every field that reads the record, with all arguments substituted. `argument` receives the key of that plan. The plugin reads it with `nested_record_plan`, writes the text, and continues into the records of its own fields. It stops at a `fn` and at another field that sends a request.
-
-```diff
- // generated by crates/typescript_artifacts/src/execution_plan.rs
-   field: Root__query,
--  args: [],
-+  args: [{ kind: 'List', value: [{ kind: 'Literal', value: 'query { viewer { id name } }' }, { kind: 'List', value: [] }] }],
-```
-
-The inner list holds the values of the variables in the text. The plugin's function receives the outer list as its last parameter. This changes the plan and needs the owner's approval. `ExecutionPlanStep.arguments` is documented as "One value for each parameter of `field`", and a printed step can now have one more. There is no new kind of step, no new field of a step and no change in the runtime.
-
-```rust
-// from crates/isograph_compiler/src/execution_plan.rs
-/// The written arguments of `step`, then the one that the profile adds.
-pub fn step_arguments<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, step: &ExecutionPlanStep) -> DiagnosticResult<Vec<ArgumentValue<PlanVariable>>>;
-```
-
-The TypeScript generator calls `step_arguments` where it reads `step.arguments` today. `project_errors` calls it for every step when the project has no other error, because the plans exist only then. `nested_record_plan` does not call it, so the plugin can read plans without a cycle. The function that sends HTTP requests comes from the author, and a field is enough for it. The plugin provides `field Root.query to Query @disposable { graphqlNetwork }`, and the author declares `field Root.graphqlNetwork`. The records keep that function for `User.node`.
+The new function `pub fn step_arguments<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, step: &ExecutionPlanStep) -> DiagnosticResult<Vec<ArgumentValue<PlanVariable>>>` in `execution_plan.rs` returns the written arguments, then the one from the plugin that provides `step.field`. The TypeScript generator calls it where it reads `step.arguments` today. `project_errors` calls it for every step when the project has no other error, because the plans exist only then. `nested_record_plan` does not call it, so the plugin can read plans without a cycle. The function that sends HTTP requests comes from the author, and a field is enough for it. The plugin provides `field Root.query to Query @disposable { graphqlNetwork }`, and the author declares `field Root.graphqlNetwork`. The records keep that function for `User.node`.
 
 ## Pull requests
 
 Users notice nothing from PRs 1 to 5 and 9.
 
-1. The index and the lookups use `DeclarationId`, and `provided_declarations` exists. The section "Sources" of `mental-model.md` describes it instead of a trait.
+1. `Plugin` with `name` and `provided_declarations`, `PLUGINS` and `DeclarationId` exist. Each later PR adds the function that it calls. The section "Sources" of `mental-model.md` describes this list instead of a trait.
 2. `IsoLiteralContext` and `HostValue` exist, and the generator imports a default export for `Artifact`.
 3. `used_provided_declarations` and `provided_file` exist, and `generated_files` reads them.
 4. `project_errors` reports `provided_declaration_errors`, and rename refuses a provided field.
-5. The config accepts `plugin_files`, and the compiler watches these files.
-6. `graphql_plugin` provides objects, scalars, nulls and lists. Authors can select the fields of a schema on records that they request themselves. The demo uses this in the PR above.
+5. The config accepts `plugins`, and the compiler watches the files of each plugin.
+6. The GraphQL plugin provides objects, scalars, nulls and lists. Authors can select the fields of a schema on records that they request themselves. The demo uses this in the PR above.
 7. Enums, input objects and unions follow in one PR each. Each adds the fields that use them.
-8. Provided declarations have a location, and go to definition opens the schema.
+8. Provided declarations have a location, and go to definition opens the file of the plugin.
 9. `argument` and `step_arguments` exist.
-10. The plugin provides `Root.query`. Authors no longer write the request of a page.
-11. The plugin provides `User.node`. Authors can write `fn() => node { bio }`.
-12. The plugin implements `wrap`, which #2043 adds. Authors can write `fn() => bio`.
+10. The GraphQL plugin provides `Root.query`. Authors no longer write the request of a page.
+11. The GraphQL plugin provides `User.node`. Authors can write `fn() => node { bio }`.
+12. The GraphQL plugin implements `wrap`. Authors can write `fn() => bio`. The open PR #2043 has `wrap` as a function of `CompilationProfile` that is called for every `fn`. It has to move to `Plugin` and be called for the plugin of the record's entity, so it lands after PR 1, and its test needs a plugin that provides the entity.
 
 ## Open questions
 
 1. What is the iso type of `friends: [User!]!`? With `to User`, `friends { name }` works today, as `field<T> Connection<T>.edges to Edge<T>` does in the demo, but hover shows `User` for a list. With `to Array<User>`, hover is exact, but `{ name }` would select on the array, so core needs a new rule that applies a selection to each item. The recommendation is `to User`, with the GraphQL type in the description, because core does not change.
-2. What does `fn() => { name bio }` load when the page already has `name`? With `node { name bio }`, one request returns both, and `name` is requested again. With `{ name node { bio } }`, only `bio` is requested, but `bio` is one level below where the author wrote it. With an error and a quick fix, the author chooses. The recommendation is `node { name bio }`, because both values come from one response and stay next to each other.
-3. The author's `field Root.me to User` returns a record, and a page selects `me { bio }`. No request of the plugin contains `bio`. With an error at compile time, the author writes `me { node { bio } }`, and the records that authors request themselves since PR 6 stop working in PR 10. With an error at run time, those records keep working, and a missing `bio` is found only when the page runs. The recommendation is the error at compile time, because the plan already shows that no request contains `bio`.
+2. What does `fn() => { name, bio }` load when the page already has `name`? With `node { name, bio }`, one request returns both, and `name` is requested again. With `{ name, node { bio } }`, only `bio` is requested, but `bio` is one level below where the author wrote it. With an error and a quick fix, the author chooses. The recommendation is `node { name, bio }`, because both values come from one response and stay next to each other.
+3. The author's `field Root.me to User` returns a record, and a page selects `me { bio }`. Core asks no plugin about `me`, because the author declares it, so nothing in this design reports at compile time that no request contains `bio`. `readOption` throws when the page runs. An error at compile time needs a fifth function, which core calls for such a step on the plugin of the record's entity, and it would also refuse the records that authors request themselves since PR 6. The recommendation is the error at run time, because the compiler cannot know whether the author's function returns `bio`.
 4. Can a step have one more argument? The alternative computes the text in the browser from the nested plan. Then `argument` does not exist, but the runtime must pass the nested plan, its variables and the name of each variant to the function of a field. These are three additions to the runtime, and the texts are not known before the page runs. The recommendation is the argument.
+5. Two plugins provide `entity User`. What can the author do? With the error alone, the project cannot use both plugins until one source changes its name, and the author may not control either. With a setting such as `"prefix": "Sql"` in the config of a plugin, its entity becomes `SqlUser`, and `PluginConfig` and the plugin have to support it. The recommendation is the error now and the setting when a second plugin exists, because the plugin writes the names in its texts and core does not change for it.
 
 ## Not verified
 
+- A prototype on commit d21c35b49 compiled `PLUGINS` over `IsographDb<Self>` and ran two plugins in one project, with memos in each function and with a `fn` that leads to itself. It covered the index, `wrap` and `argument`. The rest of this doc was not compiled.
 - The time to build and check about 7,400 declarations, which the GitHub schema gives, has not been measured.
 - An error of `argument` can name the field. Finding the literal that leads to its step needs a walk that this doc does not define.
 - A schema type with an `id` and its own field `node` collides with the field that the plugin adds. The collision is an error, and the plugin needs another name if such schemas are common.
