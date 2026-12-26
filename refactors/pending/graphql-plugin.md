@@ -246,7 +246,7 @@ pub(crate) fn write_beside_others(&mut self, folder: ArtifactFolder, files: Arti
 ```
 
 - As for `built_ins.iso` today, each compile writes the file if it differs on disk. The daemon compiles after a change of a source file, and after an edit or a deletion in the artifact folder. A saved change of the schema also starts a compile (#2206).
-- An error in the author's files does not stop the write, because the text does not depend on them and an error can point to the file. An error in the schema stops it, because the type with the error would disappear from the file until the next save. While the config has an error, the compiler writes the files that the last config without an error gives.
+- An error in the author's files does not stop the write, because the text does not depend on them and an error can point to the file. An error in the schema stops it, because the type with the error would disappear from the file until the next save. While the config has an error, the compiler writes the files that the last config without an error gives. It writes nothing if the config cannot be read, for example because the project was deleted.
 - One write contains all files. The writer stops after another program made the same change three times. A write of one file would reset the count of the others.
 - When the config no longer names the plugin, its declarations are gone, and nothing reads the file. The next compile without errors deletes it, because it deletes every file that it did not generate.
 - No glob matches a file in a folder `__isograph/sources`, so an old copy after a change of `output_directory` is not read. The file of a plugin called `built_ins` would have the path of `built_ins.iso`, so `run` panics.
@@ -348,7 +348,7 @@ pub struct ConfiguredPlugin { pub plugin: PluginName, pub config: serde_json::Va
 #[memo] pub fn unreadable_plugin_files<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId) -> Vec<Diagnostic<Option<FileSpan>>>;
 // from crates/isograph_cli/src/discover.rs
 /// `last_valid` is the last config without an error.
-pub(crate) struct ProjectFiles { pub last_valid: Option<ConfigFile>, pub globs: ConfigResult<ProjectGlobs>, pub plugin_files: ConfigResult<BTreeSet<RelativePathToSourceFile>> }
+pub(crate) struct ProjectFiles { pub last_valid: Option<ConfigText>, pub globs: ConfigResult<ProjectGlobs>, pub plugin_files: ConfigResult<BTreeSet<RelativePathToSourceFile>> }
 ```
 
 - A mistake in the section is an error at the whole value under the key, because `serde_json::Value` has no positions.
