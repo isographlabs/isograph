@@ -134,50 +134,50 @@ export function mapPromiseWrapper<T, U, E, F = E>(
 type TransposeStatus =
   | { readonly kind: 'Waiting' }
   | { readonly kind: 'Arrived'; readonly cleanup: CleanupFn }
-  /** The cleanup ran before the inner pair arrived, or after `wrapper`
-   * rejected. The inner cleanup runs if the pair arrives. */
-  | { readonly kind: 'ClearedBeforeArrival' }
   | { readonly kind: 'Cleared' };
 
 /**
- * Converts a promised pair of an item and a cleanup into a pair of a promised
- * item and a cleanup. The returned wrapper resolves with the inner item when
- * `wrapper` resolves, and rejects with the same error when `wrapper` rejects.
- * The returned cleanup runs the inner cleanup once the inner pair exists.
+ * Calls `construct` with the value of `wrapper` when it arrives. The returned
+ * wrapper has the item that `construct` returns, and the returned cleanup runs
+ * the cleanup of this item. If the returned cleanup runs before the value
+ * arrives, `construct` is not called and the promise never resolves. The
+ * returned wrapper rejects with the same error when `wrapper` rejects.
  */
-export function transpose<T>(
-  wrapper: PromiseWrapper<ItemCleanupPair<T>, unknown>,
-): ItemCleanupPair<PromiseWrapper<T, unknown>> {
+export function transpose<T, U>(
+  wrapper: PromiseWrapper<T>,
+  construct: (value: T) => ItemCleanupPair<U>,
+): ItemCleanupPair<PromiseWrapper<U>> {
   let status: TransposeStatus = { kind: 'Waiting' };
-  const transposed = mapPromiseWrapper(wrapper, ([item, cleanup]) => {
-    switch (status.kind) {
-      case 'Waiting':
-        status = { kind: 'Arrived', cleanup };
-        break;
-      case 'ClearedBeforeArrival':
-        status = { kind: 'Cleared' };
-        cleanup();
-        break;
-      case 'Arrived':
-      case 'Cleared':
-        throw new Error('A promise settled more than once.');
+  const isCleared = () => status.kind === 'Cleared';
+  const constructItem = (value: T): U => {
+    const [item, cleanup] = construct(value);
+    if (isCleared()) {
+      cleanup();
+    } else {
+      status = { kind: 'Arrived', cleanup };
     }
     return item;
-  });
+  };
+  const state = getPromiseState(wrapper);
+  const transposed =
+    state.kind === 'Pending'
+      ? wrapPromise(
+          state.promise.then((value) =>
+            isCleared() ? new Promise<never>(() => {}) : constructItem(value),
+          ),
+        )
+      : mapPromiseWrapper(wrapper, constructItem);
   return [
     transposed,
     () => {
-      switch (status.kind) {
+      const previous = status;
+      status = { kind: 'Cleared' };
+      switch (previous.kind) {
         case 'Waiting':
-          status = { kind: 'ClearedBeforeArrival' };
           return;
-        case 'Arrived': {
-          const cleanup = status.cleanup;
-          status = { kind: 'Cleared' };
-          cleanup();
+        case 'Arrived':
+          previous.cleanup();
           return;
-        }
-        case 'ClearedBeforeArrival':
         case 'Cleared':
           throw new Error('A transposed cleanup should only be called once.');
       }

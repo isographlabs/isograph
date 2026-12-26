@@ -27,15 +27,28 @@ const item = { name: 'item' };
 const message = 'A transposed cleanup should only be called once.';
 
 describe('transpose', () => {
-  test('resolve, then cleanup', async () => {
-    const pair = deferred<ItemCleanupPair<typeof item>>();
+  /** A `transpose` of a pending value, and what its `construct` uses. */
+  function pending() {
+    const value = deferred<string>();
     const innerCleanup = vi.fn();
-    const [transposed, cleanup] = transpose(wrapPromise(pair.promise));
+    const construct = vi.fn(
+      (_value: string): ItemCleanupPair<typeof item> => [item, innerCleanup],
+    );
+    const [transposed, cleanup] = transpose(
+      wrapPromise(value.promise),
+      construct,
+    );
+    return { value, construct, innerCleanup, transposed, cleanup };
+  }
+
+  test('resolve, then cleanup', async () => {
+    const { value, construct, innerCleanup, transposed, cleanup } = pending();
     expect(getPromiseState(transposed).kind).toBe('Pending');
 
-    pair.resolve([item, innerCleanup]);
+    value.resolve('value');
     await expect(transposed.promise).resolves.toBe(item);
     expect(getPromiseState(transposed)).toEqual({ kind: 'Ok', value: item });
+    expect(construct.mock.calls).toEqual([['value']]);
     expect(innerCleanup).not.toHaveBeenCalled();
 
     cleanup();
@@ -43,77 +56,88 @@ describe('transpose', () => {
   });
 
   test('cleanup, then resolve', async () => {
-    const pair = deferred<ItemCleanupPair<typeof item>>();
-    const innerCleanup = vi.fn();
-    const [transposed, cleanup] = transpose(wrapPromise(pair.promise));
+    const { value, construct, transposed, cleanup } = pending();
 
     cleanup();
-    expect(innerCleanup).not.toHaveBeenCalled();
+    const [later] = transpose(wrapPromise(value.promise), () => [
+      item,
+      () => {},
+    ]);
+    value.resolve('value');
+    await later.promise;
+    expect(construct).not.toHaveBeenCalled();
+    expect(getPromiseState(transposed).kind).toBe('Pending');
+  });
 
-    pair.resolve([item, innerCleanup]);
-    await expect(transposed.promise).resolves.toBe(item);
+  test('a cleanup during `construct` cleans up the item', async () => {
+    const { value, construct, innerCleanup, transposed, cleanup } = pending();
+    construct.mockImplementation(() => {
+      cleanup();
+      return [item, innerCleanup];
+    });
+
+    value.resolve('value');
+    await transposed.promise;
     expect(innerCleanup).toHaveBeenCalledTimes(1);
-    expect(getPromiseState(transposed)).toEqual({ kind: 'Ok', value: item });
   });
 
   test('reject, then cleanup', async () => {
-    const pair = deferred<ItemCleanupPair<typeof item>>();
+    const { value, transposed, cleanup } = pending();
     const error = new Error('rejected');
-    const [transposed, cleanup] = transpose(wrapPromise(pair.promise));
 
-    pair.reject(error);
+    value.reject(error);
     await expect(transposed.promise).rejects.toBe(error);
     expect(getPromiseState(transposed)).toEqual({ kind: 'Err', error });
     expect(() => cleanup()).not.toThrow();
   });
 
   test('cleanup, then reject', async () => {
-    const pair = deferred<ItemCleanupPair<typeof item>>();
+    const { value, transposed, cleanup } = pending();
     const error = new Error('rejected');
-    const [transposed, cleanup] = transpose(wrapPromise(pair.promise));
 
     expect(() => cleanup()).not.toThrow();
-    pair.reject(error);
+    value.reject(error);
     await expect(transposed.promise).rejects.toBe(error);
     expect(getPromiseState(transposed)).toEqual({ kind: 'Err', error });
   });
 
-  test('a second cleanup before the resolve throws', async () => {
-    const pair = deferred<ItemCleanupPair<typeof item>>();
-    const innerCleanup = vi.fn();
-    const [transposed, cleanup] = transpose(wrapPromise(pair.promise));
+  test('an error of `construct` rejects a pending wrapper', async () => {
+    const value = deferred<string>();
+    const error = new Error('constructing');
+    const [transposed] = transpose(wrapPromise(value.promise), () => {
+      throw error;
+    });
+
+    value.resolve('value');
+    await expect(transposed.promise).rejects.toBe(error);
+  });
+
+  test('a second cleanup before the resolve throws', () => {
+    const { cleanup } = pending();
 
     cleanup();
     expect(() => cleanup()).toThrow(message);
-
-    pair.resolve([item, innerCleanup]);
-    await transposed.promise;
-    expect(innerCleanup).toHaveBeenCalledTimes(1);
   });
 
   test('a second cleanup after the resolve throws', async () => {
-    const pair = deferred<ItemCleanupPair<typeof item>>();
-    const innerCleanup = vi.fn();
-    const [transposed, cleanup] = transpose(wrapPromise(pair.promise));
+    const { value, innerCleanup, transposed, cleanup } = pending();
 
-    pair.resolve([item, innerCleanup]);
+    value.resolve('value');
     await transposed.promise;
     cleanup();
     expect(() => cleanup()).toThrow(message);
     expect(innerCleanup).toHaveBeenCalledTimes(1);
   });
 
-  test('an already-resolved wrapper transposes synchronously', async () => {
+  test('an already-resolved wrapper transposes synchronously', () => {
     const innerCleanup = vi.fn();
     const [transposed, cleanup] = transpose(
-      wrapResolvedValue<ItemCleanupPair<typeof item>>([item, innerCleanup]),
+      wrapResolvedValue('value'),
+      (): ItemCleanupPair<typeof item> => [item, innerCleanup],
     );
     expect(transposed.result).toEqual({ kind: 'Ok', value: item });
 
     cleanup();
-    expect(innerCleanup).toHaveBeenCalledTimes(1);
-
-    await transposed.promise;
     expect(innerCleanup).toHaveBeenCalledTimes(1);
   });
 });
