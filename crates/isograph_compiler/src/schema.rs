@@ -5,7 +5,7 @@ use common_lang_types::{
     RelativePathToSourceFile, SelectableName, ValueKeyName, VariantName,
 };
 use intern::string_key::Intern;
-use iso_types::{BUILT_INS, EntityType, IsoType, Shape};
+use iso_types::{BUILT_INS, EntityType, IsoType};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
@@ -459,14 +459,6 @@ pub enum EntityKeyword {
     Entity,
     Struct,
     Enum,
-}
-
-pub(crate) fn keyword_of_shape(shape: &Shape) -> EntityKeyword {
-    match shape {
-        Shape::Opaque => EntityKeyword::Entity,
-        Shape::Struct(_) => EntityKeyword::Struct,
-        Shape::Enum(_) => EntityKeyword::Enum,
-    }
 }
 
 pub fn keyword_of_declaration(declaration: &EntityDeclaration) -> EntityKeyword {

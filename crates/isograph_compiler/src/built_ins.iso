@@ -1,0 +1,31 @@
+entity Array<T> @description("A list. Every item has the type `T`.")
+
+entity Boolean @description("`true` or `false`.")
+
+enum Never @description("An enum without variants. It has no values.") {}
+
+entity Number @description("A 64-bit floating-point number.")
+
+enum Option<T> @description(
+  "A value that can be missing. It is `Some` with a value of type `T`, or `None`."
+) {
+  None
+  Some(T)
+}
+
+enum Result<T, E> @description(
+  "The result of an operation that can fail. It is `Ok` with a value of type `T`, or `Err` with an error of type `E`."
+) {
+  Err(E)
+  Ok(T)
+}
+
+entity Root @description(
+  "The start of an application. A `fn` literal selects a field of `Root`."
+)
+
+entity String @description("A piece of text.")
+
+entity Unit @description(
+  "A type with only one value. A variant that declares no type, such as `None`, holds this value."
+)

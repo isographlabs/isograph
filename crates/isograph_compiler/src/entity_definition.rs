@@ -162,7 +162,7 @@ pub(crate) fn declared_type_parameters(
     .map(IndexSet::into_boxed_slice)
 }
 
-fn built_in_body(shape: &Shape) -> ConstructorShape<PayloadSource<'_>> {
+pub(crate) fn built_in_body(shape: &Shape) -> ConstructorShape<PayloadSource<'_>> {
     match shape {
         Shape::Opaque => ConstructorShape::Opaque,
         Shape::Struct(Payload::Wrapper(ty)) => ConstructorShape::Wrapper(PayloadSource::Type(ty)),

@@ -1,0 +1,3 @@
+# `include_str!` puts this text into the compiler, so its line endings must not
+# depend on the system that builds the compiler.
+/crates/isograph_compiler/src/built_ins.iso text eol=lf
