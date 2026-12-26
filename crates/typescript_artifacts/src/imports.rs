@@ -99,6 +99,8 @@ pub(crate) enum RuntimeTypeName {
     ConstructedField,
     Entity,
     Environment,
+    Equal,
+    GenericEntity,
     IdentityWithInput,
     MatchesExactString,
     MatchesWhitespaceAndString,

@@ -129,7 +129,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
         config,
       }),
     ).rejects.toThrow(
-      'Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>().',
+      'Invalid iso tag usage. An entity literal must be called with no argument or with a function that compares two values: iso(`entity Name`)<BackingType>().',
     );
   });
 

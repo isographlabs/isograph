@@ -145,7 +145,8 @@ fn replaced_expression(
         .unwrap_or_else(|| mistake(Cow::Borrowed(UNKNOWN_KEYWORD)).wrap_err())?;
     let outer_call = literal.outer_call.map_or(literal.span, |call| call.span);
     match value {
-        IsoValue::Entity => (outer_call, Replacement::Undefined),
+        IsoValue::Entity(None) => (outer_call, Replacement::Undefined),
+        IsoValue::Entity(Some(_)) => (outer_call, Replacement::Argument),
         IsoValue::Field(function) if function.spread.is_none() => {
             (outer_call, Replacement::Argument)
         }
