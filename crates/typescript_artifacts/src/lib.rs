@@ -18,7 +18,7 @@ mod types;
 use common_lang_types::{ConstExportName, DiagnosticResult};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, declared_field_keys,
-    loadable_literals, record_plan_keys,
+    loadable_literals, record_plan_keys, used_provided_fields,
 };
 use pico::MemoRef;
 use pico_macros::memo;
@@ -48,7 +48,8 @@ pub fn generate_artifacts<TProfile: CompilationProfile>(
     client: ClientId,
 ) -> DiagnosticResult<Vec<&(ArtifactPath, String)>>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
 {
     artifacts(db, client)
         .clone_err()?
@@ -84,7 +85,8 @@ fn artifacts<TProfile: CompilationProfile>(
     client: ClientId,
 ) -> DiagnosticResult<Vec<Artifact>>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
 {
     let fields = declared_field_keys(db, client).iter().flat_map(|key| {
         let key = key.dereference();
@@ -94,6 +96,9 @@ where
             Artifact::File(output_type::output_type_artifact(db, client, key)),
         ]
     });
+    let provided_fields = used_provided_fields(db, client)
+        .iter()
+        .map(|key| output_type::output_type_artifact(db, client, key.dereference()));
     let loadables = loadable_literals(db, client)
         .iter()
         .copied()
@@ -108,7 +113,12 @@ where
     ]
     .into_iter()
     .chain(fields)
-    .chain(loadables.chain(record_plans).map(Artifact::File))
+    .chain(
+        provided_fields
+            .chain(loadables)
+            .chain(record_plans)
+            .map(Artifact::File),
+    )
     .chain(std::iter::once(Artifact::File(tsconfig_artifact(db))))
     .collect::<Vec<_>>()
     .wrap_ok()

@@ -5,11 +5,11 @@ use intern::Lookup;
 use iso_calls::LoadableHash;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, SelectableKey,
+    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, SelectableFunction,
+    SelectableKey, field_function,
 };
 use prelude::{ErrClone, Postfix};
 
-use crate::TypeScriptLiteralContext;
 use crate::identifier::{Identifier, IdentifierError, PropertyName};
 use crate::iso_type::typescript_type;
 use crate::module::TypeParam;
@@ -20,7 +20,8 @@ use crate::names::{
     entity_alias, loadable_import_name, output_type_name, param_type_name, parameters_type_name,
     read_name, record_plan_alias, resolver_alias,
 };
-use crate::project::{entity_export, field_export, source_from_artifact_folder};
+use crate::project::{entity_export, field_export, provided_export, source_from_artifact_folder};
+use crate::{NpmPackage, TypeScriptLiteralContext};
 
 #[derive(Default)]
 pub(crate) struct ResolvedImports {
@@ -422,7 +423,8 @@ impl ModuleImports {
         importer: GeneratedModule,
     ) -> DiagnosticResult<ResolvedImports>
     where
-        TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+        TProfile::HostLanguage:
+            HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
     {
         let statements = self
             .identifiers
@@ -534,7 +536,8 @@ fn imported_binding<TProfile: CompilationProfile>(
     local: Identifier,
 ) -> DiagnosticResult<ImportedBinding>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
 {
     let artifact = |key: SelectableKey, artifact: FieldArtifact| {
         relative_module(importer, GeneratedModule::of_field(key, artifact))
@@ -559,19 +562,16 @@ where
             ImportSpecifier::renamed(ITEM_CLEANUP_PAIR, local),
         ),
         ImportedName::Resolver(key) => {
-            let export = field_export(db, client, key).clone_err()?;
+            let (from, export) = function_export(db, client, importer, key)?;
             ImportedBinding {
-                from: source_module(db, importer, export.path)?,
+                from,
                 kind: ImportKind::Value,
-                binding: Binding::Named(ImportSpecifier::renamed(export.name.lookup(), local)),
+                binding: Binding::Named(ImportSpecifier::renamed(export, local)),
             }
         }
         ImportedName::ResolverType(key) => {
-            let export = field_export(db, client, key).clone_err()?;
-            named_type(
-                source_module(db, importer, export.path)?,
-                ImportSpecifier::renamed(export.name.lookup(), local),
-            )
+            let (from, export) = function_export(db, client, importer, key)?;
+            named_type(from, ImportSpecifier::renamed(export, local))
         }
         ImportedName::EntityType(entity) => {
             let export = entity_export(db, client, entity).clone_err()?;
@@ -610,6 +610,31 @@ where
             kind: ImportKind::Value,
             binding: Binding::Default(local),
         },
+    }
+    .wrap_ok()
+}
+
+/// The module that exports the function of `field`, and the name of the export.
+fn function_export<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    importer: GeneratedModule,
+    field: SelectableKey,
+) -> DiagnosticResult<(ImportedModule, &'static str)>
+where
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
+{
+    if field_function(db, client, field).clone_err()?.dereference() == SelectableFunction::Provided
+    {
+        let (package, function) = provided_export(db, client, field)?;
+        (ImportedModule::Package(package.0), function.0)
+    } else {
+        let export = field_export(db, client, field).clone_err()?;
+        (
+            source_module(db, importer, export.path)?,
+            export.name.lookup(),
+        )
     }
     .wrap_ok()
 }

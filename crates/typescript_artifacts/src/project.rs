@@ -1,15 +1,16 @@
 use common_lang_types::{
-    ConstExportName, Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile,
+    ConstExportName, Diagnostic, DiagnosticResult, EntityName, LibraryFunction,
+    RelativePathToSourceFile,
 };
 use isograph_compiler::{
     ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey, artifact_folder,
-    entity_literal_context, field_declaration_diagnostic, field_literal_context,
+    entity_literal_context, field_declaration_diagnostic, field_literal_context, provided_function,
     written_field_name,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-use crate::TypeScriptLiteralContext;
+use crate::{NpmPackage, TypeScriptLiteralContext};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SourceExport {
@@ -24,7 +25,8 @@ pub(crate) fn entity_export<TProfile: CompilationProfile>(
     entity: EntityName,
 ) -> DiagnosticResult<SourceExport>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
 {
     let (path, context) = entity_literal_context(db, client, entity)?
         .ok_or_else(|| Diagnostic::new(format!("Type `{entity}` has no source export."), None))?;
@@ -38,6 +40,28 @@ where
     SourceExport { name, path }.wrap_ok()
 }
 
+/// The package of the plugin that has the function of `field`, and the name of
+/// the function.
+pub(crate) fn provided_export<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<(NpmPackage, LibraryFunction)>
+where
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
+{
+    let (provider, function) = provided_function(db, client, field)
+        .clone_err()?
+        .dereference();
+    let plugin = db
+        .plugins()
+        .iter()
+        .find(|plugin| plugin.name == provider)
+        .ok_or_else(|| Diagnostic::new(format!("The plugin `{provider}` does not exist."), None))?;
+    (plugin.library, function).wrap_ok()
+}
+
 #[memo]
 pub(crate) fn field_export<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -45,7 +69,8 @@ pub(crate) fn field_export<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<SourceExport>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
 {
     let (path, context) = field_literal_context(db, client, field)
         .ok_or_else(|| field_declaration_diagnostic(field))?;

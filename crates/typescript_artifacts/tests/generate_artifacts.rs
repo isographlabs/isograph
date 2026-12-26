@@ -2,12 +2,14 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, relative_path_from_absolute_and_working_directory,
+    AbsolutePath, CurrentWorkingDirectory, LibraryFunction, Plugin, PluginName,
+    ProvidedDeclarations, relative_path_from_absolute_and_working_directory,
 };
+use intern::string_key::Intern;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText, HostLanguage, IsographDb,
 };
-use isograph_extract_typescript::TypeScriptHostLanguage;
+use isograph_extract_typescript::{NpmPackage, TypeScriptHostLanguage};
 use pico::Database;
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
@@ -33,7 +35,13 @@ const FOUR_KINDS: &str = "
 ";
 
 fn sources(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
-    let mut db = IsographDb::<TestProfile>::default();
+    with_sources(IsographDb::default(), files)
+}
+
+fn with_sources(
+    mut db: IsographDb<TestProfile>,
+    files: &[(&str, &str)],
+) -> IsographDb<TestProfile> {
     let directory =
         AbsolutePath::try_from(PathBuf::from("/project")).expect("the test path is absolute");
     let directory =
@@ -90,6 +98,89 @@ fn text_at<'a>(artifacts: &'a [(ArtifactPath, String)], path: &str) -> &'a str {
         .find(|(artifact_path, _)| artifact_path.as_str() == path)
         .map(|(_, text)| text.as_str())
         .expect("the test generated this artifact")
+}
+
+/// Provides `User` with three fields, and `Root.user`.
+const USERS: Plugin<NpmPackage> = Plugin {
+    name: PluginName("users"),
+    library: NpmPackage("users-library"),
+    files: |_| Vec::new().wrap_ok(),
+    declarations: |_, _, _| ProvidedDeclarations {
+        iso_text: "struct User @readonly { id: String @id }
+            field Root.user to User @readonly @provided @disposable
+            field User.friends(first: Number) to User @readonly @provided
+            field User.name to String @readonly @provided
+            field User.unused to String @readonly @provided"
+            .to_owned(),
+        functions: [
+            ("Root", "user", "request"),
+            ("User", "friends", "readRecords"),
+            ("User", "name", "readRecord"),
+            ("User", "unused", "readRecord"),
+        ]
+        .map(|(entity, field, function)| {
+            let key = (entity.intern().to(), field.intern().to());
+            (key, LibraryFunction(function))
+        })
+        .into_iter()
+        .collect(),
+        ..Default::default()
+    },
+};
+
+#[test]
+fn a_provided_field_imports_its_function_from_the_package_of_the_plugin() {
+    let mut db = with_sources(
+        IsographDb::new(&[USERS]),
+        &[(
+            HOME_PAGE,
+            "export const Page = iso(`field Root.Page { user { name, friends(3) { name } } }`)(() => null);
+            iso(`fn() => Page`);",
+        )],
+    );
+    db.set(ConfigFile::Readable(ConfigText::Json(
+        r#"{ "source_files": ["src/**"], "output_directory": "src", "plugins": { "users": null } }"#
+            .to_owned(),
+    )));
+    let artifacts = artifacts_of(db.reference());
+
+    assert_eq!(
+        artifacts
+            .iter()
+            .map(|(path, _)| path.as_str())
+            .filter(|path| !path.starts_with("loadables/") && !path.starts_with("record_plans/"))
+            .collect::<BTreeSet<_>>(),
+        BTreeSet::from([
+            "entities/Root/fields/Page/output_type.ts",
+            "entities/Root/fields/Page/param_type.ts",
+            "entities/Root/fields/user/output_type.ts",
+            "entities/User/fields/friends/output_type.ts",
+            "entities/User/fields/name/output_type.ts",
+            "iso.ts",
+            "tsconfig.json",
+            "types.ts",
+        ])
+    );
+    assert!(
+        text_at(
+            artifacts.as_slice(),
+            "entities/User/fields/friends/output_type.ts"
+        )
+        .contains("import type { readRecords as resolver } from 'users-library';")
+    );
+    let plans = artifacts
+        .iter()
+        .filter(|(path, _)| path.as_str().starts_with("record_plans/"))
+        .map(|(_, text)| without_whitespace(text))
+        .collect::<String>();
+    for expected in [
+        "import{requestasRoot__user__resolver}from'users-library';",
+        "import{readRecordsasUser__friends__resolver,readRecordasUser__name__resolver,}from'users-library';",
+        "{kind:'ConstructDisposableField',field:Root__user__resolver,",
+        "{kind:'ConstructField',field:User__friends__resolver,selfKey:'id',args:[",
+    ] {
+        assert!(plans.contains(expected), "{expected}\n{plans}");
+    }
 }
 
 /// The path of a file in the folder of the loadable `text`.

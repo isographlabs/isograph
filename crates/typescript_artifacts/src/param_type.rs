@@ -20,7 +20,7 @@ use crate::module::{
     TypeScriptType,
 };
 use crate::names::{FieldArtifact, GeneratedModule, PROPERTY_KEY, RECORD, RETURN_TYPE};
-use crate::{TypeScriptLiteralContext, printed};
+use crate::{NpmPackage, TypeScriptLiteralContext, printed};
 
 #[memo(raw)]
 pub(crate) fn param_type_artifact<TProfile: CompilationProfile>(
@@ -29,7 +29,8 @@ pub(crate) fn param_type_artifact<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
 {
     printed(param_type_module(db, client, field)?)
 }
@@ -42,7 +43,8 @@ pub(crate) fn param_type_module<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<TypeScriptModule>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
 {
     let data = selectable_reader_selection_set(db, client, field)
         .clone_err()?
