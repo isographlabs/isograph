@@ -10,8 +10,8 @@ use isograph_compiler::{
     LiteralId, LiteralSpan, RecordStep, SelectableKey, annotation_that_can_name_a_type_parameter,
     editable_calls, entities_ignoring_case, entity_definition_locations, entity_name_error,
     field_parent, fields_ignoring_case, iso_literals_in_file, item_context, item_context_with,
-    member_key, overlapping_field_definitions, parsed_iso_literal, root_type,
-    selectable_for_selectable_name_path, selectable_named, selection_body_context_with,
+    member_key, overlapping_field_definitions, parsed_iso_literal, read_only_declaration,
+    root_type, selectable_for_selectable_name_path, selectable_named, selection_body_context_with,
     selection_key, source_file_paths, type_parameter_for_path, type_parameter_name_error,
     unreadable_source_files, variable_for_path, variable_name_error, variant_definitions,
     variant_name_error, written_field_name,
@@ -314,6 +314,7 @@ fn type_parameter_places<TProfile: CompilationProfile>(
     let parsed = parsed_iso_literal_by_id(db, literal);
     check_one_parameter(type_parameter_scopes(parsed).as_slice(), parameter)?;
     let definition = definition_in_literal(db, literal, parameter);
+    let definition = editable_definition(db, literal.client, definition)?;
     let uses = type_parameter_uses(db, literal, parameter);
     uses_and_definition(db, literal.client, uses.as_slice(), definition)
 }
@@ -368,6 +369,12 @@ fn editable_definition<TProfile: CompilationProfile>(
     definition: DefinitionLocation,
 ) -> LSPRuntimeResult<DefinitionLocation> {
     check_edit(db, client, definition.path, definition.span)?;
+    let start = FileOffset(definition.span.0.start);
+    let (literal, _) = iso_literal_at_file_offset(db, client, definition.path, start)
+        .ok_or(LSPRuntimeError::ExpectedError)?;
+    if read_only_declaration(parsed_iso_literal_by_id(db, literal)).is_some() {
+        return LSPRuntimeError::ExpectedError.wrap_err();
+    }
     definition.wrap_ok()
 }
 

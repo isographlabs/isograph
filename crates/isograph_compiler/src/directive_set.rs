@@ -5,8 +5,8 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::string_type;
 use isograph_parser::{
-    Boolean, EntityDeclaration, IsographFieldDirective, IsographFieldDirectiveList,
-    NonConstantValue, RecordKeyDeclaration,
+    Boolean, EntityDeclaration, IsoLiteralItem, IsographFieldDirective, IsographFieldDirectiveList,
+    NonConstantValue, ParsedIsoLiteral, RecordKeyDeclaration,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -166,6 +166,15 @@ pub(crate) fn readonly_directive_of(
 ) -> Option<&WithSpan<IsographFieldDirective>> {
     let list = declaration.directive_set.as_ref()?;
     directive_named(list.item.reference(), readonly_directive().name)
+}
+
+/// The declaration of an entity with the directive `@readonly`.
+pub fn read_only_declaration(parsed: &ParsedIsoLiteral) -> Option<&EntityDeclaration> {
+    let slot = parsed.item.as_ref().ok()?;
+    let IsoLiteralItem::Entity(declaration) = slot.item.item.item.reference() else {
+        return None;
+    };
+    readonly_directive_of(declaration).map(|_| declaration)
 }
 
 /// `Err` when no directive has the name and a directive did not parse.

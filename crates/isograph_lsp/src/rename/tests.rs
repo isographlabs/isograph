@@ -388,6 +388,30 @@ fn aliases_and_builtins_have_no_rename_target() {
 }
 
 #[test]
+fn rename_refuses_the_names_in_a_declaration_with_the_readonly_directive() {
+    for (declaration, name) in [
+        ("enum Choice @readonly { None, Some(String) }", "Choice"),
+        ("enum Choice @readonly { None, Some(String) }", "None"),
+        ("struct Pair<T> @readonly { first: T }", "T"),
+        ("struct Pair<T> @readonly { first: T }", "first"),
+    ] {
+        let db = db_with(&[("src/types.iso", declaration)]);
+        let cursor = occurrence(declaration, name, 0).start;
+        let file = path("src/types.iso");
+        assert_eq!(
+            prepare_rename(db.reference(), CLIENT, file, cursor),
+            LSPRuntimeError::ExpectedError.wrap_err(),
+            "{name}"
+        );
+        assert_eq!(
+            rename(db.reference(), CLIENT, file, cursor, "Other"),
+            LSPRuntimeError::ExpectedError.wrap_err(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
 fn an_unaliased_field_rename_cannot_create_an_invalid_response_key() {
     let text = "iso(`field String.name`); iso(`field String.page { label: name, name }`)";
     let db = db_with(&[(FIELD, text)]);
