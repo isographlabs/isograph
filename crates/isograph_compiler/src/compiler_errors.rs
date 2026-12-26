@@ -6,7 +6,7 @@ use crate::database::file_read_error;
 use crate::{
     ClientId, CompilationProfile, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralId,
     editable_calls, errors_around_iso_literals_in_file, iso_literal,
-    iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file, iso_literal_start,
+    iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
     iso_literal_validation_errors_in_file, source_file_paths,
 };
 
@@ -15,9 +15,13 @@ use crate::{
 pub fn editable_literal_start<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
+    start: IsoLiteralStartIndex,
 ) -> Option<IsoLiteralStartIndex> {
-    let start = iso_literal_start(db, literal)?;
-    let span = iso_literal(db, literal).as_ref()?.span().in_file(start);
+    let span = iso_literal(db, literal)
+        .as_ref()
+        .expect("a `LiteralId` is the index of a literal in its file")
+        .span()
+        .in_file(start);
     editable_calls(db, literal.client, literal.path)
         .as_ref()?
         .binary_search_by_key(span.0.reference(), |range| range.0)

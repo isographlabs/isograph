@@ -119,9 +119,9 @@ pub fn iso_literal_validation_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
 ) -> Vec<Diagnostic<LiteralSpan>> {
-    let Some(source) = iso_literal(db, literal) else {
-        return Vec::new();
-    };
+    let source = iso_literal(db, literal)
+        .as_ref()
+        .expect("a `LiteralId` is the index of a literal in its file");
     let parsed = parsed_iso_literal(db, source.iso_literal_text.clone());
     match source.declaration(parsed) {
         Err(error) => error.wrap_vec(),

@@ -633,8 +633,11 @@ fn loadable_scope(loadable: &LoadableDeclarationPath<'_>) -> Option<Span> {
             selection.inner.item.location.wrap_some()
         }
         LoadableDeclarationParent::Selection(SelectionItemParent::Loadable(outer)) => {
-            let selection = outer.inner.selection.as_ref().ok()?;
-            selection.location.wrap_some()
+            let selection = outer.inner.selection.as_ref();
+            selection
+                .expect("`loadable` is in the selection of the outer `fn`")
+                .location
+                .wrap_some()
         }
     }
 }

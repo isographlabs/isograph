@@ -53,7 +53,11 @@ impl LiteralReferences {
                 (entity, name.inner.0).wrap_some()
             }
             VariantNameWrapperParent::Value(value) => {
-                let name = value.inner.variant.as_ref().ok()?;
+                let name = value
+                    .inner
+                    .variant
+                    .as_ref()
+                    .expect("`name` is the variant that this value parsed");
                 self.variant_at(LiteralSpan(name.location))
             }
             VariantNameWrapperParent::Selection(variant) => self.selected_variant(variant.inner),

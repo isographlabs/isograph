@@ -87,12 +87,10 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
             related_information: error
                 .related_information
                 .iter()
-                .filter_map(|related| {
-                    (
-                        related.message,
-                        name_location(db, related.literal, related.span.0)?,
-                    )
-                        .wrap_some()
+                .map(|related| {
+                    let location = name_location(db, related.literal, related.span.0)
+                        .expect("an error names only literals that exist");
+                    (related.message, location)
                 })
                 .collect(),
         })

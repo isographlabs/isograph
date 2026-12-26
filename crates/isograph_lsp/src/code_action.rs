@@ -61,7 +61,7 @@ pub fn code_actions_for_range<TProfile: CompilationProfile>(
             if !overlaps(params.range, range) {
                 return None;
             }
-            let start = editable_literal_start(db, literal)?;
+            let start = editable_literal_start(db, literal, start.dereference())?;
             let edit = match fix {
                 QuickFix::EditLiteral(edit) => FileEdit {
                     span: edit.span.in_file(start).0,

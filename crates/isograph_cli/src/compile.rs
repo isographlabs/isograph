@@ -549,7 +549,7 @@ fn file_reports<TProfile: CompilationProfile>(
                 related_information: error
                     .related_information
                     .iter()
-                    .filter_map(|related| related_report(db, related))
+                    .map(|related| related_report(db, related))
                     .collect(),
             }
             .wrap_ok()
@@ -560,16 +560,20 @@ fn file_reports<TProfile: CompilationProfile>(
 fn related_report<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     related: &RelatedInformation,
-) -> Option<RelatedReport> {
-    let DefinitionLocation { path, span } = name_location(db, related.literal, related.span.0)?;
-    let text = isograph_compiler::file_contents(db, related.literal.client, path).as_deref()?;
+) -> RelatedReport {
+    let DefinitionLocation { path, span } = name_location(db, related.literal, related.span.0)
+        .expect("an error names only literals that exist");
+    let text = isograph_compiler::file_contents(db, related.literal.client, path)
+        .as_deref()
+        .expect("a file with a literal has a text");
     let line_index = LineIndex::new(text);
     RelatedReport {
-        path: crate::adapter::absolute_path(db, path).ok()?,
+        path: crate::adapter::absolute_path(db, path)
+            .expect("a project with source files has a config directory"),
         message: related.message.to_owned(),
-        location: ErrorLocation::new(text, line_index.reference(), span)?,
+        location: ErrorLocation::new(text, line_index.reference(), span)
+            .expect("a name in a literal is in the text of the file"),
     }
-    .wrap_some()
 }
 
 #[cfg(test)]
