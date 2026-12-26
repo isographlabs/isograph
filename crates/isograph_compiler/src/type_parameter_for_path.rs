@@ -1,5 +1,5 @@
 use common_lang_types::{TypeParameterName, VariableName};
-use indexmap::IndexSet;
+use indexmap::{IndexMap, IndexSet};
 use isograph_parser::{
     ArgumentListParent, EntityDeclaration, EntityNameWrapperParent, EntityNameWrapperPath,
     IsographFieldDirectiveListParent, LoadableDeclaration, LoadableDeclarationParent,
@@ -16,6 +16,7 @@ use span::WithSpan;
 use crate::field_declaration::field_parameters;
 use crate::growing_argument::enclosing_argument;
 use crate::selectable_definition::SelectableDefinition;
+use crate::validation::variable_name_error;
 
 pub fn variable_for_path<'a>(
     path: &VariableNameWrapperPath<'a>,
@@ -47,11 +48,47 @@ fn declaration_of_used_variable<'a>(
     parent: &NonConstantValueParent<'a>,
 ) -> Option<(SelectingDeclaration<'a>, &'a VariableDeclaration)> {
     let mut nearest = None;
-    declarations_around_value(parent, &mut |declaration| {
-        nearest =
-            nearest.or_else(|| (declaration, declared_variable(declaration, name)?).wrap_some());
+    variables_around_value(parent, &mut |declaration, variable| {
+        if nearest.is_none() && variable.name.item.0 == name {
+            nearest = (declaration, variable).wrap_some();
+        }
     });
     nearest
+}
+
+/// The variables that a value at `parent` can use. A directive has no
+/// variables, so a value in its arguments can use none.
+pub fn variables_in_scope<'a>(
+    parent: &NonConstantValueParent<'a>,
+) -> impl Iterator<Item = &'a VariableDeclaration> {
+    let mut variables = IndexMap::new();
+    match enclosing_argument(parent).parent.parent.parent {
+        ArgumentListParent::Selection(_) => {
+            variables_around_value(parent, &mut |_, variable| {
+                variables.entry(variable.name.item.0).or_insert(variable);
+            });
+        }
+        ArgumentListParent::IsographFieldDirective(_) => {}
+    }
+    variables
+        .into_values()
+        .filter(|variable| variable_name_error(variable.name.item.0).is_none())
+}
+
+/// `visit` receives each parameter of the declarations around a value at
+/// `parent`, those of the innermost declaration first. A name refers to the
+/// first parameter that has it.
+fn variables_around_value<'a>(
+    parent: &NonConstantValueParent<'a>,
+    visit: &mut impl FnMut(SelectingDeclaration<'a>, &'a VariableDeclaration),
+) {
+    declarations_around_value(parent, &mut |declaration| {
+        declaration
+            .variable_definitions()
+            .into_iter()
+            .flat_map(|list| items_that_parsed(list.item.0.reference()))
+            .for_each(|variable| visit(declaration, variable.item.reference()));
+    });
 }
 
 /// The variable that `path` uses in an argument of a selection, when no
@@ -121,16 +158,6 @@ impl<'a> SelectingDeclaration<'a> {
                 .find(|parameter| parameter.item.0 == name),
         }
     }
-}
-
-fn declared_variable(
-    declaration: SelectingDeclaration<'_>,
-    name: VariableName,
-) -> Option<&VariableDeclaration> {
-    let list = declaration.variable_definitions()?;
-    items_that_parsed(list.item.0.reference())
-        .map(|variable| variable.item.reference())
-        .find(|variable| variable.name.item.0 == name)
 }
 
 /// The type annotation with the name at `path`, if the name can be a type

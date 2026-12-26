@@ -199,7 +199,7 @@ fn start_session(
         completion_provider: lsp_types::CompletionOptions {
             trigger_characters: ('a'..='z')
                 .chain('A'..='Z')
-                .chain(std::iter::once('_'))
+                .chain(['_', '(', '['])
                 .map(String::from)
                 .collect::<Vec<_>>()
                 .wrap_some(),
@@ -1227,7 +1227,7 @@ mod tests {
         );
         let trigger_characters = ('a'..='z')
             .chain('A'..='Z')
-            .chain(std::iter::once('_'))
+            .chain(['_', '(', '['])
             .map(String::from)
             .collect::<Vec<String>>();
         assert_eq!(

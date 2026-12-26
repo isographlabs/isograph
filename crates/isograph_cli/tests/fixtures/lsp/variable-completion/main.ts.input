@@ -1,0 +1,18 @@
+export const Term = iso(`entity Term`)<number>();
+export const President = iso(`entity President`)<string>();
+export const president = iso(`field Term.president to President`)(find);
+export const facts = iso(`field President.facts(foo: Number)`)(list);
+export const TimelineRow = iso(`
+  field Term.TimelineRow(foo: Number) {
+    president {
+      facts()
+      loadFacts: fn(bar: Missing) => facts(foo)
+    }
+  }
+`)(row);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":12}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":2},"contentChanges":[{"text":"export const Term = iso(`entity Term`)<number>();\nexport const President = iso(`entity President`)<string>();\nexport const president = iso(`field Term.president to President`)(find);\nexport const facts = iso(`field President.facts(foo: Number)`)(list);\nexport const TimelineRow = iso(`\n  field Term.TimelineRow(foo: Number) {\n    president {\n      facts(\n      loadFacts: fn(bar: Missing) => facts(foo)\n    }\n  }\n`)(row);\n"}]}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":12}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":3},"contentChanges":[{"text":"export const Term = iso(`entity Term`)<number>();\nexport const President = iso(`entity President`)<string>();\nexport const president = iso(`field Term.president to President`)(find);\nexport const facts = iso(`field President.facts(foo: Number)`)(list);\nexport const TimelineRow = iso(`\n  field Term.TimelineRow(foo: Number) {\n    president {\n      facts(foo)\n      loadFacts: fn(bar: Missing) => facts(b)\n    }\n  }\n`)(row);\n"}]}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":8,"character":44}}}

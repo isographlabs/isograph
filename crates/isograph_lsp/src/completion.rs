@@ -3,12 +3,13 @@ use std::collections::BTreeSet;
 use common_lang_types::{RelativePathToSourceFile, SelectionName};
 use isograph_compiler::{
     ClientId, CompilationProfile, CompletionCandidate, IsographDb, SelectionParent,
-    entity_for_match_arms_path, item_context, selectables_for_record, variants_for_entity,
+    entity_for_match_arms_path, item_context, selectables_for_record, variables_in_scope,
+    variants_for_entity, written_description,
 };
 use isograph_parser::{
-    ArmPattern, IsographResolutionNode, MatchArmsPath, SelectionItemParent,
-    SelectionNameWrapperParent, VariantNameWrapperParent, items_that_parsed, parse_iso_literal,
-    resolve_offset,
+    ArmPattern, IsographResolutionNode, MatchArmsPath, NonConstantValueParent, SelectionItemParent,
+    SelectionNameWrapperParent, VariableNameWrapperParent, VariantNameWrapperParent,
+    canonical_type, items_that_parsed, parse_iso_literal, resolve_offset,
 };
 use prelude::Postfix;
 use span::Span;
@@ -62,6 +63,10 @@ fn completion_items<TProfile: CompilationProfile>(
             }
             VariantNameWrapperParent::Declaration(_) | VariantNameWrapperParent::Value(_) => None,
         },
+        IsographResolutionNode::VariableNameWrapper(name) => match name.parent.reference() {
+            VariableNameWrapperParent::Usage(value) => variable_items(value).wrap_some(),
+            VariableNameWrapperParent::Declaration(_) => None,
+        },
         IsographResolutionNode::ChunkedRoot(_)
         | IsographResolutionNode::IsoLiteralSlot(_)
         | IsographResolutionNode::LoadableDeclaration(_)
@@ -85,7 +90,6 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::Argument(_)
         | IsographResolutionNode::ObjectEntry(_)
         | IsographResolutionNode::ValueKeyNameWrapper(_)
-        | IsographResolutionNode::VariableNameWrapper(_)
         | IsographResolutionNode::VariableDeclarationSlot(_)
         | IsographResolutionNode::VariableDeclarationList(_)
         | IsographResolutionNode::VariableDeclaration(_)
@@ -202,6 +206,21 @@ fn variant_items<TProfile: CompilationProfile>(
         .map(|candidate| completion_item(candidate, lsp_types::CompletionItemKind::ENUM_MEMBER))
         .collect::<Vec<_>>()
         .wrap_some()
+}
+
+fn variable_items(value: &NonConstantValueParent<'_>) -> Vec<lsp_types::CompletionItem> {
+    variables_in_scope(value)
+        .map(|variable| {
+            completion_item(
+                &CompletionCandidate {
+                    name: variable.name.item.0,
+                    description: written_description(variable.directive_set.as_ref()),
+                    detail: canonical_type(variable.type_.item.reference()).wrap_some(),
+                },
+                lsp_types::CompletionItemKind::VARIABLE,
+            )
+        })
+        .collect()
 }
 
 fn completion_item(
@@ -506,6 +525,128 @@ mod tests {
                 labels_at(marked.as_str()),
                 labels(&["card", "name", "owner", "plain"]),
                 "{marked}"
+            );
+        }
+    }
+
+    /// `Pet.set` takes the arguments around the caret.
+    fn labels_in_arguments(parameters: &str, arguments: &str) -> Option<Vec<String>> {
+        let marked = format!("iso(`field Pet.card{parameters} {{ set{arguments} }}`)");
+        labels_at(marked.as_str())
+    }
+
+    #[test]
+    fn an_argument_offers_each_parameter() {
+        for arguments in ["(|)", "(fi|)", "(1, |)", "(|, 1)", "(first, |)"] {
+            assert_eq!(
+                labels_in_arguments("(first: Number, second: Pet)", arguments),
+                labels(&["first", "second"]),
+                "{arguments:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_value_inside_a_value_offers_each_parameter() {
+        for arguments in [
+            "([|])",
+            "([1, |])",
+            "(Range { from: | })",
+            "(Range { from: 1, to: [|] })",
+            "(Cursor(|))",
+            "(Option.Some(|))",
+        ] {
+            assert_eq!(
+                labels_in_arguments("(first: Number)", arguments),
+                labels(&["first"]),
+                "{arguments:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_unclosed_argument_list_offers_each_parameter() {
+        for selections in [
+            "set(|",
+            "set(fi|",
+            "set(1, |",
+            "set([|",
+            "set(Range { from: |",
+            "set(|\n later: fn() => set(first)",
+        ] {
+            for end in [" }", ""] {
+                let marked =
+                    format!("iso(`field Pet.card(first: Number) {{ owner {{ {selections}{end}`)");
+                assert_eq!(labels_at(marked.as_str()), labels(&["first"]), "{marked}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_function_adds_its_own_parameters() {
+        let marked = "iso(`field Pet.card(outer: Number) { set(outer), later: fn(inner: String) => fn(last: Pet) => set(|) }`)";
+        assert_eq!(labels_at(marked), labels(&["inner", "last", "outer"]));
+        assert_eq!(
+            labels_at("iso(`fn(id: Number) => set(|)`)"),
+            labels(&["id"])
+        );
+        assert_eq!(
+            labels_at(
+                "iso(`field Pet.card(outer: Number) { set(|), later: fn(inner: String) => set(inner) }`)"
+            ),
+            labels(&["outer"])
+        );
+    }
+
+    #[test]
+    fn a_parameter_is_offered_with_its_type_and_its_description() {
+        let items = items_at(
+            r#"iso(`field Pet.card(id: Number, all: Array<Pet> @description("In order.")) { later: fn(id: String) => set(|) }`)"#,
+        )
+        .expect("the caret is in a literal");
+        let [id, all] = items.as_slice() else {
+            panic!("the inner `id` hides the outer one");
+        };
+        assert_eq!(id.kind, lsp_types::CompletionItemKind::VARIABLE.wrap_some());
+        assert_eq!(id.label, "id");
+        assert_eq!(id.detail, "String".to_owned().wrap_some());
+        assert_eq!(id.documentation, None);
+        assert_eq!(all.label, "all");
+        assert_eq!(all.detail, "Array<Pet>".to_owned().wrap_some());
+        assert_eq!(
+            all.documentation,
+            lsp_types::Documentation::String("In order.".to_owned()).wrap_some()
+        );
+    }
+
+    #[test]
+    fn a_mistake_elsewhere_leaves_the_parameters_available() {
+        for marked in [
+            "iso(`field Pet.card(first: Missing) { set(|) }`)",
+            "iso(`field Pet.card(first: Pet<Pet>) { set(|) }`)",
+            "iso(`field Pet.card(5, first: Number) { set(|) }`)",
+            "iso(`field Missing.card(first: Number) to Nope { missing { set(|) } }`)",
+        ] {
+            assert_eq!(labels_at(marked), labels(&["first"]), "{marked}");
+        }
+    }
+
+    #[test]
+    fn no_variable_is_offered_where_none_can_stand() {
+        for (parameters, arguments) in [
+            ("", "(|)"),
+            ("()", "(|)"),
+            ("(first: Number)", "(first |)"),
+            ("(first: Number)", "(Range { | })"),
+            ("(first: Number)", "(1 |)"),
+            ("(first: Number, |)", "(first)"),
+            ("(true: Number, false: Number)", "(|)"),
+            ("(first: Number) @disposable(|)", ""),
+        ] {
+            assert_eq!(
+                labels_in_arguments(parameters, arguments),
+                labels(&[]),
+                "{parameters} {arguments}"
             );
         }
     }
