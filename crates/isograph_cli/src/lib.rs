@@ -162,25 +162,11 @@ struct ConfigFlag {
     pub config: Option<std::path::PathBuf>,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
-enum Filesystem {
-    Watch,
-    Injected,
-}
-
-#[derive(clap::Args, Debug)]
-struct IsographArgs {
-    /// How filesystem facts arrive. `watch` observes the OS. `injected` only
-    /// accepts events.
-    #[arg(long, value_enum, default_value_t = Filesystem::Watch)]
-    pub filesystem: Filesystem,
-}
-
 struct Isograph<TProfile>(PhantomData<TProfile>);
 
 impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
     type Id = ConfigFlag;
-    type DaemonArgs = IsographArgs;
+    type DaemonArgs = freddie_cli::NoArgs;
 
     const NAME: &'static str = PROGRAM_NAME;
 
@@ -198,7 +184,7 @@ impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
         ().wrap_ok()
     }
 
-    fn run_daemon(id: &ConfigFlag, args: &IsographArgs) {
+    fn run_daemon(id: &ConfigFlag, _args: &freddie_cli::NoArgs) {
         let (path, instance) = match discover::instance_for_config_path(id.config.as_deref()) {
             Ok(pair) => pair,
             Err(e) => {
@@ -211,7 +197,7 @@ impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
         };
         let port_path = discover::port_file(instance.lock_file());
         let _ = std::fs::remove_file(port_path.as_path());
-        crate::daemon::run::<TProfile>(path, port_path, args.filesystem);
+        crate::daemon::run::<TProfile>(path, port_path);
     }
 
     #[cfg(windows)]

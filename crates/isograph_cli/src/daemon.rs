@@ -6,7 +6,6 @@ use prelude::Postfix;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot::error::TryRecvError;
 
-use crate::Filesystem;
 use crate::discover::{ConfigPath, PortFilePath};
 use crate::effect::{
     IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, WriteBuiltInsEffect,
@@ -19,11 +18,7 @@ use crate::timer::TimerPayload;
 use crate::watch::{DiskRequest, ReadProjectError, Watcher};
 use crate::write_artifacts::{ArtifactWriter, ComparedArtifacts, WriteArtifactsError};
 
-pub fn run<TProfile: CompilationProfile>(
-    config_path: ConfigPath,
-    port_path: PortFilePath,
-    filesystem: Filesystem,
-) {
+pub fn run<TProfile: CompilationProfile>(config_path: ConfigPath, port_path: PortFilePath) {
     unwind_panics_on_this_thread();
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -35,7 +30,7 @@ pub fn run<TProfile: CompilationProfile>(
             return;
         }
     };
-    runtime.block_on(serve::<TProfile>(config_path, port_path, filesystem));
+    runtime.block_on(serve::<TProfile>(config_path, port_path));
     // Dropping the runtime would wait for a config script that never ends.
     runtime.shutdown_background();
 }
@@ -60,11 +55,7 @@ fn unwind_panics_on_this_thread() {
     std::panic::set_hook(hook.boxed());
 }
 
-async fn serve<TProfile: CompilationProfile>(
-    config_path: ConfigPath,
-    port_path: PortFilePath,
-    filesystem: Filesystem,
-) {
+async fn serve<TProfile: CompilationProfile>(config_path: ConfigPath, port_path: PortFilePath) {
     let (event_tx, event_rx) = unbounded_channel::<IsographEvent>();
     let (effect_tx, effect_rx) = unbounded_channel::<IsographEffect>();
     let (disk_tx, disk_rx) = unbounded_channel::<DiskRequest>();
@@ -93,15 +84,13 @@ async fn serve<TProfile: CompilationProfile>(
     };
     let mut state = IsographState::<TProfile>::new(config_path.clone());
 
-    let mut watcher =
-        match crate::watch::start_if_watching(filesystem, disk_tx.clone(), config_path.directory())
-        {
-            Ok(watcher) => watcher,
-            Err(e) => {
-                tracing::error!(error = %e, "could not start the watcher");
-                return;
-            }
-        };
+    let mut watcher = match crate::watch::start(disk_tx.clone(), config_path.directory()) {
+        Ok(watcher) => watcher,
+        Err(e) => {
+            tracing::error!(error = %e, "could not start the watcher");
+            return;
+        }
+    };
 
     let port_file = crate::discover::PortFile {
         port: nonzero_port,
@@ -116,13 +105,12 @@ async fn serve<TProfile: CompilationProfile>(
 
     // The watcher runs before this read, so a later edit is an event.
     let (change, globs) = crate::watch::read_project::<TProfile>(
-        filesystem,
         config_path.reference(),
         crate::watch::warn_unreadable,
     );
     // Nothing is written before the event loop runs, so there is nothing to
     // compare yet.
-    if let (Some(watcher), Ok(globs)) = (watcher.as_mut(), globs.as_ref()) {
+    if let Ok(globs) = globs.as_ref() {
         let _ = watcher.watch_output_directory(globs, &[]);
     }
     // `accept_loop` is first polled inside `select!`, so the events of every
@@ -169,7 +157,6 @@ async fn serve<TProfile: CompilationProfile>(
         () = run_effect_loop(effect_rx, event_tx.clone(), disk_tx) => {}
         () = crate::lsp_socket::accept_loop(listener, event_tx.clone()) => {}
         () = run_disk_reader::<TProfile>(
-            filesystem,
             watcher,
             disk_rx,
             event_tx,
@@ -185,8 +172,7 @@ async fn serve<TProfile: CompilationProfile>(
 }
 
 async fn run_disk_reader<TProfile: CompilationProfile>(
-    filesystem: Filesystem,
-    mut watcher: Option<Watcher>,
+    mut watcher: Watcher,
     mut disk_rx: UnboundedReceiver<DiskRequest>,
     event_tx: UnboundedSender<IsographEvent>,
     config_path: ConfigPath,
@@ -199,12 +185,11 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
                 let path = config_path.clone();
                 let read = match request.reference() {
                     ProjectRequest::Compile(_) => tokio::task::spawn_blocking(move || {
-                        crate::watch::try_read_project::<TProfile>(filesystem, path.reference())
+                        crate::watch::try_read_project::<TProfile>(path.reference())
                     }),
                     ProjectRequest::Errors(_) | ProjectRequest::Graph(_) => {
                         tokio::task::spawn_blocking(move || {
                             crate::watch::read_project::<TProfile>(
-                                filesystem,
                                 path.reference(),
                                 crate::watch::warn_unreadable,
                             )
@@ -214,7 +199,7 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
                 };
                 let read = match read.await {
                     Ok(Ok((change, new_globs))) => {
-                        if let (Some(watcher), Ok(globs)) = (watcher.as_mut(), new_globs.as_ref())
+                        if let Ok(globs) = new_globs.as_ref()
                             && let Some(changed) = watcher.watch_output_directory(globs, &[])
                         {
                             let _ = event_tx.send(changed.to());
@@ -234,7 +219,6 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
             // Editors get answers while a config script runs.
             let read = tokio::task::spawn_blocking(move || {
                 crate::watch::read_project::<TProfile>(
-                    Filesystem::Watch,
                     path.reference(),
                     crate::watch::warn_unreadable,
                 )
@@ -242,7 +226,7 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
             match read.await {
                 Ok((change, new_globs)) => {
                     // `ConfigChanged` compares the whole folder.
-                    if let (Some(watcher), Ok(globs)) = (watcher.as_mut(), new_globs.as_ref()) {
+                    if let Ok(globs) = new_globs.as_ref() {
                         let _ = watcher.watch_output_directory(globs, events.as_slice());
                     }
                     let _ = event_tx.send(change.to());
@@ -273,8 +257,7 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
             }
         }
         let changed = watcher
-            .as_mut()
-            .and_then(|watcher| watcher.watch_output_directory(globs, events.as_slice()))
+            .watch_output_directory(globs, events.as_slice())
             .or_else(|| {
                 crate::watch::changed_artifacts(events.as_slice(), globs, config_path.reference())
             });
@@ -489,7 +472,6 @@ mod tests {
         super::serve::<TestProfile>(
             config_path_for_test(project.path().join("missing").reference()),
             port_path.clone(),
-            crate::Filesystem::Watch,
         )
         .await;
         assert_eq!(
@@ -513,7 +495,6 @@ mod tests {
             super::serve::<TestProfile>(
                 config_path,
                 port_file(project.path().join("isograph.lock").as_path()),
-                crate::Filesystem::Injected,
             ),
         )
         .await
@@ -538,6 +519,43 @@ mod tests {
             .expect("the session is live")
     }
 
+    /// Runs the disk reader until it has handled `requests`. Its own watcher
+    /// reports nothing.
+    async fn read_disk(
+        directory: &std::path::Path,
+        source_files: &[&str],
+        requests: Vec<DiskRequest>,
+    ) -> tokio::sync::mpsc::UnboundedReceiver<IsographEvent> {
+        let config_path = config_path_for_test(directory);
+        let watcher = crate::watch::start(unbounded_channel().0, config_path.directory())
+            .expect("the watcher starts");
+        let (disk_tx, disk_rx) = unbounded_channel();
+        for request in requests {
+            disk_tx.send(request).expect("the receiver is alive");
+        }
+        drop(disk_tx);
+        let (event_tx, event_rx) = unbounded_channel();
+        super::run_disk_reader::<TestProfile>(
+            watcher,
+            disk_rx,
+            event_tx,
+            config_path,
+            crate::discover::globs_for_test(source_files, ".").wrap_some(),
+        )
+        .await;
+        event_rx
+    }
+
+    fn paths_changed(directory: &std::path::Path, paths: &[&str]) -> DiskRequest {
+        let event = paths.iter().map(|path| directory.join(path)).fold(
+            notify::Event::new(notify::EventKind::Any),
+            notify::Event::add_path,
+        );
+        DiskRequest::PathsChanged(
+            notify_debouncer_full::DebouncedEvent::new(event, std::time::Instant::now()).wrap_vec(),
+        )
+    }
+
     #[tokio::test]
     async fn a_compile_request_updates_the_globs_of_later_file_events() {
         let project = tempfile::tempdir().expect("a test can create a temporary directory");
@@ -547,29 +565,11 @@ mod tests {
         };
         write("isograph.config.json", r#"{"source_files":["new.iso"]}"#);
         write("new.iso", "");
-
-        let (disk_tx, disk_rx) = unbounded_channel();
-        let saved = notify::Event::new(notify::EventKind::Any).add_path(directory.join("new.iso"));
-        for request in [
+        let requests = vec![
             DiskRequest::ReadProject(ProjectRequest::Compile(compile_request())),
-            DiskRequest::PathsChanged(
-                notify_debouncer_full::DebouncedEvent::new(saved, std::time::Instant::now())
-                    .wrap_vec(),
-            ),
-        ] {
-            disk_tx.send(request).expect("the receiver is alive");
-        }
-        drop(disk_tx);
-        let (event_tx, mut event_rx) = unbounded_channel();
-        super::run_disk_reader::<TestProfile>(
-            crate::Filesystem::Watch,
-            None,
-            disk_rx,
-            event_tx,
-            config_path_for_test(directory.reference()),
-            crate::discover::globs_for_test(&["old.iso"], ".").wrap_some(),
-        )
-        .await;
+            paths_changed(directory.as_path(), &["new.iso"]),
+        ];
+        let mut event_rx = read_disk(directory.as_path(), &["old.iso"], requests).await;
         assert!(matches!(
             event_rx.recv().await,
             Some(IsographEvent::ProjectRead(_))
@@ -585,35 +585,16 @@ mod tests {
 
     #[tokio::test]
     async fn a_change_of_an_artifact_posts_only_its_path() {
-        let project = std::path::Path::new("/tmp/proj");
-        let edited =
-            notify::Event::new(notify::EventKind::Any).add_path(project.join("__isograph/iso.ts"));
-        let (disk_tx, disk_rx) = unbounded_channel();
-        let request = DiskRequest::PathsChanged(
-            notify_debouncer_full::DebouncedEvent::new(edited, std::time::Instant::now())
-                .wrap_vec(),
-        );
-        disk_tx.send(request).expect("the receiver is alive");
-        drop(disk_tx);
-        let (event_tx, mut event_rx) = unbounded_channel();
-        super::run_disk_reader::<TestProfile>(
-            crate::Filesystem::Watch,
-            None,
-            disk_rx,
-            event_tx,
-            config_path_for_test(project),
-            crate::discover::globs_for_test(&["**"], ".").wrap_some(),
-        )
-        .await;
+        let project = tempfile::tempdir().expect("a test can create a temporary directory");
+        let directory = dunce::canonicalize(project.path()).expect("the test made the directory");
+        let requests = paths_changed(directory.as_path(), &["__isograph/iso.ts"]).wrap_vec();
+        let mut event_rx = read_disk(directory.as_path(), &["**"], requests).await;
         let Some(IsographEvent::ArtifactsChanged(changed)) = event_rx.recv().await else {
             panic!("the change is posted");
         };
         assert_eq!(
             changed.paths,
-            std::iter::once(absolute_path_for_test(
-                project.join("__isograph/iso.ts").as_path()
-            ))
-            .collect()
+            std::iter::once(absolute_path_for_test(directory.join("__isograph/iso.ts"))).collect()
         );
         assert!(event_rx.recv().await.is_none());
     }
@@ -621,27 +602,11 @@ mod tests {
     /// `git checkout` changes source files and artifacts at the same time.
     #[tokio::test]
     async fn changed_sources_are_posted_before_changed_artifacts() {
-        let project = std::path::Path::new("/tmp/proj");
-        let changed = notify::Event::new(notify::EventKind::Any)
-            .add_path(project.join("__isograph/iso.ts"))
-            .add_path(project.join("a.ts"));
-        let (disk_tx, disk_rx) = unbounded_channel();
-        let request = DiskRequest::PathsChanged(
-            notify_debouncer_full::DebouncedEvent::new(changed, std::time::Instant::now())
-                .wrap_vec(),
-        );
-        disk_tx.send(request).expect("the receiver is alive");
-        drop(disk_tx);
-        let (event_tx, mut event_rx) = unbounded_channel();
-        super::run_disk_reader::<TestProfile>(
-            crate::Filesystem::Watch,
-            None,
-            disk_rx,
-            event_tx,
-            config_path_for_test(project),
-            crate::discover::globs_for_test(&["**"], ".").wrap_some(),
-        )
-        .await;
+        let project = tempfile::tempdir().expect("a test can create a temporary directory");
+        let directory = dunce::canonicalize(project.path()).expect("the test made the directory");
+        let requests =
+            paths_changed(directory.as_path(), &["__isograph/iso.ts", "a.ts"]).wrap_vec();
+        let mut event_rx = read_disk(directory.as_path(), &["**"], requests).await;
         assert!(matches!(
             event_rx.recv().await,
             Some(IsographEvent::DiskScan(_))
@@ -676,17 +641,11 @@ mod tests {
             let globs = crate::discover::globs_for_test(&["*.iso"], output_directory);
             let (disk_tx, disk_rx) = unbounded_channel();
             let (event_tx, event_rx) = unbounded_channel();
-            let mut watcher = crate::watch::start_if_watching(
-                crate::Filesystem::Watch,
-                disk_tx,
-                config_path.directory(),
-            )
-            .expect("the watcher starts")
-            .expect("the disk is watched");
+            let mut watcher =
+                crate::watch::start(disk_tx, config_path.directory()).expect("the watcher starts");
             let _ = watcher.watch_output_directory(globs.reference(), &[]);
             tokio::spawn(super::run_disk_reader::<TestProfile>(
-                crate::Filesystem::Watch,
-                watcher.wrap_some(),
+                watcher,
                 disk_rx,
                 event_tx,
                 config_path,
@@ -834,13 +793,11 @@ mod tests {
         let root = dunce::canonicalize(dir.path()).expect("the test made the directory");
         create_folder(root.join("config").as_path());
         let globs = crate::discover::globs_for_test(&[], "../generated");
-        let mut watcher = crate::watch::start_if_watching(
-            crate::Filesystem::Watch,
+        let mut watcher = crate::watch::start(
             unbounded_channel().0,
             config_path_for_test(root.join("config").as_path()).directory(),
         )
-        .expect("the watcher starts")
-        .expect("the disk is watched");
+        .expect("the watcher starts");
         let mut watch = || watcher.watch_output_directory(globs.reference(), &[]);
         assert!(watch().is_some());
         assert!(watch().is_none());

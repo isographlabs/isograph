@@ -18,7 +18,6 @@ use prelude::Postfix;
 use tokio::sync::mpsc::UnboundedSender;
 use tracing::{debug, error, info, warn};
 
-use crate::Filesystem;
 use crate::deletable_folder::{FolderId, folder_id};
 use crate::discover::ConfigPath;
 use crate::event::{ArtifactsChangedEvent, ConfigChangedEvent, DiskScanEvent, ProjectRequest};
@@ -181,18 +180,7 @@ fn closest_folder(path: &Path) -> Option<&Path> {
     path.ancestors().find(|folder| folder.is_dir())
 }
 
-pub(crate) fn start_if_watching(
-    filesystem: Filesystem,
-    disk_tx: UnboundedSender<DiskRequest>,
-    config_directory: CurrentWorkingDirectory,
-) -> Result<Option<Watcher>, WatchError> {
-    match filesystem {
-        Filesystem::Injected => None.wrap_ok(),
-        Filesystem::Watch => start(disk_tx, config_directory).map(Some),
-    }
-}
-
-fn start(
+pub(crate) fn start(
     disk_tx: UnboundedSender<DiskRequest>,
     config_directory: CurrentWorkingDirectory,
 ) -> Result<Watcher, WatchError> {
@@ -252,20 +240,16 @@ fn is_replaced(events: &[DebouncedEvent], folder: &Path) -> bool {
     })
 }
 
-/// Reads the config and every source file that its globs match. With
-/// `Filesystem::Injected`, it reads only the config.
+/// Reads the config and every source file that its globs match.
 pub(crate) fn read_project<TProfile: CompilationProfile>(
-    filesystem: Filesystem,
     config_path: &ConfigPath,
     on_unreadable: impl FnMut(UnreadableFileError),
 ) -> (ConfigChangedEvent, ConfigResult<ProjectGlobs>) {
     let config = crate::discover::read_config(config_path);
     let globs = crate::discover::config_globs(config.reference());
-    let scan = match (filesystem, globs.as_ref()) {
-        (Filesystem::Watch, Ok(globs)) => {
-            scan_project::<TProfile>(config_path, globs, on_unreadable)
-        }
-        (Filesystem::Injected, _) | (Filesystem::Watch, Err(_)) => DiskScanEvent::default(),
+    let scan = match globs.as_ref() {
+        Ok(globs) => scan_project::<TProfile>(config_path, globs, on_unreadable),
+        Err(_) => DiskScanEvent::default(),
     };
     (ConfigChangedEvent { config, scan }, globs)
 }
@@ -281,11 +265,10 @@ pub(crate) enum ReadProjectError {
 /// Fails when a folder that can hold source files cannot be listed, or when the
 /// path of a source file is not UTF-8. An invalid config is not a failure.
 pub(crate) fn try_read_project<TProfile: CompilationProfile>(
-    filesystem: Filesystem,
     config_path: &ConfigPath,
 ) -> Result<(ConfigChangedEvent, ConfigResult<ProjectGlobs>), ReadProjectError> {
     let mut first_error = None;
-    let project = read_project::<TProfile>(filesystem, config_path, |error| {
+    let project = read_project::<TProfile>(config_path, |error| {
         first_error.get_or_insert(error);
     });
     match first_error {

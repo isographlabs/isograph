@@ -817,17 +817,6 @@ fn stop_with_no_port_exits_1_and_force_destroys() {
 }
 
 #[test]
-fn start_help_contains_filesystem() {
-    let output = Command::new(isograph_bin())
-        .args(["start", "--help"].reference())
-        .output()
-        .expect("the isograph binary runs");
-    assert!(output.status.success());
-    let text = stdout(output.reference());
-    assert!(text.contains("filesystem"), "{text}");
-}
-
-#[test]
 fn watch_of_empty_source_files_logs_scan_finished() {
     let daemon = Daemon::start();
     // Unlike `isograph errors`, this command does not start another scan.
