@@ -552,7 +552,6 @@ mod tests {
         );
         sessions
             .reply(ClientId(1), 1.to())
-            .and_then(|before| sessions.before_compute(before))
             .expect("the session is live")
     }
 

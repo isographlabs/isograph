@@ -176,10 +176,10 @@ fn dispatch_lsp<TProfile: CompilationProfile>(
         crate::event::LspEvent::Request(incoming) => {
             let client = incoming.client;
             let id = incoming.request.id.clone();
-            let Some(before_compute) = state.live_sessions.reply(client, id) else {
+            let Some(after) = state.live_sessions.reply(client, id) else {
                 return no_effects();
             };
-            dispatch_lsp_request(state, incoming, before_compute)
+            dispatch_lsp_request(state, incoming, after)
         }
         crate::event::LspEvent::Notification(notification) => {
             if !state.live_sessions.0.contains_key(&notification.client) {
@@ -197,11 +197,8 @@ fn dispatch_lsp<TProfile: CompilationProfile>(
 fn dispatch_lsp_request<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     incoming: crate::event::LspRequest,
-    before: crate::event::BeforeCompute,
+    after: crate::event::AfterCompute,
 ) -> Vec<IsographEffect> {
-    let Some(after) = state.live_sessions.before_compute(before) else {
-        return no_effects();
-    };
     if incoming.request.method
         == <lsp_types::request::Shutdown as lsp_types::request::Request>::METHOD
     {
@@ -3188,7 +3185,7 @@ mod tests {
         let client = ClientId(1);
         let id = lsp_server::RequestId::from(1);
         let rx = insert_live_session(&mut sessions, client);
-        let before = sessions
+        let after = sessions
             .reply(client, id.clone())
             .expect("reply of a live client is Some");
         assert!(
@@ -3199,9 +3196,6 @@ mod tests {
                 .outstanding
                 .contains(&id)
         );
-        let after = sessions
-            .before_compute(before)
-            .expect("before_compute of an outstanding id is Some");
         let send = sessions
             .after_compute(after, serde_json::json!([]).wrap_ok())
             .expect("after_compute of an outstanding id is Some");
@@ -3226,29 +3220,13 @@ mod tests {
     }
 
     #[test]
-    fn before_compute_after_removing_the_client_is_none() {
-        let mut sessions = LiveSessions::default();
-        let client = ClientId(1);
-        let rx = insert_live_session(&mut sessions, client);
-        let before = sessions
-            .reply(client, lsp_server::RequestId::from(1))
-            .expect("reply of a live client is Some");
-        sessions.0.remove(&client);
-        assert!(sessions.before_compute(before).is_none());
-        assert!(rx.try_recv().is_err());
-    }
-
-    #[test]
     fn after_compute_after_removing_the_client_is_none() {
         let mut sessions = LiveSessions::default();
         let client = ClientId(1);
         let rx = insert_live_session(&mut sessions, client);
-        let before = sessions
+        let after = sessions
             .reply(client, lsp_server::RequestId::from(1))
             .expect("reply of a live client is Some");
-        let after = sessions
-            .before_compute(before)
-            .expect("before_compute of an outstanding id is Some");
         sessions.0.remove(&client);
         assert!(
             sessions
@@ -3259,36 +3237,14 @@ mod tests {
     }
 
     #[test]
-    fn before_compute_after_removing_the_id_is_none() {
-        let mut sessions = LiveSessions::default();
-        let client = ClientId(1);
-        let id = lsp_server::RequestId::from(1);
-        let rx = insert_live_session(&mut sessions, client);
-        let before = sessions
-            .reply(client, id.clone())
-            .expect("reply of a live client is Some");
-        sessions
-            .0
-            .get_mut(&client)
-            .expect("the client is live")
-            .outstanding
-            .remove(&id);
-        assert!(sessions.before_compute(before).is_none());
-        assert!(rx.try_recv().is_err());
-    }
-
-    #[test]
     fn after_compute_after_removing_the_id_is_none() {
         let mut sessions = LiveSessions::default();
         let client = ClientId(1);
         let id = lsp_server::RequestId::from(1);
         let rx = insert_live_session(&mut sessions, client);
-        let before = sessions
+        let after = sessions
             .reply(client, id.clone())
             .expect("reply of a live client is Some");
-        let after = sessions
-            .before_compute(before)
-            .expect("before_compute of an outstanding id is Some");
         sessions
             .0
             .get_mut(&client)

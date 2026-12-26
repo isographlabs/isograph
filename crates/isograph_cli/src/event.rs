@@ -52,11 +52,6 @@ pub struct LiveSession {
 #[derive(Debug, Default)]
 pub struct LiveSessions(pub std::collections::BTreeMap<ClientId, LiveSession>);
 
-pub struct BeforeCompute {
-    client: ClientId,
-    id: lsp_server::RequestId,
-}
-
 #[derive(Debug, PartialEq, Eq)]
 pub struct AfterCompute {
     client: ClientId,
@@ -70,22 +65,10 @@ impl AfterCompute {
 }
 
 impl LiveSessions {
-    pub fn reply(&mut self, client: ClientId, id: lsp_server::RequestId) -> Option<BeforeCompute> {
+    pub fn reply(&mut self, client: ClientId, id: lsp_server::RequestId) -> Option<AfterCompute> {
         let session = self.0.get_mut(&client)?;
         session.outstanding.insert(id.clone());
-        BeforeCompute { client, id }.wrap_some()
-    }
-
-    pub fn before_compute(&mut self, before: BeforeCompute) -> Option<AfterCompute> {
-        let session = self.0.get_mut(&before.client)?;
-        if !session.outstanding.contains(&before.id) {
-            return None;
-        }
-        AfterCompute {
-            client: before.client,
-            id: before.id,
-        }
-        .wrap_some()
+        AfterCompute { client, id }.wrap_some()
     }
 
     #[expect(clippy::type_complexity)]
