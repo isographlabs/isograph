@@ -88,16 +88,18 @@ The plugin gives each name of the schema a name that is valid in iso, and it tur
 - Core refuses two entities, or two fields or members of one type, whose names differ only in case. Such a name is therefore taken too: the field `a` beside `A` is `a_`. Two enum values or two arguments can differ only in case, such as `CREATED_ASC` and `Created_asc`.
 - A name that is valid in the schema keeps its form, and the renamed one gives way. Several renamed names get their names in alphabetical order, so the order of the declarations in the schema changes nothing. If two valid names differ only in case, such as `URL` and `Url`, only one can keep its form. It is the first in alphabetical order, so `Url` is `Url_`.
 - The names of the types depend on all types of the schema, also on those that are not in the text. A new use of a type therefore renames nothing.
-- A type with the name of a built-in entity, such as `Root` or `Option`, keeps its name until open question 3 has an answer.
+- The names of the built-in entities are taken, in any case. `type Root` is `Root_`, `type option` is `Option_`, and `scalar Number` and `scalar string` are `Number_` and `String_`, which the author declares. The standard scalars `Int`, `Float`, `String`, `Boolean` and `ID` stay the built-in types.
+- Core passes these names to the plugin. A memo of core reads them from `built_ins.iso`, so there is no second list, and a new built-in entity needs no change of a plugin. It renames a type of the schema that has its name.
 
 ```rust
 // from crates/graphql_plugin/src/names.rs
 /// The name in iso for each of `names`, which are all names of one group in the schema: its types, or the fields, the enum values or the members of one type, or the arguments of one field.
-pub(crate) fn iso_names<TName: Copy + Ord + Lookup, TIsoName: From<StringKey>>(names: impl IntoIterator<Item = TName>, kind: NameKind) -> BTreeMap<TName, TIsoName>;
+/// `taken` are the names of the built-in entities for the types, and empty for every other group.
+pub(crate) fn iso_names<TName: Copy + Ord + Lookup, TIsoName: Copy + From<StringKey> + Lookup>(names: impl IntoIterator<Item = TName>, kind: NameKind, taken: &BTreeSet<TIsoName>) -> BTreeMap<TName, TIsoName>;
 pub(crate) enum NameKind { Entity, Selectable, Variant, Argument }
 ```
 
-The way back uses the same map, read from its values to its keys. It depends only on the schema, and no two names of a group have the same name in iso, so each name leads back to exactly one. The text of a request needs the names of fields, arguments and types in the schema, for example in `... on query_root` and in the type of a variable. The keys of an input object go back in the variables. Two kinds of names are values at runtime: an enum value goes back in the variables and gets its iso name in a response, and `__typename` in a response is a type of the schema, which gives the variant of a union. A field gets its iso name when the plugin reads a response. The requests are not designed yet, and nothing is built for them.
+The way back uses the same map, read from its values to its keys. It depends only on the schema and the names of the built-in entities, and no two names of a group have the same name in iso, so each name leads back to exactly one. The text of a request needs the names of fields, arguments and types in the schema, for example in `... on query_root` and in the type of a variable. The keys of an input object go back in the variables. Two kinds of names are values at runtime: an enum value goes back in the variables and gets its iso name in a response, and `__typename` in a response is a type of the schema, which gives the variant of a union. A field gets its iso name when the plugin reads a response. The requests are not designed yet, and nothing is built for them.
 
 ### Errors of the schema
 
@@ -158,8 +160,8 @@ pub struct Plugin<TLibrary> {
     pub library: TLibrary,
     /// Reads the value under the key, and returns the files that the compiler loads and watches.
     pub files: fn(&serde_json::Value) -> Result<Vec<PluginPath>, PluginConfigError>,
-    /// Returns what the plugin declares when it reads these files.
-    pub declarations: fn(&serde_json::Value, &[PluginFile<'_>]) -> ProvidedDeclarations,
+    /// Returns what the plugin declares when it reads these files. The set has the names of the built-in entities, which no provided entity can have.
+    pub declarations: fn(&serde_json::Value, &[PluginFile<'_>], &BTreeSet<EntityName>) -> ProvidedDeclarations,
 }
 pub struct PluginName(pub &'static str);
 /// The path of a file, relative to the folder of the config file.
@@ -355,7 +357,7 @@ pub(crate) struct ProjectFiles { pub globs: ConfigResult<ProjectGlobs>, pub plug
 ### What the editor shows
 
 - Go to definition on `Pet` or `name` in a literal opens the declaration in `__isograph/sources/graphql.iso`. Go to definition on the name in that declaration opens the place of its `@source`, for example `type Pet` in the schema.
-- Find references, errors and their related locations stay in the iso files. For example, `type Option` in the schema gives "Entity `Option` is defined more than once." at `struct Option` in `graphql.iso`, until open question 3 has an answer. An error in the author's code does not stop the write, so the file is there.
+- Find references, errors and their related locations stay in the iso files. For example, a custom scalar `DateTime` that the author does not declare gives "Entity `DateTime` is not defined." at each declaration in `graphql.iso` that names it. An error in the author's code does not stop the write, so the file is there.
 - A mistake in the schema itself, such as a syntax error, is an error of the plugin in the schema.
 - Rename of a provided name is refused, because its declaration has `@readonly`. Rename of an author's entity that a provided text names is refused, because the edit would be in a declaration with `@readonly`.
 - The plugin receives the unsaved text of the schema. A syntax error then appears while the author types, and a new field can be selected before the schema is saved. For this, the `documentSelector` of the VS Code extension gets `{ scheme: 'file', pattern: '**/*.{graphql,graphqls,gql}' }`.
@@ -386,16 +388,12 @@ PRs 1 to 4 are open. PRs 12 to 16 need only PRs 3 and 6, so they can be built at
 
 ## Open questions
 
-The PRs build the recommendation of questions 1 and 2. Nothing is built for question 3.
+The PRs build the recommendation.
 
 1. What happens to the provided declarations while the config has an error? This matters for PR 7. A plugin then provides nothing, so one mistake in the config causes an error at every use of the schema. The recommendation is that `ProjectFiles` keeps the last valid `ConfiguredPlugins`, as it keeps the last valid patterns of the source files.
 2. Does a project have to declare a custom scalar that it does not use? The GitHub schema has 12 custom scalars, and its fields name 11 of them, in about 1,100 places.
    - Yes. Core has no special case, and each type in `types.ts` is defined. This is the recommendation.
    - No. Core reports only the errors of the provided declarations that the project uses. `types.ts` then needs the same filter, and a mistake of the plugin stays hidden.
-3. How does the plugin learn the names of the built-in entities? A type `Root` should be `Root_`, and `scalar Number` should be `Number_`. Today `type Root` is an error of core. `scalar Number` and `scalar string` become the built-in types `Number` and `String` without an error, because the text does not declare scalars. The only complete list is `built_ins.iso` in `isograph_compiler`, and the plugin does not depend on core.
-   - Core passes the names. `Plugin::declarations` becomes `fn(&serde_json::Value, &[PluginFile<'_>], &BTreeSet<EntityName>) -> ProvidedDeclarations`, and a memo of core reads the names from `built_ins.iso`. `iso_names` starts with them as taken. The set is plain data, so a WebAssembly plugin can receive it, and a new built-in entity needs no change of a plugin. This is the recommendation.
-   - `built_ins.iso` moves to a small crate that core and the plugin read. The interface does not change, but a plugin that is built separately has the list of the version that it was built with.
-   - With both, a new built-in entity renames a type of the schema that has its name.
 
 ## What was tested
 
