@@ -9,7 +9,7 @@ import {
   type PromiseWrapper,
   wrapResolvedValue,
 } from '@isograph/runtime';
-import { useMemo, useReducer, useRef } from 'react';
+import { useInsertionEffect, useMemo, useReducer, useRef } from 'react';
 
 export type Requests<T, TArgs extends ReadonlyArray<unknown>> = {
   /** The value of each request that succeeded, oldest first. */
@@ -43,6 +43,15 @@ export function useOneRequestInFlight<T, TArgs extends ReadonlyArray<unknown>>(
 ): Requests<T, TArgs> {
   const { entries, setEntries } =
     useDisposableArray<ReferenceCountedPointer<Request<T, TArgs>>>();
+  const committedEntries = useRef<typeof entries | null>(entries);
+  // An insertion effect runs before every layout effect, and a layout effect
+  // of a child can call `fetchMore`.
+  useInsertionEffect(() => {
+    committedEntries.current = entries;
+    return () => {
+      committedEntries.current = null;
+    };
+  }, [entries]);
   const lastRequestId = useRef(0);
   const [, rerender] = useReducer((count: number) => count + 1, 0);
   const latestRequest = entries.at(-1)?.[0].getItemIfNotDisposed();
@@ -75,7 +84,9 @@ export function useOneRequestInFlight<T, TArgs extends ReadonlyArray<unknown>>(
   }, [entries, latestRequest?.wrapper.result, load]);
 
   function start(previous: typeof entries, args: TArgs): void {
-    // The requests of an older render are all disposed.
+    // An older render does not have the requests that came after it.
+    if (entries !== committedEntries.current) return;
+    // The requests of a hidden component are disposed.
     if (entries[0]?.[0].isDisposed() === true) return;
     const [wrapper, cleanup] = load(...args);
     const requestId = ++lastRequestId.current;
