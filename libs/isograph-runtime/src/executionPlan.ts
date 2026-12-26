@@ -12,12 +12,13 @@ import { createConstantCell, type ReadonlyCell } from './cell';
  */
 export type ExecutionPlan = ReadonlyArray<ExecutionPlanStep>;
 
-type ExecutionPlanStep =
+type ExecutionPlanStep = FieldStep | LoadableStep;
+
+type FieldStep =
   | ConstructFieldStep
   | ConstructDisposableFieldStep
   | ConstructOpaqueFieldStep
-  | ConstructDisposableOpaqueFieldStep
-  | LoadableStep;
+  | ConstructDisposableOpaqueFieldStep;
 
 /**
  * What a store needs, next to the record and the arguments, to find the value
@@ -343,35 +344,52 @@ type DisposableOpaqueFieldFn<TInput> = (
 export type Environment = { readonly store: Store };
 
 /**
- * Runs `plan` on `record` and can keep what the plan constructs. The caller
- * must run the returned cleanup exactly once.
+ * Decides whether two uses of a field share its value. `findOrConstruct` starts
+ * a use of the value of the field `name` with the arguments `args` on the
+ * record with the ID `self`, or on the record `self` when it has no ID. The
+ * cleanup in the returned pair ends this use. `construct` returns a new value
+ * in a pair with the cleanup of the value itself.
  */
 export type Store = {
-  readonly execute: (
-    plan: ExecutionPlan,
-    variables: Variables,
-    record: unknown,
+  readonly findOrConstruct: (
+    self: unknown,
+    name: string,
+    args: ReadonlyArray<unknown>,
+    construct: () => ItemCleanupPair<unknown>,
   ) => ItemCleanupPair<unknown>;
 };
 
-/**
- * The returned store keeps nothing, so each call constructs everything. A field
- * or reader that throws during construction prevents the caller from receiving
- * the cleanup for earlier steps. A cleanup that throws stops the reverse walk.
- */
+/** The returned store keeps nothing, so each use has its own value. */
 export function createNoopStore(): Store {
   return {
-    execute: (plan, variables, record) => execute(plan, variables, record, []),
+    findOrConstruct: (_self, _name, _args, construct) => construct(),
   };
 }
 
-function execute(
+/**
+ * Runs `plan` on `record` and returns the last value of the plan. The caller
+ * must run the returned cleanup exactly once. A field or reader that throws
+ * during construction prevents the caller from receiving the cleanup for
+ * earlier steps. A cleanup that throws stops the reverse walk.
+ */
+export function execute(
+  store: Store,
+  plan: ExecutionPlan,
+  variables: Variables,
+  record: unknown,
+): ItemCleanupPair<unknown> {
+  return executeWithCapturedValues(store, plan, variables, record, []);
+}
+
+function executeWithCapturedValues(
+  store: Store,
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
   capturedValues: ReadonlyArray<unknown>,
 ): ItemCleanupPair<unknown> {
   const [{ values }, dispose] = runPlan(
+    store,
     plan,
     variables,
     record,
@@ -389,6 +407,7 @@ function execute(
  * calls of the plan's `fn`s constructed.
  */
 function runPlan(
+  store: Store,
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
@@ -405,6 +424,7 @@ function runPlan(
     if (step.kind === 'Loadable') {
       values.push(
         constructLoadable(
+          store,
           step,
           variables,
           values,
@@ -426,13 +446,16 @@ function runPlan(
           ? record
           : (record as { readonly [key: string]: unknown })[step.selfKey],
     };
+    const [value, cleanup] = findOrConstruct(store, step, input);
+    addCleanup(cleanup);
     switch (step.kind) {
       case 'ConstructField':
       case 'ConstructDisposableField':
         addCleanup(
           pushSelectionSetResults(
+            store,
             values,
-            callField(step, input, addCleanup),
+            value as ConstructedField<unknown, unknown>,
             step,
             variables,
           ),
@@ -440,7 +463,7 @@ function runPlan(
         break;
       case 'ConstructOpaqueField':
       case 'ConstructDisposableOpaqueField':
-        values.push(callOpaqueField(step, input, addCleanup));
+        values.push(value);
         break;
     }
   }
@@ -453,47 +476,39 @@ function runPlan(
   ];
 }
 
-/**
- * Returns the `ConstructedField` of the field, without the cleanup of a
- * `@disposable` one, which it passes to `addCleanup`.
- */
-function callField(
-  step: ConstructFieldStep | ConstructDisposableFieldStep,
+/** Asks `store` for the value of a field that has an identity. */
+function findOrConstruct(
+  store: Store,
+  step: FieldStep,
   input: FieldInput,
-  addCleanup: (cleanup: CleanupFn) => void,
-): ConstructedField<unknown, unknown> {
-  switch (step.kind) {
-    case 'ConstructField':
-      return (step.field as FieldFn<FieldInput, unknown>)(input);
-    case 'ConstructDisposableField': {
-      const [constructedField, cleanup] = (
-        step.field as DisposableFieldFn<FieldInput, unknown>
-      )(input);
-      addCleanup(cleanup);
-      return constructedField;
-    }
-  }
+): ItemCleanupPair<unknown> {
+  return step.identity == null
+    ? callField(step, input)
+    : store.findOrConstruct(
+        input.self,
+        step.identity.name,
+        input.parameters,
+        () => callField(step, input),
+      );
 }
 
 /**
- * Returns the value of a field declared without `to`, without the cleanup of a
- * `@disposable` one, which it passes to `addCleanup`.
+ * Calls the function of the field. The cleanup of a field without
+ * `@disposable` does nothing.
  */
-function callOpaqueField(
-  step: ConstructOpaqueFieldStep | ConstructDisposableOpaqueFieldStep,
+function callField(
+  step: FieldStep,
   input: FieldInput,
-  addCleanup: (cleanup: CleanupFn) => void,
-): unknown {
+): ItemCleanupPair<unknown> {
   switch (step.kind) {
+    case 'ConstructField':
+      return [(step.field as FieldFn<FieldInput, unknown>)(input), noCleanup];
     case 'ConstructOpaqueField':
-      return (step.field as OpaqueFieldFn<FieldInput>)(input);
-    case 'ConstructDisposableOpaqueField': {
-      const [value, cleanup] = (
-        step.field as DisposableOpaqueFieldFn<FieldInput>
-      )(input);
-      addCleanup(cleanup);
-      return value;
-    }
+      return [(step.field as OpaqueFieldFn<FieldInput>)(input), noCleanup];
+    case 'ConstructDisposableField':
+      return (step.field as DisposableFieldFn<FieldInput, unknown>)(input);
+    case 'ConstructDisposableOpaqueField':
+      return (step.field as DisposableOpaqueFieldFn<FieldInput>)(input);
   }
 }
 
@@ -503,6 +518,7 @@ function callOpaqueField(
  * field points to. Returns the cleanup of what it constructed.
  */
 function pushSelectionSetResults(
+  store: Store,
   mutableValues: Array<unknown>,
   constructedField: ConstructedField<unknown, unknown>,
   step: ConstructFieldStep | ConstructDisposableFieldStep,
@@ -510,7 +526,7 @@ function pushSelectionSetResults(
 ): CleanupFn {
   const { steps, selectionSets } = step.nested();
   const [constructed, dispose] = constructedField.mergedSelectionSet((record) =>
-    runPlan(steps, variables, record, []),
+    runPlan(store, steps, variables, record, []),
   );
   for (const read of selectionSets) {
     mutableValues.push(constructedField.readerSelectionSet(constructed, read));
@@ -520,6 +536,7 @@ function pushSelectionSetResults(
 
 /** The returned function adds the cleanup of each call to `mutableCleanups`. */
 function constructLoadable(
+  store: Store,
   step: LoadableStep,
   variables: Variables,
   values: Values,
@@ -537,7 +554,8 @@ function constructLoadable(
         'A `fn` in a selection set was called after the values of that selection set were cleaned up.',
       );
     }
-    const [value, dispose] = execute(
+    const [value, dispose] = executeWithCapturedValues(
+      store,
       step.plan().steps,
       [...capturedVariables, ...parameters],
       record,

@@ -3,6 +3,7 @@ export {
   type ConstructedField,
   createNoopStore,
   type Environment,
+  execute,
   type NestedPlan,
   readFields,
   readMatch,
