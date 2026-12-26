@@ -3,6 +3,10 @@ import {
   type ItemCleanupPair,
   joinCleanupsOfArray,
 } from '@isograph/disposable-types';
+import {
+  createReferenceCountedPointer,
+  type ReferenceCountedPointer,
+} from '@isograph/reference-counted-pointer';
 import { createConstantCell, type ReadonlyCell } from './cell';
 
 /**
@@ -97,10 +101,12 @@ type ConstructDisposableOpaqueFieldStep = {
  * into the variables with which this step runs. The variables of `plan` are the
  * variables at these indices, then the arguments of the call. `capturedValues`
  * holds indices into the values of the steps before this step. The values at
- * these indices are the first values of `plan`. The function throws after the
- * cleanup of the plan of this step has started. That cleanup also runs the
- * cleanup of each call that the caller has not run yet. Running such a cleanup
- * again does nothing.
+ * these indices are the first values of `plan`.
+ *
+ * The function can be called while the plan of this step or a field that
+ * selected the function uses it. When the last use ends, the calls that are
+ * still open are cleaned up. Running the cleanup of such a call again does
+ * nothing. A later call throws.
  */
 type LoadableStep = {
   readonly kind: 'Loadable';
@@ -153,7 +159,18 @@ type ConstructedRecord = {
 };
 
 /** An array of values. Only a `ValueIndex` can read from it. */
-type Values = { readonly [index: ValueIndex]: unknown };
+type Values = { readonly [index: ValueIndex]: PlanValue };
+
+/** `null` when the value needs nothing that has a cleanup. */
+type Pointer = ReferenceCountedPointer<unknown> | null;
+
+/**
+ * The values of one step have one `pointer`, whose cleanup is the one of the
+ * step. The plan has one reference to it, and each field or `fn` that reads the
+ * value has its own. The value of a step without a cleanup needs only the field
+ * that its record came from, so `pointer` is the one of this field.
+ */
+type PlanValue = { readonly value: unknown; readonly pointer: Pointer };
 
 /**
  * The property `alias` of a selection set's object holds the value at
@@ -310,7 +327,7 @@ type MatchArm = {
 export function readMatch(arms: ReadonlyArray<MatchArm>): Reader {
   return ({ values }) => {
     for (const { kind, valueIndex } of arms) {
-      const value = values[valueIndex];
+      const { value } = values[valueIndex]!;
       if (value != null) {
         return { kind, value };
       }
@@ -368,9 +385,14 @@ export function createNoopStore(): Store {
 
 /**
  * Runs `plan` on `record` and returns the last value of the plan. The caller
- * must run the returned cleanup exactly once. A field or reader that throws
- * during construction prevents the caller from receiving the cleanup for
- * earlier steps. A cleanup that throws stops the reverse walk.
+ * must run the returned cleanup exactly once. A cleanup that throws stops the
+ * reverse walk.
+ *
+ * A field or reader must not throw during construction. If it does, the caller
+ * does not receive the cleanup of the earlier steps. They are never cleaned up,
+ * and neither is what they use, such as the request that returned the record or
+ * the values that a `fn` captured. `readMatch` throws for a variant that the
+ * project does not declare.
  */
 export function execute(
   store: Store,
@@ -378,7 +400,7 @@ export function execute(
   variables: Variables,
   record: unknown,
 ): ItemCleanupPair<unknown> {
-  return executeWithCapturedValues(store, plan, variables, record, []);
+  return executeWithCapturedValues(store, plan, variables, record, null, []);
 }
 
 function executeWithCapturedValues(
@@ -386,110 +408,184 @@ function executeWithCapturedValues(
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
-  capturedValues: ReadonlyArray<unknown>,
+  source: Pointer,
+  capturedValues: ReadonlyArray<PlanValue>,
 ): ItemCleanupPair<unknown> {
   const [{ values }, dispose] = runPlan(
     store,
     plan,
     variables,
     record,
+    source,
     capturedValues,
   );
-  if (values.length === 0) {
+  const last = values.at(-1);
+  if (last == null) {
     throw new Error('The plan of a `fn` has no value to return.');
   }
-  return [values[values.length - 1], dispose];
+  return [last.value, dispose];
 }
 
 /**
- * Runs each step of `plan` on `record`. The cleanup in the returned pair
- * disposes, in reverse order of construction, everything that the steps and the
- * calls of the plan's `fn`s constructed.
+ * Runs each step of `plan` on `record`. `source` is the field that `record`
+ * came from, or `null` for the record of a top-level `fn`. The cleanup in the
+ * returned pair ends the use of each step by the plan, in reverse order. A step
+ * is cleaned up when its last use has ended.
  */
 function runPlan(
   store: Store,
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
-  capturedValues: ReadonlyArray<unknown>,
+  source: Pointer,
+  capturedValues: ReadonlyArray<PlanValue>,
 ): ItemCleanupPair<
-  ConstructedRecord & { readonly values: ReadonlyArray<unknown> }
+  ConstructedRecord & { readonly values: ReadonlyArray<PlanValue> }
 > {
   const values = [...capturedValues];
-  const cleanups = new Set<CleanupFn>();
-  // Two steps can return the same function, and the set must hold both.
-  const addCleanup = (cleanup: CleanupFn) => cleanups.add(() => cleanup());
-  let isCleanedUp = false;
+  const cleanups: Array<CleanupFn> = [];
   for (const step of plan) {
-    if (step.kind === 'Loadable') {
-      values.push(
-        constructLoadable(
-          store,
-          step,
-          variables,
-          values,
-          record,
-          cleanups,
-          () => isCleanedUp,
-        ),
-      );
-      continue;
+    const [stepValues, cleanup] = runStep(
+      store,
+      step,
+      variables,
+      values,
+      record,
+      source,
+    );
+    let pointer = source;
+    if (cleanup !== noCleanup) {
+      const [own, endUse] = createReferenceCountedPointer([null, cleanup]);
+      pointer = own;
+      cleanups.push(endUse);
     }
-    const input: FieldInput = {
-      data:
-        step.data == null
-          ? null
-          : createConstantCell(selectionData(step.data, values)),
-      parameters: substitute(step.args, variables),
-      self:
-        step.selfKey == null
-          ? record
-          : (record as { readonly [key: string]: unknown })[step.selfKey],
-    };
-    const [value, cleanup] = findOrConstruct(store, step, input);
-    addCleanup(cleanup);
-    switch (step.kind) {
-      case 'ConstructField':
-      case 'ConstructDisposableField':
-        addCleanup(
-          pushSelectionSetResults(
-            store,
-            values,
-            value as ConstructedField<unknown, unknown>,
-            step,
-            variables,
-          ),
-        );
-        break;
-      case 'ConstructOpaqueField':
-      case 'ConstructDisposableOpaqueField':
-        values.push(value);
-        break;
+    for (const value of stepValues) {
+      values.push({ value, pointer });
     }
   }
   return [
     { values, record },
-    function dispose() {
-      isCleanedUp = true;
-      disposeInReverse([...cleanups]);
+    cleanups.length === 0 ? noCleanup : () => disposeInReverse(cleanups),
+  ];
+}
+
+/**
+ * Returns the values of the step, in order. The cleanup is `noCleanup` only if
+ * the values need nothing but `source`.
+ */
+function runStep(
+  store: Store,
+  step: ExecutionPlanStep,
+  variables: Variables,
+  values: Values,
+  record: unknown,
+  source: Pointer,
+): ItemCleanupPair<ReadonlyArray<unknown>> {
+  if (step.kind === 'Loadable') {
+    const [load, cleanup] = constructLoadable(
+      store,
+      step,
+      variables,
+      values,
+      record,
+      source,
+    );
+    return [[load], cleanup];
+  }
+  const field = findOrConstruct(store, step, variables, values, record, source);
+  switch (step.kind) {
+    case 'ConstructField':
+    case 'ConstructDisposableField':
+      return selectionSetResults(
+        store,
+        field as ItemCleanupPair<ConstructedField<unknown, unknown>>,
+        step,
+        variables,
+        source,
+      );
+    case 'ConstructOpaqueField':
+    case 'ConstructDisposableOpaqueField':
+      return [[field[0]], field[1]];
+  }
+}
+
+/**
+ * Starts a use of the value of the field. Asks `store` for the value if the
+ * field has an identity.
+ */
+function findOrConstruct(
+  store: Store,
+  step: FieldStep,
+  variables: Variables,
+  values: Values,
+  record: unknown,
+  source: Pointer,
+): ItemCleanupPair<unknown> {
+  const parameters = substitute(step.args, variables);
+  const self =
+    step.selfKey == null
+      ? record
+      : (record as { readonly [key: string]: unknown })[step.selfKey];
+  return step.identity == null
+    ? constructField(step, self, parameters, values, source)
+    : store.findOrConstruct(self, step.identity.name, parameters, () =>
+        constructField(step, self, parameters, values, source),
+      );
+}
+
+/**
+ * Calls the function of the field. The value uses what the field selected, and
+ * also `source` if the function receives the record itself. The cleanup of the
+ * field runs first, and then these uses end.
+ *
+ * A value without an identity belongs to one plan. If it has no cleanup and
+ * selected nothing, the cleanup is `noCleanup`, and the plan uses `source`.
+ */
+function constructField(
+  step: FieldStep,
+  self: unknown,
+  parameters: ReadonlyArray<unknown>,
+  values: Values,
+  source: Pointer,
+): ItemCleanupPair<unknown> {
+  const [value, cleanup] = callField(step, {
+    data:
+      step.data == null
+        ? null
+        : createConstantCell(selectionData(step.data, values)),
+    parameters,
+    self,
+  });
+  if (step.identity == null && step.data == null && cleanup === noCleanup) {
+    return [value, noCleanup];
+  }
+  const received = (step.data ?? []).map(
+    ({ valueIndex }) => values[valueIndex]!.pointer,
+  );
+  if (step.selfKey == null) {
+    received.unshift(source);
+  }
+  const endUses = received.map((pointer) => use(pointer)[1]);
+  return [
+    value,
+    () => {
+      cleanup();
+      disposeInReverse(endUses);
     },
   ];
 }
 
-/** Asks `store` for the value of a field that has an identity. */
-function findOrConstruct(
-  store: Store,
-  step: FieldStep,
-  input: FieldInput,
-): ItemCleanupPair<unknown> {
-  return step.identity == null
-    ? callField(step, input)
-    : store.findOrConstruct(
-        input.self,
-        step.identity.name,
-        input.parameters,
-        () => callField(step, input),
-      );
+function use(pointer: Pointer): ItemCleanupPair<Pointer> {
+  if (pointer == null) {
+    return [null, noCleanup];
+  }
+  const reference = pointer.cloneIfNotDisposed();
+  if (reference == null) {
+    throw new Error(
+      'A field was constructed on a record after the cleanup of the field that the record came from.',
+    );
+  }
+  return reference;
 }
 
 /**
@@ -513,62 +609,146 @@ function callField(
 }
 
 /**
- * Appends the value of each distinct reader of the field to `mutableValues`.
- * `mergedSelectionSet` constructs the selected fields on each record that the
- * field points to. Returns the cleanup of what it constructed.
+ * Returns the value of each distinct reader of the field. `mergedSelectionSet`
+ * constructs the selected fields on each record that the field points to. The
+ * cleanup ends them, and then the use of the field. Each record has its own use
+ * of the field, because the cleanup can run while a record is constructed.
  */
-function pushSelectionSetResults(
+function selectionSetResults(
   store: Store,
-  mutableValues: Array<unknown>,
-  constructedField: ConstructedField<unknown, unknown>,
+  field: ItemCleanupPair<ConstructedField<unknown, unknown>>,
   step: ConstructFieldStep | ConstructDisposableFieldStep,
   variables: Variables,
-): CleanupFn {
+  source: Pointer,
+): ItemCleanupPair<ReadonlyArray<unknown>> {
+  const [constructedField, cleanupField] = field;
   const { steps, selectionSets } = step.nested();
-  const [constructed, dispose] = constructedField.mergedSelectionSet((record) =>
-    runPlan(store, steps, variables, record, []),
+  const [pointer, endUse] =
+    cleanupField === noCleanup && source != null
+      ? use(source)
+      : createReferenceCountedPointer(field);
+  const [constructed, dispose] = constructedField.mergedSelectionSet(
+    (record) => {
+      const [own, endOwnUse] = use(pointer);
+      const [constructedRecord, disposeRecord] = runPlan(
+        store,
+        steps,
+        variables,
+        record,
+        own,
+        [],
+      );
+      return [constructedRecord, joinCleanups(disposeRecord, endOwnUse)];
+    },
   );
-  for (const read of selectionSets) {
-    mutableValues.push(constructedField.readerSelectionSet(constructed, read));
-  }
-  return dispose;
+  const values = selectionSets.map((read) =>
+    constructedField.readerSelectionSet(constructed, read),
+  );
+  return [
+    values,
+    cleanupField === noCleanup
+      ? joinCleanups(dispose, endUse)
+      : () => {
+          dispose();
+          endUse();
+        },
+  ];
 }
 
-/** The returned function adds the cleanup of each call to `mutableCleanups`. */
+/**
+ * Returns a cleanup that runs `cleanup` and then ends the use of what it needs.
+ * Without a cleanup, the use ends now.
+ */
+function joinCleanups(cleanup: CleanupFn, endUse: CleanupFn): CleanupFn {
+  if (cleanup === noCleanup) {
+    endUse();
+    return noCleanup;
+  }
+  return () => {
+    cleanup();
+    endUse();
+  };
+}
+
+/**
+ * The cleanup in the returned pair is the end of the last use of the function.
+ * It ends the open calls, and then the use of what the function captured. Each
+ * call has its own uses too, because this cleanup can run during a call. Such a
+ * call ends as soon as it has constructed its value.
+ */
 function constructLoadable(
   store: Store,
   step: LoadableStep,
   variables: Variables,
   values: Values,
   record: unknown,
-  mutableCleanups: Set<CleanupFn>,
-  isCleanedUp: () => boolean,
-): (...parameters: ReadonlyArray<unknown>) => ItemCleanupPair<unknown> {
+  source: Pointer,
+): ItemCleanupPair<
+  (...parameters: ReadonlyArray<unknown>) => ItemCleanupPair<unknown>
+> {
   const capturedVariables = step.capturedVariables.map(
     (index) => variables[index],
   );
-  const capturedValues = step.capturedValues.map((index) => values[index]);
-  return (...parameters) => {
-    if (isCleanedUp()) {
-      throw new Error(
-        'A `fn` in a selection set was called after the values of that selection set were cleaned up.',
-      );
-    }
-    const [value, dispose] = executeWithCapturedValues(
-      store,
-      step.plan().steps,
-      [...capturedVariables, ...parameters],
-      record,
-      capturedValues,
-    );
-    const disposeOnce: CleanupFn = () => {
-      if (mutableCleanups.delete(disposeOnce)) {
-        dispose();
+  const [captured, endUse] = useCaptured({
+    source,
+    values: step.capturedValues.map((index) => values[index]!),
+  });
+  const openCalls = new Set<CleanupFn>();
+  let isCleanedUp = false;
+  return [
+    (...parameters) => {
+      if (isCleanedUp) {
+        throw new Error(
+          'A `fn` in a selection set was called after everything that used it was cleaned up.',
+        );
       }
-    };
-    mutableCleanups.add(disposeOnce);
-    return [value, disposeOnce];
-  };
+      const [own, endOwnUse] = useCaptured(captured);
+      const [value, dispose] = executeWithCapturedValues(
+        store,
+        step.plan().steps,
+        [...capturedVariables, ...parameters],
+        record,
+        own.source,
+        own.values,
+      );
+      const disposeOnce: CleanupFn = () => {
+        if (openCalls.delete(disposeOnce)) {
+          dispose();
+          endOwnUse();
+        }
+      };
+      openCalls.add(disposeOnce);
+      if (isCleanedUp) {
+        disposeOnce();
+      }
+      return [value, disposeOnce];
+    },
+    () => {
+      isCleanedUp = true;
+      disposeInReverse([...openCalls]);
+      endUse();
+    },
+  ];
+}
+
+type Captured = {
+  readonly source: Pointer;
+  readonly values: ReadonlyArray<PlanValue>;
+};
+
+/** The returned object has its own uses, which the cleanup ends. */
+function useCaptured({ source, values }: Captured): ItemCleanupPair<Captured> {
+  const [ownSource, endUse] = use(source);
+  const endUses = [endUse];
+  const ownValues = values.map(({ value, pointer }) => {
+    const [ownPointer, endUse] = use(pointer);
+    endUses.push(endUse);
+    return { value, pointer: ownPointer };
+  });
+  return [
+    { source: ownSource, values: ownValues },
+    () => disposeInReverse(endUses),
+  ];
 }
 
 /** The reader of a selection without a selection set. */
@@ -589,7 +769,7 @@ function selectionData(
 ): SelectionData {
   const data: { [alias: SelectionName]: unknown } = {};
   for (const { alias, valueIndex } of selectionSet) {
-    data[alias] = values[valueIndex];
+    data[alias] = values[valueIndex]!.value;
   }
   return data;
 }

@@ -589,7 +589,7 @@ field Root.Page {
 }
 ```
 
-The value of the selection is a function with one argument for each parameter. It takes no environment, because it uses the store that its record was constructed with. Each call constructs the selection on the record of the enclosing selection set with that store and returns the value and a cleanup, which the caller owns. The function can be called until the values of the enclosing selection set are cleaned up. A later call, for example in a promise callback, throws an error. The cleanup of the enclosing selection set also cleans up the calls that are still open. It cleans up its values and these calls in reverse order of construction. If the caller then runs the cleanup of such a call, nothing happens. The function can declare type parameters of its own, as in `get: fn<U>(key: U) => get<U>(key)`, and its selection can use those of the field.
+The value of the selection is a function with one argument for each parameter. It takes no environment, because it uses the store that its record was constructed with. Each call constructs the selection on the record of the enclosing selection set with that store and returns the value and a cleanup, which the caller owns. The function can be called while something uses it: the enclosing selection set, or a field that selected the function. With a store that keeps a field after its page has closed, the function works that long too. When the last use ends, the calls that are still open are cleaned up. If the caller then runs the cleanup of such a call, nothing happens. A later call of the function, for example in a promise callback, throws an error. The function can declare type parameters of its own, as in `get: fn<U>(key: U) => get<U>(key)`, and its selection can use those of the field.
 
 The function captures the variables of the field that the selection uses. It also captures the value of each field that it selects, if this value is already constructed on the record: the value of the same field, with equal arguments and an equal selection set. A call reads the captured values and constructs the others.
 
@@ -603,7 +603,7 @@ field President.FunFact {
 }
 ```
 
-A call of `loadFunFact` constructs only `funFact`. The cleanup that the call returns does not clean up `name`, because `name` belongs to the enclosing selection set. The result of a call contains values of the enclosing selection set, so it can be used only until those values are cleaned up.
+A call of `loadFunFact` constructs only `funFact`. The cleanup that the call returns does not clean up `name`, because `name` belongs to the enclosing selection set. The function uses the values that it captured, so they are cleaned up after it.
 
 A call does not construct a field again that is already constructed with equal arguments and an equal selection set, also if its request failed. A field whose request can be sent again therefore returns a function that sends it, next to the result.
 

@@ -235,7 +235,7 @@ const constructionsOf = (name: string): ReadonlyArray<string> =>
 test('the values and the variables of a plan reject the index of the other', () => {
   type Values = Parameters<ReturnType<typeof readFields>>[0]['values'];
   type Variables = Parameters<typeof executeInStore>[2];
-  expectTypeOf<Values[ValueIndex]>().toBeUnknown();
+  expectTypeOf<Values[ValueIndex]['value']>().toBeUnknown();
   expectTypeOf<Variables[VariableIndex]>().toBeUnknown();
   // @ts-expect-error
   type WrongValue = Values[VariableIndex];
@@ -842,7 +842,21 @@ describe('createNoopStore', () => {
     });
 
     test('a record without an active arm violates the closed enum contract', () => {
-      expect(() => readOption({ values: [null, null], record: null })).toThrow(
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: () => applyDirectly({ kind: 'Other.None', value: null }),
+          identity: null,
+          selfKey: null,
+          args: [],
+          data: null,
+          nested: () => ({
+            steps: optionSteps(empty),
+            selectionSets: [readOption],
+          }),
+        },
+      ];
+      expect(() => execute(plan, [], null)).toThrow(
         'The record did not match any declared variant.',
       );
       expect(() => readMatch([])({ values: [], record: null })).toThrow(
@@ -2384,7 +2398,7 @@ describe('createNoopStore', () => {
       ]);
     });
 
-    test('the cleanup of a plan disposes its steps and the calls of its functions in reverse order of construction', () => {
+    test('the cleanup of a plan disposes its steps in reverse order, and the open calls of a function with its step', () => {
       const call = (name: string): ExecutionPlan[number] => ({
         kind: 'Loadable',
         plan: planOf(
@@ -2417,17 +2431,25 @@ describe('createNoopStore', () => {
       log.length = 0;
       dispose();
       expect(log).toEqual([
+        'dispose Page',
+        'dispose c',
         'dispose c',
         'dispose b',
-        'dispose c',
-        'dispose Page',
       ]);
     });
 
-    test('a call from a cleanup of the plan that constructed the function throws', () => {
-      const [later, dispose] = execute(
+    test('the cleanup of a field can call a function that the field selected', () => {
+      const [, dispose] = execute(
         [
-          capturing([constant('name')], []),
+          {
+            kind: 'Loadable',
+            plan: planOf(
+              disposableOpaque('undo', () => 'undone'),
+              [],
+            ),
+            capturedVariables: [],
+            capturedValues: [],
+          },
           {
             kind: 'ConstructDisposableOpaqueField',
             field: (input: Input) => {
@@ -2443,8 +2465,8 @@ describe('createNoopStore', () => {
         [],
         null,
       );
-      expect((later as Later)()[0]).toBe('name');
-      expect(dispose).toThrow('A `fn` in a selection set was called after');
+      dispose();
+      expect(log).toEqual(['construct undo', 'dispose undo']);
     });
 
     test('a `selfKey` in the plan of the function names a key of the record that the function was read from', () => {
@@ -2487,7 +2509,7 @@ describe('createNoopStore', () => {
       );
       dispose();
       expect(() => (later as Later)()).toThrow(
-        'A `fn` in a selection set was called after the values of that selection set were cleaned up.',
+        'A `fn` in a selection set was called after everything that used it was cleaned up.',
       );
     });
 
@@ -2757,6 +2779,46 @@ describe('createNoopStore', () => {
       const before = [...log];
       expect(() => cleanup()).not.toThrow();
       expect(log).toEqual(before);
+    });
+
+    test('a field that constructs a record after its cleanup throws', () => {
+      let constructLater: () => unknown = () => {};
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: () => ({
+            ...applyDirectly('user record'),
+            mergedSelectionSet: <C>(
+              constructRecord: (record: string) => ItemCleanupPair<C>,
+            ): ItemCleanupPair<C> => {
+              constructLater = () => constructRecord('user record');
+              return constructRecord('user record');
+            },
+          }),
+          identity: null,
+          selfKey: null,
+          args: [],
+          data: null,
+          nested: () => ({
+            steps: [
+              {
+                kind: 'ConstructOpaqueField',
+                field: ({ self }: Input) => self,
+                identity: null,
+                selfKey: null,
+                args: [],
+                data: null,
+              },
+            ],
+            selectionSets: [readFields([select('value', 0)])],
+          }),
+        },
+      ];
+      const [, cleanup] = execute(plan, [], null);
+      cleanup();
+      expect(constructLater).toThrow(
+        'A field was constructed on a record after the cleanup of the field that the record came from.',
+      );
     });
 
     test('what is constructed under a field is disposed before the field', () => {

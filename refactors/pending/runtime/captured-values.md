@@ -14,7 +14,7 @@ Today `loadFunFact()` constructs `name` a second time. After this change it read
 
 ## What gets captured
 
-A `fn` in a selection set is a closure. It runs on the same record as its parent, which is the plan that constructed it, and it cannot be called after its parent was cleaned up. The result of a call contains values of the parent, so it can be used only until the parent is cleaned up. It captures two things from its parent:
+A `fn` in a selection set is a closure. It runs on the same record as its parent, which is the plan that constructed it, and it can be called while the parent or a field that selected it uses it. The values that it captured are cleaned up after it. It captures two things from its parent:
 
 - The variables that it uses. It does so today.
 - Each value that it needs and that the parent has: the same field, with equal arguments, read with the same selection set. "Needs" includes what the fields of the `fn` need. If it selects `Portrait`, and `Portrait` selects `name`, it captures `name`.

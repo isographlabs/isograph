@@ -15,7 +15,8 @@
     "tsc-force": "tsc --build --clean && tsc --build --force"
   },
   "dependencies": {
-    "@isograph/disposable-types": "workspace:*"
+    "@isograph/disposable-types": "workspace:*",
+    "@isograph/reference-counted-pointer": "workspace:*"
   },
   "devDependencies": {
     "typescript": "5.6.3",
