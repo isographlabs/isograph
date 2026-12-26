@@ -181,7 +181,7 @@ Every core behavior change needs an automated test. Write a unit test for the be
 
 The language server fixture suite checks complete editor responses against checked-in outputs. Use small projects under `crates/isograph_cli/tests/fixtures/lsp`. Regenerate with `scripts/regenerate-lsp-fixtures.sh` and review the output diff. A bug fix needs an assertion or fixture that fails before the fix and passes afterward.
 
-Other fixtures are inputs only. Assert expected behavior directly in tests. Do not snapshot internal representations.
+The fixtures in `crates/isograph_cli/tests/fixtures/compile` and `crates/isograph_cli/tests/fixtures/format` are small projects with the checked-in output of `isograph compile` and `isograph format`. The same script regenerates them. All other fixtures are inputs only. Assert expected behavior directly in tests. Do not snapshot internal representations.
 
 `expect` is allowed with a reason that names an invariant the test itself established (a fixture it built, an env the harness sets). Production code is not a test fixture.
 
