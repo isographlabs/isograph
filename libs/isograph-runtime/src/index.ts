@@ -1,3 +1,4 @@
+export { equalArray } from './equal';
 export {
   applyDirectly,
   type ConstructedField,

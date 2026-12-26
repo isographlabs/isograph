@@ -15,10 +15,11 @@ use crate::iso_type::typescript_type;
 use crate::module::TypeParam;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
-    DISPOSABLE_TYPES, FieldArtifact, GeneratedModule, ITEM_CLEANUP_PAIR, PROPERTY_KEY,
-    READONLY_ARRAY, RECORD, RESOLVER, RETURN_TYPE, RUNTIME, RecordPlanHash, constructed_field_name,
-    entity_alias, loadable_import_name, output_type_name, param_type_name, parameters_type_name,
-    read_name, record_plan_alias, resolver_alias,
+    DISPOSABLE_TYPES, ERROR, FieldArtifact, GeneratedModule, ITEM_CLEANUP_PAIR, OBJECT,
+    PROPERTY_KEY, READONLY_ARRAY, RECORD, RESOLVER, RETURN_TYPE, RUNTIME, RecordPlanHash,
+    constructed_field_name, entity_alias, equal_function_name, equal_parameter_name,
+    loadable_import_name, output_type_name, param_type_name, parameters_type_name, read_name,
+    record_plan_alias, resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 
@@ -47,12 +48,17 @@ pub(crate) enum LocalName {
     OutputType(SelectableKey),
     ConstructedField(SelectableKey),
     Read(SelectableKey),
+    EqualFunction(EntityName),
+    EqualParameter((TypeOwner, TypeParameterName)),
+    UnusedEqualParameter((TypeOwner, TypeParameterName)),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum TypeOwner {
     Entity(EntityName),
     Field(SelectableKey),
+    /// The function of `equal.ts` for this entity.
+    Comparison(EntityName),
     /// A `fn` of a literal, which belongs to no field.
     Loadable,
 }
@@ -67,6 +73,8 @@ pub(crate) enum ImportedName {
     Resolver(SelectableKey),
     ResolverType(SelectableKey),
     EntityType(EntityName),
+    EntityValue(EntityName),
+    EqualFunction(EntityName),
     IsoTypeAlias(EntityName),
     OutputType(SelectableKey),
     Read(SelectableKey),
@@ -80,6 +88,7 @@ pub(crate) enum ImportedName {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
 #[strum(serialize_all = "camelCase")]
 pub(crate) enum RuntimeFunctionName {
+    EqualArray,
     Execute,
     ReadFields,
     ReadMatch,
@@ -148,7 +157,14 @@ impl LocalName {
             Self::Import(ImportedName::ItemCleanupPair) => ITEM_CLEANUP_PAIR.parse::<Identifier>(),
             Self::Import(ImportedName::Resolver(key)) => Identifier::try_from(resolver_alias(key)),
             Self::Import(ImportedName::ResolverType(_)) => RESOLVER.parse::<Identifier>(),
-            Self::Import(ImportedName::EntityType(entity)) => {
+            Self::EqualFunction(entity) | Self::Import(ImportedName::EqualFunction(entity)) => {
+                Identifier::try_from(equal_function_name(entity))
+            }
+            Self::EqualParameter((_, name)) => Identifier::try_from(equal_parameter_name(name)),
+            Self::UnusedEqualParameter((_, name)) => {
+                Identifier::try_from(format!("_{}", equal_parameter_name(name)))
+            }
+            Self::Import(ImportedName::EntityType(entity) | ImportedName::EntityValue(entity)) => {
                 Identifier::try_from(entity_alias(entity))
             }
             Self::Import(ImportedName::Loadable(key)) => {
@@ -165,22 +181,27 @@ fn type_identifier(name: &str) -> Result<Identifier, IdentifierError> {
     match name {
         "any" | "unknown" | "never" | "number" | "bigint" | "boolean" | "string" | "symbol"
         | "object" | "undefined" | "infer" | "keyof" | "readonly" | "unique" | READONLY_ARRAY
-        | RECORD | PROPERTY_KEY | RETURN_TYPE => Identifier::try_from(format!("${name}")),
+        | RECORD | PROPERTY_KEY | RETURN_TYPE | ERROR | OBJECT => {
+            Identifier::try_from(format!("${name}"))
+        }
         _ => Identifier::escape_reserved(name).map_err(IdentifierError::from),
     }
 }
 
 impl ModuleImports {
     pub(crate) fn identifier(&mut self, name: LocalName) -> Result<Identifier, IdentifierError> {
-        // The alias body registers each parameter it uses before the list
-        // of binders receives fallback names for the unused parameters.
-        let (key, prefix) = if let LocalName::UnusedParameter((field, parameter)) = name {
-            (
+        // The body of an alias or a function registers each parameter it uses
+        // before the list of binders receives fallback names for the unused
+        // parameters.
+        let (key, prefix) = match name {
+            LocalName::UnusedParameter((field, parameter)) => (
                 LocalName::TypeParameter((TypeOwner::Field(field), parameter)),
                 "_",
-            )
-        } else {
-            (name, "")
+            ),
+            LocalName::UnusedEqualParameter(parameter) => {
+                (LocalName::EqualParameter(parameter), "_")
+            }
+            name => (name, ""),
         };
         let slot = match self.identifiers.entry(key) {
             Entry::Occupied(binding) => return binding.get().dereference().wrap_ok(),
@@ -249,6 +270,30 @@ impl ModuleImports {
         hash: RecordPlanHash,
     ) -> Result<Expression, IdentifierError> {
         self.identifier(LocalName::Import(ImportedName::RecordPlan(hash)))
+            .map(Expression::Identifier)
+    }
+
+    /// The identifier of the function of `entity` in `equal.ts`.
+    pub(crate) fn equal_function(
+        &mut self,
+        owner: TypeOwner,
+        entity: EntityName,
+    ) -> Result<Expression, IdentifierError> {
+        let name = match owner {
+            TypeOwner::Comparison(_) => LocalName::EqualFunction(entity),
+            TypeOwner::Entity(_) | TypeOwner::Field(_) | TypeOwner::Loadable => {
+                LocalName::Import(ImportedName::EqualFunction(entity))
+            }
+        };
+        self.identifier(name).map(Expression::Identifier)
+    }
+
+    /// The identifier of the exported value of `entity`.
+    pub(crate) fn entity_value(
+        &mut self,
+        entity: EntityName,
+    ) -> Result<Expression, IdentifierError> {
+        self.identifier(LocalName::Import(ImportedName::EntityValue(entity)))
             .map(Expression::Identifier)
     }
 
@@ -583,6 +628,22 @@ where
                 ImportSpecifier::renamed(export.name.lookup(), local),
             )
         }
+        ImportedName::EntityValue(entity) => {
+            let export = entity_export(db, client, entity).clone_err()?;
+            ImportedBinding {
+                from: source_module(db, importer, export.path)?,
+                kind: ImportKind::Value,
+                binding: Binding::Named(ImportSpecifier::renamed(export.name.lookup(), local)),
+            }
+        }
+        ImportedName::EqualFunction(entity) => ImportedBinding {
+            from: relative_module(importer, GeneratedModule::Equal),
+            kind: ImportKind::Value,
+            binding: Binding::Named(ImportSpecifier::renamed(
+                equal_function_name(entity).as_str(),
+                local,
+            )),
+        },
         ImportedName::IsoTypeAlias(entity) => named_type(
             relative_module(importer, GeneratedModule::Types),
             ImportSpecifier::renamed(entity.lookup(), local),

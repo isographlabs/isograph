@@ -1539,6 +1539,123 @@ fn the_comparison_of_a_generic_entity_has_a_parameter_for_each_type_parameter() 
     }
 }
 
+/// The text of `equal.ts`, or `None` if the project does not need it.
+fn equal_file(source: &str) -> Option<String> {
+    generated(&[(HOME_PAGE, source)])
+        .iter()
+        .find(|(path, _)| path.as_str() == "equal.ts")
+        .map(|(_, text)| without_whitespace(text))
+}
+
+#[test]
+fn equal_ts_compares_the_parts_of_an_argument_by_their_own_types() {
+    let equal = equal_file(
+        "
+            iso(`struct Cursor(String)`);
+            iso(`struct Range { from: Number, labels: Array<Cursor>, nothing: Unit }`);
+            iso(`struct Ranges(Array<Range>)`);
+            iso(`struct Empty {}`);
+            iso(`enum Size { Compact, Custom(Range) }`);
+            iso(`struct Unused { ranges: Ranges }`);
+            export const a = iso(`
+              field Root.a(ranges: Ranges, size: Size, empty: Empty) { Page(true) }
+            `)(() => null);
+            export const Page = iso(`field Root.Page(open: Boolean)`)(() => null);
+        ",
+    )
+    .expect("the parameters have structs");
+    let start = position(equal.as_str(), "exportconst");
+    assert_eq!(
+        equal[start..]
+            .split("exportconst")
+            .skip(1)
+            .collect::<Vec<_>>(),
+        [
+            "equalEmpty=(_a:Empty,_b:Empty):boolean=>true;",
+            "equalRange=(a:Range,b:Range):boolean=>\
+             Object.is(a.from,b.from)&&equalArray(Object.is)(a.labels,b.labels);",
+            "equalRanges=(a:Ranges,b:Ranges):boolean=>\
+             equalArray(equalRange)(a.value,b.value);",
+            "equalSize=(a:Size,b:Size):boolean=>\
+             a.kind==='Size.Compact'&&b.kind==='Size.Compact'\
+             ||a.kind==='Size.Custom'&&b.kind==='Size.Custom'&&equalRange(a.value,b.value);",
+        ]
+    );
+}
+
+#[test]
+fn the_function_of_a_generic_entity_receives_the_comparison_of_each_type_argument() {
+    let equal = equal_file(
+        "
+            iso(`struct Chain<T> { item: T, next: Option<Chain<Array<T>>>, unit: Tagged<T> }`);
+            iso(`struct Tagged<T> { name: String }`);
+            export const a = iso(`field Root.a(chain: Chain<Number>)`)(() => null);
+        ",
+    )
+    .expect("the parameter has a struct");
+    let function = "exportconstequalChain=\
+        <T>(equalT:Equal<T>)=>(a:Chain<T>,b:Chain<T>):boolean=>\
+        equalT(a.item,b.item)\
+        &&equalOption(equalChain(equalArray(equalT)))(a.next,b.next)\
+        &&equalTagged(equalT)(a.unit,b.unit);";
+    assert!(equal.contains(function), "{equal}");
+    assert!(equal.contains("exportconstequalOption="), "{equal}");
+    assert!(
+        equal.contains("exportconstequalTagged=<$2$T>(_equalT:"),
+        "{equal}"
+    );
+}
+
+#[test]
+fn a_struct_with_the_name_of_a_global_does_not_hide_the_global() {
+    let equal = equal_file(
+        "
+            iso(`struct Object { id: Number }`);
+            export const a = iso(`field Root.a(object: Object)`)(() => null);
+        ",
+    )
+    .expect("the parameter has a struct");
+    let function = "equalObject=(a:$Object,b:$Object):boolean=>Object.is(a.id,b.id);";
+    assert!(equal.contains(function), "{equal}");
+}
+
+#[test]
+fn a_value_of_an_opaque_entity_is_compared_by_the_function_of_its_author() {
+    let equal = equal_file(
+        "
+            export const Clock = iso(`entity Clock`)<Date>();
+            export const Draft = iso(`entity Draft`)<DraftValue>((a, b) => a.id === b.id);
+            export const Box = iso(`entity Box<T>`)<<T>() => BoxValue<T>>(
+              (equalT) => (a, b) => equalT(a.item, b.item),
+            );
+            iso(`struct Held { box: Box<Clock>, clock: Clock, draft: Draft }`);
+            export const a = iso(`field Root.a(held: Held)`)(() => null);
+        ",
+    )
+    .expect("the parameter has a struct");
+    let function = "equalHeld=(a:Held,b:Held):boolean=>\
+        (Box__entityasunknownas(equalT:Equal<Clock>)=>Equal<Box<Clock>>)(Object.is,)(a.box,b.box)\
+        &&Object.is(a.clock,b.clock)\
+        &&(Draft__entityasunknownasEqual<Draft>)(a.draft,b.draft);";
+    assert!(equal.contains(function), "{equal}");
+}
+
+#[test]
+fn a_parameter_that_no_store_compares_needs_no_equal_ts() {
+    for source in [
+        "",
+        "
+            iso(`struct Range { from: Number }`);
+            iso(`struct Cursor(String)`);
+            export const a = iso(`field Root.a(after: Array<Cursor>)`)(() => null);
+            export const b = iso(`field<T> T.b(range: Range)`)(() => null);
+            iso(`fn(range: Range) => b(range)`);
+        ",
+    ] {
+        assert_eq!(equal_file(source), None);
+    }
+}
+
 #[test]
 fn an_entity_literal_that_is_not_exported_is_an_error() {
     let db = project(&[(

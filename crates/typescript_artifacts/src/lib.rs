@@ -1,4 +1,5 @@
 mod built_in;
+mod equal;
 mod execution_plan;
 mod format;
 mod identifier;
@@ -33,10 +34,23 @@ const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLo
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum TypeScriptLiteralContext {
     /// The file exports the value of the call with this name.
-    Exported(ConstExportName),
+    Exported(LiteralExport),
     NotExported,
     /// The file of the literal has a syntax error.
     Unknown,
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct LiteralExport {
+    pub name: ConstExportName,
+    pub argument: LiteralArgument,
+}
+
+/// Whether the function that `iso` returns is called with an argument.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum LiteralArgument {
+    Passed,
+    NotPassed,
 }
 
 pub fn generate_artifacts<TProfile: CompilationProfile>(
@@ -101,6 +115,7 @@ where
     [
         Artifact::File(iso::iso_artifact(db, client)),
         Artifact::File(types::types_artifact(db, client)),
+        Artifact::OptionalFile(equal::equal_artifact(db, client)),
     ]
     .into_iter()
     .chain(fields)

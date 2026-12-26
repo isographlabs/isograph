@@ -9,7 +9,7 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-use crate::TypeScriptLiteralContext;
+use crate::{LiteralExport, TypeScriptLiteralContext};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct SourceExport {
@@ -26,16 +26,30 @@ pub(crate) fn entity_export<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
+    let (path, export) = exported_entity_literal(db, client, entity)?;
+    let name = export.name;
+    SourceExport { name, path }.wrap_ok()
+}
+
+/// The file that declares the entity, and how it exports the literal.
+pub(crate) fn exported_entity_literal<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+) -> DiagnosticResult<(RelativePathToSourceFile, LiteralExport)>
+where
+    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+{
     let (path, context) = entity_literal_context(db, client, entity)?
         .ok_or_else(|| Diagnostic::new(format!("Type `{entity}` has no source export."), None))?;
-    let TypeScriptLiteralContext::Exported(name) = context.dereference() else {
+    let TypeScriptLiteralContext::Exported(export) = context.dereference() else {
         return Diagnostic::new(
             format!("The `entity {entity}` literal is not exported."),
             None,
         )
         .wrap_err();
     };
-    SourceExport { name, path }.wrap_ok()
+    (path, export).wrap_ok()
 }
 
 #[memo]
@@ -49,7 +63,7 @@ where
 {
     let (path, context) = field_literal_context(db, client, field)
         .ok_or_else(|| field_declaration_diagnostic(field))?;
-    let TypeScriptLiteralContext::Exported(name) = context.dereference() else {
+    let TypeScriptLiteralContext::Exported(export) = context.dereference() else {
         return Diagnostic::new(
             format!(
                 "The `field {}` literal is not exported.",
@@ -59,6 +73,7 @@ where
         )
         .wrap_err();
     };
+    let name = export.name;
     SourceExport { name, path }.wrap_ok()
 }
 

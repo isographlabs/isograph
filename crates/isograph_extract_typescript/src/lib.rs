@@ -14,7 +14,7 @@ use isograph_parser::{
     IsoLiteralItem, IsoLiteralParse, IsographResolutionNode as Node, ParsedIsoLiteral,
 };
 use prelude::Postfix;
-pub use typescript_artifacts::TypeScriptLiteralContext;
+pub use typescript_artifacts::{LiteralArgument, LiteralExport, TypeScriptLiteralContext};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct TypeScriptHostLanguage;
@@ -181,7 +181,7 @@ mod tests {
     use isograph_compiler::{FileSpan, HostLanguage, IsoLiteralExtraction, IsoLiteralStartIndex};
     use prelude::Postfix;
 
-    use super::{TypeScriptHostLanguage, TypeScriptLiteralContext};
+    use super::{LiteralArgument, LiteralExport, TypeScriptHostLanguage, TypeScriptLiteralContext};
 
     fn extract(source: &str) -> Vec<IsoLiteralExtraction<TypeScriptHostLanguage>> {
         TypeScriptHostLanguage::extract_iso_literals_from_text(Path::new("source.ts"), source).0
@@ -193,7 +193,10 @@ mod tests {
     }
 
     fn interned_export(name: &str) -> TypeScriptLiteralContext {
-        TypeScriptLiteralContext::Exported(name.intern().to())
+        TypeScriptLiteralContext::Exported(LiteralExport {
+            name: name.intern().to(),
+            argument: LiteralArgument::Passed,
+        })
     }
 
     #[derive(serde::Deserialize)]
@@ -570,7 +573,7 @@ export const HomeRoute = iso(`
 
     #[test]
     fn extra_space_before_equals_preserves_the_export_name() {
-        let source = "export const Foo  = iso(`fn() => HomeRoute`)";
+        let source = "export const Foo  = iso(`fn() => HomeRoute`)(id)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(super::context(&extracted[0]), interned_export("Foo"));
@@ -578,7 +581,7 @@ export const HomeRoute = iso(`
 
     #[test]
     fn no_space_after_equals_preserves_the_export_name() {
-        let source = "export const Foo =iso(`fn() => HomeRoute`)";
+        let source = "export const Foo =iso(`fn() => HomeRoute`)(id)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(super::context(&extracted[0]), interned_export("Foo"));
@@ -658,7 +661,7 @@ mod memo_tests {
     use prelude::Postfix;
     use span::Span;
 
-    use super::{TypeScriptHostLanguage, TypeScriptLiteralContext};
+    use super::{LiteralArgument, LiteralExport, TypeScriptHostLanguage, TypeScriptLiteralContext};
 
     const EMPTY_LITERAL: &str = "Expected a declaration. An isograph literal cannot be empty.";
 
@@ -705,7 +708,10 @@ mod memo_tests {
     }
 
     fn interned_export(name: &str) -> TypeScriptLiteralContext {
-        TypeScriptLiteralContext::Exported(name.intern().to())
+        TypeScriptLiteralContext::Exported(LiteralExport {
+            name: name.intern().to(),
+            argument: LiteralArgument::Passed,
+        })
     }
 
     fn name_span(literal: &IsoLiteral<TypeScriptLiteralContext>, name: &str) -> LiteralSpan {

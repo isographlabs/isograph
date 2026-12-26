@@ -406,7 +406,7 @@ fn compose_loadable<V: Copy + Ord, A, R>(
 /// `None` for a member, whose value belongs to its record, and for a field
 /// with a type parameter, whose name does not state the type of the record or
 /// of an argument.
-fn field_identity<TProfile: CompilationProfile>(
+pub fn field_identity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,

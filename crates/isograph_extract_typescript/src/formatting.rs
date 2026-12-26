@@ -5,7 +5,8 @@ use std::path::Path;
 use common_lang_types::Diagnostic;
 use intern::string_key::Intern;
 use iso_calls::{
-    ISO, IsoCall, IsoMistake, input, parse_file, parser_panicked, syntax, visit_unmarked_iso_calls,
+    ISO, IsoCall, IsoLiteral, IsoMistake, input, parse_file, parser_panicked, syntax,
+    visit_unmarked_iso_calls,
 };
 use isograph_compiler::FileSpan;
 use prelude::Postfix;
@@ -14,7 +15,7 @@ use swc_common::BytePos;
 use swc_ecma_ast::{Module, Program};
 use swc_ecma_parser::{Lexer, Parser, StringInput, Syntax, input::Tokens};
 
-use crate::TypeScriptLiteralContext;
+use crate::{LiteralArgument, LiteralExport, TypeScriptLiteralContext};
 
 pub(super) fn visit_iso_calls(
     path: &Path,
@@ -61,13 +62,23 @@ fn visit_program(
                     file_span(call.literal.text.span),
                     call.export
                         .map_or(TypeScriptLiteralContext::NotExported, |name| {
-                            TypeScriptLiteralContext::Exported(name.intern().to())
+                            TypeScriptLiteralContext::Exported(LiteralExport {
+                                name: name.intern().to(),
+                                argument: literal_argument(call.literal.reference()),
+                            })
                         }),
                 ),
             })
             .map_err(diagnostic),
         );
     });
+}
+
+fn literal_argument(literal: &IsoLiteral<'_>) -> LiteralArgument {
+    match literal.outer_call.map(|call| call.args.as_slice()) {
+        None | Some([]) => LiteralArgument::NotPassed,
+        Some([_, ..]) => LiteralArgument::Passed,
+    }
 }
 
 /// Finds the literals of a text that does not parse. A statement can start in
