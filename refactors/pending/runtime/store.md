@@ -95,9 +95,9 @@ A `fn` can be called as long as something uses it, and not only until the cleanu
 
 The type of the parameter decides it, as the reader AST does for a result upstream (`libs/isograph-react/src/core/areEqualWithDeepComparison.ts`).
 
-- `Array<T>`: the lists have equal items in order.
 - A `struct` or an `enum`: the members, or the variant and its payload, are equal by their own types.
-- An opaque entity, and a type parameter: the values are the same by `Object.is`. This holds for `String`, `Number` and `Boolean`, and for every entity whose type the host language defines. Such a value can contain functions, promises or private state, and Isograph does not look into it.
+- An opaque entity: the host language defines its type, and so it also defines when two values are equal. The TypeScript generator has the comparison of each built-in entity next to its type. `Array<T>` has `ReadonlyArray<T>` and compares the items in order, and `String`, `Number`, `Boolean`, `Root` and `Unit` use `Object.is`. An opaque entity of the author uses `Object.is`, because its value can contain functions, promises or private state.
+- A type parameter: the values are the same by `Object.is`.
 
 `self` is compared by `Object.is`. It is the ID, or the record itself when the record has no ID.
 
@@ -111,7 +111,7 @@ export const equalRange = (a: Range, b: Range): boolean =>
   Object.is(a.from, b.from) && equalArray(Object.is)(a.labels, b.labels);
 ```
 
-`equalArray` is a function of the runtime. A parameter with an opaque type needs no generated function.
+`equalArray` is a function of the runtime, and the comparison of `Array<T>` in the list of the generator. The store and the core of the compiler do not mention `Array` for equality. A parameter with an opaque type needs no generated function.
 
 ## The steps
 
