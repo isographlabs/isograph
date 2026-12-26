@@ -54,11 +54,11 @@ The owner should never wait for work that is built.
 
 The owner works on the same computer, often on battery.
 
-- At most four subagents run at once, and at most two of them build. The next task starts when one ends. The work that the owner is waiting for goes first.
-- A commit is tested with the tests of the crates that it changes. The whole workspace runs once, at the top of a stack, before it lands. CI runs the rest.
+- At most three subagents run at once, and one build runs at a time. The next task starts when one ends. The work that the owner is waiting for goes first.
+- CI runs Clippy and the tests of the whole workspace. An agent runs only those of the crates that it changes, once at the top of a stack, and for a lower commit only if it had a conflict. It collects its edits before it builds.
 - No benchmarks, stress runs or repeated runs of a test, unless the owner asks for them or the change is about speed or about a test that fails sometimes.
 - An agent ends every process that it started, and removes its worktree when its commits are cherry-picked or on GitHub.
-- Agents build with the `cargo` of `~/code/pico/plan-iso/scripts/limited_cargo.py`. It allows two builds at once, shares the compiled dependencies between worktrees, and starts `clean_worktrees.py` once per hour. The commits of a removed worktree are in `refs/old-worktrees/<name>`.
+- Agents build with the `cargo` of `~/code/pico/plan-iso/scripts/limited_cargo.py`. It allows one build at a time, shares the compiled dependencies between worktrees, and starts `clean_worktrees.py` once per hour. The commits of a removed worktree are in `refs/old-worktrees/<name>`.
 
 ## Review of a PR
 
