@@ -51,9 +51,9 @@ pub use declaration::{
     entity_host_shape, entity_name_error, type_parameter_name_error, variant_name_error,
 };
 pub use directive_set::{
-    DESCRIPTION_DIRECTIVE, DISPOSABLE_DIRECTIVE, DisposableDirectiveParameters,
-    DisposableDirectiveSet, EmptyDirectiveSet, ID_DIRECTIVE, SelectableDeclarationDirectiveSet,
-    field_directive_set, read_only_declaration, written_description, written_source,
+    DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
+    SelectableDeclarationDirectiveSet, directive_definition, field_directive_set,
+    read_only_declaration, written_description, written_source,
 };
 pub use entity_definition::{
     EntityDefinition, entity_definition, entity_description, named_type_parameters,
