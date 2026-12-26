@@ -61,14 +61,6 @@ pub fn execute_memoized_function<Db: Database>(
     derived_node_id: DerivedNodeId,
     inner_fn: InnerFn<Db>,
 ) -> DidRecalculate {
-    if db.get_storage().dependency_stack.is_empty() {
-        // This is the outermost call to a memoized function. Keep track of all top_level_calls
-        // for the purposes of later garbage collection. (Note that we also cannot update the LRU
-        // cache right now, as that would require a mutable reference to the Database, which we do
-        // not have.)
-        db.get_storage().top_level_calls.push(derived_node_id);
-    }
-
     let (did_recalculate, time_updated) = if let Some((derived_node, revision)) = db
         .get_storage()
         .internal
@@ -103,6 +95,16 @@ pub fn execute_memoized_function<Db: Database>(
         let _create_span = debug_span!("creating_new_derived_node").entered();
         create_derived_node(db, derived_node_id, inner_fn)
     };
+    if db.get_storage().dependency_stack.is_empty() {
+        // This is the outermost call to a memoized function. Keep track of all
+        // top_level_calls for the purposes of later garbage collection, which
+        // requires that each of them has a derived node. The first run of a
+        // function can panic and store no node, so the call is recorded after
+        // the node is stored. (Note that we also cannot update the LRU cache
+        // right now, as that would require a mutable reference to the Database,
+        // which we do not have.)
+        db.get_storage().top_level_calls.push(derived_node_id);
+    }
     db.get_storage().register_dependency_in_parent_memoized_fn(
         NodeKind::Derived(derived_node_id),
         time_updated,
