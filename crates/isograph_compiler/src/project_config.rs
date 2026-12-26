@@ -96,7 +96,7 @@ fn error_span(text: &str, error: &serde_json::Error) -> FileSpan {
 }
 
 #[memo]
-fn compiler_config<TProfile: CompilationProfile>(
+pub(crate) fn compiler_config<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
 ) -> ConfigResult<IsographProjectConfig> {
     db.get_singleton::<ConfigFile>()

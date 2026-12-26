@@ -31,6 +31,7 @@ fn config(output_directory: &str) -> IsographProjectConfig {
     IsographProjectConfig {
         json_schema: None,
         source_files: vec![],
+        plugins: BTreeMap::new(),
         artifact_folder: PathBuf::from(output_directory)
             .try_into()
             .expect("the directory is relative"),
@@ -41,6 +42,7 @@ fn no_output_directory() -> IsographProjectConfig {
     IsographProjectConfig {
         json_schema: None,
         source_files: vec![],
+        plugins: BTreeMap::new(),
         artifact_folder: RelativePathToArtifactFolder::default(),
     }
 }
