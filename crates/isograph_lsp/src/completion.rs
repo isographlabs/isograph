@@ -1332,6 +1332,10 @@ mod tests {
                 vec!["A", "B", "Pet"],
             ),
             ("iso(`fn<B>() => get<|>`)", vec!["B", "Pet"]),
+            (
+                "iso(`field<A> Option<A>.card @source(\"a\", Option<|>.None)`)",
+                "Pet".wrap_vec(),
+            ),
             ("iso(`struct Item<T> { key: | }`)", vec!["Item", "Pet", "T"]),
             ("iso(`enum Item<T> { One(|) }`)", vec!["Item", "Pet", "T"]),
         ] {

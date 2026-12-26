@@ -2,13 +2,12 @@ use common_lang_types::{TypeParameterName, VariableName};
 use indexmap::{IndexMap, IndexSet};
 use isograph_parser::{
     ArgumentListParent, EntityDeclaration, EntityNameWrapperParent, EntityNameWrapperPath,
-    IsographFieldDirectiveListParent, LoadableDeclaration, LoadableDeclarationParent,
-    LoadableDeclarationPath, NonConstantValueParent, SelectableDeclaration, SelectionBodyParent,
-    SelectionItemParent, SelectionSetParent, TypeAnnotationParent, TypeAnnotationPath,
-    TypeArgumentListParent, TypeParameterList, TypeParameterNameWrapper, VariableDeclaration,
-    VariableDeclarationList, VariableDeclarationListParent, VariableDeclarationPath,
-    VariableNameWrapperParent, VariableNameWrapperPath, WrappedTypeParent, WrappedValueParent,
-    every_item, items_that_parsed,
+    LoadableDeclaration, LoadableDeclarationParent, LoadableDeclarationPath,
+    NonConstantValueParent, SelectableDeclaration, SelectionBodyParent, SelectionItemParent,
+    SelectionSetParent, TypeAnnotationParent, TypeAnnotationPath, TypeArgumentListParent,
+    TypeParameterList, TypeParameterNameWrapper, VariableDeclaration, VariableDeclarationList,
+    VariableDeclarationListParent, VariableDeclarationPath, VariableNameWrapperParent,
+    VariableNameWrapperPath, WrappedTypeParent, WrappedValueParent, every_item, items_that_parsed,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -55,19 +54,12 @@ fn declaration_of_used_variable<'a>(
 }
 
 /// The variables that a value at `parent` can use, each with the type
-/// parameters that its type can name. The arguments of a directive accept no
-/// variable.
+/// parameters that its type can name.
 pub(crate) fn variables_in_scope<'a>(
     parent: &NonConstantValueParent<'a>,
 ) -> impl Iterator<Item = (&'a VariableDeclaration, IndexSet<TypeParameterName>)> {
     let mut declarations = Vec::new();
-    if let ArgumentListParent::Selection(selection) =
-        enclosing_argument(parent).parent.parent.parent.reference()
-    {
-        declarations_around_item(selection.parent.reference(), &mut |declaration| {
-            declarations.push(declaration);
-        });
-    }
+    declarations_around_value(parent, &mut |declaration| declarations.push(declaration));
     let mut variables = IndexMap::new();
     declarations
         .iter()
@@ -405,6 +397,7 @@ fn declarations_around_value<'a>(
     }
 }
 
+/// No parameter is in scope in the arguments of a directive.
 fn declarations_around_arguments<'a>(
     parent: &ArgumentListParent<'a>,
     visit: &mut dyn FnMut(SelectingDeclaration<'a>),
@@ -413,25 +406,7 @@ fn declarations_around_arguments<'a>(
         ArgumentListParent::Selection(selection) => {
             declarations_around_item(selection.parent.reference(), visit);
         }
-        ArgumentListParent::IsographFieldDirective(directive) => {
-            match directive.parent.parent.reference() {
-                IsographFieldDirectiveListParent::SelectableDeclaration(field) => {
-                    visit(SelectingDeclaration::Selectable(field.inner));
-                }
-                IsographFieldDirectiveListParent::VariantSelection(selection) => {
-                    declarations_around_item(selection.parent.reference(), visit);
-                }
-                IsographFieldDirectiveListParent::Selection(selection) => {
-                    declarations_around_item(selection.parent.reference(), visit);
-                }
-                IsographFieldDirectiveListParent::VariableDeclaration(variable) => {
-                    declarations_around_variable(variable, visit);
-                }
-                IsographFieldDirectiveListParent::EntityDeclaration(_)
-                | IsographFieldDirectiveListParent::RecordKeyDeclaration(_)
-                | IsographFieldDirectiveListParent::VariantDeclaration(_) => {}
-            }
-        }
+        ArgumentListParent::IsographFieldDirective(_) => {}
     }
 }
 
