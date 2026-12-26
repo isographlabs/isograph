@@ -1,0 +1,3 @@
+export const get = iso(`
+  field<T> Option<T>.get
+`)(read);

@@ -1,0 +1,7 @@
+entity Site
+
+field Root.page
+
+fn() => page
+
+struct Page(String)

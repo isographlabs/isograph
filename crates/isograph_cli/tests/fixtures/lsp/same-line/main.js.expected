@@ -1,0 +1,8 @@
+iso(`
+  struct Tag(String)
+`); iso(`
+  struct Pair {
+    a: Tag
+    b: Tag
+  }
+`);

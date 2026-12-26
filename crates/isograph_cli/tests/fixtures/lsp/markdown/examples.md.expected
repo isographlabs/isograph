@@ -1,0 +1,23 @@
+The expression ``iso(`entity Ignored`)`` is prose.
+
+```iso
+
+  struct File {
+    name: String
+  }
+```
+
+```ts
+iso(`
+  struct Label(String)
+`);
+```
+
+```text
+iso(`struct Ignored(Number)`);
+```
+
+```iso
+
+  fn(id: Number) => Page(id)
+```

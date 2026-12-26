@@ -1,0 +1,8 @@
+export const useBox = iso(`
+  field String.useBox(box: Box<Name>)
+`)(read);
+export const pack = iso(`
+  field String.pack(text: String) {
+    useBox(Box<Name> { item: Name(text) })
+  }
+`)(read);

@@ -1,0 +1,8 @@
+enum Tree<T> {
+  Leaf(T)
+  Branch(Array<Tree<T>>)
+}
+
+struct Forest {
+  roots: Array<Tree<String>>
+}

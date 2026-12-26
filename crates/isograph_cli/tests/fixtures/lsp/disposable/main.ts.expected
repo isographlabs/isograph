@@ -1,0 +1,11 @@
+export const ticker = iso(`
+  field Root.ticker to Number @disposable @description(
+    "The price changes once per second."
+  )
+`)(subscribe);
+export const price = iso(`
+  field Root.price @disposable {
+    ticker
+  }
+`)(render);
+iso(`fn() => price`)();

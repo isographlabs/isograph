@@ -1,0 +1,4 @@
+struct Key(  String  )
+--- requests
+{"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"file:///tmp/proj/src/key.iso"}}}
+{"jsonrpc":"2.0","id":1,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/key.iso"},"options":{"tabSize":2,"insertSpaces":true}}}

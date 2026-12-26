@@ -1,0 +1,13 @@
+export const echo = iso(`
+  field String.echo<T>(value: T) to T
+`)(identity);
+export const square = iso(`
+  field Number.square
+`)(multiply);
+export const view = iso(`
+  field String.view {
+    echo<Number>(4) {
+      square
+    }
+  }
+`)(read);

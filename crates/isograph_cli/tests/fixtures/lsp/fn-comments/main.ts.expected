@@ -1,0 +1,19 @@
+iso(`
+  struct User(String)
+`); export const name = iso(`
+  field User.name to String
+`)(a);
+export const user = iso(`
+  field Root.user(id: Number) to User
+`)(a);
+export const load = iso(`
+  // The user's 𐐀 name {
+  /* user(id)
+     𐐀 */ fn(id: Number) => user(id) {
+    name
+  }
+`);
+export const Card = iso(`
+  // Not allowed
+  field User.Card { name }
+`)(a);

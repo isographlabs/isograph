@@ -1,0 +1,5 @@
+export const page = iso(`
+  field Option<String>.page {
+    nickname
+  }
+`)(view);

@@ -1,0 +1,11 @@
+struct Draft {
+  title: String
+
+enum Status {
+  Saved
+  Pending
+}
+
+struct Note {
+  status: Status
+}

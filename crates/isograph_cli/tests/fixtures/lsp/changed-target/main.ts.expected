@@ -1,0 +1,13 @@
+export const count = iso(`
+  field Number.label
+`)(asNumber);
+export const text = iso(`
+  field String.label
+`)(asText);
+export const view = iso(`
+  field Boolean.view {
+    next {
+      label
+    }
+  }
+`)(render);

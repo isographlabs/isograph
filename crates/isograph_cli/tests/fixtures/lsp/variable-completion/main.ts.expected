@@ -1,0 +1,20 @@
+export const Term = iso(`
+  entity Term
+`)<number>();
+export const President = iso(`
+  entity President
+`)<string>();
+export const president = iso(`
+  field Term.president to President
+`)(find);
+export const facts = iso(`
+  field President.facts(foo: Number)
+`)(list);
+export const TimelineRow = iso(`
+  field Term.TimelineRow(foo: Number) {
+    president {
+      facts(foo)
+      loadFacts: fn(bar: Missing) => facts(b)
+    }
+  }
+`)(row);

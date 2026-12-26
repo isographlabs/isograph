@@ -1,0 +1,18 @@
+export const textName = iso(`
+  field String.name
+`)(text);
+export const numberName = iso(`
+  field Number.name
+`)(digits);
+export const Label = iso(`
+  field Choice<String>.Label
+`)(label);
+export const view = iso(`
+  field Choice<String>.view {
+    when Item {
+      name
+    }
+    Label
+    missing: when Empty {}
+  }
+`)(read);

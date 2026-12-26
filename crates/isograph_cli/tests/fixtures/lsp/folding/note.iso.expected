@@ -1,0 +1,10 @@
+enum Note {
+  Line(String) @description(
+    "The first line is the subject.\nThe rest is the message."
+  )
+  Blank
+}
+
+struct Inbox {
+  notes: Array<Option<Note>>
+}

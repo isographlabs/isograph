@@ -12,8 +12,12 @@ repos:
       - id: destroyed-symlinks
       - id: detect-private-key
       - id: end-of-file-fixer
+        # The whitespace of these texts is part of the test.
+        exclude: &lsp_fixtures '/tests/fixtures/lsp/.*\.(input|expected)$'
       - id: mixed-line-ending
+        exclude: *lsp_fixtures
       - id: trailing-whitespace
+        exclude: *lsp_fixtures
   - repo: local
     hooks:
       - id: cargo-fmt

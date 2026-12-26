@@ -1,0 +1,3 @@
+export const next = iso(`
+  field Boolean.next to Number
+`)(read);

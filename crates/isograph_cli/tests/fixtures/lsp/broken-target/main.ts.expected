@@ -1,0 +1,10 @@
+export const next = iso(`
+  field Number.next to Option<Missing> @description("Advances by one.")
+`)(advance);
+export const show = iso(`
+  field Number.show {
+    next {
+      value
+    }
+  }
+`)(read);

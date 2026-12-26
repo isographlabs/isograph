@@ -1,0 +1,4 @@
+enum Mode<T> {
+  Off
+  On(T) @description("The value is available.")
+}

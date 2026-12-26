@@ -1,0 +1,4 @@
+iso(`
+  struct Trace<T>(Result<T, String>)
+`);
+export const send = iso(`field String.send(item: Trace<>, valid: Boolean)`)(write);

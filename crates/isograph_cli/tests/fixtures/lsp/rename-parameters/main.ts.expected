@@ -1,0 +1,8 @@
+export const echo = iso(`
+  field String.echo<T>(value: T) to T
+`)(identity);
+export const pick = iso(`
+  field String.pick<T>(value: T, fallback: T) to T {
+    echo<T>(value)
+  }
+`)(read);

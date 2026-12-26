@@ -1,0 +1,4 @@
+export const take = iso(`
+  field Number.take(n: Number)
+`)(use);
+export const run = iso(`field Number.run { a: take(01), b: take(.5), c: take(2e) }`)(read);

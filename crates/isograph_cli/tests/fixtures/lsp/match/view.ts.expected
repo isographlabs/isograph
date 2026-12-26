@@ -1,0 +1,19 @@
+export const lookup = iso(`
+  field Number.lookup to Option<Choice<String>>
+`)(fetch);
+export const prefix = iso(`
+  field String.prefix(count: Number)
+`)(take);
+export const label = iso(`
+  field Number.label(count: Number) {
+    match lookup {
+      Some => match {
+        Item => {
+          prefix(count)
+        }
+        _ => {}
+      }
+      None => {}
+    }
+  }
+`)(read);

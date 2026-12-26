@@ -1,0 +1,5 @@
+import { iso } from '../__isograph/iso';
+export const page: Resolver = iso<View<T>>(`
+  field String.page
+`)(render);
+function example(iso) { iso(`field String.other`); }

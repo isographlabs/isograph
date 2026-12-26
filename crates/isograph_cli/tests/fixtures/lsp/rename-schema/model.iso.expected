@@ -1,0 +1,4 @@
+enum Choice<T> {
+  Item(T)
+  Empty
+}

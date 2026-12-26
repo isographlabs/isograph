@@ -1,0 +1,9 @@
+export const draw = iso(`
+  field Number.draw(s: Shape<Number>)
+`)(paint);
+export const sketch = iso(`
+  field Number.sketch {
+    p: draw(Shape.Point)
+    l: draw(Shape.Line(2))
+  }
+`)(read);

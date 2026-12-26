@@ -1,0 +1,11 @@
+export const label = iso(`
+  field Root.label {
+    preview
+  }
+`)(read);
+export const preview = iso(`
+  field Root.preview {
+    label
+  }
+`)(read);
+iso(`fn() => label`)();

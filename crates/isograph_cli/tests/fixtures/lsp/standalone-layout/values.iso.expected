@@ -1,0 +1,12 @@
+struct A(String) @description("a")
+
+struct B {
+  value: A
+  ok: Boolean
+}
+
+enum Mode {
+  Idle
+
+  Active(B)
+}

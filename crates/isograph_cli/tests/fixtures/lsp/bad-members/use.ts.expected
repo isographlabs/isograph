@@ -1,0 +1,8 @@
+export const set = iso(`
+  field Number.set(scale: Scale)
+`)(apply);
+export const resize = iso(`
+  field Number.resize {
+    set(Scale.Custom(Bounds { from: false, extra: 1 }))
+  }
+`)(read);

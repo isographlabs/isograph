@@ -1,0 +1,18 @@
+export const title = iso(`
+  field Book.title
+`)(({ self }) => self.title);
+export const Card = iso(`
+  field Catalog.Card(id: Number) {
+    selected: book(id) {
+      title
+    }
+  }
+`)(renderCard);
+export const CardPage = iso(`
+  field Root.CardPage(id: Number) {
+    catalog {
+      Card(id)
+    }
+  }
+`)(renderCardPage);
+iso(`fn(id: Number) => CardPage(id)`)(7);

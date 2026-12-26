@@ -70,7 +70,6 @@ export const Both = iso(`
 {"jsonrpc":"2.0","id":38,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":47},"newName":"after"}}
 {"jsonrpc":"2.0","id":39,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":23,"character":35}}}
 {"jsonrpc":"2.0","id":40,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"}}}
-{"jsonrpc":"2.0","id":41,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"options":{"tabSize":2,"insertSpaces":true}}}
 {"jsonrpc":"2.0","id":42,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":18,"character":5}}}
 {"jsonrpc":"2.0","id":43,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":28,"character":13}}}
 {"jsonrpc":"2.0","id":44,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":28,"character":21}}}

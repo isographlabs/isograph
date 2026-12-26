@@ -1,0 +1,9 @@
+export const Catalog = iso(`
+  entity Catalog @description("A list of books in print.")
+`)<null>();
+export const book = iso(`
+  field Catalog.book(id: Number) to Book @description("Looks up the ISBN.")
+`)(findBook);
+export const catalog = iso(`
+  field Root.catalog to Catalog
+`)(openCatalog);

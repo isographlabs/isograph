@@ -1,0 +1,10 @@
+iso(`
+  struct Page<T> {
+    items: Array<T>
+  }
+`);
+export const card = iso(`
+  field<T> Page<T>.card(
+    first: 
+  )
+`)(card);

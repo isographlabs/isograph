@@ -1,0 +1,10 @@
+export const take = iso(`
+  field String.take(x: Result<Option<Number>, String>)
+`)(read);
+export const run = iso(`
+  field String.run {
+    ok: take(Result.Ok(Option.Some(3)))
+    empty: take(Result.Ok(Option<Number>.None))
+    err: take(Result.Err("none"))
+  }
+`)(read);

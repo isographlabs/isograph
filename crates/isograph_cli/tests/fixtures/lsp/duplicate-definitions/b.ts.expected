@@ -1,0 +1,6 @@
+iso(`
+  struct Key(Number)
+`);
+export const fetchItem = iso(`
+  field String.fetchItem(key: Key)
+`)(lookup);

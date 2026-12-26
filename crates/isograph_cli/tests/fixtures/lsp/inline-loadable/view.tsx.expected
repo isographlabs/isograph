@@ -1,0 +1,6 @@
+export const card = iso(`
+  field Root.card
+`)(() => <b>card</b>);
+function open() {
+  return iso(`fn() => card`)();
+}

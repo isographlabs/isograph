@@ -1,0 +1,9 @@
+export const log = iso(`
+  field String.log(n: Number, ok: Boolean, label: String)
+`)(write);
+export const report = iso(`
+  field String.report {
+    first: log(-1.5e+2, true, "a\\b")
+    last: log(0, false, "end")
+  }
+`)(read);

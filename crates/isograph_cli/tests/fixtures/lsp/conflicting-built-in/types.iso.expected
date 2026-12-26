@@ -1,0 +1,3 @@
+struct String(Number)
+
+struct Text(String)

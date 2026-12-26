@@ -1,0 +1,13 @@
+export const page = iso(`
+  field Root.page(id: Number, size: Number)
+`)(read);
+iso(`fn(pageId: Number, count: Number) => page(pageId, count)`);
+iso(`fn(pageId: Number) => page(pageId, 3)`);
+iso(`fn() => `);
+iso(`fn(id: Number) => `);
+iso(`fn(id) => page(1, 2)`);
+iso(`
+  fn() => page(1, 2) {
+    id
+  }
+`);

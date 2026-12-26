@@ -1,0 +1,19 @@
+export const lookup = iso(`
+  field Number.lookup to Option<String>
+`)(fetch);
+export const describe = iso(`
+  field<T> T.describe
+`)(describeRecord);
+export const length = iso(`
+  field String.length
+`)(size);
+export const label = iso(`
+  field Number.label {
+    match lookup {
+      None => {}
+      _ => {
+        describe
+      }
+    }
+  }
+`)(read);

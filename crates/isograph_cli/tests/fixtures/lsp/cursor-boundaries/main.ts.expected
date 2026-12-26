@@ -1,0 +1,6 @@
+const marker = "𐐀"; iso(`
+  struct Photo {
+    title: String
+    id: Number
+  }
+`);

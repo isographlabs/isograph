@@ -1,0 +1,3 @@
+struct Shape @description("The form of the picture.") {
+  side: Boolean
+}

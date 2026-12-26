@@ -1,0 +1,52 @@
+iso(`
+  struct User {
+    name: String
+  }
+`);
+export const user = iso(`
+  field Root.user(id: Number) to User
+`)(a);
+export const posts = iso(`
+  field User.posts(after: Number, size: Number)
+`)(a);
+export const avatar = iso(`
+  field User.avatar to String
+`)(a);
+export const Page = iso(`
+  field Root.Page(size: Number) {
+    fn(id: Number) => user(id)
+    other: fn(id: Number) => user(id)
+    author: user(1) {
+      firstPage: fn(after: Number) => posts(after, size)
+      fn() => avatar
+    }
+  }
+`)(a);
+iso(`
+  struct Box<T> {
+    value: T
+  }
+`);
+export const both = iso(`
+  field<T> Box<T>.both<U>(left: T, right: U)
+`)(a);
+export const Pair = iso(`
+  field<T> Box<T>.Pair(left: T) {
+    fn(right: T @description("The second.")) => both<T>(left, right)
+  }
+`)(a);
+export const Later = iso(`
+  field Root.Later(length: Number) {
+    fn(start: Number) => user(1) {
+      avatar
+      posts(start, length)
+    }
+  }
+`)(a);
+export const Both = iso(`
+  field User.Both {
+    details: fn() => {
+      avatar
+    }
+  }
+`)(a);

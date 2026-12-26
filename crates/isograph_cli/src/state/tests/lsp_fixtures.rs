@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
 use std::fs;
 use std::path::Path;
@@ -9,9 +9,11 @@ use prelude::Postfix;
 use serde_json::{Value, json};
 
 use super::{
-    did_open_with_language, document_notification, fire_project, handle, lsp_request,
-    only_response, perform_all, start_with_capabilities, with_config,
+    TestClient, did_change, did_open_with_language, document_notification, fire_project,
+    formatting_edits, handle, lsp_request, only_response, perform_all, read,
+    start_with_capabilities, with_config,
 };
+use crate::adapter::tests::apply_text_edits;
 use crate::effect::IsographEffect;
 use crate::event::IsographEvent;
 use crate::state::IsographState;
@@ -29,26 +31,40 @@ fn lsp_fixtures() -> std::fmt::Result {
         .collect::<Vec<_>>();
     assert!(!cases.is_empty());
     cases.sort();
+    let update = std::env::var("UPDATE_ISOGRAPH_LSP_FIXTURES").is_ok_and(|value| value == "1");
     for case in cases {
-        let actual = responses(case.as_path())?;
-        let output = case.join("responses.expected");
-        if std::env::var("UPDATE_ISOGRAPH_LSP_FIXTURES").is_ok_and(|value| value == "1") {
-            fs::write(output, actual).expect("the fixture directory is writable");
-        } else if fs::read_to_string(output.as_path()).as_deref().ok()
-            != actual.as_str().wrap_some()
+        let actual = outputs(case.as_path())?;
+        let expected = files(case.as_path(), ".expected");
+        for name in actual
+            .keys()
+            .chain(expected.keys())
+            .collect::<BTreeSet<_>>()
         {
-            changed.push(output.display().to_string());
+            let text = actual.get(name);
+            if text == expected.get(name) {
+                continue;
+            }
+            let path = case.join(format!("{name}.expected"));
+            if !update {
+                changed.push(path.display().to_string());
+            } else if let Some(text) = text {
+                fs::write(path, text).expect("the fixture directory is writable");
+            } else {
+                fs::remove_file(path).expect("the fixture directory is writable");
+            }
         }
     }
     assert!(
         changed.is_empty(),
-        "LSP responses changed. Run scripts/regenerate-lsp-fixtures.sh and review the diff.\n{}",
+        "LSP fixtures changed. Run scripts/regenerate-lsp-fixtures.sh and review the diff.\n{}",
         changed.join("\n")
     );
     ().wrap_ok()
 }
 
-fn responses(case: &Path) -> Result<String, std::fmt::Error> {
+/// The responses to the requests of `case`, and the formatted text of each
+/// document after the last request.
+fn outputs(case: &Path) -> Result<BTreeMap<String, String>, std::fmt::Error> {
     let mut state = with_config();
     let (client, rx) = start_with_capabilities(
         &mut state,
@@ -139,7 +155,43 @@ fn responses(case: &Path) -> Result<String, std::fmt::Error> {
             Message::Response(_) => panic!("expected a client event in {case:?}: {line}"),
         }
     }
-    output.wrap_ok()
+    let client = TestClient { client, rx };
+    let mut outputs = sources
+        .into_iter()
+        .map(|(name, source)| {
+            let text = formatted(&mut state, client.reference(), case, name.as_str(), source);
+            (name, text)
+        })
+        .collect::<BTreeMap<_, _>>();
+    outputs.insert("responses".to_owned(), output);
+    outputs.wrap_ok()
+}
+
+/// Formats a document as an editor does, and asserts that the formatted text
+/// has no further edits.
+fn formatted(
+    state: &mut IsographState<TestProfile>,
+    client: &TestClient,
+    case: &Path,
+    name: &str,
+    source: String,
+) -> String {
+    // The server has no text for a document that the client closed.
+    let text = read(state, client.client, format!("src/{name}").as_str()).unwrap_or_else(|| {
+        handle(state, open(client.client, name, source.as_str()));
+        source
+    });
+    let uri = uri(name);
+    let uri = uri.as_str();
+    let edits = formatting_edits(state, client, uri).unwrap_or_default();
+    let formatted = apply_text_edits(text.as_str(), edits.as_slice());
+    handle(
+        state,
+        did_change(client.client, uri, json!([{ "text": formatted }])),
+    );
+    let edits = formatting_edits(state, client, uri).unwrap_or_default();
+    assert_eq!(edits, [], "{name} in {case:?} changes again:\n{formatted}");
+    formatted
 }
 
 fn open(client: ClientId, name: &str, source: &str) -> IsographEvent {

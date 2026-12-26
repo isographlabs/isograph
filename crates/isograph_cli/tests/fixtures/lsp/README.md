@@ -14,10 +14,14 @@ The test sends those messages in order. The server publishes changed diagnostics
 
 Each line of `responses.expected` contains a server message. A reply carries the request ID. A notification has no ID. The test preserves message and array order and sorts JSON object keys.
 
+After the last request, the test formats every document of the project. It sends a formatting request for the final text of the document, which includes each `didChange`, and applies the returned edits. `view.ts.expected` contains the whole text after these edits, so a fixture needs no formatting request to show formatted source. The file contains the unchanged text if the server returns no edits, for example because its only declaration has a parse error. If the requests closed a document, the test first opens it again, with the text of its input. The test also formats the formatted text and fails if the server returns more edits.
+
+An `*.expected` file without an input fails the test.
+
 ```sh
 cargo test -p isograph_cli --lib lsp_fixtures
 scripts/regenerate-lsp-fixtures.sh
 git diff -- crates/isograph_cli/tests/fixtures/lsp
 ```
 
-The first command checks the fixtures. The second rewrites only the expected messages. The diff shows the behavior changes.
+The first command checks the fixtures. The second rewrites the `*.expected` files and removes those without an input. The diff shows the behavior changes.

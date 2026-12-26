@@ -1,0 +1,11 @@
+export const size = iso(`
+  field String.size
+`)(count);
+export const view = iso(`
+  field Option<String>.view {
+    when None {}
+    when Some {
+      size
+    }
+  }
+`)(show);

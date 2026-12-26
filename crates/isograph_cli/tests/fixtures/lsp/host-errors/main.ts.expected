@@ -1,0 +1,7 @@
+iso(`
+  entity Site
+`);
+const link = iso(`
+  field Root.link to Site
+`);
+iso`fn() => link`;

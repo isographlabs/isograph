@@ -1,0 +1,8 @@
+export const size = iso(`
+  field String.size
+`)(measure);
+export const view = iso(`
+  field String.view {
+    length: size
+  }
+`)(read);

@@ -1,0 +1,9 @@
+export const slice = iso(`
+  field String.slice(start: Number, end: Number)
+`)(sliceText);
+export const parts = iso(`
+  field String.parts(middle: Number) {
+    left: slice(0, middle)
+    right: slice(middle, 10)
+  }
+`)(join);

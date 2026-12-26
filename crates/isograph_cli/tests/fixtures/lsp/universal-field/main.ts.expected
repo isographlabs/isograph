@@ -1,0 +1,13 @@
+export const copy = iso(`
+  field<T> T.copy to T
+`)(clone);
+export const size = iso(`
+  field String.size
+`)(measure);
+export const count = iso(`
+  field String.count {
+    copy {
+      size
+    }
+  }
+`)(read);

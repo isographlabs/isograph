@@ -1,0 +1,26 @@
+export const years = iso(`
+  field String.years(range: Range)
+`)(read);
+export const avatar = iso(`
+  field String.avatar(
+    size: Number @description("The width in pixels.")
+    shape: Shape
+  ) @description("A square picture.")
+`)(read);
+export const page = iso(`
+  field String.page(width: Number @description("The width of the page.")) {
+    years(Range { from: 1, until: 2 })
+    avatar(width, Shape { side: true })
+  }
+`)(read);
+export const home = iso(`
+  field Root.home(width: Number)
+`)(read);
+const load = iso(`
+  fn(width: Number @description("The width of the window.")) => home(width)
+`);
+export const small = iso(`
+  field String.small {
+    avatar(5, Shape { side: true })
+  }
+`)(read);

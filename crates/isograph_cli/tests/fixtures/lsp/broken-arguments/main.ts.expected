@@ -1,0 +1,4 @@
+export const put = iso(`
+  field String.put(key: String, count: Number)
+`)(write);
+export const save = iso(`field String.save(n: Number) { put(, n), backup: put("ok", n) }`)(read);

@@ -1,0 +1,14 @@
+export const head = iso(`
+  field<T> Array<T>.head to Option<T>
+`)(first);
+export const size = iso(`
+  field Option<Number>.size
+`)(measure);
+export const text = iso(`
+  field Option<String>.text
+`)(read);
+export const view = iso(`
+  field Array<String>.view {
+    head {}
+  }
+`)(render);

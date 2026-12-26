@@ -1,0 +1,3 @@
+export const Root = iso(`
+  entity Root
+`)<null>();

@@ -1,0 +1,10 @@
+export const EmptyState = iso(`
+  field Unit.EmptyState
+`)(view);
+export const page = iso(`
+  field Option<String>.page {
+    when None {
+      EmptyState
+    }
+  }
+`)(show);

@@ -1,0 +1,8 @@
+export const ping = iso(`
+  field Server.ping to String
+`)(read);
+export const view = iso(`
+  field Server.view {
+    ping
+  }
+`)(render);

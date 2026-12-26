@@ -1,0 +1,10 @@
+export const Item = iso(`
+  entity Item
+`)<number>();
+export const title = iso(`
+  field Item.title
+`)(read);
+export const page = iso(`
+  field Root.page
+`)(read);
+iso(`fn() => page`);

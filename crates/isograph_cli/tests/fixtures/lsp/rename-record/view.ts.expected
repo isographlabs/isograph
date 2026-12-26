@@ -1,0 +1,8 @@
+export const show = iso(`
+  field String.show(person: Person)
+`)(render);
+export const page = iso(`
+  field String.page {
+    show(Person { name: "Taylor" })
+  }
+`)(read);

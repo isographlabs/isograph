@@ -1,0 +1,10 @@
+struct Token {
+  struct: String
+  field: Number
+}
+
+enum Keyword {
+  enum
+  entity
+  fn
+}

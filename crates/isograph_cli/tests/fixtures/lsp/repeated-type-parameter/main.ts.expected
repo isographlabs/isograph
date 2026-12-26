@@ -1,0 +1,19 @@
+export const swap = iso(`
+  field<T> Result<T, T>.swap to Result<T, T>
+`)(exchange);
+export const same = iso(`
+  field Root.same to Result<Number, Number>
+`)(getSame);
+export const mixed = iso(`
+  field Root.mixed to Result<Number, String>
+`)(getMixed);
+export const page = iso(`
+  field Root.page {
+    same {
+      swap
+    }
+    mixed {
+      swap
+    }
+  }
+`)(read);

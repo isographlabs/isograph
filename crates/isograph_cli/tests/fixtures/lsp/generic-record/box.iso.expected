@@ -1,0 +1,5 @@
+struct Box<T> {
+  item: T
+}
+
+struct Name(String)

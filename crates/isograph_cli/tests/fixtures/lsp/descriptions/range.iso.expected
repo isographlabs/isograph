@@ -1,0 +1,4 @@
+struct Range {
+  from: Number @description("The first year, inclusive.")
+  until: Number
+}

@@ -1,0 +1,9 @@
+export const length = iso(`
+  field Root.length
+`)(measure);
+export const view = iso(`
+  field Root.view {
+    length
+  }
+`)(read);
+iso(`fn() => view`);

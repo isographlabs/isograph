@@ -1,0 +1,15 @@
+// don't é {
+/*
+struct Old {
+𐐀 */ struct User {
+  name: String
+} // 𐐀
+// About Post
+struct Post {
+  // inside
+  author: User
+}
+
+struct Page(User)
+/* never closed
+struct Lost {

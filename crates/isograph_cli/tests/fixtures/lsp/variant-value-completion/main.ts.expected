@@ -1,0 +1,10 @@
+iso(`
+  enum Size {
+    Compact @description("Fits in a list.")
+    Custom(Number)
+  }
+`);
+export const page = iso(`
+  field Root.page(size: Size)
+`)(page);
+export const load = iso(`fn() => page(Size.)`);

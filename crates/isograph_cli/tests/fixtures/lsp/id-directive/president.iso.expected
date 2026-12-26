@@ -1,0 +1,7 @@
+struct PresidentId(String)
+
+struct President {
+  id: PresidentId @id @description("The same across terms.")
+  number: Number
+  name: String
+}

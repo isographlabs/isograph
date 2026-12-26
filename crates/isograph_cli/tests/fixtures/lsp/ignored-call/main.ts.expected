@@ -1,0 +1,4 @@
+// iso(`entity Hidden`)
+iso(`
+  struct Shown(Boolean)
+`);

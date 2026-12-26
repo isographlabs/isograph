@@ -27,4 +27,3 @@ struct Lost {
 {"jsonrpc":"2.0","id":12,"method":"textDocument/documentHighlight","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":8,"character":6}}}
 {"jsonrpc":"2.0","id":13,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":9,"character":11}}}
 {"jsonrpc":"2.0","id":14,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"}}}
-{"jsonrpc":"2.0","id":15,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"options":{"tabSize":2,"insertSpaces":true}}}

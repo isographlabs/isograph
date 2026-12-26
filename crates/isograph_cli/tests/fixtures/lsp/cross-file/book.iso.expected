@@ -1,0 +1,3 @@
+struct Book @description("The publisher supplies the title.") {
+  isbn: Number
+}

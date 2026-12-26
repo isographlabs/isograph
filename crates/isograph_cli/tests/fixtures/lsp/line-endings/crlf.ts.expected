@@ -1,0 +1,9 @@
+export const g = iso(`
+  field Root.g
+`)(run);
+export const h = iso(`
+  field Root.h {
+    g
+    again: g
+  }
+`)(run);

@@ -1,0 +1,10 @@
+iso(`
+  struct Range {
+    from: Number @description("The first year.")
+    until: Number
+  }
+`);
+export const page = iso(`
+  field Root.page(range: Range)
+`)(page);
+export const load = iso(`fn() => page(Range { from: 1 })`);

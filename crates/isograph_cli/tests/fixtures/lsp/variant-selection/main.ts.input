@@ -18,4 +18,3 @@ export const enable = iso(`field String.enable { set(Mode.On("ok")) }`)(start);
 {"jsonrpc":"2.0","id":6,"method":"textDocument/references","params":{"textDocument":{"uri":"file:///tmp/proj/src/mode.iso"},"position":{"line":2,"character":2},"context":{"includeDeclaration":false}}}
 {"jsonrpc":"2.0","id":7,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"}}}
 {"jsonrpc":"2.0","id":8,"method":"textDocument/foldingRange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"}}}
-{"jsonrpc":"2.0","id":9,"method":"textDocument/willSaveWaitUntil","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"reason":1}}

@@ -1,0 +1,14 @@
+export const at = iso(`
+  field String.at(i: Number)
+`)(charAt);
+export const one = iso(`
+  field String.one(i: Number) {
+    at(i)
+  }
+`)(read);
+export const two = iso(`
+  field String.two(i: Number) {
+    one(i)
+    at(i)
+  }
+`)(read);

@@ -1,0 +1,10 @@
+export const find = iso(`
+  field String.find(id: Number)
+`)(lookup);
+export const query = iso(`
+  field String.query {
+    missing: find(1)
+    extra: find(2)
+    unbound: find(3)
+  }
+`)(read);

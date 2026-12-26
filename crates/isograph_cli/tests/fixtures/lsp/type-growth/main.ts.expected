@@ -1,0 +1,18 @@
+iso(`
+  struct Pair<A, B> {
+    a: A
+    b: B
+  }
+`);
+export const dup = iso(`
+  field<T> T.dup to Pair<T, T>
+`)(duplicate);
+export const view = iso(`
+  field String.view {
+    dup {
+      dup {
+        dup
+      }
+    }
+  }
+`)(read);

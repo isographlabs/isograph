@@ -1,0 +1,10 @@
+struct Bounds {
+  from: Number
+  to: Missing
+}
+
+enum Scale {
+  Small
+  Custom(Bounds)
+  Bad(Unknown)
+}

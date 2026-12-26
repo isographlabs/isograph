@@ -1,0 +1,4 @@
+enum Shape<T> @description("A shape in the sketch.") {
+  Point @description("A point has no length.")
+  Line(T) @description("The payload gives the length.")
+}

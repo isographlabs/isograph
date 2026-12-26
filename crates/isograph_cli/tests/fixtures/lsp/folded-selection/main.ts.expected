@@ -1,0 +1,13 @@
+export const count = iso(`
+  field String.count
+`)(size);
+export const pick = iso(`
+  field String.pick(ids: Array<Number>) to String
+`)(find);
+export const page = iso(`
+  field String.page {
+    pick([1, 2]) {
+      count
+    }
+  }
+`)(read);
