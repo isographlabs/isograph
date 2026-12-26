@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
 use common_lang_types::{
-    Diagnostic, EntityName, FileSpan, RelativePathToSourceFile, SelectableName,
+    Diagnostic, EntityName, FileSpan, RelativePathToSourceFile, SelectableName, VariantName,
 };
 use graphql_schema_parser::{
-    Description, FieldDefinition, NullableTypeAnnotation, ObjectTypeDefinition, TypeAnnotation,
-    TypeDefinition,
+    Description, EnumTypeDefinition, FieldDefinition, NullableTypeAnnotation, ObjectTypeDefinition,
+    TypeAnnotation, TypeDefinition,
 };
 use intern::string_key::Intern;
 use line_index::LineIndex;
@@ -13,7 +13,10 @@ use prelude::Postfix;
 use span::{Span, WithSpan};
 
 use crate::LibraryFunction;
-use crate::iso_text::{FieldDeclaration, IsoType, Member, Origin, StructDeclaration, formatted};
+use crate::iso_text::{
+    EnumDeclaration, FieldDeclaration, IsoType, Member, Origin, StructDeclaration, Variant,
+    formatted,
+};
 use crate::names::{EntityNames, NameKind, by_iso_name};
 use crate::schema::{Schema, innermost_type};
 
@@ -47,11 +50,11 @@ impl DeclarationReader<'_> {
         for type_ in types {
             match type_ {
                 TypeDefinition::Object(object) => self.add_object(object),
+                TypeDefinition::Enum(enum_) => self.add_enum(enum_),
                 // The author declares a custom scalar.
                 TypeDefinition::Scalar(_)
                 | TypeDefinition::Interface(_)
                 | TypeDefinition::Union(_)
-                | TypeDefinition::Enum(_)
                 | TypeDefinition::InputObject(_) => {}
             }
         }
@@ -138,6 +141,40 @@ impl DeclarationReader<'_> {
             formatted(declaration.reference()),
         );
         self.declarations.functions.insert(key, function);
+    }
+
+    fn add_enum(&mut self, enum_: &EnumTypeDefinition) {
+        let type_ = enum_.name.item.0;
+        let Some(name) = self.names.get(type_) else {
+            return;
+        };
+        let values = enum_.values.iter().map(|value| {
+            let value = value.item.reference();
+            (value.value.map(|name| name.0), value)
+        });
+        let variants = by_iso_name::<_, VariantName, _>(values, NameKind::Variant, |value| {
+            self.errors.push(Diagnostic::new(
+                format!(
+                    "The enum value `{type_}.{}` is defined more than once.",
+                    value.item
+                ),
+                value.location,
+            ));
+        });
+        let declaration = EnumDeclaration {
+            name,
+            origin: self.origin(enum_.name.location, enum_.description),
+            variants: variants
+                .into_iter()
+                .map(|(name, value)| Variant {
+                    name,
+                    origin: self.origin(value.value.location, value.description),
+                })
+                .collect(),
+        };
+        self.declarations
+            .texts
+            .insert((name, None), formatted(declaration.reference()));
     }
 
     fn entity(&mut self, annotation: &WithSpan<TypeAnnotation>) -> Option<EntityName> {
