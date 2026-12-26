@@ -10,12 +10,15 @@ use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::parse_iso_literal::parse_fn;
 use crate::types::consume_type_argument_list;
 use crate::{
-    ArgumentList, BracketKind, ChunkContentItem, CloseBracket, DeclarationOrReference, Expectation,
-    IsographFieldDirectiveList, IsographResolutionNode, IsographSemanticToken, LoadableDeclaration,
-    LoadableDeclarationParent, LoadableDeclarationPath, LoadableKeyword, NonBracketToken,
-    NonBracketTokenKind, Slot, TypeArgumentList, UnparsedChunkItems, VariantNameWrapper,
-    consume_argument_list, consume_directives, require_interned_identifier,
+    ArgumentList, BracketKind, ChunkContentItem, CloseBracket, DeclarationKeyword,
+    DeclarationOrReference, Expectation, IsographFieldDirectiveList, IsographResolutionNode,
+    IsographSemanticToken, LoadableDeclaration, LoadableDeclarationParent, LoadableDeclarationPath,
+    LoadableKeyword, NonBracketToken, NonBracketTokenKind, Slot, TypeArgumentList,
+    UnparsedChunkItems, VariantNameWrapper, consume_argument_list, consume_directives,
+    require_interned_identifier,
 };
+
+const MATCH: &str = "match";
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectionSetParent<'a>, resolved_node = IsographResolutionNode<'a>)]
@@ -311,7 +314,7 @@ fn parse_match_arm(cursor: &mut ItemCursor<'_>) -> Result<MatchArm, Diagnostic<L
     })?;
     let _ = require_arrow(cursor);
     let body = if cursor
-        .consume_keyword("match", IsographSemanticToken::Keyword)
+        .consume_keyword(MATCH, IsographSemanticToken::Keyword)
         .is_some()
     {
         consume_match_arms(cursor)
@@ -402,7 +405,10 @@ fn consume_fn_keyword(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<LoadableKe
     following.next_if(|item| is_group(item, BracketKind::Parenthesis));
     token_of_kind(following.next()?, NonBracketTokenKind::Arrow)?;
     cursor
-        .consume_keyword("fn", IsographSemanticToken::Keyword)
+        .consume_keyword(
+            DeclarationKeyword::Fn.into_str(),
+            IsographSemanticToken::Keyword,
+        )
         .map(|location| LoadableKeyword.with_span(location))
 }
 
@@ -428,7 +434,7 @@ fn parse_field(
     cursor: &mut ItemCursor<'_>,
     expected_name: Expectation,
 ) -> Result<Selection, Diagnostic<LiteralSpan>> {
-    let match_keyword = consume_keyword_before_name(cursor, "match");
+    let match_keyword = consume_keyword_before_name(cursor, MATCH);
     let name = require_interned_identifier(
         cursor,
         IsographSemanticToken::FieldName(DeclarationOrReference::Reference),

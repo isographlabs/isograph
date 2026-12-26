@@ -1,6 +1,6 @@
 use std::fmt;
 
-use crate::{BracketKind, ChunkContentItem, NonBracketTokenKind, OpenBracket};
+use crate::{BracketKind, ChunkContentItem, DeclarationKeyword, NonBracketTokenKind, OpenBracket};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, derive_more::Display)]
 #[display("Expected {expected}, found {found}.")]
@@ -97,11 +97,11 @@ fn write_one_of(f: &mut fmt::Formatter<'_>, items: &[Expectation]) -> fmt::Resul
 }
 
 pub(crate) const DECLARATION_KEYWORD: Expectation = Expectation::OneOf(&[
-    Expectation::Keyword("entity"),
-    Expectation::Keyword("struct"),
-    Expectation::Keyword("enum"),
-    Expectation::Keyword("fn"),
-    Expectation::Keyword("field"),
+    Expectation::Keyword(DeclarationKeyword::Entity.into_str()),
+    Expectation::Keyword(DeclarationKeyword::Struct.into_str()),
+    Expectation::Keyword(DeclarationKeyword::Enum.into_str()),
+    Expectation::Keyword(DeclarationKeyword::Fn.into_str()),
+    Expectation::Keyword(DeclarationKeyword::Field.into_str()),
 ]);
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, strum::Display)]

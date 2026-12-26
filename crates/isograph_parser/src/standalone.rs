@@ -9,8 +9,8 @@ use crate::{
     SplitToken, comments, tokenize,
 };
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString)]
-#[strum(serialize_all = "lowercase")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::IntoStaticStr)]
+#[strum(serialize_all = "lowercase", const_into_str)]
 pub enum DeclarationKeyword {
     Entity,
     Struct,

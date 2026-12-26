@@ -3,13 +3,14 @@ use prelude::Postfix;
 
 use crate::layout::Layout;
 use crate::{
-    EntityDeclaration, LineEnding, ParsedIsoLiteral, RecordedToken, SelectableDeclaration,
-    TypeAnnotation, TypeParameterList, VariableDeclarationList, items_that_parsed,
+    DeclarationKeyword, EntityDeclaration, LineEnding, ParsedIsoLiteral, RecordedToken,
+    SelectableDeclaration, TypeAnnotation, TypeParameterList, VariableDeclarationList,
+    items_that_parsed,
 };
 
 /// The formatted prefix through the field name.
 pub fn canonical_header(declaration: &SelectableDeclaration) -> String {
-    let mut text = String::from("field");
+    let mut text = String::from(DeclarationKeyword::Field.into_str());
     if let Some(Ok(parameters)) = &declaration.parent_type_parameters {
         push_type_parameters(&mut text, parameters.item.reference());
     }

@@ -8,7 +8,7 @@ use isograph_compiler::{
     file_contents, iso_literal_starts_in_file, iso_literal_validation_errors,
     named_type_parameters,
 };
-use isograph_parser::LineEnding;
+use isograph_parser::{DeclarationKeyword, LineEnding};
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams, CodeActionResponse, Range,
     TextEdit, WorkspaceEdit,
@@ -131,8 +131,9 @@ fn field_at_end_of_file<TProfile: CompilationProfile>(
         format!("<{}>", names.join(", "))
     };
     let name = format!("{entity}{parameters}.{}", field.selectable_name);
+    let keyword = DeclarationKeyword::Field.into_str();
     let literal =
-        TProfile::HostLanguage::new_field(field, format!("field{parameters} {name}").as_str());
+        TProfile::HostLanguage::new_field(field, format!("{keyword}{parameters} {name}").as_str());
     FileEdit {
         span: Span::from_usize(contents.trim_end().len(), contents.len()),
         title: format!("Create field `{name}`"),

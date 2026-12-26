@@ -15,10 +15,10 @@ use isograph_compiler::{
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
-    EntityNameWrapperParent, EntityNameWrapperPath, IsographResolutionNode, LoadableDeclaration,
-    LoadableDeclarationParent, NonConstantValueParent, ParsedIsoLiteral, SelectableNameWrapperPath,
-    SelectionItem, SelectionNameWrapperParent, SelectionPath, TypeAnnotationParent,
-    ValueKeyNameWrapperParent, VariableDeclaration, VariableDeclarationList,
+    DeclarationKeyword, EntityNameWrapperParent, EntityNameWrapperPath, IsographResolutionNode,
+    LoadableDeclaration, LoadableDeclarationParent, NonConstantValueParent, ParsedIsoLiteral,
+    SelectableNameWrapperPath, SelectionItem, SelectionNameWrapperParent, SelectionPath,
+    TypeAnnotationParent, ValueKeyNameWrapperParent, VariableDeclaration, VariableDeclarationList,
     VariableNameWrapperParent, VariantNameWrapperParent, canonical_header, canonical_parameters,
     canonical_type, canonical_type_parameters, items_that_parsed, resolve_offset,
     selected_field_path,
@@ -245,7 +245,8 @@ fn loadable_header(loadable: &LoadableDeclaration) -> String {
     let arguments = parameters
         .and_then(canonical_parameters)
         .unwrap_or_else(|| "()".to_owned());
-    let mut header = format!("```iso\nfn{type_parameters}{arguments}\n```");
+    let keyword = DeclarationKeyword::Fn.into_str();
+    let mut header = format!("```iso\n{keyword}{type_parameters}{arguments}\n```");
     push_parameter_descriptions(&mut header, parameters);
     header
 }

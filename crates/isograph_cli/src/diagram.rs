@@ -7,6 +7,7 @@ use isograph_compiler::{
     field_parent, project_graph,
 };
 use isograph_lsp::iso_literal_line_index;
+use isograph_parser::DeclarationKeyword;
 use pico_macros::memo;
 use prelude::Postfix;
 
@@ -221,11 +222,12 @@ fn nodes_of_literal(
     selections: &LiteralSelections,
 ) -> impl Iterator<Item = Node> {
     let literal = id.clone();
+    let keyword = DeclarationKeyword::Fn.into_str();
     let nested = selections.loadables.iter().map(move |(span, nested)| Node {
         id: selector_id(literal.as_str(), Selector::Loadable(span.dereference())),
         lines: nested
             .name
-            .map_or_else(|| "fn".to_owned(), |name| format!("fn {name}"))
+            .map_or_else(|| keyword.to_owned(), |name| format!("{keyword} {name}"))
             .wrap_vec(),
         kind: NodeKind::Loadable,
     });
