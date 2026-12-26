@@ -520,7 +520,7 @@ State that exists to perform outbound I/O (connections, reply channels, timer gu
 
 Every conversion between an LSP position and a byte offset goes through one `iso_literal_line_index`, which counts columns in UTF-16 code units and treats `\n`, `\r\n`, and `\r` as line breaks. Semantic tokens, formatting, hover, completion, definition, references and document highlight share it. Every span that any of them converts lies inside an iso literal. An error can be outside of every literal, so `lsp_diagnostics_for_file` and the error reports of a compile make a `LineIndex` of the whole text, only when the file has an error.
 
-`LineIndex` (`crates/isograph_lsp/src/line_index.rs`) is owned. `iso_literal_line_index(db, client, path)` is a memo over `document_iso_literals` and `file_contents` that indexes the text through the end of the last iso literal. Typing after the last literal re-invokes it, the new `LineIndex` is `==`, and it backdates, so its readers do not re-invoke. Hover and completion convert positions through `byte_offset_at_lsp_position` over it. A position after the last literal converts to `None`.
+`LineIndex` (`crates/line_index/src/lib.rs`) is owned. `iso_literal_line_index(db, client, path)` is a memo over `document_iso_literals` and `file_contents` that indexes the text through the end of the last iso literal. Typing after the last literal re-invokes it, the new `LineIndex` is `==`, and it backdates, so its readers do not re-invoke. Hover and completion convert positions through `byte_offset_at_lsp_position` over it. A position after the last literal converts to `None`.
 
 ## Errors
 

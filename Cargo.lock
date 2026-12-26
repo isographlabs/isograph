@@ -1176,6 +1176,7 @@ dependencies = [
  "isograph_extract_typescript",
  "isograph_lsp",
  "isograph_parser",
+ "line_index",
  "lsp-server",
  "lsp-types",
  "nonempty",
@@ -1260,6 +1261,7 @@ dependencies = [
  "isograph_config",
  "isograph_extract_typescript",
  "isograph_parser",
+ "line_index",
  "lsp-types",
  "pico",
  "pico_macros",
@@ -1327,6 +1329,16 @@ name = "libc"
 version = "0.2.189"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3eaf3ede3fee6db1a4c2ee091bf8a8b4dccdc6d17f656fb07896ee72867612f2"
+
+[[package]]
+name = "line_index"
+version = "0.5.3"
+dependencies = [
+ "common_lang_types",
+ "lsp-types",
+ "prelude",
+ "span",
+]
 
 [[package]]
 name = "linux-raw-sys"

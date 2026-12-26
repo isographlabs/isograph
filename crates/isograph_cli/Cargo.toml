@@ -23,6 +23,7 @@ isograph_compiler = { path = "../isograph_compiler" }
 isograph_lsp = { path = "../isograph_lsp" }
 isograph_parser = { path = "../isograph_parser" }
 lsp-server = { workspace = true }
+line_index = { path = "../line_index" }
 lsp-types = { workspace = true }
 pico = { path = "../pico" }
 pico_macros = { path = "../pico_macros" }

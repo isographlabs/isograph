@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use isograph_compiler::{FileOffset, FileSpan};
-use isograph_lsp::LineIndex;
+use line_index::LineIndex;
 use nonempty::NonEmpty;
 use prelude::Postfix;
 use serde::{Deserialize, Serialize};
@@ -67,7 +67,7 @@ impl Excerpt {
 #[cfg(test)]
 mod tests {
     use isograph_compiler::FileSpan;
-    use isograph_lsp::LineIndex;
+    use line_index::LineIndex;
     use prelude::Postfix;
     use span::Span;
 
