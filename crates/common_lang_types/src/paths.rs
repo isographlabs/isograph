@@ -219,10 +219,12 @@ impl RelativePathToSourceFile {
     /// empty path. For `../x` these are `../x`, `..` and the empty path, although
     /// the config directory is not above `../x`.
     pub fn ancestors(self) -> impl Iterator<Item = Self> {
-        Path::new(self.lookup())
-            .ancestors()
-            .filter_map(Path::to_str)
-            .map(|path| RelativePathToSourceFile(path.intern()))
+        Path::new(self.lookup()).ancestors().map(|path| {
+            let path = path
+                .to_str()
+                .expect("this path is UTF-8, so each part of it is UTF-8");
+            RelativePathToSourceFile(path.intern())
+        })
     }
 }
 
