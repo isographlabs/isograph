@@ -165,10 +165,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
         }
         emit(
             report,
-            ValueError::Message(format!(
-                "A value of type `{found}` does not fit `{expected}`."
-            ))
-            .with_span(value.location),
+            ValueError::Message(wrong_type_message(found, expected)).with_span(value.location),
         );
         None
     };
@@ -444,10 +441,9 @@ fn check_entity<'ty, TReport>(
                         "A value of `{found}` does not fit `{expected}`."
                     ))
                     .with_span(name),
-                    WrittenValueType::Applied(found) => ValueError::Message(format!(
-                        "A value of type `{found}` does not fit `{expected}`."
-                    ))
-                    .with_span(location),
+                    WrittenValueType::Applied(found) => {
+                        ValueError::Message(wrong_type_message(found, expected)).with_span(location)
+                    }
                 },
             );
             return None;
@@ -512,6 +508,10 @@ fn check_variant<TReport>(
             None
         }
     }
+}
+
+fn wrong_type_message(found: impl Display, expected: impl Display) -> String {
+    format!("A value of type `{found}` does not fit `{expected}`.")
 }
 
 fn takes_one_value_message(constructor: impl Display) -> String {
