@@ -827,6 +827,13 @@ mod tests {
             isograph_compiler::ArtifactPath::try_from("loadable".to_owned())?.wrap_ok()
         }
 
+        fn new_field(
+            _field: isograph_compiler::EntityNameAndSelectableName,
+            _declaration: &str,
+        ) -> String {
+            String::new()
+        }
+
         fn should_include_source_file(relative_path: &Path) -> IncludeFile {
             match relative_path.extension().and_then(|e| e.to_str()) {
                 Some("in") => IncludeFile::Include,

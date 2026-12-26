@@ -34,10 +34,12 @@ mod validation;
 pub use anonymous_field::anonymous_field;
 pub use built_ins_file::built_ins_file;
 pub use common_lang_types::{
-    ArtifactFolder, ArtifactPath, ClientId, FileSpan, IsoLiteralStartIndex, LiteralId, LiteralSpan,
-    QuickFix, RelatedInformation,
+    ArtifactFolder, ArtifactPath, ClientId, EntityNameAndSelectableName, FileSpan,
+    IsoLiteralStartIndex, LiteralEdit, LiteralId, LiteralSpan, QuickFix, RelatedInformation,
 };
-pub use compiler_errors::{compiler_errors_in_file, editable_span, unreadable_source_files};
+pub use compiler_errors::{
+    compiler_errors_in_file, editable_literal_start, unreadable_source_files,
+};
 pub use database::{
     DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, IsographDb, document_language,
     file_contents, source_file_paths,
@@ -89,7 +91,7 @@ pub use schema::{
     Selectable, SelectableKind, declared_field_keys, embedded_entity_names,
     entity_definition_locations, entity_literal_context, entity_named, entity_names,
     entity_of_declaration, key_signature, key_signature_of_declaration, keys_for_entity,
-    loadable_literals, loadable_text, name_location, named_type_head,
+    loadable_literals, loadable_text, name_location, named_type_head, named_type_parameters,
     selectable_definition_locations, selectable_kind, selectable_named, selectables_for_record,
     value_key_definitions, variant_definitions, variant_signature,
     variant_signature_of_declaration, variants_for_entity,

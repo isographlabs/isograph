@@ -8,11 +8,13 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::WithSpan;
 
-use crate::resolve_selection::selected_field;
+use super::fields_ignoring_case;
+use crate::field_key::FieldOwner;
+use crate::resolve_selection::{fields_named, selected_field};
 use crate::schema::fields_of_record;
 use crate::{
-    ClientId, CompilationProfile, IsographDb, LiteralSpan, QuickFix, field_argument_names,
-    field_target, field_type_parameters,
+    ClientId, CompilationProfile, EntityNameAndSelectableName, IsographDb, LiteralEdit,
+    LiteralSpan, QuickFix, field_argument_names, field_target, field_type_parameters,
 };
 
 /// A selection that a quick fix may replace.
@@ -25,6 +27,8 @@ pub(crate) struct ReplaceableSelection<'a> {
     /// The field that the literal declares, if the selection is on the record
     /// of that field.
     pub declared: Option<SelectableName>,
+    /// `None` when text after the selection did not parse.
+    pub complete: Option<&'a Selection>,
 }
 
 /// `None` when the selection set or the match of `selection` did not parse or
@@ -71,6 +75,7 @@ pub(crate) fn selections_in_other_fields<TProfile: CompilationProfile>(
         text,
         set,
         declared,
+        complete: _,
     } = selection;
     let taken = set
         .into_iter()
@@ -86,11 +91,52 @@ pub(crate) fn selections_in_other_fields<TProfile: CompilationProfile>(
                 && selected_field(db, client, target, name).is_some()
         })
         .take(3)
-        .map(move |(field, _)| QuickFix {
-            title: format!("Wrap `{name}` in `{field}`").intern(),
-            span: LiteralSpan(text.location),
-            replacement: format!("{field} {{ {} }}", text.item).intern(),
+        .map(move |(field, _)| {
+            QuickFix::EditLiteral(LiteralEdit {
+                title: format!("Wrap `{name}` in `{field}`").intern(),
+                span: LiteralSpan(text.location),
+                replacement: format!("{field} {{ {} }}", text.item).intern(),
+            })
         })
+}
+
+/// The field that `selection` needs on the entity of `record`. `None` when
+/// more than its name has to be known, or when its declaration would conflict
+/// with another one.
+pub(crate) fn field_to_create<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    record: &IsoType,
+    selection: &Selection,
+) -> Option<EntityNameAndSelectableName> {
+    let Selection {
+        name,
+        type_arguments: None,
+        arguments: None,
+        selection_set: None,
+        directive_set: _,
+    } = selection
+    else {
+        return None;
+    };
+    let parent_entity_name = record.entity_name()?;
+    let selectable_name = name.item.0.unchecked_conversion();
+    let owner = FieldOwner::Entity(parent_entity_name);
+    let conflicts = fields_named(db, client, selectable_name)
+        .iter()
+        .flatten()
+        .any(|field| field.key.entity() == owner)
+        || fields_ignoring_case(db, client, owner, selectable_name)
+            .next()
+            .is_some();
+    if conflicts {
+        return None;
+    }
+    EntityNameAndSelectableName {
+        parent_entity_name,
+        selectable_name,
+    }
+    .wrap_some()
 }
 
 #[cfg(test)]
@@ -99,7 +145,7 @@ mod tests {
     use prelude::Postfix;
 
     use crate::test_profile::{CLIENT, db_with, file, source_path};
-    use crate::{LiteralId, iso_literal_validation_errors};
+    use crate::{LiteralId, QuickFix, iso_literal_validation_errors};
 
     /// The literal `page` after each quick fix of its only error, in a project
     /// that also has `fields` and the field `President.id`.
@@ -123,6 +169,10 @@ mod tests {
         problem
             .code_actions
             .iter()
+            .filter_map(|fix| match fix {
+                QuickFix::EditLiteral(edit) => edit.wrap_some(),
+                QuickFix::CreateField(_) => None,
+            })
             .map(|fix| {
                 let mut edited = page.to_owned();
                 edited.replace_range(fix.span.0.as_usize_range(), fix.replacement.lookup());

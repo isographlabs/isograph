@@ -5,7 +5,8 @@ use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName
 use isograph_parser::ParsedIsoLiteral;
 
 use crate::{
-    ArtifactPath, ClientId, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralSpan, ReaderLoadable,
+    ArtifactPath, ClientId, EntityNameAndSelectableName, FileSpan, IsoLiteralStartIndex,
+    IsographDb, LiteralSpan, ReaderLoadable,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -104,6 +105,10 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
     ) -> DiagnosticResult<Vec<FileSpan>>;
 
     fn should_include_source_file(relative_path: &Path) -> IncludeFile;
+
+    /// The statement that declares and exports a new field. `declaration` is
+    /// the text of its literal. The lines end with LF.
+    fn new_field(field: EntityNameAndSelectableName, declaration: &str) -> String;
 
     fn literal_errors(
         literal: &IsoLiteral<Self::LiteralContext>,

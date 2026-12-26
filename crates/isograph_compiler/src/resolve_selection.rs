@@ -16,11 +16,12 @@ use crate::field_declaration::parent_parameters;
 use crate::schema::{literal_item, selectable_name_location};
 use crate::validation::{
     EnumSelection, NonEnumType, ParentType, ReplaceableSelection, expected_enum_message,
-    selections_in_other_fields,
+    field_to_create, selections_in_other_fields,
 };
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId,
-    LiteralSpan, SelectableKey, field_argument_definitions, field_target, field_type_parameters,
+    LiteralSpan, QuickFix, SelectableKey, field_argument_definitions, field_target,
+    field_type_parameters,
 };
 
 pub(crate) use crate::field_key::field_key;
@@ -381,7 +382,11 @@ fn resolve_on_record<TProfile: CompilationProfile>(
             code_actions: replaceable
                 .into_iter()
                 .flat_map(|selection| {
+                    let created = selection
+                        .complete
+                        .and_then(|selection| field_to_create(db, client, record, selection));
                     selections_in_other_fields(db, client, record, name.item, selection)
+                        .chain(created.map(QuickFix::CreateField))
                 })
                 .collect(),
             ..Diagnostic::new(message, LiteralSpan(name.location))

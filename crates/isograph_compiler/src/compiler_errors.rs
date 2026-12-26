@@ -4,25 +4,25 @@ use prelude::Postfix;
 
 use crate::database::file_read_error;
 use crate::{
-    ClientId, CompilationProfile, FileSpan, IsographDb, LiteralId, QuickFix, editable_calls,
-    errors_around_iso_literals_in_file, iso_literal, iso_literal_host_errors_in_file,
-    iso_literal_parse_errors_in_file, iso_literal_start, iso_literal_validation_errors_in_file,
-    source_file_paths,
+    ClientId, CompilationProfile, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralId,
+    editable_calls, errors_around_iso_literals_in_file, iso_literal,
+    iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file, iso_literal_start,
+    iso_literal_validation_errors_in_file, source_file_paths,
 };
 
-// Recovered host syntax can support diagnostics without being safe to edit.
-pub fn editable_span<TProfile: CompilationProfile>(
+/// `None` when the text of the file did not parse up to its end. Recovered
+/// host syntax can support diagnostics without being safe to edit.
+pub fn editable_literal_start<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
-    fix: &QuickFix,
-) -> Option<FileSpan> {
+) -> Option<IsoLiteralStartIndex> {
     let start = iso_literal_start(db, literal)?;
     let span = iso_literal(db, literal).as_ref()?.span().in_file(start);
     editable_calls(db, literal.client, literal.path)
         .as_ref()?
         .binary_search_by_key(span.0.reference(), |range| range.0)
         .ok()?;
-    fix.span.in_file(start).wrap_some()
+    start.wrap_some()
 }
 
 /// Returns the error of reading the file, or the errors in its text.

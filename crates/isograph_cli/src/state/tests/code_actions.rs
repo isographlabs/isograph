@@ -1,4 +1,4 @@
-use isograph_compiler::iso_literal_parse_errors_in_file;
+use isograph_compiler::{compiler_errors_in_file, iso_literal_parse_errors_in_file};
 use lsp_types::request::{CodeActionRequest, Request};
 use lsp_types::{CodeAction, CodeActionKind, Position, Range, TextEdit};
 use prelude::Postfix;
@@ -298,4 +298,156 @@ fn text_that_did_not_parse_after_a_declaration_prevents_an_edit_of_its_selection
     let buffer = "export const next = iso(`field String.next too String`)(read);\n\
                   export const page = iso(`field String.page { next { name } }`)(view);";
     assert!(quick_fixes(buffer, "has no target").is_empty());
+}
+
+/// The titles of the fixes that create a field for a selection in `buffer`,
+/// each with the file after the fix.
+fn created_fields(buffer: &str) -> Vec<(String, String)> {
+    quick_fixes(buffer, "is not defined")
+        .into_iter()
+        .filter(|action| action.title.starts_with("Create field"))
+        .map(|action| {
+            let edits = action
+                .edit
+                .and_then(|edit| edit.changes)
+                .expect("the fix edits the file")
+                .into_values()
+                .flatten()
+                .collect::<Vec<_>>();
+            let edited = apply_text_edits(buffer, edits.as_slice());
+            (action.title, edited)
+        })
+        .collect()
+}
+
+const NICKNAME: &str = "export const President__nickname = iso(`
+  field President.nickname
+`)(() => {
+  return null;
+});
+";
+
+#[test]
+fn a_field_that_is_not_defined_is_created_after_one_blank_line_at_the_end_of_the_file() {
+    let file = "export const President = iso(`entity President`)<string>();
+export const Portrait = iso(`field President.Portrait { nickname }`)(view);";
+    for end in [
+        "",
+        "\n",
+        "\n\n\n",
+        "\n// The end",
+        "\nexport default Portrait\n",
+    ] {
+        let buffer = format!("{file}{end}");
+        let expected = format!("{}\n\n{NICKNAME}", buffer.trim_end());
+        assert_eq!(
+            created_fields(buffer.as_str()),
+            [(
+                "Create field `President.nickname`".to_owned(),
+                expected.clone()
+            )],
+            "{end:?}"
+        );
+        let crlf = buffer.replace('\n', "\r\n");
+        assert_eq!(
+            created_fields(crlf.as_str())[0].1,
+            expected.replace('\n', "\r\n"),
+            "{end:?}"
+        );
+    }
+}
+
+#[test]
+fn a_created_field_is_on_every_record_of_its_entity_and_leaves_no_error() {
+    for (page, title, header) in [
+        (
+            "field Root.page { x }",
+            "Create field `Root.x`",
+            "field Root.x",
+        ),
+        (
+            "field Option<String>.page { x }",
+            "Create field `Option<T>.x`",
+            "field<T> Option<T>.x",
+        ),
+        (
+            "field Pair<String, Number>.page { alias: x }",
+            "Create field `Pair<A, B>.x`",
+            "field<A, B> Pair<A, B>.x",
+        ),
+        (
+            "field Color.page { x }",
+            "Create field `Color.x`",
+            "field Color.x",
+        ),
+    ] {
+        let buffer = format!(
+            "iso(`struct Pair<A, B> {{ first: A, second: B }}`);
+iso(`enum Color {{ Red }}`);
+export const page = iso(`{page}`)(view);"
+        );
+        let created = created_fields(buffer.as_str());
+        let [(created_title, edited)] = created.as_slice() else {
+            panic!("one field is missing in {page}");
+        };
+        assert_eq!(created_title, title);
+        assert!(
+            edited.contains(format!("  {header}\n").as_str()),
+            "{edited}"
+        );
+        let mut state = with_config();
+        let client = started(&mut state);
+        handle(&mut state, did_open(client, X_URI, edited.as_str()));
+        let errors = compiler_errors_in_file(state.db.reference(), client, interned("src/x.ts"));
+        assert_eq!(errors.reference(), &Vec::new().wrap_ok().wrap_some());
+    }
+}
+
+#[test]
+fn a_field_that_several_selections_miss_is_created_once() {
+    let buffer = "export const one = iso(`field Root.one { x }`)(view);
+export const two = iso(`field Root.two { x }`)(view);";
+    assert_eq!(created_fields(buffer).len(), 1);
+}
+
+#[test]
+fn a_field_that_needs_more_than_its_name_is_not_created() {
+    for selection in [
+        "x(1)",
+        "x()",
+        "x {}",
+        "x { y }",
+        "match x { _ => {} }",
+        "x<String>",
+        "x 5",
+    ] {
+        let buffer = format!("export const page = iso(`field Root.page {{ {selection} }}`)(view);");
+        assert!(created_fields(buffer.as_str()).is_empty(), "{selection}");
+    }
+}
+
+#[test]
+fn a_field_of_an_unknown_record_is_not_created() {
+    let buffer = "export const option = iso(`field Root.option to Option<String>`)(read);
+export const page = iso(`field Root.page { match option { _ => { x } } }`)(view);";
+    assert!(created_fields(buffer).is_empty());
+}
+
+#[test]
+fn a_field_that_would_conflict_with_another_one_is_not_created() {
+    for other in ["field Option<Number>.name", "field<T> Option<T>.Name"] {
+        let buffer = format!(
+            "export const other = iso(`{other}`)(read);
+export const page = iso(`field Option<String>.page {{ name }}`)(view);"
+        );
+        assert!(created_fields(buffer.as_str()).is_empty(), "{other}");
+    }
+}
+
+#[test]
+fn a_field_is_not_created_after_text_that_did_not_parse() {
+    for end in ["\nfunction open() {", "\nconst text = `open"] {
+        let buffer = format!("export const page = iso(`field Root.page {{ x }}`)(view);{end}");
+        assert!(created_fields(buffer.as_str()).is_empty(), "{end}");
+    }
 }

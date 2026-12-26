@@ -565,6 +565,25 @@ pub fn named_type_head<TProfile: CompilationProfile>(
         .ok_or(NameProblem::InvalidDeclaration(name))
 }
 
+/// The type parameters of an entity, as its definition names them.
+pub fn named_type_parameters<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Result<IndexSet<TypeParameterName>, NameProblem> {
+    if let Some(entry) = built_in(name) {
+        return entry
+            .entity
+            .type_parameters
+            .iter()
+            .copied()
+            .collect::<IndexSet<_>>()
+            .wrap_ok();
+    }
+    let literal = first_entity_literal(db, client, name).ok_or(NameProblem::UnknownEntity(name))?;
+    resolved_type_parameters(literal.item)
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CompletionCandidate<Name = SelectableName> {
     pub name: Name,

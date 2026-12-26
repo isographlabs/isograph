@@ -38,7 +38,7 @@ mod tests {
     use prelude::Postfix;
 
     use crate::test_profile::{CLIENT, db_with, source_path};
-    use crate::{LiteralId, iso_literal_validation_errors};
+    use crate::{LiteralId, QuickFix, iso_literal_validation_errors};
 
     #[test]
     fn each_surplus_diagnostic_carries_the_same_edit_for_all_extra_arguments() {
@@ -56,7 +56,7 @@ mod tests {
         let [first, second, mismatch] = errors else {
             panic!("the selection passes two extra arguments and a boolean instead of a number");
         };
-        let [fix] = first.code_actions.as_slice() else {
+        let [QuickFix::EditLiteral(fix)] = first.code_actions.as_slice() else {
             panic!("the declaration is unambiguous");
         };
         assert_eq!(second.code_actions, first.code_actions);

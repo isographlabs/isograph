@@ -3,17 +3,21 @@ use std::collections::{BTreeMap, HashMap};
 use common_lang_types::RelativePathToSourceFile;
 use intern::Lookup;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DocumentLanguage, FileSpan, IsographDb, LiteralId,
-    document_language, editable_span, iso_literal_starts_in_file, iso_literal_validation_errors,
+    ClientId, CompilationProfile, DocumentLanguage, EntityNameAndSelectableName, FileSpan,
+    HostLanguage, IsographDb, LiteralId, QuickFix, document_language, editable_literal_start,
+    file_contents, iso_literal_starts_in_file, iso_literal_validation_errors,
+    named_type_parameters,
 };
+use isograph_parser::LineEnding;
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams, CodeActionResponse, Range,
     TextEdit, WorkspaceEdit,
 };
 use prelude::Postfix;
+use span::Span;
 
 use crate::file_diagnostics::diagnostic;
-use crate::iso_literal_line_index;
+use crate::{LineIndex, iso_literal_line_index};
 
 pub fn code_actions_for_range<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -31,6 +35,7 @@ pub fn code_actions_for_range<TProfile: CompilationProfile>(
         return None;
     }
     let starts = iso_literal_starts_in_file(db, client, path).as_ref()?;
+    let contents = file_contents(db, client, path).as_deref()?;
     let index = iso_literal_line_index(db, client, path).as_ref()?;
     let mut actions = BTreeMap::new();
     starts
@@ -56,22 +61,36 @@ pub fn code_actions_for_range<TProfile: CompilationProfile>(
             if !overlaps(params.range, range) {
                 return None;
             }
-            let span = editable_span(db, literal, fix)?;
-            let edit = (span.0, fix.title.lookup(), fix.replacement.lookup());
+            let start = editable_literal_start(db, literal)?;
+            let edit = match fix {
+                QuickFix::EditLiteral(edit) => FileEdit {
+                    span: edit.span.in_file(start).0,
+                    title: edit.title.to_string(),
+                    replacement: edit.replacement.to_string(),
+                },
+                QuickFix::CreateField(field) => {
+                    field_at_end_of_file(db, client, contents, field.dereference())
+                }
+            };
             (edit, diagnostic(range, error.message.to_string())).wrap_some()
         })
         .for_each(|(edit, problem)| {
             actions.entry(edit).or_insert_with(Vec::new).push(problem);
         });
+    if actions.is_empty() {
+        return Vec::new().wrap_some();
+    }
+    // The index of the literals ends before the end of the file.
+    let index = LineIndex::new(contents);
     actions
         .into_iter()
-        .map(|((span, title, replacement), diagnostics)| {
+        .map(|(edit, diagnostics)| {
             let change = TextEdit {
-                range: index.range(FileSpan(span)),
-                new_text: replacement.to_owned(),
+                range: index.range(FileSpan(edit.span)),
+                new_text: edit.replacement,
             };
             CodeActionOrCommand::CodeAction(CodeAction {
-                title: title.to_owned(),
+                title: edit.title,
                 kind: CodeActionKind::QUICKFIX.wrap_some(),
                 diagnostics: diagnostics.wrap_some(),
                 edit: WorkspaceEdit {
@@ -85,6 +104,41 @@ pub fn code_actions_for_range<TProfile: CompilationProfile>(
         })
         .collect::<Vec<_>>()
         .wrap_some()
+}
+
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct FileEdit {
+    span: Span,
+    title: String,
+    replacement: String,
+}
+
+/// The new literal stands after one blank line, and the file ends with one line
+/// break.
+fn field_at_end_of_file<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    contents: &str,
+    field: EntityNameAndSelectableName,
+) -> FileEdit {
+    let entity = field.parent_entity_name;
+    let names = named_type_parameters(db, client, entity)
+        .expect("the entity of a record has type parameters that parsed");
+    let parameters = if names.is_empty() {
+        String::new()
+    } else {
+        let names = names.iter().map(|name| name.lookup()).collect::<Vec<_>>();
+        format!("<{}>", names.join(", "))
+    };
+    let name = format!("{entity}{parameters}.{}", field.selectable_name);
+    let literal =
+        TProfile::HostLanguage::new_field(field, format!("field{parameters} {name}").as_str());
+    FileEdit {
+        span: Span::from_usize(contents.trim_end().len(), contents.len()),
+        title: format!("Create field `{name}`"),
+        replacement: format!("\n\n{literal}\n")
+            .replace('\n', LineEnding::of_file(contents).as_str()),
+    }
 }
 
 fn overlaps(request: Range, problem: Range) -> bool {

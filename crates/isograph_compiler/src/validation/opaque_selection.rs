@@ -51,7 +51,7 @@ mod tests {
     use prelude::Postfix;
 
     use crate::test_profile::{CLIENT, db_with, source_path};
-    use crate::{LiteralId, iso_literal_validation_errors};
+    use crate::{LiteralId, QuickFix, iso_literal_validation_errors};
 
     #[test]
     fn no_edit_is_offered_that_would_leave_invalid_syntax() {
@@ -88,7 +88,7 @@ mod tests {
         let [problem] = errors else {
             panic!("the only invalid selection is the set under take");
         };
-        let [fix] = problem.code_actions.as_slice() else {
+        let [QuickFix::EditLiteral(fix)] = problem.code_actions.as_slice() else {
             panic!("take has no target");
         };
         assert_eq!(fix.title, "Remove the selection set from `take`");

@@ -11,7 +11,7 @@ pub(crate) use expected_enum::{
 };
 pub(crate) use extra_arguments::extra_argument_removal;
 use missing_field::closed_selection;
-pub(crate) use missing_field::{ReplaceableSelection, selections_in_other_fields};
+pub(crate) use missing_field::{ReplaceableSelection, field_to_create, selections_in_other_fields};
 pub(crate) use opaque_selection::no_target_message;
 use opaque_selection::selection_set_removal;
 
@@ -61,9 +61,9 @@ use crate::type_parameter_for_path::{
     parameters, type_parameter_for_path, undeclared_variable, variable_for_path,
 };
 use crate::{
-    ArgumentDefinition, ClientId, CompilationProfile, FileSpan, IsographDb, LiteralId, LiteralSpan,
-    QuickFix, SelectableDefinition, iso_literal, iso_literal_starts_in_file, parsed_iso_literal,
-    written_field_name,
+    ArgumentDefinition, ClientId, CompilationProfile, FileSpan, IsographDb, LiteralEdit, LiteralId,
+    LiteralSpan, QuickFix, SelectableDefinition, iso_literal, iso_literal_starts_in_file,
+    parsed_iso_literal, written_field_name,
 };
 
 /// What a list of directives stands on.
@@ -134,11 +134,11 @@ pub fn iso_literal_validation_errors<TProfile: CompilationProfile>(
 type ValidationErrors<'a> = Box<dyn Iterator<Item = Diagnostic<LiteralSpan>> + 'a>;
 
 fn removal(span: Span, title: StringKey) -> QuickFix {
-    QuickFix {
+    QuickFix::EditLiteral(LiteralEdit {
         title,
         span: LiteralSpan(span),
         replacement: "".intern(),
-    }
+    })
 }
 
 /// `None` when a part of a slot did not parse.
@@ -967,10 +967,12 @@ fn validate_selection<TProfile: CompilationProfile>(
         (SelectionOwner::Field(definition), None) => definition.name().item.wrap_some(),
         _ => None,
     };
+    let complete_selection = surroundings.extra.is_none().to_option().map(|()| selection);
     let replaceable = closed_selection(selection).map(|()| ReplaceableSelection {
         text: (&surroundings.text[span.as_usize_range()]).with_span(span),
         set: surroundings.set,
         declared,
+        complete: complete_selection,
     });
     let Some((field, resolved)) = resolve_selection(
         db,
@@ -989,7 +991,6 @@ fn validate_selection<TProfile: CompilationProfile>(
     let Some(resolved) = resolved else {
         return;
     };
-    let complete_selection = surroundings.extra.is_none().to_option().map(|()| selection);
     check_arguments(
         db,
         client,

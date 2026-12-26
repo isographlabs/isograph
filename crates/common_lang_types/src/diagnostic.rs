@@ -1,6 +1,6 @@
 use intern::string_key::{Intern, StringKey};
 
-use crate::{LiteralId, LiteralSpan, Location};
+use crate::{EntityName, LiteralId, LiteralSpan, Location, SelectableName};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Diagnostic<L = Option<Location>> {
@@ -10,12 +10,25 @@ pub struct Diagnostic<L = Option<Location>> {
     pub related_information: Vec<RelatedInformation>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuickFix {
+    EditLiteral(LiteralEdit),
+    /// A new literal that declares the field.
+    CreateField(EntityNameAndSelectableName),
+}
+
 /// An edit of the literal that holds the error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct QuickFix {
+pub struct LiteralEdit {
     pub title: StringKey,
     pub span: LiteralSpan,
     pub replacement: StringKey,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct EntityNameAndSelectableName {
+    pub parent_entity_name: EntityName,
+    pub selectable_name: SelectableName,
 }
 
 /// Another place that explains the error.

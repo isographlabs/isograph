@@ -65,6 +65,10 @@ impl HostLanguage for TestHostLanguage {
         IncludeFile::Include
     }
 
+    fn new_field(_field: crate::EntityNameAndSelectableName, _declaration: &str) -> String {
+        String::new()
+    }
+
     fn literal_errors(
         _literal: &IsoLiteral<Self::LiteralContext>,
         _parsed: &isograph_parser::ParsedIsoLiteral,
