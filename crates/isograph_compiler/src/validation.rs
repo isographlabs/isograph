@@ -540,7 +540,9 @@ pub fn entities_ignoring_case<TProfile: CompilationProfile>(
     let (read_only, others) = definitions.partition::<Vec<_>, _>(|(_, literal)| {
         literal_item(db, literal.dereference())
             .and_then(SourceIsoLiteralItem::entity)
-            .is_some_and(|source| readonly_directive_of(source.item).is_some())
+            .is_some_and(|source| {
+                readonly_directive_of(source.item.directive_set.as_ref()).is_some()
+            })
     });
     read_only.into_iter().chain(others)
 }

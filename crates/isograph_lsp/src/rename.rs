@@ -10,11 +10,11 @@ use isograph_compiler::{
     LiteralId, LiteralSpan, RecordStep, SelectableKey, annotation_that_can_name_a_type_parameter,
     editable_calls, entities_ignoring_case, entity_definition_locations, entity_name_error,
     field_parent, fields_ignoring_case, iso_literals_in_file, item_context, item_context_with,
-    member_key, overlapping_field_definitions, parsed_iso_literal, read_only_declaration,
-    root_type, selectable_for_selectable_name_path, selectable_named, selection_body_context_with,
-    selection_key, source_file_paths, type_parameter_for_path, type_parameter_name_error,
-    unreadable_source_files, variable_for_path, variable_name_error, variant_definitions,
-    variant_name_error, written_field_name,
+    member_key, overlapping_field_definitions, parsed_iso_literal, read_only_entity,
+    read_only_name, root_type, selectable_for_selectable_name_path, selectable_named,
+    selection_body_context_with, selection_key, source_file_paths, type_parameter_for_path,
+    type_parameter_name_error, unreadable_source_files, variable_for_path, variable_name_error,
+    variant_definitions, variant_name_error, written_field_name,
 };
 use isograph_parser::{
     IsographResolutionNode as Node, LoadableDeclarationParent, LoadableDeclarationPath,
@@ -383,11 +383,10 @@ fn check_not_read_only<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<()> {
     let (literal, _) = iso_literal_at_file_offset(db, client, path, FileOffset(span.0.start))
         .ok_or(LSPRuntimeError::ExpectedError)?;
-    match read_only_declaration(parsed_iso_literal_by_id(db, literal)) {
-        Some(declaration) => LSPRuntimeError::RequestFailed(format!(
-            "Cannot rename, because that would change the declaration of `{}`, which has \
-             `@readonly`.",
-            declaration.name.item.0
+    match read_only_name(parsed_iso_literal_by_id(db, literal)) {
+        Some(name) => LSPRuntimeError::RequestFailed(format!(
+            "Cannot rename, because that would change the declaration of `{name}`, which has \
+             `@readonly`."
         ))
         .wrap_err(),
         None => ().wrap_ok(),
@@ -740,7 +739,7 @@ fn check_one_parameter<T: PartialEq + Copy + Display>(
     one_definition(name, parameters_in_scope(scopes, scope, name.dereference())).map(drop)
 }
 
-/// The names of the type parameters in the project. Those of a declaration with
+/// The names of the type parameters in the project. Those of an entity with
 /// `@readonly` are left out, because they can be the name of an entity.
 fn type_parameters_in_project<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -751,7 +750,7 @@ fn type_parameters_in_project<TProfile: CompilationProfile>(
         .flat_map(move |path| iso_literals_in_file(db, client, path.dereference()))
         .flatten()
         .map(move |literal| parsed_iso_literal(db, literal.iso_literal_text.clone()))
-        .filter(|parsed| read_only_declaration(parsed).is_none())
+        .filter(|parsed| read_only_entity(parsed).is_none())
         .flat_map(type_parameter_scopes)
         .map(|(name, _)| name)
 }

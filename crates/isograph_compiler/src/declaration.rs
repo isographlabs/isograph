@@ -111,7 +111,7 @@ fn type_parameters<TProfile: CompilationProfile>(
         .for_each(|parameter| {
             // The compiler or another tool can own a declaration with
             // `@readonly`, so the author cannot rename its parameters.
-            if readonly_directive_of(declaration).is_some() {
+            if readonly_directive_of(declaration.directive_set.as_ref()).is_some() {
                 insert_type_parameter(&mut parameters, parameter, &mut report);
             } else {
                 check_type_parameter(db, client, &mut parameters, parameter, &mut report);

@@ -1374,6 +1374,7 @@ mod validation_tests {
         for (file, contents) in [
             ("src/a.iso", "enum Choice<T> @readonly { None, Some(T) }"),
             ("src/a.ts", "iso(`entity Page @readonly`)"),
+            ("src/a.ts", "iso(`field String.page @readonly`)"),
         ] {
             let db = db_with(&[(file, contents)]);
             assert_eq!(errors_of(&db, file, contents), [], "{file}");
@@ -1451,9 +1452,8 @@ mod validation_tests {
     }
 
     #[test]
-    fn only_an_entity_accepts_the_readonly_directive() {
+    fn only_an_entity_and_a_field_accept_the_readonly_directive() {
         for (literal, target) in [
-            ("field Owner.x @readonly", "`field` declarations"),
             ("field Owner.x(size: Number @readonly)", "Parameters"),
             ("struct Page { a: Number @readonly }", "Record keys"),
             ("enum Page { Small @readonly }", "Enum variants"),

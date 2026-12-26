@@ -5,7 +5,7 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::string_type;
 use isograph_parser::{
-    Boolean, EntityDeclaration, IsographFieldDirective, IsographFieldDirectiveList,
+    Boolean, EntityDeclaration, IsoLiteralItem, IsographFieldDirective, IsographFieldDirectiveList,
     NonConstantValue, ParsedIsoLiteral, RecordKeyDeclaration,
 };
 use pico_macros::memo;
@@ -16,7 +16,7 @@ use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
 use span::WithSpan;
 
 use crate::field_declaration::field_definition;
-use crate::{ArgumentDefinition, ClientId, CompilationProfile, IsographDb};
+use crate::{ArgumentDefinition, ClientId, CompilationProfile, IsographDb, SelectableDefinition};
 
 pub const DISPOSABLE_DIRECTIVE: &str = "disposable";
 pub const ID_DIRECTIVE: &str = "id";
@@ -170,10 +170,9 @@ pub(crate) fn directive_named(
 }
 
 pub(crate) fn readonly_directive_of(
-    declaration: &EntityDeclaration,
+    directives: Option<&WithSpan<IsographFieldDirectiveList>>,
 ) -> Option<&WithSpan<IsographFieldDirective>> {
-    let list = declaration.directive_set.as_ref()?;
-    directive_named(list.item.reference(), readonly_directive().name)
+    directive_named(directives?.item.reference(), readonly_directive().name)
 }
 
 /// The directive `@provided` says that the host language has the type of the
@@ -188,10 +187,27 @@ pub(crate) fn provided_directive_of(
 }
 
 /// The declaration of an entity with the directive `@readonly`.
-pub fn read_only_declaration(parsed: &ParsedIsoLiteral) -> Option<&EntityDeclaration> {
+pub fn read_only_entity(parsed: &ParsedIsoLiteral) -> Option<&EntityDeclaration> {
     parsed
         .entity()
-        .filter(|declaration| readonly_directive_of(declaration).is_some())
+        .filter(|declaration| readonly_directive_of(declaration.directive_set.as_ref()).is_some())
+}
+
+/// The name of a declaration with the directive `@readonly`, like `User` or
+/// `User.name`.
+pub fn read_only_name(parsed: &ParsedIsoLiteral) -> Option<String> {
+    let (directives, name) = match parsed.declaration()? {
+        IsoLiteralItem::Entity(entity) => (
+            entity.directive_set.as_ref(),
+            entity.name.item.0.to_string(),
+        ),
+        IsoLiteralItem::Selectable(field) => (
+            field.directive_set.as_ref(),
+            SelectableDefinition::Field(field).to_string(),
+        ),
+        IsoLiteralItem::Loadable(_) => return None,
+    };
+    readonly_directive_of(directives).map(|_| name)
 }
 
 /// `Err` when no directive has the name and a directive did not parse.
