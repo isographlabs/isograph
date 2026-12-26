@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 use common_lang_types::{
     Diagnostic, DiagnosticResult, EntityName, LoadableText, SelectionName, VariantName,
 };
+use indexmap::map::Entry;
 use indexmap::{IndexMap, IndexSet};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -67,19 +68,31 @@ struct StepOrder<'db> {
     /// The values that the plan receives, which no step constructs.
     captured: Vec<FieldValue<'db>>,
     variants: BTreeMap<VariantKey, BTreeSet<Reader<'db>>>,
-    fields: IndexMap<StepKey<'db>, OrderedStep<'db>>,
+    /// Each step once, after those that it reads.
+    order: Vec<StepId>,
+    opaque: IndexMap<FieldKey<'db>, StepField<'db>>,
+    to: IndexMap<FieldKey<'db>, StepTo<'db>>,
+    loadables: IndexMap<&'db ReaderLoadable<PlanVariable, (), ()>, Captured<'db>>,
 }
 
-enum OrderedStep<'db> {
-    Field(StepField<'db>),
-    Loadable(StepLoadable<'db>),
+/// The position of a step in the map of its kind. A `RecordPlanKey` from before
+/// an edit of a `to` clause can hold a selection with a target while a
+/// declaration selects the same field without one. These are two steps.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+enum StepId {
+    Opaque(usize),
+    To(usize),
+    Loadable(usize),
 }
 
-struct StepLoadable<'db> {
-    loadable: &'db ReaderLoadable<PlanVariable, (), ()>,
-    /// The value in the plan of the step, and the selection of the same value
-    /// in the variables of the `fn`.
-    captured: BTreeMap<FieldValue<'db>, &'db ReaderSelection<PlanVariable, (), ()>>,
+/// The values that a `fn` captures: each one in the plan of the step, and the
+/// selection of the same value in the variables of the `fn`.
+type Captured<'db> = BTreeMap<FieldValue<'db>, &'db ReaderSelection<PlanVariable, (), ()>>;
+
+struct StepTo<'db> {
+    field: StepField<'db>,
+    /// `None` is the reader of the whole record.
+    readers: BTreeSet<Option<Reader<'db>>>,
 }
 
 pub(crate) type FieldKey<'db> = (SelectableKey, &'db [ArgumentValue<PlanVariable>]);
@@ -93,26 +106,6 @@ pub(crate) enum ValueTarget<'db> {
     Opaque,
     /// `None` is the reader of the whole record.
     To(Option<Reader<'db>>),
-}
-
-/// The identity of a step in the plan of one record, borrowed from the composed
-/// selection set that selects it. A `RecordPlanKey` from before an edit of a
-/// `to` clause can hold a selection with a target while a declaration selects
-/// the same field without one. These are two steps.
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
-enum StepKey<'db> {
-    Opaque(FieldKey<'db>),
-    To(FieldKey<'db>),
-    Loadable(&'db ReaderLoadable<PlanVariable, (), ()>),
-}
-
-impl<'db> StepKey<'db> {
-    fn of_value((key, target): FieldValue<'db>) -> Self {
-        match target {
-            ValueTarget::Opaque => Self::Opaque(key),
-            ValueTarget::To(_) => Self::To(key),
-        }
-    }
 }
 
 impl ReaderSelection<PlanVariable, (), ()> {
@@ -413,26 +406,19 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
         return ().wrap_ok();
     }
     let (key, target) = value;
-    let step_key = StepKey::of_value(value);
-    let target = match target {
+    match target {
         ValueTarget::Opaque => {
-            if step_order.fields.contains_key(step_key.reference()) {
+            if step_order.opaque.contains_key(key.reference()) {
                 return ().wrap_ok();
             }
-            StepTarget::Opaque
         }
         ValueTarget::To(reader) => {
-            if let Some(OrderedStep::Field(StepField {
-                target: StepTarget::To(readers),
-                ..
-            })) = step_order.fields.get_mut(step_key.reference())
-            {
-                readers.insert(reader);
+            if let Some(step) = step_order.to.get_mut(key.reference()) {
+                step.readers.insert(reader);
                 return ().wrap_ok();
             }
-            StepTarget::To(BTreeSet::from([reader]))
         }
-    };
+    }
     let directive_set = field_directive_set(db, client, selection.name)
         .clone_err()?
         .dereference();
@@ -443,15 +429,19 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
     if let Some(declaration_selection_set) = declaration_selection_set {
         insert_selection_set(db, client, step_order, declaration_selection_set)?;
     }
-    step_order.fields.insert(
-        step_key,
-        OrderedStep::Field(StepField {
-            key,
-            directive_set,
-            declaration_selection_set,
-            target,
-        }),
-    );
+    let field = StepField {
+        key,
+        directive_set,
+        declaration_selection_set,
+    };
+    let id = match target {
+        ValueTarget::Opaque => StepId::Opaque(step_order.opaque.insert_full(key, field).0),
+        ValueTarget::To(reader) => {
+            let readers = BTreeSet::from([reader]);
+            StepId::To(step_order.to.insert_full(key, StepTo { field, readers }).0)
+        }
+    };
+    step_order.order.push(id);
     ().wrap_ok()
 }
 
@@ -464,13 +454,10 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
     selection_set.0.values().try_for_each(|item| match item {
         ReaderSelectionItem::Field(field) => insert_selection(db, client, step_order, field),
         ReaderSelectionItem::Loadable(loadable) => {
-            step_order
-                .fields
-                .entry(StepKey::Loadable(loadable))
-                .or_insert(OrderedStep::Loadable(StepLoadable {
-                    loadable,
-                    captured: BTreeMap::new(),
-                }));
+            if let Entry::Vacant(entry) = step_order.loadables.entry(loadable) {
+                step_order.order.push(StepId::Loadable(entry.index()));
+                entry.insert(BTreeMap::new());
+            }
             ().wrap_ok()
         }
         ReaderSelectionItem::Variant(variant) => {
@@ -488,75 +475,87 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
 impl<'db> StepOrder<'db> {
     /// The value in the plan that is equal to `value`, unless a step in
     /// `excluded` constructs it.
-    fn value(
-        &self,
-        value: FieldValue<'_>,
-        excluded: &HashSet<StepKey<'db>>,
-    ) -> Option<FieldValue<'db>> {
+    fn value(&self, value: FieldValue<'_>, excluded: &HashSet<StepId>) -> Option<FieldValue<'db>> {
         let captured = self.captured.iter().find(|captured| **captured == value);
         if let Some(captured) = captured {
             return captured.dereference().wrap_some();
         }
-        let index = self
-            .fields
-            .get_index_of(StepKey::of_value(value).reference())?;
-        let (key, step) = self.fields.get_index(index)?;
-        let OrderedStep::Field(field) = step else {
-            return None;
-        };
-        if excluded.contains(key) {
+        let id = self.id_of_value(value)?;
+        if excluded.contains(id.reference()) {
             return None;
         }
-        let (_, target) = value;
-        let target = match (field.target.reference(), target) {
-            (StepTarget::Opaque, ValueTarget::Opaque) => ValueTarget::Opaque,
-            (StepTarget::To(readers), ValueTarget::To(reader)) => {
-                let in_plan = readers.iter().find(|in_plan| **in_plan == reader)?;
-                ValueTarget::To(in_plan.dereference())
+        match value {
+            (key, ValueTarget::Opaque) => {
+                let index = self.opaque.get_index_of(key.reference())?;
+                (self.opaque[index].key, ValueTarget::Opaque).wrap_some()
             }
-            (StepTarget::Opaque, ValueTarget::To(_)) | (StepTarget::To(_), ValueTarget::Opaque) => {
-                return None;
+            (key, ValueTarget::To(reader)) => {
+                let step = self.to[self.to.get_index_of(key.reference())?].reference();
+                let reader = step.readers.iter().find(|in_plan| **in_plan == reader)?;
+                (step.field.key, ValueTarget::To(reader.dereference())).wrap_some()
             }
-        };
-        (field.key, target).wrap_some()
+        }
+    }
+
+    /// The step of the field of `value`. It can have other readers only.
+    fn id_of_value(&self, (key, target): FieldValue<'_>) -> Option<StepId> {
+        match target {
+            ValueTarget::Opaque => self
+                .opaque
+                .get_index_of(key.reference())
+                .map(StepId::Opaque),
+            ValueTarget::To(_) => self.to.get_index_of(key.reference()).map(StepId::To),
+        }
     }
 
     /// `loadable`, and each step that reads a step in the result. The steps are
     /// in an order in which each one follows those that it reads.
-    fn readers_of(&self, loadable: StepKey<'db>) -> HashSet<StepKey<'db>> {
+    fn readers_of(&self, loadable: StepId) -> HashSet<StepId> {
         let mut readers = HashSet::from([loadable]);
-        self.fields.iter().for_each(|(key, step)| {
-            let reads = match step {
-                OrderedStep::Field(field) => field
-                    .declaration_selection_set
-                    .is_some_and(|set| selects_any(set, readers.reference())),
-                OrderedStep::Loadable(loadable) => loadable.captured.keys().any(|value| {
-                    readers.contains(StepKey::of_value(value.dereference()).reference())
+        self.order.iter().copied().for_each(|id| {
+            let reads = match id {
+                StepId::Opaque(index) => {
+                    self.field_reads(self.opaque[index].reference(), readers.reference())
+                }
+                StepId::To(index) => {
+                    self.field_reads(self.to[index].field.reference(), readers.reference())
+                }
+                StepId::Loadable(index) => self.loadables[index].keys().any(|value| {
+                    self.id_of_value(value.dereference())
+                        .is_some_and(|id| readers.contains(id.reference()))
                 }),
             };
             if reads {
-                readers.insert(key.dereference());
+                readers.insert(id);
             }
         });
         readers
     }
-}
 
-/// Whether `set` selects a step in `steps` on the record of `set`.
-fn selects_any(
-    set: &ReaderSelectionSet<PlanVariable, (), ()>,
-    steps: &HashSet<StepKey<'_>>,
-) -> bool {
-    set.0.values().any(|item| match item {
-        ReaderSelectionItem::Field(field) => {
-            steps.contains(StepKey::of_value(field.value()).reference())
-        }
-        ReaderSelectionItem::Loadable(loadable) => {
-            steps.contains(StepKey::Loadable(loadable).reference())
-        }
-        ReaderSelectionItem::SelectionSet(set) => selects_any(set, steps),
-        ReaderSelectionItem::Variant(_) => false,
-    })
+    fn field_reads(&self, field: &StepField<'db>, steps: &HashSet<StepId>) -> bool {
+        field
+            .declaration_selection_set
+            .is_some_and(|set| self.selects_any(set, steps))
+    }
+
+    /// Whether `set` selects a step in `steps` on the record of `set`.
+    fn selects_any(
+        &self,
+        set: &ReaderSelectionSet<PlanVariable, (), ()>,
+        steps: &HashSet<StepId>,
+    ) -> bool {
+        set.0.values().any(|item| {
+            let id = match item {
+                ReaderSelectionItem::Field(field) => self.id_of_value(field.value()),
+                ReaderSelectionItem::Loadable(loadable) => {
+                    self.loadables.get_index_of(loadable).map(StepId::Loadable)
+                }
+                ReaderSelectionItem::SelectionSet(set) => return self.selects_any(set, steps),
+                ReaderSelectionItem::Variant(_) => None,
+            };
+            id.is_some_and(|id| steps.contains(id.reference()))
+        })
+    }
 }
 
 /// Decides which values each `fn` in `step_order` captures, one `fn` after the
@@ -566,30 +565,20 @@ fn selects_any(
 /// captured.
 fn capture_values(step_order: &mut StepOrder<'_>) {
     let loadables = step_order
-        .fields
-        .values()
-        .filter_map(|step| match step {
-            OrderedStep::Loadable(step) => step.loadable.wrap_some(),
-            OrderedStep::Field(_) => None,
-        })
+        .loadables
+        .keys()
+        .copied()
+        .enumerate()
         .collect::<Vec<_>>();
-    for loadable in loadables {
-        let key = StepKey::Loadable(loadable);
-        let readers = step_order.readers_of(key);
+    for (index, loadable) in loadables {
+        let readers = step_order.readers_of(StepId::Loadable(index));
         let captured = captured_values(step_order, readers.reference(), loadable);
         if captured.is_empty() {
             continue;
         }
-        step_order.fields.insert(
-            key,
-            OrderedStep::Loadable(StepLoadable { loadable, captured }),
-        );
+        step_order.loadables[index] = captured;
         // The sort is stable, so each step still follows those that it reads.
-        step_order.fields.sort_by(|left, _, right, _| {
-            readers
-                .contains(left)
-                .cmp(readers.contains(right).reference())
-        });
+        step_order.order.sort_by_key(|id| readers.contains(id));
     }
 }
 
@@ -597,7 +586,7 @@ fn capture_values(step_order: &mut StepOrder<'_>) {
 /// selects. `readers` are the steps that read `loadable`.
 fn captured_values<'db>(
     parent: &StepOrder<'db>,
-    readers: &HashSet<StepKey<'db>>,
+    readers: &HashSet<StepId>,
     loadable: &'db ReaderLoadable<PlanVariable, (), ()>,
 ) -> BTreeMap<FieldValue<'db>, &'db ReaderSelection<PlanVariable, (), ()>> {
     let mut captured = BTreeMap::new();
@@ -648,7 +637,7 @@ fn steps<'db, TProfile: CompilationProfile>(
         .captured
         .into_iter()
         .for_each(|value| positions.push(ReaderItem::Field(value)));
-    let mut steps = Vec::with_capacity(step_order.variants.len() + step_order.fields.len());
+    let mut steps = Vec::with_capacity(step_order.variants.len() + step_order.order.len());
     steps.extend(step_order.variants.into_iter().map(|(key, sets)| {
         sets.iter()
             .copied()
@@ -660,35 +649,32 @@ fn steps<'db, TProfile: CompilationProfile>(
             nested: RecordPlanKey::new(db, sets.into_iter().map(Some).collect()),
         })
     }));
-    step_order.fields.into_values().for_each(|step| {
-        let step = match step {
-            OrderedStep::Field(field) => {
+    let (opaque, to, loadables) = (step_order.opaque, step_order.to, step_order.loadables);
+    let loadables = loadables.into_iter().collect::<Vec<_>>();
+    step_order.order.into_iter().for_each(|id| {
+        let step = match id {
+            StepId::Opaque(index) => {
+                let field = opaque[index].reference();
                 let data = field
                     .declaration_selection_set
                     .map(|set| positions.plan_selection_set(set, &mut steps));
-                let target = match field.target {
-                    StepTarget::Opaque => {
-                        positions.push(ReaderItem::Field((field.key, ValueTarget::Opaque)));
-                        ExecutionPlanStepTarget::Opaque
-                    }
-                    StepTarget::To(readers) => {
-                        readers.iter().copied().for_each(|reader| {
-                            let value = (field.key, ValueTarget::To(reader));
-                            positions.push(ReaderItem::Field(value));
-                        });
-                        ExecutionPlanStepTarget::To(RecordPlanKey::new(db, readers))
-                    }
-                };
-                let (name, arguments) = field.key;
-                PlanStep::Field(ExecutionPlanStep {
-                    field: name,
-                    arguments: arguments.to_vec(),
-                    directive_set: field.directive_set,
-                    data,
-                    target,
-                })
+                positions.push(ReaderItem::Field((field.key, ValueTarget::Opaque)));
+                PlanStep::Field(field.step(data, ExecutionPlanStepTarget::Opaque))
             }
-            OrderedStep::Loadable(StepLoadable { loadable, captured }) => {
+            StepId::To(index) => {
+                let StepTo { field, readers } = to[index].reference();
+                let data = field
+                    .declaration_selection_set
+                    .map(|set| positions.plan_selection_set(set, &mut steps));
+                readers.iter().copied().for_each(|reader| {
+                    positions.push(ReaderItem::Field((field.key, ValueTarget::To(reader))));
+                });
+                let nested = RecordPlanKey::new(db, readers.clone());
+                PlanStep::Field(field.step(data, ExecutionPlanStepTarget::To(nested)))
+            }
+            StepId::Loadable(index) => {
+                let (loadable, captured) = loadables[index].reference();
+                let loadable = loadable.dereference();
                 let captured_variables = loadable
                     .captured
                     .iter()
@@ -838,13 +824,23 @@ struct StepField<'db> {
     key: FieldKey<'db>,
     directive_set: SelectableDeclarationDirectiveSet,
     declaration_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, (), ()>>,
-    target: StepTarget<'db>,
 }
 
-enum StepTarget<'db> {
-    Opaque,
-    /// `None` is the reader of the whole record.
-    To(BTreeSet<Option<Reader<'db>>>),
+impl StepField<'_> {
+    fn step(
+        &self,
+        data: Option<PlanSelectionSet>,
+        target: ExecutionPlanStepTarget,
+    ) -> ExecutionPlanStep {
+        let (field, arguments) = self.key;
+        ExecutionPlanStep {
+            field,
+            arguments: arguments.to_vec(),
+            directive_set: self.directive_set,
+            data,
+            target,
+        }
+    }
 }
 
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
