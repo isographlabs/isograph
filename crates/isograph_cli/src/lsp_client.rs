@@ -1,7 +1,7 @@
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Output, Stdio};
+use std::process::{Command, ExitCode, ExitStatus, Output, Stdio};
 
 use lsp_types::notification::{Initialized, Notification};
 use lsp_types::request::{Initialize, Request};
@@ -28,8 +28,25 @@ pub(crate) enum LspError {
 #[derive(Debug, thiserror::Error)]
 #[error("isograph start failed ({status}): {}", .stderr.trim_end())]
 pub(crate) struct StartFailed {
-    pub status: ExitStatus,
+    status: ExitStatus,
     stderr: String,
+}
+
+impl LspError {
+    pub(crate) fn exit_code(&self) -> ExitCode {
+        match self {
+            LspError::Start(failed) => failed
+                .status
+                .code()
+                .and_then(|code| u8::try_from(code).ok())
+                .map_or(ExitCode::FAILURE, ExitCode::from),
+            LspError::Discover(_)
+            | LspError::CurrentExe(_)
+            | LspError::Spawn(_)
+            | LspError::Port(_)
+            | LspError::Clone(_) => ExitCode::FAILURE,
+        }
+    }
 }
 
 pub(crate) fn current_exe() -> Result<PathBuf, LspError> {

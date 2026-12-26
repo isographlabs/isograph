@@ -1,4 +1,5 @@
 use std::io::{self, BufRead, Write};
+use std::process::ExitCode;
 
 use lsp_server::{ErrorCode, Message, Notification, Request, Response};
 use lsp_types::notification::{Exit, Notification as _, ShowMessage};
@@ -6,10 +7,64 @@ use lsp_types::request::{Initialize, Request as _, Shutdown};
 use lsp_types::{InitializeResult, MessageType, ShowMessageParams};
 use prelude::Postfix;
 
+use crate::lsp_client::LspError;
+
+/// Why the editor has no daemon, in the words that the editor shows.
+#[derive(Debug, thiserror::Error)]
+pub(crate) enum NoDaemon {
+    #[error("{}", not_connected(.0))]
+    NotConnected(LspError),
+    #[error(
+        "The isograph daemon crashed, so the editor features of Isograph do not work.\n\
+         `isograph logs`, run in the project folder, shows its log.\n\
+         To start it again, {RESTART}."
+    )]
+    Crashed,
+}
+
+const RESTART: &str = "restart the language server (in VS Code, reload the window)";
+
+fn not_connected(error: &LspError) -> String {
+    let (failed, correction) = match error {
+        LspError::Discover(_)
+        | LspError::CurrentExe(_)
+        | LspError::Spawn(_)
+        | LspError::Start(_) => ("start", "Correct this error"),
+        LspError::Port(_) | LspError::Clone(_) => {
+            ("connect to", "Run `isograph restart` in the project folder")
+        }
+    };
+    format!(
+        "Isograph could not {failed} its daemon, so its editor features do not work.\n\
+         {error}\n\
+         {correction}, then {RESTART}."
+    )
+}
+
+impl NoDaemon {
+    pub(crate) fn exit_code(&self) -> ExitCode {
+        match self {
+            NoDaemon::NotConnected(error) => error.exit_code(),
+            NoDaemon::Crashed => ExitCode::FAILURE,
+        }
+    }
+
+    pub(crate) fn show_message(&self) -> Message {
+        Notification::new(
+            ShowMessage::METHOD.to_owned(),
+            ShowMessageParams {
+                typ: MessageType::ERROR,
+                message: self.to_string(),
+            },
+        )
+        .to()
+    }
+}
+
 /// Speaks LSP without a daemon. The editor shows `reason` once, and no feature
 /// is available. Returns when the editor exits or closes its stream.
 pub(crate) fn serve(
-    reason: &str,
+    reason: &NoDaemon,
     reader: &mut impl BufRead,
     writer: &mut impl Write,
 ) -> io::Result<()> {
@@ -25,21 +80,12 @@ pub(crate) fn serve(
     ().wrap_ok()
 }
 
-fn answer(request: Request, reason: &str) -> Vec<Message> {
+fn answer(request: Request, reason: &NoDaemon) -> Vec<Message> {
     match request.method.as_str() {
         // An editor shows an error response to `initialize` several times.
         Initialize::METHOD => vec![
             Response::new_ok(request.id, InitializeResult::default()).to(),
-            Notification::new(
-                ShowMessage::METHOD.to_owned(),
-                ShowMessageParams {
-                    typ: MessageType::ERROR,
-                    message: format!(
-                        "{reason}\nAfter the correction, restart the language server."
-                    ),
-                },
-            )
-            .to(),
+            reason.show_message(),
         ],
         Shutdown::METHOD => Response::new_ok(request.id, ()).to::<Message>().wrap_vec(),
         _ => Response::new_err(

@@ -653,6 +653,17 @@ fn lsp_with_an_empty_object_config_exits_1() {
     assert!(!err.contains("could not start the daemon"), "{err}");
 }
 
+fn read_shown_message(stdout: &mut impl BufRead) -> String {
+    let Message::Notification(shown) = read_message(stdout) else {
+        panic!("a notification has the message");
+    };
+    assert_eq!(shown.method, ShowMessage::METHOD);
+    shown.params["message"]
+        .as_str()
+        .expect("the message is text")
+        .to_owned()
+}
+
 #[test]
 fn the_editor_shows_once_why_no_daemon_starts() {
     let daemon = new_project();
@@ -662,13 +673,7 @@ fn the_editor_shows_once_why_no_daemon_starts() {
     let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
     write_initialize(&mut stdin);
     read_initialize_result(&mut stdout);
-    let Message::Notification(shown) = read_message(&mut stdout) else {
-        panic!("a notification has the reason");
-    };
-    assert_eq!(shown.method, ShowMessage::METHOD);
-    let message = shown.params["message"]
-        .as_str()
-        .expect("the message is text");
+    let message = read_shown_message(&mut stdout);
     assert!(
         message.contains("missing field `source_files`"),
         "{message}"
@@ -1593,9 +1598,30 @@ fn lsp_survives_a_rebuild_and_a_daemon_restart() {
     assert!(status.success(), "proxy exit: {status}");
 }
 
+#[test]
+fn the_editor_shows_why_a_stopped_daemon_does_not_start_again() {
+    let daemon = daemon_with_empty_source_files();
+    let mut child = daemon.spawn(["lsp"].reference());
+    // The open stream shows that the proxy does not end because of the editor.
+    let mut stdin = child.stdin.take().expect("the child has stdin");
+    let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
+    write_initialize(&mut stdin);
+    read_initialize_result(&mut stdout);
+
+    write_project_file(daemon.reference(), "isograph.config.json", "{}");
+    assert!(daemon.isograph(STOP).status.success());
+
+    let message = read_shown_message(&mut stdout);
+    assert!(
+        message.contains("missing field `source_files`"),
+        "{message}"
+    );
+    assert!(!child.wait().expect("the proxy exits").success());
+}
+
 #[cfg(unix)]
 #[test]
-fn a_crash_of_the_daemon_ends_the_proxy() {
+fn the_editor_shows_that_the_daemon_crashed() {
     let daemon = daemon_with_empty_source_files();
     let mut child = daemon.spawn(["lsp"].reference());
     // The open stream shows that the proxy does not end because of the editor.
@@ -1614,6 +1640,8 @@ fn a_crash_of_the_daemon_ends_the_proxy() {
         .expect("unix has kill");
     assert!(killed.success());
 
+    let message = read_shown_message(&mut stdout);
+    assert!(message.contains("crashed"), "{message}");
     let status = poll(|| child.try_wait().expect("the proxy is a child"));
     assert!(!status.success());
     // The connections of a dying process can close before its lock is free.

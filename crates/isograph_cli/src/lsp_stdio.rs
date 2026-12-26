@@ -9,12 +9,12 @@ use crossbeam::channel::{Receiver, Sender};
 use prelude::Postfix;
 
 use crate::LspArgs;
-use crate::lsp_client::{DaemonConnection, DaemonProcess, LspError, connect, current_exe};
+use crate::lsp_client::{DaemonConnection, DaemonProcess, connect, current_exe};
 use crate::lsp_frame::Frame;
 use crate::lsp_proxy::{
     DaemonClosedEvent, Outgoing, ProxyEffect, ProxyEvent, ProxyState, StreamEvent, handle,
 };
-use crate::lsp_without_daemon;
+use crate::lsp_without_daemon::{self, NoDaemon};
 
 /// The streams the proxy writes to, and what a reconnect needs.
 struct ProxyIo<'a> {
@@ -36,15 +36,16 @@ pub fn run(args: &LspArgs) -> ExitCode {
     let (executable, connection) = match connected {
         Ok(connected) => connected,
         Err(error) => {
-            eprintln!("{error}");
+            let reason = NoDaemon::NotConnected(error);
+            eprintln!("{reason}");
             if let Err(error) = lsp_without_daemon::serve(
-                error.to_string().as_str(),
+                reason.reference(),
                 &mut io::stdin().lock(),
                 &mut io::stdout().lock(),
             ) {
                 eprintln!("{error}");
             }
-            return exit_code(error.reference());
+            return reason.exit_code();
         }
     };
     let (events, received) = crossbeam::channel::unbounded();
@@ -67,21 +68,6 @@ pub fn run(args: &LspArgs) -> ExitCode {
             daemon: connection.to_daemon,
         },
     )
-}
-
-fn exit_code(error: &LspError) -> ExitCode {
-    match error {
-        LspError::Start(failed) => failed
-            .status
-            .code()
-            .and_then(|code| u8::try_from(code).ok())
-            .map_or(ExitCode::FAILURE, ExitCode::from),
-        LspError::Discover(_)
-        | LspError::CurrentExe(_)
-        | LspError::Spawn(_)
-        | LspError::Port(_)
-        | LspError::Clone(_) => ExitCode::FAILURE,
-    }
 }
 
 fn spawn_daemon_reader(stream: TcpStream, process: DaemonProcess, events: Sender<ProxyEvent>) {
@@ -161,13 +147,12 @@ fn perform(io: &mut ProxyIo<'_>, effect: ProxyEffect) -> ControlFlow<ExitCode> {
                 }) => {
                     spawn_daemon_reader(from_daemon, process, io.events.clone());
                     io.daemon = to_daemon;
-                    ControlFlow::Continue(())
                 }
                 Err(error) => {
-                    eprintln!("reconnecting to the isograph daemon: {error}");
-                    ControlFlow::Break(exit_code(error.reference()))
+                    let _ = io.events.send(ProxyEvent::ReconnectFailed(error));
                 }
             }
+            ControlFlow::Continue(())
         }
         ProxyEffect::Report(error) => {
             eprintln!("{error}");
