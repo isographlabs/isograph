@@ -559,6 +559,7 @@ fn schedule_diagnostics_and_compile<TProfile: CompilationProfile>(
 #[cfg(test)]
 mod tests {
     mod code_actions;
+    mod fixtures;
     mod lsp_fixtures;
 
     use std::path::Path;
