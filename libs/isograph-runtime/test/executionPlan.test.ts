@@ -241,6 +241,12 @@ test('the values and the variables of a plan reject the index of the other', () 
   type WrongVariable = Variables[ValueIndex];
 });
 
+test('a `fn` whose plan has no value throws', () => {
+  expect(() => execute([], [], null)).toThrow(
+    'The plan of a `fn` has no value to return.',
+  );
+});
+
 describe('createNoopStore', () => {
   describe('one record', () => {
     const threeSteps = (): ExecutionPlan => [
