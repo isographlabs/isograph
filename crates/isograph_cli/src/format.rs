@@ -149,13 +149,13 @@ pub(crate) fn parse_for_formatting<P: Borrow<ParsedIsoLiteral>>(
 ) -> impl FnMut(IsoLiteralStartIndex, &str) -> Option<P> {
     move |start, text| {
         let mut diagnostic = |span: LiteralSpan, error: &str| report(span.in_file(start), error);
+        let parsed = parse(text);
         if kind == IsoSourceKind::Standalone
-            && let Some(error) = standalone_declaration_error(text)
+            && let Some(error) = standalone_declaration_error(parsed.borrow())
         {
             diagnostic(error.location, error.message.lookup());
             return None;
         }
-        let parsed = parse(text);
         let errors = parsed.borrow().errors.as_slice();
         if errors.is_empty() {
             return parsed.wrap_some();

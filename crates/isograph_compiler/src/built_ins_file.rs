@@ -42,6 +42,7 @@ mod tests {
     use prelude::Postfix;
 
     use super::TEXT;
+    use crate::directive_set::builtin_directive_of;
     use crate::entity_definition::{
         PayloadSource, built_in_body, declared_body, declared_type_parameters,
     };
@@ -84,6 +85,7 @@ mod tests {
                 else {
                     panic!("the file declares only entities, and not {text}");
                 };
+                assert!(builtin_directive_of(declaration).is_some(), "{text}");
                 (
                     declaration.name.item.0,
                     written_description(declaration.directive_set.as_ref()),

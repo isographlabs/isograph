@@ -16,6 +16,7 @@ pub(crate) use opaque_selection::no_target_message;
 use opaque_selection::selection_set_removal;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 
 use common_lang_types::{
     Diagnostic, EntityName, RelatedInformation, RelativePathToSourceFile, SelectableName,
@@ -38,6 +39,7 @@ use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
 
+use crate::built_ins_file::is_built_ins_file;
 use crate::check_value::{
     Callee, EnclosingSets, FieldCallee, Scope, SelectionOwner, check_arguments,
 };
@@ -73,6 +75,9 @@ use crate::{
 pub enum DirectiveTarget {
     #[strum(to_string = "`{0}` declarations")]
     Entity(EntityKeyword),
+    /// A declaration in the generated file of the built-in entities.
+    #[strum(to_string = "`{0}` declarations")]
+    BuiltInEntity(EntityKeyword),
     #[strum(to_string = "Record keys")]
     RecordKey,
     #[strum(to_string = "Enum variants")]
@@ -193,13 +198,16 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 .chain(members)
                 .collect::<Vec<_>>();
             if let Some(list) = declaration.directive_set.as_ref() {
-                check_directives(
-                    db,
-                    client,
-                    DirectiveTarget::Entity(keyword_of(declared_body(declaration).reference())),
-                    list.item.reference(),
-                    &mut |error| errors.push(error),
-                );
+                let keyword = keyword_of(declared_body(declaration).reference());
+                let DeclarationId::Literal(source) = literal;
+                let target = if is_built_ins_file(Path::new(source.path.lookup())) {
+                    DirectiveTarget::BuiltInEntity(keyword)
+                } else {
+                    DirectiveTarget::Entity(keyword)
+                };
+                check_directives(db, client, target, list.item.reference(), &mut |error| {
+                    errors.push(error);
+                });
             }
             errors.into_iter().boxed()
         }

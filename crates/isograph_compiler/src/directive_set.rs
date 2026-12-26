@@ -5,8 +5,8 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::string_type;
 use isograph_parser::{
-    Boolean, IsographFieldDirective, IsographFieldDirectiveList, NonConstantValue,
-    RecordKeyDeclaration,
+    Boolean, EntityDeclaration, IsographFieldDirective, IsographFieldDirectiveList,
+    NonConstantValue, RecordKeyDeclaration,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -21,6 +21,7 @@ use crate::{ArgumentDefinition, ClientId, CompilationProfile, IsographDb};
 pub const DISPOSABLE_DIRECTIVE: &str = "disposable";
 pub const ID_DIRECTIVE: &str = "id";
 pub const DESCRIPTION_DIRECTIVE: &str = "description";
+const BUILTIN_DIRECTIVE: &str = "builtin";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectiveDefinition {
@@ -38,6 +39,13 @@ pub(crate) fn disposable_directive() -> DirectiveDefinition {
 pub(crate) fn id_directive() -> DirectiveDefinition {
     DirectiveDefinition {
         name: ID_DIRECTIVE.intern().to(),
+        parameters: vec![],
+    }
+}
+
+pub(crate) fn builtin_directive() -> DirectiveDefinition {
+    DirectiveDefinition {
+        name: BUILTIN_DIRECTIVE.intern().to(),
         parameters: vec![],
     }
 }
@@ -151,6 +159,13 @@ pub(crate) fn directive_named(
         .iter()
         .flatten()
         .find(|directive| directive.item.name.item.0 == name)
+}
+
+pub(crate) fn builtin_directive_of(
+    declaration: &EntityDeclaration,
+) -> Option<&WithSpan<IsographFieldDirective>> {
+    let list = declaration.directive_set.as_ref()?;
+    directive_named(list.item.reference(), builtin_directive().name)
 }
 
 /// `Err` when no directive has the name and a directive did not parse.

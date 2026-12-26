@@ -24,7 +24,7 @@ pub(crate) fn first_token(text: &str) -> Option<WithSpan<Token>> {
     tokenize(text).find(|token| token.item != Token::LineBreak)
 }
 
-pub fn declaration_keyword(text: &str) -> Option<WithSpan<DeclarationKeyword>> {
+pub(crate) fn declaration_keyword(text: &str) -> Option<WithSpan<DeclarationKeyword>> {
     let token = first_token(text)?;
     let keyword = text[token.location.as_usize_range()].parse().ok()?;
     token.map(|_| keyword).wrap_some()

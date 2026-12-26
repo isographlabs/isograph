@@ -188,6 +188,8 @@ pub type SelectableNameWrapperPath<'a> =
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParsedIsoLiteral {
+    /// The first token when it is a keyword, also when `item` is an error.
+    pub keyword: Option<WithSpan<DeclarationKeyword>>,
     pub item: Result<WithSpan<IsoLiteralParse>, UnparsedIsoLiteral>,
     pub errors: Vec<Diagnostic<LiteralSpan>>,
     pub tokens: Vec<RecordedToken>,
@@ -275,7 +277,8 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
             )
         }),
     );
-    let allowed_before = comments_allowed_before(text);
+    let keyword = declaration_keyword(text);
+    let allowed_before = comments_allowed_before(text, keyword.as_ref());
     let comment_errors = comments.into_iter().filter_map(|comment| {
         let message = match comment.item {
             Comment::Closed if comment.location.start < allowed_before => return None,
@@ -301,6 +304,7 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
         .collect::<Vec<_>>();
     errors.sort_by_key(|error| error.location.0.start);
     ParsedIsoLiteral {
+        keyword,
         item,
         errors,
         tokens,
@@ -311,8 +315,8 @@ const MISPLACED_COMMENT: &str = "A comment is not allowed here. Comments can sta
 
 /// A comment is an error if it starts at this offset or after it. A literal
 /// without a keyword already has an error, so a comment in front adds none.
-fn comments_allowed_before(text: &str) -> u32 {
-    match declaration_keyword(text).map(|keyword| keyword.item) {
+fn comments_allowed_before(text: &str, keyword: Option<&WithSpan<DeclarationKeyword>>) -> u32 {
+    match keyword.map(|keyword| keyword.item) {
         Some(
             DeclarationKeyword::Entity
             | DeclarationKeyword::Struct

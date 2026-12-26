@@ -81,8 +81,7 @@ pub use semantic_token::{
     DeclarationOrReference, IsographSemanticToken, RecordedToken, delimited_spans,
 };
 pub use standalone::{
-    DeclarationKeyword, StandaloneItem, declaration_keyword, standalone_comment_tokens,
-    standalone_items,
+    DeclarationKeyword, StandaloneItem, standalone_comment_tokens, standalone_items,
 };
 pub use types::{
     RecordDeclaration, RecordDeclarationPath, RecordKeyDeclaration, RecordKeyDeclarationPath,
@@ -111,7 +110,7 @@ pub(crate) use matched_brackets::{
 pub(crate) use non_bracket_token::{BracketToken, SplitToken};
 pub(crate) use parse_error::{DECLARATION_KEYWORD, Expectation, ExpectedFound, Found};
 pub(crate) use selections::{consume_selection_set, parse_selection_item, require_arrow};
-pub(crate) use standalone::first_token;
+pub(crate) use standalone::{declaration_keyword, first_token};
 pub(crate) use token_kind::IsographLangTokenKind;
 pub(crate) use tokenize::{comments, tokenize};
 pub(crate) use types::{

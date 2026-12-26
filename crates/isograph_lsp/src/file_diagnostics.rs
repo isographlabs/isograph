@@ -1346,6 +1346,28 @@ mod validation_tests {
     }
 
     #[test]
+    fn only_the_file_of_the_built_in_entities_accepts_the_builtin_directive() {
+        for (declaration, keyword) in [
+            ("entity Page @builtin", "entity"),
+            ("enum Choice<T> @builtin { None, Some(T) }", "enum"),
+        ] {
+            let error = (
+                format!("`{keyword}` declarations do not accept the directive `@builtin`."),
+                "@builtin".to_owned(),
+            );
+            let embedded = format!("iso(`{declaration}`)");
+            for (file, contents, expected) in [
+                ("__isograph/built_ins.iso", declaration, vec![]),
+                ("src/built_ins.iso", declaration, error.clone().wrap_vec()),
+                ("src/a.ts", embedded.as_str(), error.wrap_vec()),
+            ] {
+                let db = db_with(&[(file, contents)]);
+                assert_eq!(errors_of(&db, file, contents), expected, "{file}");
+            }
+        }
+    }
+
+    #[test]
     fn a_record_key_accepts_the_id_directive() {
         let errors = errors_in("iso(`struct User { a: Number @foo, b: Number @id }`)", &[]);
         assert_eq!(errors.len(), 1);

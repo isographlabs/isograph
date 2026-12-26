@@ -4,12 +4,13 @@ use common_lang_types::{Diagnostic, RelativePathToSourceFile};
 use intern::Lookup;
 use isograph_parser::{
     Comment, DeclarationKeyword, IsoLiteralItem, ParsedIsoLiteral, StandaloneItem,
-    UNCLOSED_COMMENT, declaration_keyword, parse_iso_literal, standalone_items,
+    UNCLOSED_COMMENT, parse_iso_literal, standalone_items,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 use span::WithSpan;
 
+use crate::directive_set::builtin_directive_of;
 use crate::host_language::{
     CompilationProfile, ExtractedIsoLiterals, HostLanguage, IsoLiteral, IsoLiteralExtraction,
     IsoSourceKind,
@@ -99,11 +100,18 @@ fn standalone_comment_error(comment: WithSpan<Comment>) -> Option<Diagnostic<Fil
     }
 }
 
-pub fn standalone_declaration_error(text: &str) -> Option<Diagnostic<LiteralSpan>> {
-    let keyword = declaration_keyword(text)?;
+pub fn standalone_declaration_error(parsed: &ParsedIsoLiteral) -> Option<Diagnostic<LiteralSpan>> {
+    let keyword = parsed.keyword.as_ref()?;
     let message = match keyword.item {
         DeclarationKeyword::Struct | DeclarationKeyword::Enum => return None,
         DeclarationKeyword::Entity => {
+            // The compiler knows the host type of a built-in entity.
+            if let Ok(slot) = parsed.item.as_ref()
+                && let IsoLiteralItem::Entity(declaration) = slot.item.item.item.reference()
+                && builtin_directive_of(declaration).is_some()
+            {
+                return None;
+            }
             "An opaque entity needs a host type. Declare it in an embedded iso call."
         }
         DeclarationKeyword::Field => {
@@ -122,7 +130,7 @@ impl<TLiteralContext> IsoLiteral<TLiteralContext> {
         parsed: &'a ParsedIsoLiteral,
     ) -> Result<Option<&'a IsoLiteralItem>, Diagnostic<LiteralSpan>> {
         if self.context.is_none()
-            && let Some(error) = standalone_declaration_error(self.iso_literal_text.as_str())
+            && let Some(error) = standalone_declaration_error(parsed)
         {
             return error.wrap_err();
         }
