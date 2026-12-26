@@ -264,6 +264,67 @@ field Root.query to Query @readonly @provided @disposable
 }
 
 #[test]
+fn an_enum_has_a_variant_for_each_value() {
+    let schema = r#"
+        type Query { a: Order! b: [Order!] }
+        "The order"
+        enum Order { CREATED_ASC "The old one" created_asc _1536X1536 }
+        extend enum Order { ASC }
+    "#;
+    let expected = "\
+enum Order @readonly @description(\"The order\") {
+  ASC
+  CREATED_ASC
+  Created_asc @description(\"The old one\")
+  V_1536X1536
+}
+struct Query @readonly {}
+field Query.a to Order @readonly @provided
+field Query.b to Order @readonly @provided
+field Root.query to Query @readonly @provided @disposable
+";
+    assert_eq!(declarations(schema), expected);
+}
+
+#[test]
+fn a_variant_whose_name_is_taken_gets_an_underscore() {
+    let schema = "
+        type Query { a: A! }
+        enum A { asc ASC _1 V_1 Asc }
+    ";
+    let expected = "\
+enum A @readonly {
+  ASC
+  Asc
+  Asc_
+  V_1
+  V_1_
+}
+struct Query @readonly {}
+field Query.a to A @readonly @provided
+field Root.query to Query @readonly @provided @disposable
+";
+    assert_eq!(declarations(schema), expected);
+}
+
+#[test]
+fn a_repeated_enum_value_and_an_extension_of_another_type_are_errors() {
+    let schema = "
+        type Query { a: A! }
+        enum A { B C B }
+        extend enum Query { D }
+    ";
+    assert_eq!(
+        errors(schema),
+        [
+            ("B", "The enum value `A.B` is defined more than once."),
+            ("Query", "Type `Query` is not an enum."),
+        ]
+        .map(|(text, message)| (text, message.to_owned()))
+    );
+}
+
+#[test]
 fn a_schema_names_its_query_type() {
     let schema = "
         schema { query: Start mutation: Query }
