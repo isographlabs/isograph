@@ -90,15 +90,17 @@ fn in_loadable(text: &str, file: &str) -> String {
     format!("loadables/{}/{file}", &hash[..16])
 }
 
-/// The text of the record plan that the file of the loadable `text` imports.
-fn plan_of_loadable<'a>(artifacts: &'a [(ArtifactPath, String)], text: &str) -> &'a str {
-    let loadable = text_at(artifacts, in_loadable(text, "loadable.ts").as_str());
-    let hash = loadable
+/// The hash of the record plan that the file of the loadable `text` imports.
+fn plan_hash_of_loadable<'a>(artifacts: &'a [(ArtifactPath, String)], text: &str) -> &'a str {
+    text_at(artifacts, in_loadable(text, "loadable.ts").as_str())
         .split("/record_plans/")
         .nth(1)
         .and_then(|rest| rest.split('\'').next())
-        .expect("a loadable imports its record plan");
-    record_plan(artifacts, hash)
+        .expect("a loadable imports its record plan")
+}
+
+fn plan_of_loadable<'a>(artifacts: &'a [(ArtifactPath, String)], text: &str) -> &'a str {
+    record_plan(artifacts, plan_hash_of_loadable(artifacts, text))
 }
 
 fn record_plan<'a>(artifacts: &'a [(ArtifactPath, String)], hash: &str) -> &'a str {
@@ -557,6 +559,35 @@ fn two_loadables_that_select_the_same_selection_set_share_one_record_plan_file()
     let [a, b] = ["fn() => A", "fn() => B"]
         .map(|loadable| nested_plan_hash(plan_of_loadable(artifacts.as_slice(), loadable)));
     assert_eq!(a, b);
+}
+
+#[test]
+fn a_fn_in_a_selection_set_shares_the_record_plan_file_of_an_equal_fn_outside() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Card = iso(`field Root.Card`)(() => null);
+            export const Photo = iso(`field Root.Photo(size: Number)`)(() => null);
+            export const A = iso(`field Root.A { load: fn() => Card }`)(() => null);
+            export const B = iso(`field Root.B(size: Number) { load: fn() => Photo(size) }`)(() => null);
+            iso(`fn() => A`);
+            iso(`fn() => Card`);
+            iso(`fn(size: Number) => B(size)`);
+            iso(`fn(size: Number) => Photo(size)`);
+        ",
+    )]);
+    for (page, outside) in [
+        ("fn() => A", "fn() => Card"),
+        (
+            "fn(size: Number) => B(size)",
+            "fn(size: Number) => Photo(size)",
+        ),
+    ] {
+        assert_eq!(
+            nested_plan_hash(plan_of_loadable(artifacts.as_slice(), page)),
+            plan_hash_of_loadable(artifacts.as_slice(), outside),
+        );
+    }
 }
 
 #[test]
