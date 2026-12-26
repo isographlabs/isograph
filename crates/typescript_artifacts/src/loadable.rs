@@ -9,7 +9,7 @@ use prelude::{ErrClone, Postfix};
 
 use crate::built_in::ROOT_VALUE;
 use crate::identifier::{Identifier, NotIdentifierNameError, PropertyName};
-use crate::imports::{LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
+use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, RuntimeTypeName, TypeOwner};
 use crate::module::{
     ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, MemberExpression,
     TupleMember, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
@@ -79,11 +79,13 @@ where
     };
     let executed = Expression::Call(
         CallExpression {
-            callee: member(
+            callee: imports.runtime_function(RuntimeFunctionName::Execute)?,
+            args: vec![
                 member(Expression::Identifier(environment.name), "store")?,
-                "execute",
-            )?,
-            args: vec![member(plan, STEPS)?, arguments, ROOT_VALUE],
+                member(plan, STEPS)?,
+                arguments,
+                ROOT_VALUE,
+            ],
         }
         .boxed(),
     );

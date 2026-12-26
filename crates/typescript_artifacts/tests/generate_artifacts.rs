@@ -1108,7 +1108,7 @@ fn a_loadable_passes_an_empty_list_of_variables() {
     );
     let loadable = without_whitespace(loadable);
     for expected in [
-        "exportdefault(environment:Environment)=>environment.store.execute(",
+        "exportdefault(environment:Environment)=>execute(environment.store,",
         "().steps,[],null,)",
     ] {
         assert!(loadable.contains(expected), "{loadable}");
@@ -1225,7 +1225,7 @@ fn a_parameter_of_a_loadable_does_not_shadow_the_environment() {
     );
     let loadable = without_whitespace(loadable);
     for expected in [
-        "(environment:Environment,...parameters:readonly[environment:Int])=>environment.store.execute(record_plan__",
+        "(environment:Environment,...parameters:readonly[environment:Int])=>execute(environment.store,record_plan__",
         "().steps,parameters,null,)",
     ] {
         assert!(loadable.contains(expected), "{loadable}");
