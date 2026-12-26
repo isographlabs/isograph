@@ -66,7 +66,7 @@ use crate::type_parameter_for_path::{
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, FileSpan, IsographDb, LiteralEdit, LiteralId,
     LiteralSpan, QuickFix, SelectableDefinition, iso_literal, iso_literal_starts_in_file,
-    parsed_iso_literal, written_field_name,
+    parsed_iso_literal, provided_function, written_field_name,
 };
 
 /// What a list of directives stands on.
@@ -200,7 +200,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                     errors.push(error);
                 });
             }
-            errors.extend(provided_error(db, literal, declaration));
+            errors.extend(provided_entity_error(db, literal, declaration));
             errors.into_iter().boxed()
         }
         IsoLiteralItem::Selectable(declaration) => {
@@ -220,6 +220,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                     &mut |error| errors.push(error),
                 );
             }
+            errors.extend(provided_field_error(db, literal, declaration));
             selectable_declaration_errors(db, literal, text, declaration, parsed)
                 .chain(errors)
                 .boxed()
@@ -250,12 +251,15 @@ fn standalone_declaration_error<TProfile: CompilationProfile>(
             if declaration.body.is_some() {
                 return None;
             }
-            let Ok(None) = provided_directive_of(declaration) else {
+            let Ok(None) = provided_directive_of(declaration.directive_set.as_ref()) else {
                 return None;
             };
             "An opaque entity needs a host type. Declare it in an embedded iso call."
         }
-        IsoLiteralItem::Selectable(_) => {
+        IsoLiteralItem::Selectable(declaration) => {
+            let Ok(None) = provided_directive_of(declaration.directive_set.as_ref()) else {
+                return None;
+            };
             "A field needs a resolver. Declare it in an embedded iso call."
         }
         IsoLiteralItem::Loadable(_) => {
@@ -475,7 +479,7 @@ fn unused_names<TName: Copy + Ord>(
 
 /// The error of `@provided` on an entity that has a type from its iso call, or
 /// for which the host language has no type.
-fn provided_error<TProfile: CompilationProfile>(
+fn provided_entity_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     declaration: &EntityDeclaration,
@@ -483,7 +487,7 @@ fn provided_error<TProfile: CompilationProfile>(
     if declaration.body.is_some() {
         return None;
     }
-    let directive = provided_directive_of(declaration).ok()??;
+    let directive = provided_directive_of(declaration.directive_set.as_ref()).ok()??;
     let name = declaration.name.item.0;
     let message = if literal_context(db, literal).is_some() {
         format!(
@@ -495,6 +499,34 @@ fn provided_error<TProfile: CompilationProfile>(
         return None;
     };
     Diagnostic::new(message, LiteralSpan(directive.location)).wrap_some()
+}
+
+/// The error of `@provided` on a field that has a function from its iso call,
+/// or for which not exactly one plugin has the function.
+fn provided_field_error<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    declaration: &SelectableDeclaration,
+) -> Option<Diagnostic<LiteralSpan>> {
+    let directive = provided_directive_of(declaration.directive_set.as_ref()).ok()??;
+    let definition = SelectableDefinition::Field(declaration);
+    let error = if literal_context(db, literal).is_some() {
+        let message = format!(
+            "The iso call gives `{definition}` its function, so the directive `@provided` cannot \
+             be used here."
+        );
+        Diagnostic::new(message, None)
+    } else {
+        let parent = definition.parent(db, literal.client).ok()?;
+        let field = field_key(definition.name().item, parent.reference());
+        provided_function(db, literal.client, field)
+            .as_ref()
+            .err()?
+            .clone()
+    };
+    error
+        .map_location(|_| LiteralSpan(directive.location))
+        .wrap_some()
 }
 
 /// The error of a declaration that is not the first definition of its name.
