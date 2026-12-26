@@ -9,7 +9,7 @@ derive_more = { workspace = true }
 indexmap = { workspace = true }
 intern = { path = "../../relay-crates/intern" }
 prelude = { path = "../prelude" }
-serde = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
 string_key_newtype = { path = "../string_key_newtype" }
 strum = { workspace = true }
 thiserror = { workspace = true }

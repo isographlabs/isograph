@@ -6,7 +6,7 @@ use prelude::Postfix;
 
 /// The shortest text of a finite number. Two literals with the same value, such
 /// as `1` and `1.0`, are the same `FiniteNumber`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 pub struct FiniteNumber(NumberLiteralText);
 
 impl FiniteNumber {

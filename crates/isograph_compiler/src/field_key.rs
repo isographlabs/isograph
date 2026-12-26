@@ -4,15 +4,26 @@ use common_lang_types::{EntityName, SelectableName};
 use intern::InternId;
 use iso_types::{IsoType, ParentKey, ParentKeyId, parent_key};
 use prelude::Postfix;
+use serde::{Serialize, Serializer};
 
 use crate::field_declaration::field_parent;
 use crate::selectable_definition::SelectableDefinition;
 use crate::{ClientId, CompilationProfile, IsographDb};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
 pub struct SelectableKey {
+    #[serde(serialize_with = "serialize_parent")]
     parent: ParentKeyId,
     pub selectable: SelectableName,
+}
+
+/// Serializes the parent, not its number, which can differ between two runs.
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference to the field"
+)]
+fn serialize_parent<S: Serializer>(parent: &ParentKeyId, serializer: S) -> Result<S::Ok, S::Error> {
+    parent.get().serialize(serializer)
 }
 
 pub(crate) fn field_key(selectable: SelectableName, parent: &IsoType) -> SelectableKey {

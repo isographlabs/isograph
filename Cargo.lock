@@ -1150,6 +1150,7 @@ dependencies = [
  "iso_types",
  "isograph_parser",
  "prelude",
+ "serde",
  "span",
  "strum",
 ]
@@ -1283,6 +1284,7 @@ dependencies = [
  "resolve_position_macros",
  "safe_peekable",
  "scoped_stack",
+ "serde",
  "span",
  "strum",
  "thiserror 1.0.69",

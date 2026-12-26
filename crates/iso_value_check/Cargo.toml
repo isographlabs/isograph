@@ -10,6 +10,7 @@ intern = { path = "../../relay-crates/intern" }
 iso_types = { path = "../iso_types" }
 isograph_parser = { path = "../isograph_parser" }
 prelude = { path = "../prelude" }
+serde = { workspace = true, features = ["derive"] }
 span = { path = "../span" }
 strum = { workspace = true }
 

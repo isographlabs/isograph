@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use crate::number::FiniteNumber;
 
 /// A value that a selection passes.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 pub enum ArgumentValue<TVariable> {
     Variable(TVariable),
     String(StringLiteralValue),
@@ -18,13 +18,13 @@ pub enum ArgumentValue<TVariable> {
     Variant(Box<VariantArgumentValue<TVariable>>),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 pub struct ObjectArgumentValue<TVariable> {
     pub entity: EntityName,
     pub entries: BTreeMap<ValueKeyName, ArgumentValue<TVariable>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 pub struct WrapperArgumentValue<TVariable> {
     pub entity: EntityName,
     /// The entity of the declared payload. `None` for a type parameter, so
@@ -34,7 +34,7 @@ pub struct WrapperArgumentValue<TVariable> {
     pub payload: ArgumentValue<TVariable>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 pub struct VariantArgumentValue<TVariable> {
     pub entity: EntityName,
     pub variant: VariantName,
