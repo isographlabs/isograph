@@ -1,0 +1,2 @@
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"The config is not valid: missing field `source_files` at line 1 column 2","range":{"end":{"character":2,"line":0},"start":{"character":1,"line":0}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/isograph.config.json"}}
+{"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"field **Root.name**"},"range":{"end":{"character":42,"line":0},"start":{"character":41,"line":0}}}}

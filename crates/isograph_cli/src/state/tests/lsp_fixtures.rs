@@ -3,7 +3,8 @@ use std::fmt::Write;
 use std::fs;
 use std::path::Path;
 
-use isograph_compiler::ClientId;
+use common_lang_types::Diagnostic;
+use isograph_compiler::{ClientId, ConfigFile, ConfigText};
 use lsp_server::Message;
 use prelude::Postfix;
 use serde_json::{Value, json};
@@ -14,10 +15,11 @@ use super::{
     start_with_capabilities, with_config,
 };
 use crate::adapter::tests::apply_text_edits;
+use crate::discover::config_for_test;
 use crate::effect::IsographEffect;
-use crate::event::IsographEvent;
+use crate::event::{ConfigChangedEvent, DiskScanEvent, IsographEvent};
 use crate::state::IsographState;
-use crate::test_profile::{TestProfile, armed_timer, fire_timer};
+use crate::test_profile::{TestProfile, armed_timer, fire_timer, source_path};
 use crate::timer::TimerPayload;
 
 #[test]
@@ -66,6 +68,7 @@ fn lsp_fixtures() -> std::fmt::Result {
 /// document after the last request.
 fn outputs(case: &Path) -> Result<BTreeMap<String, String>, std::fmt::Error> {
     let mut state = with_config();
+    handle(&mut state, project_on_disk(case).to());
     let (client, rx) = start_with_capabilities(
         &mut state,
         serde_json::from_value(json!({
@@ -189,6 +192,33 @@ fn formatted(
     let edits = formatting_edits(state, client, uri).unwrap_or_default();
     assert_eq!(edits, [], "{name} in {case:?} changes again:\n{formatted}");
     formatted
+}
+
+/// The config of `case` and the source files that the client does not open.
+fn project_on_disk(case: &Path) -> ConfigChangedEvent {
+    let config = files(case, "isograph.config.json")
+        .into_values()
+        .next()
+        .map_or_else(
+            || config_for_test(&["src/**"], "."),
+            |text| ConfigFile::Readable(ConfigText::Json(text)),
+        );
+    let readable = files(case, ".disk")
+        .into_iter()
+        .map(|(name, text)| (name, text.wrap_ok()));
+    let unreadable = files(case, ".unreadable")
+        .into_iter()
+        .map(|(name, error)| (name, Diagnostic::new(error.trim_end(), None).wrap_err()));
+    ConfigChangedEvent {
+        config,
+        scan: DiskScanEvent {
+            complete_subtrees: BTreeSet::new(),
+            files: readable
+                .chain(unreadable)
+                .map(|(name, contents)| (source_path(format!("src/{name}").as_str()), contents))
+                .collect(),
+        },
+    }
 }
 
 fn open(client: ClientId, name: &str, source: &str) -> IsographEvent {

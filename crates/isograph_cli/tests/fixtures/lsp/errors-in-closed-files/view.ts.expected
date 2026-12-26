@@ -1,0 +1,5 @@
+export const c1 = iso(`
+  field Root.page {
+    card
+  }
+`)(f);

@@ -1,0 +1,9 @@
+export const c0 = iso(`field Root.page(size: Size)`)(f);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":0,"character":7},"newName":"Person"}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":0,"character":14},"newName":"nick"}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":1,"character":12},"newName":"Small"}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":0,"character":34},"newName":"home"}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":0,"character":39},"newName":"width"}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///tmp/proj/src/locked.ts","languageId":"typescript","version":1,"text":"export const c1 = iso(`field Root.list(user: User)`)(f);\n"}}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":0,"character":7},"newName":"Person"}}

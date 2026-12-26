@@ -1,0 +1,8 @@
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"The file could not be read: Permission denied (os error 13)","range":{"end":{"character":0,"line":0},"start":{"character":0,"line":0}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/locked.ts"}}
+{"error":{"code":-32803,"message":"Cannot rename while `src/locked.ts` cannot be read, because it may use the name."},"id":1,"jsonrpc":"2.0"}
+{"error":{"code":-32803,"message":"Cannot rename while `src/locked.ts` cannot be read, because it may use the name."},"id":2,"jsonrpc":"2.0"}
+{"error":{"code":-32803,"message":"Cannot rename while `src/locked.ts` cannot be read, because it may use the name."},"id":3,"jsonrpc":"2.0"}
+{"error":{"code":-32803,"message":"Cannot rename while `src/locked.ts` cannot be read, because it may use the name."},"id":4,"jsonrpc":"2.0"}
+{"id":5,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/view.ts":[{"newText":"width","range":{"end":{"character":43,"line":0},"start":{"character":39,"line":0}}}]}}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[],"uri":"file:///tmp/proj/src/locked.ts"}}
+{"id":6,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/locked.ts":[{"newText":"Person","range":{"end":{"character":49,"line":0},"start":{"character":45,"line":0}}}],"file:///tmp/proj/src/model.iso":[{"newText":"Person","range":{"end":{"character":11,"line":0},"start":{"character":7,"line":0}}}]}}}

@@ -680,19 +680,6 @@ fn an_incomplete_host_file_cannot_produce_a_partial_schema_rename() {
 }
 
 #[test]
-fn a_file_that_cannot_be_read_blocks_a_schema_rename() {
-    let text = "iso(`field String.name`)";
-    let mut db = db_with(&[(FIELD, text)]);
-    let error = common_lang_types::Diagnostic::new("The file could not be read.", None);
-    db.set_disk_file(path("src/other.ts"), error.wrap_err());
-    let cursor = occurrence(text, "name", 0).start;
-    assert!(matches!(
-        rename(db.reference(), CLIENT, path(FIELD), cursor, "label"),
-        Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/other.ts")
-    ));
-}
-
-#[test]
 fn the_undefined_head_of_a_value_does_not_block_a_type_parameter_rename() {
     let text = "iso(`field String.page<T>(arg: T) { use(Item(1)) }`)";
     let db = db_with(&[(FIELD, text)]);

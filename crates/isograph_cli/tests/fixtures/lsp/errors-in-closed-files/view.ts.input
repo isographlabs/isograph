@@ -1,0 +1,5 @@
+export const c1 = iso(`field Root.page { card }`)(f);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":0,"character":41}}}
+{"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///tmp/proj/src/closed.ts","languageId":"typescript","version":1,"text":"export const c0 = iso(`field Root.card`)(f);\n"}}}
+{"jsonrpc":"2.0","method":"textDocument/didClose","params":{"textDocument":{"uri":"file:///tmp/proj/src/closed.ts"}}}

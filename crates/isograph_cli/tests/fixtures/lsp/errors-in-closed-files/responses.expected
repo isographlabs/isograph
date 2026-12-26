@@ -1,0 +1,4 @@
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"Field `Root.missing` is not defined.","range":{"end":{"character":48,"line":0},"start":{"character":41,"line":0}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/closed.ts"}}
+{"id":1,"jsonrpc":"2.0","result":[{"range":{"end":{"character":38,"line":0},"start":{"character":34,"line":0}},"uri":"file:///tmp/proj/src/closed.ts"}]}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[],"uri":"file:///tmp/proj/src/closed.ts"}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"Field `Root.missing` is not defined.","range":{"end":{"character":48,"line":0},"start":{"character":41,"line":0}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/closed.ts"}}

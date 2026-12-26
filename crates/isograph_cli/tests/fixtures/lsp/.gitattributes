@@ -1,2 +1,3 @@
 *.input -text whitespace=cr-at-eol
 *.expected -text whitespace=cr-at-eol
+*.disk -text whitespace=cr-at-eol

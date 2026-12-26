@@ -1,0 +1,3 @@
+export const c0 = iso(`
+  field Root.name
+`)(f);

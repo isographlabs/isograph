@@ -3377,26 +3377,6 @@ mod tests {
     }
 
     #[test]
-    fn an_unreadable_file_has_a_diagnostic_until_the_editor_opens_it() {
-        let mut state = with_config();
-        let (client_1, rx) = diagnostics_client(&mut state);
-        let error = Diagnostic::new("The file could not be read.", None);
-        let scan = DiskScanEvent {
-            complete_subtrees: Default::default(),
-            files: (interned("src/x.ts"), error.wrap_err()).wrap_vec(),
-        };
-        let armed = handle(&mut state, scan.to());
-        let sent = published(fire_project(&mut state, armed), rx.reference());
-        let [diagnostic] = sent[X_URI].as_slice() else {
-            panic!("the file has one error");
-        };
-        assert_eq!(diagnostic.message, "The file could not be read.");
-        let armed = handle(&mut state, did_open(client_1, X_URI, CLEAN));
-        let sent = published(fire(&mut state, armed), rx.reference());
-        assert!(sent[X_URI].is_empty());
-    }
-
-    #[test]
     fn diagnostic_columns_are_utf16_code_units() {
         let mut state = with_config();
         let (client_1, rx) = diagnostics_client(&mut state);

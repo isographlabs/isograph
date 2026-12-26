@@ -1,0 +1,2 @@
+struct User { name: String }
+enum Size { Compact }
