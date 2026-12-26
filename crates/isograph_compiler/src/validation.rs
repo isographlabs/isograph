@@ -5,6 +5,7 @@ mod missing_field;
 mod opaque_selection;
 
 pub(crate) use directives::check_directives;
+pub use directives::directives_to_add;
 pub(crate) use expected_enum::{
     EnumSelection, NonEnumType, ParentType, TypeSource, expected_enum_message,
 };

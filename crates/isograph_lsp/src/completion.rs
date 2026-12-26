@@ -3,9 +3,9 @@ use std::collections::BTreeSet;
 use common_lang_types::{RelativePathToSourceFile, SelectionName, TypeParameterName};
 use isograph_compiler::{
     ClientId, CompilationProfile, CompletionCandidate, EntityKeyword, IsographDb, SelectionParent,
-    annotation_that_can_name_a_type_parameter, entity_for_match_arms_path, entity_named,
-    entity_names, item_context, selectables_for_record, type_parameters_for_annotation,
-    variables_in_scope, variants_for_entity, written_description,
+    annotation_that_can_name_a_type_parameter, directives_to_add, entity_for_match_arms_path,
+    entity_named, entity_names, item_context, selectables_for_record,
+    type_parameters_for_annotation, variables_in_scope, variants_for_entity, written_description,
 };
 use isograph_parser::{
     ArmPattern, IsographResolutionNode, MatchArmsPath, SelectionItemParent,
@@ -88,6 +88,21 @@ fn completion_items<TProfile: CompilationProfile>(
             annotation_that_can_name_a_type_parameter(name.reference())
                 .map(|annotation| type_items(db, client, annotation))
         }
+        IsographResolutionNode::IsographDirectiveNameWrapper(name) => {
+            directives_to_add(name.parent.parent.reference())
+                .map(|name| {
+                    completion_item(
+                        &CompletionCandidate {
+                            name,
+                            description: None,
+                            detail: None,
+                        },
+                        lsp_types::CompletionItemKind::KEYWORD,
+                    )
+                })
+                .collect::<Vec<_>>()
+                .wrap_some()
+        }
         IsographResolutionNode::ChunkedRoot(_)
         | IsographResolutionNode::IsoLiteralSlot(_)
         | IsographResolutionNode::LoadableDeclaration(_)
@@ -123,7 +138,6 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::AliasedSelection(_)
         | IsographResolutionNode::IsographFieldDirectiveList(_)
         | IsographResolutionNode::IsographFieldDirective(_)
-        | IsographResolutionNode::IsographDirectiveNameWrapper(_)
         | IsographResolutionNode::EntityValue(_)
         | IsographResolutionNode::VariantValue(_)
         | IsographResolutionNode::WrappedValue(_)
@@ -946,6 +960,41 @@ mod tests {
             "iso(`field Pet.card(|: Pet)`)",
             "iso(`field Pet.card<|>`)",
             "iso(`struct Item { |: Pet }`)",
+        ] {
+            assert_eq!(labels_at(marked), labels(&[]), "{marked}");
+        }
+    }
+
+    #[test]
+    fn a_directive_that_the_place_accepts_is_offered() {
+        let of_field = ["description", "disposable"].as_slice();
+        let of_key = ["description", "id"].as_slice();
+        let description = ["description"].as_slice();
+        for (marked, names) in [
+            ("iso(`field Pet.card @|`)", of_field),
+            ("iso(`field Pet.card to Pet @dis| { name }`)", of_field),
+            ("iso(`field Pet.card @dis|posable`)", of_field),
+            ("iso(`field Pet.card @other @|`)", of_field),
+            ("iso(`struct Item { key: Number @| }`)", of_key),
+            ("iso(`struct Item { key: Number @|`)", of_key),
+            ("iso(`entity Item @|`)", description),
+            ("iso(`enum Item { Some @| }`)", description),
+            ("iso(`field Pet.card(size: Number @|)`)", description),
+            ("iso(`fn(size: Number @|) => name`)", description),
+            ("iso(`field Pet.card @disposable @|`)", description),
+            ("iso(`field Pet.card @| @disposable`)", description),
+        ] {
+            assert_eq!(labels_at(marked), labels(names), "{marked}");
+        }
+    }
+
+    #[test]
+    fn a_directive_that_the_place_does_not_accept_or_has_already_is_not_offered() {
+        for marked in [
+            "iso(`entity Item @description(\"a\") @|`)",
+            "iso(`field Pet.card { name @| }`)",
+            "iso(`field Option<Pet>.card { when Some @| {} }`)",
+            "iso(`fn() => name @|`)",
         ] {
             assert_eq!(labels_at(marked), labels(&[]), "{marked}");
         }

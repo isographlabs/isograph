@@ -107,6 +107,6 @@ pub use type_parameter_for_path::{
     type_parameters_for_annotation, variable_for_path, variables_in_scope,
 };
 pub use validation::{
-    SelectableKey, entities_ignoring_case, fields_ignoring_case, iso_literal_validation_errors,
-    iso_literal_validation_errors_in_file, variable_name_error,
+    SelectableKey, directives_to_add, entities_ignoring_case, fields_ignoring_case,
+    iso_literal_validation_errors, iso_literal_validation_errors_in_file, variable_name_error,
 };

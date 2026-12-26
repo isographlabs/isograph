@@ -1,7 +1,9 @@
 use std::collections::BTreeSet;
 
-use common_lang_types::Diagnostic;
-use isograph_parser::IsographFieldDirectiveList;
+use common_lang_types::{Diagnostic, IsographDirectiveName};
+use isograph_parser::{
+    IsographFieldDirectiveList, IsographFieldDirectiveListParent, IsographFieldDirectiveListPath,
+};
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 
 use super::DirectiveTarget;
@@ -9,6 +11,7 @@ use crate::check_value::{Callee, check_arguments};
 use crate::directive_set::{
     DirectiveDefinition, description_directive, disposable_directive, id_directive,
 };
+use crate::schema::keyword_of;
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
 
 impl DirectiveTarget {
@@ -20,6 +23,32 @@ impl DirectiveTarget {
             Self::Loadable | Self::Selection => vec![],
         }
     }
+}
+
+/// The names of the directives that `list` accepts and does not contain yet.
+pub fn directives_to_add(
+    list: &IsographFieldDirectiveListPath<'_>,
+) -> impl Iterator<Item = IsographDirectiveName> {
+    let target = match list.parent.reference() {
+        IsographFieldDirectiveListParent::EntityDeclaration(entity) => {
+            DirectiveTarget::Entity(keyword_of(entity.inner))
+        }
+        IsographFieldDirectiveListParent::RecordKeyDeclaration(_) => DirectiveTarget::RecordKey,
+        IsographFieldDirectiveListParent::SelectableDeclaration(_) => DirectiveTarget::Field,
+        IsographFieldDirectiveListParent::VariableDeclaration(_) => DirectiveTarget::Parameter,
+        IsographFieldDirectiveListParent::VariantDeclaration(_) => DirectiveTarget::Variant,
+        IsographFieldDirectiveListParent::Selection(_)
+        | IsographFieldDirectiveListParent::VariantSelection(_) => DirectiveTarget::Selection,
+    };
+    let directives = list.inner.0.iter().flatten();
+    let written = directives
+        .map(|directive| directive.item.name.item.0)
+        .collect::<BTreeSet<_>>();
+    target
+        .accepted_directives()
+        .into_iter()
+        .map(|definition| definition.name)
+        .filter(move |name| !written.contains(name))
 }
 
 pub(crate) fn check_directives<TProfile: CompilationProfile>(
