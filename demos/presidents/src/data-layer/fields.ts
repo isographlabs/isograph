@@ -1,6 +1,11 @@
 import { applyDirectly } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
-import type { Connection, Option, Term } from '../__isograph/types';
+import type {
+  Connection,
+  Option,
+  PresidentId,
+  Term,
+} from '../__isograph/types';
 import { log } from '../log';
 import { favorite } from '../storage';
 import { createCell } from './cell';
@@ -129,14 +134,21 @@ export const luckyNumber = iso(`
   return Math.floor(Math.random() * 100);
 });
 
+/** Two sets with the same IDs are equal, in whatever order they were added. */
+export const PresidentIds = iso(`
+  entity PresidentIds
+`)<ReadonlySet<PresidentId>>(
+  (a, b) => a.size === b.size && [...a].every((id) => b.has(id)),
+);
+
 export const terms = iso(`
-  field Root.terms(ids: Array<PresidentId>) to Term @disposable @description(
+  field Root.terms(ids: PresidentIds) to Term @disposable @description(
     "One request returns each president’s first term in presidential order."
   )
 `)(({ parameters: [ids] }) => {
-  const subject = `Root.terms([${ids.join(', ')}])`;
+  const subject = `Root.terms([${[...ids].join(', ')}])`;
   log('constructing', subject);
-  const query = new URLSearchParams(ids.map((id) => ['id', id]));
+  const query = new URLSearchParams([...ids].map((id) => ['id', id]));
   const [wrapper, cancel] = fetchWithCache<ReadonlyArray<Term>>(
     `/terms?${query}`,
   );

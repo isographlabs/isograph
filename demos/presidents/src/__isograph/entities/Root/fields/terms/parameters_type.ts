@@ -1,5 +1,3 @@
-import type { PresidentId } from '../../../../types';
+import type { PresidentIds } from '../../../../types';
 
-export type Root__terms__parameters = readonly [
-  ids: ReadonlyArray<PresidentId>,
-];
+export type Root__terms__parameters = readonly [ids: PresidentIds];

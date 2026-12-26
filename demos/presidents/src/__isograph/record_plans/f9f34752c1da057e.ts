@@ -1,11 +1,16 @@
 import type {
+  Equal,
   NestedPlan,
   SelectionName,
   ValueIndex,
   VariableIndex,
 } from '@isograph/runtime';
-import { equalArray, readFields, returnData } from '@isograph/runtime';
-import { terms as Root__terms__resolver } from '../../data-layer/fields.ts';
+import { readFields, returnData } from '@isograph/runtime';
+import {
+  PresidentIds as PresidentIds__entity,
+  terms as Root__terms__resolver,
+} from '../../data-layer/fields.ts';
+import type { PresidentIds } from '../types';
 import record_plan__585b7f32737dc8b7 from './585b7f32737dc8b7';
 
 let recordPlan: NestedPlan | null = null;
@@ -17,7 +22,7 @@ export default (): NestedPlan => (recordPlan ??= {
       identity: {
         name: 'Root.terms',
         equal: [
-          equalArray(Object.is),
+          PresidentIds__entity as unknown as Equal<PresidentIds>,
         ],
       },
       selfKey: null,

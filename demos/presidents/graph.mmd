@@ -16,7 +16,7 @@ flowchart TB
   n$fn$2("fn(pageSize: Number) => <b>TimelinePage</b>(pageSize)"):::fn
   n$fn$3("fn(termNumber: TermNumber) => <b>GalleryPage</b>(termNumber)"):::fn
   n$fn$4("fn(termNumber: TermNumber) => <b>LineagePage</b>(termNumber)"):::fn
-  subgraph n$fn$1["fn(ids: Array#lt;PresidentId>)"]
+  subgraph n$fn$1["fn(ids: PresidentIds)"]
     n$fn$1$0("<b>Root.terms</b> to <b>Term</b>"):::field
     n$fn$1$0$0("<b>Term.Card</b>"):::fieldWithBox
     n$fn$1$0$1("<b>Term.number</b> to <b>TermNumber</b>"):::field

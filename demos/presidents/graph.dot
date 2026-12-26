@@ -7,7 +7,7 @@ digraph {
   "fn$3" [label=<fn(termNumber: TermNumber) =&gt; <B>GalleryPage</B>(termNumber)> color="#eeb0b0" fillcolor="#fde8e8"]
   "fn$4" [label=<fn(termNumber: TermNumber) =&gt; <B>LineagePage</B>(termNumber)> color="#eeb0b0" fillcolor="#fde8e8"]
   subgraph "cluster fn$1" {
-    graph [label=<fn(ids: Array&lt;PresidentId&gt;)> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#eeb0b0" fillcolor="#fef6f6"]
+    graph [label=<fn(ids: PresidentIds)> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#eeb0b0" fillcolor="#fef6f6"]
     "fn$1$0" [label=<<B>Root.terms</B> to <B>Term</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "fn$1$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     "fn$1$0$1" [label=<<B>Term.number</B> to <B>TermNumber</B>> color="#a3d3bd" fillcolor="#e6f4ee"]

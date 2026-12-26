@@ -2,6 +2,7 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
   ConstructedField,
   DisposableIdentityWithInput,
+  Entity,
   IdentityWithInput,
   MatchesExactString,
   MatchesWhitespaceAndString,
@@ -36,13 +37,16 @@ import type { Term__predecessor__param } from './entities/Term/fields/predecesso
 import type { Term__yearsInOffice__param } from './entities/Term/fields/yearsInOffice/param_type';
 import type { every_type__luckyNumber__param } from './every_type/fields/luckyNumber/param_type';
 import type loadable__3e3a43e463de91fe from './loadables/3e3a43e463de91fe/loadable';
+import type loadable__460d0d3502c5d9c3 from './loadables/460d0d3502c5d9c3/loadable';
 import type loadable__69e1e2a1a39aa6e7 from './loadables/69e1e2a1a39aa6e7/loadable';
 import type loadable__8b0f5dd4ebeb4483 from './loadables/8b0f5dd4ebeb4483/loadable';
 import type loadable__8d5045f10563d686 from './loadables/8d5045f10563d686/loadable';
-import type loadable__ebb1028cee13edb6 from './loadables/ebb1028cee13edb6/loadable';
 import type { Connection, Option, Term } from './types';
 
 type Type0__Term = ItemCleanupPair<ConstructedField<Option<Term>>>;
+export function iso<$T>(
+  literal: $T & MatchesWhitespaceAndString<'entity PresidentIds', $T>,
+): Entity;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field Name.asString', $T>,
 ): <F extends (input: Name__asString__param) => ConstructedField<string>>(
@@ -158,7 +162,7 @@ export function iso<$T>(
     & MatchesExactString<
       `
   // The page waits for one request. No field that Card selects sends its own.
-  fn(ids: Array<PresidentId>) => {
+  fn(ids: PresidentIds) => {
     terms(ids) {
       number
       Card
@@ -167,7 +171,7 @@ export function iso<$T>(
 `,
       $T
     >,
-): typeof loadable__ebb1028cee13edb6;
+): typeof loadable__460d0d3502c5d9c3;
 export function iso<$T>(
   literal: $T & MatchesExactString<`fn() => MountRushmorePage`, $T>,
 ): typeof loadable__69e1e2a1a39aa6e7;

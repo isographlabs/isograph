@@ -4,11 +4,11 @@ import { execute } from '@isograph/runtime';
 import type { Root__terms__read } from '../../entities/Root/fields/terms/output_type';
 import type { Term__Card__output_type } from '../../entities/Term/fields/Card/output_type';
 import record_plan__f9f34752c1da057e from '../../record_plans/f9f34752c1da057e';
-import type { PresidentId, TermNumber } from '../../types';
+import type { PresidentIds, TermNumber } from '../../types';
 
 export default (
   environment: Environment,
-  ...parameters: readonly [ids: ReadonlyArray<PresidentId>]
+  ...parameters: readonly [ids: PresidentIds]
 ) =>
   execute(
     environment.store,
