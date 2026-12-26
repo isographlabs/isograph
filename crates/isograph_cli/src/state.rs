@@ -293,13 +293,10 @@ pub(crate) fn send_lsp_response(
     after: crate::event::AfterCompute,
     body: crate::lsp_request_dispatch::ResponseBody,
 ) -> Vec<IsographEffect> {
-    let Some(send) = sessions.after_compute(after, body) else {
+    let Some(respond) = sessions.after_compute(after, body) else {
         return no_effects();
     };
-    crate::effect::IsographEffect::SendLspResponse(
-        crate::effect::SendLspResponseEffect { send }.boxed(),
-    )
-    .wrap_vec()
+    IsographEffect::SendLspResponse(respond.boxed()).wrap_vec()
 }
 
 fn shut_down<TProfile: CompilationProfile>(
@@ -712,7 +709,6 @@ mod tests {
         );
         let (event_tx, _event_rx) = tokio::sync::mpsc::unbounded_channel();
         let _ = crate::daemon::perform(
-            &crate::effect::SideEffectToken::mint(),
             effect,
             &mut crate::write_artifacts::ArtifactWriter::default(),
             event_tx.reference(),
@@ -767,7 +763,6 @@ mod tests {
         );
         let (event_tx, _event_rx) = tokio::sync::mpsc::unbounded_channel();
         let _ = crate::daemon::perform(
-            &crate::effect::SideEffectToken::mint(),
             effect,
             &mut crate::write_artifacts::ArtifactWriter::default(),
             event_tx.reference(),
@@ -816,7 +811,6 @@ mod tests {
         );
         let (event_tx, _event_rx) = tokio::sync::mpsc::unbounded_channel();
         let _ = crate::daemon::perform(
-            &crate::effect::SideEffectToken::mint(),
             effect,
             &mut crate::write_artifacts::ArtifactWriter::default(),
             event_tx.reference(),
@@ -2790,7 +2784,6 @@ mod tests {
     fn perform_send(effect: crate::effect::IsographEffect) {
         let (event_tx, _event_rx) = tokio::sync::mpsc::unbounded_channel();
         let _ = crate::daemon::perform(
-            &crate::effect::SideEffectToken::mint(),
             effect,
             &mut crate::write_artifacts::ArtifactWriter::default(),
             event_tx.reference(),
@@ -2825,7 +2818,7 @@ mod tests {
                 .outstanding
                 .contains(&id)
         );
-        let send = sessions
+        let respond = sessions
             .after_compute(after, serde_json::json!([]).wrap_ok())
             .expect("after_compute of an outstanding id is Some");
         assert!(
@@ -2837,7 +2830,7 @@ mod tests {
                 .is_empty()
         );
         perform_send(crate::effect::IsographEffect::SendLspResponse(
-            crate::effect::SendLspResponseEffect { send }.boxed(),
+            respond.boxed(),
         ));
         let lsp_server::Message::Response(response) = rx.recv().expect("perform sends on reply")
         else {

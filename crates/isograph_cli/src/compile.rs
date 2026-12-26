@@ -1254,7 +1254,10 @@ mod generation_tests {
                 _ => None,
             })
             .expect("the effects answer the request");
-        (respond.send)(crate::effect::SideEffectToken::mint().reference());
+        respond
+            .sender
+            .send(respond.response.to())
+            .expect("the test holds the receiver");
         let Ok(Message::Response(response)) = messages.try_recv() else {
             panic!("the effect sends one response");
         };

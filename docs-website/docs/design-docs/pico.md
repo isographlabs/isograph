@@ -444,7 +444,7 @@ pub(crate) fn semantic_tokens_response<TProfile: CompilationProfile>(
 
 The session loop in `lsp_socket.rs` tags each incoming message with the `ClientId` that `accept_loop` gave to its connection. `LspRequest`, `LspNotification`, and `LspResponse` carry that `client` across the event channel only. `LSPRequestDispatch` and `LSPNotificationDispatch` take it off the payload and pass it to the handler.
 
-A handler's output never contains a `ClientId`. `TRequest::Result` is the LSP result type. `dispatch_lsp_request` routes the reply by the client the request came in on: `live_sessions.reply(client, id)` returns `AfterCompute`, and `after_compute` sends on that client's `LiveSession.sender`.
+A handler's output never contains a `ClientId`. `TRequest::Result` is the LSP result type. `dispatch_lsp_request` routes the reply by the client the request came in on: `live_sessions.reply(client, id)` returns `AfterCompute`, and `after_compute` returns a `SendLspResponseEffect` with the response and that client's `LiveSession.sender`.
 
 ### Memos are keyed by the narrowest input that determines the result
 

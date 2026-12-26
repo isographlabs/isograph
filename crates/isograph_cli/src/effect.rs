@@ -2,26 +2,10 @@ use freddie_timer::TimerEffect;
 
 use crate::timer::TimerPayload;
 
-pub struct SideEffectToken {
-    _not_send: std::marker::PhantomData<*const ()>,
-}
-
-impl SideEffectToken {
-    pub(crate) fn mint() -> Self {
-        Self {
-            _not_send: std::marker::PhantomData,
-        }
-    }
-}
-
+#[derive(Debug)]
 pub struct SendLspResponseEffect {
-    pub send: Box<dyn FnOnce(&SideEffectToken) + Send>,
-}
-
-impl std::fmt::Debug for SendLspResponseEffect {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("SendLspResponseEffect")
-    }
+    pub sender: crossbeam::channel::Sender<lsp_server::Message>,
+    pub response: lsp_server::Response,
 }
 
 #[derive(Debug)]

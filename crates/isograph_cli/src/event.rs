@@ -69,12 +69,11 @@ impl LiveSessions {
         AfterCompute { client, id }.wrap_some()
     }
 
-    #[expect(clippy::type_complexity)]
     pub fn after_compute(
         &mut self,
         after: AfterCompute,
         body: Result<serde_json::Value, lsp_server::ResponseError>,
-    ) -> Option<Box<dyn FnOnce(&crate::effect::SideEffectToken) + Send>> {
+    ) -> Option<crate::effect::SendLspResponseEffect> {
         let session = self.0.get_mut(&after.client)?;
         if !session.outstanding.remove(&after.id) {
             return None;
@@ -90,17 +89,15 @@ impl LiveSessions {
             error_code = error.as_ref().map(|error| error.code),
             "LSP response to client"
         );
-        let message = lsp_server::Message::Response(lsp_server::Response {
-            id: after.id,
-            result,
-            error,
-        });
-        let send: Box<dyn FnOnce(&crate::effect::SideEffectToken) + Send> =
-            (move |_token: &crate::effect::SideEffectToken| {
-                let _ = sender.send(message);
-            })
-            .boxed();
-        send.wrap_some()
+        crate::effect::SendLspResponseEffect {
+            sender,
+            response: lsp_server::Response {
+                id: after.id,
+                result,
+                error,
+            },
+        }
+        .wrap_some()
     }
 }
 

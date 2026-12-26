@@ -287,11 +287,9 @@ pub(crate) async fn run_effect_loop(
     event_tx: UnboundedSender<IsographEvent>,
     disk_tx: UnboundedSender<DiskRequest>,
 ) {
-    let token = crate::effect::SideEffectToken::mint();
     let mut writer = ArtifactWriter::default();
     while let Some(effect) = effect_rx.recv().await {
         if perform(
-            token.reference(),
             effect,
             &mut writer,
             event_tx.reference(),
@@ -305,7 +303,6 @@ pub(crate) async fn run_effect_loop(
 }
 
 pub(crate) fn perform(
-    token: &crate::effect::SideEffectToken,
     effect: IsographEffect,
     writer: &mut ArtifactWriter,
     event_tx: &UnboundedSender<IsographEvent>,
@@ -317,7 +314,9 @@ pub(crate) fn perform(
             ControlFlow::Break(())
         }
         IsographEffect::SendLspResponse(respond) => {
-            (respond.send)(token);
+            let _ = respond
+                .sender
+                .send(lsp_server::Message::Response(respond.response));
             ControlFlow::Continue(())
         }
         IsographEffect::PublishDiagnostics(publish) => {
@@ -865,7 +864,6 @@ mod tests {
         let (event_tx, mut event_rx) = unbounded_channel();
         let mut perform = |effect| {
             let _ = perform(
-                &crate::effect::SideEffectToken::mint(),
                 effect,
                 &mut writer,
                 event_tx.reference(),
@@ -903,7 +901,6 @@ mod tests {
         let (event_tx, mut event_rx) = unbounded_channel();
         let mut write = |request| {
             let _ = perform(
-                &crate::effect::SideEffectToken::mint(),
                 IsographEffect::WriteArtifacts(crate::effect::WriteArtifactsEffect {
                     folder: folder.clone(),
                     files: crate::state::ArtifactFiles(
@@ -939,7 +936,6 @@ mod tests {
             .expect("the path has one segment");
         let (event_tx, mut event_rx) = unbounded_channel();
         let _ = perform(
-            &crate::effect::SideEffectToken::mint(),
             IsographEffect::WriteArtifacts(crate::effect::WriteArtifactsEffect {
                 folder: artifact_folder_for_test(project.path(), "."),
                 files: crate::state::ArtifactFiles(
@@ -967,7 +963,6 @@ mod tests {
         );
         assert!(
             perform(
-                &crate::effect::SideEffectToken::mint(),
                 IsographEffect::Timer(timer),
                 &mut crate::write_artifacts::ArtifactWriter::default(),
                 event_tx.reference(),
@@ -994,7 +989,6 @@ mod tests {
         );
         drop(guard);
         let _ = perform(
-            &crate::effect::SideEffectToken::mint(),
             IsographEffect::Timer(timer),
             &mut crate::write_artifacts::ArtifactWriter::default(),
             event_tx.reference(),
@@ -1019,7 +1013,6 @@ mod tests {
             TimerPayload::DiagnosticsDebounce,
         );
         let _ = perform(
-            &crate::effect::SideEffectToken::mint(),
             IsographEffect::Timer(timer),
             &mut crate::write_artifacts::ArtifactWriter::default(),
             event_tx.reference(),
