@@ -222,7 +222,7 @@ Follow "Errors" in `docs-website/docs/design-docs/pico.md`.
 - A function asks for exactly the facts that its answer needs. If it gets them, the answer is correct and the function returns it. It returns an error only when it cannot get one of those facts.
 - A function never asks whether something is broken nearby. It does not look for a parse error at a location, compare spans with a list of errors, ask whether a whole declaration is valid, or run a check and discard the errors.
 - A function never reads text that did not parse in order to guess what the author meant.
-- One pass, `project_errors`, collects every error in the project. The compiler writes files only when that pass finds none. A new kind of error must be found by that pass, and no other function guards against it.
+- One pass, `project_errors`, collects every error in the project. The compiler writes files only when that pass finds none, except `built_ins.iso`, which does not depend on the project. A new kind of error must be found by that pass, and no other function guards against it.
 
 Some code does not follow these rules yet. Do not copy it, and do not add to it.
 
