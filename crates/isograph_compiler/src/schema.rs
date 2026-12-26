@@ -5,11 +5,12 @@ use common_lang_types::{
     RelativePathToSourceFile, SelectableName, ValueKeyName, VariantName,
 };
 use intern::string_key::Intern;
-use iso_types::{BUILT_INS, EntityType, IsoType};
+use iso_types::{EntityType, IsoType};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
-    VariantDeclaration, canonical_entity_name, canonical_type, every_item, items_that_parsed,
+    VariantDeclaration, WrappedType, canonical_entity_name, canonical_type, every_item,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -19,7 +20,7 @@ use crate::declaration::unknown_entity_message;
 use crate::declaration_index::{declaration_index, field_names, field_owners};
 use crate::directive_set::{RecordKeyDirectiveSet, record_key_directive_set, written_description};
 use crate::entity_definition::{
-    EntitySource, PayloadSource, declared_body, declared_type, entity_definitions, variant_payload,
+    EntitySource, declared_body, declared_type, entity_definitions, variant_payload, written_type,
 };
 use crate::field_declaration::{field_definition, field_function, field_type, selected_type};
 use crate::resolve_selection::{
@@ -73,15 +74,14 @@ pub fn name_location<TProfile: CompilationProfile>(
     DefinitionLocation::of_name(literal.path, iso_literal_start(db, literal)?, name).wrap_some()
 }
 
-/// The location of each definition of `name`. A built-in entity has a
-/// definition without a location, which is the first one.
+/// The location of each definition of `name`, the first definition first.
 pub fn entity_definition_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> impl Iterator<Item = Option<DefinitionLocation>> {
-    entity_definitions(db, client, name).map(move |definition| {
-        let source = definition.literal?;
+) -> impl Iterator<Item = DefinitionLocation> {
+    entity_definitions(db, client, name).filter_map(move |definition| {
+        let source = definition.literal;
         name_location(db, source.id, source.item.name.location)
     })
 }
@@ -111,33 +111,19 @@ pub(crate) fn selectable_name_locations<TProfile: CompilationProfile>(
 }
 
 /// The definitions of the variant `name` of `entity`, whose variants are those
-/// of its first definition. A built-in variant has no location.
+/// of its first definition.
 pub fn variant_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
     name: VariantName,
-) -> impl Iterator<Item = Option<DefinitionLocation>> {
+) -> impl Iterator<Item = DefinitionLocation> {
     let definition = entity_definitions(db, client, entity).next();
-    let provided = definition
-        .as_ref()
-        .filter(|definition| {
-            definition.literal.is_none()
-                && matches!(
-                    definition.body.reference(),
-                    Ok(ConstructorShape::Enum(variants))
-                        if variants.declared(name.reference()).is_some()
-                )
-        })
-        .map(|_| None);
-    let declared = definition
-        .and_then(|definition| definition.literal)
-        .into_iter()
-        .flat_map(move |source| {
-            variants(source.item, name)
-                .map(move |variant| name_location(db, source.id, variant.name.location))
-        });
-    provided.into_iter().chain(declared)
+    definition.into_iter().flat_map(move |definition| {
+        let source = definition.literal;
+        variants(source.item, name)
+            .filter_map(move |variant| name_location(db, source.id, variant.name.location))
+    })
 }
 
 pub(crate) fn record_keys(
@@ -186,11 +172,11 @@ fn payload_text<TProfile: CompilationProfile>(
     client: ClientId,
     record: &EntityType,
     name: VariantName,
-    payload: PayloadSource<'_>,
+    payload: &WrappedType,
 ) -> Option<String> {
     match variant_payload(db, client, record, name) {
         Ok(ty) => ty.to_string().wrap_some(),
-        Err(()) => payload.written_type(),
+        Err(()) => written_type(payload),
     }
 }
 
@@ -222,8 +208,7 @@ pub fn variant_signature_of_declaration(
     let payload = variant.payload.as_ref();
     (
         canonical_entity_name(parent),
-        payload
-            .and_then(|wrapped| PayloadSource::Annotation(wrapped.item.reference()).written_type()),
+        payload.and_then(|wrapped| written_type(wrapped.item.reference())),
         written_description(variant.directive_set.as_ref()),
     )
 }
@@ -232,8 +217,7 @@ fn variant_description(
     definition: &EntitySource<'_>,
     name: VariantName,
 ) -> Option<DescriptionValue> {
-    let source = definition.literal.as_ref()?;
-    let variant = variants(source.item, name).next()?;
+    let variant = variants(definition.literal.item, name).next()?;
     written_description(variant.directive_set.as_ref())
 }
 
@@ -252,7 +236,7 @@ pub fn key_signature<TProfile: CompilationProfile>(
     entity: EntityName,
     key: ValueKeyName,
 ) -> Option<KeySignature> {
-    let literal = entity_definitions(db, client, entity).next()?.literal?;
+    let literal = entity_definitions(db, client, entity).next()?.literal;
     let declaration = record_keys(literal.item, key).next()?;
     key_signature_of_declaration(literal.item, declaration).wrap_some()
 }
@@ -279,10 +263,7 @@ pub(crate) fn id_member<TProfile: CompilationProfile>(
     let definition = entity_definitions(db, client, entity)
         .next()
         .ok_or_else(|| unknown_entity_diagnostic(entity))?;
-    let Some(literal) = definition.literal else {
-        return None.wrap_ok();
-    };
-    id_key(literal.item)?
+    id_key(definition.literal.item)?
         .map(|key| member_key(db, client, entity, key.key.item.0.unchecked_conversion()))
         .wrap_ok()
 }
@@ -410,11 +391,8 @@ pub fn embedded_entity_names<TProfile: CompilationProfile>(
     entity_names(db, client)
         .iter()
         .filter_map(|name| {
-            let embedded =
-                entity_definitions(db, client, name.dereference()).find(|definition| {
-                    let source = definition.literal.as_ref();
-                    source.is_some_and(|source| literal_context(db, source.id).is_some())
-                })?;
+            let embedded = entity_definitions(db, client, name.dereference())
+                .find(|definition| literal_context(db, definition.literal.id).is_some())?;
             (name.dereference(), keyword_of(embedded.body.reference())).wrap_some()
         })
         .collect()
@@ -425,11 +403,8 @@ pub fn entity_names<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeSet<EntityName> {
-    BUILT_INS
-        .iter()
-        .map(|entry| entry.name)
-        .chain(declaration_index(db, client).entities.keys().copied())
-        .collect()
+    let names = declaration_index(db, client).entities.keys();
+    names.copied().collect()
 }
 
 pub fn entity_literal_context<TProfile: CompilationProfile>(
@@ -439,7 +414,7 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)>> {
     entity_definitions(db, client, name)
         .next()
-        .map(|definition| literal_context(db, definition.literal?.id))
+        .map(|definition| literal_context(db, definition.literal.id))
         .ok_or_else(|| unknown_entity_diagnostic(name))
 }
 
@@ -497,7 +472,7 @@ pub fn variants_for_entity<TProfile: CompilationProfile>(
     client: ClientId,
     entity: EntityName,
 ) -> Vec<VariantCandidate> {
-    variant_candidates(db, client, entity, |_, payload| payload.written_type())
+    variant_candidates(db, client, entity, |_, payload| written_type(payload))
 }
 
 /// The variants of the enum of `record`. The payloads have its type arguments.
@@ -518,7 +493,7 @@ fn variant_candidates<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
-    payload_text: impl Fn(VariantName, PayloadSource<'_>) -> Option<String>,
+    payload_text: impl Fn(VariantName, &WrappedType) -> Option<String>,
 ) -> Vec<VariantCandidate> {
     let Some(definition) = entity_definitions(db, client, entity).next() else {
         return Vec::new();
@@ -549,12 +524,11 @@ pub fn keys_for_entity<TProfile: CompilationProfile>(
     client: ClientId,
     entity: EntityName,
 ) -> Vec<CompletionCandidate<ValueKeyName>> {
-    let definition = entity_definitions(db, client, entity).next();
-    let Some(literal) = definition.and_then(|definition| definition.literal) else {
+    let Some(definition) = entity_definitions(db, client, entity).next() else {
         return Vec::new();
     };
     let mut candidates = BTreeMap::new();
-    declared_keys(literal.item).for_each(|key| {
+    declared_keys(definition.literal.item).for_each(|key| {
         candidates
             .entry(key.key.item.0)
             .or_insert_with(|| CompletionCandidate {
@@ -761,7 +735,6 @@ mod tests {
     ) -> Option<(String, Vec<String>)> {
         let db = db_with(files);
         let mut paths = entity_definition_locations(db.reference(), CLIENT, name.intern().to())
-            .flatten()
             .map(|location| location.path.to_string());
         (paths.next()?, paths.collect()).wrap_some()
     }
@@ -773,7 +746,6 @@ mod tests {
         let definition =
             entity_definition_locations(db.reference(), CLIENT, "Cursor".intern().to())
                 .next()
-                .flatten()
                 .expect("the file declares Cursor after the unclosed enum");
         assert_eq!(&text[definition.span.0.as_usize_range()], "Cursor");
     }
@@ -808,7 +780,6 @@ mod tests {
         let definitions = entity_definition_locations(db.reference(), CLIENT, "User".intern().to());
         assert_eq!(
             definitions
-                .flatten()
                 .map(|location| location.span.0.start as usize)
                 .collect::<Vec<_>>(),
             vec![

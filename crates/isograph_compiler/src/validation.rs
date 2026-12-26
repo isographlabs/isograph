@@ -25,7 +25,7 @@ use indexmap::IndexSet;
 use indexmap::set::Slice;
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
-use iso_types::{BUILT_INS, TypeParameterName, root_type};
+use iso_types::{TypeParameterName, root_type};
 use iso_value_check::MemberNames;
 use isograph_parser::{
     AliasedSelection, ArmPattern, Boolean, EntityDeclaration, EntityNameWrapper, IsoLiteralItem,
@@ -44,8 +44,7 @@ use crate::check_value::{
 };
 use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_with};
 use crate::declaration_index::{
-    definitions_in_order, entity_names_ignoring_case, field_names_ignoring_case,
-    literals_declaring_entity,
+    entity_names_ignoring_case, field_names_ignoring_case, literals_declaring_entity,
 };
 use crate::directive_set::readonly_directive_of;
 use crate::entity_definition::declared_body;
@@ -57,7 +56,8 @@ use crate::resolve_selection::{
     resolve_variant, wildcard_payload,
 };
 use crate::schema::{
-    EntityKeyword, SelectableLiteral, keyword_of, literal_item, source_selectable_definitions,
+    EntityKeyword, SelectableLiteral, SourceIsoLiteralItem, keyword_of, literal_item,
+    source_selectable_definitions,
 };
 use crate::selectable_definition::definitions_in_item;
 use crate::self_selection::self_selection_errors;
@@ -463,16 +463,14 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<Diagnostic<LiteralSpan>> {
     let literals = literals_declaring_entity(db, literal.client(), name.item.0);
-    let related_information = match definitions_in_order(name.item.0, literals).next()? {
-        Some(first) if first == literal => return None,
-        Some(first) => {
-            let earlier = literal_item(db, first)?.entity()?;
-            earlier_declaration(EARLIER_ENTITY, first, earlier.item.name.location).wrap_vec()
-        }
-        None => Vec::new(),
-    };
+    let first = literals.first()?.dereference();
+    if first == literal {
+        return None;
+    }
+    let earlier = literal_item(db, first)?.entity()?;
+    let related = earlier_declaration(EARLIER_ENTITY, first, earlier.item.name.location);
     Diagnostic {
-        related_information,
+        related_information: related.wrap_vec(),
         ..Diagnostic::new(
             format!("Entity `{}` is defined more than once.", name.item.0),
             LiteralSpan(name.location),
@@ -481,20 +479,15 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The definitions of entities whose names are `name` when case is ignored, in
-/// the order of the project. A built-in entity has no literal and is first. The
-/// declarations are left out when none of them differs from `name`.
+/// The definitions of entities whose names are `name` when case is ignored:
+/// those with `@readonly`, and then the others in the order of the project.
+/// Empty when none of them differs from `name`.
 pub fn entities_ignoring_case<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> impl Iterator<Item = (EntityName, Option<DeclarationId>)> {
-    let built_in = BUILT_INS
-        .iter()
-        .map(|entry| entry.name)
-        .filter(move |built_in| built_in.lookup().eq_ignore_ascii_case(name.lookup()))
-        .map(|built_in| (built_in, None));
-    let declared = entity_names_ignoring_case(db, client, name)
+) -> impl Iterator<Item = (EntityName, DeclarationId)> {
+    let definitions = entity_names_ignoring_case(db, client, name)
         .iter()
         .flat_map(move |name| {
             let literals = literals_declaring_entity(db, client, name.dereference());
@@ -502,8 +495,13 @@ pub fn entities_ignoring_case<TProfile: CompilationProfile>(
         })
         .collect::<BTreeMap<_, _>>()
         .into_iter()
-        .map(|(literal, name)| (name.dereference(), literal.dereference().wrap_some()));
-    built_in.chain(declared)
+        .map(|(literal, name)| (name.dereference(), literal.dereference()));
+    let (read_only, others) = definitions.partition::<Vec<_>, _>(|(_, literal)| {
+        literal_item(db, literal.dereference())
+            .and_then(SourceIsoLiteralItem::entity)
+            .is_some_and(|source| readonly_directive_of(source.item).is_some())
+    });
+    read_only.into_iter().chain(others)
 }
 
 /// The definitions of fields on `entity` whose names are `name` when case is
@@ -540,17 +538,12 @@ fn entity_case_error<TProfile: CompilationProfile>(
 ) -> Option<Diagnostic<LiteralSpan>> {
     let own = name.item.0;
     let (other, earlier) = entities_ignoring_case(db, literal.client(), own)
-        .take_while(|definition| definition.dereference() != (own, literal.wrap_some()))
+        .take_while(|(_, earlier)| earlier.dereference() != literal)
         .find(|(other, _)| other.dereference() != own)?;
-    let related_information = match earlier {
-        Some(earlier) => {
-            let source = literal_item(db, earlier)?.entity()?;
-            earlier_declaration(EARLIER_ENTITY, earlier, source.item.name.location).wrap_vec()
-        }
-        None => Vec::new(),
-    };
+    let source = literal_item(db, earlier)?.entity()?;
+    let related = earlier_declaration(EARLIER_ENTITY, earlier, source.item.name.location);
     Diagnostic {
-        related_information,
+        related_information: related.wrap_vec(),
         ..Diagnostic::new(
             format!("The names of the entities `{own}` and `{other}` differ only in case."),
             LiteralSpan(name.location),

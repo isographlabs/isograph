@@ -12,7 +12,7 @@ use isograph_parser::{
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan};
 
-use crate::directive_set::{directive_named, id_directive};
+use crate::directive_set::{directive_named, id_directive, readonly_directive_of};
 use crate::entity_definition::{
     entity_definition, named_type_head, record_key_type, variant_payload, wrapper_payload,
 };
@@ -109,7 +109,12 @@ fn type_parameters<TProfile: CompilationProfile>(
         .flatten()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
         .for_each(|parameter| {
-            check_type_parameter(db, client, &mut parameters, parameter, &mut report);
+            // A project can declare an entity with the name of the parameter.
+            if readonly_directive_of(declaration).is_some() {
+                insert_type_parameter(&mut parameters, parameter, &mut report);
+            } else {
+                check_type_parameter(db, client, &mut parameters, parameter, &mut report);
+            }
         });
     parameters
 }
@@ -122,15 +127,9 @@ pub(crate) fn check_type_parameter<TProfile: CompilationProfile>(
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     let key = parameter.item.0;
-    if let Some(message) = type_parameter_name_error(key) {
-        report(Diagnostic::new(message, LiteralSpan(parameter.location)));
-    }
-    if !parameters.insert(key) {
-        report(Diagnostic::new(
-            format!("The type parameter `{key}` is declared more than once."),
-            LiteralSpan(parameter.location),
-        ));
-    } else if entity_definition(db, client, key.unchecked_conversion()).is_some() {
+    if insert_type_parameter(parameters, parameter, report).is_some()
+        && entity_definition(db, client, key.unchecked_conversion()).is_some()
+    {
         report(Diagnostic::new(
             format!(
                 "The type parameter `{key}` has the name of a type, so the name would refer to two types."
@@ -138,6 +137,26 @@ pub(crate) fn check_type_parameter<TProfile: CompilationProfile>(
             LiteralSpan(parameter.location),
         ));
     }
+}
+
+/// `None` if `parameters` has the name already, which is an error.
+fn insert_type_parameter(
+    parameters: &mut IndexSet<TypeParameterName>,
+    parameter: &WithSpan<TypeParameterNameWrapper>,
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) -> Option<()> {
+    let key = parameter.item.0;
+    if let Some(message) = type_parameter_name_error(key) {
+        report(Diagnostic::new(message, LiteralSpan(parameter.location)));
+    }
+    if parameters.insert(key) {
+        return ().wrap_some();
+    }
+    report(Diagnostic::new(
+        format!("The type parameter `{key}` is declared more than once."),
+        LiteralSpan(parameter.location),
+    ));
+    None
 }
 
 fn invalid_initial<T: Lookup + Copy>(name: T) -> Option<T> {

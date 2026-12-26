@@ -87,7 +87,7 @@ The compiler does not support names that differ only in case. Two entities canno
 
 In this document, "source file" keeps its existing meaning: a file of the project that contains iso literals. A source is not a source file.
 
-The list of sources and its trait are the intended design and are not implemented. The core reads the built-in entities and the iso literals directly, and they are the only sources.
+The list of sources and its trait are the intended design and are not implemented. The core reads the iso literals directly, and they are the only source. The built-in entities are the iso literals of `built_ins.iso`. The compiler has the text of this file and writes a copy into `__isograph`, so that go to definition can open it. The writer of the generated files reads the copy to compare it with the text, and replaces it if it differs. No declaration comes from the copy.
 
 A function constructs a field's value. The function produces the value by any means: it reads its record, calls a REST endpoint, opens a subscription. The framework does not know which means the function uses, and it does not inspect the value.
 

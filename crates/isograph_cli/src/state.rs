@@ -1255,6 +1255,7 @@ mod tests {
         isograph_compiler::source_file_paths(state.db.reference(), state.compiler_client)
             .iter()
             .map(|path| path.lookup())
+            .filter(|path| path.dereference() != "__isograph/built_ins.iso")
             .collect()
     }
 

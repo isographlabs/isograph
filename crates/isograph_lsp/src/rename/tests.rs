@@ -412,6 +412,18 @@ fn rename_refuses_the_names_in_a_declaration_with_the_readonly_directive() {
 }
 
 #[test]
+fn an_entity_can_get_the_name_of_a_type_parameter_of_a_built_in_entity() {
+    let text = "struct Item(String)";
+    let db = db_with(&[("src/types.iso", text)]);
+    let file = path("src/types.iso");
+    let name = occurrence(text, "Item", 0);
+    assert_eq!(
+        rename(db.reference(), CLIENT, file, name.start, "T"),
+        BTreeMap::from([(file, name.wrap_vec())]).wrap_ok()
+    );
+}
+
+#[test]
 fn an_unaliased_field_rename_cannot_create_an_invalid_response_key() {
     let text = "iso(`field String.name`); iso(`field String.page { label: name, name }`)";
     let db = db_with(&[(FIELD, text)]);

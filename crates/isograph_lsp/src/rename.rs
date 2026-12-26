@@ -262,8 +262,7 @@ fn entity_places<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> LSPRuntimeResult<RangesByFile> {
-    let definition = one_definition(name, entity_definition_locations(db, client, name))?
-        .ok_or(LSPRuntimeError::ExpectedError)?;
+    let definition = one_definition(name, entity_definition_locations(db, client, name))?;
     places_in_project(db, client, definition, entity_uses(db, client, name))
 }
 
@@ -298,8 +297,7 @@ fn variant_places<TProfile: CompilationProfile>(
     let definition = one_definition(
         format_args!("{entity}.{name}"),
         variant_definitions(db, client, entity, name),
-    )?
-    .ok_or(LSPRuntimeError::ExpectedError)?;
+    )?;
     let uses = variant_uses(db, client, entity, name);
     let places = places_in_project(db, client, definition, uses)?;
     check_selections(db, client, uses)?;
@@ -735,6 +733,8 @@ fn check_one_parameter<T: PartialEq + Copy + Display>(
     one_definition(name, parameters_in_scope(scopes, scope, name.dereference())).map(drop)
 }
 
+/// The names of the type parameters in the project. Those of a declaration with
+/// `@readonly` are left out, because they can be the name of an entity.
 fn type_parameters_in_project<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -743,9 +743,9 @@ fn type_parameters_in_project<TProfile: CompilationProfile>(
         .iter()
         .flat_map(move |path| iso_literals_in_file(db, client, path.dereference()))
         .flatten()
-        .flat_map(move |literal| {
-            type_parameter_scopes(parsed_iso_literal(db, literal.iso_literal_text.clone()))
-        })
+        .map(move |literal| parsed_iso_literal(db, literal.iso_literal_text.clone()))
+        .filter(|parsed| read_only_declaration(parsed).is_none())
+        .flat_map(type_parameter_scopes)
         .map(|(name, _)| name)
 }
 
@@ -778,10 +778,7 @@ fn check_parent_entity<TProfile: CompilationProfile>(
         ))
         .wrap_err();
     }
-    if let Some(definition) = definition {
-        check_edit(db, client, definition.path, definition.span)?;
-    }
-    ().wrap_ok()
+    check_edit(db, client, definition.path, definition.span)
 }
 
 fn check_selections<TProfile: CompilationProfile>(
