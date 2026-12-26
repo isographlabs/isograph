@@ -49,7 +49,7 @@ impl Keyword {
                 "entity" => Self::Entity.wrap_some(),
                 "struct" => Self::Struct.wrap_some(),
                 "enum" => Self::Enum.wrap_some(),
-                _ => None,
+                _ => unreachable!("ENTITY_REGEX captures one of these words"),
             };
         }
         if FN_REGEX.is_match(text) {

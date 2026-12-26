@@ -36,13 +36,16 @@ pub fn lsp_semantic_tokens_for_file<TProfile: CompilationProfile>(
     let comments = comment_tokens(db, client, path)
         .as_ref()?
         .iter()
-        .filter_map(|comment| {
+        .map(|comment| {
+            let location = comment
+                .location
+                .expect("a comment is in the text of its file");
             let tokens = LiteralTokens {
                 start: IsoLiteralStartIndex(0),
                 tokens: std::slice::from_ref(comment),
                 selectable_kinds: &[],
             };
-            (comment.location?.start, tokens).wrap_some()
+            (location.start, tokens)
         });
     let mut tokens = literals.chain(comments).collect::<Vec<_>>();
     tokens.sort_by_key(|(start, _)| start.dereference());

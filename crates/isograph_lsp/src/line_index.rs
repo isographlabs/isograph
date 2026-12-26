@@ -174,14 +174,18 @@ pub fn iso_literal_line_index<TProfile: CompilationProfile>(
     let comment = comment_tokens(db, client, path)
         .as_ref()?
         .last()
-        .and_then(|token| token.location);
+        .map(|token| {
+            token
+                .location
+                .expect("a comment is in the text of its file")
+        });
     let end = literal
         .into_iter()
         .chain(comment)
         .map(|last| last.as_usize_range().end)
         .max()
         .unwrap_or(0);
-    LineIndex::new(contents.get(..end)?).wrap_some()
+    LineIndex::new(&contents[..end]).wrap_some()
 }
 
 pub(crate) fn byte_offset_at_lsp_position<TProfile: CompilationProfile>(
