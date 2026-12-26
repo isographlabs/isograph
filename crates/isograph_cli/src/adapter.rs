@@ -11,6 +11,7 @@ use isograph_compiler::{
     IsoSourceKind, IsographDb, artifact_folder,
 };
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
+use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
 use pico::Database;
 use prelude::Postfix;
 use tracing::warn;
@@ -402,9 +403,15 @@ fn artifact_uri<TProfile: CompilationProfile>(
     file_uri(folder.join(path).reference()).ok()
 }
 
+/// The characters that `url` does not encode in a path, although RFC 3986 does
+/// not allow them there. `lsp_types::Uri` rejects them.
+const NOT_ENCODED_BY_URL: &AsciiSet = &CONTROLS.add(b'[').add(b']').add(b'^').add(b'|');
+
 pub(crate) fn file_uri(absolute: &AbsolutePath) -> Result<lsp_types::Uri, PathUriError> {
-    let url =
+    let mut url =
         url::Url::from_file_path(absolute.as_path()).map_err(|()| PathUriError::NotAbsolute)?;
+    let path = utf8_percent_encode(url.path(), NOT_ENCODED_BY_URL).to_string();
+    url.set_path(path.as_str());
     url.as_str()
         .parse::<lsp_types::Uri>()
         .map_err(PathUriError::InvalidUri)
@@ -737,6 +744,20 @@ pub(crate) mod tests {
             relative_of(db.reference(), uri.as_str()),
             source_path("src/a b/é.ts")
         );
+    }
+
+    #[test]
+    fn a_path_with_any_printable_ascii_character_has_a_uri_and_round_trips() {
+        let db = db_with(&[]);
+        for character in ' '..='~' {
+            let path = source_path(format!("src/a{character}b.ts").as_str());
+            let uri = uri_for_path(db.reference(), path);
+            assert_eq!(
+                uri.map(|uri| relative_from_uri(db.reference(), uri.reference())),
+                path.wrap_ok().wrap_ok(),
+                "{character}"
+            );
+        }
     }
 
     #[test]
