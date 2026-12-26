@@ -288,6 +288,9 @@ importers:
       '@isograph/disposable-types':
         specifier: workspace:*
         version: link:../isograph-disposable-types
+      '@isograph/reference-counted-pointer':
+        specifier: workspace:*
+        version: link:../isograph-reference-counted-pointer
     devDependencies:
       typescript:
         specifier: 5.6.3
