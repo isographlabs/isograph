@@ -117,15 +117,17 @@ type PlanValue = { readonly value: unknown; readonly pointer: ReferenceCountedPo
 /** `source` is the field that `record` came from, or `null` for the record of a top-level `fn`. */
 function runPlan(store: Store, plan: ExecutionPlan, variables: Variables, record: unknown, source: ReferenceCountedPointer<unknown> | null, capturedValues: ReadonlyArray<PlanValue>): ItemCleanupPair<ConstructedRecord>;
 // from libs/isograph-runtime/src/getOrCreateStore.ts, in a `Map` by name and `self`
-type Entry = { readonly self: unknown; readonly args: ReadonlyArray<unknown>; readonly value: unknown; readonly pointer: ReferenceCountedPointer<unknown> };
+type Entry = { readonly self: unknown; readonly args: ReadonlyArray<unknown>; readonly value: unknown; readonly cleanup: CleanupFn; uses: number; timeout: ReturnType<typeof setTimeout> | undefined };
+/** A store belongs to one project, because the name in `identity` does not contain the project. */
+export function createGetOrCreateStore(options?: { readonly keepUnusedForMs?: number }): Store;
 ```
 
 - The no-op store returns `construct()`. The end of the only use is the end of the value.
-- The get-or-create store keeps each value in a reference-counted pointer, with the package `@isograph/reference-counted-pointer`. When the count becomes 0, it cleans up the value and forgets it. With `createGetOrCreateStore({ keepUnusedForMs: 30_000 })` it does so 30 seconds later, and a new use before then takes the value as it is. What only this value used is cleaned up together with it, without another 30 seconds.
+- The get-or-create store counts the uses of each value. When the count becomes 0, it cleans up the value and forgets it. With `createGetOrCreateStore({ keepUnusedForMs: 30_000 })` it does so 30 seconds later, unless a new use starts before then. What only this value used is cleaned up together with it, without another 30 seconds.
 
 A value that is kept is not paused. If nobody uses `funFact` for 30 seconds, its request goes on, and so does the side effect of a field with `@disposable`, such as a timer.
 
-A field uses the values that it selected, and a `fn` uses the values that it captured. A function that receives the record itself, such as the one of a member, uses the field that the record came from. The runtime holds each value of a plan in a reference-counted pointer too, in `PlanValue`. The plan has one reference until its cleanup, and each field or `fn` that reads the value has its own. The use in the store ends with the last of these references. A store can therefore clean up unused values in any order, and a kept value never reads one that was cleaned up.
+A field uses the values that it selected, and a `fn` uses the values that it captured. A function that receives the record itself, such as the one of a member, uses the field that the record came from. The runtime holds each value of a plan in a reference-counted pointer, in `PlanValue`. The plan has one reference until its cleanup, and each field or `fn` that reads the value has its own. The use in the store ends with the last of these references. A store can therefore clean up unused values in any order, and a kept value never reads one that was cleaned up.
 
 - The cleanup of a page ends its use of each step in reverse order. A step with `to` first cleans up the result of `mergedSelectionSet`, which releases the nested fields, and then ends its use of the field.
 - The cleanup of a field runs first, and then the field releases what it used.
@@ -201,7 +203,7 @@ Steps 2 to 4 are done. The stores are built one after another. Step 6 starts whe
 1. The steps have `identity` with `name`: #2231.
 2. `Store` has only `findOrConstruct`, still without `equal`: #2232.
 3. `transpose` receives the function that constructs: #2233.
-4. The runtime holds the values of a plan in reference-counted pointers. A `fn` can be called while a field uses it, and its open calls end with it. `mental-model.md` says so too.
+4. The runtime holds the values of a plan in reference-counted pointers. A `fn` can be called while a field uses it, and its open calls end with it: #2239.
 5. When the owner agrees with "How cells combine": `applyCell` and `DataCell`. `yearsInOffice` uses `applyCell`.
 6. After the same agreement: the result of a `fn` is a cell. This changes its generated type, `load` of the three pagination hooks, `mental-model.md`, and `App`, `FavoritesPage` and `RevealFunFact` of the demo.
 7. An opaque entity accepts a comparison, in `iso.ts`, the Babel plugin and the SWC plugin.
