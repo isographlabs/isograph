@@ -5,7 +5,7 @@ use isograph_compiler::{
     ExecutionPlanStepTarget, HostLanguage, IsographDb, LoadablePlanKey, LoadableStep,
     MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, PlanVariable,
     RecordPlanKey, RecordPlanReader, SelectableDeclarationDirectiveSet, SelectableFunction,
-    SelectableKey, ValueIndex, VariantStep, field_function, nested_record_plan,
+    SelectableKey, ValueIndex, VariantStep, WrittenFieldName, field_function, nested_record_plan,
 };
 use isograph_parser::Boolean;
 use pico_macros::memo;
@@ -133,6 +133,7 @@ fn variant_step_expression<TProfile: CompilationProfile>(
         SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
         field,
         None,
+        None,
         Vec::new(),
         Expression::Null,
         nested_plan_expression(db, variant.nested.reference(), imports)?.wrap_some(),
@@ -146,6 +147,7 @@ fn selection_set_step_expression(
     step_object(
         SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
         imports.runtime_function(RuntimeFunctionName::ReturnData)?,
+        None,
         None,
         Vec::new(),
         selection_set_expression(selection_set, imports)?,
@@ -219,12 +221,22 @@ fn step_expression<TProfile: CompilationProfile>(
         ExecutionPlanStepTarget::Opaque => None,
         ExecutionPlanStepTarget::To(key) => nested_plan_expression(db, key, imports)?.wrap_some(),
     };
-    step_object(step.directive_set, field, step.self_key, args, data, nested)?.wrap_ok()
+    step_object(
+        step.directive_set,
+        field,
+        step.identity.as_ref(),
+        step.self_key,
+        args,
+        data,
+        nested,
+    )?
+    .wrap_ok()
 }
 
 fn step_object(
     directive_set: SelectableDeclarationDirectiveSet,
     field: Expression,
+    identity: Option<&WrittenFieldName>,
     self_key: Option<SelectableName>,
     args: Vec<Expression>,
     data: Expression,
@@ -238,12 +250,20 @@ fn step_object(
         (Some(_), SelectableDeclarationDirectiveSet::None(_)) => "ConstructField",
         (Some(_), SelectableDeclarationDirectiveSet::Disposable(_)) => "ConstructDisposableField",
     };
+    let identity = match identity {
+        None => Expression::Null,
+        Some(name) => {
+            let name = property("name", Expression::String(name.to_string()))?;
+            Expression::Object(name.wrap_vec())
+        }
+    };
     let self_key = self_key.map_or(Expression::Null, |key| {
         Expression::String(key.lookup().to_owned())
     });
     let common = [
         property("kind", Expression::String(kind.to_owned()))?,
         property("field", field)?,
+        property("identity", identity)?,
         property("selfKey", self_key)?,
         property("args", Expression::Array(args))?,
         property("data", data)?,

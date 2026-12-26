@@ -1796,7 +1796,7 @@ fn the_step_of_a_selection_set_returns_its_data() {
     let text = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
     assert!(
         text.contains(
-            "{kind:'ConstructOpaqueField',field:returnData,selfKey:null,args:[],data:[{alias:'title'asSelectionName,valueIndex:0asValueIndex,},],}"
+            "{kind:'ConstructOpaqueField',field:returnData,identity:null,selfKey:null,args:[],data:[{alias:'title'asSelectionName,valueIndex:0asValueIndex,},],}"
         ),
         "{text}"
     );
@@ -1867,9 +1867,9 @@ fn the_step_of_a_member_calls_a_function_of_the_runtime() {
         .map(|(_, text)| without_whitespace(text))
         .collect::<String>();
     for expected in [
-        "{kind:'ConstructField',field:selectMember('cursor'),selfKey:null,args:[],data:null,nested:wholeRecord,}",
-        "{kind:'ConstructField',field:selectListMember('edges'),selfKey:null,args:[],data:null,nested:record_plan__",
-        "{kind:'ConstructField',field:selectMember('node'),selfKey:null,args:[],data:null,nested:record_plan__",
+        "{kind:'ConstructField',field:selectMember('cursor'),identity:null,selfKey:null,args:[],data:null,nested:wholeRecord,}",
+        "{kind:'ConstructField',field:selectListMember('edges'),identity:null,selfKey:null,args:[],data:null,nested:record_plan__",
+        "{kind:'ConstructField',field:selectMember('node'),identity:null,selfKey:null,args:[],data:null,nested:record_plan__",
     ] {
         assert!(plans.contains(expected), "{expected}\n{plans}");
     }
@@ -1958,8 +1958,9 @@ const WITH_IDS: &str = "
     export const OfAny = iso(`field<T> Row<T>.OfAny`)(() => null);
     export const Text = iso(`field Blank.Text`)(() => null);
     export const Every = iso(`field<T> T.Every`)(() => null);
+    export const Draft = iso(`field User.Draft<T>(initial: T)`)(() => null);
     export const Page = iso(`field Root.Page {
-        user { Card, Every, loadCard: fn() => Card }
+        user { Card, Every, Draft<Number>(1), loadCard: fn() => Card }
         row { OfNumber, OfAny }
         blank { Text }
     }`)(() => null);
@@ -1991,23 +1992,28 @@ fn the_type_of_self_is_the_type_of_the_id() {
 }
 
 #[test]
-fn a_step_names_the_id_of_the_record_of_its_field() {
+fn a_step_names_its_field_without_type_parameters_and_the_id_of_the_record() {
     let artifacts = generated(&[(HOME_PAGE, WITH_IDS)]);
     let plans = artifacts
         .iter()
         .filter(|(path, _)| path.as_str().contains("record_plans/"))
         .map(|(_, text)| without_whitespace(text))
         .collect::<String>();
-    for (field, self_key) in [
-        ("User__Card__resolver", "'id'"),
-        ("Row__OfAny__resolver", "'key'"),
-        ("Row__OfNumber$Number__resolver", "'key'"),
-        ("Blank__Text__resolver", "null"),
-        ("every_type__Every__resolver", "null"),
-        ("selectMember('name')", "null"),
-        ("Root__Page__resolver", "null"),
+    for (field, identity, self_key) in [
+        ("User__Card__resolver", "{name:'User.Card',}", "'id'"),
+        ("User__Draft__resolver", "null", "'id'"),
+        ("Row__OfAny__resolver", "null", "'key'"),
+        (
+            "Row__OfNumber$Number__resolver",
+            "{name:'Row<Number>.OfNumber',}",
+            "'key'",
+        ),
+        ("Blank__Text__resolver", "{name:'Blank.Text',}", "null"),
+        ("every_type__Every__resolver", "null", "null"),
+        ("selectMember('name')", "null", "null"),
+        ("Root__Page__resolver", "{name:'Root.Page',}", "null"),
     ] {
-        let step = format!("field:{field},selfKey:{self_key},");
+        let step = format!("field:{field},identity:{identity},selfKey:{self_key},");
         assert!(plans.contains(step.as_str()), "{step}\n{plans}");
     }
 }

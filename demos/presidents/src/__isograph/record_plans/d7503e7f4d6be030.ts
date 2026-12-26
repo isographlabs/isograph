@@ -10,6 +10,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: selectVariant('TermEnd.Completed'),
+      identity: null,
       selfKey: null,
       args: [],
       data: null,
@@ -18,6 +19,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: selectVariant('TermEnd.DiedInOffice'),
+      identity: null,
       selfKey: null,
       args: [],
       data: null,
@@ -26,6 +28,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: selectVariant('TermEnd.Resigned'),
+      identity: null,
       selfKey: null,
       args: [],
       data: null,
