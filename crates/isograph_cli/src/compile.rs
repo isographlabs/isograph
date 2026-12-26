@@ -254,27 +254,26 @@ pub(crate) fn stop_writing<TProfile: CompilationProfile>(
 
 /// Shows `message` in each connected editor.
 fn show_error(sessions: &LiveSessions, message: String) -> Vec<IsographEffect> {
-    let params = lsp_types::ShowMessageParams {
+    let params = serde_json::to_value(lsp_types::ShowMessageParams {
         typ: lsp_types::MessageType::ERROR,
         message,
-    };
-    serde_json::to_value(params)
-        .map_err(|error| tracing::warn!(%error, "showMessage"))
-        .into_iter()
-        .flat_map(|params| {
-            sessions.0.values().map(move |session| {
-                IsographEffect::PublishDiagnostics(
-                    PublishDiagnosticsEffect {
-                        sender: session.sender.clone(),
-                        notifications: lsp_server::Notification {
-                            method: ShowMessage::METHOD.to_owned(),
-                            params: params.clone(),
-                        }
-                        .wrap_vec(),
+    })
+    .expect("a number and a string have a JSON form");
+    sessions
+        .0
+        .values()
+        .map(|session| {
+            IsographEffect::PublishDiagnostics(
+                PublishDiagnosticsEffect {
+                    sender: session.sender.clone(),
+                    notifications: lsp_server::Notification {
+                        method: ShowMessage::METHOD.to_owned(),
+                        params: params.clone(),
                     }
-                    .boxed(),
-                )
-            })
+                    .wrap_vec(),
+                }
+                .boxed(),
+            )
         })
         .collect()
 }
@@ -410,9 +409,7 @@ fn write_built_ins<TProfile: CompilationProfile>(
     }
     IsographEffect::WriteBuiltIns(WriteBuiltInsEffect {
         folder: artifact_folder(input.db).as_ref().ok()?.clone(),
-        file: built_ins_file()
-            .map_err(|error| tracing::error!(error = %error.message, "built-ins not written"))
-            .ok()?,
+        file: built_ins_file(),
         version: state.version,
     })
     .wrap_some()
@@ -426,7 +423,7 @@ fn generated_files<TProfile: CompilationProfile>(
     let files = TProfile::HostLanguage::generate_artifacts(input.db, input.client)?
         .into_iter()
         .cloned()
-        .chain(std::iter::once(built_ins_file()?));
+        .chain(std::iter::once(built_ins_file()));
     (folder, ArtifactFiles(files.collect())).wrap_ok()
 }
 
@@ -1165,10 +1162,7 @@ mod generation_tests {
             panic!("expected one write of the built-ins, found {effects:?}");
         };
         assert_eq!(write.folder, folder());
-        assert_eq!(
-            write.file,
-            isograph_compiler::built_ins_file().expect("the name of the file is a path")
-        );
+        assert_eq!(write.file, isograph_compiler::built_ins_file());
     }
 
     #[test]

@@ -8,7 +8,7 @@ use tempfile::{NamedTempFile, TempPath};
 /// A sibling file can replace the destination with a single rename.
 pub(crate) fn stage_file(path: &AbsolutePath, text: &str) -> io::Result<TempPath> {
     let path = path.as_path();
-    let directory = path.parent().ok_or(io::ErrorKind::InvalidInput)?;
+    let directory = path.parent().expect("a file is in a folder");
     let (mut temp, permissions) = match path.metadata() {
         Ok(metadata) => {
             let permissions = metadata.permissions();

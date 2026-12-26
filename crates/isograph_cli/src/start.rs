@@ -1,4 +1,4 @@
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::ExitCode;
 use std::thread;
 use std::time::{Duration, Instant};
@@ -51,8 +51,6 @@ pub(crate) enum WaitError {
     Exited,
     #[error("the daemon did not open the lsp port within {DEADLINE:?}")]
     TimedOut,
-    #[error("the port file {} has no parent directory", .0.display())]
-    NoDirectory(PathBuf),
     #[error("could not watch the port file's directory: {0}")]
     Watch(#[from] notify::Error),
     #[error("{0}")]
@@ -75,7 +73,7 @@ pub(crate) fn wait_until_listening(
     let directory = port_path
         .as_path()
         .parent()
-        .ok_or_else(|| WaitError::NoDirectory(port_path.as_path().to_owned()))?;
+        .expect("the port file is in the folder of the lock file");
     let (event_tx, event_rx) = crossbeam::channel::unbounded();
     let mut watcher = notify::recommended_watcher({
         let event_tx = event_tx.clone();

@@ -430,14 +430,13 @@ fn write_artifacts(
 }
 
 fn write_artifact(file: &AbsolutePath, text: &str) -> Result<(), WriteArtifactsError> {
-    if let Some(parent) = file.as_path().parent() {
-        std::fs::create_dir_all(parent).map_err(|source| {
-            WriteArtifactsError::CreateFolder(PathError {
-                path: parent.to_owned(),
-                source,
-            })
-        })?;
-    }
+    let parent = file.as_path().parent().expect("a file is in a folder");
+    std::fs::create_dir_all(parent).map_err(|source| {
+        WriteArtifactsError::CreateFolder(PathError {
+            path: parent.to_owned(),
+            source,
+        })
+    })?;
     crate::write_file::stage_file(file, text)
         .and_then(|temp| crate::write_file::replace_file(temp, file))
         .map_err(|source| {

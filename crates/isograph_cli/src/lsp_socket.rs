@@ -159,8 +159,6 @@ fn session(
 
 #[derive(Debug, thiserror::Error)]
 enum StartSessionError {
-    #[error("serializing the server capabilities: {0}")]
-    SerializeCapabilities(serde_json::Error),
     #[error("lsp initialize: {0}")]
     Initialize(#[from] InitializeError),
     #[error("posting the started session: {0}")]
@@ -223,7 +221,7 @@ fn start_session(
         .wrap_some(),
         ..Default::default()
     })
-    .map_err(StartSessionError::SerializeCapabilities)?;
+    .expect("the capabilities are the same for each session and have a JSON form");
     let params = initialize(connection, capabilities)?;
     let (assign, assigned) = crossbeam::channel::bounded(1);
     event_tx

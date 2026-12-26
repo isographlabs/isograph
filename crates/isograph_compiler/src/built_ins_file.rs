@@ -1,7 +1,7 @@
 use std::fmt::Display;
 use std::path::Path;
 
-use common_lang_types::{ArtifactPath, DescriptionValue, DiagnosticResult, EntityName};
+use common_lang_types::{ArtifactPath, DescriptionValue, EntityName};
 use iso_types::{BUILT_INS, NamedEntity, Payload, Shape, written_payload};
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{LineEnding, format_standalone_declaration, parse_iso_literal};
@@ -18,9 +18,10 @@ const HEADER: &str = "\
 ";
 
 /// The generated file that declares the built-in entities.
-pub fn built_ins_file() -> DiagnosticResult<(ArtifactPath, String)> {
-    let path = ArtifactPath::try_from(FILE_NAME.to_owned())?;
-    (path, built_ins_text()).wrap_ok()
+pub fn built_ins_file() -> (ArtifactPath, String) {
+    let path = ArtifactPath::try_from(FILE_NAME.to_owned())
+        .expect("the name of a file is the path of an artifact");
+    (path, built_ins_text())
 }
 
 /// Whether `path` names the generated file, also in the artifact folder of an
@@ -98,7 +99,7 @@ mod tests {
 
     #[test]
     fn the_file_declares_every_built_in_entity_in_the_order_of_their_names() {
-        let (path, text) = built_ins_file().expect("the name of the file is a path");
+        let (path, text) = built_ins_file();
         assert_eq!(path.as_str(), "built_ins.iso");
         assert_eq!(text, EXPECTED);
     }

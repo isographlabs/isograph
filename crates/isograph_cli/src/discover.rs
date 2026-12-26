@@ -250,8 +250,6 @@ pub(crate) struct PortFile {
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum WritePortFileError {
-    #[error("could not encode the port file: {0}")]
-    Encode(serde_json::Error),
     #[error("could not write {}: {}", .0.path.display(), .0.source)]
     Write(WritePort),
     #[error("could not rename {} to the port file: {}", .0.path.display(), .0.source)]
@@ -271,7 +269,8 @@ pub(crate) fn write_port_file(
     path: &PortFilePath,
     port_file: PortFile,
 ) -> Result<(), WritePortFileError> {
-    let text = serde_json::to_string(port_file.reference()).map_err(WritePortFileError::Encode)?;
+    let text = serde_json::to_string(port_file.reference())
+        .expect("two numbers and a build id have a JSON form");
     let temporary = path.as_path().with_extension("port.tmp");
     fs::write(temporary.reference(), text).map_err(|source| {
         WritePortFileError::Write(WritePort {

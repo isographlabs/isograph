@@ -30,14 +30,6 @@ pub(crate) enum DiagnosticsScope {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct PublishedDiagnostics(pub BTreeMap<AbsolutePath, Vec<lsp_types::Diagnostic>>);
 
-#[derive(Debug, thiserror::Error)]
-enum PublishDiagnosticsError {
-    #[error("{0}")]
-    Uri(#[from] crate::adapter::PathUriError),
-    #[error("{0}")]
-    Serialize(#[from] serde_json::Error),
-}
-
 /// Restarts the timers of both scopes.
 pub(crate) fn arm_diagnostics(timers: &mut Timers) -> Vec<IsographEffect> {
     let mut effects = timers.arm(TimerPayload::DiagnosticsDebounce);
@@ -263,13 +255,14 @@ fn changed_diagnostics<'a>(
 fn publish_notification(
     path: &AbsolutePath,
     diagnostics: Vec<lsp_types::Diagnostic>,
-) -> Result<lsp_server::Notification, PublishDiagnosticsError> {
+) -> Result<lsp_server::Notification, crate::adapter::PathUriError> {
     let uri = crate::adapter::file_uri(path)?;
     let params = serde_json::to_value(lsp_types::PublishDiagnosticsParams {
         uri,
         diagnostics,
         version: None,
-    })?;
+    })
+    .expect("a list of diagnostics has a JSON form");
     lsp_server::Notification {
         method: <lsp_types::notification::PublishDiagnostics as lsp_types::notification::Notification>::METHOD.to_owned(),
         params,
