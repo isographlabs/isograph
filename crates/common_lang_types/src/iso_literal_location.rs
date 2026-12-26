@@ -1,6 +1,6 @@
 use span::Span;
 
-use crate::RelativePathToSourceFile;
+use crate::{PluginName, RelativePathToSourceFile};
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ClientId(pub u64);
@@ -13,15 +13,27 @@ pub struct LiteralId {
     pub index: usize,
 }
 
-/// The place in the project that declares an entity or a field.
+/// A declaration that a plugin provides. The index counts the declarations of
+/// the plugin from 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ProvidedDeclarationId {
+    pub client: ClientId,
+    pub plugin: PluginName,
+    pub index: usize,
+}
+
+/// What declares an entity or a field. The declarations of the plugins are
+/// before the literals.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, derive_more::From)]
 pub enum DeclarationId {
+    Provided(ProvidedDeclarationId),
     Literal(LiteralId),
 }
 
 impl DeclarationId {
     pub fn client(self) -> ClientId {
         match self {
+            DeclarationId::Provided(provided) => provided.client,
             DeclarationId::Literal(literal) => literal.client,
         }
     }

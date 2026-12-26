@@ -1,7 +1,7 @@
 use std::fmt::{self, Debug};
 use std::path::Path;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, Plugin, VariableName};
 use isograph_parser::ParsedIsoLiteral;
 
 use crate::{
@@ -133,4 +133,7 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
 
 pub trait CompilationProfile: 'static {
     type HostLanguage: HostLanguage;
+
+    /// Each has a name of its own.
+    const PLUGINS: &'static [Plugin] = &[];
 }

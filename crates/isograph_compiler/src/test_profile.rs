@@ -1,9 +1,9 @@
 use std::path::{Path, PathBuf};
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, EntityName, LoadableText,
-    RelativePathToSourceFile, SelectableName, VariableName,
-    relative_path_from_absolute_and_working_directory,
+    AbsolutePath, CurrentWorkingDirectory, DefinitionLocation, Diagnostic, DiagnosticResult,
+    EntityName, LoadableText, Plugin, PluginName, ProvidedDeclaration, RelativePathToSourceFile,
+    SelectableName, VariableName, relative_path_from_absolute_and_working_directory,
 };
 use intern::string_key::Intern;
 use iso_value_check::{ArgumentValue, finite_number};
@@ -102,6 +102,77 @@ impl CompilationProfile for TestProfile {
     type HostLanguage = TestHostLanguage;
 }
 
+/// The text of the file that `SHAPES` provides declarations from.
+pub(crate) const SHAPES_FILE: &str = "Shape name kind Kind Round Canvas canvas shapes";
+
+pub(crate) const SHAPES: Plugin = Plugin {
+    name: PluginName("shapes"),
+    declarations: |_| {
+        let provide = |parts| provided("shapes.txt", SHAPES_FILE, parts);
+        let declarations = vec![
+            provide(&[
+                "struct ",
+                "Shape",
+                " { ",
+                "name",
+                ": String, ",
+                "kind",
+                ": Kind }",
+            ]),
+            provide(&["enum ", "Kind", " { ", "Round", ", Square(Number) }"]),
+            provide(&["entity ", "Canvas"]),
+            provide(&["field Root.", "canvas", " to Canvas"]),
+            provide(&["field Canvas.", "shapes", " to Shape"]),
+        ];
+        (declarations, Vec::new())
+    },
+};
+
+pub(crate) const COLORS_FILE: &str = "Color color";
+
+/// Declares a field on an entity of `SHAPES`.
+pub(crate) const COLORS: Plugin = Plugin {
+    name: PluginName("colors"),
+    declarations: |_| {
+        let provide = |parts| provided("colors.txt", COLORS_FILE, parts);
+        let declarations = vec![
+            provide(&["struct ", "Color", "(String)"]),
+            provide(&["field Shape.", "color", " to Color"]),
+        ];
+        (declarations, Vec::new())
+    },
+};
+
+/// Every second one of `parts` has the location of the same text in the file.
+/// The others have the location of the first of these.
+pub(crate) fn provided(path: &str, contents: &str, parts: &[&str]) -> ProvidedDeclaration {
+    let location = |part: &str| {
+        let start = contents.find(part).expect("the file contains the part");
+        DefinitionLocation {
+            path: source_path(path),
+            span: FileSpan(Span::from_usize(start, start + part.len())),
+        }
+    };
+    let mut declaration = ProvidedDeclaration::new(location(parts[1]));
+    parts.iter().enumerate().for_each(|(index, part)| {
+        if index % 2 == 0 {
+            declaration.push(part);
+        } else {
+            declaration.push_at(part, location(part));
+        }
+    });
+    declaration
+}
+
+/// A project with two plugins.
+pub(crate) struct PluginTestProfile;
+
+impl CompilationProfile for PluginTestProfile {
+    type HostLanguage = TestHostLanguage;
+
+    const PLUGINS: &'static [Plugin] = &[SHAPES, COLORS];
+}
+
 /// The iso literals of a project about presidents. `HomePage` and `Header`
 /// both select `featuredPresident`, each with a selection set of its own.
 pub(crate) const DEMO: &str = "
@@ -144,7 +215,13 @@ pub(crate) fn source_path(path: &str) -> RelativePathToSourceFile {
 }
 
 pub(crate) fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
-    let mut db = IsographDb::<TestProfile>::default();
+    db_of_profile(files)
+}
+
+pub(crate) fn db_of_profile<TProfile: CompilationProfile>(
+    files: &[(&str, &str)],
+) -> IsographDb<TProfile> {
+    let mut db = IsographDb::<TProfile>::default();
     db.set(config_directory());
     for (path, contents) in files {
         db.insert_disk_file(source_path(path), contents.dereference().to_owned());

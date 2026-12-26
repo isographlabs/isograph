@@ -126,13 +126,14 @@ impl<TLiteralContext> IsoLiteral<TLiteralContext> {
         {
             return error.wrap_err();
         }
-        parsed
-            .item
-            .as_ref()
-            .ok()
-            .map(|slot| slot.item.item.item.reference())
-            .wrap_ok()
+        parsed_item(parsed).wrap_ok()
     }
+}
+
+/// `None` when the text does not start with a declaration.
+pub(crate) fn parsed_item(parsed: &ParsedIsoLiteral) -> Option<&IsoLiteralItem> {
+    let slot = parsed.item.as_ref().ok()?;
+    slot.item.item.item.reference().wrap_some()
 }
 
 /// The literals of a file, in the order of the file.

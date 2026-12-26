@@ -3,8 +3,7 @@ use common_lang_types::{
 };
 use isograph_compiler::{
     ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey, artifact_folder,
-    entity_literal_context, field_declaration_diagnostic, field_literal_context,
-    written_field_name,
+    entity_literal_context, field_literal_context, written_field_name,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -47,8 +46,10 @@ pub(crate) fn field_export<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let (path, context) = field_literal_context(db, client, field)
-        .ok_or_else(|| field_declaration_diagnostic(field))?;
+    let (path, context) = field_literal_context(db, client, field)?.ok_or_else(|| {
+        let field = written_field_name(db, client, field);
+        Diagnostic::new(format!("Field `{field}` has no source export."), None)
+    })?;
     let TypeScriptLiteralContext::Exported(name) = context.dereference() else {
         return Diagnostic::new(
             format!(

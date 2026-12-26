@@ -61,11 +61,13 @@ pub fn field_literal_context<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)> {
-    literal_context(db, field_literal(db, client, field)?.id)
+) -> DiagnosticResult<Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)>> {
+    field_literal(db, client, field)
+        .map(|source| literal_context(db, source.id))
+        .ok_or_else(|| field_declaration_diagnostic(field))
 }
 
-pub fn field_declaration_diagnostic(field: SelectableKey) -> Diagnostic {
+pub(crate) fn field_declaration_diagnostic(field: SelectableKey) -> Diagnostic {
     Diagnostic::new(
         format!(
             "Field `{}.{}` is not defined.",
