@@ -1,5 +1,6 @@
 export { equalArray } from './equal';
 export {
+  applyCell,
   applyDirectly,
   type ConstructedField,
   createNoopStore,
@@ -45,5 +46,5 @@ export {
   type nominal,
   type Unbranded,
 } from './isoTypes';
-export type { Cell, ReadonlyCell } from './cell';
+export type { Cell, DataCell, ReadonlyCell } from './cell';
 export { createLocalStorage } from './storage';

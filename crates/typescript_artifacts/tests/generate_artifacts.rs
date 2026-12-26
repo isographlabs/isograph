@@ -503,7 +503,7 @@ fn data_is_null_without_a_selection_set_and_a_cell_of_an_empty_record_with_an_em
     );
     assert!(
         text_at(artifacts.as_slice(), "entities/Root/fields/b/param_type.ts")
-            .contains("readonly data: ReadonlyCell<Record<PropertyKey, never>>;")
+            .contains("readonly data: DataCell<Record<PropertyKey, never>>;")
     );
 }
 
@@ -1052,7 +1052,7 @@ fn the_members_of_an_object_type_are_in_byte_order_of_their_names() {
     );
     assert!(
         without_whitespace(param_type).contains(
-            "readonlydata:ReadonlyCell<{readonlyB:Root__B__output_type;readonlya:Root__a__output_type;}>;"
+            "readonlydata:DataCell<{readonlyB:Root__B__output_type;readonlya:Root__a__output_type;}>;"
         ),
         "{param_type}"
     );
@@ -1073,7 +1073,7 @@ fn a_selection_set_with_one_selection_is_a_cell_of_an_object_type_with_one_membe
     );
     assert!(
         without_whitespace(param_type)
-            .contains("readonlydata:ReadonlyCell<{readonlya:Root__a__output_type;}>;"),
+            .contains("readonlydata:DataCell<{readonlya:Root__a__output_type;}>;"),
         "{param_type}"
     );
 }

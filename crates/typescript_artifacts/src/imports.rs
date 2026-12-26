@@ -106,6 +106,7 @@ pub(crate) enum RuntimeTypeName {
     ConstructedOnRecord,
     DisposableIdentityWithInput,
     ConstructedField,
+    DataCell,
     Entity,
     Environment,
     Equal,
@@ -116,7 +117,6 @@ pub(crate) enum RuntimeTypeName {
     NestedPlan,
     #[strum(serialize = "nominal")]
     Nominal,
-    ReadonlyCell,
     SelectionName,
     ValueIndex,
     VariableIndex,

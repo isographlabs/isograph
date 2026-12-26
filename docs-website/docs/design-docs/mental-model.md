@@ -455,10 +455,11 @@ The parent of the declaration decides what `self` is:
 
 The step of a field in the plan names the key as `selfKey: 'number'`. `selfKey: null` passes the record.
 
-`data` is a `ReadonlyCell` that holds the object of the declaration's selection set. It is `null` when the declaration has no selection set.
+`data` is a `DataCell`, a `ReadonlyCell` that only the runtime creates. It holds the object of the declaration's selection set. It is `null` when the declaration has no selection set.
 
 - `data.subscribe(onChange)` returns the current object in a pair with a cleanup. `onChange` receives each later object. In React, a component calls `useCell(data)`, which returns the current object and renders the component again when the object changes.
 - `data.getUnsafe()` returns the current object, and the caller does not learn of a later one. A function calls it when it needs a value to construct the field.
+- `applyCell(data, f)` is for a field with `to` whose record is computed from `data`. The function of the field returns it, and `f(object)` is the record. `f` is pure, because a store can call it again for a later object. If the function called `f(data.getUnsafe())` itself, the record would stay the one of the first object.
 
 A declaration's selection set has one cell. The object of a nested selection set is a plain object inside it, and what a call of a `fn` returns is not in a cell. For now, the object in the cell never changes. A store can later deliver a changed object without a second call of the function.
 

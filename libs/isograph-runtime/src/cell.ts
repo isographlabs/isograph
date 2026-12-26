@@ -18,6 +18,15 @@ export type Cell<T> = ReadonlyCell<T> & {
   readonly set: (next: T) => void;
 };
 
+declare const dataCellBrand: unique symbol;
+/**
+ * The type of `data`, which the function of a field receives. Only the runtime
+ * creates one.
+ */
+export type DataCell<T> = ReadonlyCell<T> & {
+  readonly [dataCellBrand]: true;
+};
+
 /** The value of the returned cell never changes. */
 export function createConstantCell<T>(value: T): ReadonlyCell<T> {
   return {

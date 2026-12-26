@@ -1,4 +1,4 @@
-import { applyDirectly } from '@isograph/runtime';
+import { applyCell, applyDirectly } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type {
   Connection,
@@ -40,11 +40,11 @@ export const yearsInOffice = iso(`
     start
     end
   }
-`)(({ data }) => {
-  const { start, end } = data.getUnsafe();
-  log('constructing', `Term(${start}, ${end}).yearsInOffice`);
-  const years = start === end ? String(start) : `${start}–${end}`;
-  return applyDirectly(years);
+`)(({ data, self }) => {
+  log('constructing', `Term(${self}).yearsInOffice`);
+  return applyCell(data, ({ start, end }) =>
+    start === end ? String(start) : `${start}–${end}`,
+  );
 });
 
 export const funFact = iso(`

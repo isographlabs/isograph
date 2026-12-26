@@ -54,7 +54,7 @@ where
         None => TypeScriptType::Keyword(TypeScriptKeyword::Null),
         Some(data) => {
             let object = object_type(db, client, owner, data, &mut imports)?;
-            imports.generic_runtime_type(RuntimeTypeName::ReadonlyCell, object.wrap_vec())?
+            imports.generic_runtime_type(RuntimeTypeName::DataCell, object.wrap_vec())?
         }
     };
     let file = GeneratedModule::of_field(field, FieldArtifact::ParamType);
