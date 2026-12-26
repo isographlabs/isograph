@@ -660,7 +660,7 @@ mod tests {
 
     use crate::test_profile::{
         TestProfile, armed_timer, assert_diagnostics_timers, assigned_client,
-        diagnostics_capabilities, fire_timer, source_path,
+        diagnostics_capabilities, file_saved, fire_timer, path_deleted, source_path,
     };
     use crate::timer::TimerPayload;
 
@@ -670,8 +670,8 @@ mod tests {
     use crate::effect::IsographEffect;
     use crate::event::{
         ClientConnectionEvent, ClientStartedEvent, DiskChanged, DiskFileChanged, DiskScanEvent,
-        FolderRemoved, InternalEvent, IsographEvent, LiveSession, LiveSessions, LspEvent,
-        LspNotification, LspResponse, Presence,
+        InternalEvent, IsographEvent, LiveSession, LiveSessions, LspEvent, LspNotification,
+        LspResponse, Presence,
     };
     use isograph_compiler::ClientId;
     use pico::Database;
@@ -734,16 +734,9 @@ mod tests {
     }
 
     #[test]
-    fn disk_changed_present_interns_a_path_relative_to_the_config() {
+    fn a_saved_file_is_stored() {
         let mut state = with_config();
-        let effects = handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
-                presence: Presence::Present("export const a = 1;\n".to_owned()),
-            }))
-            .to(),
-        );
+        let effects = handle(&mut state, file_saved("src/a.ts", "export const a = 1;\n"));
         assert_disk_changed_timers(state.reference(), effects.as_slice());
         assert_eq!(
             contents(state.reference(), interned("src/a.ts")),
@@ -770,24 +763,10 @@ mod tests {
     }
 
     #[test]
-    fn disk_changed_absent_removes_the_relative_path() {
+    fn a_deleted_file_is_removed() {
         let mut state = with_config();
-        handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
-                presence: Presence::Present("export const a = 1;\n".to_owned()),
-            }))
-            .to(),
-        );
-        let effects = handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
-                presence: Presence::Absent,
-            }))
-            .to(),
-        );
+        handle(&mut state, file_saved("src/a.ts", "export const a = 1;\n"));
+        let effects = handle(&mut state, path_deleted("src/a.ts"));
         assert_disk_changed_timers(state.reference(), effects.as_slice());
         assert!(contents(state.reference(), interned("src/a.ts")).is_none());
     }
@@ -1164,39 +1143,12 @@ mod tests {
     }
 
     #[test]
-    fn folder_removed_of_src_removes_files_under_src_not_src2() {
+    fn a_deleted_folder_src_removes_files_under_src_not_src2() {
         let mut state = with_config();
-        handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
-                presence: Presence::Present("a".to_owned()),
-            }))
-            .to(),
-        );
-        handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/b.ts"),
-                presence: Presence::Present("b".to_owned()),
-            }))
-            .to(),
-        );
-        handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src2/c.ts"),
-                presence: Presence::Present("c".to_owned()),
-            }))
-            .to(),
-        );
-        let effects = handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::FolderRemoved(FolderRemoved {
-                path: absolute_path_for_test("/tmp/proj/src"),
-            }))
-            .to(),
-        );
+        for (path, text) in [("src/a.ts", "a"), ("src/b.ts", "b"), ("src2/c.ts", "c")] {
+            handle(&mut state, file_saved(path, text));
+        }
+        let effects = handle(&mut state, path_deleted("src"));
         assert_disk_changed_timers(state.reference(), effects.as_slice());
         assert!(contents(state.reference(), interned("src/a.ts")).is_none());
         assert!(contents(state.reference(), interned("src/b.ts")).is_none());
@@ -1207,55 +1159,22 @@ mod tests {
     }
 
     #[test]
-    fn folder_removed_of_the_config_directory_removes_every_interned_file() {
+    fn a_deleted_config_directory_removes_every_file() {
         let mut state = with_config();
-        handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
-                presence: Presence::Present("a".to_owned()),
-            }))
-            .to(),
-        );
-        handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src2/c.ts"),
-                presence: Presence::Present("c".to_owned()),
-            }))
-            .to(),
-        );
-        let effects = handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::FolderRemoved(FolderRemoved {
-                path: absolute_path_for_test("/tmp/proj"),
-            }))
-            .to(),
-        );
+        handle(&mut state, file_saved("src/a.ts", "a"));
+        handle(&mut state, file_saved("src2/c.ts", "c"));
+        let effects = handle(&mut state, path_deleted("/tmp/proj"));
         assert_disk_changed_timers(state.reference(), effects.as_slice());
         assert!(contents(state.reference(), interned("src/a.ts")).is_none());
         assert!(contents(state.reference(), interned("src2/c.ts")).is_none());
     }
 
     #[test]
-    fn folder_removed_of_a_never_interned_path_is_a_noop() {
+    fn a_deleted_path_without_source_files_is_a_noop() {
         let mut state = with_config();
-        handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
-                presence: Presence::Present("a".to_owned()),
-            }))
-            .to(),
-        );
-        let effects = handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::FolderRemoved(FolderRemoved {
-                path: absolute_path_for_test("/tmp/proj/never"),
-            }))
-            .to(),
-        );
-        assert_disk_changed_timers(state.reference(), effects.as_slice());
+        handle(&mut state, file_saved("src/a.ts", "a"));
+        let effects = handle(&mut state, path_deleted("never"));
+        assert!(effects.is_empty());
         assert_eq!(
             contents(state.reference(), interned("src/a.ts")),
             "a".wrap_some()
@@ -1568,14 +1487,6 @@ mod tests {
         );
     }
 
-    fn disk_file_changed(path: &str, presence: Presence) -> IsographEvent {
-        InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-            path: absolute_path_for_test(path),
-            presence,
-        }))
-        .to()
-    }
-
     fn source_disk_paths(state: &IsographState<TestProfile>) -> Vec<&'static str> {
         isograph_compiler::source_file_paths(state.db.reference(), state.compiler_client)
             .iter()
@@ -1584,21 +1495,12 @@ mod tests {
     }
 
     #[test]
-    fn disk_changed_lists_a_source_path_by_the_globs() {
+    fn a_saved_file_is_a_source_file_if_it_matches_the_globs() {
         let mut state = with_config();
-        handle(
-            &mut state,
-            disk_file_changed("/tmp/proj/src/a.ts", Presence::Present("a".to_owned())),
-        );
-        handle(
-            &mut state,
-            disk_file_changed("/tmp/proj/other/a.ts", Presence::Present("b".to_owned())),
-        );
+        handle(&mut state, file_saved("/tmp/proj/src/a.ts", "a"));
+        handle(&mut state, file_saved("/tmp/proj/other/a.ts", "b"));
         assert_eq!(source_disk_paths(state.reference()), "src/a.ts".wrap_vec());
-        handle(
-            &mut state,
-            disk_file_changed("/tmp/proj/src/a.ts", Presence::Absent),
-        );
+        handle(&mut state, path_deleted("/tmp/proj/src/a.ts"));
         assert_eq!(source_disk_paths(state.reference()), Vec::<&str>::new());
     }
 
@@ -1683,14 +1585,7 @@ mod tests {
     }
 
     fn disk_changed(state: &mut IsographState<TestProfile>, path: &str, text: &str) {
-        handle(
-            state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test(path),
-                presence: Presence::Present(text.to_owned()),
-            }))
-            .to(),
-        );
+        handle(state, file_saved(path, text));
     }
 
     struct TestClient {
@@ -3745,10 +3640,7 @@ mod tests {
         let (mut state, TestClient { rx, .. }, armed) = renamed_in_an_editor();
         let effects = fire_project(&mut state, armed);
         published(effects, rx.reference());
-        let deleted = handle(
-            &mut state,
-            disk_file_changed("/tmp/proj/src/y.ts", Presence::Absent),
-        );
+        let deleted = handle(&mut state, path_deleted("/tmp/proj/src/y.ts"));
         let effects = fire_project(&mut state, deleted);
         assert_eq!(
             published(effects, rx.reference()),
@@ -3756,24 +3648,14 @@ mod tests {
         );
     }
 
-    fn present(path: &str, contents: &str) -> IsographEvent {
-        InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-            path: absolute_path_for_test(path),
-            presence: Presence::Present(contents.to_owned()),
-        }))
-        .to()
-    }
-
     #[test]
-    fn an_applied_disk_changed_arms_the_diagnostics_and_compile_debounces() {
+    fn a_changed_source_file_arms_the_diagnostics_and_compile_debounces() {
         let mut state = with_config();
-        let removed = DiskChanged::FolderRemoved(FolderRemoved {
-            path: absolute_path_for_test("/tmp/proj/src"),
-        });
         for change in [
-            present("/tmp/proj/src/x.ts", CLEAN),
-            disk_file_changed("/tmp/proj/src/x.ts", Presence::Absent),
-            InternalEvent::DiskChanged(removed).to(),
+            file_saved("/tmp/proj/src/x.ts", CLEAN),
+            path_deleted("/tmp/proj/src/x.ts"),
+            file_saved("/tmp/proj/src/x.ts", CLEAN),
+            path_deleted("/tmp/proj/src"),
         ] {
             let effects = handle(&mut state, change);
             assert_disk_changed_timers(state.reference(), effects.as_slice());
@@ -3801,7 +3683,7 @@ mod tests {
     #[test]
     fn firing_the_compile_debounce_compiles_and_clears_it() {
         let mut state = with_config();
-        let armed = handle(&mut state, present("/tmp/proj/src/a.ts", BROKEN));
+        let armed = handle(&mut state, file_saved("/tmp/proj/src/a.ts", BROKEN));
         let timer = armed_timer(
             armed.as_slice(),
             state.timers.guard(TimerPayload::CompileDebounce),
@@ -3817,13 +3699,13 @@ mod tests {
     #[test]
     fn a_superseded_compile_firing_returns_no_effects() {
         let mut state = with_config();
-        let first = handle(&mut state, present("/tmp/proj/src/a.ts", CLEAN));
+        let first = handle(&mut state, file_saved("/tmp/proj/src/a.ts", CLEAN));
         let first = armed_timer(
             first.as_slice(),
             state.timers.guard(TimerPayload::CompileDebounce),
         )
         .event;
-        handle(&mut state, present("/tmp/proj/src/b.ts", CLEAN));
+        handle(&mut state, file_saved("/tmp/proj/src/b.ts", CLEAN));
         assert!(handle(&mut state, first.to()).is_empty());
         assert!(state.timers.guard(TimerPayload::CompileDebounce).is_some());
     }
@@ -3833,7 +3715,7 @@ mod tests {
         let mut state = with_config();
         let (client_1, _rx) = diagnostics_client(&mut state);
         handle(&mut state, did_open(client_1, X_URI, BROKEN));
-        let armed = handle(&mut state, present("/tmp/proj/src/a.ts", CLEAN));
+        let armed = handle(&mut state, file_saved("/tmp/proj/src/a.ts", CLEAN));
         let compile = armed_timer(
             armed.as_slice(),
             state.timers.guard(TimerPayload::CompileDebounce),
@@ -3852,7 +3734,7 @@ mod tests {
     fn a_diagnostics_firing_does_not_clear_the_compile_debounce() {
         let mut state = with_config();
         let (client_1, _rx) = diagnostics_client(&mut state);
-        handle(&mut state, present("/tmp/proj/src/a.ts", CLEAN));
+        handle(&mut state, file_saved("/tmp/proj/src/a.ts", CLEAN));
         let armed = handle(&mut state, did_open(client_1, X_URI, BROKEN));
         fire(&mut state, armed);
         assert!(state.timers.guard(TimerPayload::CompileDebounce).is_some());

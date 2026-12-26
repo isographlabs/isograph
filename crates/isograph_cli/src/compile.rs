@@ -590,12 +590,11 @@ mod tests {
     };
     use crate::discover::absolute_path_for_test;
     use crate::effect::IsographEffect;
-    use crate::event::{
-        ClientConnectionEvent, ClientStartedEvent, DiskChanged, DiskFileChanged, InternalEvent,
-        LiveSession, Presence,
-    };
+    use crate::event::{ClientConnectionEvent, ClientStartedEvent, LiveSession};
     use crate::state::{IsographState, handle};
-    use crate::test_profile::{TestProfile, assigned_client, source_path};
+    use crate::test_profile::{
+        TestProfile, assigned_client, file_saved, path_deleted, source_path,
+    };
     use pico::Database;
 
     const BROKEN: &str = "iso(`fn`)";
@@ -611,14 +610,7 @@ mod tests {
     }
 
     fn present(state: &mut IsographState<TestProfile>, path: &str, contents: &str) {
-        handle(
-            state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test(path),
-                presence: Presence::Present(contents.to_owned()),
-            }))
-            .to(),
-        );
+        handle(state, file_saved(path, contents));
     }
 
     fn started(state: &mut IsographState<TestProfile>) -> ClientId {
@@ -969,14 +961,7 @@ mod tests {
     fn project_errors_after_absent_is_empty() {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/a.ts", BROKEN);
-        handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
-                presence: Presence::Absent,
-            }))
-            .to(),
-        );
+        handle(&mut state, path_deleted("/tmp/proj/src/a.ts"));
         assert_eq!(errors(state.reference()), vec![]);
     }
 
@@ -1037,13 +1022,13 @@ mod generation_tests {
     use crate::effect::IsographEffect;
     use crate::event::{
         ArtifactCycleEvent, ArtifactsReplacedEvent, ClientConnectionEvent, ClientStartedEvent,
-        ConfigChangedEvent, DiskChanged, DiskFileChanged, DiskScanEvent, InternalEvent,
-        IsographEvent, LiveSession, LspEvent, LspRequest, Presence, ProjectReadEvent,
+        ConfigChangedEvent, DiskScanEvent, IsographEvent, LiveSession, LspEvent, LspRequest,
+        ProjectReadEvent,
     };
     use crate::state::{ArtifactFiles, IsographState, ProjectVersion, handle};
     use crate::test_profile::{
-        TestProfile, armed_timer, assert_diagnostics_timers, assigned_client, fire_timer,
-        source_path, written,
+        TestProfile, armed_timer, assert_diagnostics_timers, assigned_client, file_saved,
+        fire_timer, source_path, written,
     };
     use crate::timer::TimerPayload;
     use crate::write_artifacts::{PathError, WriteArtifactsError};
@@ -1072,27 +1057,12 @@ mod generation_tests {
         IsographState::for_test(Path::new("/tmp/proj"), &["src/**"], "src")
     }
 
-    fn disk_changed<TProfile: CompilationProfile>(
-        state: &mut IsographState<TProfile>,
-        path: &str,
-        presence: Presence,
-    ) {
-        handle(
-            state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test(path),
-                presence,
-            }))
-            .to(),
-        );
-    }
-
     fn present<TProfile: CompilationProfile>(
         state: &mut IsographState<TProfile>,
         path: &str,
         contents: &str,
     ) {
-        disk_changed(state, path, Presence::Present(contents.to_owned()));
+        handle(state, file_saved(path, contents));
     }
 
     fn fire<TProfile: CompilationProfile>(
@@ -1135,14 +1105,7 @@ mod generation_tests {
     #[test]
     fn handle_of_the_compile_timer_returns_the_write() {
         let mut state = state();
-        let effects = handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/Home.ts"),
-                presence: Presence::Present(HOME_ROUTE.to_owned()),
-            }))
-            .to(),
-        );
+        let effects = handle(&mut state, file_saved("/tmp/proj/src/Home.ts", HOME_ROUTE));
         let compile = armed_timer(
             effects.as_slice(),
             state.timers.guard(TimerPayload::CompileDebounce),
@@ -1208,12 +1171,8 @@ mod generation_tests {
     #[test]
     fn a_write_waits_until_nobody_changes_the_artifact_folder() {
         let mut state = state();
-        let changed = InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-            path: absolute_path_for_test("/tmp/proj/src/Home.ts"),
-            presence: Presence::Present(HOME_ROUTE.to_owned()),
-        }));
         let timers = [
-            changed.to(),
+            file_saved("/tmp/proj/src/Home.ts", HOME_ROUTE),
             IsographEvent::ArtifactsDiffer,
             IsographEvent::ArtifactsDiffer,
         ]

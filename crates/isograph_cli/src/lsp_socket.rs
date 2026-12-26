@@ -414,7 +414,7 @@ mod tests {
     };
     use crate::lsp_client::notify;
     use crate::state::IsographState;
-    use crate::test_profile::TestProfile;
+    use crate::test_profile::{TestProfile, file_saved};
     use isograph_compiler::ClientId;
 
     // Tests use a multi-thread runtime because `TcpStream::connect` and
@@ -434,6 +434,13 @@ mod tests {
     }
 
     async fn listen_and_reply() -> (u16, UnboundedReceiver<IsographEvent>) {
+        listen_and_reply_with_files(&[]).await
+    }
+
+    /// Each file is a path and its text.
+    async fn listen_and_reply_with_files(
+        files: &[(&str, &str)],
+    ) -> (u16, UnboundedReceiver<IsographEvent>) {
         let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
             .await
             .expect("binding port 0");
@@ -444,6 +451,11 @@ mod tests {
         let (session_tx, mut session_rx) = unbounded_channel();
         let (test_tx, test_rx) = unbounded_channel();
         let (loop_tx, loop_rx) = unbounded_channel();
+        for (path, text) in files {
+            loop_tx
+                .send(file_saved(path, text))
+                .expect("this function owns the receiver");
+        }
         let effect_event_tx = loop_tx.clone();
         let (effect_tx, effect_rx) = unbounded_channel();
         tokio::spawn(accept_loop(listener, session_tx));
@@ -603,18 +615,6 @@ mod tests {
             "textDocument": { "uri": uri },
             "reason": 1
         })
-    }
-
-    async fn intern_iso_field(port: u16, event_rx: &mut UnboundedReceiver<IsographEvent>) {
-        notify_and_await(
-            port,
-            event_rx,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/x.ts"),
-                presence: Presence::Present("iso(`field Root.x{id}`)".to_owned()),
-            })),
-        )
-        .await;
     }
 
     fn hello_world() -> lsp_server::Notification {
@@ -1084,17 +1084,10 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn semantic_tokens_full_of_an_interned_file_starts_with_loadable() {
-        let (port, mut event_rx) = listen_and_reply().await;
-        notify_and_await(
-            port,
-            &mut event_rx,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/Home.ts"),
-                presence: Presence::Present(
-                    "export const Home = iso(`fn() => HomeRoute`)".to_owned(),
-                ),
-            })),
-        )
+        let (port, _event_rx) = listen_and_reply_with_files(&[(
+            "src/Home.ts",
+            "export const Home = iso(`fn() => HomeRoute`)",
+        )])
         .await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
@@ -1240,8 +1233,8 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn formatting_of_an_interned_iso_literal_edits_the_interior() {
-        let (port, mut event_rx) = listen_and_reply().await;
-        intern_iso_field(port, &mut event_rx).await;
+        let (port, _event_rx) =
+            listen_and_reply_with_files(&[("src/x.ts", "iso(`field Root.x{id}`)")]).await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
         initialize(&mut writer, &mut reader);
@@ -1261,17 +1254,10 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn formatting_skips_a_failed_literal_and_edits_the_good_one() {
-        let (port, mut event_rx) = listen_and_reply().await;
-        notify_and_await(
-            port,
-            &mut event_rx,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/x.ts"),
-                presence: Presence::Present(
-                    "iso(`field Root.x{id}`); iso(`not a declaration`)".to_owned(),
-                ),
-            })),
-        )
+        let (port, _event_rx) = listen_and_reply_with_files(&[(
+            "src/x.ts",
+            "iso(`field Root.x{id}`); iso(`not a declaration`)",
+        )])
         .await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
@@ -1312,8 +1298,8 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn will_save_wait_until_matches_formatting() {
-        let (port, mut event_rx) = listen_and_reply().await;
-        intern_iso_field(port, &mut event_rx).await;
+        let (port, _event_rx) =
+            listen_and_reply_with_files(&[("src/x.ts", "iso(`field Root.x{id}`)")]).await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
         initialize(&mut writer, &mut reader);
@@ -1334,8 +1320,8 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn semantic_tokens_of_an_interned_field_literal_encodes_field_as_keyword() {
-        let (port, mut event_rx) = listen_and_reply().await;
-        intern_iso_field(port, &mut event_rx).await;
+        let (port, _event_rx) =
+            listen_and_reply_with_files(&[("src/x.ts", "iso(`field Root.x{id}`)")]).await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
         initialize(&mut writer, &mut reader);
@@ -1364,26 +1350,15 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn semantic_tokens_after_did_open_read_the_buffer_over_disk() {
-        let (port, _event_rx) = listen_and_reply().await;
+        let (port, _event_rx) = listen_and_reply_with_files(&[(
+            "src/Home.ts",
+            "export const Home = iso(`fn() => HomeRoute`)",
+        )])
+        .await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
         initialize(&mut writer, &mut reader);
         let uri = "file:///tmp/proj/src/Home.ts";
-        write_message(
-            &mut writer,
-            Message::Notification(lsp_server::Notification {
-                method: IsographEventNotification::METHOD.to_owned(),
-                params: serde_json::to_value(InternalEvent::DiskChanged(DiskChanged::File(
-                    DiskFileChanged {
-                        path: absolute_path_for_test("/tmp/proj/src/Home.ts"),
-                        presence: Presence::Present(
-                            "export const Home = iso(`fn() => HomeRoute`)".to_owned(),
-                        ),
-                    },
-                )))
-                .expect("DiskChanged serializes"),
-            }),
-        );
         write_message(
             &mut writer,
             Message::Notification(lsp_server::Notification {

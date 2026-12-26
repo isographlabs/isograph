@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use common_lang_types::{
@@ -10,6 +11,7 @@ use prelude::Postfix;
 
 use crate::discover::{absolute_path_for_test, config_path_for_test};
 use crate::effect::{IsographEffect, WriteArtifactsEffect};
+use crate::event::{DiskScanEvent, IsographEvent};
 use crate::state::{IsographState, handle};
 use crate::timer::TimerPayload;
 
@@ -96,4 +98,22 @@ pub(crate) fn source_path(path: &str) -> RelativePathToSourceFile {
     let path = absolute_path_for_test(directory.as_path().join(path));
     relative_path_from_absolute_and_working_directory(directory, path.reference())
         .expect("the test path is UTF-8")
+}
+
+/// What the watcher posts for a file whose text changed.
+pub(crate) fn file_saved(path: &str, text: &str) -> IsographEvent {
+    DiskScanEvent {
+        complete_subtrees: BTreeSet::new(),
+        files: (source_path(path), text.to_owned().wrap_ok()).wrap_vec(),
+    }
+    .to()
+}
+
+/// What the watcher posts for a file or a folder that was deleted.
+pub(crate) fn path_deleted(path: &str) -> IsographEvent {
+    DiskScanEvent {
+        complete_subtrees: BTreeSet::from([source_path(path)]),
+        files: Vec::new(),
+    }
+    .to()
 }

@@ -27,14 +27,12 @@ mod tests {
     use crate::adapter::{references_response, rename_response, uri_for_path};
     use crate::compile::compile;
     use crate::diagnostics::{DiagnosticsScope, publish_diagnostics};
-    use crate::discover::absolute_path_for_test;
     use crate::effect::IsographEffect;
-    use crate::event::{
-        ClientConnectionEvent, ClientStartedEvent, DiskChanged, DiskFileChanged, InternalEvent,
-        LiveSession, Presence,
-    };
+    use crate::event::{ClientConnectionEvent, ClientStartedEvent, LiveSession};
     use crate::state::{IsographState, handle};
-    use crate::test_profile::{TestProfile, armed_timer, diagnostics_capabilities, source_path};
+    use crate::test_profile::{
+        TestProfile, armed_timer, diagnostics_capabilities, file_saved, source_path,
+    };
     use crate::timer::{TimerPayload, Timers};
 
     fn state() -> IsographState<TestProfile> {
@@ -44,11 +42,7 @@ mod tests {
     /// Saves `src/a.ts`, fires the diagnostics timer, and returns the effects,
     /// which contain the timers of the collection.
     fn save(state: &mut IsographState<TestProfile>, contents: &str) -> Vec<IsographEffect> {
-        let changed = DiskChanged::File(DiskFileChanged {
-            path: absolute_path_for_test("/tmp/proj/src/a.ts"),
-            presence: Presence::Present(contents.to_owned()),
-        });
-        let armed = handle(state, InternalEvent::DiskChanged(changed).to());
+        let armed = handle(state, file_saved("src/a.ts", contents));
         let timer = armed_timer(
             armed.as_slice(),
             state.timers.guard(TimerPayload::DiagnosticsDebounce),

@@ -136,14 +136,10 @@ mod tests {
     use prelude::Postfix;
 
     use super::TimerPayload;
-    use crate::discover::absolute_path_for_test;
     use crate::effect::IsographEffect;
-    use crate::event::{
-        ClientConnectionEvent, ClientStartedEvent, DiskChanged, DiskFileChanged, InternalEvent,
-        LiveSession, Presence,
-    };
+    use crate::event::{ClientConnectionEvent, ClientStartedEvent, LiveSession};
     use crate::state::{IsographState, handle};
-    use crate::test_profile::{TestProfile, armed_timer, assigned_client};
+    use crate::test_profile::{TestProfile, armed_timer, assigned_client, file_saved};
     use isograph_compiler::ClientId;
 
     fn state() -> IsographState<TestProfile> {
@@ -207,11 +203,7 @@ mod tests {
             state.timers.guard(TimerPayload::IdleShutdown),
         )
         .event;
-        let changed = DiskChanged::File(DiskFileChanged {
-            path: absolute_path_for_test("/tmp/proj/src/a.ts"),
-            presence: Presence::Present(String::new()),
-        });
-        handle(&mut state, InternalEvent::DiskChanged(changed).to());
+        handle(&mut state, file_saved("src/a.ts", ""));
         assert!(handle(&mut state, timer.to()).is_empty());
         assert!(state.timers.guard(TimerPayload::IdleShutdown).is_some());
     }
