@@ -20,6 +20,13 @@ type ExecutionPlanStep =
   | LoadableStep;
 
 /**
+ * What a store needs, next to the record and the arguments, to find the value
+ * of a field again. `name` is the parent and the name of the field, such as
+ * `Page<Number>.sum`. A step whose value belongs to one page has none.
+ */
+type FieldIdentity = { readonly name: string };
+
+/**
  * Calls the function of a field declared with `to` and without `@disposable`.
  * The function returns a `ConstructedField`.
  *
@@ -32,6 +39,7 @@ type ExecutionPlanStep =
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
   readonly field: FieldFn<never, never>;
+  readonly identity: FieldIdentity | null;
   /**
    * The key of the record whose value `field` receives as `self`. `field`
    * receives the record itself when it is null.
@@ -49,6 +57,7 @@ type ConstructFieldStep = {
 type ConstructDisposableFieldStep = {
   readonly kind: 'ConstructDisposableField';
   readonly field: DisposableFieldFn<never, never>;
+  readonly identity: FieldIdentity | null;
   readonly selfKey: string | null;
   readonly args: Args;
   readonly data: SelectionSet | null;
@@ -62,6 +71,7 @@ type ConstructDisposableFieldStep = {
 type ConstructOpaqueFieldStep = {
   readonly kind: 'ConstructOpaqueField';
   readonly field: OpaqueFieldFn<never>;
+  readonly identity: FieldIdentity | null;
   readonly selfKey: string | null;
   readonly args: Args;
   readonly data: SelectionSet | null;
@@ -74,6 +84,7 @@ type ConstructOpaqueFieldStep = {
 type ConstructDisposableOpaqueFieldStep = {
   readonly kind: 'ConstructDisposableOpaqueField';
   readonly field: DisposableOpaqueFieldFn<never>;
+  readonly identity: FieldIdentity | null;
   readonly selfKey: string | null;
   readonly args: Args;
   readonly data: SelectionSet | null;

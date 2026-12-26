@@ -17,6 +17,9 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: President__isFavorite__resolver,
+      identity: {
+        name: 'President.isFavorite',
+      },
       selfKey: 'id',
       args: [],
       data: null,
@@ -24,6 +27,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: selectMember('name'),
+      identity: null,
       selfKey: null,
       args: [],
       data: null,
@@ -32,6 +36,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: selectMember('portraitCredit'),
+      identity: null,
       selfKey: null,
       args: [],
       data: null,
@@ -40,6 +45,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: selectMember('portraitUrl'),
+      identity: null,
       selfKey: null,
       args: [],
       data: null,
@@ -48,6 +54,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: returnData,
+      identity: null,
       selfKey: null,
       args: [],
       data: [
@@ -64,6 +71,9 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: President__Portrait__resolver,
+      identity: {
+        name: 'President.Portrait',
+      },
       selfKey: 'id',
       args: [],
       data: [
@@ -84,6 +94,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: every_type__luckyNumber__resolver,
+      identity: null,
       selfKey: null,
       args: [],
       data: null,

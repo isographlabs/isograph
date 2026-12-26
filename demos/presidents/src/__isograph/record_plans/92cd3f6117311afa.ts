@@ -10,6 +10,9 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructDisposableField',
       field: Root__term__resolver,
+      identity: {
+        name: 'Root.term',
+      },
       selfKey: null,
       args: [
         {
@@ -23,6 +26,9 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructDisposableField',
       field: Root__term__resolver,
+      identity: {
+        name: 'Root.term',
+      },
       selfKey: null,
       args: [
         {
@@ -36,6 +42,9 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructDisposableField',
       field: Root__term__resolver,
+      identity: {
+        name: 'Root.term',
+      },
       selfKey: null,
       args: [
         {
@@ -49,6 +58,9 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructDisposableField',
       field: Root__term__resolver,
+      identity: {
+        name: 'Root.term',
+      },
       selfKey: null,
       args: [
         {
@@ -62,6 +74,9 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: Root__MountRushmorePage__resolver,
+      identity: {
+        name: 'Root.MountRushmorePage',
+      },
       selfKey: null,
       args: [],
       data: [
