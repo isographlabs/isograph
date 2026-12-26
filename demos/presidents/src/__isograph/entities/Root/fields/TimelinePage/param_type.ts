@@ -24,6 +24,7 @@ export type Root__TimelinePage__param = {
     >;
     readonly loadMoreTerms: (
       after: Option<Cursor>,
+      attempt: number,
     ) => ItemCleanupPair<
       ReturnType<typeof Root__presidentsConnection__read<Type0__Term>>
     >;

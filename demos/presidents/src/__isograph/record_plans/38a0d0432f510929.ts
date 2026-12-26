@@ -20,6 +20,7 @@ export default (): NestedPlan => (recordPlan ??= {
         equal: [
           Object.is,
           equalOption(Object.is),
+          Object.is,
         ],
       },
       selfKey: null,
@@ -31,6 +32,10 @@ export default (): NestedPlan => (recordPlan ??= {
         {
           kind: 'Variable',
           index: 1 as VariableIndex,
+        },
+        {
+          kind: 'Variable',
+          index: 2 as VariableIndex,
         },
       ],
       data: null,
