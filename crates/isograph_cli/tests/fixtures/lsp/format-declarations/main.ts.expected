@@ -1,0 +1,78 @@
+export const Pet = iso(`
+  entity Pet
+`)<string>();
+export const Image = iso(`
+  entity Image
+`)<string>();
+iso(`
+  struct Page<T> {
+    items: Array<T>
+  }
+`);
+iso(`
+  struct Cursor(String)
+`);
+iso(`
+  struct Range {
+    from: Number
+  }
+`);
+iso(`
+  struct Period {
+    from: Number
+  }
+`);
+iso(`
+  struct User {
+    id: Cursor @id
+    name: String
+  }
+`);
+iso(`
+  enum Size {
+    Compact
+    Between(Range)
+  }
+`);
+iso(`
+  enum Shape {
+    Point
+
+    Line(Range)
+    Circle
+  }
+`);
+iso(`
+  struct Box {
+    width: Number
+
+    height: Number
+    depth: Number
+  }
+`);
+export const name = iso(`
+  field Pet.name
+`)(read);
+export const photo = iso(`
+  field Pet.photo to Image {
+    name
+  }
+`)(read);
+export const find = iso(`
+  field Pet.find(id: Cursor, size: Size) {
+    name
+  }
+`)(read);
+export const map = iso(`
+  field<T> Result<Option<T>, String>.map<U> to U
+`)(read);
+export const short = iso(`
+  field Pet.short(from: Number, until: Number)
+`)(read);
+export const long = iso(`
+  field Pet.long(
+    aParameterWithANameThatIsTooLongForTheOtherParameterToFitOnItsLine: Number
+
+    until: Number
+  )
+`)(read);

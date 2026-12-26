@@ -1,0 +1,10 @@
+// License
+
+
+  // About A
+struct  A(String) // é
+struct B(String)
+// b
+
+struct C(String)
+struct D(String)

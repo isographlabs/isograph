@@ -646,11 +646,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn formatting_a_pretty_literal_is_idempotent() {
-        assert_eq!(formatted_source(PRETTY.to_owned()), PRETTY);
-    }
-
-    #[test]
     fn formatting_a_blank_line_after_id_is_pretty_for_each_space_count() {
         (0usize..=4).for_each(|spaces| {
             assert_eq!(
@@ -687,81 +682,13 @@ pub(crate) mod tests {
     pub(crate) const THREE_LITERALS: &str = "const a = iso(`field Root.x{id,name}`);\nconst b = 1;\nconst c = iso(`field Root.y{id}`);\nfoo(c);\nconst d = iso(`field Root.z{a,b,c}`);\nexport default d;\n";
     pub(crate) const THREE_LITERALS_PRETTY: &str = "const a = iso(`\n  field Root.x {\n    id\n    name\n  }\n`);\nconst b = 1;\nconst c = iso(`\n  field Root.y {\n    id\n  }\n`);\nfoo(c);\nconst d = iso(`\n  field Root.z {\n    a\n    b\n    c\n  }\n`);\nexport default d;\n";
 
-    /// Formats `buffer` as client 1's editor buffer, checks the edits, and
-    /// returns the edited text.
-    fn formatted_buffer(db: &mut IsographDb<TestProfile>, buffer: &str) -> String {
-        db.set_editor_buffer(client(), path(), buffer.to_owned());
-        let edits =
-            format_iso_literals(db, client(), path()).expect("the test stores text for the file");
-        assert_edits_replace_disjoint_interiors(buffer, &edits);
-        apply_text_edits(buffer, &edits)
-    }
-
-    /// Asserts that `buffer` formats to `expected` and that `expected` formats
-    /// to itself.
-    fn assert_formats_to(buffer: &str, expected: &str) {
-        let mut db = db_with(String::new());
-        assert_eq!(formatted_buffer(&mut db, buffer), expected);
-        assert_eq!(formatted_buffer(&mut db, expected), expected);
-    }
-
     #[test]
-    fn two_literals_where_the_first_grows_are_two_edits_that_format_both() {
-        let mut db = db_with(String::new());
-        db.set_editor_buffer(client(), path(), TWO_LITERALS.to_owned());
+    fn two_literals_are_two_edits_of_their_interiors() {
+        let db = db_with(TWO_LITERALS.to_owned());
         let edits =
             format_iso_literals(&db, client(), path()).expect("the test stores text for the file");
         assert_eq!(edits.len(), 2);
-        assert_formats_to(TWO_LITERALS, TWO_LITERALS_PRETTY);
-    }
-
-    #[test]
-    fn three_literals_format_all_three() {
-        assert_formats_to(THREE_LITERALS, THREE_LITERALS_PRETTY);
-    }
-
-    #[test]
-    fn two_literals_with_the_second_already_pretty_format_to_both_pretty() {
-        assert_formats_to(
-            "const a = iso(`field Root.x{id,name}`)(() => 1);\nconst b = 1;\nconst c = iso(`\n  field Root.y {\n    id\n  }\n`);\nexport default c;\n",
-            TWO_LITERALS_PRETTY,
-        );
-    }
-
-    #[test]
-    fn a_first_literal_that_shrinks_formats_the_second() {
-        assert_formats_to(
-            "const a = iso(`\n\n  field Root.x {\n\n    id,\n\n\n    name,\n\n  }\n\n`)(() => 1);\nconst b = 1;\nconst c = iso(`field Root.y{id}`);\nexport default c;\n",
-            "const a = iso(`\n  field Root.x {\n    id\n\n    name\n  }\n`)(() => 1);\nconst b = 1;\nconst c = iso(`\n  field Root.y {\n    id\n  }\n`);\nexport default c;\n",
-        );
-    }
-
-    #[test]
-    fn a_literal_with_parse_errors_between_two_good_ones_is_left_unchanged() {
-        assert_formats_to(
-            "const a = iso(`field Root.x{id,name}`);\nconst b = iso(`not a declaration`);\nconst c = iso(`field Root.y{id}`);\n",
-            "const a = iso(`\n  field Root.x {\n    id\n    name\n  }\n`);\nconst b = iso(`not a declaration`);\nconst c = iso(`\n  field Root.y {\n    id\n  }\n`);\n",
-        );
-    }
-
-    #[test]
-    fn multi_byte_text_before_a_literal_on_its_line_offsets_it_in_utf16() {
-        assert_formats_to(
-            "const a = iso(`field Pet.x @description(\"Café ü 日本\") {id,name}`); const s = \"日本😀\"; const c = iso(`field Root.y{id}`);\n",
-            "const a = iso(`\n  field Pet.x @description(\"Café ü 日本\") {\n    id\n    name\n  }\n`); const s = \"日本😀\"; const c = iso(`\n  field Root.y {\n    id\n  }\n`);\n",
-        );
-    }
-
-    #[test]
-    fn crlf_line_endings_are_preserved_inside_and_outside_the_literals() {
-        assert_formats_to(
-            "const a = iso(`field Root.x{id,name}`);\r\nconst b = 1;\r\nconst c = iso(`\r\n  field Root.y {\r\n\r\n    id,\r\n  }\r\n`);\r\nexport default c;\r\n",
-            "const a = iso(`\r\n  field Root.x {\r\n    id\r\n    name\r\n  }\r\n`);\r\nconst b = 1;\r\nconst c = iso(`\r\n  field Root.y {\r\n    id\r\n  }\r\n`);\r\nexport default c;\r\n",
-        );
-        assert_formats_to(
-            "const a = iso(`field Root.x { user { id\r\n\r\nname }\r\ncount }`);\r\n",
-            "const a = iso(`\r\n  field Root.x {\r\n    user {\r\n      id\r\n\r\n      name\r\n    }\r\n    count\r\n  }\r\n`);\r\n",
-        );
+        assert_edits_replace_disjoint_interiors(TWO_LITERALS, &edits);
     }
 
     #[test]

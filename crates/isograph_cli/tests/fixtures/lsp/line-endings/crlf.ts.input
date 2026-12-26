@@ -4,3 +4,13 @@ export const h = iso(`
     g, again: g
   }
 `)(run);
+export const blank = iso(`
+  field Root.blank {
+
+    g,
+  }
+`)(run);
+export const nested = iso(`field Root.nested { set: { g
+
+again: g }
+last: g }`)(run);

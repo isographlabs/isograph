@@ -97,9 +97,6 @@ fn outputs(case: &Path) -> Result<BTreeMap<String, String>, std::fmt::Error> {
             (name, source)
         })
         .collect::<BTreeMap<_, _>>();
-    let requests = requests
-        .filter(|lines| !lines.is_empty())
-        .unwrap_or_else(|| panic!("no requests in {case:?}"));
     let armed = sources
         .iter()
         .map(|(name, source)| handle(&mut state, open(client, name, source)))
@@ -118,7 +115,7 @@ fn outputs(case: &Path) -> Result<BTreeMap<String, String>, std::fmt::Error> {
     };
     diagnostics(&mut state, armed, &mut output)?;
 
-    for line in requests.lines() {
+    for line in requests.unwrap_or_default().lines() {
         let event: Value =
             serde_json::from_str(line).unwrap_or_else(|error| panic!("{case:?} {line}: {error}"));
         assert_eq!(event["jsonrpc"], "2.0", "{case:?} {line}");

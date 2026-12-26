@@ -1822,66 +1822,27 @@ mod tests {
     }
 
     /// Client 1 opens `buffer` over a disk file that has no literals. Returns
-    /// `buffer` with the edits of `request` applied.
-    fn buffer_after_edits(
-        buffer: &str,
-        request: fn(
-            &mut IsographState<TestProfile>,
-            &TestClient,
-            &str,
-        ) -> Option<Vec<lsp_types::TextEdit>>,
-    ) -> String {
+    /// `buffer` with the edits of `willSaveWaitUntil` applied.
+    fn buffer_after_edits(buffer: &str) -> String {
         let mut state = with_config();
         disk_changed(&mut state, "/tmp/proj/src/x.ts", "const x = 1;\n");
         let one = live_client(&mut state);
         handle(&mut state, did_open(one.client, X_URI, buffer));
-        let edits = request(&mut state, &one, X_URI).expect("the buffer has text");
+        let edits = will_save_edits(&mut state, &one, X_URI).expect("the buffer has text");
         crate::adapter::tests::assert_edits_replace_disjoint_interiors(buffer, &edits);
         crate::adapter::tests::apply_text_edits(buffer, &edits)
     }
 
     #[test]
-    fn formatting_two_literals_in_a_buffer_leaves_the_javascript_around_them() {
-        use crate::adapter::tests::{TWO_LITERALS, TWO_LITERALS_PRETTY};
-        assert_eq!(
-            buffer_after_edits(TWO_LITERALS, formatting_edits),
-            TWO_LITERALS_PRETTY
-        );
-        assert_eq!(
-            buffer_after_edits(TWO_LITERALS_PRETTY, formatting_edits),
-            TWO_LITERALS_PRETTY
-        );
-    }
-
-    #[test]
-    fn formatting_three_literals_in_a_buffer_leaves_the_javascript_around_them() {
-        use crate::adapter::tests::{THREE_LITERALS, THREE_LITERALS_PRETTY};
-        assert_eq!(
-            buffer_after_edits(THREE_LITERALS, formatting_edits),
-            THREE_LITERALS_PRETTY
-        );
-        assert_eq!(
-            buffer_after_edits(THREE_LITERALS_PRETTY, formatting_edits),
-            THREE_LITERALS_PRETTY
-        );
-    }
-
-    #[test]
     fn will_save_wait_until_of_two_literals_in_a_buffer_formats_both() {
         use crate::adapter::tests::{TWO_LITERALS, TWO_LITERALS_PRETTY};
-        assert_eq!(
-            buffer_after_edits(TWO_LITERALS, will_save_edits),
-            TWO_LITERALS_PRETTY
-        );
+        assert_eq!(buffer_after_edits(TWO_LITERALS), TWO_LITERALS_PRETTY);
     }
 
     #[test]
     fn will_save_wait_until_of_three_literals_in_a_buffer_formats_all_three() {
         use crate::adapter::tests::{THREE_LITERALS, THREE_LITERALS_PRETTY};
-        assert_eq!(
-            buffer_after_edits(THREE_LITERALS, will_save_edits),
-            THREE_LITERALS_PRETTY
-        );
+        assert_eq!(buffer_after_edits(THREE_LITERALS), THREE_LITERALS_PRETTY);
     }
 
     #[test]

@@ -2,7 +2,7 @@
 
 Each directory contains one project. The test opens every `*.input` file in filename order in a fresh session. For example, `model.iso.input` and `view.ts.input` become `file:///tmp/proj/src/model.iso` and `file:///tmp/proj/src/view.ts`.
 
-One input per project includes a line containing `--- requests`. Everything before the separator, including line endings, is source text. Each subsequent line contains one JSON-RPC message from the client. Positions use zero-based lines and UTF-16 columns.
+At most one input per project includes a line containing `--- requests`. A project that only shows formatting has none. Everything before the separator, including line endings, is source text. Each subsequent line contains one JSON-RPC message from the client. Positions use zero-based lines and UTF-16 columns.
 
 ```text
 enum Empty {}

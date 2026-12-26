@@ -349,65 +349,22 @@ mod tests {
     }
 
     #[test]
-    fn formatting_a_standalone_file_preserves_the_bom_crlf_and_an_unterminated_string() {
-        let format = |text| {
-            format_file::<TestProfile>(Path::new("types.iso"), text, &mut |_| {})
-                .expect("the fixture is a standalone file")
-        };
-        let text = "\u{feff}struct  Id( String )\r\nstruct Name(String) \"unfinished";
-        let formatted = format(text).expect("the first declaration has extra spaces");
-        assert_eq!(
-            formatted,
-            "\u{feff}struct Id(String)\r\n\r\nstruct Name(String) \"unfinished"
-        );
-        assert_eq!(format(formatted.as_str()), None);
-    }
-
-    #[test]
-    fn formatting_a_standalone_file_keeps_the_place_of_each_comment() {
+    fn formatting_a_standalone_file_reports_the_errors_of_its_comments() {
         let mut messages = Vec::new();
-        let mut format = |text: &str| {
+        for text in [
+            "struct A(String)\n  /* never closed",
+            "struct A {\n  // inside\n}",
+        ] {
             format_file::<TestProfile>(Path::new("types.iso"), text, &mut |message| {
                 messages.push(message);
             })
-            .expect("the fixture is a standalone file")
-        };
-        for (text, expected) in [
-            (
-                "\n // only  \n\n\n/* comments */",
-                "// only  \n\n/* comments */\n",
-            ),
-            (
-                "// License\n\n\n  // About A\nstruct  A(String) // é\nstruct B(String)",
-                "// License\n\n// About A\nstruct A(String) // é\nstruct B(String)\n",
-            ),
-            (
-                "struct A(String)\n// a\n\nstruct B(String)\nstruct C(String)",
-                "struct A(String)\n// a\n\nstruct B(String)\n\nstruct C(String)\n",
-            ),
-            (
-                "/* a\r\n   b */   struct A{a:B}  /* c */\r\n// d",
-                "/* a\r\n   b */ struct A {\r\n  a: B\r\n} /* c */\r\n// d\r\n",
-            ),
-            (
-                "  // a\nstruct  A(String)\n  /* never closed",
-                "// a\nstruct A(String)\n/* never closed",
-            ),
-            (
-                "//  a\nstruct  A {\n  // inside\n}\n  // b",
-                "//  a\nstruct  A {\n  // inside\n}\n// b\n",
-            ),
-        ] {
-            assert_eq!(format(text).as_deref(), expected.wrap_some());
-            assert_eq!(format(expected), None, "{expected:?}");
+            .expect("the fixture is a standalone file");
         }
-        messages.dedup();
         assert_eq!(
             messages,
             [
-                "types.iso:3:3: Unclosed '/*'",
-                "types.iso:3:1: Unclosed '/*'",
-                "types.iso:3:3: A comment is not allowed here. Comments can stand only outside of the declarations of a `.iso` file and in front of a top-level `fn`.",
+                "types.iso:2:3: Unclosed '/*'",
+                "types.iso:2:3: A comment is not allowed here. Comments can stand only outside of the declarations of a `.iso` file and in front of a top-level `fn`.",
             ]
         );
     }

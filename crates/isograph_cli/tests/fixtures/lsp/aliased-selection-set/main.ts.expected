@@ -27,6 +27,9 @@ export const Bare = iso(`
     {
       renamed: portraitCredit
     }
+    details: {
+      portraitUrl
+    }
   }
 `)(a);
 iso(`

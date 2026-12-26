@@ -1,0 +1,118 @@
+export const Pet = iso(`
+  entity Pet
+`)<string>();
+export const id = iso(`
+  field Pet.id
+`)(read);
+export const name = iso(`
+  field Pet.name
+`)(read);
+export const friend = iso(`
+  field Pet.friend to Option<Pet>
+`)(read);
+export const find = iso(`
+  field Pet.find<T>(id: T) to Option<Result<Pet, String>>
+`)(read);
+export const sum = iso(`
+  field Pet.sum(numbers: Array<Number>)
+`)(read);
+export const every = iso(`
+  field Pet.every(flags: Array<Boolean>, strict: Boolean)
+`)(read);
+export const nothing = iso(`
+  field Pet.nothing to Never
+`)(read);
+
+export const one = iso(`
+  field Pet.one {
+    id
+  }
+`)(read);
+export const comma = iso(`
+  field Pet.comma {
+    id
+    name
+  }
+`)(read);
+export const trailingComma = iso(`
+  field Pet.trailingComma {
+    id
+    name
+  }
+`)(read);
+export const lineBreak = iso(`
+  field Pet.lineBreak {
+    id
+    name
+  }
+`)(read);
+export const commaOnItsLine = iso(`
+  field Pet.commaOnItsLine {
+    id
+    name
+  }
+`)(read);
+export const blankLine = iso(`
+  field Pet.blankLine {
+    id
+
+    name
+  }
+`)(read);
+export const blankLines = iso(`
+  field Pet.blankLines {
+    id
+
+    name
+  }
+`)(read);
+
+export const empty = iso(`
+  field Pet.empty {}
+`)(read);
+export const emptyVariant = iso(`
+  field Pet.emptyVariant {
+    friend {
+      when None {}
+    }
+  }
+`)(read);
+export const emptyMatch = iso(`
+  field Pet.emptyMatch {
+    match nothing {
+    }
+  }
+`)(read);
+
+export const passes = iso(`
+  field Pet.passes {
+    name()
+    none: sum([])
+    two: sum([1, 2])
+    every([true], false)
+  }
+`)(read);
+
+export const matches = iso(`
+  field Pet.matches {
+    match friend {
+      Some => {}
+
+      None => {}
+      _ => {}
+    }
+  }
+`)(read);
+export const nested = iso(`
+  field Pet.nested<T>(id: T) {
+    owner: match find<T>(id) {
+      Some => match {
+        Ok => {
+          name
+        }
+        Err => {}
+      }
+      _ => {}
+    }
+  }
+`)(read);

@@ -1,0 +1,41 @@
+const before = 1;
+export const id = iso(`
+  field Root.id
+`)(() => 1);
+export const name = iso(`
+  field Root.name
+`)(() => 1);
+export const short = iso(`
+  field Root.short {
+    id
+    name
+  }
+`)(() => 1);
+const between = 1;
+export const pretty = iso(`
+  field Root.pretty(size: Number, title: String) {
+    id
+  }
+`)(() => 1);
+between(pretty);
+export const long = iso(`
+  field Root.long {
+    id
+
+    name
+  }
+`)(() => 1);
+const wrong = iso(`not a declaration`);
+export const last = iso(`
+  field Root.last {
+    id
+  }
+`)(() => 1);
+iso(`
+  struct Cafe(String) @description("Café ü 日本")
+`); const s = "日本😀"; iso(`
+  struct Tea {
+    name: String
+  }
+`);
+export default last;

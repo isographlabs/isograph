@@ -1,0 +1,70 @@
+export const name = iso(`
+  field Root.name
+`)(read);
+export const id = iso(`
+  field Root.id
+`)(read);
+export const list = iso(`
+  field Root.list<T> to Array<T>
+`)(read);
+export const find = iso(`
+  field Root.find(id: Option<Number>) to Root
+`)(read);
+export const get = iso(`
+  field Root.get<T>(id: T) to Root
+`)(read);
+export const MountRushmorePage = iso(`
+  field Root.MountRushmorePage
+`)(read);
+
+iso(`fn() => list<String>`);
+iso(`fn(n: Number) => find(Option<Number>.Some(n))`);
+iso(`
+  fn(n: Option<Number>) => find(n) {
+    id
+    name
+  }
+`);
+iso(`
+  fn() => {
+    name
+  }
+`);
+iso(`
+  fn() => {}
+`);
+iso(`
+  fn<T>(n: T) => get<T>(n) {
+    name
+  }
+`);
+export const page = iso(`
+  field Root.page {
+    load: fn(n: Option<Number>) => find(n)
+    fn() => fn() => name
+  }
+`)(read);
+
+iso(`/* é */ fn() => name`);
+iso(`
+  // don't {  
+  fn() => name
+`);
+iso(`
+  // a
+
+  /* b
+ c */ // d
+  fn() => {
+    name
+  }
+`);
+
+function eightyColumns() {
+  const screens = iso(`fn() => MountRushmorePage`)(undefined, initialParameters)
+}
+function eightyOneColumns() {
+  const screens = iso(`
+    fn() => MountRushmorePage
+  `)(undefined, initialParameters);
+}
