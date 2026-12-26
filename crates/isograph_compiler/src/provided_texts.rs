@@ -16,12 +16,6 @@ use crate::{
     file_contents,
 };
 
-/// The generated iso files, which the compiler also writes for a project with
-/// errors.
-pub fn provided_files() -> BTreeMap<ArtifactPath, String> {
-    BTreeMap::from([built_ins_file()])
-}
-
 /// Who has the text of an iso file that the author does not write.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub(crate) enum TextProvider {
@@ -114,6 +108,26 @@ fn declarations_of_plugin<TProfile: CompilationProfile>(
         built_in_entity_names(db),
     )
     .wrap_some()
+}
+
+/// Each file of `provided_texts`, without a plugin that reports an error. The
+/// errors of the literals of a project do not change these files.
+pub fn provided_files<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeMap<ArtifactPath, String> {
+    let (configured, _) = configured_plugins(db);
+    let of_plugins = configured.iter().filter_map(|configured| {
+        let provided = declarations_of_plugin(db, client, configured.plugin).as_ref()?;
+        if !provided.errors.is_empty() {
+            return None;
+        }
+        let path = path_in_artifact_folder(configured.plugin.0);
+        (path, provided.iso_text.clone()).wrap_some()
+    });
+    std::iter::once(built_ins_file())
+        .chain(of_plugins)
+        .collect()
 }
 
 /// The errors that the plugins found in their files.
