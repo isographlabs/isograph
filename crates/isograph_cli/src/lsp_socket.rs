@@ -6,6 +6,7 @@ use std::{
 };
 
 use crossbeam::channel::{Receiver, Sender, bounded, unbounded};
+use isograph_compiler::ClientId;
 use lsp_server::Message;
 use lsp_types::notification::{Exit, Initialized, Notification};
 use lsp_types::request::{Initialize, Request, Shutdown};
@@ -107,9 +108,28 @@ fn connection_from_stream(
     (lsp_server::Connection { sender, receiver }, io_threads).wrap_ok()
 }
 
+/// A source that returns each `ClientId` only once.
+#[derive(Debug)]
+pub(crate) struct ClientIdSource(u64);
+
+impl ClientIdSource {
+    /// Returns the `ClientId` of the compiler and the source of the other IDs.
+    pub(crate) fn new() -> (ClientId, Self) {
+        let mut client_ids = Self(0);
+        (client_ids.mint(), client_ids)
+    }
+
+    fn mint(&mut self) -> ClientId {
+        let client = ClientId(self.0);
+        self.0 += 1;
+        client
+    }
+}
+
 pub(crate) async fn accept_loop(
     listener: tokio::net::TcpListener,
     event_tx: tokio::sync::mpsc::UnboundedSender<crate::event::IsographEvent>,
+    mut client_ids: ClientIdSource,
 ) {
     loop {
         match listener.accept().await {
@@ -126,7 +146,8 @@ pub(crate) async fn accept_loop(
                     debug!(error = %e, %peer, "could not set the lsp stream blocking");
                     continue;
                 }
-                std::thread::spawn(move || session(std_stream, event_tx));
+                let client = client_ids.mint();
+                std::thread::spawn(move || session(std_stream, event_tx, client));
             }
             Err(e) => debug!(error = %e, "accept failed"),
         }
@@ -136,6 +157,7 @@ pub(crate) async fn accept_loop(
 fn session(
     stream: std::net::TcpStream,
     event_tx: tokio::sync::mpsc::UnboundedSender<crate::event::IsographEvent>,
+    client: ClientId,
 ) {
     let (connection, io_threads) = match connection_from_stream(stream) {
         Ok(pair) => pair,
@@ -144,8 +166,8 @@ fn session(
             return;
         }
     };
-    match start_session(connection.reference(), event_tx.reference()) {
-        Ok(client) => {
+    match start_session(connection.reference(), event_tx.reference(), client) {
+        Ok(()) => {
             debug!(client = client.0, "LSP session started");
             forward_messages(connection.reference(), event_tx.reference(), client);
             debug!(client = client.0, "LSP session ended");
@@ -163,15 +185,13 @@ enum StartSessionError {
     Initialize(#[from] InitializeError),
     #[error("posting the started session: {0}")]
     PostStarted(#[from] Box<tokio::sync::mpsc::error::SendError<crate::event::IsographEvent>>),
-    #[error("receiving the assigned client id: {0}")]
-    ReceiveClientId(#[from] crossbeam::channel::RecvError),
 }
 
-/// Returns the `ClientId` that `handle` assigns to this connection.
 fn start_session(
     connection: &lsp_server::Connection,
     event_tx: &tokio::sync::mpsc::UnboundedSender<crate::event::IsographEvent>,
-) -> Result<isograph_compiler::ClientId, StartSessionError> {
+    client: ClientId,
+) -> Result<(), StartSessionError> {
     let capabilities = serde_json::to_value(lsp_types::ServerCapabilities {
         semantic_tokens_provider:
             lsp_types::SemanticTokensServerCapabilities::SemanticTokensOptions(
@@ -223,10 +243,10 @@ fn start_session(
     })
     .expect("the capabilities are the same for each session and have a JSON form");
     let params = initialize(connection, capabilities)?;
-    let (assign, assigned) = crossbeam::channel::bounded(1);
     event_tx
         .send(
             crate::event::ClientConnectionEvent::Started(crate::event::ClientStartedEvent {
+                client,
                 session: crate::event::LiveSession {
                     sender: connection.sender.clone(),
                     capabilities: params.capabilities,
@@ -234,12 +254,11 @@ fn start_session(
                     published_diagnostics: crate::diagnostics::PublishedDiagnostics::default(),
                     outstanding: std::collections::BTreeSet::new(),
                 },
-                assign,
             })
             .to(),
         )
         .map_err(Box::new)?;
-    assigned.recv()?.wrap_ok()
+    ().wrap_ok()
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -334,7 +353,7 @@ fn document_uri(params: &serde_json::Value) -> Option<&str> {
 fn forward_messages(
     connection: &lsp_server::Connection,
     event_tx: &tokio::sync::mpsc::UnboundedSender<crate::event::IsographEvent>,
-    client: isograph_compiler::ClientId,
+    client: ClientId,
 ) {
     for message in &connection.receiver {
         let shutdown = matches!(
@@ -393,6 +412,7 @@ fn forward_messages(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::io::{BufRead, BufReader, Write};
     use std::net::{Ipv4Addr, TcpStream};
 
@@ -405,13 +425,20 @@ mod tests {
     use prelude::Postfix;
     use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
-    use super::{IsographEventNotification, accept_loop};
+    use super::{ClientIdSource, IsographEventNotification, accept_loop};
     use crate::daemon::{run_effect_loop, run_event_loop};
     use crate::event::{ClientConnectionEvent, ClientStartedEvent, InternalEvent, IsographEvent};
     use crate::lsp_client::notify;
     use crate::state::IsographState;
     use crate::test_profile::{TestProfile, file_saved};
     use isograph_compiler::ClientId;
+
+    #[test]
+    fn each_id_is_returned_once() {
+        let (compiler_client, mut client_ids) = ClientIdSource::new();
+        let ids = [compiler_client, client_ids.mint(), client_ids.mint()];
+        assert_eq!(BTreeSet::from(ids).len(), 3);
+    }
 
     // Tests use a multi-thread runtime because `TcpStream::connect` and
     // `Message::read` block. On a current-thread runtime they would stall
@@ -425,7 +452,8 @@ mod tests {
             .expect("the listener has an address")
             .port();
         let (event_tx, event_rx) = unbounded_channel();
-        tokio::spawn(accept_loop(listener, event_tx));
+        let (_, client_ids) = ClientIdSource::new();
+        tokio::spawn(accept_loop(listener, event_tx, client_ids));
         (port, event_rx)
     }
 
@@ -454,7 +482,8 @@ mod tests {
         }
         let effect_event_tx = loop_tx.clone();
         let (effect_tx, effect_rx) = unbounded_channel();
-        tokio::spawn(accept_loop(listener, session_tx));
+        let (_, client_ids) = ClientIdSource::new();
+        tokio::spawn(accept_loop(listener, session_tx, client_ids));
         tokio::spawn(async move {
             while let Some(event) = session_rx.recv().await {
                 let for_the_test = match event.reference() {
@@ -649,19 +678,6 @@ mod tests {
         client_started(event_rx.recv().await.expect("Started arrived"))
     }
 
-    /// Awaits the next `Started`, assigns it `client`, and returns `client`.
-    async fn take_started_and_assign(
-        event_rx: &mut UnboundedReceiver<IsographEvent>,
-        client: ClientId,
-    ) -> ClientId {
-        let started = client_started(event_rx.recv().await.expect("Started arrived"));
-        started
-            .assign
-            .send(client)
-            .expect("the session waits for its id");
-        client
-    }
-
     async fn take_gone(event_rx: &mut UnboundedReceiver<IsographEvent>) -> ClientId {
         client_gone(event_rx.recv().await.expect("Gone arrived"))
     }
@@ -698,7 +714,7 @@ mod tests {
     async fn notify_arrives_as_an_event() {
         let (port, mut event_rx) = listen_for_events().await;
         notify(connect(port), InternalEvent::Quit).expect("notify returns");
-        let started = take_started_and_assign(&mut event_rx, ClientId(1)).await;
+        let started = take_started(&mut event_rx).await.client;
         assert!(matches!(
             posted_internal(event_rx.recv().await.expect("Quit arrived")),
             InternalEvent::Quit
@@ -721,7 +737,7 @@ mod tests {
                 params: serde_json::json!({}),
             }),
         );
-        let _started = take_started_and_assign(&mut event_rx, ClientId(1)).await;
+        take_started(&mut event_rx).await;
         assert!(matches!(
             posted_internal(event_rx.recv().await.expect("the later Quit arrived")),
             InternalEvent::Quit
@@ -864,7 +880,7 @@ mod tests {
                 .write_all(b"Content-Length: 100\r\n\r\n{")
                 .expect("writing a truncated body");
         }
-        quit_on_a_new_connection(port, &mut event_rx, ClientId(1)).await;
+        quit_on_a_new_connection(port, &mut event_rx).await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -907,7 +923,7 @@ mod tests {
                 params: serde_json::json!({}),
             }),
         );
-        let _started = take_started_and_assign(&mut event_rx, ClientId(1)).await;
+        take_started(&mut event_rx).await;
         let IsographEvent::Lsp(crate::event::LspEvent::Notification(
             crate::event::LspNotification {
                 notification: unknown,
@@ -938,7 +954,7 @@ mod tests {
                 params: serde_json::json!({"kind":"Nope"}),
             }),
         );
-        let _started = take_started_and_assign(&mut event_rx, ClientId(1)).await;
+        take_started(&mut event_rx).await;
         let IsographEvent::Lsp(crate::event::LspEvent::Notification(
             crate::event::LspNotification {
                 notification: bad, ..
@@ -959,19 +975,15 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn a_second_connection_can_send_an_event() {
         let (port, mut event_rx) = listen_for_events().await;
-        quit_on_a_new_connection(port, &mut event_rx, ClientId(1)).await;
-        quit_on_a_new_connection(port, &mut event_rx, ClientId(2)).await;
+        quit_on_a_new_connection(port, &mut event_rx).await;
+        quit_on_a_new_connection(port, &mut event_rx).await;
     }
 
-    /// Sends `Quit` with `notify` on a new connection, assigns the
-    /// connection `client`, and awaits its `Quit` and its `Gone`.
-    async fn quit_on_a_new_connection(
-        port: u16,
-        event_rx: &mut UnboundedReceiver<IsographEvent>,
-        client: ClientId,
-    ) {
+    /// Sends `Quit` with `notify` on a new connection, and awaits its
+    /// `Quit` and its `Gone`.
+    async fn quit_on_a_new_connection(port: u16, event_rx: &mut UnboundedReceiver<IsographEvent>) {
         notify(connect(port), InternalEvent::Quit).expect("notify returns");
-        take_started_and_assign(event_rx, client).await;
+        let client = take_started(event_rx).await.client;
         assert!(matches!(
             posted_internal(event_rx.recv().await.expect("Quit arrived")),
             InternalEvent::Quit
@@ -1342,13 +1354,9 @@ mod tests {
             started.session.capabilities,
             lsp_types::ClientCapabilities::default()
         );
-        started
-            .assign
-            .send(ClientId(1))
-            .expect("the session waits for its id");
         drop(writer);
         drop(reader);
-        assert_eq!(take_gone(&mut event_rx).await, ClientId(1));
+        assert_eq!(take_gone(&mut event_rx).await, started.client);
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1439,26 +1447,7 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn a_session_whose_assignment_is_dropped_posts_no_gone() {
-        let (port, mut event_rx) = listen_for_events().await;
-        let (mut writer, mut reader) = split(connect(port));
-        initialize(&mut writer, &mut reader);
-        let started = take_started(&mut event_rx).await;
-        drop(started);
-        drop(writer);
-        drop(reader);
-        let event = first_event_after_a_second_connection(port, &mut event_rx).await;
-        assert!(
-            matches!(
-                event,
-                IsographEvent::ClientConnection(ClientConnectionEvent::Started(_))
-            ),
-            "a dropped assignment posts no Gone, got {event:?}"
-        );
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn a_session_forwards_nothing_until_assigned() {
+    async fn the_messages_of_a_session_follow_its_started_event_and_carry_its_id() {
         let (port, mut event_rx) = listen_for_events().await;
         let (mut writer, mut reader) = split(connect(port));
         initialize(&mut writer, &mut reader);
@@ -1470,21 +1459,17 @@ mod tests {
                 params: serde_json::json!({}),
             }),
         );
-        let started = take_started(&mut event_rx).await;
         write_message(&mut writer, Message::Notification(quit()));
-        started
-            .assign
-            .send(ClientId(7))
-            .expect("the session waits for its id");
+        let started = take_started(&mut event_rx).await;
         let request = take_request(&mut event_rx).await;
-        assert_eq!(request.client, ClientId(7));
+        assert_eq!(request.client, started.client);
         assert_eq!(request.request.id, RequestId::from(2));
         let IsographEvent::Lsp(crate::event::LspEvent::Notification(notification)) =
             event_rx.recv().await.expect("the notification arrived")
         else {
             panic!("the second event is the notification");
         };
-        assert_eq!(notification.client, ClientId(7));
+        assert_eq!(notification.client, started.client);
         drop(writer);
         drop(reader);
     }
@@ -1495,11 +1480,12 @@ mod tests {
         let stream1 = connect(port);
         let (mut writer1, mut reader1) = split(stream1);
         initialize(&mut writer1, &mut reader1);
-        let started1 = take_started_and_assign(&mut event_rx, ClientId(1)).await;
+        let started1 = take_started(&mut event_rx).await.client;
         let stream2 = connect(port);
         let (mut writer2, mut reader2) = split(stream2);
         initialize(&mut writer2, &mut reader2);
-        let started2 = take_started_and_assign(&mut event_rx, ClientId(2)).await;
+        let started2 = take_started(&mut event_rx).await.client;
+        assert_ne!(started1, started2);
         drop(writer1);
         drop(reader1);
         assert_eq!(take_gone(&mut event_rx).await, started1);
@@ -1522,7 +1508,7 @@ mod tests {
                 params: serde_json::json!({}),
             }),
         );
-        let started = take_started_and_assign(&mut event_rx, ClientId(1)).await;
+        let started = take_started(&mut event_rx).await.client;
         let incoming = take_request(&mut event_rx).await;
         assert_eq!(incoming.client, started);
         assert_eq!(incoming.request.method, "textDocument/hover");
@@ -1542,7 +1528,7 @@ mod tests {
                 params: serde_json::json!({}),
             }),
         );
-        let started1 = take_started_and_assign(&mut event_rx, ClientId(1)).await;
+        let started1 = take_started(&mut event_rx).await.client;
         let incoming1 = take_request(&mut event_rx).await;
         assert_eq!(incoming1.client, started1);
 
@@ -1557,7 +1543,7 @@ mod tests {
                 params: serde_json::json!({}),
             }),
         );
-        let started2 = take_started_and_assign(&mut event_rx, ClientId(2)).await;
+        let started2 = take_started(&mut event_rx).await.client;
         let incoming2 = take_request(&mut event_rx).await;
         assert_eq!(incoming2.client, started2);
         assert_ne!(started1, started2);

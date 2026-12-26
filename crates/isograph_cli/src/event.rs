@@ -106,8 +106,8 @@ impl LiveSessions {
 
 #[derive(Clone, Debug)]
 pub struct ClientStartedEvent {
+    pub client: ClientId,
     pub session: LiveSession,
-    pub assign: crossbeam::channel::Sender<ClientId>,
 }
 
 #[derive(Clone, Debug)]

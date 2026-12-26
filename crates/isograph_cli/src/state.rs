@@ -9,24 +9,13 @@ use crate::diagnostics::{DiagnosticsScope, arm_diagnostics};
 use crate::discover::ConfigPath;
 use crate::effect::{CompareArtifactsEffect, IsographEffect, no_effects};
 use crate::event::{
-    ArtifactCycleEvent, ArtifactsChangedEvent, ClientConnectionEvent, ConfigChangedEvent,
-    DiskScanEvent, InternalEvent, IsographEvent, LiveSessions, ProjectReadEvent, ProjectRequest,
+    ArtifactCycleEvent, ArtifactsChangedEvent, ClientConnectionEvent, ClientStartedEvent,
+    ConfigChangedEvent, DiskScanEvent, InternalEvent, IsographEvent, LiveSessions,
+    ProjectReadEvent, ProjectRequest,
 };
 use crate::timer::{TimerPayload, Timers};
 
 pub use isograph_compiler::IsographDb;
-
-/// A source that returns each `ClientId` only once.
-#[derive(Debug, Default)]
-pub(crate) struct ClientIdSource(u64);
-
-impl ClientIdSource {
-    pub(crate) fn mint(&mut self) -> ClientId {
-        let client = ClientId(self.0);
-        self.0 += 1;
-        client
-    }
-}
 
 /// Increases with each change of a source file on disk or of the config, and
 /// with each compile request.
@@ -41,7 +30,6 @@ pub struct IsographState<TProfile: CompilationProfile> {
     pub db: IsographDb<TProfile>,
     pub live_sessions: LiveSessions,
     pub(crate) timers: Timers,
-    client_ids: ClientIdSource,
     /// No `LiveSession` and no `EditorBuffer` has this `ClientId`, so the
     /// compiler reads only the files on disk.
     compiler_client: ClientId,
@@ -52,16 +40,13 @@ pub struct IsographState<TProfile: CompilationProfile> {
 }
 
 impl<TProfile: CompilationProfile> IsographState<TProfile> {
-    pub(crate) fn new(config_path: ConfigPath) -> Self {
+    pub(crate) fn new(config_path: ConfigPath, compiler_client: ClientId) -> Self {
         let mut db = IsographDb::default();
         db.set(config_path.directory());
-        let mut client_ids = ClientIdSource::default();
-        let compiler_client = client_ids.mint();
         Self {
             db,
             live_sessions: LiveSessions::default(),
             timers: Timers::default(),
-            client_ids,
             compiler_client,
             config_path,
             version: ProjectVersion::default(),
@@ -75,7 +60,8 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
         source_files: &[&str],
         output_directory: &str,
     ) -> Self {
-        let mut state = Self::new(crate::discover::config_path_for_test(directory));
+        let config_path = crate::discover::config_path_for_test(directory);
+        let mut state = Self::new(config_path, ClientId(0));
         state.db.set(crate::discover::config_for_test(
             source_files,
             output_directory,
@@ -127,24 +113,17 @@ fn handle_client_connection<TProfile: CompilationProfile>(
     event: ClientConnectionEvent,
 ) -> Vec<IsographEffect> {
     match event {
-        ClientConnectionEvent::Started(started) => {
-            let client = state.client_ids.mint();
+        ClientConnectionEvent::Started(ClientStartedEvent { client, session }) => {
             state.timers.cancel(TimerPayload::IdleShutdown);
-            let accepts_diagnostics = crate::diagnostics::diagnostics_capabilities(
-                started.session.capabilities.reference(),
-            )
-            .is_some();
-            state.live_sessions.0.insert(client, started.session);
-            let assign = IsographEffect::AssignClientId(crate::effect::AssignClientIdEffect {
-                assign: started.assign,
-                client,
-            });
-            let timers = if accepts_diagnostics {
+            let accepts_diagnostics =
+                crate::diagnostics::diagnostics_capabilities(session.capabilities.reference())
+                    .is_some();
+            state.live_sessions.0.insert(client, session);
+            if accepts_diagnostics {
                 arm_diagnostics(&mut state.timers)
             } else {
                 no_effects()
-            };
-            std::iter::once(assign).chain(timers).collect()
+            }
         }
         ClientConnectionEvent::Gone(client) => end_session(state, client),
     }
@@ -594,8 +573,8 @@ mod tests {
     use prelude::Postfix;
 
     use crate::test_profile::{
-        TestProfile, armed_timer, assert_diagnostics_timers, assigned_client,
-        diagnostics_capabilities, file_saved, fire_timer, path_deleted, source_path,
+        TestProfile, armed_timer, assert_diagnostics_timers, diagnostics_capabilities, file_saved,
+        fire_timer, path_deleted, source_path, start_session,
     };
     use crate::timer::TimerPayload;
 
@@ -603,8 +582,8 @@ mod tests {
     use crate::diagnostics::PublishedDiagnostics;
     use crate::effect::IsographEffect;
     use crate::event::{
-        ClientConnectionEvent, ClientStartedEvent, DiskScanEvent, InternalEvent, IsographEvent,
-        LiveSession, LiveSessions, LspEvent, LspNotification, LspResponse,
+        ClientConnectionEvent, DiskScanEvent, InternalEvent, IsographEvent, LiveSession,
+        LiveSessions, LspEvent, LspNotification, LspResponse,
     };
     use isograph_compiler::ClientId;
     use pico::Database;
@@ -676,24 +655,11 @@ mod tests {
         assert!(contents(state.reference(), interned("src/a.ts")).is_none());
     }
 
-    fn started_event(
-        sender: crossbeam::channel::Sender<lsp_server::Message>,
-        capabilities: lsp_types::ClientCapabilities,
-    ) -> IsographEvent {
-        let (assign, _assigned) = crossbeam::channel::bounded(1);
-        ClientConnectionEvent::Started(ClientStartedEvent {
-            session: dummy_session(sender, capabilities),
-            assign,
-        })
-        .to()
-    }
-
     fn start_client(
         state: &mut IsographState<TestProfile>,
         sender: crossbeam::channel::Sender<lsp_server::Message>,
     ) -> ClientId {
-        let started = started_event(sender, lsp_types::ClientCapabilities::default());
-        assigned_client(handle(state, started).as_slice())
+        start_session(state, sender, lsp_types::ClientCapabilities::default()).0
     }
 
     fn lsp_request(
@@ -2747,8 +2713,7 @@ mod tests {
         let mut state = empty();
         let (tx, rx) = crossbeam::channel::unbounded();
         let capabilities = lsp_types::ClientCapabilities::default();
-        let effects = handle(&mut state, started_event(tx, capabilities.clone()));
-        let client = assigned_client(effects.as_slice());
+        let (client, _) = start_session(&mut state, tx, capabilities.clone());
         let session = state
             .live_sessions
             .0
@@ -2795,11 +2760,10 @@ mod tests {
     }
 
     #[test]
-    fn two_started_clients_get_different_ids() {
+    fn two_started_clients_each_have_a_session() {
         let mut state = empty();
         let one = started(&mut state);
         let two = started(&mut state);
-        assert_ne!(one, two);
         assert_eq!(
             state
                 .live_sessions
@@ -2809,28 +2773,6 @@ mod tests {
                 .collect::<HashSet<_>>(),
             HashSet::from([one, two])
         );
-    }
-
-    #[test]
-    fn performing_assign_client_id_sends_the_id_to_the_session() {
-        let mut state = empty();
-        let (tx, _rx) = crossbeam::channel::unbounded();
-        let (assign, assigned_rx) = crossbeam::channel::bounded(1);
-        let effects = handle(
-            &mut state,
-            ClientConnectionEvent::Started(ClientStartedEvent {
-                session: dummy_session(tx, lsp_types::ClientCapabilities::default()),
-                assign,
-            })
-            .to(),
-        );
-        let client = assigned_client(effects.as_slice());
-        let assign = effects
-            .into_iter()
-            .find(|effect| matches!(effect, IsographEffect::AssignClientId(_)))
-            .expect("the effects assign a client");
-        perform_send(assign);
-        assert_eq!(assigned_rx.try_recv(), client.wrap_ok());
     }
 
     fn insert_live_session(
@@ -2951,7 +2893,7 @@ mod tests {
         capabilities: lsp_types::ClientCapabilities,
     ) -> (ClientId, crossbeam::channel::Receiver<lsp_server::Message>) {
         let (tx, rx) = crossbeam::channel::unbounded();
-        let client = assigned_client(handle(state, started_event(tx, capabilities)).as_slice());
+        let (client, _) = start_session(state, tx, capabilities);
         (client, rx)
     }
 
@@ -3540,7 +3482,7 @@ mod tests {
         let mut state = with_config();
         save_file(&mut state, "/tmp/proj/src/x.ts", BROKEN);
         let (tx, rx) = crossbeam::channel::unbounded();
-        let armed = handle(&mut state, started_event(tx, diagnostics_capabilities()));
+        let (_, armed) = start_session(&mut state, tx, diagnostics_capabilities());
         let effects = fire_project(&mut state, armed);
         assert_eq!(
             uris(published(effects, rx.reference()).reference()),
@@ -3574,7 +3516,7 @@ mod tests {
             .db
             .set_disk_file(interned("src/x.ts"), error.wrap_err());
         let (tx, rx) = crossbeam::channel::unbounded();
-        let armed = handle(&mut state, started_event(tx, diagnostics_capabilities()));
+        let (_, armed) = start_session(&mut state, tx, diagnostics_capabilities());
         let sent = published(fire_project(&mut state, armed), rx.reference());
         assert_eq!(uris(sent.reference()), HashSet::from([X_URI]));
     }

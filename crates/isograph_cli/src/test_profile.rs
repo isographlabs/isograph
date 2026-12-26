@@ -11,7 +11,9 @@ use prelude::Postfix;
 
 use crate::discover::{absolute_path_for_test, config_path_for_test};
 use crate::effect::{IsographEffect, WriteArtifactsEffect};
-use crate::event::{DiskScanEvent, IsographEvent};
+use crate::event::{
+    ClientConnectionEvent, ClientStartedEvent, DiskScanEvent, IsographEvent, LiveSession,
+};
 use crate::state::{IsographState, handle};
 use crate::timer::TimerPayload;
 
@@ -61,14 +63,25 @@ pub(crate) fn diagnostics_capabilities() -> lsp_types::ClientCapabilities {
     }
 }
 
-pub(crate) fn assigned_client(effects: &[IsographEffect]) -> ClientId {
-    effects
-        .iter()
-        .find_map(|effect| match effect {
-            IsographEffect::AssignClientId(assign) => assign.client.wrap_some(),
-            _ => None,
-        })
-        .expect("the effects assign a client")
+/// Starts a session whose ID neither another session nor the compiler has.
+pub(crate) fn start_session(
+    state: &mut IsographState<TestProfile>,
+    sender: crossbeam::channel::Sender<lsp_server::Message>,
+    capabilities: lsp_types::ClientCapabilities,
+) -> (ClientId, Vec<IsographEffect>) {
+    let last = state.live_sessions.0.keys().next_back().copied();
+    let client = ClientId(last.unwrap_or(state.compile_input().client).0 + 1);
+    let started = ClientConnectionEvent::Started(ClientStartedEvent {
+        client,
+        session: LiveSession {
+            sender,
+            capabilities,
+            errors_subscription: None,
+            published_diagnostics: Default::default(),
+            outstanding: Default::default(),
+        },
+    });
+    (client, handle(state, started.to()))
 }
 
 pub(crate) fn written(effects: Vec<IsographEffect>) -> WriteArtifactsEffect {

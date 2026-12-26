@@ -13,6 +13,7 @@ use crate::effect::{
 use crate::event::{
     ArtifactCycleEvent, ArtifactsReplacedEvent, IsographEvent, ProjectReadEvent, ProjectRequest,
 };
+use crate::lsp_socket::{ClientIdSource, accept_loop};
 use crate::state::{IsographState, ProjectVersion, handle};
 use crate::timer::TimerPayload;
 use crate::watch::{DiskRequest, ReadProjectError, Watcher};
@@ -82,7 +83,8 @@ async fn serve<TProfile: CompilationProfile>(config_path: ConfigPath, port_path:
         tracing::error!("the bound lsp socket has port 0");
         return;
     };
-    let mut state = IsographState::<TProfile>::new(config_path.clone());
+    let (compiler_client, client_ids) = ClientIdSource::new();
+    let mut state = IsographState::<TProfile>::new(config_path.clone(), compiler_client);
 
     let mut watcher = match crate::watch::start(disk_tx.clone(), config_path.directory()) {
         Ok(watcher) => watcher,
@@ -155,7 +157,7 @@ async fn serve<TProfile: CompilationProfile>(config_path: ConfigPath, port_path:
     tokio::select! {
         () = run_event_loop(state, event_rx, effect_tx) => {}
         () = run_effect_loop(effect_rx, event_tx.clone(), disk_tx) => {}
-        () = crate::lsp_socket::accept_loop(listener, event_tx.clone()) => {}
+        () = accept_loop(listener, event_tx.clone(), client_ids) => {}
         () = run_disk_reader::<TProfile>(
             watcher,
             disk_rx,
@@ -324,10 +326,6 @@ pub(crate) fn perform(
                 "publishing diagnostics"
             );
             send_notifications(*publish);
-            ControlFlow::Continue(())
-        }
-        IsographEffect::AssignClientId(assign) => {
-            let _ = assign.assign.send(assign.client);
             ControlFlow::Continue(())
         }
         IsographEffect::CompareArtifacts(compare) => {

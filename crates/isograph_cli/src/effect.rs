@@ -25,17 +25,10 @@ impl std::fmt::Debug for SendLspResponseEffect {
 }
 
 #[derive(Debug)]
-pub struct AssignClientIdEffect {
-    pub assign: crossbeam::channel::Sender<isograph_compiler::ClientId>,
-    pub client: isograph_compiler::ClientId,
-}
-
-#[derive(Debug)]
 pub enum IsographEffect {
     Kill,
     SendLspResponse(Box<SendLspResponseEffect>),
     PublishDiagnostics(Box<PublishDiagnosticsEffect>),
-    AssignClientId(AssignClientIdEffect),
     Timer(TimerEffect<TimerPayload>),
     CompareArtifacts(CompareArtifactsEffect),
     WriteArtifacts(WriteArtifactsEffect),

@@ -137,9 +137,9 @@ mod tests {
 
     use super::TimerPayload;
     use crate::effect::IsographEffect;
-    use crate::event::{ClientConnectionEvent, ClientStartedEvent, LiveSession};
+    use crate::event::ClientConnectionEvent;
     use crate::state::{IsographState, handle};
-    use crate::test_profile::{TestProfile, armed_timer, assigned_client, file_saved};
+    use crate::test_profile::{TestProfile, armed_timer, file_saved, start_session};
     use isograph_compiler::ClientId;
 
     fn state() -> IsographState<TestProfile> {
@@ -147,20 +147,8 @@ mod tests {
     }
 
     fn connect(state: &mut IsographState<TestProfile>) -> ClientId {
-        let (sender, _messages) = crossbeam::channel::unbounded();
-        let (assign, _assigned) = crossbeam::channel::bounded(1);
-        let session = LiveSession {
-            sender,
-            capabilities: lsp_types::ClientCapabilities::default(),
-            errors_subscription: None,
-            published_diagnostics: Default::default(),
-            outstanding: Default::default(),
-        };
-        let effects = handle(
-            state,
-            ClientConnectionEvent::Started(ClientStartedEvent { session, assign }).to(),
-        );
-        assigned_client(effects.as_slice())
+        let (sender, _) = crossbeam::channel::unbounded();
+        start_session(state, sender, lsp_types::ClientCapabilities::default()).0
     }
 
     #[test]

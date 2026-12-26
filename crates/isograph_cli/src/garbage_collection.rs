@@ -28,10 +28,9 @@ mod tests {
     use crate::compile::compile;
     use crate::diagnostics::{DiagnosticsScope, publish_diagnostics};
     use crate::effect::IsographEffect;
-    use crate::event::{ClientConnectionEvent, ClientStartedEvent, LiveSession};
     use crate::state::{IsographState, handle};
     use crate::test_profile::{
-        TestProfile, armed_timer, diagnostics_capabilities, file_saved, source_path,
+        TestProfile, armed_timer, diagnostics_capabilities, file_saved, source_path, start_session,
     };
     use crate::timer::{TimerPayload, Timers};
 
@@ -217,18 +216,7 @@ mod tests {
                 );
             }
             let (sender, _messages) = crossbeam::channel::unbounded();
-            let (assign, _assigned) = crossbeam::channel::bounded(1);
-            let session = LiveSession {
-                sender,
-                capabilities: diagnostics_capabilities(),
-                errors_subscription: None,
-                published_diagnostics: Default::default(),
-                outstanding: Default::default(),
-            };
-            handle(
-                &mut state,
-                ClientConnectionEvent::Started(ClientStartedEvent { session, assign }).to(),
-            );
+            start_session(&mut state, sender, diagnostics_capabilities());
             assert_ne!(new_results(&mut state), 0);
             (0..OTHER_CALLS).for_each(|call| {
                 number(state.db.reference(), call);

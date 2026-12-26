@@ -590,11 +590,9 @@ mod tests {
     };
     use crate::discover::absolute_path_for_test;
     use crate::effect::IsographEffect;
-    use crate::event::{ClientConnectionEvent, ClientStartedEvent, LiveSession};
+    use crate::event::ClientConnectionEvent;
     use crate::state::{IsographState, handle};
-    use crate::test_profile::{
-        TestProfile, assigned_client, file_saved, path_deleted, source_path,
-    };
+    use crate::test_profile::{TestProfile, file_saved, path_deleted, source_path, start_session};
     use pico::Database;
 
     const BROKEN: &str = "iso(`fn`)";
@@ -614,23 +612,8 @@ mod tests {
     }
 
     fn started(state: &mut IsographState<TestProfile>) -> ClientId {
-        let (sender, _rx) = crossbeam::channel::unbounded();
-        let (assign, _assigned) = crossbeam::channel::bounded(1);
-        let effects = handle(
-            state,
-            ClientConnectionEvent::Started(ClientStartedEvent {
-                session: LiveSession {
-                    sender,
-                    capabilities: lsp_types::ClientCapabilities::default(),
-                    errors_subscription: None,
-                    published_diagnostics: Default::default(),
-                    outstanding: Default::default(),
-                },
-                assign,
-            })
-            .to(),
-        );
-        assigned_client(effects.as_slice())
+        let (sender, _) = crossbeam::channel::unbounded();
+        start_session(state, sender, lsp_types::ClientCapabilities::default()).0
     }
 
     fn errors(state: &IsographState<TestProfile>) -> Vec<CompilerErrorReport> {
@@ -1006,16 +989,6 @@ mod tests {
                 .wrap_err()
         );
     }
-
-    #[test]
-    fn the_compiler_client_is_not_a_started_clients_id() {
-        let mut state = state();
-        let one = started(&mut state);
-        let two = started(&mut state);
-        let compiler = state.compile_input().client;
-        assert_ne!(one, compiler);
-        assert_ne!(two, compiler);
-    }
 }
 
 #[cfg(test)]
@@ -1034,14 +1007,13 @@ mod generation_tests {
     use crate::discover::{absolute_path_for_test, artifact_folder_for_test};
     use crate::effect::IsographEffect;
     use crate::event::{
-        ArtifactCycleEvent, ArtifactsReplacedEvent, ClientConnectionEvent, ClientStartedEvent,
-        ConfigChangedEvent, DiskScanEvent, IsographEvent, LiveSession, LspEvent, LspRequest,
-        ProjectReadEvent,
+        ArtifactCycleEvent, ArtifactsReplacedEvent, ConfigChangedEvent, DiskScanEvent,
+        IsographEvent, LspEvent, LspRequest, ProjectReadEvent,
     };
     use crate::state::{ArtifactFiles, IsographState, ProjectVersion, handle};
     use crate::test_profile::{
-        TestProfile, armed_timer, assert_diagnostics_timers, assigned_client, file_saved,
-        fire_timer, source_path, written,
+        TestProfile, armed_timer, assert_diagnostics_timers, file_saved, fire_timer, source_path,
+        start_session, written,
     };
     use crate::timer::TimerPayload;
     use crate::write_artifacts::{PathError, WriteArtifactsError};
@@ -1224,19 +1196,9 @@ mod generation_tests {
         state: &mut IsographState<TestProfile>,
     ) -> (ClientId, crossbeam::channel::Receiver<Message>) {
         let (sender, messages) = crossbeam::channel::unbounded();
-        let (assign, _assigned) = crossbeam::channel::bounded(1);
-        let session = LiveSession {
-            sender,
-            capabilities: lsp_types::ClientCapabilities::default(),
-            errors_subscription: None,
-            published_diagnostics: Default::default(),
-            outstanding: Default::default(),
-        };
-        let started = handle(
-            state,
-            ClientConnectionEvent::Started(ClientStartedEvent { session, assign }).to(),
-        );
-        (assigned_client(started.as_slice()), messages)
+        let capabilities = lsp_types::ClientCapabilities::default();
+        let (client, _) = start_session(state, sender, capabilities);
+        (client, messages)
     }
 
     fn request_compile(
