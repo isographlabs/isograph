@@ -470,7 +470,6 @@ fn format_iso_literals<TProfile: CompilationProfile>(
     let file = Path::new(path.lookup());
     let kind = IsoSourceKind::of_path(file);
     let parse = crate::format::parse_for_formatting(
-        kind,
         |text| isograph_compiler::parsed_iso_literal(db, text.to_owned()),
         |_, _| {},
     );

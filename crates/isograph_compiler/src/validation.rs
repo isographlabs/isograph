@@ -56,8 +56,8 @@ use crate::resolve_selection::{
     resolve_variant, wildcard_payload,
 };
 use crate::schema::{
-    EntityKeyword, SelectableLiteral, SourceIsoLiteralItem, keyword_of, literal_item,
-    source_selectable_definitions,
+    EntityKeyword, SelectableLiteral, SourceIsoLiteralItem, keyword_of, literal_context,
+    literal_item, source_selectable_definitions,
 };
 use crate::selectable_definition::definitions_in_item;
 use crate::self_selection::self_selection_errors;
@@ -125,14 +125,14 @@ pub fn iso_literal_validation_errors<TProfile: CompilationProfile>(
         .as_ref()
         .expect("a `LiteralId` is the index of a literal in its file");
     let parsed = parsed_iso_literal(db, source.iso_literal_text.clone());
-    match source.declaration(parsed) {
-        Err(error) => error.wrap_vec(),
-        Ok(None) => Vec::new(),
-        Ok(Some(item)) => {
+    parsed
+        .declaration()
+        .into_iter()
+        .flat_map(|item| {
             let text = source.iso_literal_text.as_str();
-            item_validation_errors(db, literal, text, item, parsed).collect()
-        }
-    }
+            item_validation_errors(db, literal, text, item, parsed)
+        })
+        .collect()
 }
 
 type ValidationErrors<'a> = Box<dyn Iterator<Item = Diagnostic<LiteralSpan>> + 'a>;
@@ -178,7 +178,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
     parsed: &'a ParsedIsoLiteral,
 ) -> ValidationErrors<'a> {
     let client = literal.client;
-    match item {
+    let errors: ValidationErrors<'a> = match item {
         IsoLiteralItem::Entity(declaration) => {
             let duplicate = duplicate_entity_error(db, literal, declaration.name);
             let members = if duplicate.is_none() {
@@ -228,7 +228,41 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
         IsoLiteralItem::Loadable(declaration) => {
             loadable_errors(db, client, text, declaration, parsed).boxed()
         }
+    };
+    standalone_declaration_error(db, literal, item, parsed)
+        .into_iter()
+        .chain(errors)
+        .boxed()
+}
+
+/// The error of a declaration in a `.iso` file that needs the code around an
+/// iso call.
+fn standalone_declaration_error<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    item: &IsoLiteralItem,
+    parsed: &ParsedIsoLiteral,
+) -> Option<Diagnostic<LiteralSpan>> {
+    if literal_context(db, literal).is_some() {
+        return None;
     }
+    let message = match item {
+        IsoLiteralItem::Entity(declaration) => {
+            // The compiler knows the host type of a built-in entity.
+            if declaration.body.is_some() || readonly_directive_of(declaration).is_some() {
+                return None;
+            }
+            "An opaque entity needs a host type. Declare it in an embedded iso call."
+        }
+        IsoLiteralItem::Selectable(_) => {
+            "A field needs a resolver. Declare it in an embedded iso call."
+        }
+        IsoLiteralItem::Loadable(_) => {
+            "A function needs a host expression to expose its plan. Declare it in an embedded iso call."
+        }
+    };
+    let keyword = parsed.keyword.as_ref()?;
+    Diagnostic::new(message, LiteralSpan(keyword.location)).wrap_some()
 }
 
 fn loadable_errors<TProfile: CompilationProfile>(

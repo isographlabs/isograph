@@ -1,4 +1,4 @@
-entity Site
+entity  Site  @other
 field Root.page
 fn() => page
 struct Page(String)

@@ -11,9 +11,9 @@ use isograph_compiler::{
     entity_definition, entity_description, entity_for_match_arms_path,
     entity_for_selection_set_path, field_header, field_type, field_type_parameters,
     field_value_parameters, item_context, key_signature, key_signature_of_declaration,
-    keyword_of_declaration, loadable_literals, loadable_text, parameter_for_argument,
-    selection_hover, target_detail_of_declaration, type_of_variant_value, variable_for_path,
-    variant_signature, variant_signature_of_declaration, written_description,
+    keyword_of_declaration, literal_context, loadable_literals, loadable_text,
+    parameter_for_argument, selection_hover, target_detail_of_declaration, type_of_variant_value,
+    variable_for_path, variant_signature, variant_signature_of_declaration, written_description,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
@@ -294,8 +294,8 @@ fn loadable_hover_markdown<TProfile: CompilationProfile>(
             let language = TProfile::HostLanguage::MARKDOWN_LANGUAGE;
             format!("\n\n```{language}\n{function_type}\n```")
         });
-    let file = loadable_literals(db, client)
-        .get(text.reference())
+    let file = literal_context(db, literal_id)
+        .and_then(|_| loadable_literals(db, client).get(text.reference()))
         .and_then(|text| TProfile::HostLanguage::loadable_path(text.dereference()).ok())
         .map_or_else(String::new, |path| {
             let name = format!("{ISOGRAPH_FOLDER}/{}", path.as_str());

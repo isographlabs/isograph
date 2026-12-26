@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use common_lang_types::RelativePathToSourceFile;
-use isograph_compiler::ClientId;
+use isograph_compiler::{ClientId, iso_literal_validation_errors_in_file};
 use lsp_types::{Position, Range};
 use prelude::Postfix;
 
@@ -336,25 +336,24 @@ fn a_variant_rename_requires_a_verified_parent_field() {
 }
 
 #[test]
-fn a_rejected_declaration_cannot_rename_a_definition_in_another_file() {
-    let rejected = "entity User";
-    let valid = "struct User(Number)";
-    let db = db_with(&[("src/bad.iso", rejected), ("src/valid.iso", valid)]);
-    let bad = path("src/bad.iso");
-    let cursor = occurrence(rejected, "User", 0).start;
+fn an_entity_without_its_host_type_is_a_definition_of_its_name() {
+    let text = "struct User(Number)";
+    let db = db_with(&[("src/a.iso", "entity User"), ("src/b.iso", text)]);
+    let file = path("src/b.iso");
+    let messages = iso_literal_validation_errors_in_file(db.reference(), CLIENT, file)
+        .as_ref()
+        .expect("the test inserted the file")
+        .iter()
+        .map(|error| error.message)
+        .collect::<Vec<_>>();
+    assert_eq!(messages, ["Entity `User` is defined more than once."]);
+    let cursor = occurrence(text, "User", 0).start;
     assert_eq!(
-        prepare_rename(db.reference(), CLIENT, bad, cursor),
-        LSPRuntimeError::ExpectedError.wrap_err()
-    );
-    assert_eq!(
-        rename(db.reference(), CLIENT, bad, cursor, "Person"),
-        LSPRuntimeError::ExpectedError.wrap_err()
-    );
-    let model = path("src/valid.iso");
-    let name = occurrence(valid, "User", 0);
-    assert_eq!(
-        rename(db.reference(), CLIENT, model, name.start, "Person"),
-        BTreeMap::from([(model, name.wrap_vec())]).wrap_ok()
+        rename(db.reference(), CLIENT, file, cursor, "Person"),
+        LSPRuntimeError::RequestFailed(
+            "Cannot rename `User` without a unique definition.".to_owned()
+        )
+        .wrap_err()
     );
 }
 

@@ -1,3 +1,4 @@
 export const page = iso(`field Option<String>.page { nickname }`)(view);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/codeAction","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"range":{"start":{"line":0,"character":53},"end":{"line":0,"character":53}},"context":{"diagnostics":[],"only":["quickfix"]}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/codeAction","params":{"textDocument":{"uri":"file:///tmp/proj/src/host.iso"},"range":{"start":{"line":0,"character":8},"end":{"line":0,"character":8}},"context":{"diagnostics":[],"only":["quickfix"]}}}

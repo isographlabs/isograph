@@ -418,7 +418,7 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
 }
 
 /// `None` when no host file contains the literal.
-pub(crate) fn literal_context<TProfile: CompilationProfile>(
+pub fn literal_context<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
 ) -> Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)> {
@@ -636,7 +636,7 @@ pub(crate) fn literal_item<TProfile: CompilationProfile>(
     SourceIsoLiteralItem {
         id,
         text: source.iso_literal_text.as_str(),
-        item: source.declaration(parsed).ok()??,
+        item: parsed.declaration()?,
     }
     .wrap_some()
 }
@@ -748,7 +748,7 @@ mod tests {
     }
 
     #[test]
-    fn a_standalone_opaque_entity_reports_its_keyword_and_defines_no_type() {
+    fn a_standalone_opaque_entity_reports_its_keyword_and_defines_its_name() {
         let text = "struct Cursor(String)\nentity User";
         let db = db_with(&[("types.iso", text)]);
         let errors = crate::iso_literal_validation_errors_in_file(
@@ -765,8 +765,10 @@ mod tests {
         );
         assert_eq!(&text[errors[0].location.0.as_usize_range()], "entity");
         assert_eq!(
-            entity_definition_locations(db.reference(), CLIENT, "User".intern().to()).next(),
-            None
+            entity_definition_locations(db.reference(), CLIENT, "User".intern().to())
+                .map(|definition| &text[definition.span.0.as_usize_range()])
+                .collect::<Vec<_>>(),
+            ["User"]
         );
     }
 

@@ -80,7 +80,6 @@ pub use host_language::*;
 pub use iso_literals::{
     editable_calls, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
     iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal,
-    standalone_declaration_error,
 };
 use iso_literals::{errors_around_iso_literals_in_file, iso_literal, iso_literal_start};
 pub use iso_types::{ARRAY, BOOLEAN, IsoType, NUMBER, ParentKey, ParentKeyKind, STRING, root_type};
@@ -98,8 +97,8 @@ pub use schema::{
     CompletionCandidate, EntityKeyword, KeySignature, LiteralContextOf, Selectable, SelectableKind,
     VariantCandidate, declared_field_keys, embedded_entity_names, entity_definition_locations,
     entity_literal_context, entity_names, key_signature, key_signature_of_declaration,
-    keys_for_entity, keyword_of_declaration, loadable_literals, loadable_text, member_key,
-    name_location, selectable_definition_locations, selectable_kind, selectable_named,
+    keys_for_entity, keyword_of_declaration, literal_context, loadable_literals, loadable_text,
+    member_key, name_location, selectable_definition_locations, selectable_kind, selectable_named,
     selectables_for_record, variant_definitions, variant_signature,
     variant_signature_of_declaration, variants_for_entity, variants_for_record,
 };

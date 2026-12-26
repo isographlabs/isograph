@@ -230,7 +230,7 @@ fn declarations_in_file<TProfile: CompilationProfile>(
                 index,
             };
             let parsed = parsed_iso_literal(db, literal.iso_literal_text.clone());
-            let Ok(Some(item)) = literal.declaration(parsed) else {
+            let Some(item) = parsed.declaration() else {
                 return;
             };
             match item {

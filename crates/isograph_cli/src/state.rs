@@ -1723,6 +1723,17 @@ mod tests {
     }
 
     #[test]
+    fn hover_on_a_loadable_in_an_iso_file_shows_no_generated_file() {
+        let mut state = with_config();
+        save_file(&mut state, "/tmp/proj/src/x.ts", "iso(`field Root.a`)");
+        save_file(&mut state, "/tmp/proj/src/x.iso", "fn() => a");
+        let one = live_client(&mut state);
+        let hover = hover_text(&mut state, &one, "file:///tmp/proj/src/x.iso", 0, 0)
+            .expect("the keyword has a hover");
+        assert!(!hover.contains("Generated file"), "{hover}");
+    }
+
+    #[test]
     fn an_unresolved_field_of_a_loadable_has_no_hover() {
         let text = "iso(`fn() => HomeRoute`)";
         assert_eq!(hover_on_disk(text, 0, column(text, "HomeRoute")), None);

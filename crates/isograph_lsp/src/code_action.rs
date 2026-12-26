@@ -1,12 +1,13 @@
 use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
 
 use common_lang_types::RelativePathToSourceFile;
 use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, EntityNameAndSelectableName, FileSpan,
-    HostLanguage, IsographDb, LiteralId, QuickFix, document_language, editable_literal_start,
-    file_contents, iso_literal_starts_in_file, iso_literal_validation_errors,
-    named_type_parameters,
+    HostLanguage, IsoSourceKind, IsographDb, LiteralId, QuickFix, document_language,
+    editable_literal_start, file_contents, iso_literal_starts_in_file,
+    iso_literal_validation_errors, named_type_parameters,
 };
 use isograph_parser::{DeclarationKeyword, LineEnding};
 use lsp_types::{
@@ -37,6 +38,7 @@ pub fn code_actions_for_range<TProfile: CompilationProfile>(
     let starts = iso_literal_starts_in_file(db, client, path).as_ref()?;
     let contents = file_contents(db, client, path).as_deref()?;
     let index = iso_literal_line_index(db, client, path).as_ref()?;
+    let kind = IsoSourceKind::of_path(Path::new(path.lookup()));
     let mut actions = BTreeMap::new();
     starts
         .iter()
@@ -68,9 +70,13 @@ pub fn code_actions_for_range<TProfile: CompilationProfile>(
                     title: edit.title.to_string(),
                     replacement: edit.replacement.to_string(),
                 },
-                QuickFix::CreateField(field) => {
-                    field_at_end_of_file(db, client, contents, field.dereference())
-                }
+                QuickFix::CreateField(field) => match kind {
+                    IsoSourceKind::Embedded => {
+                        field_at_end_of_file(db, client, contents, field.dereference())
+                    }
+                    // The file cannot contain the function of the field.
+                    IsoSourceKind::Standalone => return None,
+                },
             };
             (edit, diagnostic(range, error.message.to_string())).wrap_some()
         })

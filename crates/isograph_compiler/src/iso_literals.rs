@@ -3,21 +3,20 @@ use std::path::Path;
 use common_lang_types::{Diagnostic, RelativePathToSourceFile};
 use intern::Lookup;
 use isograph_parser::{
-    Comment, DeclarationKeyword, IsoLiteralItem, ParsedIsoLiteral, StandaloneItem,
-    UNCLOSED_COMMENT, parse_iso_literal, standalone_items,
+    Comment, ParsedIsoLiteral, StandaloneItem, UNCLOSED_COMMENT, parse_iso_literal,
+    standalone_items,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 use span::WithSpan;
 
-use crate::directive_set::read_only_declaration;
 use crate::host_language::{
     CompilationProfile, ExtractedIsoLiterals, HostLanguage, IsoLiteral, IsoLiteralExtraction,
     IsoSourceKind,
 };
 use crate::{
     ClientId, DocumentLanguage, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralContextOf,
-    LiteralId, LiteralSpan, document_language, file_contents,
+    LiteralId, document_language, file_contents,
 };
 
 #[memo]
@@ -97,46 +96,6 @@ fn standalone_comment_error(comment: WithSpan<Comment>) -> Option<Diagnostic<Fil
         Comment::Unclosed => {
             Diagnostic::new(UNCLOSED_COMMENT, FileSpan(comment.location)).wrap_some()
         }
-    }
-}
-
-pub fn standalone_declaration_error(parsed: &ParsedIsoLiteral) -> Option<Diagnostic<LiteralSpan>> {
-    let keyword = parsed.keyword.as_ref()?;
-    let message = match keyword.item {
-        DeclarationKeyword::Struct | DeclarationKeyword::Enum => return None,
-        DeclarationKeyword::Entity => {
-            // The compiler knows the host type of a built-in entity.
-            if read_only_declaration(parsed).is_some() {
-                return None;
-            }
-            "An opaque entity needs a host type. Declare it in an embedded iso call."
-        }
-        DeclarationKeyword::Field => {
-            "A field needs a resolver. Declare it in an embedded iso call."
-        }
-        DeclarationKeyword::Fn => {
-            "A function needs a host expression to expose its plan. Declare it in an embedded iso call."
-        }
-    };
-    Diagnostic::new(message, LiteralSpan(keyword.location)).wrap_some()
-}
-
-impl<TLiteralContext> IsoLiteral<TLiteralContext> {
-    pub(crate) fn declaration<'a>(
-        &self,
-        parsed: &'a ParsedIsoLiteral,
-    ) -> Result<Option<&'a IsoLiteralItem>, Diagnostic<LiteralSpan>> {
-        if self.context.is_none()
-            && let Some(error) = standalone_declaration_error(parsed)
-        {
-            return error.wrap_err();
-        }
-        parsed
-            .item
-            .as_ref()
-            .ok()
-            .map(|slot| slot.item.item.item.reference())
-            .wrap_ok()
     }
 }
 

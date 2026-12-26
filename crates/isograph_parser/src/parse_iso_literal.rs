@@ -213,8 +213,15 @@ impl ParsedIsoLiteral {
         }
     }
 
+    /// The declaration that parsed, also when there are errors in it or after
+    /// it.
+    pub fn declaration(&self) -> Option<&IsoLiteralItem> {
+        let parse = self.item.as_ref().ok()?;
+        parse.item.item.item.reference().wrap_some()
+    }
+
     pub fn loadable(&self) -> Option<&LoadableDeclaration> {
-        match self.item.as_ref().ok()?.item.item.item.reference() {
+        match self.declaration()? {
             IsoLiteralItem::Loadable(declaration) => declaration.wrap_some(),
             IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_) => None,
         }

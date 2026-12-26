@@ -7,7 +7,6 @@ use common_lang_types::AbsolutePath;
 use intern::Lookup;
 use isograph_compiler::{
     CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, IsoSourceKind, LiteralSpan,
-    standalone_declaration_error,
 };
 use isograph_lsp::LineIndex;
 use isograph_parser::{
@@ -120,7 +119,7 @@ fn format_file<TProfile: CompilationProfile>(
         ));
     };
     if kind == IsoSourceKind::Standalone {
-        let parse = parse_for_formatting(kind, parse_iso_literal, report);
+        let parse = parse_for_formatting(parse_iso_literal, report);
         return format_standalone(contents, parse);
     }
     let ranges = TProfile::HostLanguage::extract_iso_literals_for_formatting(path, contents)
@@ -130,7 +129,7 @@ fn format_file<TProfile: CompilationProfile>(
         .map(|span| (span, IsoSourceKind::Embedded));
     let mut out = String::new();
     let mut cursor = 0;
-    let parse = parse_for_formatting(kind, parse_iso_literal, report);
+    let parse = parse_for_formatting(parse_iso_literal, report);
     for (span, formatted) in format_literals(contents, ranges, parse) {
         let range = span.0.as_usize_range();
         out.push_str(&contents[cursor..range.start]);
@@ -145,19 +144,12 @@ fn format_file<TProfile: CompilationProfile>(
 }
 
 pub(crate) fn parse_for_formatting<P: Borrow<ParsedIsoLiteral>>(
-    kind: IsoSourceKind,
     mut parse: impl FnMut(&str) -> P,
     mut report: impl FnMut(FileSpan, &str),
 ) -> impl FnMut(IsoLiteralStartIndex, &str) -> Option<P> {
     move |start, text| {
         let mut diagnostic = |span: LiteralSpan, error: &str| report(span.in_file(start), error);
         let parsed = parse(text);
-        if kind == IsoSourceKind::Standalone
-            && let Some(error) = standalone_declaration_error(parsed.borrow())
-        {
-            diagnostic(error.location, error.message.lookup());
-            return None;
-        }
         let errors = parsed.borrow().errors.as_slice();
         if errors.is_empty() {
             return parsed.wrap_some();
