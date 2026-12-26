@@ -543,7 +543,7 @@ pub(crate) fn parse_fn(
             .map(|_| ()),
     };
     let selection = cursor
-        .spanning(|cursor| parse_selection_item(cursor, Expectation::Selection).map(Box::new))
+        .spanning(|cursor| parse_selection_item(cursor).map(Box::new))
         .map_err(|error| {
             if arrow.is_ok() {
                 cursor.report_error(error);
@@ -3895,14 +3895,7 @@ mod tests {
         assert!(items[0].item.is_err());
         let colon_end = span_of(text, ":").end;
         assert!(errors.iter().any(|error| {
-            error.item
-                == expected(
-                    Expectation::OneOf(&[
-                        Expectation::Token(Identifier),
-                        Expectation::SelectionSet,
-                    ]),
-                    Found::EndOfChunk,
-                )
+            error.item == expected(Expectation::Selection, Found::EndOfChunk)
                 && error.location == Span::new(colon_end, colon_end)
         }));
     }

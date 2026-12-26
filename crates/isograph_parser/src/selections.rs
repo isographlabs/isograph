@@ -321,7 +321,12 @@ fn parse_match_arm(cursor: &mut ItemCursor<'_>) -> Result<MatchArm, Diagnostic<L
     } else {
         consume_selection_set(cursor)
             .map(|set| set.map(SelectionBody::Fields))
-            .ok_or_else(|| cursor.expected(Expectation::SelectionSet))
+            .ok_or_else(|| {
+                cursor.expected(Expectation::OneOf(&[
+                    Expectation::Keyword(MATCH),
+                    Expectation::SelectionSet,
+                ]))
+            })
             .map_err(|error| cursor.report_error(error))
     };
     MatchArm { pattern, body }.wrap_ok()
@@ -339,7 +344,7 @@ pub(crate) fn require_arrow(cursor: &mut ItemCursor<'_>) -> Result<(), ()> {
 fn parse_selection(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<AliasedSelection, Diagnostic<LiteralSpan>> {
-    let (reader_alias, expected_name) = match cursor.peek_kind_after_next() {
+    let reader_alias = match cursor.peek_kind_after_next() {
         Some(ChunkContentItem::NonBracket(NonBracketToken(NonBracketTokenKind::Colon))) => {
             let alias = require_interned_identifier(
                 cursor,
@@ -349,26 +354,19 @@ fn parse_selection(
             cursor
                 .require_token(NonBracketTokenKind::Colon, IsographSemanticToken::Colon)
                 .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Colon)))?;
-            (
-                alias.map(SelectionNameWrapper).wrap_some(),
-                Expectation::OneOf(&[
-                    Expectation::Token(NonBracketTokenKind::Identifier),
-                    Expectation::SelectionSet,
-                ]),
-            )
+            alias.map(SelectionNameWrapper).wrap_some()
         }
-        _ => (None, Expectation::Selection),
+        _ => None,
     };
     AliasedSelection {
         reader_alias,
-        item: cursor.spanning(|cursor| parse_selection_item(cursor, expected_name))?,
+        item: cursor.spanning(parse_selection_item)?,
     }
     .wrap_ok()
 }
 
 pub(crate) fn parse_selection_item(
     cursor: &mut ItemCursor<'_>,
-    expected_name: Expectation,
 ) -> Result<SelectionItem, Diagnostic<LiteralSpan>> {
     if let Some(selection_set) = consume_selection_set(cursor) {
         return SelectionItem::SelectionSet(selection_set.item).wrap_ok();
@@ -394,7 +392,7 @@ pub(crate) fn parse_selection_item(
         })
         .wrap_ok();
     }
-    parse_field(cursor, expected_name).map(SelectionItem::Field)
+    parse_field(cursor).map(SelectionItem::Field)
 }
 
 /// Consumes nothing when no `=>` follows, because `fn` is then the name of a
@@ -430,15 +428,12 @@ fn consume_keyword_before_name(cursor: &mut ItemCursor<'_>, word: &'static str) 
 }
 
 /// `foo<User>(id) @bar { ... }` or `match foo<User>(id) @bar { ... }`
-fn parse_field(
-    cursor: &mut ItemCursor<'_>,
-    expected_name: Expectation,
-) -> Result<Selection, Diagnostic<LiteralSpan>> {
+fn parse_field(cursor: &mut ItemCursor<'_>) -> Result<Selection, Diagnostic<LiteralSpan>> {
     let match_keyword = consume_keyword_before_name(cursor, MATCH);
     let name = require_interned_identifier(
         cursor,
         IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-        expected_name,
+        Expectation::Selection,
     )?
     .map(SelectionNameWrapper);
     Selection {
@@ -734,6 +729,16 @@ mod tests {
             crate::resolve_offset(parsed.reference(), span_of(text, "name")),
             Some(IsographResolutionNode::SelectionNameWrapper(_)),
         ));
+    }
+
+    #[test]
+    fn a_missing_arm_body_can_be_a_match_or_a_selection_set() {
+        assert_eq!(
+            error_messages("field Root.page { match result { Ok => } }"),
+            [
+                "Expected the keyword `match` or a selection set, like '{ name }' or '{}', found nothing more."
+            ]
+        );
     }
 
     #[test]
