@@ -1,3 +1,8 @@
+// `fakeEndpoint.ts` holds the presidents and terms, in place of a server.
+
+// Each of these types wraps a string or a number. TypeScript tells them apart,
+// so a `Year` where a `TermNumber` belongs is an error.
+
 struct PresidentId(String) @description(
   "A president keeps the same ID across terms and changes to the display name."
 )
@@ -21,6 +26,11 @@ struct Term @description(
   end: Year
   termEnd: TermEnd
 }
+
+/*
+  `TermEnd` and the types of its details. Only a term that ended early has
+  details, so `Completed` holds no value.
+*/
 
 enum TermEnd @description("How the president left office.") {
   Completed @description(

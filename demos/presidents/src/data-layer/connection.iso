@@ -1,3 +1,6 @@
+// `useConnectionSpecPagination` from `@isograph/react` accepts every connection
+// with these names, whatever the type of its nodes.
+
 struct Connection<T> @description(
   "One page of a list, as the Relay connection specification defines it."
 ) {
@@ -23,4 +26,4 @@ struct PageInfo @description(
   hasPreviousPage: Boolean
   startCursor: Option<Cursor>
   endCursor: Option<Cursor>
-}
+} // The demo loads only later pages. The keys for earlier ones have no `field`.

@@ -5,7 +5,7 @@ digraph {
   "fn$1" [label="src/application/App.tsx:40\nLineagePage" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
   "fn$2" [label="src/application/App.tsx:45\nMountRushmorePage" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
   "fn$3" [label="src/application/App.tsx:49\nTimelinePage" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
-  "fn$4" [label="src/application/pages/FavoritesPage.tsx:11" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
+  "fn$4" [label="src/application/pages/FavoritesPage.tsx:12" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
   subgraph "cluster Assassination" {
     graph [label="struct Assassination" style=filled color="#888888" fillcolor="#8888881a"]
     "Assassination.assassin" [label="assassin: Name" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
