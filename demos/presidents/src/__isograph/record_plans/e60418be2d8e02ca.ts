@@ -20,6 +20,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructDisposableField',
       field: Root__neighbor__resolver,
+      name: 'Root.neighbor',
       selfKey: null,
       args: [
         {
@@ -52,6 +53,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructDisposableField',
       field: Root__neighbor__resolver,
+      name: 'Root.neighbor',
       selfKey: null,
       args: [
         {
@@ -84,6 +86,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: Root__Stepper__resolver,
+      name: 'Root.Stepper',
       selfKey: null,
       args: [
         {
@@ -105,6 +108,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructDisposableField',
       field: Root__term__resolver,
+      name: 'Root.term',
       selfKey: null,
       args: [
         {
@@ -118,6 +122,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: Root__GalleryPage__resolver,
+      name: 'Root.GalleryPage',
       selfKey: null,
       args: [
         {

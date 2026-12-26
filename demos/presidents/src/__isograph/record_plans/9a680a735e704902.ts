@@ -11,6 +11,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructDisposableOpaqueField',
       field: President__birthplace__resolver,
+      name: 'President.birthplace',
       selfKey: null,
       args: [],
       data: null,
@@ -18,6 +19,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructDisposableOpaqueField',
       field: President__funFact__resolver,
+      name: 'President.funFact',
       selfKey: null,
       args: [],
       data: null,
@@ -25,6 +27,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: returnData,
+      name: null,
       selfKey: null,
       args: [],
       data: [
