@@ -145,7 +145,7 @@ fn entry_point<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
 ) -> Option<EntryPoint<'_>> {
-    let source = literal_item(db, literal)?;
+    let source = literal_item(db, literal.to())?;
     let IsoLiteralItem::Loadable(loadable) = source.item else {
         return None;
     };
@@ -156,7 +156,7 @@ fn entry_point<TProfile: CompilationProfile>(
         .and_then(|selection| selection.item.selected_field())
         .map(|selection| selection.name.item.0.unchecked_conversion());
     EntryPoint {
-        location: name_location(db, literal, loadable.keyword.location)?,
+        location: name_location(db, literal.to(), loadable.keyword.location)?,
         selected,
         selections: loadable_selections(db, literal.client, source.text.to_owned()),
     }

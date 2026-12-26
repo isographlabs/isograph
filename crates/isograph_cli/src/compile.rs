@@ -560,7 +560,7 @@ fn related_report<TProfile: CompilationProfile>(
     related: &RelatedInformation,
 ) -> Option<RelatedReport> {
     let DefinitionLocation { path, span } = name_location(db, related.literal, related.span.0)?;
-    let text = isograph_compiler::file_contents(db, related.literal.client, path).as_deref()?;
+    let text = isograph_compiler::file_contents(db, related.literal.client(), path).as_deref()?;
     let line_index = LineIndex::new(text);
     RelatedReport {
         path: crate::adapter::absolute_path(db, path).ok()?,

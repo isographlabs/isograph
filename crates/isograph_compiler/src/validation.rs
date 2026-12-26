@@ -62,9 +62,9 @@ use crate::type_parameter_for_path::{
     parameters, type_parameter_for_path, undeclared_variable, variable_for_path,
 };
 use crate::{
-    ArgumentDefinition, ClientId, CompilationProfile, FileSpan, IsographDb, LiteralEdit, LiteralId,
-    LiteralSpan, QuickFix, SelectableDefinition, iso_literal, iso_literal_starts_in_file,
-    parsed_iso_literal, written_field_name,
+    ArgumentDefinition, ClientId, CompilationProfile, DeclarationId, FileSpan, IsographDb,
+    LiteralEdit, LiteralId, LiteralSpan, QuickFix, SelectableDefinition, iso_literal,
+    iso_literal_starts_in_file, parsed_iso_literal, written_field_name,
 };
 
 /// What a list of directives stands on.
@@ -127,7 +127,7 @@ pub fn iso_literal_validation_errors<TProfile: CompilationProfile>(
         Ok(None) => Vec::new(),
         Ok(Some(item)) => {
             let text = source.iso_literal_text.as_str();
-            item_validation_errors(db, literal, text, item, parsed).collect()
+            item_validation_errors(db, literal.to(), text, item, parsed).collect()
         }
     }
 }
@@ -169,12 +169,12 @@ fn unique_declaration<TProfile: CompilationProfile>(
 
 fn item_validation_errors<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
-    literal: LiteralId,
+    literal: DeclarationId,
     text: &'a str,
     item: &'a IsoLiteralItem,
     parsed: &'a ParsedIsoLiteral,
 ) -> ValidationErrors<'a> {
-    let client = literal.client;
+    let client = literal.client();
     match item {
         IsoLiteralItem::Entity(declaration) => {
             let duplicate = duplicate_entity_error(db, literal, declaration.name);
@@ -439,10 +439,10 @@ fn unused_names<TName: Copy + Ord>(
 /// The error of a declaration that is not the first definition of its name.
 fn duplicate_entity_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    literal: LiteralId,
+    literal: DeclarationId,
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<Diagnostic<LiteralSpan>> {
-    let literals = literals_declaring_entity(db, literal.client, name.item.0);
+    let literals = literals_declaring_entity(db, literal.client(), name.item.0);
     let related_information = match definitions_in_order(name.item.0, literals).next()? {
         Some(first) if first == literal => return None,
         Some(first) => {
@@ -468,7 +468,7 @@ pub fn entities_ignoring_case<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> impl Iterator<Item = (EntityName, Option<LiteralId>)> {
+) -> impl Iterator<Item = (EntityName, Option<DeclarationId>)> {
     let built_in = BUILT_INS
         .iter()
         .map(|entry| entry.name)
@@ -494,7 +494,7 @@ pub fn fields_ignoring_case<TProfile: CompilationProfile>(
     client: ClientId,
     entity: FieldOwner,
     name: SelectableName,
-) -> impl Iterator<Item = (SelectableKey, LiteralId)> {
+) -> impl Iterator<Item = (SelectableKey, DeclarationId)> {
     field_names_ignoring_case(db, client, entity, name)
         .iter()
         .copied()
@@ -515,11 +515,11 @@ pub fn fields_ignoring_case<TProfile: CompilationProfile>(
 /// an earlier definition.
 fn entity_case_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    literal: LiteralId,
+    literal: DeclarationId,
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<Diagnostic<LiteralSpan>> {
     let own = name.item.0;
-    let (other, earlier) = entities_ignoring_case(db, literal.client, own)
+    let (other, earlier) = entities_ignoring_case(db, literal.client(), own)
         .take_while(|definition| definition.dereference() != (own, literal.wrap_some()))
         .find(|(other, _)| other.dereference() != own)?;
     let related_information = match earlier {
@@ -543,11 +543,11 @@ fn entity_case_error<TProfile: CompilationProfile>(
 /// has its name, or a name on the same entity that differs only in case.
 fn repeated_definition_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    literal: LiteralId,
+    literal: DeclarationId,
     definition: SelectableDefinition<'_>,
 ) -> Vec<Diagnostic<LiteralSpan>> {
     let name = definition.name();
-    let Ok(parent) = definition.parent(db, literal.client) else {
+    let Ok(parent) = definition.parent(db, literal.client()) else {
         return Vec::new();
     };
     let key = field_key(name.item, parent.reference());
@@ -570,7 +570,7 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
     if !duplicates.is_empty() {
         return duplicates;
     }
-    fields_ignoring_case(db, literal.client, key.entity(), name.item)
+    fields_ignoring_case(db, literal.client(), key.entity(), name.item)
         .take_while(|definition| definition.dereference() != (key, literal))
         .find(|(other, _)| other.selectable != name.item)
         .and_then(|(other, earlier)| literal_item(db, earlier)?.selectable(other.selectable))
@@ -589,7 +589,7 @@ const EARLIER_ENTITY: &str = "The earlier declaration.";
 
 fn earlier_declaration(
     message: &'static str,
-    literal: LiteralId,
+    literal: DeclarationId,
     name: Span,
 ) -> RelatedInformation {
     RelatedInformation {
@@ -628,12 +628,12 @@ fn earlier_names_text(names: &[TypeParameterName]) -> impl std::fmt::Display + '
 
 fn selectable_declaration_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    literal: LiteralId,
+    literal: DeclarationId,
     text: &str,
     declaration: &SelectableDeclaration,
     parsed: &ParsedIsoLiteral,
 ) -> impl Iterator<Item = Diagnostic<LiteralSpan>> {
-    let client = literal.client;
+    let client = literal.client();
     let mut problems = Vec::new();
     let (parent, parameters) = field_header_check(db, client, declaration, &mut |error| {
         problems.push(error);

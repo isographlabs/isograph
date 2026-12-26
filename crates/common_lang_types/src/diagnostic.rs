@@ -1,6 +1,6 @@
 use intern::string_key::{Intern, StringKey};
 
-use crate::{EntityName, LiteralId, LiteralSpan, Location, SelectableName};
+use crate::{DeclarationId, EntityName, LiteralSpan, Location, SelectableName};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Diagnostic<L = Option<Location>> {
@@ -35,7 +35,7 @@ pub struct EntityNameAndSelectableName {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RelatedInformation {
     pub message: &'static str,
-    pub literal: LiteralId,
+    pub literal: DeclarationId,
     pub span: LiteralSpan,
 }
 
