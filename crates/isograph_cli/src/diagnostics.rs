@@ -21,7 +21,8 @@ pub(crate) enum DiagnosticsScope {
     /// The files that the client has open. What was sent for other files
     /// stays.
     OpenFiles,
-    /// Every source file, and the open Markdown documents.
+    /// Every source file and every file of a plugin, and the open Markdown
+    /// documents.
     Project,
 }
 
@@ -145,9 +146,9 @@ fn config_diagnostic(error: &CompilerErrorReport) -> lsp_types::Diagnostic {
     isograph_lsp::diagnostic(range, error.message.clone())
 }
 
-/// Returns the diagnostics of the source files in `scope` and of each Markdown
-/// document that `client` has open, leaving out the files that have no
-/// diagnostics.
+/// Returns the diagnostics of the source files and of the files of the plugins
+/// in `scope`, and of each Markdown document that `client` has open, leaving
+/// out the files that have no diagnostics.
 fn client_diagnostics<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -166,13 +167,11 @@ fn client_diagnostics<TProfile: CompilationProfile>(
             .map(|(path, errors)| (path.dereference(), errors.as_slice()))
             .collect(),
     };
-    let markdown_paths = db
-        .all_editor_buffer_paths_of_client(client)
-        .into_iter()
-        .filter(|path| {
-            document_language(db, client, path.dereference()).dereference()
-                == DocumentLanguage::Markdown
-        });
+    let open = db.all_editor_buffer_paths_of_client(client);
+    let markdown_paths = open.iter().copied().filter(|path| {
+        document_language(db, client, path.dereference()).dereference()
+            == DocumentLanguage::Markdown
+    });
     errors.extend(markdown_paths.filter_map(errors_of));
     let location = |definition| {
         if !matches!(capabilities.related_information, Some(true)) {
@@ -182,21 +181,32 @@ fn client_diagnostics<TProfile: CompilationProfile>(
             .inspect_err(|error| tracing::warn!(?error, "related definition"))
             .ok()
     };
-    errors
+    let to_lsp = |(path, errors): (_, &[isograph_lsp::FileDiagnostic])| {
+        let diagnostics = errors
+            .iter()
+            .cloned()
+            .map(|error| error.into_lsp(location))
+            .collect::<Vec<_>>();
+        let path = crate::adapter::absolute_path(db, path)
+            .inspect_err(|error| tracing::warn!(%error, "publishDiagnostics"))
+            .ok()?;
+        (path, diagnostics).wrap_some()
+    };
+    let mut diagnostics = errors
         .into_iter()
         .filter(|(_, errors)| !errors.is_empty())
-        .filter_map(|(path, errors)| {
-            let diagnostics = errors
-                .iter()
-                .cloned()
-                .map(|error| error.into_lsp(location))
-                .collect::<Vec<_>>();
-            let path = crate::adapter::absolute_path(db, path)
-                .inspect_err(|error| tracing::warn!(%error, "publishDiagnostics"))
-                .ok()?;
-            (path, diagnostics).wrap_some()
+        .filter_map(to_lsp)
+        .collect::<BTreeMap<_, Vec<_>>>();
+    // A file of a plugin can also be a source file.
+    isograph_lsp::lsp_diagnostics_for_plugin_files(db, client)
+        .iter()
+        .filter(|(path, _)| match scope {
+            DiagnosticsScope::OpenFiles => open.contains(path),
+            DiagnosticsScope::Project => true,
         })
-        .collect()
+        .filter_map(|(path, errors)| to_lsp((path.dereference(), errors.as_slice())))
+        .for_each(|(path, errors)| diagnostics.entry(path).or_default().extend(errors));
+    diagnostics
 }
 
 /// The errors of each source file that has errors. This function is a memo
@@ -277,8 +287,11 @@ mod tests {
     use common_lang_types::AbsolutePath;
     use prelude::Postfix;
 
-    use super::{PublishedDiagnostics, changed_diagnostics};
+    use super::{DiagnosticsScope, PublishedDiagnostics, changed_diagnostics, publish_diagnostics};
     use crate::discover::absolute_path_for_test;
+    use crate::test_profile::{
+        diagnostics_capabilities, source_path, start_session, state_with_shapes,
+    };
 
     fn path(s: &str) -> AbsolutePath {
         absolute_path_for_test(Path::new("/tmp/proj").join(s))
@@ -296,6 +309,37 @@ mod tests {
         current: &BTreeMap<AbsolutePath, Vec<lsp_types::Diagnostic>>,
     ) -> BTreeMap<AbsolutePath, Vec<lsp_types::Diagnostic>> {
         changed_diagnostics(published, current).collect()
+    }
+
+    #[test]
+    fn a_source_file_of_a_plugin_has_its_own_errors_and_those_of_the_plugin() {
+        let mut state = state_with_shapes("");
+        let (sender, _messages) = crossbeam::channel::unbounded();
+        let (client, _) = start_session(&mut state, sender, diagnostics_capabilities());
+        state.db.set_editor_buffer(
+            client,
+            source_path("shapes.ts"),
+            "// iso(` `) ?\niso(` `)".to_owned(),
+        );
+        for scope in [DiagnosticsScope::OpenFiles, DiagnosticsScope::Project] {
+            publish_diagnostics(&mut state, scope);
+            assert_eq!(
+                state.live_sessions.0[client.reference()]
+                    .published_diagnostics
+                    .0[path("shapes.ts").reference()]
+                .iter()
+                .map(|error| (error.range.start.line, error.message.as_str()))
+                .collect::<Vec<_>>(),
+                [
+                    (
+                        1,
+                        "Expected a declaration. An isograph literal cannot be empty."
+                    ),
+                    (0, "This is not a shape."),
+                ],
+                "{scope:?}"
+            );
+        }
     }
 
     #[test]

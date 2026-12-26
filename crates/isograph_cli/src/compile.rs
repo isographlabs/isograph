@@ -6,8 +6,8 @@ use intern::Lookup;
 use isograph_compiler::{
     ArtifactFolder, ClientId, CompilationProfile, ConfigFile, ConfigText, DefinitionLocation,
     FileSpan, HostLanguage, IsographDb, RelatedInformation, artifact_folder,
-    compiler_errors_in_file, configured_plugins, name_location, project_globs, provided_files,
-    source_file_paths, unreadable_plugin_files,
+    compiler_errors_in_file, configured_plugins, name_location, plugin_file_errors, project_globs,
+    provided_files, source_file_paths, unreadable_plugin_files,
 };
 use isograph_lsp::LineIndex;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
@@ -39,7 +39,8 @@ pub struct CompilerErrorReport {
     pub path: AbsolutePath,
     pub message: String,
     /// `None` for an error of the config without a known position, of a file that
-    /// could not be read, and of a generated file.
+    /// could not be read, of a generated file, and of a plugin if its file has
+    /// no text there.
     pub location: Option<ErrorLocation>,
     pub related_information: Vec<RelatedReport>,
 }
@@ -436,7 +437,8 @@ fn generated_files<TProfile: CompilationProfile>(
 }
 
 /// The errors of the config are first, then the error of a generated file. The
-/// errors of the source files are sorted by path, then by start position.
+/// errors of the source files and of the files of the plugins are sorted by
+/// path, then by start position.
 pub(crate) fn project_errors<TProfile: CompilationProfile>(
     input: &CompileInput<'_, TProfile>,
 ) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
@@ -447,6 +449,7 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
             reports.extend_from_slice(file.try_lookup_tracked(input.db)?);
             ().wrap_ok()
         })?;
+    reports.extend_from_slice(plugin_reports(input.db, input.client).clone_err()?);
     let start = |report: &CompilerErrorReport| {
         report
             .location
@@ -569,6 +572,36 @@ fn file_reports<TProfile: CompilationProfile>(
         .collect()
 }
 
+/// The errors that the plugins found in their files.
+#[memo]
+fn plugin_reports<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
+    plugin_file_errors(db, client)
+        .iter()
+        .map(|(path, errors)| {
+            let absolute = crate::adapter::absolute_path(db, path.dereference())
+                .map_err(ProjectErrorsError::MissingWorkingDirectory)?;
+            let text = isograph_compiler::file_contents(db, client, path.dereference())
+                .as_deref()
+                .unwrap_or_default();
+            let line_index = LineIndex::new(text);
+            errors
+                .iter()
+                .map(|error| CompilerErrorReport {
+                    path: absolute.clone(),
+                    message: error.message.to_string(),
+                    location: ErrorLocation::new(text, line_index.reference(), error.location),
+                    related_information: Vec::new(),
+                })
+                .collect::<Vec<_>>()
+                .wrap_ok()
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map(|reports| reports.concat())
+}
+
 fn related_report<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     related: &RelatedInformation,
@@ -604,7 +637,9 @@ mod tests {
     use crate::effect::IsographEffect;
     use crate::event::ClientConnectionEvent;
     use crate::state::{IsographState, handle};
-    use crate::test_profile::{TestProfile, file_saved, path_deleted, source_path, start_session};
+    use crate::test_profile::{
+        TestProfile, file_saved, path_deleted, source_path, start_session, state_with_shapes,
+    };
     use pico::Database;
 
     const BROKEN: &str = "iso(`fn`)";
@@ -957,6 +992,49 @@ mod tests {
         let error = serde_json::from_value::<CompilerErrorReport>(report)
             .expect_err("the path is relative");
         assert_eq!(error.to_string(), "src/a.ts is not an absolute path");
+    }
+
+    #[test]
+    fn an_error_of_a_plugin_is_an_error_of_the_project_in_the_file_of_the_plugin() {
+        let state = state_with_shapes("struct Shape {}\n// ?");
+        let reports =
+            project_errors(state.compile_input().reference()).expect("the directory is set");
+        let range =
+            |report: &CompilerErrorReport| report.location.as_ref().map(|location| location.range);
+        assert_eq!(
+            reports
+                .iter()
+                .map(|report| (
+                    report.path.as_path(),
+                    report.message.as_str(),
+                    range(report)
+                ))
+                .collect::<Vec<_>>(),
+            [(
+                Path::new("/tmp/proj/shapes.ts"),
+                "This is not a shape.",
+                lsp_types::Range::new(
+                    lsp_types::Position::new(1, 3),
+                    lsp_types::Position::new(1, 4)
+                )
+                .wrap_some()
+            )]
+        );
+    }
+
+    #[test]
+    fn a_plugin_without_its_file_has_only_the_error_of_the_config() {
+        let mut state = state_with_shapes("");
+        state.db.remove_disk_file(source_path("shapes.ts"));
+        let reports =
+            project_errors(state.compile_input().reference()).expect("the directory is set");
+        assert_eq!(
+            reports
+                .iter()
+                .map(|report| report.message.as_str())
+                .collect::<Vec<_>>(),
+            ["The plugin `shapes` needs the file `shapes.ts`, which does not exist."]
+        );
     }
 
     #[test]

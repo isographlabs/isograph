@@ -105,7 +105,8 @@ impl CompilationProfile for TestProfile {
     type HostLanguage = TestHostLanguage;
 }
 
-/// The value under its key is the list of its files.
+/// The value under its key is the list of its files. It provides the text of
+/// these files.
 pub(crate) const FILES: Plugin<()> = Plugin {
     name: PluginName("files"),
     library: (),
@@ -118,7 +119,10 @@ pub(crate) const FILES: Plugin<()> = Plugin {
             .collect::<Vec<_>>()
             .wrap_ok()
     },
-    declarations: |_, _, _| ProvidedDeclarations::default(),
+    declarations: |_, files, _| ProvidedDeclarations {
+        iso_text: files.iter().map(|file| file.contents).collect(),
+        ..Default::default()
+    },
 };
 
 /// The iso literals of a project about presidents. `HomePage` and `Header`
