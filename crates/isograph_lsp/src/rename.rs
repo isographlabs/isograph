@@ -833,16 +833,13 @@ fn check_variant<TProfile: CompilationProfile>(
     entity: EntityName,
     name: VariantName,
 ) -> LSPRuntimeResult<()> {
-    let definition = unique(variant_definitions(db, client, entity, name)).ok_or_else(|| {
-        LSPRuntimeError::RequestFailed(format!(
-            "Cannot rename through `{entity}.{name}` without a unique variant definition."
-        ))
-    })?;
-    if let Some(definition) = definition {
-        check_edit(db, client, definition.path, definition.span)?;
-    }
-
-    ().wrap_ok()
+    unique(variant_definitions(db, client, entity, name))
+        .map(drop)
+        .ok_or_else(|| {
+            LSPRuntimeError::RequestFailed(format!(
+                "Cannot rename through `{entity}.{name}` without a unique variant definition."
+            ))
+        })
 }
 
 #[memo]
