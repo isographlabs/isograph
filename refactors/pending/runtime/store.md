@@ -112,8 +112,8 @@ The runtime tells the store when a use of a value starts and when it ends. The s
 export type Store = {
   readonly findOrConstruct: (self: unknown, name: string, args: ReadonlyArray<unknown>, equal: ReadonlyArray<Equal<unknown>>, construct: () => ItemCleanupPair<unknown>) => ItemCleanupPair<unknown>;
 };
-/** The values of one step have one pointer, whose cleanup is the one of the step. */
-type PlanValue = { readonly value: unknown; readonly pointer: ReferenceCountedPointer<unknown> };
+/** The values of one step have one pointer, whose cleanup is the one of the step. A step without a cleanup, such as a member, has the pointer of the field that its record came from. */
+type PlanValue = { readonly value: unknown; readonly pointer: ReferenceCountedPointer<unknown> | null };
 /** `source` is the field that `record` came from, or `null` for the record of a top-level `fn`. */
 function runPlan(store: Store, plan: ExecutionPlan, variables: Variables, record: unknown, source: ReferenceCountedPointer<unknown> | null, capturedValues: ReadonlyArray<PlanValue>): ItemCleanupPair<ConstructedRecord>;
 // from libs/isograph-runtime/src/getOrCreateStore.ts, in a `Map` by name and `self`
@@ -142,7 +142,9 @@ For example, `President.Card` selects `funFact`, which sends a request, and the 
 
 A `fn` can be called as long as something uses it, and not only until the cleanup of the plan that constructed it. If the store keeps `RevealFunFact`, its `loadFacts` works after the page has closed. When the last use of the `fn` ends, the calls that are still open are cleaned up, then what the `fn` captured. After that, a call throws.
 
-The function of a field must not throw. If it does, the store has no entry for it, because it adds one after `construct` returned, and the next page calls the function again. The call of the page returns no cleanup, as today, so the values of its earlier steps stay in the store.
+A page can close while a response or a call of a `fn` is constructed. Each record of the response and each call has uses of its own, so the construction goes on, and then everything is cleaned up.
+
+The function of a field must not throw. If it does, the store has no entry for it, because it adds one after `construct` returned, and the next page calls the function again. The call of the page returns no cleanup, as today, so the values of its earlier steps stay in the store. What they use stays too, such as the request whose response was being constructed, or what a `fn` captured. The runtime itself throws in `readMatch`, for a variant that the project does not declare.
 
 ## When two arguments are equal
 
@@ -203,7 +205,7 @@ Steps 2 to 4 are done. The stores are built one after another. Step 6 starts whe
 1. The steps have `identity` with `name`: #2231.
 2. `Store` has only `findOrConstruct`, still without `equal`: #2232.
 3. `transpose` receives the function that constructs: #2233.
-4. The runtime holds the values of a plan in reference-counted pointers. A `fn` can be called while a field uses it, and its open calls end with it: #2239.
+4. The runtime holds the values of a plan in reference-counted pointers. A `fn` can be called while a field uses it, and its open calls end with it: #2239. It lands together with number 10, because the no-op store does not need the counts.
 5. When the owner agrees with "How cells combine": `applyCell` and `DataCell`. `yearsInOffice` uses `applyCell`.
 6. After the same agreement: the result of a `fn` is a cell. This changes its generated type, `load` of the three pagination hooks, `mental-model.md`, and `App`, `FavoritesPage` and `RevealFunFact` of the demo.
 7. An opaque entity accepts a comparison, in `iso.ts`, the Babel plugin and the SWC plugin.
@@ -219,6 +221,7 @@ Steps 2 to 4 are done. The stores are built one after another. Step 6 starts whe
 - Step 5: does `isFavorite` stay a cell inside `data`, read with `useCell(isFavorite)`? This doc says yes, because the runtime passes the values of the author through unchanged, and the setter comes with the cell. A field with `to` gives the plain value.
 - Step 5: may `applyCell` accept only `data`, by the type `DataCell`? This doc says yes. The first two stores read the cell once, so a cell of the author would silently keep its old value.
 - Step 5: may a component on a type without an ID lose its state when its record changes? This doc says yes, by rule 3. If the user in an `Option<User>` changes, `field Option<User>.Card` is constructed again, because its `self` would otherwise be old.
+- Step 5: who ends a call of a `fn`? This doc says its caller, as for a call of a top-level `fn`. The hooks of React do it when their component is unmounted. If the caller forgets it, the end of the `fn` ends the call, but not if the call itself uses the `fn`. In `field President.Card { load: fn() => Card }`, an open call of `load` uses the shared `Card`, and `Card` uses `load`, so both stay after the page has closed. The end of the page cannot end the calls that the page made: every page that shares `Card` calls the same function `load`, and a call does not say which page it comes from.
 - Step 6: how the Pico store follows the result of `applyCell`, and which functions `Store` gets for rules 2 and 3, so that the runtime has one walk over a plan.
 - Step 6: how a store finds the records inside a response, and when it releases a record.
 - Step 6: Pico needs joins for nodes that list what they read, to follow a link such as `user.bestFriend.name`. The [draft](https://github.com/isographlabs/isograph/pull/1029) has none.
