@@ -41,7 +41,7 @@ struct User {
 - `format.expected` is the text that `isograph format` prints after that.
 - A file that `isograph format` changes has its new text beside it, for example `src/page.ts.expected` beside `src/page.ts`. A file without an expected file does not change.
 
-Both texts are empty if every file is formatted. Otherwise each line is a message, and the exit status is 1. The command visits the files in the order in which the file system lists them, so the test sorts the messages. The cases show what the command does with the files of a project. The layout of each syntax is in the `format-*` cases of `lsp`.
+Both texts are empty if every file is formatted. Otherwise each line is a message, and the exit status is 1. The messages are in the order of the paths. The cases show what the command does with the files of a project. The layout of each syntax is in the `format-*` cases of `lsp`.
 
 ## Add or change a case
 

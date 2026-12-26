@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fs::{DirEntry, ReadDir};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -503,6 +504,13 @@ fn visit_files(
     );
 }
 
+/// The order in which a file system lists a folder differs between computers.
+fn entries_by_name(entries: ReadDir) -> impl Iterator<Item = std::io::Result<DirEntry>> {
+    let mut entries = entries.collect::<Vec<_>>();
+    entries.sort_by_cached_key(|entry| entry.as_ref().ok().map(DirEntry::file_name));
+    entries.into_iter()
+}
+
 fn visit_directory(
     dir: &AbsolutePath,
     walked: &WalkedDirectory<'_>,
@@ -512,7 +520,7 @@ fn visit_directory(
     visit: &mut dyn FnMut(Result<AbsolutePath, ReadFileError>),
 ) {
     let entries = match std::fs::read_dir(dir.as_path()) {
-        Ok(entries) => entries,
+        Ok(entries) => entries_by_name(entries),
         Err(error) => return visit(folder_read_error(dir, error).wrap_err()),
     };
     entries.for_each(|entry| {

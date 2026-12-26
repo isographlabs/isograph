@@ -61,14 +61,12 @@ fn format_fixtures() {
                 },
                 check,
             };
-            let mut messages = Vec::new();
+            let mut printed = String::new();
             format_project::<TestProfile>(args, &mut |message| {
-                messages.push(project.portable(message + "\n"));
+                printed.push_str(project.portable(message + "\n").as_str());
             })
             .expect("the config of each case is valid");
-            // The command visits the files in the order of the file system.
-            messages.sort();
-            messages.concat()
+            printed
         };
         let check = format(true);
         assert_eq!(project.changed_files(), BTreeMap::new(), "{case:?}");
