@@ -99,7 +99,7 @@ pub(crate) fn definition_lsp_location<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<lsp_types::Location> {
     let uri = uri_for_path(db, definition.path)
         .map_err(|error| LSPRuntimeError::UnexpectedError(error.to_string()))?;
-    let line_index = isograph_lsp::iso_literal_line_index(db, client, definition.path)
+    let line_index = isograph_lsp::file_line_index(db, client, definition.path)
         .as_ref()
         .ok_or_else(|| {
             LSPRuntimeError::UnexpectedError(format!(
@@ -851,6 +851,22 @@ pub(crate) mod tests {
                 range: line_range(1, 12, 17),
             }
             .wrap_ok()
+        );
+    }
+
+    #[test]
+    fn a_definition_in_a_file_without_a_literal_has_its_line() {
+        let mut db = config_db();
+        let path = source_path("shapes.txt");
+        db.insert_disk_file(path, "\nShape".to_owned());
+        let definition = isograph_compiler::DefinitionLocation {
+            path,
+            span: isograph_compiler::FileSpan(span::Span::new(1, 6)),
+        };
+        assert_eq!(
+            definition_lsp_location(db.reference(), client(), definition)
+                .map(|location| location.range),
+            line_range(1, 0, 5).wrap_ok()
         );
     }
 

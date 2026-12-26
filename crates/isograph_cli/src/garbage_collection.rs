@@ -201,9 +201,9 @@ mod tests {
     #[test]
     fn a_collection_keeps_the_results_of_a_check_of_many_files() {
         // Pico keeps the results of the last 10_000 calls. After the other
-        // calls here, 15 of them are calls of the compile, the diagnostics and
+        // calls here, 16 of them are calls of the compile, the diagnostics and
         // the two requests.
-        const OTHER_CALLS: usize = 9_985;
+        const OTHER_CALLS: usize = 9_984;
         // A subscriber of one thread misses the spans that another thread
         // reached first.
         tracing::subscriber::set_global_default(CountNewResults)

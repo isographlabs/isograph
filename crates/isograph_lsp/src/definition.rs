@@ -38,6 +38,7 @@ fn definitions_of_name<TProfile: CompilationProfile>(
     let of_variant = |(entity, name)| {
         variant_definitions(db, client, entity, name)
             .flatten()
+            .map(|(_, location)| location)
             .collect::<Vec<_>>()
     };
     match node {
@@ -45,6 +46,7 @@ fn definitions_of_name<TProfile: CompilationProfile>(
             Some(parameter) => in_literal(LiteralSpan(parameter.location)),
             None => entity_definition_locations(db, client, name.inner.0)
                 .flatten()
+                .map(|(_, location)| location)
                 .collect::<Vec<_>>()
                 .wrap_some(),
         },
@@ -160,7 +162,9 @@ mod tests {
     use span::Span;
 
     use super::definition_at_lsp_position;
-    use crate::test_profile::{TestProfile, db_with, source_path};
+    use crate::test_profile::{
+        PluginTestProfile, TestProfile, db_of_profile, db_with, location_in_shapes, source_path,
+    };
     use crate::{ReferencesUnderCursor, hover_for_position, references_at_lsp_position};
 
     const PET: &str = "iso(`entity Pet`)";
@@ -181,6 +185,29 @@ mod tests {
                 .find(needle)
                 .expect("the fixture contains the needle") as u32,
         )
+    }
+
+    #[test]
+    fn a_provided_name_is_defined_in_the_file_of_the_plugin() {
+        let text = "iso(`field Shape.page { kind { when Round {} } }`)";
+        let db = db_of_profile::<PluginTestProfile>(&[("src/a.ts", text)]);
+        let db = db.reference();
+        for (name, index) in [("Shape", 0), ("kind", 3), ("Round", 1)] {
+            let position = position_of(text, name);
+            let location = location_in_shapes(index).wrap_vec();
+            assert_eq!(
+                definition_at_lsp_position(db, client(), path("src/a.ts"), position),
+                location,
+                "{name}"
+            );
+            let Some(ReferencesUnderCursor::Target(references)) =
+                references_at_lsp_position(db, client(), path("src/a.ts"), position)
+            else {
+                panic!("`{name}` has a definition");
+            };
+            assert_eq!(references.declarations, location, "{name}");
+            assert_eq!(references.references.len(), 1, "{name}");
+        }
     }
 
     fn hover_text(db: &IsographDb<TestProfile>, file: &str, position: Position) -> Option<String> {

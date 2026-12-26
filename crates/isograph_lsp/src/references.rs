@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use common_lang_types::{EntityName, RelativePathToSourceFile, VariantName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, LiteralSpan,
-    SelectableKey, entity_definition_locations, selectable_definition_locations,
+    ClientId, CompilationProfile, DeclarationId, DefinitionLocation, IsographDb, LiteralId,
+    LiteralSpan, SelectableKey, entity_definition_locations, selectable_definition_locations,
     selectable_for_selectable_name_path, type_parameter_for_path, variable_for_path,
     variant_definitions,
 };
@@ -136,7 +136,7 @@ fn entity_references<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> Option<References> {
-    let definitions = entity_definition_locations(db, client, name);
+    let definitions = without_ids(entity_definition_locations(db, client, name));
     references_to(db, client, definitions, entity_uses(db, client, name))
 }
 
@@ -158,7 +158,7 @@ fn variant_references<TProfile: CompilationProfile>(
     entity: EntityName,
     name: VariantName,
 ) -> Option<References> {
-    let definitions = variant_definitions(db, client, entity, name);
+    let definitions = without_ids(variant_definitions(db, client, entity, name));
     let uses = variant_uses(db, client, entity, name);
     references_to(db, client, definitions, uses)
 }
@@ -181,6 +181,12 @@ fn variable_references<TProfile: CompilationProfile>(
     let definition = definition_in_literal(db, literal, variable).map(Some);
     let uses = variable_uses(db, literal, variable)?;
     references_to(db, literal.client, definition.into_iter(), uses.as_slice())
+}
+
+fn without_ids(
+    definitions: impl Iterator<Item = Option<(DeclarationId, DefinitionLocation)>>,
+) -> impl Iterator<Item = Option<DefinitionLocation>> {
+    definitions.map(|definition| definition.map(|(_, location)| location))
 }
 
 /// `None` when there is no definition. A built-in definition is `None` in

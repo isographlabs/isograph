@@ -92,17 +92,26 @@ pub fn name_location<TProfile: CompilationProfile>(
     }
 }
 
+/// A definition and the location of its name.
+fn located<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    id: DeclarationId,
+    name: Span,
+) -> Option<(DeclarationId, DefinitionLocation)> {
+    (id, name_location(db, id, name)?).wrap_some()
+}
+
 /// The location of each definition of `name`. A built-in entity has a
 /// definition without a location, which is the first one.
 pub fn entity_definition_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> impl Iterator<Item = Option<DefinitionLocation>> {
+) -> impl Iterator<Item = Option<(DeclarationId, DefinitionLocation)>> {
     built_in(name).map(|_| None).into_iter().chain(
         std::iter::once_with(move || source_entity_definitions(db, client, name))
             .flatten()
-            .map(move |source| name_location(db, source.id, source.item.name.location)),
+            .map(move |source| located(db, source.id, source.item.name.location)),
     )
 }
 
@@ -114,6 +123,7 @@ pub fn selectable_definition_locations<TProfile: CompilationProfile>(
     literals_of_field(db, client, key)
         .into_iter()
         .flat_map(move |literal| selectable_name_locations(db, literal, key.selectable))
+        .map(|(_, location)| location)
 }
 
 /// The locations of `name` where `literal` defines a selectable with this name.
@@ -121,13 +131,13 @@ pub(crate) fn selectable_name_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: DeclarationId,
     name: SelectableName,
-) -> impl Iterator<Item = DefinitionLocation> {
+) -> impl Iterator<Item = (DeclarationId, DefinitionLocation)> {
     literal_item(db, literal)
         .into_iter()
         .flat_map(|source| definitions_in_item(source.item))
         .map(SelectableDefinition::name)
         .filter(move |defined| defined.item == name)
-        .filter_map(move |defined| name_location(db, literal, defined.location))
+        .filter_map(move |defined| located(db, literal, defined.location))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -151,7 +161,7 @@ pub fn variant_definitions<TProfile: CompilationProfile>(
     client: ClientId,
     entity: EntityName,
     name: VariantName,
-) -> impl Iterator<Item = Option<DefinitionLocation>> {
+) -> impl Iterator<Item = Option<(DeclarationId, DefinitionLocation)>> {
     let provided = built_in(entity)
         .and_then(|entry| {
             provided_member(entry.entity.shape.reference(), MemberName::Variant(name))
@@ -162,7 +172,7 @@ pub fn variant_definitions<TProfile: CompilationProfile>(
             .flatten()
             .flat_map(move |source| {
                 variants(source.item, name)
-                    .map(move |variant| name_location(db, source.id, variant.name.location))
+                    .map(move |variant| located(db, source.id, variant.name.location))
             }),
     )
 }
@@ -880,7 +890,7 @@ mod tests {
         let db = db_with(files);
         let mut paths = entity_definition_locations(db.reference(), CLIENT, name.intern().to())
             .flatten()
-            .map(|location| location.path.to_string());
+            .map(|(_, location)| location.path.to_string());
         (paths.next()?, paths.collect()).wrap_some()
     }
 
@@ -888,7 +898,7 @@ mod tests {
     fn an_unclosed_standalone_body_preserves_the_next_definition_location() {
         let text = "enum State {\n  Open @description(\"été\")\nstruct Cursor(String)";
         let db = db_with(&[("types.iso", text)]);
-        let definition =
+        let (_, definition) =
             entity_definition_locations(db.reference(), CLIENT, "Cursor".intern().to())
                 .next()
                 .flatten()
@@ -927,7 +937,7 @@ mod tests {
         assert_eq!(
             definitions
                 .flatten()
-                .map(|location| location.span.0.start as usize)
+                .map(|(_, location)| location.span.0.start as usize)
                 .collect::<Vec<_>>(),
             vec![
                 text.find("User").expect("the test writes User"),

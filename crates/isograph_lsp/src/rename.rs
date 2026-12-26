@@ -1,16 +1,18 @@
+use std::collections::BTreeMap;
 use std::fmt::Display;
 
 use common_lang_types::{
-    EntityName, RelativePathToSourceFile, SelectableName, TypeParameterName, VariableName,
-    VariantName,
+    EntityName, PluginName, RelativePathToSourceFile, SelectableName, TypeParameterName,
+    VariableName, VariantName,
 };
 use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, FileOffset, FileSpan, IsoType, IsographDb,
-    LiteralId, LiteralSpan, RecordStep, SelectableKey, annotation_that_can_name_a_type_parameter,
-    editable_calls, entities_ignoring_case, entity_definition_locations, entity_name_error,
-    field_parent, fields_ignoring_case, iso_literals_in_file, item_context, item_context_with,
-    member_key, overlapping_field_definitions, parsed_iso_literal, root_type,
+    ClientId, CompilationProfile, DeclarationId, DefinitionLocation, FileOffset, FileSpan, IsoType,
+    IsographDb, LiteralId, LiteralSpan, RecordStep, SelectableKey,
+    annotation_that_can_name_a_type_parameter, editable_calls, entities_ignoring_case,
+    entity_definition_locations, entity_name_error, field_parent, fields_ignoring_case,
+    iso_literals_in_file, item_context, item_context_with, member_key,
+    overlapping_field_definitions, parsed_iso_literal, provided_texts, root_type,
     selectable_for_selectable_name_path, selectable_named, selection_body_context_with,
     selection_key, source_file_paths, type_parameter_for_path, type_parameter_name_error,
     unreadable_source_files, variable_for_path, variable_name_error, variant_definitions,
@@ -33,8 +35,9 @@ use crate::hover::{iso_literal_at_file_offset, resolved_position_at_lsp_position
 use crate::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use crate::markdown::{document_iso_literal, parsed_iso_literal_by_id};
 use crate::reference_index::{
-    Place, entity_of_value_key, entity_uses, literal_references_by_id, member_of_value_key,
-    project_references, selectable_uses, type_parameter_uses, variable_uses, variant_uses,
+    LiteralReferences, Place, entity_of_value_key, entity_uses, literal_references_by_id,
+    member_of_value_key, plugin_references, plugin_that_uses, project_references, selectable_uses,
+    type_parameter_uses, variable_uses, variant_uses,
 };
 use crate::references::{RangesByFile, ranges_by_file};
 
@@ -259,7 +262,11 @@ fn entity_places<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<RangesByFile> {
     let definition = unique(entity_definition_locations(db, client, name)).flatten();
     check_sources_readable(db, client)?;
-    editable_places(db, client, definition, entity_uses(db, client, name))
+    let places = editable_places(db, client, definition, entity_uses(db, client, name))?;
+    check_plugins(db, client, name, name, |references| {
+        references.entities.reference()
+    })?;
+    places.wrap_ok()
 }
 
 #[memo]
@@ -275,6 +282,9 @@ fn selectable_places<TProfile: CompilationProfile>(
         .as_ref()
         .map_err(|_| LSPRuntimeError::ExpectedError)?;
     check_parent_type(db, client, parent)?;
+    check_plugins(db, client, field.selectable, field, |references| {
+        references.selectables.reference()
+    })?;
     let uses = selectable_uses(db, client, field);
     check_selections(db, client, uses)?;
     uses_and_definition(db, client, uses, definition)
@@ -292,6 +302,9 @@ fn variant_places<TProfile: CompilationProfile>(
     let definition = unique(variant_definitions(db, client, entity, name)).flatten();
     let definition = editable_definition(db, client, definition)?;
     check_sources_readable(db, client)?;
+    check_plugins(db, client, name, (entity, name), |references| {
+        references.variants.reference()
+    })?;
     let uses = variant_uses(db, client, entity, name);
     check_selections(db, client, uses)?;
     uses_and_definition(db, client, uses, definition)
@@ -306,6 +319,7 @@ fn type_parameter_places<TProfile: CompilationProfile>(
     check_one_parameter(type_parameter_scopes(parsed).as_slice(), parameter)?;
     let definition = definition_in_literal(db, literal, parameter);
     let uses = type_parameter_uses(db, literal, parameter).ok_or(LSPRuntimeError::ExpectedError)?;
+    let definition = definition.map(|location| (literal.to(), location));
     editable_places(db, literal.client, definition, uses.as_slice())
 }
 
@@ -318,13 +332,14 @@ fn variable_places<TProfile: CompilationProfile>(
     check_one_parameter(variable_scopes(parsed).as_slice(), variable)?;
     let definition = definition_in_literal(db, literal, variable);
     let uses = variable_uses(db, literal, variable).ok_or(LSPRuntimeError::ExpectedError)?;
+    let definition = definition.map(|location| (literal.to(), location));
     editable_places(db, literal.client, definition, uses.as_slice())
 }
 
 fn editable_places<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    definition: Option<DefinitionLocation>,
+    definition: Option<(DeclarationId, DefinitionLocation)>,
     uses: &[Place],
 ) -> LSPRuntimeResult<RangesByFile> {
     let definition = editable_definition(db, client, definition)?;
@@ -337,9 +352,11 @@ fn editable_places<TProfile: CompilationProfile>(
 fn editable_definition<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    definition: Option<DefinitionLocation>,
+    definition: Option<(DeclarationId, DefinitionLocation)>,
 ) -> LSPRuntimeResult<DefinitionLocation> {
-    let definition = definition.ok_or(LSPRuntimeError::ExpectedError)?;
+    let Some((DeclarationId::Literal(_), definition)) = definition else {
+        return LSPRuntimeError::ExpectedError.wrap_err();
+    };
     editable(db, client, definition.path, definition.span)
         .map(|()| definition)
         .ok_or(LSPRuntimeError::ExpectedError)
@@ -367,6 +384,37 @@ fn check_sources_readable<TProfile: CompilationProfile>(
         ))
         .wrap_err(),
         None => ().wrap_ok(),
+    }
+}
+
+/// Returns an error when a plugin refers to `target`, whose name is `name`,
+/// because an edit of the project does not change the plugin.
+fn check_plugins<TProfile: CompilationProfile, T: PartialEq>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: impl Display,
+    target: T,
+    list: impl Fn(&LiteralReferences) -> &BTreeMap<LiteralSpan, T>,
+) -> LSPRuntimeResult<()> {
+    match plugin_that_uses(db, client, target, list) {
+        Some(plugin) => LSPRuntimeError::RequestFailed(format!(
+            "Cannot rename `{name}`, because the plugin `{}` uses it.",
+            plugin.0
+        ))
+        .wrap_err(),
+        None => ().wrap_ok(),
+    }
+}
+
+/// A rename does not edit a file of a plugin, so nothing is checked there.
+fn check_definition<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    (id, location): (DeclarationId, DefinitionLocation),
+) -> LSPRuntimeResult<()> {
+    match id {
+        DeclarationId::Provided(_) => ().wrap_ok(),
+        DeclarationId::Literal(_) => check_edit(db, client, location.path, location.span),
     }
 }
 
@@ -415,6 +463,10 @@ fn check_entity_name<TProfile: CompilationProfile>(
             .filter(|(other, _)| other.dereference() != name),
     )?;
     no_undefined_use(new_name, new_name, entity_uses(db, client, new_name))?;
+    let plugin = plugin_that_uses(db, client, new_name, |references| {
+        references.entities.reference()
+    });
+    no_undefined_use_in_plugin(new_name, new_name, plugin)?;
     let parameter = new_name.unchecked_conversion::<TypeParameterName>();
     free_name(
         new_name,
@@ -462,6 +514,10 @@ fn check_variant_name<TProfile: CompilationProfile>(
         format_args!("{entity}.{new_name}"),
         variant_uses(db, client, entity, new_name),
     )?;
+    let plugin = plugin_that_uses(db, client, (entity, new_name), |references| {
+        references.variants.reference()
+    });
+    no_undefined_use_in_plugin(new_name, format_args!("{entity}.{new_name}"), plugin)?;
     check_response_names(
         db,
         client,
@@ -550,22 +606,39 @@ fn no_undefined_use(
     uses: &[Place],
 ) -> LSPRuntimeResult<()> {
     match uses.first() {
-        Some((path, _)) => undefined_use(new_name, undefined, path.dereference()).wrap_err(),
+        Some((path, _)) => {
+            undefined_use(new_name, undefined, written_path(path.dereference())).wrap_err()
+        }
         None => ().wrap_ok(),
     }
 }
 
-/// `undefined` is the name that the file at `path` uses. For a member of a type
-/// it includes the type, because another type can define the same name.
-fn undefined_use(
+/// `plugin` is the plugin that uses `undefined`, which has no definition.
+fn no_undefined_use_in_plugin(
     new_name: impl Display,
     undefined: impl Display,
-    path: RelativePathToSourceFile,
-) -> LSPRuntimeError {
+    plugin: Option<PluginName>,
+) -> LSPRuntimeResult<()> {
+    match plugin {
+        Some(plugin) => undefined_use(new_name, undefined, written_plugin(plugin)).wrap_err(),
+        None => ().wrap_ok(),
+    }
+}
+
+fn written_path(path: RelativePathToSourceFile) -> String {
+    format!("`{}`", path.lookup())
+}
+
+fn written_plugin(plugin: PluginName) -> String {
+    format!("The plugin `{}`", plugin.0)
+}
+
+/// `undefined` is the name that `user` uses. For a member of a type it includes
+/// the type, because another type can define the same name.
+fn undefined_use(new_name: impl Display, undefined: impl Display, user: String) -> LSPRuntimeError {
     LSPRuntimeError::RequestFailed(format!(
-        "Cannot rename to `{new_name}`. `{}` uses `{undefined}`, which has no definition, and \
-         that use could then refer to the renamed definition.",
-        path.lookup()
+        "Cannot rename to `{new_name}`. {user} uses `{undefined}`, which has no definition, and \
+         that use could then refer to the renamed definition."
     ))
 }
 
@@ -578,7 +651,12 @@ fn check_no_node(
     let mut checked = ().wrap_ok();
     parsed.for_each_path(|node| {
         if checked.is_ok() && conflicts(node) {
-            checked = undefined_use(new_name.reference(), new_name.reference(), path).wrap_err();
+            checked = undefined_use(
+                new_name.reference(),
+                new_name.reference(),
+                written_path(path),
+            )
+            .wrap_err();
         }
     });
     checked
@@ -709,9 +787,9 @@ fn type_parameters_in_project<TProfile: CompilationProfile>(
         .iter()
         .flat_map(move |path| iso_literals_in_file(db, client, path.dereference()))
         .flatten()
-        .flat_map(move |literal| {
-            type_parameter_scopes(parsed_iso_literal(db, literal.iso_literal_text.clone()))
-        })
+        .map(|literal| literal.iso_literal_text.as_str())
+        .chain(provided_texts(db, client).map(|(_, text)| text))
+        .flat_map(move |text| type_parameter_scopes(parsed_iso_literal(db, text.to_owned())))
         .map(|(name, _)| name)
 }
 
@@ -742,7 +820,7 @@ fn check_parent_entity<TProfile: CompilationProfile>(
         ))
     })?;
     if let Some(definition) = definition {
-        check_edit(db, client, definition.path, definition.span)?;
+        check_definition(db, client, definition)?;
     }
     ().wrap_ok()
 }
@@ -814,7 +892,7 @@ fn check_step<TProfile: CompilationProfile>(
                     written_field_name(db, client, key)
                 ))
             })?;
-            check_edit(db, client, definition.path, definition.span)
+            check_definition(db, client, definition)
         }
         RecordStep::Variant((entity, name)) => check_variant(db, client, entity, name),
     }
@@ -832,7 +910,7 @@ fn check_variant<TProfile: CompilationProfile>(
         ))
     })?;
     if let Some(definition) = definition {
-        check_edit(db, client, definition.path, definition.span)?;
+        check_definition(db, client, definition)?;
     }
 
     ().wrap_ok()
@@ -843,7 +921,7 @@ fn unique_field_definition<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     key: SelectableKey,
-) -> Option<DefinitionLocation> {
+) -> Option<(DeclarationId, DefinitionLocation)> {
     unique(overlapping_field_definitions(
         db,
         client,
@@ -860,43 +938,58 @@ fn check_undefined_selections<TProfile: CompilationProfile>(
     field: SelectableKey,
     new_name: SelectableName,
 ) -> LSPRuntimeResult<()> {
-    let undefined = project_references(db, client)
-        .flat_map(|(path, start, references)| {
-            references
-                .selectables
-                .iter()
-                .map(move |(location, field)| (path, location.in_file(start), field.dereference()))
+    let in_project = project_references(db, client).find_map(|(path, start, references)| {
+        let node_at = |name: LiteralSpan| reference_node(db, client, path, name.in_file(start));
+        let undefined = undefined_selection(db, client, field, new_name, references, node_at)?;
+        (undefined, written_path(path)).wrap_some()
+    });
+    let undefined = in_project.or_else(|| {
+        plugin_references(db, client).find_map(|(plugin, text, references)| {
+            let parsed = parsed_iso_literal(db, text.to_owned());
+            let node_at = |name: LiteralSpan| resolve_offset(parsed, name.0);
+            let undefined = undefined_selection(db, client, field, new_name, references, node_at)?;
+            (undefined, written_plugin(plugin)).wrap_some()
         })
-        .find(|(path, span, candidate)| {
-            candidate.selectable == new_name
-                && selectable_named(db, client, candidate.dereference()).is_err()
-                && selected_key(
-                    db,
-                    client,
-                    path.dereference(),
-                    span.dereference(),
-                    field.selectable,
-                ) == field.wrap_some()
-        });
+    });
     match undefined {
-        Some((path, _, candidate)) => {
-            undefined_use(new_name, written_field_name(db, client, candidate), path).wrap_err()
+        Some((undefined, user)) => {
+            undefined_use(new_name, written_field_name(db, client, undefined), user).wrap_err()
         }
         None => ().wrap_ok(),
     }
 }
 
-/// The field that the name at `span`, of a selection or of the key of a value,
+/// The field `new_name` that a selection or a value of a literal uses without a
+/// definition, if that name would refer to `field` after the rename. `node_at`
+/// returns the node of a name in the literal.
+fn undefined_selection<'a, TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+    new_name: SelectableName,
+    references: &LiteralReferences,
+    node_at: impl Fn(LiteralSpan) -> Option<Node<'a>>,
+) -> Option<SelectableKey> {
+    let mut names = references.selectables.iter();
+    let (_, undefined) = names.find(|&(location, candidate)| {
+        candidate.selectable == new_name
+            && selectable_named(db, client, candidate.dereference()).is_err()
+            && node_at(location.dereference())
+                .and_then(|node| selected_key(db, client, node.reference(), field.selectable))
+                == field.wrap_some()
+    })?;
+    undefined.dereference().wrap_some()
+}
+
+/// The field that the name at `node`, of a selection or of the key of a value,
 /// would refer to if it were `name`.
 fn selected_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    path: RelativePathToSourceFile,
-    span: FileSpan,
+    node: &Node<'_>,
     name: SelectableName,
 ) -> Option<SelectableKey> {
-    let node = reference_node(db, client, path, span)?;
-    match node.reference() {
+    match node {
         Node::ValueKeyNameWrapper(key) => {
             member_key(db, client, entity_of_value_key(key), name).wrap_some()
         }

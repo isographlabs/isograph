@@ -33,6 +33,16 @@ struct WideChar {
     utf16_len: u8,
 }
 
+/// The lines of the whole text of a file.
+#[memo]
+pub fn file_line_index<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+) -> Option<LineIndex> {
+    LineIndex::new(file_contents(db, client, path).as_ref()?).wrap_some()
+}
+
 impl LineIndex {
     pub fn new(text: &str) -> Self {
         Self {
