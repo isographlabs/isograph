@@ -1181,6 +1181,7 @@ dependencies = [
  "nonempty",
  "notify",
  "notify-debouncer-full",
+ "percent-encoding",
  "pico",
  "pico_macros",
  "prelude",

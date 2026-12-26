@@ -29,6 +29,7 @@ notify = "9.0.1"
 notify-debouncer-full = "0.8.0"
 nonempty = "0.12.0"
 pathdiff = "0.2.1"
+percent-encoding = "2.3.2"
 proc-macro2 = "1.0.92"
 pulldown-cmark = { version = "0.13", default-features = false }
 quote = "1.0.38"
