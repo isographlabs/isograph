@@ -13,6 +13,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: President__birthplace__resolver,
       identity: {
         name: 'President.birthplace',
+        equal: [],
       },
       selfKey: 'id',
       args: [],
@@ -23,6 +24,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: President__funFact__resolver,
       identity: {
         name: 'President.funFact',
+        equal: [],
       },
       selfKey: 'id',
       args: [],

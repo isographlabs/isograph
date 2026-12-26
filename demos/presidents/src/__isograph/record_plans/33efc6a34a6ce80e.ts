@@ -10,6 +10,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: String__uppercase__resolver,
       identity: {
         name: 'String.uppercase',
+        equal: [],
       },
       selfKey: null,
       args: [],

@@ -58,6 +58,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Term__yearsInOffice__resolver,
       identity: {
         name: 'Term.yearsInOffice',
+        equal: [],
       },
       selfKey: 'number',
       args: [],
@@ -78,6 +79,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Term__Nameplate__resolver,
       identity: {
         name: 'Term.Nameplate',
+        equal: [],
       },
       selfKey: 'number',
       args: [],

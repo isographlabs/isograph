@@ -28,6 +28,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: President__isFavorite__resolver,
       identity: {
         name: 'President.isFavorite',
+        equal: [],
       },
       selfKey: 'id',
       args: [],
@@ -38,6 +39,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: President__NameplateControls__resolver,
       identity: {
         name: 'President.NameplateControls',
+        equal: [],
       },
       selfKey: 'id',
       args: [],
@@ -97,6 +99,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: President__Portrait__resolver,
       identity: {
         name: 'President.Portrait',
+        equal: [],
       },
       selfKey: 'id',
       args: [],
@@ -120,6 +123,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: President__zoom__resolver,
       identity: {
         name: 'President.zoom',
+        equal: [],
       },
       selfKey: 'id',
       args: [],
@@ -130,6 +134,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: President__ZoomControls__resolver,
       identity: {
         name: 'President.ZoomControls',
+        equal: [],
       },
       selfKey: 'id',
       args: [],
@@ -145,6 +150,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: President__ZoomablePortrait__resolver,
       identity: {
         name: 'President.ZoomablePortrait',
+        equal: [],
       },
       selfKey: 'id',
       args: [],
@@ -168,6 +174,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: President__tabTitle__resolver,
       identity: {
         name: 'President.tabTitle',
+        equal: [],
       },
       selfKey: 'id',
       args: [],
@@ -191,6 +198,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: President__RevealFunFact__resolver,
       identity: {
         name: 'President.RevealFunFact',
+        equal: [],
       },
       selfKey: 'id',
       args: [],

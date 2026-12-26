@@ -8,6 +8,7 @@ import {
   type ReferenceCountedPointer,
 } from '@isograph/reference-counted-pointer';
 import { createConstantCell, type ReadonlyCell } from './cell';
+import type { Equal } from './isoTypes';
 
 /**
  * Steps that run in order on one record. Each step appends its results to one
@@ -27,9 +28,13 @@ type FieldStep =
 /**
  * What a store needs, next to the record and the arguments, to find the value
  * of a field again. `name` is the parent and the name of the field, such as
- * `Page<Number>.sum`. A step whose value belongs to one page has none.
+ * `Page<Number>.sum`. `equal` has the comparison of each argument, in the order
+ * of `args`. A step whose value belongs to one page has none.
  */
-type FieldIdentity = { readonly name: string };
+type FieldIdentity = {
+  readonly name: string;
+  readonly equal: ReadonlyArray<Equal<never>>;
+};
 
 /**
  * Calls the function of a field declared with `to` and without `@disposable`.
@@ -363,15 +368,18 @@ export type Environment = { readonly store: Store };
 /**
  * Decides whether two uses of a field share its value. `findOrConstruct` starts
  * a use of the value of the field `name` with the arguments `args` on the
- * record with the ID `self`, or on the record `self` when it has no ID. The
- * cleanup in the returned pair ends this use. `construct` returns a new value
- * in a pair with the cleanup of the value itself.
+ * record with the ID `self`, or on the record `self` when it has no ID. `equal`
+ * has a function for each argument, which says whether two values of this
+ * argument are equal. The cleanup in the returned pair ends this use.
+ * `construct` returns a new value in a pair with the cleanup of the value
+ * itself.
  */
 export type Store = {
   readonly findOrConstruct: (
     self: unknown,
     name: string,
     args: ReadonlyArray<unknown>,
+    equal: ReadonlyArray<Equal<unknown>>,
     construct: () => ItemCleanupPair<unknown>,
   ) => ItemCleanupPair<unknown>;
 };
@@ -379,7 +387,7 @@ export type Store = {
 /** The returned store keeps nothing, so each use has its own value. */
 export function createNoopStore(): Store {
   return {
-    findOrConstruct: (_self, _name, _args, construct) => construct(),
+    findOrConstruct: (_self, _name, _args, _equal, construct) => construct(),
   };
 }
 
@@ -528,8 +536,13 @@ function findOrConstruct(
       : (record as { readonly [key: string]: unknown })[step.selfKey];
   return step.identity == null
     ? constructField(step, self, parameters, values, source)
-    : store.findOrConstruct(self, step.identity.name, parameters, () =>
-        constructField(step, self, parameters, values, source),
+    : store.findOrConstruct(
+        self,
+        step.identity.name,
+        parameters,
+        // The compiler writes the comparison of the type of each parameter.
+        step.identity.equal as ReadonlyArray<Equal<unknown>>,
+        () => constructField(step, self, parameters, values, source),
       );
 }
 

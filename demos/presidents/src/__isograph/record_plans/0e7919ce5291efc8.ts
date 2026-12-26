@@ -6,6 +6,7 @@ import type {
 } from '@isograph/runtime';
 import { readFields } from '@isograph/runtime';
 import { presidentsConnection as Root__presidentsConnection__resolver } from '../../data-layer/fields.ts';
+import { equalOption } from '../equal';
 import record_plan__7ce88e317bc7aa21 from './7ce88e317bc7aa21';
 
 let recordPlan: NestedPlan | null = null;
@@ -16,6 +17,10 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__presidentsConnection__resolver,
       identity: {
         name: 'Root.presidentsConnection',
+        equal: [
+          Object.is,
+          equalOption(Object.is),
+        ],
       },
       selfKey: null,
       args: [

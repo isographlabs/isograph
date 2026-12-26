@@ -7,6 +7,7 @@ import type {
 import { readFields } from '@isograph/runtime';
 import { TimelinePage as Root__TimelinePage__resolver } from '../../application/pages/TimelinePage.tsx';
 import { presidentsConnection as Root__presidentsConnection__resolver } from '../../data-layer/fields.ts';
+import { equalOption } from '../equal';
 import record_plan__0e7919ce5291efc8 from './0e7919ce5291efc8';
 import record_plan__7ce88e317bc7aa21 from './7ce88e317bc7aa21';
 
@@ -18,6 +19,10 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__presidentsConnection__resolver,
       identity: {
         name: 'Root.presidentsConnection',
+        equal: [
+          Object.is,
+          equalOption(Object.is),
+        ],
       },
       selfKey: null,
       args: [
@@ -61,6 +66,9 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__TimelinePage__resolver,
       identity: {
         name: 'Root.TimelinePage',
+        equal: [
+          Object.is,
+        ],
       },
       selfKey: null,
       args: [

@@ -2126,29 +2126,73 @@ fn the_type_of_self_is_the_type_of_the_id() {
     }
 }
 
-#[test]
-fn a_step_names_its_field_without_type_parameters_and_the_id_of_the_record() {
-    let artifacts = generated(&[(HOME_PAGE, WITH_IDS)]);
-    let plans = artifacts
+/// The texts of all record plans, without whitespace.
+fn record_plan_texts(artifacts: &[(ArtifactPath, String)]) -> String {
+    artifacts
         .iter()
         .filter(|(path, _)| path.as_str().contains("record_plans/"))
         .map(|(_, text)| without_whitespace(text))
-        .collect::<String>();
+        .collect()
+}
+
+#[test]
+fn a_step_names_its_field_without_type_parameters_and_the_id_of_the_record() {
+    let artifacts = generated(&[(HOME_PAGE, WITH_IDS)]);
+    let plans = record_plan_texts(artifacts.as_slice());
     for (field, identity, self_key) in [
-        ("User__Card__resolver", "{name:'User.Card',}", "'id'"),
+        (
+            "User__Card__resolver",
+            "{name:'User.Card',equal:[],}",
+            "'id'",
+        ),
         ("User__Draft__resolver", "null", "'id'"),
         ("Row__OfAny__resolver", "null", "'key'"),
         (
             "Row__OfNumber$Number__resolver",
-            "{name:'Row<Number>.OfNumber',}",
+            "{name:'Row<Number>.OfNumber',equal:[],}",
             "'key'",
         ),
-        ("Blank__Text__resolver", "{name:'Blank.Text',}", "null"),
+        (
+            "Blank__Text__resolver",
+            "{name:'Blank.Text',equal:[],}",
+            "null",
+        ),
         ("every_type__Every__resolver", "null", "null"),
         ("selectMember('name')", "null", "null"),
-        ("Root__Page__resolver", "{name:'Root.Page',}", "null"),
+        (
+            "Root__Page__resolver",
+            "{name:'Root.Page',equal:[],}",
+            "null",
+        ),
     ] {
         let step = format!("field:{field},identity:{identity},selfKey:{self_key},");
         assert!(plans.contains(step.as_str()), "{step}\n{plans}");
     }
+}
+
+#[test]
+fn a_step_has_the_comparison_of_each_parameter_in_the_order_of_the_arguments() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            iso(`struct Range { from: Number }`);
+            export const Draft = iso(`entity Draft`)<DraftValue>((a, b) => a.id === b.id);
+            export const row = iso(`
+              field Root.row(size: Number, ranges: Array<Range>, draft: Draft, by: Option<Range>)
+            `)(() => null);
+            iso(`
+              fn(ranges: Array<Range>, draft: Draft, by: Option<Range>) => {
+                row(1, ranges, draft, by)
+              }
+            `);
+        ",
+    )]);
+    let plans = record_plan_texts(artifacts.as_slice());
+    let identity = "identity:{name:'Root.row',equal:[Object.is,equalArray(equalRange),\
+        Draft__entityasunknownasEqual<Draft>,equalOption(equalRange),],}";
+    assert!(plans.contains(identity), "{plans}");
+    assert!(
+        plans.contains("import{equalOption,equalRange}from'../equal';"),
+        "{plans}"
+    );
 }

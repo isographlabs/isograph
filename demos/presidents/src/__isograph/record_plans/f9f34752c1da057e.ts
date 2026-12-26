@@ -4,7 +4,7 @@ import type {
   ValueIndex,
   VariableIndex,
 } from '@isograph/runtime';
-import { readFields, returnData } from '@isograph/runtime';
+import { equalArray, readFields, returnData } from '@isograph/runtime';
 import { terms as Root__terms__resolver } from '../../data-layer/fields.ts';
 import record_plan__585b7f32737dc8b7 from './585b7f32737dc8b7';
 
@@ -16,6 +16,9 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__terms__resolver,
       identity: {
         name: 'Root.terms',
+        equal: [
+          equalArray(Object.is),
+        ],
       },
       selfKey: null,
       args: [

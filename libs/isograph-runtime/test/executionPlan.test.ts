@@ -252,9 +252,9 @@ test('a `fn` whose plan has no value throws', () => {
 test('the runtime asks the store of the page for each field with an identity', () => {
   const uses: Array<unknown> = [];
   const store: Store = {
-    findOrConstruct(self, name, args, construct) {
+    findOrConstruct(self, name, args, equal, construct) {
       const [value, cleanup] = construct();
-      uses.push([name, self, args]);
+      uses.push([name, self, args, equal]);
       return [
         value,
         () => {
@@ -267,7 +267,7 @@ test('the runtime asks the store of the page for each field with an identity', (
   const card = (name: string): ExecutionPlan[number] => ({
     kind: 'ConstructOpaqueField',
     field: () => name,
-    identity: { name },
+    identity: { name, equal: [Object.is] },
     selfKey: 'id',
     args: [variable(0)],
     data: null,
@@ -295,8 +295,8 @@ test('the runtime asks the store of the page for each field with an identity', (
   dispose();
   expect(details).toBe('User.Details');
   expect(uses).toEqual([
-    ['User.Card', 7, ['large']],
-    ['User.Details', 7, ['large']],
+    ['User.Card', 7, ['large'], [Object.is]],
+    ['User.Details', 7, ['large'], [Object.is]],
     'end User.Details',
     'end User.Card',
   ]);
@@ -2829,7 +2829,7 @@ describe('createNoopStore', () => {
             'user',
             direct('user', () => 'user record'),
           ),
-          identity: { name: 'Root.user' },
+          identity: { name: 'Root.user', equal: [] },
           selfKey: null,
           args: [],
           data: null,
@@ -2838,7 +2838,7 @@ describe('createNoopStore', () => {
               {
                 kind: 'ConstructDisposableOpaqueField',
                 field: disposableOpaque('name', ({ self }) => self),
-                identity: { name: 'User.name' },
+                identity: { name: 'User.name', equal: [] },
                 selfKey: null,
                 args: [],
                 data: null,
@@ -2850,7 +2850,7 @@ describe('createNoopStore', () => {
         {
           kind: 'ConstructDisposableOpaqueField',
           field: disposableOpaque('after', () => 'after'),
-          identity: { name: 'Root.after' },
+          identity: { name: 'Root.after', equal: [] },
           selfKey: null,
           args: [],
           data: null,
