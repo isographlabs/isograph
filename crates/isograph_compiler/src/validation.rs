@@ -16,7 +16,6 @@ pub(crate) use opaque_selection::no_target_message;
 use opaque_selection::selection_set_removal;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
 
 use common_lang_types::{
     Diagnostic, EntityName, RelatedInformation, RelativePathToSourceFile, SelectableName,
@@ -29,7 +28,7 @@ use intern::string_key::{Intern, StringKey};
 use iso_types::{BUILT_INS, TypeParameterName, root_type};
 use iso_value_check::MemberNames;
 use isograph_parser::{
-    AliasedSelection, ArmPattern, Boolean, EntityNameWrapper, IsoLiteralItem,
+    AliasedSelection, ArmPattern, Boolean, EntityDeclaration, EntityNameWrapper, IsoLiteralItem,
     IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParsedIsoLiteral,
     SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, Slot,
     TypeAnnotation, UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent,
@@ -39,7 +38,7 @@ use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::built_ins_file::is_built_ins_file;
+use crate::built_ins_file::built_ins_path;
 use crate::check_value::{
     Callee, EnclosingSets, FieldCallee, Scope, SelectionOwner, check_arguments,
 };
@@ -48,6 +47,7 @@ use crate::declaration_index::{
     definitions_in_order, entity_names_ignoring_case, field_names_ignoring_case,
     literals_declaring_entity,
 };
+use crate::directive_set::readonly_directive_of;
 use crate::entity_definition::declared_body;
 use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
 use crate::field_key::FieldOwner;
@@ -75,9 +75,6 @@ use crate::{
 pub enum DirectiveTarget {
     #[strum(to_string = "`{0}` declarations")]
     Entity(EntityKeyword),
-    /// A declaration in the generated file of the built-in entities.
-    #[strum(to_string = "`{0}` declarations")]
-    BuiltInEntity(EntityKeyword),
     #[strum(to_string = "Record keys")]
     RecordKey,
     #[strum(to_string = "Enum variants")]
@@ -199,16 +196,12 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 .collect::<Vec<_>>();
             if let Some(list) = declaration.directive_set.as_ref() {
                 let keyword = keyword_of(declared_body(declaration).reference());
-                let DeclarationId::Literal(source) = literal;
-                let target = if is_built_ins_file(Path::new(source.path.lookup())) {
-                    DirectiveTarget::BuiltInEntity(keyword)
-                } else {
-                    DirectiveTarget::Entity(keyword)
-                };
+                let target = DirectiveTarget::Entity(keyword);
                 check_directives(db, client, target, list.item.reference(), &mut |error| {
                     errors.push(error);
                 });
             }
+            errors.extend(readonly_place_error(db, literal, declaration));
             errors.into_iter().boxed()
         }
         IsoLiteralItem::Selectable(declaration) => {
@@ -443,6 +436,24 @@ fn unused_names<TName: Copy + Ord>(
         let first = first_locations.entry(name.item).or_insert(name.location);
         !used.contains(first)
     })
+}
+
+/// The error of `@readonly` outside of the file that the compiler writes.
+fn readonly_place_error<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: DeclarationId,
+    declaration: &EntityDeclaration,
+) -> Option<Diagnostic<LiteralSpan>> {
+    let directive = readonly_directive_of(declaration)?;
+    let DeclarationId::Literal(source) = literal;
+    if built_ins_path(db).dereference() == source.path.wrap_some() {
+        return None;
+    }
+    Diagnostic::new(
+        "The directive `@readonly` can only be used in `__isograph/built_ins.iso`, which the compiler writes.",
+        LiteralSpan(directive.location),
+    )
+    .wrap_some()
 }
 
 /// The error of a declaration that is not the first definition of its name.

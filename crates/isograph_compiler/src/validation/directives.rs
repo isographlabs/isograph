@@ -20,15 +20,16 @@ impl DirectiveTarget {
     fn accepted_directives(self) -> Vec<DirectiveDefinition> {
         match self {
             Self::Field => vec![description_directive(), disposable_directive()],
-            Self::BuiltInEntity(_) => vec![readonly_directive(), description_directive()],
             Self::RecordKey => vec![description_directive(), id_directive()],
-            Self::Entity(_) | Self::Variant | Self::Parameter => description_directive().wrap_vec(),
+            Self::Entity(_) => vec![description_directive(), readonly_directive()],
+            Self::Variant | Self::Parameter => description_directive().wrap_vec(),
             Self::Loadable | Self::Selection => vec![],
         }
     }
 }
 
 /// The names of the directives that `list` accepts and does not contain yet.
+/// `@readonly` is left out, because only the compiler writes it.
 pub fn directives_to_add(
     list: &IsographFieldDirectiveListPath<'_>,
 ) -> impl Iterator<Item = IsographDirectiveName> {
@@ -51,7 +52,9 @@ pub fn directives_to_add(
         .accepted_directives()
         .into_iter()
         .map(|definition| definition.name)
-        .filter(move |name| !written.contains(name))
+        .filter(move |name| {
+            name.dereference() != readonly_directive().name && !written.contains(name)
+        })
 }
 
 pub(crate) fn check_directives<TProfile: CompilationProfile>(
