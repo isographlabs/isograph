@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, LoadableText,
+    DefinitionLocation, DescriptionValue, Diagnostic, DiagnosticResult, EntityName, LoadableText,
     RelativePathToSourceFile, SelectableName, ValueKeyName, VariantName,
 };
 use intern::string_key::Intern;
@@ -28,9 +28,8 @@ use crate::resolve_selection::{
 use crate::selectable_definition::{SelectableDefinition, SelectableFunction, definitions_in_item};
 use crate::validation::SelectableKey;
 use crate::{
-    ClientId, CompilationProfile, FieldOwner, FileSpan, HostLanguage, IsoLiteral,
-    IsoLiteralStartIndex, IsographDb, LiteralId, LiteralSpan, iso_literal, iso_literal_start,
-    parsed_iso_literal,
+    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsoLiteral, IsographDb, LiteralId,
+    iso_literal, iso_literal_start, parsed_iso_literal,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,26 +63,6 @@ impl Selectable {
 
 pub type LiteralContextOf<TProfile> =
     <<TProfile as CompilationProfile>::HostLanguage as HostLanguage>::LiteralContext;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct DefinitionLocation {
-    pub path: RelativePathToSourceFile,
-    pub span: FileSpan,
-}
-
-impl DefinitionLocation {
-    /// The location of the name of a definition in an iso literal.
-    pub fn of_name(
-        path: RelativePathToSourceFile,
-        literal_start: IsoLiteralStartIndex,
-        name: span::Span,
-    ) -> Self {
-        DefinitionLocation {
-            path,
-            span: LiteralSpan(name).in_file(literal_start),
-        }
-    }
-}
 
 pub fn name_location<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

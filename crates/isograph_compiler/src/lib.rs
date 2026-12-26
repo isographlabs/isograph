@@ -35,8 +35,9 @@ mod validation;
 pub use anonymous_field::anonymous_field;
 pub use built_ins_file::built_ins_file;
 pub use common_lang_types::{
-    ArtifactFolder, ArtifactPath, ClientId, EntityNameAndSelectableName, FileSpan,
-    IsoLiteralStartIndex, LiteralEdit, LiteralId, LiteralSpan, QuickFix, RelatedInformation,
+    ArtifactFolder, ArtifactPath, ClientId, DefinitionLocation, EntityNameAndSelectableName,
+    FileSpan, IsoLiteralStartIndex, LiteralEdit, LiteralId, LiteralSpan, QuickFix,
+    RelatedInformation,
 };
 pub use compiler_errors::{
     compiler_errors_in_file, editable_literal_start, unreadable_source_files,
@@ -91,12 +92,12 @@ pub use project_graph::{
 pub use record_plan_key::{RecordPlanKey, RecordPlanReader};
 pub use resolve_selection::{SelectionDetails, overlapping_field_definitions};
 pub use schema::{
-    CompletionCandidate, DefinitionLocation, EntityKeyword, KeySignature, LiteralContextOf,
-    Selectable, SelectableKind, declared_field_keys, embedded_entity_names,
-    entity_definition_locations, entity_literal_context, entity_names, key_signature,
-    key_signature_of_declaration, keys_for_entity, keyword_of_declaration, loadable_literals,
-    loadable_text, member_key, name_location, selectable_definition_locations, selectable_kind,
-    selectable_named, selectables_for_record, variant_definitions, variant_signature,
+    CompletionCandidate, EntityKeyword, KeySignature, LiteralContextOf, Selectable, SelectableKind,
+    declared_field_keys, embedded_entity_names, entity_definition_locations,
+    entity_literal_context, entity_names, key_signature, key_signature_of_declaration,
+    keys_for_entity, keyword_of_declaration, loadable_literals, loadable_text, member_key,
+    name_location, selectable_definition_locations, selectable_kind, selectable_named,
+    selectables_for_record, variant_definitions, variant_signature,
     variant_signature_of_declaration, variants_for_entity, variants_for_record,
 };
 pub use selectable_definition::{SelectableDefinition, SelectableFunction};

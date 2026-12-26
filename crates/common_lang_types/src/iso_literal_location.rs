@@ -31,3 +31,23 @@ impl LiteralSpan {
         FileSpan(Span::from_usize(start.0 + range.start, start.0 + range.end))
     }
 }
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DefinitionLocation {
+    pub path: RelativePathToSourceFile,
+    pub span: FileSpan,
+}
+
+impl DefinitionLocation {
+    /// The location of the name of a definition in an iso literal.
+    pub fn of_name(
+        path: RelativePathToSourceFile,
+        literal_start: IsoLiteralStartIndex,
+        name: Span,
+    ) -> Self {
+        DefinitionLocation {
+            path,
+            span: LiteralSpan(name).in_file(literal_start),
+        }
+    }
+}
