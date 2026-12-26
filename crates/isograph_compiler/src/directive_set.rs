@@ -18,6 +18,10 @@ use span::WithSpan;
 use crate::field_declaration::field_definition;
 use crate::{ArgumentDefinition, ClientId, CompilationProfile, IsographDb};
 
+pub const DISPOSABLE_DIRECTIVE: &str = "disposable";
+pub const ID_DIRECTIVE: &str = "id";
+pub const DESCRIPTION_DIRECTIVE: &str = "description";
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectiveDefinition {
     pub name: IsographDirectiveName,
@@ -26,21 +30,21 @@ pub struct DirectiveDefinition {
 
 pub(crate) fn disposable_directive() -> DirectiveDefinition {
     DirectiveDefinition {
-        name: "disposable".intern().to(),
+        name: DISPOSABLE_DIRECTIVE.intern().to(),
         parameters: vec![],
     }
 }
 
 pub(crate) fn id_directive() -> DirectiveDefinition {
     DirectiveDefinition {
-        name: "id".intern().to(),
+        name: ID_DIRECTIVE.intern().to(),
         parameters: vec![],
     }
 }
 
 pub(crate) fn description_directive() -> DirectiveDefinition {
     DirectiveDefinition {
-        name: "description".intern().to(),
+        name: DESCRIPTION_DIRECTIVE.intern().to(),
         parameters: ArgumentDefinition {
             name: "text".intern().to(),
             type_: string_type().wrap_ok(),

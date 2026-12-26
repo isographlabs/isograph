@@ -49,8 +49,9 @@ pub use declaration::{
     variant_name_error,
 };
 pub use directive_set::{
-    DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
-    SelectableDeclarationDirectiveSet, field_directive_set, written_description,
+    DESCRIPTION_DIRECTIVE, DISPOSABLE_DIRECTIVE, DisposableDirectiveParameters,
+    DisposableDirectiveSet, EmptyDirectiveSet, ID_DIRECTIVE, SelectableDeclarationDirectiveSet,
+    field_directive_set, written_description,
 };
 pub use execution_plan::{
     ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, MatchProjection, NestedPlan,
