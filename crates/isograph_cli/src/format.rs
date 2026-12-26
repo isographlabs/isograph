@@ -124,7 +124,9 @@ fn format_file<TProfile: CompilationProfile>(
     if kind == IsoSourceKind::Standalone {
         return format_standalone(contents, parse).wrap_ok();
     }
-    let ranges = TProfile::HostLanguage::extract_iso_literals_for_formatting(path, contents)?;
+    let ranges = TProfile::HostLanguage::extract_iso_literals_for_formatting(path, contents)?
+        .into_iter()
+        .map(|span| (span, IsoSourceKind::Embedded));
     let mut out = String::new();
     let mut cursor = 0;
     for (span, formatted) in format_literals(contents, ranges, parse) {
@@ -234,24 +236,20 @@ pub(crate) fn format_standalone<P: Borrow<ParsedIsoLiteral>>(
 
 /// The literals whose text changes, with their new texts.
 ///
-/// A literal that starts its line is the content of a fenced code block, and has
-/// the layout of a declaration in a `.iso` file. Any other literal stands
-/// between backticks.
-///
 /// The host suffix ends at the next line break or the next literal.
 /// Each prefix includes the formatted width of earlier calls on the line.
 pub(crate) fn format_literals<P: Borrow<ParsedIsoLiteral>>(
     contents: &str,
-    ranges: Vec<FileSpan>,
+    ranges: impl IntoIterator<Item = (FileSpan, IsoSourceKind)>,
     mut parse: impl FnMut(IsoLiteralStartIndex, &str) -> Option<P>,
 ) -> impl Iterator<Item = (FileSpan, String)> {
     let line_ending = LineEnding::of_file(contents);
     let mut literals = ranges
         .into_iter()
-        .filter_map(move |span| {
+        .filter_map(move |(span, kind)| {
             let range = span.0.as_usize_range();
             let parsed = parse(IsoLiteralStartIndex(range.start), &contents[range])?;
-            (span, parsed).wrap_some()
+            (span, kind, parsed).wrap_some()
         })
         .peekable();
     let source = contents.strip_prefix('\u{feff}').unwrap_or(contents);
@@ -259,7 +257,7 @@ pub(crate) fn format_literals<P: Borrow<ParsedIsoLiteral>>(
     let mut indent = leading_indent(source);
     let mut column = 0;
     std::iter::from_fn(move || {
-        let (span, parsed) = literals.next()?;
+        let (span, kind, parsed) = literals.next()?;
         let range = span.0.as_usize_range();
         let between = &contents[previous_end..range.start];
         let prefix = if let Some((_, line)) = between.rsplit_once(['\r', '\n']) {
@@ -270,26 +268,27 @@ pub(crate) fn format_literals<P: Borrow<ParsedIsoLiteral>>(
         };
         let end = literals
             .peek()
-            .map_or(contents.len(), |(next, _)| next.0.as_usize_range().start);
+            .map_or(contents.len(), |(next, _, _)| next.0.as_usize_range().start);
         let suffix = &contents[range.end..end];
         let suffix = suffix
             .split_once(['\r', '\n'])
             .map_or(suffix, |(line, _)| line);
         previous_end = range.end;
         let text = &contents[range];
-        let formatted = if prefix > line_width(indent) {
-            format_recorded(
+        let formatted = match kind {
+            IsoSourceKind::Embedded => format_recorded(
                 text,
                 parsed.borrow(),
                 line_ending,
                 indent,
                 prefix + line_width(suffix),
-            )
-        } else {
-            let tokens = parsed.borrow().tokens.as_slice();
-            let mut formatted = format_standalone_declaration(text, tokens, line_ending);
-            formatted.push_str(line_ending.as_str());
-            formatted
+            ),
+            IsoSourceKind::Standalone => {
+                let tokens = parsed.borrow().tokens.as_slice();
+                let mut formatted = format_standalone_declaration(text, tokens, line_ending);
+                formatted.push_str(line_ending.as_str());
+                formatted
+            }
         };
         column = formatted.rsplit_once(['\r', '\n']).map_or_else(
             || prefix + line_width(formatted.as_str()),

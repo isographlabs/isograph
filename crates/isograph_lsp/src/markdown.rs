@@ -75,28 +75,35 @@ pub fn formatting_iso_literals<THost: HostLanguage>(
     language: DocumentLanguage,
     path: &Path,
     contents: &str,
-) -> Option<Vec<FileSpan>> {
+) -> Option<Vec<(FileSpan, IsoSourceKind)>> {
     match language {
         DocumentLanguage::HostLanguage => {
-            THost::extract_iso_literals_for_formatting(path, contents).ok()
+            THost::extract_iso_literals_for_formatting(path, contents)
+                .ok()?
+                .into_iter()
+                .map(|span| (span, IsoSourceKind::Embedded))
+                .collect::<Vec<_>>()
+                .wrap_some()
         }
         DocumentLanguage::Markdown => {
             let mut ranges = Vec::new();
             fenced_code_blocks(contents).for_each(|block| match block.language {
-                FencedCodeBlockLanguage::Iso => ranges.push(
+                FencedCodeBlockLanguage::Iso => ranges.push((
                     LiteralSpan(Span::from_usize(0, block.content.len())).in_file(block.start),
-                ),
+                    IsoSourceKind::Standalone,
+                )),
                 FencedCodeBlockLanguage::TypeScript(path) => {
                     let spans = TypeScriptHostLanguage::extract_iso_literals_for_formatting(
                         Path::new(path),
                         block.content,
                     )
                     .unwrap_or_default();
-                    ranges.extend(
-                        spans
-                            .into_iter()
-                            .map(|span| LiteralSpan(span.0).in_file(block.start)),
-                    );
+                    ranges.extend(spans.into_iter().map(|span| {
+                        (
+                            LiteralSpan(span.0).in_file(block.start),
+                            IsoSourceKind::Embedded,
+                        )
+                    }));
                 }
             });
             ranges.wrap_some()
