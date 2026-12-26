@@ -40,7 +40,8 @@ pub use common_lang_types::{
     LiteralSpan, QuickFix, RelatedInformation,
 };
 pub use compiler_errors::{
-    compiler_errors_in_file, editable_literal_start, unreadable_source_files,
+    compiler_errors_in_file, editable_literal_start, provided_declaration_errors,
+    unreadable_source_files,
 };
 pub use database::{
     DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, IsographDb, document_language,
@@ -86,7 +87,7 @@ pub use project_graph::{
     EntryPoint, GraphEntity, GraphField, LiteralSelections, NestedLoadable, ProjectGraph, Selector,
     project_graph,
 };
-pub use provided_declarations::provided_texts;
+pub use provided_declarations::{plugin_file_paths, provided_texts};
 pub use record_plan_key::{RecordPlanKey, RecordPlanReader};
 pub use resolve_selection::{SelectionDetails, overlapping_field_definitions};
 pub use schema::{

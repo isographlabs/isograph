@@ -6,7 +6,8 @@ use intern::Lookup;
 use isograph_compiler::{
     ArtifactFolder, ClientId, CompilationProfile, ConfigFile, ConfigText, DefinitionLocation,
     FileSpan, HostLanguage, IsographDb, RelatedInformation, artifact_folder, built_ins_file,
-    compiler_errors_in_file, name_location, project_globs, source_file_paths,
+    compiler_errors_in_file, name_location, project_globs, provided_declaration_errors,
+    source_file_paths,
 };
 use isograph_lsp::LineIndex;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
@@ -38,7 +39,8 @@ pub struct CompilerErrorReport {
     pub path: AbsolutePath,
     pub message: String,
     /// `None` for an error of the config without a known position, of a file that
-    /// could not be read, and of a generated file.
+    /// could not be read, of a generated file, and of a file of a plugin that
+    /// has no text there.
     pub location: Option<ErrorLocation>,
     pub related_information: Vec<RelatedReport>,
 }
@@ -431,7 +433,8 @@ fn generated_files<TProfile: CompilationProfile>(
 }
 
 /// The error of the config is first, then the error of a generated file. The
-/// errors of the source files are sorted by path, then by start position.
+/// errors of the source files and of the files of the plugins are sorted by
+/// path, then by start position.
 pub(crate) fn project_errors<TProfile: CompilationProfile>(
     input: &CompileInput<'_, TProfile>,
 ) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
@@ -442,6 +445,7 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
             reports.extend_from_slice(file.try_lookup_tracked(input.db)?);
             ().wrap_ok()
         })?;
+    reports.extend_from_slice(plugin_reports(input.db, input.client).clone_err()?);
     let start = |report: &CompilerErrorReport| {
         report
             .location
@@ -555,17 +559,51 @@ fn file_reports<TProfile: CompilationProfile>(
         .collect()
 }
 
+/// The errors of what the plugins provide. An error has no location when the
+/// file of the plugin has no text there.
+#[memo]
+fn plugin_reports<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
+    provided_declaration_errors(db, client)
+        .iter()
+        .map(|error| {
+            CompilerErrorReport {
+                path: crate::adapter::absolute_path(db, error.location.path)
+                    .map_err(ProjectErrorsError::MissingWorkingDirectory)?,
+                message: error.message.to_string(),
+                location: error_location(db, client, error.location),
+                related_information: error
+                    .related_information
+                    .iter()
+                    .filter_map(|related| related_report(db, related))
+                    .collect(),
+            }
+            .wrap_ok()
+        })
+        .collect()
+}
+
+fn error_location<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    DefinitionLocation { path, span }: DefinitionLocation,
+) -> Option<ErrorLocation> {
+    let text = isograph_compiler::file_contents(db, client, path).as_deref()?;
+    let line_index = isograph_lsp::file_line_index(db, client, path).as_ref()?;
+    ErrorLocation::new(text, line_index, span)
+}
+
 fn related_report<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     related: &RelatedInformation,
 ) -> Option<RelatedReport> {
-    let DefinitionLocation { path, span } = name_location(db, related.literal, related.span.0)?;
-    let text = isograph_compiler::file_contents(db, related.literal.client(), path).as_deref()?;
-    let line_index = LineIndex::new(text);
+    let definition = name_location(db, related.literal, related.span.0)?;
     RelatedReport {
-        path: crate::adapter::absolute_path(db, path).ok()?,
+        path: crate::adapter::absolute_path(db, definition.path).ok()?,
         message: related.message.to_owned(),
-        location: ErrorLocation::new(text, line_index.reference(), span)?,
+        location: error_location(db, related.literal.client(), definition)?,
     }
     .wrap_some()
 }
@@ -589,7 +627,9 @@ mod tests {
         LiveSession, Presence,
     };
     use crate::state::{IsographState, handle};
-    use crate::test_profile::{TestProfile, assigned_client, source_path};
+    use crate::test_profile::{
+        PluginTestProfile, SHAPES_FILE, TestProfile, assigned_client, source_path,
+    };
     use pico::Database;
 
     const BROKEN: &str = "iso(`fn`)";
@@ -950,6 +990,43 @@ mod tests {
                 message: "This isograph field literal must be exported as a named export, for example as `export const HomeRoute`".to_owned(),
             }
             .wrap_vec()
+        );
+    }
+
+    #[test]
+    fn an_error_of_a_plugin_is_in_the_file_of_the_plugin_and_stops_the_artifacts() {
+        let mut state =
+            IsographState::<PluginTestProfile>::for_test(Path::new("/tmp/proj"), &["src/**"], ".");
+        let report = |state: &IsographState<PluginTestProfile>| {
+            let reports = project_errors(state.compile_input().reference())
+                .expect("the config directory is set");
+            assert_eq!(reports.len(), 1);
+            let report = reports[0].reference();
+            assert_eq!(
+                (report.path.as_path(), report.message.as_str()),
+                (
+                    Path::new("/tmp/proj/shapes.ts"),
+                    "Entity `Missing` is not defined."
+                )
+            );
+            report.location.as_ref().map(|location| location.range)
+        };
+        assert_eq!(report(state.reference()), None);
+        state
+            .db
+            .insert_disk_file(path("shapes.ts"), SHAPES_FILE.to_owned());
+        assert_eq!(
+            report(state.reference()),
+            lsp_types::Range::new(
+                lsp_types::Position::new(1, 0),
+                lsp_types::Position::new(1, 7)
+            )
+            .wrap_some()
+        );
+        assert!(
+            !compile(&mut state)
+                .iter()
+                .any(|effect| matches!(effect, IsographEffect::WriteArtifacts(_)))
         );
     }
 

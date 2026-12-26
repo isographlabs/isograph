@@ -1,13 +1,17 @@
-use common_lang_types::{Diagnostic, DiagnosticResult, RelativePathToSourceFile};
+use common_lang_types::{
+    DefinitionLocation, Diagnostic, DiagnosticResult, RelativePathToSourceFile,
+};
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::database::file_read_error;
+use crate::provided_declarations::{plugin_file_errors, provided_declarations};
+use crate::validation::provided_validation_errors;
 use crate::{
     ClientId, CompilationProfile, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralId,
     editable_calls, errors_around_iso_literals_in_file, iso_literal,
     iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file, iso_literal_start,
-    iso_literal_validation_errors_in_file, source_file_paths,
+    iso_literal_validation_errors_in_file, parsed_iso_literal, source_file_paths,
 };
 
 /// `None` when the text of the file did not parse up to its end. Recovered
@@ -50,6 +54,28 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
+/// The errors of the files of each plugin, then those of its declarations.
+#[memo]
+pub fn provided_declaration_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> Vec<Diagnostic<DefinitionLocation>> {
+    let declaration_errors = provided_declarations(db, client).flat_map(|(id, declaration)| {
+        let parsed = parsed_iso_literal(db, declaration.iso_literal_text().to_owned());
+        parsed
+            .errors
+            .iter()
+            .chain(provided_validation_errors(db, id))
+            .map(|error| {
+                error
+                    .clone()
+                    .map_location(|span| declaration.location_of(span))
+            })
+    });
+    let file_errors = plugin_file_errors(db).cloned();
+    file_errors.chain(declaration_errors).collect()
+}
+
 /// Returns the source files that `client` has no text of, because reading them
 /// from disk failed.
 #[memo]
@@ -66,14 +92,20 @@ pub fn unreadable_source_files<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::{Diagnostic, RelativePathToSourceFile};
+    use common_lang_types::{
+        DefinitionLocation, Diagnostic, Plugin, PluginName, ProvidedDeclaration,
+        RelativePathToSourceFile,
+    };
+    use intern::Lookup;
     use prelude::Postfix;
     use span::Span;
 
-    use super::compiler_errors_in_file;
-    use crate::test_profile::{CLIENT, TestProfile, source_path};
+    use super::{compiler_errors_in_file, provided_declaration_errors};
+    use crate::test_profile::{
+        CLIENT, TestHostLanguage, TestProfile, db_of_profile, provided, source_path,
+    };
     use crate::{
-        FileSpan, IsographDb, iso_literal_parse_errors_in_file,
+        CompilationProfile, FileSpan, IsographDb, LiteralSpan, iso_literal_parse_errors_in_file,
         iso_literal_validation_errors_in_file,
     };
 
@@ -241,5 +273,65 @@ mod tests {
             "iso(`field Root.x { y }`) iso(`field Root.y`)".to_owned(),
         );
         assert_eq!(errors(db.reference()), Vec::new().wrap_some());
+    }
+
+    const NOTES: &str = "Note Missing loadable cut empty end";
+
+    struct BrokenPluginProfile;
+
+    impl CompilationProfile for BrokenPluginProfile {
+        type HostLanguage = TestHostLanguage;
+
+        const PLUGINS: &'static [Plugin] = &[Plugin {
+            name: PluginName("notes"),
+            declarations: |_| {
+                let provide = |parts| provided("notes.txt", NOTES, parts);
+                let location = |name| {
+                    provided("notes.txt", NOTES, &["", name])
+                        .location_of(LiteralSpan(Span::new(0, 1)))
+                };
+                let at = |name, text| {
+                    let mut declaration = ProvidedDeclaration::new(location(name));
+                    declaration.push(text);
+                    declaration
+                };
+                let declarations = vec![
+                    provide(&["struct ", "Note", "(", "Missing", ")"]),
+                    at("loadable", "fn() => Note"),
+                    at("cut", "struct"),
+                    at("empty", ""),
+                ];
+                let error = Diagnostic::new("The file has no last line.", location("end"));
+                (declarations, error.wrap_vec())
+            },
+        }];
+    }
+
+    #[test]
+    fn each_error_of_a_plugin_has_a_location_in_its_file() {
+        let db = db_of_profile::<BrokenPluginProfile>(&[]);
+        assert_eq!(
+            provided_declaration_errors(db.reference(), CLIENT)
+                .iter()
+                .map(|error| {
+                    let DefinitionLocation { path, span } = error.location;
+                    assert_eq!(path, source_path("notes.txt"));
+                    (error.message.lookup(), &NOTES[span.0.as_usize_range()])
+                })
+                .collect::<Vec<_>>(),
+            [
+                ("The file has no last line.", "end"),
+                ("Entity `Missing` is not defined.", "Missing"),
+                ("A plugin cannot provide a top-level `fn`.", "loadable"),
+                (
+                    "Expected identifier (e.g. 'x' or 'Foo'), found nothing more.",
+                    "cut"
+                ),
+                (
+                    "Expected a declaration. An isograph literal cannot be empty.",
+                    "empty"
+                ),
+            ]
+        );
     }
 }

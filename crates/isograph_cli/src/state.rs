@@ -4048,6 +4048,22 @@ mod tests {
     }
 
     #[test]
+    fn a_source_file_that_is_open_as_markdown_has_each_error_once() {
+        let mut state = with_config();
+        let (client_1, rx) = diagnostics_client(&mut state);
+        let text = "```iso\n \n```\n";
+        let armed = handle(&mut state, did_open_markdown(client_1, X_URI, text));
+        let effects = fire(&mut state, armed);
+        assert_eq!(
+            published(effects, rx.reference())[X_URI]
+                .iter()
+                .map(|diagnostic| diagnostic.message.clone())
+                .collect::<Vec<_>>(),
+            empty_literal_message().wrap_vec()
+        );
+    }
+
+    #[test]
     fn an_undeclared_entity_or_a_missing_export_in_a_markdown_buffer_publishes_nothing() {
         let mut state = with_config();
         let (client_1, _rx) = diagnostics_client(&mut state);

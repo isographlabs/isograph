@@ -1,14 +1,16 @@
-use common_lang_types::RelativePathToSourceFile;
+use std::collections::BTreeMap;
+
+use common_lang_types::{Diagnostic, RelativePathToSourceFile};
 use intern::string_key::StringKey;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, compiler_errors_in_file,
-    file_contents, name_location, parsed_iso_literal,
+    file_contents, name_location, parsed_iso_literal, provided_declaration_errors,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::markdown::document_iso_literals;
-use crate::{LineIndex, iso_literal_line_index};
+use crate::{LineIndex, file_line_index, iso_literal_line_index};
 
 const DIAGNOSTIC_SOURCE: &str = "isograph";
 
@@ -84,20 +86,47 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
         .map(|error| FileDiagnostic {
             range: line_index.range(error.location),
             message: error.message,
-            related_information: error
-                .related_information
-                .iter()
-                .filter_map(|related| {
-                    (
-                        related.message,
-                        name_location(db, related.literal, related.span.0)?,
-                    )
-                        .wrap_some()
-                })
-                .collect(),
+            related_information: related_locations(db, error),
         })
         .collect::<Vec<_>>()
         .wrap_some()
+}
+
+/// The errors of what the plugins provide, for each file of a plugin that has
+/// errors.
+#[memo]
+pub fn lsp_diagnostics_for_plugin_files<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeMap<RelativePathToSourceFile, Vec<FileDiagnostic>> {
+    let mut files = BTreeMap::<_, Vec<_>>::new();
+    for error in provided_declaration_errors(db, client) {
+        let DefinitionLocation { path, span } = error.location;
+        let diagnostic = FileDiagnostic {
+            // LSP has no diagnostic without a range.
+            range: file_line_index(db, client, path)
+                .as_ref()
+                .map_or_default(|index| index.range(span)),
+            message: error.message,
+            related_information: related_locations(db, error),
+        };
+        files.entry(path).or_default().push(diagnostic);
+    }
+    files
+}
+
+fn related_locations<TProfile: CompilationProfile, L>(
+    db: &IsographDb<TProfile>,
+    error: &Diagnostic<L>,
+) -> Vec<(&'static str, DefinitionLocation)> {
+    error
+        .related_information
+        .iter()
+        .filter_map(|related| {
+            let location = name_location(db, related.literal, related.span.0)?;
+            (related.message, location).wrap_some()
+        })
+        .collect()
 }
 
 /// Returns the parse errors of the iso literals of a Markdown document.

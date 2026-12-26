@@ -1,12 +1,14 @@
 use std::path::Path;
 
 use common_lang_types::{
+    DefinitionLocation, FileSpan, Plugin, PluginName, ProvidedDeclaration,
     RelativePathToSourceFile, relative_path_from_absolute_and_working_directory,
 };
 use freddie_timer::{TimerEffect, TimerFired, TimerGuard};
 use isograph_compiler::{ClientId, CompilationProfile};
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::Postfix;
+use span::Span;
 
 use crate::discover::{absolute_path_for_test, config_path_for_test};
 use crate::effect::{IsographEffect, WriteArtifactsEffect};
@@ -17,6 +19,29 @@ pub(crate) struct TestProfile;
 
 impl CompilationProfile for TestProfile {
     type HostLanguage = TypeScriptHostLanguage;
+}
+
+/// The file that the plugin of `PluginTestProfile` provides `Shape` from.
+pub(crate) const SHAPES_FILE: &str = "\nMissing";
+
+/// A project with a plugin whose declaration has an error in the second line of
+/// `shapes.ts`.
+pub(crate) struct PluginTestProfile;
+
+impl CompilationProfile for PluginTestProfile {
+    type HostLanguage = TypeScriptHostLanguage;
+
+    const PLUGINS: &'static [Plugin] = &[Plugin {
+        name: PluginName("shapes"),
+        declarations: |_| {
+            let mut declaration = ProvidedDeclaration::new(DefinitionLocation {
+                path: source_path("shapes.ts"),
+                span: FileSpan(Span::new(1, 8)),
+            });
+            declaration.push("struct Shape(Missing)");
+            (declaration.wrap_vec(), Vec::new())
+        },
+    }];
 }
 
 /// Returns the timer that `guard` belongs to.

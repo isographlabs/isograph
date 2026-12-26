@@ -18,8 +18,8 @@ use opaque_selection::selection_set_removal;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    Diagnostic, EntityName, RelatedInformation, RelativePathToSourceFile, SelectableName,
-    VariableName, VariantName,
+    Diagnostic, EntityName, ProvidedDeclarationId, RelatedInformation, RelativePathToSourceFile,
+    SelectableName, VariableName, VariantName,
 };
 use indexmap::IndexSet;
 use indexmap::set::Slice;
@@ -49,6 +49,8 @@ use crate::declaration_index::{
 use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
 use crate::field_key::FieldOwner;
 use crate::growing_argument::growing_argument_errors;
+use crate::iso_literals::parsed_item;
+use crate::provided_declarations::provided_text;
 use crate::resolve_selection::{
     definitions_on, earlier_definitions, enum_variants, field_key, resolve_selection,
     resolve_variant, wildcard_payload,
@@ -129,6 +131,28 @@ pub fn iso_literal_validation_errors<TProfile: CompilationProfile>(
             let text = source.iso_literal_text.as_str();
             item_validation_errors(db, literal.to(), text, item, parsed).collect()
         }
+    }
+}
+
+/// A text that does not parse has only parse errors.
+#[memo]
+pub(crate) fn provided_validation_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    id: ProvidedDeclarationId,
+) -> Vec<Diagnostic<LiteralSpan>> {
+    let Some(text) = provided_text(db, id) else {
+        return Vec::new();
+    };
+    let parsed = parsed_iso_literal(db, text.clone());
+    match parsed_item(parsed) {
+        // The index leaves it out, so nothing could use it.
+        Some(IsoLiteralItem::Loadable(declaration)) => Diagnostic::new(
+            "A plugin cannot provide a top-level `fn`.",
+            LiteralSpan(declaration.keyword.location),
+        )
+        .wrap_vec(),
+        Some(item) => item_validation_errors(db, id.to(), text, item, parsed).collect(),
+        None => Vec::new(),
     }
 }
 
