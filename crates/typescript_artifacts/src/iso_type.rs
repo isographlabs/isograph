@@ -68,8 +68,10 @@ pub(crate) enum WrapperForm {
     Object,
 }
 
-pub(crate) fn wrapper_form(payload: &IsoType) -> WrapperForm {
-    match payload.entity_name().and_then(native_type) {
+/// `payload` is the entity of the declared payload, or `None` for a type
+/// parameter.
+pub(crate) fn wrapper_form(payload: Option<EntityName>) -> WrapperForm {
+    match payload.and_then(native_type) {
         Some(NativeType::String | NativeType::Number | NativeType::Boolean) => {
             WrapperForm::BrandedPrimitive
         }
@@ -105,7 +107,7 @@ pub(crate) fn iso_type_alias(
         }
         Shape::Struct(payload) => {
             let body = match payload {
-                Payload::Wrapper(ty) => match wrapper_form(ty) {
+                Payload::Wrapper(ty) => match wrapper_form(ty.entity_name()) {
                     WrapperForm::BrandedPrimitive => typescript_type(ty, owner, imports)?,
                     WrapperForm::Object => TypeScriptType::Object(BTreeMap::from([(
                         MemberKey::Named(WRAPPER_VALUE.parse::<PropertyName>()?),

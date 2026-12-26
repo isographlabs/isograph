@@ -27,9 +27,10 @@ pub struct ObjectArgumentValue<TVariable> {
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct WrapperArgumentValue<TVariable> {
     pub entity: EntityName,
-    /// The declared type before substitution distinguishes `Box<T>(T)`
-    /// applied to `String` from a wrapper declared with `String`.
-    pub declared_payload: IsoType,
+    /// The entity of the declared payload. `None` for a type parameter, so
+    /// `Box<T>(T)` applied to `String` differs from a wrapper declared with
+    /// `String`.
+    pub declared_payload: Option<EntityName>,
     pub payload: ArgumentValue<TVariable>,
 }
 

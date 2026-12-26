@@ -304,7 +304,7 @@ where
                     return ArgumentValue::Wrapper(
                         WrapperArgumentValue {
                             entity: name,
-                            declared_payload: declared?,
+                            declared_payload: declared?.entity_name(),
                             payload,
                         }
                         .boxed(),

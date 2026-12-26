@@ -294,7 +294,7 @@ fn argument_value_expression(
         }
         ArgumentValue::Wrapper(wrapper) => {
             let payload = argument_value_expression(wrapper.payload.reference(), imports)?;
-            match wrapper_form(wrapper.declared_payload.reference()) {
+            match wrapper_form(wrapper.declared_payload) {
                 WrapperForm::BrandedPrimitive => payload.wrap_ok(),
                 WrapperForm::Object => {
                     object_argument(argument_entry(WRAPPER_VALUE, payload).wrap_vec())
@@ -501,9 +501,8 @@ fn nested_expression<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use indexmap::set::Slice;
     use intern::string_key::Intern;
-    use iso_types::{EntityType, IsoType, root_type};
+    use iso_types::{EntityName, STRING, root_type};
     use iso_value_check::finite_number;
     use isograph_compiler::{
         ArgumentValue, MatchProjection, PlanVariable, ValueIndex, VariantArgumentValue,
@@ -565,10 +564,7 @@ mod tests {
     fn a_primitive_wrapper_prints_its_payload() {
         let cursor = WrapperArgumentValue {
             entity: "Cursor".intern().to(),
-            declared_payload: IsoType::Entity(EntityType::declared(
-                "String".intern().to(),
-                Slice::new(),
-            )),
+            declared_payload: STRING.intern().to::<EntityName>().wrap_some(),
             payload: ArgumentValue::String("after".intern().to()),
         };
         let payload = printed(cursor.payload.reference());
@@ -582,7 +578,7 @@ mod tests {
     fn a_wrapper_of_a_parameter_is_an_object_even_with_a_primitive_value() {
         let wrapper = WrapperArgumentValue {
             entity: "Box".intern().to(),
-            declared_payload: IsoType::Parameter("T".intern().to()),
+            declared_payload: None,
             payload: number("1"),
         };
         assert!(
@@ -595,7 +591,7 @@ mod tests {
     fn a_wrapper_of_root_is_an_object() {
         let wrapper = WrapperArgumentValue {
             entity: "Boxed".intern().to(),
-            declared_payload: root_type(),
+            declared_payload: root_type().entity_name(),
             payload: ArgumentValue::Variable(PlanVariable(0)),
         };
         assert!(

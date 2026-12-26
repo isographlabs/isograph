@@ -324,7 +324,7 @@ fn replace_variables<V>(
         ArgumentValue::Wrapper(wrapper) => ArgumentValue::Wrapper(
             WrapperArgumentValue {
                 entity: wrapper.entity,
-                declared_payload: wrapper.declared_payload.clone(),
+                declared_payload: wrapper.declared_payload,
                 payload: replace_variables(wrapper.payload.reference(), replace)?,
             }
             .boxed(),
