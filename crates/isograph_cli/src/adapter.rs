@@ -11,6 +11,7 @@ use isograph_compiler::{
     IsoSourceKind, IsographDb, artifact_folder,
 };
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
+use line_index::LineIndex;
 use pico::Database;
 use prelude::Postfix;
 use tracing::warn;
@@ -477,7 +478,7 @@ fn format_iso_literals<TProfile: CompilationProfile>(
     if kind == IsoSourceKind::Standalone {
         let formatted = crate::format::format_standalone(contents, parse);
         return formatted.map(|new_text| {
-            let end = isograph_lsp::LineIndex::new(contents)
+            let end = LineIndex::new(contents)
                 .position(isograph_compiler::FileOffset(contents.len() as u32));
             lsp_types::TextEdit {
                 range: lsp_types::Range::new(lsp_types::Position::default(), end),
@@ -491,7 +492,7 @@ fn format_iso_literals<TProfile: CompilationProfile>(
         file,
         contents,
     )?;
-    let line_index = isograph_lsp::LineIndex::new(contents);
+    let line_index = LineIndex::new(contents);
     crate::format::format_literals(contents, ranges, parse)
         .map(|(span, new_text)| lsp_types::TextEdit {
             range: line_index.range(span),

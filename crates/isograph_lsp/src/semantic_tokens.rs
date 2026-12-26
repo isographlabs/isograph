@@ -2,12 +2,11 @@ use isograph_compiler::{
     FileSpan, IsoLiteralStartIndex, LiteralSpan, SelectableKind, WithFileSpan,
 };
 use isograph_parser::{DeclarationOrReference, IsographSemanticToken, RecordedToken};
+use line_index::{LineBreak, LineIndex};
 use lsp_types::{SemanticTokenModifier, SemanticTokenType, SemanticTokensLegend};
 use prelude::Postfix;
 use span::{Span, WithSpan};
 use strum::IntoEnumIterator;
-
-use crate::line_index::{LineBreak, LineIndex};
 
 /// The tokens of an iso literal interior or of a comment of a `.iso` file, and
 /// the kind of the selectable at each selectable name that resolves. The spans
@@ -242,7 +241,7 @@ impl<'a> LineCursor<'a> {
     /// end at `offset`.
     #[inline]
     fn check_offset(self, index: &LineIndex, offset: u32) -> Self {
-        let len = index.len();
+        let len = index.len;
         assert!(
             offset <= len,
             "byte {offset} is out of range for a document of length {len}",

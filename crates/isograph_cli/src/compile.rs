@@ -8,8 +8,8 @@ use isograph_compiler::{
     FileSpan, HostLanguage, IsographDb, RelatedInformation, artifact_folder, built_ins_file,
     compiler_errors_in_file, name_location, project_globs, source_file_paths,
 };
-use isograph_lsp::LineIndex;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
+use line_index::LineIndex;
 use lsp_types::notification::{Notification, ShowMessage};
 use pico::{Database, MemoRef};
 use pico_macros::memo;

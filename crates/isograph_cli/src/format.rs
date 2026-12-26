@@ -9,11 +9,11 @@ use isograph_compiler::{
     CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, IsoSourceKind, LiteralSpan,
     standalone_declaration_error,
 };
-use isograph_lsp::LineIndex;
 use isograph_parser::{
     Comment, LineEnding, ParsedIsoLiteral, Spacing, StandaloneItem, format_recorded,
     format_standalone_declaration, line_width, parse_iso_literal, standalone_items,
 };
+use line_index::LineIndex;
 use prelude::Postfix;
 
 use crate::ConfigFlag;

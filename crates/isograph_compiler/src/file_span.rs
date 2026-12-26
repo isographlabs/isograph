@@ -1,32 +1,4 @@
-use common_lang_types::{FileSpan, IsoLiteralStartIndex, LiteralSpan};
-use prelude::Postfix;
-use span::{Span, WithGenericLocation};
+use common_lang_types::FileSpan;
+use span::WithGenericLocation;
 
 pub type WithFileSpan<T> = WithGenericLocation<T, FileSpan>;
-
-/// A byte offset from the start of an iso literal's text.
-pub struct LiteralOffset(pub u32);
-
-/// A byte offset from the start of a file.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct FileOffset(pub u32);
-
-impl FileOffset {
-    /// Returns `None` when the offset is before `start`.
-    pub fn in_literal(self, start: IsoLiteralStartIndex) -> Option<LiteralOffset> {
-        u32::try_from(start.0)
-            .ok()
-            .and_then(|start| self.0.checked_sub(start))
-            .map(LiteralOffset)
-    }
-}
-
-impl LiteralOffset {
-    /// Returns the span of the char of `literal_text` that starts at this
-    /// offset.
-    pub fn char_after(self, literal_text: &str) -> Option<LiteralSpan> {
-        let start = self.0 as usize;
-        let character = literal_text.get(start..)?.chars().next()?;
-        LiteralSpan(Span::from_usize(start, start + character.len_utf8())).wrap_some()
-    }
-}

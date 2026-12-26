@@ -9,6 +9,7 @@ use isograph_compiler::{
     named_type_parameters,
 };
 use isograph_parser::{DeclarationKeyword, LineEnding};
+use line_index::LineIndex;
 use lsp_types::{
     CodeAction, CodeActionKind, CodeActionOrCommand, CodeActionParams, CodeActionResponse, Range,
     TextEdit, WorkspaceEdit,
@@ -17,7 +18,7 @@ use prelude::Postfix;
 use span::Span;
 
 use crate::file_diagnostics::diagnostic;
-use crate::{LineIndex, iso_literal_line_index};
+use crate::iso_literal_line_index;
 
 pub fn code_actions_for_range<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

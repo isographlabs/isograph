@@ -37,7 +37,7 @@ pub use anonymous_field::anonymous_field;
 pub use built_ins_file::built_ins_file;
 pub use common_lang_types::{
     ArtifactFolder, ArtifactPath, ClientId, DefinitionLocation, EntityNameAndSelectableName,
-    FileSpan, IsoLiteralStartIndex, LiteralEdit, LiteralId, LiteralSpan, QuickFix,
+    FileOffset, FileSpan, IsoLiteralStartIndex, LiteralEdit, LiteralId, LiteralSpan, QuickFix,
     RelatedInformation,
 };
 pub use compiler_errors::{
@@ -75,7 +75,7 @@ pub use field_declaration::{
     target_detail_of_declaration,
 };
 pub use field_key::{FieldOwner, WrittenFieldName, written_field_name};
-pub use file_span::{FileOffset, LiteralOffset, WithFileSpan};
+pub use file_span::WithFileSpan;
 pub use host_language::*;
 pub use iso_literals::{
     editable_calls, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
