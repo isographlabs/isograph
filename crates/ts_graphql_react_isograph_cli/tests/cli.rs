@@ -1238,12 +1238,8 @@ fn lsp_on_stdio_returns_semantic_tokens_for_an_opened_document() {
     child.wait().expect("the proxy exits");
 }
 
-/// Writes the executable to a new file at `path`, as a rebuild does. Windows
-/// can rename the file of a running executable, but cannot delete it.
+/// Copies the executable to `path`, which must not exist.
 fn install_isograph(path: &Path) {
-    let previous = path.with_extension("previous");
-    let _ = std::fs::rename(path, previous.reference());
-    let _ = std::fs::remove_file(previous);
     // Linux does not run a file that a process has open for writing. A process
     // that another test starts inherits this process's handles until it runs
     // its own executable, so `cp` writes the copy.
@@ -1258,6 +1254,24 @@ fn install_isograph(path: &Path) {
     }
     #[cfg(windows)]
     std::fs::copy(isograph_bin(), path).expect("a test can copy the executable");
+}
+
+/// Installs a new build while `executable` runs, and returns its path.
+#[cfg(unix)]
+fn rebuild_isograph(executable: &Path) -> PathBuf {
+    std::fs::remove_file(executable).expect("unix can delete a running executable");
+    install_isograph(executable);
+    executable.to_owned()
+}
+
+/// Installs a new build while `executable` runs, and returns its path. Windows
+/// cannot delete or overwrite the file of a running executable, and any process
+/// that has the file open can prevent a rename. So the new build has a new path.
+#[cfg(windows)]
+fn rebuild_isograph(executable: &Path) -> PathBuf {
+    let rebuilt = executable.with_file_name("isograph-rebuilt.exe");
+    install_isograph(rebuilt.as_path());
+    rebuilt
 }
 
 /// Initializes the session with an editor that supports a refresh of the
@@ -1352,8 +1366,8 @@ fn lsp_survives_a_rebuild_and_a_daemon_restart() {
     let before = semantic_tokens(&mut stdin, &mut stdout, uri.as_str(), 2);
     assert_eq!(before[0].token_type, KEYWORD);
 
-    install_isograph(executable.as_path());
-    let restarted = daemon.isograph_at(executable.as_path(), ["restart"].reference());
+    let rebuilt = rebuild_isograph(executable.as_path());
+    let restarted = daemon.isograph_at(rebuilt.as_path(), ["restart"].reference());
     assert!(
         restarted.status.success(),
         "stderr: {}",
