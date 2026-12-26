@@ -263,9 +263,7 @@ fn entity_places<TProfile: CompilationProfile>(
     let definition = unique(entity_definition_locations(db, client, name))
         .flatten()
         .ok_or(LSPRuntimeError::ExpectedError)?;
-    let definition = editable_definition(db, client, definition)?;
-    check_sources_readable(db, client)?;
-    editable_places(db, client, definition, entity_uses(db, client, name))
+    places_in_project(db, client, definition, entity_uses(db, client, name))
 }
 
 #[memo]
@@ -281,10 +279,8 @@ fn selectable_places<TProfile: CompilationProfile>(
     let definition = unique_field_definition(db, client, field)
         .dereference()
         .ok_or(LSPRuntimeError::ExpectedError)?;
-    let definition = editable_definition(db, client, definition)?;
-    check_sources_readable(db, client)?;
     let uses = selectable_uses(db, client, field);
-    let places = editable_places(db, client, definition, uses)?;
+    let places = places_in_project(db, client, definition, uses)?;
     check_selections(db, client, uses)?;
     places.wrap_ok()
 }
@@ -300,10 +296,8 @@ fn variant_places<TProfile: CompilationProfile>(
     let definition = unique(variant_definitions(db, client, entity, name))
         .flatten()
         .ok_or(LSPRuntimeError::ExpectedError)?;
-    let definition = editable_definition(db, client, definition)?;
-    check_sources_readable(db, client)?;
     let uses = variant_uses(db, client, entity, name);
-    let places = editable_places(db, client, definition, uses)?;
+    let places = places_in_project(db, client, definition, uses)?;
     check_selections(db, client, uses)?;
     places.wrap_ok()
 }
@@ -332,13 +326,15 @@ fn variable_places<TProfile: CompilationProfile>(
     uses_and_definition(db, literal.client, uses.as_slice(), definition)
 }
 
-/// The ranges of `uses` and of `definition`, which a rename can change.
-fn editable_places<TProfile: CompilationProfile>(
+/// The ranges of a name that every file of the project can use.
+fn places_in_project<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     definition: DefinitionLocation,
     uses: &[Place],
 ) -> LSPRuntimeResult<RangesByFile> {
+    let definition = editable_definition(db, client, definition)?;
+    check_sources_readable(db, client)?;
     uses.iter().try_for_each(|(path, span)| {
         check_edit(db, client, path.dereference(), span.dereference())
     })?;
