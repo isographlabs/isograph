@@ -129,7 +129,7 @@ fn run_event_loop(received: &Receiver<ProxyEvent>, mut io: ProxyIo<'_>) -> ExitC
                 .try_for_each(|effect| perform(&mut io, effect))
         })
         .break_value()
-        .unwrap_or(ExitCode::SUCCESS)
+        .expect("`io` has a sender of this channel, so only an effect ends the loop")
 }
 
 #[expect(clippy::print_stderr)]

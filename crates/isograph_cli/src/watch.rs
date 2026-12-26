@@ -136,12 +136,13 @@ impl Watcher {
         events: &[DebouncedEvent],
     ) -> Option<ArtifactsChangedEvent> {
         let folder = globs.absolute_artifact_folder(self.config_directory);
-        let output_directory = folder.as_path().parent();
-        let find = || OutsideFolder::find(self.config_directory, output_directory?);
+        let output_directory = folder
+            .as_path()
+            .parent()
+            .expect("the artifact folder is `__isograph` in the output directory");
+        let find = || OutsideFolder::find(self.config_directory, output_directory);
         let mut outside = find();
-        if outside == self.outside
-            && !output_directory.is_some_and(|path| is_replaced(events, path))
-        {
+        if outside == self.outside && !is_replaced(events, output_directory) {
             return None;
         }
         if let Some(previous) = self.outside.take() {
@@ -421,7 +422,9 @@ pub(crate) fn changed_artifacts(
         if folder.as_path().starts_with(path) {
             folder.as_absolute_path().clone().wrap_some()
         } else if path.starts_with(folder.as_path()) {
-            AbsolutePath::try_from(path.to_owned()).ok()
+            AbsolutePath::try_from(path.to_owned())
+                .expect("a path in the artifact folder is absolute")
+                .wrap_some()
         } else {
             None
         }

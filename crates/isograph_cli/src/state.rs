@@ -250,7 +250,10 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
                     .live_sessions
                     .0
                     .get(client.reference())
-                    .and_then(|session| session.capabilities.text_document.as_ref())
+                    .expect("a request is dispatched only for a client with a session")
+                    .capabilities
+                    .text_document
+                    .as_ref()
                     .and_then(|document| document.folding_range.as_ref());
                 crate::adapter::folding_range_response(db, client, params, capabilities)
             })?

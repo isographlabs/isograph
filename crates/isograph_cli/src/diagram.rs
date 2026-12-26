@@ -114,11 +114,14 @@ fn entry_point_lines<TProfile: CompilationProfile>(
     }: &EntryPoint<'_>,
 ) -> Vec<String> {
     let path = location.path;
-    let place = iso_literal_line_index(db, client, path)
+    let line = iso_literal_line_index(db, client, path)
         .as_ref()
-        .map(|line_index| line_index.range(location.span).start.line + 1)
-        .map_or_else(|| path.to_string(), |line| format!("{path}:{line}"));
-    std::iter::once(place)
+        .expect("the file of a `fn` in the graph has a text")
+        .range(location.span)
+        .start
+        .line
+        + 1;
+    std::iter::once(format!("{path}:{line}"))
         .chain(selected.map(|selected| selected.to_string()))
         .collect()
 }
@@ -157,13 +160,13 @@ fn type_boxes<TProfile: CompilationProfile>(
         boxes
             .entry(parent_id(key))
             .or_insert_with_key(|id| {
-                let entity = match key.entity() {
-                    FieldOwner::Entity(name) => graph.entities.get(name.reference()),
-                    FieldOwner::EveryType => None,
-                };
                 let title = parent_title(db, client, key);
-                let (title, kind) = match entity {
-                    Some(entity) => {
+                let (title, kind) = match key.entity() {
+                    FieldOwner::Entity(name) => {
+                        let entity = graph
+                            .entities
+                            .get(name.reference())
+                            .expect("the graph has the entity of each of its fields");
                         let kind = match entity {
                             GraphEntity::Entity => TypeBoxKind::Entity,
                             GraphEntity::Struct => TypeBoxKind::Struct,
@@ -171,7 +174,7 @@ fn type_boxes<TProfile: CompilationProfile>(
                         };
                         (format!("{entity} {title}"), kind)
                     }
-                    None => (title, TypeBoxKind::EveryType),
+                    FieldOwner::EveryType => (title, TypeBoxKind::EveryType),
                 };
                 TypeBox {
                     id: id.clone(),
@@ -201,9 +204,10 @@ fn parent_title<TProfile: CompilationProfile>(
     match field.parent().kind() {
         ParentKeyKind::EveryType => "every type".to_owned(),
         ParentKeyKind::General(name) => name.to_string(),
-        ParentKeyKind::Specific(entity) => field_parent(db, client, field)
+        ParentKeyKind::Specific(_) => field_parent(db, client, field)
             .as_ref()
-            .map_or_else(|_| entity.name().to_string(), ToString::to_string),
+            .expect("the graph has only fields whose parent type resolved")
+            .to_string(),
     }
 }
 

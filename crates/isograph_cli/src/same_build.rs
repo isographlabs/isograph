@@ -18,7 +18,9 @@ impl BuildId {
                 bytes
                     .iter()
                     .flat_map(|byte| [byte >> 4, byte & 0xf])
-                    .filter_map(|digit| char::from_digit(digit.to(), 16))
+                    .map(|digit| {
+                        char::from_digit(digit.to(), 16).expect("half a byte is less than 16")
+                    })
                     .collect::<String>(),
             )
         })

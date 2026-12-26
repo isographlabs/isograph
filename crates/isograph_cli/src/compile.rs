@@ -161,9 +161,12 @@ pub(crate) fn watch_errors<TProfile: CompilationProfile>(
     errors_response(state.compile_input().reference())
         .and_then(|reports| {
             let body = response_value::<WatchErrorsRequest>(reports.reference())?;
-            if let Some(session) = state.live_sessions.0.get_mut(client.reference()) {
-                session.errors_subscription = reports.wrap_some();
-            }
+            state
+                .live_sessions
+                .0
+                .get_mut(client.reference())
+                .expect("a request is dispatched only for a client with a session")
+                .errors_subscription = reports.wrap_some();
             body.wrap_ok()
         })
         .map_or_else(runtime_error_body, serde_json::Value::wrap_ok)
@@ -473,7 +476,7 @@ pub(crate) fn config_report<TProfile: CompilationProfile>(
     CompilerErrorReport {
         path: config_path.path().clone(),
         message: error.message.to_string(),
-        location: error.location.and_then(|span| config_location(db, span)),
+        location: error.location.map(|span| config_location(db, span)),
         related_information: Vec::new(),
     }
     .wrap_some()
@@ -482,11 +485,13 @@ pub(crate) fn config_report<TProfile: CompilationProfile>(
 fn config_location<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     span: FileSpan,
-) -> Option<ErrorLocation> {
-    let ConfigFile::Readable(ConfigText::Json(text)) = db.get_singleton::<ConfigFile>()? else {
-        return None;
+) -> ErrorLocation {
+    let Some(ConfigFile::Readable(ConfigText::Json(text))) = db.get_singleton::<ConfigFile>()
+    else {
+        unreachable!("only an error in the text of a `.json` config has a location");
     };
     ErrorLocation::new(text, LineIndex::new(text).reference(), span)
+        .expect("the location of an error in the config is in its text")
 }
 
 /// The reports of each source file that has errors. This function is a memo
