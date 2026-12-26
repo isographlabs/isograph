@@ -1,0 +1,348 @@
+type Query {
+  """
+  Fetch any object by its ID. The value is null if no object has this ID.
+  """
+  node(id: ID!): Node
+  """
+  The person who uses the app
+  """
+  viewer: Person!
+  """
+  All the pets! What more could you ask for?
+  """
+  pets(
+    filter: PetFilter
+    orderBy: PetOrder! = NAME
+    "The number of pets on the page"
+    first: Int! = 10
+    "The `endCursor` of the previous page"
+    after: String
+  ): PetConnection!
+  """
+  Fetch a pet by its ID
+  """
+  pet(id: ID!): Pet
+  """
+  Fetch a pet by its name. Upper case and lower case are the same.
+  """
+  petByName(name: String!): Pet
+  """
+  Fetch several pets. The list has the order of `ids`, with null for each ID
+  that is not the ID of a pet.
+  """
+  petsById(ids: [ID!]!): [Pet]!
+  """
+  Everything whose name contains the text
+  """
+  search(
+    text: String!
+    "The largest number of results. Null returns all of them."
+    limit: Int = 10
+  ): [SearchResult!]!
+  """
+  What happened lately, newest first, with some advertisements
+  """
+  newsfeed(first: Int! = 5, after: String): NewsfeedConnection!
+}
+
+type Mutation {
+  """
+  Give a pet a new best friend. Null ends the friendship.
+  """
+  setBestFriend(petId: ID!, bestFriendId: ID): SetBestFriendPayload!
+  setTagline(input: SetTaglineInput!): SetTaglinePayload!
+  """
+  Record that a pet is at a location now
+  """
+  checkIn(input: CheckInInput!): CheckInPayload!
+}
+
+"""
+A time in ISO 8601 format, such as `2026-03-14T09:30:00.000Z`
+"""
+scalar DateTime
+
+"""
+An object with an ID. No two objects have the same ID, also if their types
+differ.
+"""
+interface Node {
+  id: ID!
+}
+
+"""
+Something that a pet did or had to endure
+"""
+interface Activity implements Node {
+  id: ID!
+  pet: Pet!
+  time: DateTime!
+}
+
+"""
+A pet is the joy in life
+"""
+type Pet implements Node {
+  id: ID!
+  """
+  What do you call the pet when you're happy?
+  """
+  name: String!
+  """
+  What you call the pet when you're very happy
+  """
+  nicknames: [String!]!
+  nickname: String
+    @deprecated(reason: "Use `nicknames`. A pet can have several.")
+  species: Species!
+  """
+  It's just a number.
+  """
+  age: Int!
+  """
+  If your pet was a superhero
+  """
+  tagline: String!
+  """
+  It's probably something from David Foster Wallace or Dostoevsky, keep up.
+  """
+  favoritePhrase: String
+  """
+  Charisma? 100%. The value is null if nobody has measured this pet.
+  """
+  stats: PetStats
+  """
+  What the pet must not eat. The list is empty if a test found nothing, and null
+  if there was no test.
+  """
+  allergies: [String!]
+  """
+  The weight in kilograms at the end of each of the last six months, oldest
+  first. A month without a measurement is null. The list is null if nobody has
+  weighed the pet.
+  """
+  weightHistory: [Float]
+  """
+  The people that the pet tolerates. This is the other direction of
+  `Person.pets`.
+  """
+  owners: [Person!]!
+  """
+  Pets have a very complex social life. Find out more! The friendship has one
+  direction: the best friend can prefer another pet.
+  """
+  bestFriendRelationship: BestFriendRelationship
+  """
+  Hold your enemies close...
+  """
+  potentialBestFriends: [Pet!]!
+  """
+  Even pets use social media, mmkay. The newest check-in is first.
+  """
+  checkIns(
+    "The largest number of check-ins. Null returns all of them."
+    limit: Int
+    skip: Int! = 0
+  ): [CheckIn!]!
+  """
+  The clinic where the pet is a patient
+  """
+  clinic: Clinic
+  """
+  The visits to the vet, newest first. The list is null if the pet has no clinic.
+  """
+  vetVisits: [VetVisit!]
+  """
+  Check-ins and visits to the vet, newest first
+  """
+  activities: [Activity!]!
+  """
+  The price of an insurance for the pet. The price comes from an insurance
+  company, which returns an error for a pet that is older than 15 years. The
+  value is then null, and the response contains the error.
+  """
+  insuranceQuote: InsuranceQuote
+}
+
+enum Species {
+  CAT
+  DOG
+  PARROT
+  RABBIT
+}
+
+"""
+Each value is a number from 0 to 100.
+"""
+type PetStats {
+  intelligence: Int!
+  cuteness: Int!
+  hunger: Int!
+  sociability: Int!
+  energy: Int!
+}
+
+type BestFriendRelationship {
+  bestFriend: Pet!
+  since: DateTime!
+}
+
+type InsuranceQuote {
+  insurer: String!
+  pricePerMonth: Float!
+}
+
+type Person implements Node {
+  id: ID!
+  """
+  The first name
+  """
+  name: String!
+  """
+  The other direction of `Pet.owners`
+  """
+  pets: [Pet!]!
+  """
+  The posts that the person wrote, newest first
+  """
+  posts: [BlogPost!]!
+}
+
+type Clinic implements Node {
+  id: ID!
+  name: String!
+  address: Address!
+  """
+  The other direction of `Pet.clinic`
+  """
+  patients: [Pet!]!
+}
+
+type Address {
+  street: String!
+  city: String!
+  postalCode: String
+}
+
+type CheckIn implements Node & Activity {
+  id: ID!
+  pet: Pet!
+  time: DateTime!
+  location: String!
+}
+
+type VetVisit implements Node & Activity {
+  id: ID!
+  pet: Pet!
+  time: DateTime!
+  clinic: Clinic!
+  reason: String!
+}
+
+type BlogPost implements Node {
+  id: ID!
+  author: Person!
+  time: DateTime!
+  title: String!
+  content: String!
+  """
+  The pets that the post is about
+  """
+  pets: [Pet!]!
+  """
+  The oldest comment is first.
+  """
+  comments: [Comment!]!
+}
+
+type Comment implements Node {
+  id: ID!
+  author: Person!
+  post: BlogPost!
+  text: String!
+}
+
+type Advertisement implements Node {
+  id: ID!
+  advertiser: String!
+  message: String!
+}
+
+union SearchResult = Pet | Person | Clinic
+
+union NewsfeedItem = CheckIn | BlogPost | Advertisement
+
+type PageInfo {
+  hasNextPage: Boolean!
+  hasPreviousPage: Boolean!
+  """
+  The cursor of the first edge. It is null if the page is empty.
+  """
+  startCursor: String
+  """
+  The cursor of the last edge. It is null if the page is empty.
+  """
+  endCursor: String
+}
+
+type PetConnection {
+  edges: [PetEdge!]!
+  pageInfo: PageInfo!
+  """
+  The number of pets on all pages together
+  """
+  totalCount: Int!
+}
+
+type PetEdge {
+  cursor: String!
+  node: Pet!
+}
+
+type NewsfeedConnection {
+  edges: [NewsfeedEdge!]!
+  pageInfo: PageInfo!
+}
+
+type NewsfeedEdge {
+  cursor: String!
+  node: NewsfeedItem!
+}
+
+"""
+A pet has to satisfy every condition.
+"""
+input PetFilter {
+  "Null accepts every species."
+  species: [Species!]
+  minimumAge: Int! = 0
+  hasBestFriend: Boolean
+}
+
+enum PetOrder {
+  NAME
+  "The youngest pet is first."
+  AGE
+}
+
+type SetBestFriendPayload {
+  pet: Pet!
+}
+
+input SetTaglineInput {
+  petId: ID!
+  tagline: String!
+}
+
+type SetTaglinePayload {
+  pet: Pet!
+}
+
+input CheckInInput {
+  petId: ID!
+  location: String!
+}
+
+type CheckInPayload {
+  checkIn: CheckIn!
+}

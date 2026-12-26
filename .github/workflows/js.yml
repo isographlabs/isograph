@@ -96,6 +96,12 @@ jobs:
       - name: Build the presidents demo
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter presidents-demo build
+      - name: Typecheck the pets demo
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: pnpm --filter pets-demo typecheck
+      - name: Test the pets demo
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: pnpm --filter pets-demo test
       - name: Test
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/babel-plugin test

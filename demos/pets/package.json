@@ -1,0 +1,19 @@
+{
+  "name": "pets-demo",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch server/main.ts",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "graphql": "17.1.0",
+    "graphql-yoga": "6.2.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "5.6.3",
+    "vitest": "^2.1.2"
+  }
+}
