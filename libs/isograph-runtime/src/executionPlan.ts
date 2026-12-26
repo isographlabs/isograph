@@ -184,14 +184,16 @@ type FieldInput = {
  * What the function of a field declared with `to` returns. `R` is the type of
  * the records that the field points to.
  *
- * `mergedSelectionSet` is called once. It calls `constructRecord` once on each
- * record that the field points to. `constructRecord` constructs the fields
- * selected on that record and returns an object that holds them, which is never
- * null, in a pair with their cleanup, which the caller of `constructRecord`
- * owns. `mergedSelectionSet` returns the results in the field's own structure,
- * in a pair with a cleanup for them.
+ * `mergedSelectionSet` is called each time that a plan which selects the field
+ * runs. A store can keep the field, so the calls can be far apart. Each call is
+ * independent and returns a cleanup of its own. It calls `constructRecord` once
+ * on each record that the field points to. `constructRecord` constructs the
+ * fields selected on that record and returns an object that holds them, which
+ * is never null, in a pair with their cleanup, which the caller of
+ * `constructRecord` owns. `mergedSelectionSet` returns the results in the
+ * field's own structure, in a pair with a cleanup for them.
  *
- * `readerSelectionSet` is called once for each distinct reader of the field,
+ * `readerSelectionSet` is called once for each distinct reader in a plan,
  * with the result of `mergedSelectionSet` as `constructed`. `read` returns what
  * the reader receives for one record. For a reader with a selection set, that
  * is an object of the selected fields. For a reader without one, it is the
@@ -344,23 +346,49 @@ export type Store = {
 };
 
 /**
+ * Returns the result of `create`, or a result that the store kept for an equal
+ * `self`, `field` and `args`. `create` calls `field`, the function of a field,
+ * with `self` and with `args` as its parameters.
+ */
+type Construct = <T>(
+  self: unknown,
+  field: object,
+  args: ReadonlyArray<unknown>,
+  create: () => T,
+) => T;
+
+/** What a store decides. */
+type StoreRules = {
+  readonly construct: Construct;
+};
+
+function createStore(rules: StoreRules): Store {
+  return {
+    execute: (plan, variables, record) =>
+      execute(rules, plan, variables, record, []),
+  };
+}
+
+/**
  * The returned store keeps nothing, so each call constructs everything. A field
  * or reader that throws during construction prevents the caller from receiving
  * the cleanup for earlier steps. A cleanup that throws stops the reverse walk.
  */
 export function createNoopStore(): Store {
-  return {
-    execute: (plan, variables, record) => execute(plan, variables, record, []),
-  };
+  return createStore({
+    construct: (_self, _field, _args, create) => create(),
+  });
 }
 
 function execute(
+  rules: StoreRules,
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
   capturedValues: ReadonlyArray<unknown>,
 ): ItemCleanupPair<unknown> {
   const [{ values }, dispose] = runPlan(
+    rules,
     plan,
     variables,
     record,
@@ -378,6 +406,7 @@ function execute(
  * calls of the plan's `fn`s constructed.
  */
 function runPlan(
+  rules: StoreRules,
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
@@ -394,6 +423,7 @@ function runPlan(
     if (step.kind === 'Loadable') {
       values.push(
         constructLoadable(
+          rules,
           step,
           variables,
           values,
@@ -404,24 +434,25 @@ function runPlan(
       );
       continue;
     }
-    const input: FieldInput = {
-      data:
-        step.data == null
-          ? null
-          : createConstantCell(selectionData(step.data, values)),
-      parameters: substitute(step.args, variables),
-      self:
-        step.selfKey == null
-          ? record
-          : (record as { readonly [key: string]: unknown })[step.selfKey],
-    };
+    const parameters = substitute(step.args, variables);
+    const self =
+      step.selfKey == null
+        ? record
+        : (record as { readonly [key: string]: unknown })[step.selfKey];
     switch (step.kind) {
       case 'ConstructField':
       case 'ConstructDisposableField':
         addCleanup(
           pushSelectionSetResults(
+            rules,
             values,
-            callField(step, input, addCleanup),
+            constructOrFind(rules, self, step, parameters, () =>
+              callField(
+                step,
+                fieldInput(step, values, parameters, self),
+                addCleanup,
+              ),
+            ),
             step,
             variables,
           ),
@@ -429,7 +460,15 @@ function runPlan(
         break;
       case 'ConstructOpaqueField':
       case 'ConstructDisposableOpaqueField':
-        values.push(callOpaqueField(step, input, addCleanup));
+        values.push(
+          constructOrFind(rules, self, step, parameters, () =>
+            callOpaqueField(
+              step,
+              fieldInput(step, values, parameters, self),
+              addCleanup,
+            ),
+          ),
+        );
         break;
     }
   }
@@ -440,6 +479,37 @@ function runPlan(
       disposeInReverse([...cleanups]);
     },
   ];
+}
+
+/** Returns the result of `create`, or one that the store kept. */
+function constructOrFind<T>(
+  rules: StoreRules,
+  self: unknown,
+  step: Exclude<ExecutionPlanStep, LoadableStep>,
+  parameters: ReadonlyArray<unknown>,
+  create: () => T,
+): T {
+  // Every selection set has the function `returnData`, so it does not identify
+  // a field.
+  return step.field === returnData
+    ? create()
+    : rules.construct(self, step.field, parameters, create);
+}
+
+function fieldInput(
+  step: Exclude<ExecutionPlanStep, LoadableStep>,
+  values: Values,
+  parameters: ReadonlyArray<unknown>,
+  self: unknown,
+): FieldInput {
+  return {
+    data:
+      step.data == null
+        ? null
+        : createConstantCell(selectionData(step.data, values)),
+    parameters,
+    self,
+  };
 }
 
 /**
@@ -492,6 +562,7 @@ function callOpaqueField(
  * field points to. Returns the cleanup of what it constructed.
  */
 function pushSelectionSetResults(
+  rules: StoreRules,
   mutableValues: Array<unknown>,
   constructedField: ConstructedField<unknown, unknown>,
   step: ConstructFieldStep | ConstructDisposableFieldStep,
@@ -499,7 +570,7 @@ function pushSelectionSetResults(
 ): CleanupFn {
   const { steps, selectionSets } = step.nested();
   const [constructed, dispose] = constructedField.mergedSelectionSet((record) =>
-    runPlan(steps, variables, record, []),
+    runPlan(rules, steps, variables, record, []),
   );
   for (const read of selectionSets) {
     mutableValues.push(constructedField.readerSelectionSet(constructed, read));
@@ -509,6 +580,7 @@ function pushSelectionSetResults(
 
 /** The returned function adds the cleanup of each call to `mutableCleanups`. */
 function constructLoadable(
+  rules: StoreRules,
   step: LoadableStep,
   variables: Variables,
   values: Values,
@@ -527,6 +599,7 @@ function constructLoadable(
       );
     }
     const [value, dispose] = execute(
+      rules,
       step.plan().steps,
       [...capturedVariables, ...parameters],
       record,
