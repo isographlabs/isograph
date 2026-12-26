@@ -8,8 +8,8 @@ use isograph_compiler::{
     variables_in_scope, variants_for_entity, written_description,
 };
 use isograph_parser::{
-    ArmPattern, IsographResolutionNode, MatchArmsPath, NonConstantValueParent, SelectionItemParent,
-    SelectionNameWrapperParent, TypeAnnotationPath, VariableNameWrapperParent,
+    ArmPattern, IsographResolutionNode, MatchArmsPath, SelectionItemParent,
+    SelectionNameWrapperParent, TypeAnnotationPath, VariableDeclaration, VariableNameWrapperParent,
     VariantNameWrapperParent, canonical_type, items_that_parsed, parse_iso_literal, resolve_offset,
 };
 use prelude::Postfix;
@@ -75,7 +75,13 @@ fn completion_items<TProfile: CompilationProfile>(
             VariantNameWrapperParent::Declaration(_) => None,
         },
         IsographResolutionNode::VariableNameWrapper(name) => match name.parent.reference() {
-            VariableNameWrapperParent::Usage(value) => variable_items(value).wrap_some(),
+            // The only argument that a directive takes is a text.
+            VariableNameWrapperParent::Usage(value) => variables_in_scope(value).map(|variables| {
+                variables
+                    .map(variable_item)
+                    .chain(constant_items(db, client))
+                    .collect()
+            }),
             VariableNameWrapperParent::Declaration(_) => None,
         },
         IsographResolutionNode::EntityNameWrapper(name) => {
@@ -222,19 +228,47 @@ fn variant_items<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-fn variable_items(value: &NonConstantValueParent<'_>) -> Vec<lsp_types::CompletionItem> {
-    variables_in_scope(value)
-        .map(|variable| {
-            completion_item(
-                &CompletionCandidate {
-                    name: variable.name.item.0,
-                    description: written_description(variable.directive_set.as_ref()),
-                    detail: canonical_type(variable.type_.item.reference()).wrap_some(),
-                },
-                lsp_types::CompletionItemKind::VARIABLE,
-            )
-        })
-        .collect()
+fn variable_item(variable: &VariableDeclaration) -> lsp_types::CompletionItem {
+    completion_item(
+        &CompletionCandidate {
+            name: variable.name.item.0,
+            description: written_description(variable.directive_set.as_ref()),
+            detail: canonical_type(variable.type_.item.reference()).wrap_some(),
+        },
+        lsp_types::CompletionItemKind::VARIABLE,
+    )
+}
+
+/// `true`, `false`, and each variant behind the name of its enum.
+fn constant_items<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> impl Iterator<Item = lsp_types::CompletionItem> {
+    let booleans = ["false", "true"].into_iter().map(|name| {
+        completion_item(
+            &CompletionCandidate {
+                name,
+                description: None,
+                detail: "Boolean".to_owned().wrap_some(),
+            },
+            lsp_types::CompletionItemKind::KEYWORD,
+        )
+    });
+    let variants = entity_names(db, client).iter().flat_map(move |entity| {
+        variants_for_entity(db, client, entity.dereference())
+            .iter()
+            .map(move |variant| {
+                completion_item(
+                    &CompletionCandidate {
+                        name: format!("{entity}.{}", variant.name),
+                        description: variant.description,
+                        detail: variant.detail.clone(),
+                    },
+                    lsp_types::CompletionItemKind::ENUM_MEMBER,
+                )
+            })
+    });
+    booleans.chain(variants)
 }
 
 /// A type parameter hides an entity with the same name.
@@ -596,12 +630,26 @@ mod tests {
         labels_at(marked.as_str())
     }
 
+    /// The labels where a value can be written, with the values that need no
+    /// declaration.
+    fn values(names: &[&str]) -> Option<Vec<String>> {
+        let constants = [
+            "Option.None",
+            "Option.Some",
+            "Result.Err",
+            "Result.Ok",
+            "false",
+            "true",
+        ];
+        labels([constants.as_slice(), names].concat().as_slice())
+    }
+
     #[test]
     fn an_argument_offers_each_parameter() {
         for arguments in ["(|)", "(fi|)", "(1, |)", "(|, 1)", "(first, |)"] {
             assert_eq!(
                 labels_in_arguments("(first: Number, second: Pet)", arguments),
-                labels(&["first", "second"]),
+                values(&["first", "second"]),
                 "{arguments:?}"
             );
         }
@@ -619,7 +667,7 @@ mod tests {
         ] {
             assert_eq!(
                 labels_in_arguments("(first: Number)", arguments),
-                labels(&["first"]),
+                values(&["first"]),
                 "{arguments:?}"
             );
         }
@@ -638,7 +686,7 @@ mod tests {
             for end in [" }", ""] {
                 let marked =
                     format!("iso(`field Pet.card(first: Number) {{ owner {{ {selections}{end}`)");
-                assert_eq!(labels_at(marked.as_str()), labels(&["first"]), "{marked}");
+                assert_eq!(labels_at(marked.as_str()), values(&["first"]), "{marked}");
             }
         }
     }
@@ -678,16 +726,16 @@ mod tests {
     #[test]
     fn a_function_adds_its_own_parameters() {
         let marked = "iso(`field Pet.card(outer: Number) { set(outer), later: fn(inner: String) => fn(last: Pet) => set(|) }`)";
-        assert_eq!(labels_at(marked), labels(&["inner", "last", "outer"]));
+        assert_eq!(labels_at(marked), values(&["inner", "last", "outer"]));
         assert_eq!(
             labels_at("iso(`fn(id: Number) => set(|)`)"),
-            labels(&["id"])
+            values(&["id"])
         );
         assert_eq!(
             labels_at(
                 "iso(`field Pet.card(outer: Number) { set(|), later: fn(inner: String) => set(inner) }`)"
             ),
-            labels(&["outer"])
+            values(&["outer"])
         );
     }
 
@@ -697,9 +745,10 @@ mod tests {
             r#"iso(`field Pet.card(id: Number, all: Array<Pet> @description("In order.")) { later: fn(id: String) => set(|) }`)"#,
         )
         .expect("the caret is in a literal");
-        let [id, all] = items.as_slice() else {
-            panic!("the inner `id` hides the outer one");
+        let [id, all, false_, ..] = items.as_slice() else {
+            panic!("a value has more than two candidates");
         };
+        assert_eq!(false_.label, "false", "the inner `id` hides the outer one");
         assert_eq!(id.kind, lsp_types::CompletionItemKind::VARIABLE.wrap_some());
         assert_eq!(id.label, "id");
         assert_eq!(id.detail, "String".to_owned().wrap_some());
@@ -720,20 +769,56 @@ mod tests {
             "iso(`field Pet.card(5, first: Number) { set(|) }`)",
             "iso(`field Missing.card(first: Number) to Nope { missing { set(|) } }`)",
         ] {
-            assert_eq!(labels_at(marked), labels(&["first"]), "{marked}");
+            assert_eq!(labels_at(marked), values(&["first"]), "{marked}");
         }
     }
 
     #[test]
-    fn no_variable_is_offered_where_none_can_stand() {
+    fn without_parameters_the_constants_are_offered() {
         for (parameters, arguments) in [
             ("", "(|)"),
             ("()", "(|)"),
+            ("(true: Number, false: Number)", "(|)"),
+        ] {
+            assert_eq!(
+                labels_in_arguments(parameters, arguments),
+                values(&[]),
+                "{parameters} {arguments}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_value_offers_the_variants_of_a_declared_enum() {
+        let items = items_at(
+            r#"iso(`enum Size { Compact @description("Fits in a list."), Custom(Number) }`) iso(`field Pet.card { set(|) }`)"#,
+        )
+        .expect("the caret is in a literal");
+        let item = |label: &str| {
+            items
+                .iter()
+                .find(|item| item.label == label)
+                .expect("the label is offered")
+        };
+        let compact = item("Size.Compact");
+        assert_eq!(
+            compact.kind,
+            lsp_types::CompletionItemKind::ENUM_MEMBER.wrap_some()
+        );
+        assert_eq!(
+            compact.documentation,
+            lsp_types::Documentation::String("Fits in a list.".to_owned()).wrap_some()
+        );
+        assert_eq!(item("Size.Custom").detail, "Number".to_owned().wrap_some());
+    }
+
+    #[test]
+    fn no_value_is_offered_where_none_can_stand() {
+        for (parameters, arguments) in [
             ("(first: Number)", "(first |)"),
             ("(first: Number)", "(Range { | })"),
             ("(first: Number)", "(1 |)"),
             ("(first: Number, |)", "(first)"),
-            ("(true: Number, false: Number)", "(|)"),
             ("(first: Number) @disposable(|)", ""),
         ] {
             assert_eq!(

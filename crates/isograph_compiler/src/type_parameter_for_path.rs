@@ -54,23 +54,24 @@ fn declaration_of_used_variable<'a>(
     nearest
 }
 
-/// The variables that a value at `parent` can use. A directive has no
-/// variables, so a value in its arguments can use none.
+/// The variables that a value at `parent` can use. `None` in the arguments of a
+/// directive, which accept no variable.
 pub fn variables_in_scope<'a>(
     parent: &NonConstantValueParent<'a>,
-) -> impl Iterator<Item = &'a VariableDeclaration> {
-    let mut variables = IndexMap::new();
-    match enclosing_argument(parent).parent.parent.parent {
-        ArgumentListParent::Selection(_) => {
-            variables_around_value(parent, &mut |_, variable| {
-                variables.entry(variable.name.item.0).or_insert(variable);
-            });
-        }
-        ArgumentListParent::IsographFieldDirective(_) => {}
+) -> Option<impl Iterator<Item = &'a VariableDeclaration>> {
+    if let ArgumentListParent::IsographFieldDirective(_) =
+        enclosing_argument(parent).parent.parent.parent
+    {
+        return None;
     }
+    let mut variables = IndexMap::new();
+    variables_around_value(parent, &mut |_, variable| {
+        variables.entry(variable.name.item.0).or_insert(variable);
+    });
     variables
         .into_values()
         .filter(|variable| variable_name_error(variable.name.item.0).is_none())
+        .wrap_some()
 }
 
 /// `visit` receives each parameter of the declarations around a value at
