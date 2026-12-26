@@ -3,7 +3,7 @@ use std::io;
 use std::path::{Component, Path};
 use std::process::ExitCode;
 
-use common_lang_types::{AbsolutePath, DiagnosticResult};
+use common_lang_types::AbsolutePath;
 use intern::Lookup;
 use isograph_compiler::{
     CompilationProfile, FileSpan, HostLanguage, IsoLiteralStartIndex, IsoSourceKind, LiteralSpan,
@@ -82,10 +82,8 @@ pub(crate) fn format_project<TProfile: CompilationProfile>(
                     path.as_path().display()
                 ));
             }
-            let Ok(Some(formatted)) =
-                format_file::<TProfile>(path.as_path(), contents.as_str(), report).inspect_err(
-                    |error| report(format!("{}: {}", path.as_path().display(), error.message)),
-                )
+            let Some(formatted) =
+                format_file::<TProfile>(path.as_path(), contents.as_str(), report)
             else {
                 return;
             };
@@ -108,10 +106,10 @@ fn format_file<TProfile: CompilationProfile>(
     path: &Path,
     contents: &str,
     report: &mut impl FnMut(String),
-) -> DiagnosticResult<Option<String>> {
+) -> Option<String> {
     let kind = IsoSourceKind::of_path(path);
     let mut index = None;
-    let parse = parse_for_formatting(kind, parse_iso_literal, |span, error| {
+    let mut report = |span: FileSpan, error: &str| {
         let index = index.get_or_insert_with(|| LineIndex::new(contents));
         let start = index.range(span).start;
         report(format!(
@@ -120,15 +118,19 @@ fn format_file<TProfile: CompilationProfile>(
             start.line + 1,
             start.character + 1
         ));
-    });
+    };
     if kind == IsoSourceKind::Standalone {
-        return format_standalone(contents, parse).wrap_ok();
+        let parse = parse_for_formatting(kind, parse_iso_literal, report);
+        return format_standalone(contents, parse);
     }
-    let ranges = TProfile::HostLanguage::extract_iso_literals_for_formatting(path, contents)?
+    let ranges = TProfile::HostLanguage::extract_iso_literals_for_formatting(path, contents)
+        .inspect_err(|error| report(error.location, error.message.lookup()))
+        .ok()?
         .into_iter()
         .map(|span| (span, IsoSourceKind::Embedded));
     let mut out = String::new();
     let mut cursor = 0;
+    let parse = parse_for_formatting(kind, parse_iso_literal, report);
     for (span, formatted) in format_literals(contents, ranges, parse) {
         let range = span.0.as_usize_range();
         out.push_str(&contents[cursor..range.start]);
@@ -136,10 +138,10 @@ fn format_file<TProfile: CompilationProfile>(
         cursor = range.end;
     }
     if cursor == 0 {
-        return None.wrap_ok();
+        return None;
     }
     out.push_str(&contents[cursor..]);
-    out.wrap_some().wrap_ok()
+    out.wrap_some()
 }
 
 pub(crate) fn parse_for_formatting<P: Borrow<ParsedIsoLiteral>>(
@@ -364,8 +366,7 @@ mod tests {
         ] {
             format_file::<TestProfile>(Path::new("types.iso"), text, &mut |message| {
                 messages.push(message);
-            })
-            .expect("the fixture is a standalone file");
+            });
         }
         assert_eq!(
             messages,
@@ -378,10 +379,7 @@ mod tests {
 
     #[test]
     fn a_loadable_fits_only_if_the_indent_and_suffix_fit_too() {
-        let format = |text| {
-            format_file::<TestProfile>(Path::new("page.ts"), text, &mut |_| {})
-                .expect("the fixture is valid TypeScript")
-        };
+        let format = |text| format_file::<TestProfile>(Path::new("page.ts"), text, &mut |_| {});
         let line =
             "  const screens = iso(`fn() => MountRushmorePage`)(undefined, initialParameters)";
         assert_eq!(line.len(), 80);

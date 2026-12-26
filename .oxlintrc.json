@@ -1,6 +1,10 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "ignorePatterns": ["__isograph", "vscode-extension"],
+  "ignorePatterns": [
+    "__isograph",
+    "vscode-extension",
+    "crates/isograph_cli/tests/fixtures"
+  ],
   "plugins": ["typescript", "import"],
   "env": { "node": true, "browser": true },
   "rules": {

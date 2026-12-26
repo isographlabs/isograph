@@ -102,7 +102,7 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
     fn extract_iso_literals_for_formatting(
         path: &Path,
         contents: &str,
-    ) -> DiagnosticResult<Vec<FileSpan>>;
+    ) -> Result<Vec<FileSpan>, Diagnostic<FileSpan>>;
 
     fn should_include_source_file(relative_path: &Path) -> IncludeFile;
 

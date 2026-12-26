@@ -788,7 +788,10 @@ mod tests {
         fn extract_iso_literals_for_formatting(
             _path: &Path,
             _contents: &str,
-        ) -> common_lang_types::DiagnosticResult<Vec<isograph_compiler::FileSpan>> {
+        ) -> Result<
+            Vec<isograph_compiler::FileSpan>,
+            common_lang_types::Diagnostic<isograph_compiler::FileSpan>,
+        > {
             Vec::new().wrap_ok()
         }
 

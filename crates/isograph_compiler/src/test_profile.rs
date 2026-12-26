@@ -52,7 +52,7 @@ impl HostLanguage for TestHostLanguage {
     fn extract_iso_literals_for_formatting(
         path: &Path,
         contents: &str,
-    ) -> DiagnosticResult<Vec<crate::FileSpan>> {
+    ) -> Result<Vec<crate::FileSpan>, Diagnostic<crate::FileSpan>> {
         Self::extract_iso_literals_from_text(path, contents)
             .0
             .iter()

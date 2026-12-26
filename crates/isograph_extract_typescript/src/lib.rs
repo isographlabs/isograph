@@ -54,14 +54,13 @@ impl HostLanguage for TypeScriptHostLanguage {
     fn extract_iso_literals_for_formatting(
         path: &Path,
         contents: &str,
-    ) -> DiagnosticResult<Vec<FileSpan>> {
+    ) -> Result<Vec<FileSpan>, Diagnostic<FileSpan>> {
         let mut spans = Vec::new();
         formatting::visit_iso_calls(path, contents, |call| {
             if let Ok((span, _)) = call {
                 spans.push(span);
             }
-        })
-        .map_err(|error| error.map_location(|_| None))?;
+        })?;
         spans.sort_unstable_by_key(|span| span.0.start);
         spans.wrap_ok()
     }
