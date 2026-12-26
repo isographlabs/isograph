@@ -8,37 +8,34 @@ use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 
 use super::DirectiveTarget;
 use crate::check_value::{Callee, check_arguments};
-use crate::directive_set::{
-    DirectiveDefinition, description_directive, disposable_directive, id_directive,
-    provided_directive, readonly_directive, source_directive,
-};
+use crate::directive_set::Directive;
 use crate::entity_definition::declared_body;
 use crate::schema::keyword_of;
 use crate::{ClientId, CompilationProfile, EntityKeyword, IsographDb, LiteralSpan};
 
 impl DirectiveTarget {
-    fn accepted_directives(self) -> Vec<DirectiveDefinition> {
+    fn accepted_directives(self) -> &'static [Directive] {
         match self {
-            Self::Field => vec![
-                description_directive(),
-                disposable_directive(),
-                source_directive(),
+            Self::Field => &[
+                Directive::Description,
+                Directive::Disposable,
+                Directive::Source,
             ],
-            Self::RecordKey => vec![description_directive(), id_directive(), source_directive()],
-            Self::Entity(EntityKeyword::Entity) => vec![
-                description_directive(),
-                provided_directive(),
-                readonly_directive(),
-                source_directive(),
+            Self::RecordKey => &[Directive::Description, Directive::Id, Directive::Source],
+            Self::Entity(EntityKeyword::Entity) => &[
+                Directive::Description,
+                Directive::Provided,
+                Directive::Readonly,
+                Directive::Source,
             ],
-            Self::Entity(EntityKeyword::Struct | EntityKeyword::Enum) => vec![
-                description_directive(),
-                readonly_directive(),
-                source_directive(),
+            Self::Entity(EntityKeyword::Struct | EntityKeyword::Enum) => &[
+                Directive::Description,
+                Directive::Readonly,
+                Directive::Source,
             ],
-            Self::Variant => vec![description_directive(), source_directive()],
-            Self::Parameter => description_directive().wrap_vec(),
-            Self::Loadable | Self::Selection => vec![],
+            Self::Variant => &[Directive::Description, Directive::Source],
+            Self::Parameter => &[Directive::Description],
+            Self::Loadable | Self::Selection => &[],
         }
     }
 }
@@ -65,11 +62,11 @@ pub fn directives_to_add(
         .collect::<BTreeSet<_>>();
     target
         .accepted_directives()
-        .into_iter()
-        .map(|definition| definition.name)
-        .filter(move |name| {
-            name.dereference() != provided_directive().name && !written.contains(name)
-        })
+        .iter()
+        .copied()
+        .filter(|directive| directive.dereference() != Directive::Provided)
+        .map(Directive::name)
+        .filter(move |name| !written.contains(name))
 }
 
 pub(crate) fn check_directives<TProfile: CompilationProfile>(
@@ -83,7 +80,7 @@ pub(crate) fn check_directives<TProfile: CompilationProfile>(
     let mut seen = BTreeSet::new();
     directives.0.iter().flatten().for_each(|directive| {
         let name = directive.item.name.item.0;
-        let Some(definition) = accepted.iter().find(|definition| definition.name == name) else {
+        let Some(accepted) = accepted.iter().find(|accepted| accepted.name() == name) else {
             report(Diagnostic::new(
                 format!("{target} do not accept the directive `@{name}`."),
                 LiteralSpan(directive.location),
@@ -100,7 +97,7 @@ pub(crate) fn check_directives<TProfile: CompilationProfile>(
             db,
             client,
             Callee::Directive(name),
-            definition.parameters.as_slice().wrap_some(),
+            accepted.definition().parameters.as_slice().wrap_some(),
             directive.item.name.location,
             directive.item.arguments.as_ref(),
             report,
