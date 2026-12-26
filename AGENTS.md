@@ -132,7 +132,7 @@ No scratch pad in this repo. No tests for work still under discussion.
 
 A doc may split into a problem discussion and an ordered list of independently shippable changes, prefactors first. Identify those and ship them as prefactors. If a refactor is too large, say so and split into conceptually different files.
 
-Doc changes ship without review: commit and push a change to a design doc, a refactor doc, or this file to `i2` directly.
+Doc changes ship without review: commit and push a change to a design doc, a refactor doc, or this file to `i2` directly. A doc that the owner should read is in `refactors/pending/` on `i2` or in `~/code/pico/plan-iso/` before the owner gets its path. Never send the owner a path in a worktree.
 
 Stale is fine while a doc is idle. Update it when we start working on it. If we are working on `A` and `B` depends on `A`, do not keep `B` current unless `B` is in the discussion.
 
