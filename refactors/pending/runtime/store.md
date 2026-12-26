@@ -125,6 +125,14 @@ export function createGetOrCreateStore(options?: { readonly keepUnusedForMs?: nu
 - The no-op store returns `construct()`. The end of the only use is the end of the value.
 - The get-or-create store counts the uses of each value. When the count becomes 0, it cleans up the value and forgets it. With `createGetOrCreateStore({ keepUnusedForMs: 30_000 })` it does so 30 seconds later, unless a new use starts before then. The 30 seconds of a value start again whenever a use of it ends, but not when the use ends because the store cleans up the value that used it. So what only this value used is cleaned up together with it, without another 30 seconds, and what a page used 10 seconds ago stays for the other 20 seconds. With `Infinity`, the store never cleans up and starts no timer. With a finite time, the timer delays the exit of a Node process.
 
+A value can be cleaned up less than 30 seconds after a page used it, if a kept field also used it through the same page. For example, a top-level `fn` selects `funFact` and `details: fn() => Header`, and `Header` selects `funFact`:
+
+1. The page calls `details()` and ends this call after 1 second. `Header` is kept until second 31.
+2. The page closes at 30.9 seconds. `funFact` stays, because `Header` still uses it.
+3. At second 31, `Header` is cleaned up, and `funFact` with it, 0.1 seconds after the page has closed.
+
+The page and `Header` share one use of `funFact` in the store, through one pointer, so the store does not learn that the page ended its use. Nothing reads a value that was cleaned up. The next page only constructs `funFact` again, which sends its request again. The same happens to `Card` if the page selects `term { Card }` and `Header` selects this `term`.
+
 A value that is kept is not paused. If nobody uses `funFact` for 30 seconds, its request goes on, and so does the side effect of a field with `@disposable`, such as a timer.
 
 A field uses the values that it selected, and a `fn` uses the values that it captured. A function that receives the record itself, such as the one of a member, uses the field that the record came from. The runtime holds each value of a plan in a reference-counted pointer, in `PlanValue`. The plan has one reference until its cleanup, and each field or `fn` that reads the value has its own. The use in the store ends with the last of these references. A store can therefore clean up unused values in any order, and a kept value never reads one that was cleaned up.
@@ -207,8 +215,8 @@ Steps 2 to 4 are done. The stores are built one after another. Step 6 starts whe
 2. `Store` has only `findOrConstruct`, still without `equal`: #2232.
 3. `transpose` receives the function that constructs: #2233.
 4. The runtime holds the values of a plan in reference-counted pointers. A `fn` can be called while a field uses it, and its open calls end with it: #2239. It lands together with number 10, because the no-op store does not need the counts.
-5. When the owner agrees with "How cells combine": `applyCell` and `DataCell`. `yearsInOffice` uses `applyCell`.
-6. After the same agreement: the result of a `fn` is a cell. This changes its generated type, `load` of the three pagination hooks, `mental-model.md`, and `App`, `FavoritesPage` and `RevealFunFact` of the demo.
+5. `applyCell` and `DataCell`: #2250, above number 13. `yearsInOffice` uses `applyCell`.
+6. The result of a `fn` is a cell: #2251. This changes its generated type, `load` of the three pagination hooks, `mental-model.md`, and `App`, `FavoritesPage` and `RevealFunFact` of the demo.
 7. An opaque entity accepts a comparison, in `iso.ts`, the Babel plugin and the SWC plugin: #2241.
 8. The compiler writes `equal.ts`, and the runtime has `equalArray`: #2242.
 9. `identity` and `findOrConstruct` have `equal`: #2243.
@@ -223,6 +231,7 @@ Steps 2 to 4 are done. The stores are built one after another. Step 6 starts whe
 - Step 5: may `applyCell` accept only `data`, by the type `DataCell`? This doc says yes. The first two stores read the cell once, so a cell of the author would silently keep its old value.
 - Step 5: may a component on a type without an ID lose its state when its record changes? This doc says yes, by rule 3. If the user in an `Option<User>` changes, `field Option<User>.Card` is constructed again, because its `self` would otherwise be old.
 - Step 5: who ends a call of a `fn`? This doc says its caller, as for a call of a top-level `fn`. The hooks of React do it when their component is unmounted. If the caller forgets it, the end of the `fn` ends the call, but not if the call itself uses the `fn`. In `field President.Card { load: fn() => Card }`, an open call of `load` uses the shared `Card`, and `Card` uses `load`, so both stay after the page has closed. The end of the page cannot end the calls that the page made: every page that shares `Card` calls the same function `load`, and a call does not say which page it comes from.
+- Step 5: does each field or `fn` that holds a value need its own use in the store? This doc says no, because the only cost is a request that is sent again. The pointers would stay, because they also count values that no store has: a `fn`, a field with a type parameter, and what the selection set of a field with `to` constructed. `findOrConstruct` would have to return an object that can start another use, and the no-op store would create a count for each value in place of the pointer of the runtime. This corrects `funFact` in the example under "How long a value lives", but not `Card` under `term`: its use belongs to the result of `mergedSelectionSet`, which the page and `Header` still share. For `Card`, the end of the use by the page would also have to go down through the results of all nested selection sets.
 - Step 6: how the Pico store follows the result of `applyCell`, and which functions `Store` gets for rules 2 and 3, so that the runtime has one walk over a plan.
 - Step 6: how a store finds the records inside a response, and when it releases a record.
 - Step 6: Pico needs joins for nodes that list what they read, to follow a link such as `user.bestFriend.name`. The [draft](https://github.com/isographlabs/isograph/pull/1029) has none.
