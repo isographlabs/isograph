@@ -1,5 +1,8 @@
 'use strict';
 
+/** The name of the generated function. */
+const ISO = 'iso';
+
 /** @type {import('typescript').server.PluginModuleFactory} */
 module.exports = ({ typescript: ts }) => {
   return {
@@ -81,7 +84,7 @@ module.exports = ({ typescript: ts }) => {
         !ts.isCallExpression(call) ||
         call.arguments[0] !== node ||
         !ts.isIdentifier(call.expression) ||
-        call.expression.text !== 'iso'
+        call.expression.text !== ISO
       ) {
         return;
       }
@@ -93,7 +96,7 @@ module.exports = ({ typescript: ts }) => {
         (symbol.flags & ts.SymbolFlags.Alias) === 0 ||
         declaration == null ||
         !ts.isImportSpecifier(declaration) ||
-        (declaration.propertyName ?? declaration.name).text !== 'iso'
+        (declaration.propertyName ?? declaration.name).text !== ISO
       ) {
         return;
       }

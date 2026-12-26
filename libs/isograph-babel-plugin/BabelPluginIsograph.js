@@ -11,13 +11,16 @@ const loadScriptConfig = require('./loadScriptConfig');
  * @typedef {import("./isoCompiler").Range} Range
  */
 
+const JSON_CONFIG = 'isograph.config.json';
+const JS_CONFIG = 'isograph.config.js';
+const TS_CONFIG = 'isograph.config.ts';
+
+/** The name of the generated function. */
+const ISO = 'iso';
+
 const configExplorer = cosmiconfig('isograph', {
   // The compiler has the same names in the same order.
-  searchPlaces: [
-    'isograph.config.json',
-    'isograph.config.js',
-    'isograph.config.ts',
-  ],
+  searchPlaces: [JSON_CONFIG, JS_CONFIG, TS_CONFIG],
   // Rust reads the text of a config and reports its mistakes.
   ignoreEmptySearchPlaces: false,
   loaders: {
@@ -45,7 +48,7 @@ module.exports = function BabelPluginIsograph(context, options) {
   const config = configExplorer.searchSync(options.searchFrom);
   if (config == null) {
     throw new Error(
-      'No config found. Do you have an isograph.config.json, isograph.config.js or isograph.config.ts file somewhere?',
+      `No config found. Do you have an ${JSON_CONFIG}, ${JS_CONFIG} or ${TS_CONFIG} file somewhere?`,
     );
   }
 
@@ -123,12 +126,12 @@ function callsIso(t, program) {
     calls ||=
       // `import { iso as other }`
       (t.isImportSpecifier(node) &&
-        t.isIdentifier(node.imported, { name: 'iso' }) &&
-        node.local.name !== 'iso') ||
+        t.isIdentifier(node.imported, { name: ISO }) &&
+        node.local.name !== ISO) ||
       (t.isCallExpression(node) &&
-        t.isIdentifier(node.callee, { name: 'iso' })) ||
+        t.isIdentifier(node.callee, { name: ISO })) ||
       (t.isTaggedTemplateExpression(node) &&
-        t.isIdentifier(node.tag, { name: 'iso' }));
+        t.isIdentifier(node.tag, { name: ISO }));
   });
   return calls;
 }
