@@ -10,7 +10,7 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::WithSpan;
 
-use crate::directive_set::readonly_directive_of;
+use crate::directive_set::read_only_declaration;
 use crate::host_language::{
     CompilationProfile, ExtractedIsoLiterals, HostLanguage, IsoLiteral, IsoLiteralExtraction,
     IsoSourceKind,
@@ -106,10 +106,7 @@ pub fn standalone_declaration_error(parsed: &ParsedIsoLiteral) -> Option<Diagnos
         DeclarationKeyword::Struct | DeclarationKeyword::Enum => return None,
         DeclarationKeyword::Entity => {
             // The compiler knows the host type of a built-in entity.
-            if let Ok(slot) = parsed.item.as_ref()
-                && let IsoLiteralItem::Entity(declaration) = slot.item.item.item.reference()
-                && readonly_directive_of(declaration).is_some()
-            {
+            if read_only_declaration(parsed).is_some() {
                 return None;
             }
             "An opaque entity needs a host type. Declare it in an embedded iso call."
