@@ -26,6 +26,9 @@ struct WideChar {
     start: u32,
     utf8_len: u8,
     utf16_len: u8,
+    /// The UTF-8 length minus the UTF-16 length of the text from its start
+    /// through this char.
+    excess_through: u32,
 }
 
 impl LineIndex {
@@ -35,10 +38,15 @@ impl LineIndex {
             wide_chars: text
                 .char_indices()
                 .filter(|(_, character)| !character.is_ascii())
-                .map(|(start, character)| WideChar {
-                    start: start as u32,
-                    utf8_len: character.len_utf8() as u8,
-                    utf16_len: character.len_utf16() as u8,
+                .scan(0, |excess, (start, character)| {
+                    *excess += (character.len_utf8() - character.len_utf16()) as u32;
+                    WideChar {
+                        start: start as u32,
+                        utf8_len: character.len_utf8() as u8,
+                        utf16_len: character.len_utf16() as u8,
+                        excess_through: *excess,
+                    }
+                    .wrap_some()
                 })
                 .collect(),
             len: text.len() as u32,
@@ -137,11 +145,19 @@ impl LineIndex {
         let last = self
             .wide_chars
             .partition_point(|wide| wide.start + u32::from(wide.utf8_len) <= span.end);
-        let narrowed = self.wide_chars[first..last]
-            .iter()
-            .map(|wide| u32::from(wide.utf8_len - wide.utf16_len))
-            .sum::<u32>();
-        span.len() - narrowed
+        let excess = match self.wide_chars[first..last].last() {
+            Some(wide) => wide.excess_through - self.excess_before(first),
+            None => 0,
+        };
+        span.len() - excess
+    }
+
+    /// The UTF-8 length minus the UTF-16 length of the text before the char at
+    /// `index` in `wide_chars`.
+    fn excess_before(&self, index: usize) -> u32 {
+        self.wide_chars[..index]
+            .last()
+            .map_or(0, |wide| wide.excess_through)
     }
 
     pub fn is_ascii(&self) -> bool {
@@ -310,6 +326,17 @@ mod tests {
                 end: at(0, 2),
             }
         );
+    }
+
+    #[test]
+    fn utf16_len_counts_only_the_chars_in_the_span() {
+        let index = LineIndex::new("😀é.€x");
+        let utf16_len = |start, end| index.utf16_len(FileSpan(Span::new(start, end)));
+        assert_eq!(utf16_len(0, 11), 6);
+        assert_eq!(utf16_len(4, 7), 2);
+        assert_eq!(utf16_len(6, 7), 1);
+        assert_eq!(utf16_len(7, 10), 1);
+        assert_eq!(utf16_len(0, 3), 3);
     }
 
     #[test]
