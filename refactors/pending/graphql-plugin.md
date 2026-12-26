@@ -43,7 +43,7 @@ struct Query {}
 struct Person { id: String @id }
 struct Pet { id: String @id }
 struct PetStats {}
-enum Species { Cat, Dog }
+enum Species { CAT, DOG }
 enum SearchResult { Pet(Pet), Person(Person) }
 struct PetFilter { species: Option<Array<Species>>, minimumAge: Number }
 field Root.query to Query @disposable                                             // request
@@ -72,9 +72,21 @@ field PetStats.cuteness to Number                                               
 - The type of a `field` leaves out the outermost list, for objects and for scalars, because a selection set applies to each item. `field Root.terms to Term` in the Presidents demo follows the same rule. `[String!]!` and `[String!]` are `to String`, `[String]` is `to Option<String>`, and `[[Int!]!]!` is `to Array<Number>`.
 - An argument and a member of an input object write each list: `[Species!]` is `Option<Array<Species>>`.
 - A selection passes every argument, because iso has no default values. The plugin does not use the default of the schema: `limit: Int = 10` is `limit: Option<Number>`, and the author writes `Option.Some(10)`.
-- A GraphQL enum is an enum without payloads. `CAT` becomes `Cat`, because a variant in iso starts with an uppercase letter. A union is an enum with one variant for each type.
-- A custom scalar keeps its name, and the author declares its type: ``export const DateTime = iso(`entity DateTime`)<string>();``. Without the declaration, each provided declaration that names `DateTime` has the error "Entity `DateTime` is not defined.", also if nothing selects the field (open question 2).
-- Interfaces, fields whose type is an interface, mutations, subscriptions and names that start with `_` are left out at first.
+- A GraphQL enum is an enum without payloads. A union is an enum with one variant for each type.
+- The author declares the type of a custom scalar: ``export const DateTime = iso(`entity DateTime`)<string>();``. Without the declaration, each provided declaration that names `DateTime` has the error "Entity `DateTime` is not defined.", also if nothing selects the field (open question 2).
+- Interfaces, fields whose type is an interface, mutations, subscriptions, and fields and types with a name that starts with `_` are left out at first.
+
+### Names, and what is left out
+
+A valid schema of a usual server gives no error, because its author often cannot change it, and one error stops the write.
+
+- A type and an enum value keep their names, but the first letter becomes an uppercase letter, because iso requires one. `query_root` is `Query_root`, `users` is `Users`, `created_asc` is `Created_asc`, and `ASC` and `CREATED_ASC` stay as they are.
+- An enum value that starts with `_` gets the prefix `V`: `_1536X1536` is `V_1536X1536`.
+- Two types, or two values of one enum, that have the same name after this are an error at the later one, in the schema. An example is `users` and `Users`.
+- The plugin does not check for the names of built-in entities, or for names that differ only in case. Core reports both in `graphql.iso`. Two variants of an enum can differ only in case, such as `CREATED_ASC` and `Created_asc`.
+- An argument, or a member of an input object, whose type is left out because of a `_` is left out alone if it can be null or has a default value, such as `subgraphError: _SubgraphErrorPolicy_! = deny` of The Graph. If it is required, the field or the input object is left out, without an error. A member can have a name that starts with `_`, such as `_and`.
+- A union with a type whose name starts with `_` is left out, and so is each field whose type is that union.
+- A schema without a query type has the error "The schema has no query type." at the start of the file.
 
 ### What the author writes
 
@@ -221,7 +233,7 @@ pub(crate) fn write_beside_others(&mut self, folder: ArtifactFolder, files: Arti
 - When the config no longer names the plugin, its declarations are gone, and nothing reads the file. The next compile without errors deletes it, because it deletes every file that it did not generate.
 - No glob matches a file in a folder `__isograph/sources`, so an old copy after a change of `output_directory` is not read. The file of a plugin called `built_ins` would have the path of `built_ins.iso`, so `run` panics.
 - The plugin formats the text with `format_standalone_declaration` of `isograph_parser`, so the formatter of the editor changes nothing.
-- From the types that `Query` reaches in the GitHub schema come 630 structs, 234 of them with an ID, and 4,655 fields, of which 395 have arguments. The file has about 1.7 MB, or 0.11 MB with gzip. The schema has 1.1 MB. A new line in the schema changes two lines of each `@source` below it. A project can leave the file out of Git, because the compiler creates it again.
+- From the GitHub schema come 697 structs, 234 of them with an ID and 67 of them for input objects, 243 enums, and 4,656 fields, of which 395 have arguments. The file has 2.4 MB, or 0.21 MB with gzip. The schema has 1.1 MB. A new line in the schema changes two lines of each `@source` below it. A project can leave the file out of Git, because the compiler creates it again.
 
 ### `@readonly` and `@source`
 
@@ -367,7 +379,7 @@ The PRs build the recommendation.
 ## What was tested
 
 - The compiler of `i2` compiled the example of section 1 and a second project with lists that can be null, a nested list, a union and a type with an `id` but without `Node`. The provided fields were written as the author's fields, with the functions of the section "The library". `tsc` accepted an exact assertion of each type, with and without a selection set.
-- A script gave the numbers for GitHub. The layout of the file is an estimate, and it leaves out the 67 input objects.
+- The crate of #2235 to #2238 gave the numbers for GitHub. `isograph format --check` accepted the file.
 - Not tested: `@provided` on a `field`, the provided text and its file, the generator, and the time that the plugin and the checks need for the GitHub schema.
 
 ## Not decided
