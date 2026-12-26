@@ -170,11 +170,11 @@ The comparison of a generic entity receives one comparison for each type paramet
 ```ts
 // from libs/isograph-runtime/src/isoTypes.ts
 export type Equal<T> = (a: T, b: T) => boolean;
-export type Entity = <TBacking>(equal?: Equal<TBacking>) => TBacking;
+export type Entity = <TBacking>(...equal: [] | [equal: Equal<TBacking>]) => TBacking;
 export type GenericEntity<TEquals extends ReadonlyArray<Equal<unknown>>> = <
   TBacking extends () => unknown,
 >(
-  equal?: (...equals: TEquals) => Equal<ReturnType<TBacking>>,
+  ...equal: [] | [equal: (...equals: TEquals) => Equal<ReturnType<TBacking>>]
 ) => TBacking;
 ```
 
@@ -212,14 +212,14 @@ Steps 2 to 4 are done. The stores are built one after another. Step 6 starts whe
 7. An opaque entity accepts a comparison, in `iso.ts`, the Babel plugin and the SWC plugin: #2241.
 8. The compiler writes `equal.ts`, and the runtime has `equalArray`: #2242.
 9. `identity` and `findOrConstruct` have `equal`: #2243.
-10. `createGetOrCreateStore`. It replaces #2026 and #2112.
-11. `presidentsConnection` has the parameter `attempt`.
-12. The function that loads the Favorites page receives its environment. This is #2115, rebased on `i2`.
-13. The checkbox in the demo, with the cell for the environment from #2029. The descriptions of `zoom` and `tabTitle` no longer promise what only the no-op store does, and `presidents-demo.md` describes the checkbox.
+10. `createGetOrCreateStore`: #2246. It replaces #2026 and #2112. The use of a comparison in the demo, `entity PresidentIds`, is #2245, below it.
+11. `presidentsConnection` has the parameter `attempt`: #2247.
+12. The function that loads the Favorites page receives its environment. This is #2248, which replaces #2115.
+13. The checkbox in the demo, with the cell for the environment from #2029: #2249. The descriptions of `zoom` and `tabTitle` no longer promise what only the no-op store does, and `presidents-demo.md` describes the checkbox.
 
 ## Open questions
 
-- Step 5: does `isFavorite` stay a cell inside `data`, read with `useCell(isFavorite)`? This doc says yes, because the runtime passes the values of the author through unchanged, and the setter comes with the cell. A field with `to` gives the plain value.
+- Step 5: what should `tabTitle` do while the store keeps it? It sets the title when it is constructed and restores it in its cleanup. If a user goes from Madison to Monroe and back within 30 seconds, nothing is constructed, and the tab says "James Monroe" until his field is cleaned up.
 - Step 5: may `applyCell` accept only `data`, by the type `DataCell`? This doc says yes. The first two stores read the cell once, so a cell of the author would silently keep its old value.
 - Step 5: may a component on a type without an ID lose its state when its record changes? This doc says yes, by rule 3. If the user in an `Option<User>` changes, `field Option<User>.Card` is constructed again, because its `self` would otherwise be old.
 - Step 5: who ends a call of a `fn`? This doc says its caller, as for a call of a top-level `fn`. The hooks of React do it when their component is unmounted. If the caller forgets it, the end of the `fn` ends the call, but not if the call itself uses the `fn`. In `field President.Card { load: fn() => Card }`, an open call of `load` uses the shared `Card`, and `Card` uses `load`, so both stay after the page has closed. The end of the page cannot end the calls that the page made: every page that shares `Card` calls the same function `load`, and a call does not say which page it comes from.
