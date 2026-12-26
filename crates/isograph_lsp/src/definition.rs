@@ -606,7 +606,7 @@ mod tests {
             assert_eq!(
                 definition(db.reference(), "src/a.ts", at),
                 vec![
-                    located("__isograph/built_ins.iso", built_ins.as_str(), name),
+                    located("__isograph/sources/built_ins.iso", built_ins.as_str(), name),
                     located("A.ts", later.as_str(), name),
                 ]
             );

@@ -8,7 +8,7 @@ use intern::Lookup;
 use isograph_config::{IsographProjectConfig, RelativePathToArtifactFolder};
 use prelude::Postfix;
 
-use crate::built_ins_file::is_built_ins_file;
+use crate::built_ins_file::is_in_sources_folder;
 use crate::{CompilationProfile, HostLanguage, IncludeFile, IsoSourceKind};
 
 /// The index of a pattern in `source_files`.
@@ -117,8 +117,8 @@ impl ProjectGlobs {
 }
 
 /// A list of include globs and `!` exclude globs, in which the last pattern
-/// that matches a path decides. No pattern matches the generated file of the
-/// built-in entities.
+/// that matches a path decides. No pattern matches a file in the sources folder
+/// of an artifact folder.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Globs {
     patterns: Vec<GlobPattern>,
@@ -201,7 +201,7 @@ impl Globs {
     }
 
     pub fn contains(&self, relative: &Path) -> bool {
-        if is_built_ins_file(relative) {
+        if is_in_sources_folder(relative) {
             return false;
         }
         let last_match = self
@@ -280,11 +280,16 @@ mod tests {
     }
 
     #[test]
-    fn no_glob_contains_the_generated_file_of_the_built_in_entities() {
+    fn no_glob_contains_a_file_in_the_sources_folder_of_an_artifact_folder() {
         let globs = Globs::parse(&["**/*.iso".to_owned()]).expect("valid glob");
-        assert!(globs.contains(Path::new("old/built_ins.iso")));
-        assert!(!globs.contains(Path::new("old/__isograph/built_ins.iso")));
-        assert!(!globs.contains(Path::new("__isograph/built_ins.iso")));
+        assert!(globs.contains(Path::new("sources/a.iso")));
+        for path in [
+            "__isograph/sources/built_ins.iso",
+            "old/__isograph/sources/a.iso",
+            "old/__isograph/sources/b/a.iso",
+        ] {
+            assert!(!globs.contains(Path::new(path)), "{path}");
+        }
     }
 
     #[test]

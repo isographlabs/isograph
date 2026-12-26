@@ -1350,7 +1350,7 @@ mod validation_tests {
             "enum Choice<T> @readonly { None, Some(T) }",
         ] {
             let error = (
-                "The directive `@readonly` can only be used in `__isograph/built_ins.iso`, which the compiler writes.".to_owned(),
+                "The directive `@readonly` can only be used in `__isograph/sources/built_ins.iso`, which the compiler writes.".to_owned(),
                 "@readonly".to_owned(),
             );
             let embedded = format!("iso(`{declaration}`)");
@@ -1386,7 +1386,7 @@ mod validation_tests {
                 (message.to_owned(), name.to_owned()).wrap_vec()
             );
             assert_eq!(
-                errors_of(&db, "__isograph/built_ins.iso", built_ins.as_str()),
+                errors_of(&db, "__isograph/sources/built_ins.iso", built_ins.as_str()),
                 []
             );
         }
@@ -1408,7 +1408,7 @@ mod validation_tests {
                     "@readonly",
                 ),
                 (
-                    "The directive `@readonly` can only be used in `__isograph/built_ins.iso`, which the compiler writes.",
+                    "The directive `@readonly` can only be used in `__isograph/sources/built_ins.iso`, which the compiler writes.",
                     "@readonly(1)",
                 ),
             ]

@@ -1878,7 +1878,7 @@ fn a_deleted_built_ins_file_comes_back_in_a_project_with_errors() {
         "struct Card { id: Missing }",
     );
     assert_eq!(compile(daemon.reference()).status.code(), 1.wrap_some());
-    std::fs::remove_file(daemon.0.path().join("__isograph/built_ins.iso"))
+    std::fs::remove_file(daemon.0.path().join("__isograph/sources/built_ins.iso"))
         .expect("compile wrote the file");
     wait_until(daemon.reference(), || {
         generated_files(daemon.reference()) == generated
@@ -2101,7 +2101,7 @@ fn compile_prints_source_errors_and_writes_only_the_built_ins() {
     assert_eq!(output.status.code(), 1.wrap_some());
     let errors = stdout(output.reference());
     assert!(errors.contains("model.iso:1:19"), "{errors}");
-    let built_ins = daemon.0.path().join("__isograph/built_ins.iso");
+    let built_ins = daemon.0.path().join("__isograph/sources/built_ins.iso");
     assert!(
         generated_files(daemon.reference())
             .keys()

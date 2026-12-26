@@ -449,7 +449,7 @@ fn readonly_place_error<TProfile: CompilationProfile>(
         return None;
     }
     Diagnostic::new(
-        "The directive `@readonly` can only be used in `__isograph/built_ins.iso`, which the compiler writes.",
+        "The directive `@readonly` can only be used in `__isograph/sources/built_ins.iso`, which the compiler writes.",
         LiteralSpan(directive.location),
     )
     .wrap_some()

@@ -12,6 +12,9 @@ use crate::{CompilationProfile, IsographDb, artifact_folder};
 
 const FILE_NAME: &str = "built_ins.iso";
 
+/// The folder in the artifact folder whose files are source files.
+const SOURCES_FOLDER: &str = "sources";
+
 pub(crate) const TEXT: &str = concat!(
     "\
 // The Isograph compiler generated this file. Do not edit it.
@@ -28,8 +31,8 @@ pub fn built_ins_file() -> (ArtifactPath, String) {
 }
 
 fn path_in_artifact_folder() -> ArtifactPath {
-    ArtifactPath::try_from(FILE_NAME.to_owned())
-        .expect("the name of a file is the path of an artifact")
+    ArtifactPath::try_from(format!("{SOURCES_FOLDER}/{FILE_NAME}"))
+        .expect("the name of a file in a folder is the path of an artifact")
 }
 
 /// The path of the generated file, which does not have to exist. The default
@@ -50,10 +53,13 @@ pub(crate) fn built_ins_path<TProfile: CompilationProfile>(
     .ok()
 }
 
-/// Whether `path` names the generated file, also in the artifact folder of an
+/// Whether `path` is in the sources folder of an artifact folder, also of an
 /// earlier config or of another project.
-pub(crate) fn is_built_ins_file(path: &Path) -> bool {
-    path.ends_with(Path::new(ISOGRAPH_FOLDER).join(FILE_NAME))
+pub(crate) fn is_in_sources_folder(path: &Path) -> bool {
+    let sources = Path::new(ISOGRAPH_FOLDER).join(SOURCES_FOLDER);
+    path.ancestors()
+        .skip(1)
+        .any(|folder| folder.ends_with(sources.as_path()))
 }
 
 #[cfg(test)]
@@ -113,16 +119,16 @@ mod tests {
     fn the_path_is_in_the_artifact_folder_or_in_the_default_one() {
         let mut db = db_with(&[]);
         for (config, path) in [
-            (r#"{"source_files":[]}"#, "__isograph/built_ins.iso"),
+            (r#"{"source_files":[]}"#, "__isograph/sources/built_ins.iso"),
             (
                 r#"{"source_files":[],"output_directory":"../proj/src"}"#,
-                "src/__isograph/built_ins.iso",
+                "src/__isograph/sources/built_ins.iso",
             ),
             (
                 r#"{"source_files":[],"output_directory":"../other"}"#,
-                "../other/__isograph/built_ins.iso",
+                "../other/__isograph/sources/built_ins.iso",
             ),
-            ("{}", "__isograph/built_ins.iso"),
+            ("{}", "__isograph/sources/built_ins.iso"),
         ] {
             db.set(ConfigFile::Readable(ConfigText::Json(config.to_owned())));
             assert_eq!(
@@ -135,8 +141,8 @@ mod tests {
 
     #[test]
     fn an_edit_of_the_copy_does_not_change_the_text() {
-        let path = source_path("__isograph/built_ins.iso");
-        let mut db = db_with(&[("__isograph/built_ins.iso", "on disk")]);
+        let path = source_path("__isograph/sources/built_ins.iso");
+        let mut db = db_with(&[("__isograph/sources/built_ins.iso", "on disk")]);
         db.set_editor_buffer(CLIENT, path, "in the editor".to_owned());
         assert_eq!(
             file_contents(db.reference(), CLIENT, path).as_deref(),
@@ -147,7 +153,7 @@ mod tests {
     #[test]
     fn the_declarations_have_no_errors_next_to_entities_called_like_their_type_parameters() {
         let db = db_with(&[("src/a.ts", "iso(`entity E`) iso(`entity T`)")]);
-        for path in ["__isograph/built_ins.iso", "src/a.ts"] {
+        for path in ["__isograph/sources/built_ins.iso", "src/a.ts"] {
             assert_eq!(
                 compiler_errors_in_file(db.reference(), CLIENT, source_path(path)),
                 &Vec::new().wrap_ok().wrap_some(),

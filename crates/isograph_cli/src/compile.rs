@@ -1025,7 +1025,6 @@ mod generation_tests {
     const BROKEN: &str = "iso(`fn`)";
 
     const ARTIFACT_FILES: [&str; 10] = [
-        "built_ins.iso",
         "entities/Root/fields/HomeRoute/output_type.ts",
         "entities/Root/fields/HomeRoute/param_type.ts",
         "entities/Root/fields/id/output_type.ts",
@@ -1033,6 +1032,7 @@ mod generation_tests {
         "iso.ts",
         "loadables/ec89c1d503b6a7b9/loadable.ts",
         "record_plans/d8a2f7577a778b60.ts",
+        "sources/built_ins.iso",
         "tsconfig.json",
         "types.ts",
     ];

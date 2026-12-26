@@ -1,4 +1,4 @@
-__isograph/built_ins.iso
 __isograph/iso.ts
+__isograph/sources/built_ins.iso
 __isograph/tsconfig.json
 __isograph/types.ts
