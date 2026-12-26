@@ -121,15 +121,14 @@ fn constructed_member_type<TProfile: CompilationProfile>(
 }
 
 /// The variables that a value at `parent` can use and that fit `expected`. A
-/// variable whose own type has an error fits. `None` in the arguments of a
-/// directive, which accept no variable.
+/// variable whose own type has an error fits.
 pub fn variables_for_value<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     parent: &NonConstantValueParent<'a>,
     expected: Option<&IsoType>,
-) -> Option<impl Iterator<Item = &'a VariableDeclaration>> {
-    variables_in_scope(parent)?
+) -> impl Iterator<Item = &'a VariableDeclaration> {
+    variables_in_scope(parent)
         .filter(move |(variable, type_parameters)| {
             expected.is_none_or(|expected| {
                 let annotation = variable.type_.reference();
@@ -138,7 +137,6 @@ pub fn variables_for_value<'a, TProfile: CompilationProfile>(
             })
         })
         .map(|(variable, _)| variable)
-        .wrap_some()
 }
 
 /// The entities whose values fit `expected`, by name.
