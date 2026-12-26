@@ -61,7 +61,7 @@ fn visit_program(
                     file_span(call.literal.text.span),
                     call.export
                         .map_or(TypeScriptLiteralContext::NotExported, |name| {
-                            TypeScriptLiteralContext::Exported(name.sym.as_ref().intern().to())
+                            TypeScriptLiteralContext::Exported(name.intern().to())
                         }),
                 ),
             })

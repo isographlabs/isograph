@@ -122,7 +122,7 @@ impl HostLanguage for TypeScriptHostLanguage {
                 if let TypeScriptLiteralContext::NotExported = context {
                     errors.push(Diagnostic::new(
                         format!(
-                            "This isograph field literal must be exported as a named export, for example as `export const {}`",
+                            "This isograph field literal must be exported, for example as `export const {}`",
                             selectable.name.item
                         ),
                         LiteralSpan(selectable.name.location),
@@ -135,7 +135,7 @@ impl HostLanguage for TypeScriptHostLanguage {
                 {
                     errors.push(Diagnostic::new(
                         format!(
-                            "This isograph entity literal must be exported as a named export, for example as `export const {}`",
+                            "This isograph entity literal must be exported, for example as `export const {}`",
                             entity.name.item
                         ),
                         LiteralSpan(entity.name.location),
@@ -282,6 +282,47 @@ mod tests {
                     + extracted[0].literal.iso_literal_text.len()],
             extracted[0].literal.iso_literal_text
         );
+    }
+
+    #[test]
+    fn a_literal_has_the_name_with_which_its_file_exports_it() {
+        for (export, name) in [
+            ("export { page };", "page".wrap_some()),
+            ("export { page as other };", "other".wrap_some()),
+            ("export { page as z, page as a };", "a".wrap_some()),
+            ("export { page as a, page };", "page".wrap_some()),
+            (
+                "export { page as z }; export default page;",
+                "z".wrap_some(),
+            ),
+            ("export { page as default };", "default".wrap_some()),
+            ("export default page;", "default".wrap_some()),
+            ("export { page as 'a page' };", None),
+            ("export type { page };", None),
+            ("export { type page };", None),
+            ("export { page } from './other';", None),
+            ("export { other };", None),
+            ("function f() { const other = page; } export {};", None),
+        ] {
+            let source = format!("const page = iso(`field Pet.page`)(read); {export}");
+            assert_eq!(
+                super::context(&extract(source.as_str())[0]),
+                name.map_or(TypeScriptLiteralContext::NotExported, interned_export),
+                "{export}"
+            );
+        }
+        for (source, name) in [
+            (
+                "export default iso(`field Pet.page`)(read);",
+                interned_export("default"),
+            ),
+            (
+                "export const page = iso(`field Pet.page`)(read); export default page;",
+                interned_export("page"),
+            ),
+        ] {
+            assert_eq!(super::context(&extract(source)[0]), name, "{source}");
+        }
     }
 
     #[test]
@@ -622,7 +663,8 @@ mod memo_tests {
 
     const EMPTY_LITERAL: &str = "Expected a declaration. An isograph literal cannot be empty.";
 
-    const MISSING_FULL_NAME_EXPORT: &str = "This isograph field literal must be exported as a named export, for example as `export const fullName`";
+    const MISSING_FULL_NAME_EXPORT: &str =
+        "This isograph field literal must be exported, for example as `export const fullName`";
     const RESERVED_SELECTION_NAME: &str =
         "TypeScript selections cannot use `__proto__` as an output name. Use a different alias.";
     const THEN_OUTPUT_NAME: &str = "TypeScript selections cannot use `then` as an output name. When a promise resolves to an object with a function named `then`, JavaScript calls that function, and the promise may never resolve. Use a different alias.";
@@ -973,7 +1015,7 @@ iso(`fn() => HomeRoute`)";
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
             Diagnostic::new(
-                "This isograph entity literal must be exported as a named export, for example as `export const User`",
+                "This isograph entity literal must be exported, for example as `export const User`",
                 name_span(&literal, "User")
             )
             .wrap_vec()

@@ -1492,6 +1492,36 @@ fn two_selection_sets_that_differ_in_one_place_have_two_record_plan_files() {
 }
 
 #[test]
+fn an_import_has_the_name_with_which_the_file_exports_the_literal() {
+    let artifacts = generated(&[
+        (
+            HOME_PAGE,
+            "
+                const a = iso(`field Root.a`)(() => null);
+                const b = iso(`field Root.b`)(() => null);
+                export { a as renamed };
+                export default b;
+            ",
+        ),
+        ("src/User.ts", "export default iso(`entity User`)<null>();"),
+    ]);
+    for (path, import) in [
+        (
+            "entities/Root/fields/a/output_type.ts",
+            "import type { renamed as resolver } from",
+        ),
+        (
+            "entities/Root/fields/b/output_type.ts",
+            "import type { default as resolver } from",
+        ),
+        ("types.ts", "import type { default as User__entity } from"),
+    ] {
+        let text = text_at(artifacts.as_slice(), path);
+        assert!(text.contains(import), "{path}: {text}");
+    }
+}
+
+#[test]
 fn an_entity_literal_that_is_not_exported_is_an_error() {
     let db = project(&[(
         HOME_PAGE,
@@ -1502,7 +1532,7 @@ fn an_entity_literal_that_is_not_exported_is_an_error() {
     )]);
     assert_eq!(
         error_message(db.reference()),
-        "The `entity User` literal is not assigned to an exported const."
+        "The `entity User` literal is not exported."
     );
 }
 
@@ -1517,7 +1547,7 @@ fn a_field_literal_that_is_not_exported_is_an_error() {
     )]);
     assert_eq!(
         error_message(db.reference()),
-        "The `field T.Only` literal is not assigned to an exported const."
+        "The `field T.Only` literal is not exported."
     );
 }
 

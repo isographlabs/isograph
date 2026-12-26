@@ -32,7 +32,7 @@ const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLo
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum TypeScriptLiteralContext {
-    /// The value of the call is the value of this exported constant.
+    /// The file exports the value of the call with this name.
     Exported(ConstExportName),
     NotExported,
     /// The file of the literal has a syntax error.

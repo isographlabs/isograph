@@ -379,7 +379,7 @@ impl ModuleImports {
         self.identifier(LocalName::Import(ImportedName::IsoTypeAlias(entity)))
     }
 
-    /// `typeof <E>__entity`, where `<E>__entity` is the exported const of
+    /// `typeof <E>__entity`, where `<E>__entity` is the exported value of
     /// `entity`, imported as a type.
     pub(crate) fn entity_type(
         &mut self,

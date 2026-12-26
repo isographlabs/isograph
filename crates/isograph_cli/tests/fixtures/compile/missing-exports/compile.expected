@@ -1,18 +1,12 @@
-src/Session.ts:1:13: This isograph entity literal must be exported as a named export, for example as `export const Session`
+src/Session.ts:1:13: This isograph entity literal must be exported, for example as `export const Session`
 iso(`entity Session`)<string>();
             ^^^^^^^
 iso(`struct NeedsNoExport(String)`);
 
-src/fields.ts:1:37: This isograph field literal must be exported as a named export, for example as `export const notExported`
+src/fields.ts:1:37: This isograph field literal must be exported, for example as `export const notExported`
 const notExported = iso(`field Root.notExported`)(() => null);
                                     ^^^^^^^^^^^
 export default iso(`field Root.defaultExport`)(() => null);
 export const otherName = iso(`field Root.fullName`)(() => null);
 
-src/fields.ts:2:32: This isograph field literal must be exported as a named export, for example as `export const defaultExport`
-const notExported = iso(`field Root.notExported`)(() => null);
-export default iso(`field Root.defaultExport`)(() => null);
-                               ^^^^^^^^^^^^^
-export const otherName = iso(`field Root.fullName`)(() => null);
-
-3 errors
+2 errors

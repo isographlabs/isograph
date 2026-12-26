@@ -931,7 +931,7 @@ mod tests {
                 }
                 .wrap_some(),
                 related_information: Vec::new(),
-                message: "This isograph field literal must be exported as a named export, for example as `export const HomeRoute`".to_owned(),
+                message: "This isograph field literal must be exported, for example as `export const HomeRoute`".to_owned(),
             }
             .wrap_vec()
         );

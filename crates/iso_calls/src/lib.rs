@@ -6,13 +6,14 @@ mod loadable;
 mod parse;
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 
 use isograph_config::ISOGRAPH_FOLDER;
 use prelude::Postfix;
 use swc_common::{Span, SyntaxContext};
 use swc_ecma_ast::{
-    CallExpr, Callee, Decl, Expr, ExprOrSpread, ExprStmt, Ident, Module, ModuleDecl, ModuleItem,
-    Program, TplElement, VarDeclKind,
+    CallExpr, Callee, Decl, Expr, ExprOrSpread, ExprStmt, Module, ModuleDecl, ModuleExportName,
+    ModuleItem, Program, TplElement, VarDeclKind,
 };
 use swc_ecma_visit::{Visit, VisitWith};
 
@@ -44,8 +45,8 @@ pub enum IsoCall<'a> {
 
 pub struct IsoExpression<'a> {
     pub literal: IsoLiteral<'a>,
-    /// The exported constant that holds the value of the call.
-    pub export: Option<&'a Ident>,
+    /// The name with which the file exports the value of the call.
+    pub export: Option<&'a str>,
 }
 
 /// What a correct call of `iso` gives at run time.
@@ -80,8 +81,86 @@ pub fn visit_iso_calls(
     }
     program.visit_with(&mut IsoCalls {
         context: iso_context(program, unresolved),
+        export_names: program.as_module().map_or_else(BTreeMap::new, export_names),
         visit,
     });
+}
+
+const DEFAULT_EXPORT: &str = "default";
+
+/// The name with which a module exports a variable. If there are several, the
+/// smallest one is used.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum ExportName<'a> {
+    /// The name of the variable itself.
+    Own,
+    Other(&'a str),
+    Default,
+}
+
+impl<'a> ExportName<'a> {
+    fn new(variable: &str, name: &'a str) -> Self {
+        match name {
+            DEFAULT_EXPORT => ExportName::Default,
+            name if name == variable => ExportName::Own,
+            name => ExportName::Other(name),
+        }
+    }
+
+    fn as_str(self, variable: &'a str) -> &'a str {
+        match self {
+            ExportName::Own => variable,
+            ExportName::Other(name) => name,
+            ExportName::Default => DEFAULT_EXPORT,
+        }
+    }
+}
+
+/// The exported variables of a module. A name that is not an identifier, as in
+/// `export { a as "b c" }`, is left out.
+fn export_names(module: &Module) -> BTreeMap<&str, ExportName<'_>> {
+    let mut names = BTreeMap::new();
+    let mut add = |variable, name| {
+        names
+            .entry(variable)
+            .and_modify(|best: &mut ExportName<'_>| *best = (*best).min(name))
+            .or_insert(name);
+    };
+    let declarations = module.body.iter().filter_map(ModuleItem::as_module_decl);
+    declarations.for_each(|declaration| match declaration {
+        ModuleDecl::ExportDecl(export) => {
+            let variables = export
+                .decl
+                .as_var()
+                .into_iter()
+                .flat_map(|vars| &vars.decls);
+            variables
+                .filter_map(|variable| variable.name.as_ident())
+                .for_each(|name| add(name.sym.as_ref(), ExportName::Own));
+        }
+        ModuleDecl::ExportNamed(export) if export.src.is_none() && !export.type_only => {
+            let specifiers = export.specifiers.iter().filter_map(|item| item.as_named());
+            specifiers
+                .filter(|specifier| !specifier.is_type_only)
+                .for_each(|specifier| {
+                    let exported = specifier.exported.as_ref();
+                    if let ModuleExportName::Ident(variable) = specifier.orig.reference()
+                        && let ModuleExportName::Ident(name) =
+                            exported.unwrap_or(specifier.orig.reference())
+                    {
+                        let variable = variable.sym.as_ref();
+                        add(variable, ExportName::new(variable, name.sym.as_ref()));
+                    }
+                });
+        }
+        ModuleDecl::ExportDefaultExpr(export) => {
+            if let Expr::Ident(variable) = export.expr.as_ref() {
+                add(variable.sym.as_ref(), ExportName::Default);
+            }
+        }
+        _ => {}
+    });
+    names
 }
 
 /// The context of the name `iso` where it is the generated function. That is an
@@ -154,12 +233,13 @@ fn renamed_iso_imports(module: &Module) -> impl Iterator<Item = IsoMistake> + '_
         })
 }
 
-struct IsoCalls<F> {
+struct IsoCalls<'a, F> {
     context: SyntaxContext,
+    export_names: BTreeMap<&'a str, ExportName<'a>>,
     visit: F,
 }
 
-impl<F: FnMut(Result<IsoCall<'_>, IsoMistake>)> Visit for IsoCalls<F> {
+impl<F: FnMut(Result<IsoCall<'_>, IsoMistake>)> Visit for IsoCalls<'_, F> {
     fn visit_module(&mut self, module: &Module) {
         module.body.iter().for_each(|item| self.module_item(item));
     }
@@ -177,17 +257,27 @@ impl<F: FnMut(Result<IsoCall<'_>, IsoMistake>)> Visit for IsoCalls<F> {
     }
 }
 
-impl<F: FnMut(Result<IsoCall<'_>, IsoMistake>)> IsoCalls<F> {
+impl<F: FnMut(Result<IsoCall<'_>, IsoMistake>)> IsoCalls<'_, F> {
     fn module_item(&mut self, item: &ModuleItem) {
-        if let ModuleItem::ModuleDecl(ModuleDecl::ExportDecl(export)) = item
-            && let Decl::Var(vars) = export.decl.reference()
+        if let ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultExpr(export)) = item {
+            return self.expression(export.expr.reference(), DEFAULT_EXPORT.wrap_some());
+        }
+        let export = item.as_module_decl().and_then(ModuleDecl::as_export_decl);
+        let declaration = export
+            .map(|export| export.decl.reference())
+            .or_else(|| item.as_stmt()?.as_decl());
+        if let Some(Decl::Var(vars)) = declaration
             && vars.kind == VarDeclKind::Const
         {
             vars.decls.iter().for_each(|decl| {
                 decl.name.visit_with(self);
                 if let Some(init) = decl.init.as_deref() {
-                    let name = decl.name.as_ident().map(|binding| binding.id.reference());
-                    self.expression(init, name);
+                    let export = decl.name.as_ident().and_then(|name| {
+                        let variable = name.sym.as_ref();
+                        let export = self.export_names.get(variable)?;
+                        export.as_str(variable).wrap_some()
+                    });
+                    self.expression(init, export);
                 }
             });
         } else {
@@ -195,7 +285,7 @@ impl<F: FnMut(Result<IsoCall<'_>, IsoMistake>)> IsoCalls<F> {
         }
     }
 
-    fn expression(&mut self, expr: &Expr, export: Option<&Ident>) {
+    fn expression(&mut self, expr: &Expr, export: Option<&str>) {
         let Some(literal) = iso_literal(expr, self.context) else {
             expr.visit_children_with(self);
             return;

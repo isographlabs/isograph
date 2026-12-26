@@ -30,7 +30,7 @@ where
         .ok_or_else(|| Diagnostic::new(format!("Type `{entity}` has no source export."), None))?;
     let TypeScriptLiteralContext::Exported(name) = context.dereference() else {
         return Diagnostic::new(
-            format!("The `entity {entity}` literal is not assigned to an exported const."),
+            format!("The `entity {entity}` literal is not exported."),
             None,
         )
         .wrap_err();
@@ -52,7 +52,7 @@ where
     let TypeScriptLiteralContext::Exported(name) = context.dereference() else {
         return Diagnostic::new(
             format!(
-                "The `field {}` literal is not assigned to an exported const.",
+                "The `field {}` literal is not exported.",
                 written_field_name(db, client, field)
             ),
             None,
