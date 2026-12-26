@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
+use common_lang_types::{
+    EntityName, ProvidedDeclarationId, RelativePathToSourceFile, SelectableName,
+};
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
 use iso_types::built_in;
@@ -8,15 +10,18 @@ use isograph_parser::IsoLiteralItem;
 use pico_macros::memo;
 use prelude::Postfix;
 
+use crate::iso_literals::parsed_item;
+use crate::provided_declarations::provided_texts;
 use crate::selectable_definition::{SelectableDefinition, definitions_in_item};
 use crate::{
     ClientId, CompilationProfile, DeclarationId, FieldOwner, IsographDb, LiteralId,
     iso_literals_in_file, parsed_iso_literal, source_file_paths,
 };
 
-/// The literals that define each name, in path order and then in the order of
-/// the file. A struct defines its own name and the names of its members. Only
-/// the first definition of a struct defines members.
+/// What defines each name: the declarations of the plugins, and then the
+/// literals in path order and in the order of the file. A struct defines its
+/// own name and the names of its members. Only the first definition of a struct
+/// defines members.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct DeclarationIndex {
     pub entities: BTreeMap<EntityName, BTreeSet<DeclarationId>>,
@@ -24,12 +29,76 @@ pub(crate) struct DeclarationIndex {
     pub loadables: BTreeSet<LiteralId>,
 }
 
+/// The names that items define, each with the ID of its item.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct DefinedNames<TId> {
+    entities: Vec<(EntityName, TId)>,
+    fields: Vec<(FieldOwner, SelectableName, TId)>,
+    members: Vec<(EntityName, SelectableName, TId)>,
+}
+
+impl<TId> Default for DefinedNames<TId> {
+    fn default() -> Self {
+        Self {
+            entities: Vec::new(),
+            fields: Vec::new(),
+            members: Vec::new(),
+        }
+    }
+}
+
+impl<TId: Copy> DefinedNames<TId> {
+    fn add(&mut self, item: &IsoLiteralItem, id: TId) {
+        match item {
+            IsoLiteralItem::Entity(declaration) => {
+                let entity = declaration.name.item.0;
+                self.entities.push((entity, id));
+                let members = definitions_in_item(item);
+                self.members
+                    .extend(members.map(|member| (entity, member.name().item, id)));
+            }
+            IsoLiteralItem::Selectable(declaration) => {
+                let definition = SelectableDefinition::Field(declaration);
+                let name = definition.name().item;
+                self.fields.push((definition.owner(), name, id));
+            }
+            IsoLiteralItem::Loadable(_) => {}
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct DeclarationsInFile {
-    entities: Vec<(EntityName, LiteralId)>,
-    fields: Vec<(FieldOwner, SelectableName, LiteralId)>,
-    members: Vec<(EntityName, SelectableName, LiteralId)>,
+    names: DefinedNames<LiteralId>,
     loadables: Vec<LiteralId>,
+}
+
+impl DeclarationIndex {
+    fn add_field(&mut self, owner: FieldOwner, name: SelectableName, id: DeclarationId) {
+        let names = self.fields.entry(owner).or_default();
+        names.entry(name).or_default().insert(id);
+    }
+
+    /// Returns the members, which are in the index only when their struct is
+    /// the first definition of its name.
+    fn add<TId: Copy + Into<DeclarationId>>(
+        &mut self,
+        names: &DefinedNames<TId>,
+    ) -> impl Iterator<Item = (EntityName, SelectableName, DeclarationId)> {
+        names.entities.iter().for_each(|(name, id)| {
+            let ids = self.entities.entry(name.dereference()).or_default();
+            ids.insert(id.dereference().to());
+        });
+        names.fields.iter().for_each(|(owner, name, id)| {
+            self.add_field(
+                owner.dereference(),
+                name.dereference(),
+                id.dereference().to(),
+            );
+        });
+        let members = names.members.iter().copied();
+        members.map(|(entity, name, id)| (entity, name, id.to()))
+    }
 }
 
 #[memo]
@@ -38,31 +107,34 @@ pub(crate) fn declaration_index<TProfile: CompilationProfile>(
     client: ClientId,
 ) -> DeclarationIndex {
     let mut index = DeclarationIndex::default();
-    let mut members = Vec::new();
+    let mut members = index.add(names_of_plugins(db, client)).collect::<Vec<_>>();
     for path in source_file_paths(db, client) {
         let file = declarations_in_file(db, client, path.dereference());
-        file.entities.iter().for_each(|(name, literal)| {
-            let literals = index.entities.entry(name.dereference()).or_default();
-            literals.insert(literal.dereference().to());
-        });
-        file.fields.iter().for_each(|(owner, name, literal)| {
-            let names = index.fields.entry(owner.dereference()).or_default();
-            let literals = names.entry(name.dereference()).or_default();
-            literals.insert(literal.dereference().to());
-        });
-        members.extend(file.members.iter());
+        members.extend(index.add(file.names.reference()));
         index.loadables.extend(file.loadables.iter());
     }
-    for (entity, name, literal) in members {
+    for (entity, name, id) in members {
         let definitions = index.entities.get(entity.reference());
-        let first = definitions.and_then(|literals| definitions_in_order(entity, literals).next());
-        let literal = DeclarationId::from(literal);
-        if first == literal.wrap_some().wrap_some() {
-            let names = index.fields.entry(FieldOwner::Entity(entity)).or_default();
-            names.entry(name).or_default().insert(literal);
+        let first = definitions.and_then(|ids| definitions_in_order(entity, ids).next());
+        if first == id.wrap_some().wrap_some() {
+            index.add_field(FieldOwner::Entity(entity), name, id);
         }
     }
     index
+}
+
+#[memo]
+fn names_of_plugins<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> DefinedNames<ProvidedDeclarationId> {
+    let mut names = DefinedNames::default();
+    provided_texts(db, client).for_each(|(id, text)| {
+        if let Some(item) = parsed_item(parsed_iso_literal(db, text.to_owned())) {
+            names.add(item, id);
+        }
+    });
+    names
 }
 
 /// The definitions of `entity` out of the `literals` that declare it, the first
@@ -90,7 +162,7 @@ pub(crate) fn literals_declaring_entity<TProfile: CompilationProfile>(
         .unwrap_or_default()
 }
 
-/// The literals that define `name` on `owner` or on a type parameter.
+/// What defines `name` on `owner` or on a type parameter.
 #[memo]
 pub(crate) fn literals_defining<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -240,21 +312,9 @@ fn declarations_in_file<TProfile: CompilationProfile>(
             let Ok(Some(item)) = literal.declaration(parsed) else {
                 return;
             };
-            match item {
-                IsoLiteralItem::Entity(declaration) => {
-                    let entity = declaration.name.item.0;
-                    declarations.entities.push((entity, id));
-                    let members = definitions_in_item(item);
-                    declarations
-                        .members
-                        .extend(members.map(|member| (entity, member.name().item, id)));
-                }
-                IsoLiteralItem::Selectable(declaration) => {
-                    let definition = SelectableDefinition::Field(declaration);
-                    let name = definition.name().item;
-                    declarations.fields.push((definition.owner(), name, id));
-                }
-                IsoLiteralItem::Loadable(_) => declarations.loadables.push(id),
+            declarations.names.add(item, id);
+            if matches!(item, IsoLiteralItem::Loadable(_)) {
+                declarations.loadables.push(id);
             }
         });
     declarations
@@ -299,7 +359,7 @@ mod tests {
         path: RelativePathToSourceFile,
     ) -> usize {
         NAME_READS.fetch_add(1, Ordering::SeqCst);
-        declarations_in_file(db, client, path).fields.len()
+        declarations_in_file(db, client, path).names.fields.len()
     }
 
     #[test]

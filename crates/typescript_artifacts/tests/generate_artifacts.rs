@@ -2,7 +2,9 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, relative_path_from_absolute_and_working_directory,
+    AbsolutePath, CurrentWorkingDirectory, DefinitionLocation, FileSpan, Plugin, PluginName,
+    ProvidedDeclaration, RelativePathToSourceFile,
+    relative_path_from_absolute_and_working_directory,
 };
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText, HostLanguage, IsographDb,
@@ -11,11 +13,38 @@ use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
+use span::Span;
 
 struct TestProfile;
 
 impl CompilationProfile for TestProfile {
     type HostLanguage = TypeScriptHostLanguage;
+}
+
+struct PluginTestProfile;
+
+impl CompilationProfile for PluginTestProfile {
+    type HostLanguage = TypeScriptHostLanguage;
+
+    const PLUGINS: &'static [Plugin] = &[Plugin {
+        name: PluginName("facts"),
+        declarations: |_| {
+            let mut declaration = ProvidedDeclaration::new(DefinitionLocation {
+                path: RelativePathToSourceFile::config_directory(),
+                span: FileSpan(Span::new(0, 0)),
+            });
+            declaration.push("field Root.fact");
+            (declaration.wrap_vec(), Vec::new())
+        },
+    }];
+}
+
+#[test]
+fn a_field_of_a_plugin_has_no_source_export() {
+    assert_eq!(
+        error_message(project_of_profile::<PluginTestProfile>(&[]).reference()),
+        "Field `Root.fact` has no source export."
+    );
 }
 
 const CLIENT: ClientId = ClientId(1);
@@ -33,7 +62,13 @@ const FOUR_KINDS: &str = "
 ";
 
 fn sources(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
-    let mut db = IsographDb::<TestProfile>::default();
+    sources_of_profile(files)
+}
+
+fn sources_of_profile<TProfile: CompilationProfile>(
+    files: &[(&str, &str)],
+) -> IsographDb<TProfile> {
+    let mut db = IsographDb::<TProfile>::default();
     let directory =
         AbsolutePath::try_from(PathBuf::from("/project")).expect("the test path is absolute");
     let directory =
@@ -50,7 +85,13 @@ fn sources(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
 }
 
 fn project(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
-    let mut db = sources(files);
+    project_of_profile(files)
+}
+
+fn project_of_profile<TProfile: CompilationProfile>(
+    files: &[(&str, &str)],
+) -> IsographDb<TProfile> {
+    let mut db = sources_of_profile(files);
     db.set(ConfigFile::Readable(ConfigText::Json(
         r#"{"source_files":["src/**"],"output_directory":"src"}"#.to_owned(),
     )));
@@ -69,7 +110,9 @@ fn artifacts_of(db: &IsographDb<TestProfile>) -> Vec<(ArtifactPath, String)> {
         .collect()
 }
 
-fn error_message(db: &IsographDb<TestProfile>) -> String {
+fn error_message<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+    db: &IsographDb<TProfile>,
+) -> String {
     TypeScriptHostLanguage::generate_artifacts(db, CLIENT)
         .expect_err("the test's project does not print")
         .message

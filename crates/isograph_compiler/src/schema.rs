@@ -27,14 +27,16 @@ use crate::declaration_index::{
 };
 use crate::directive_set::written_description;
 use crate::field_declaration::{field_definition, field_function, field_type, selected_type};
+use crate::iso_literals::parsed_item;
+use crate::provided_declarations::{provided_location, provided_text};
 use crate::resolve_selection::{
     SelectedField, field_key, first_field_parents, literals_of_field, selected_field,
 };
 use crate::selectable_definition::{SelectableDefinition, SelectableFunction, definitions_in_item};
 use crate::validation::SelectableKey;
 use crate::{
-    ClientId, CompilationProfile, DeclarationId, FieldOwner, HostLanguage, IsographDb, NameProblem,
-    iso_literal, iso_literal_start, parsed_iso_literal,
+    ClientId, CompilationProfile, DeclarationId, FieldOwner, HostLanguage, IsographDb, LiteralSpan,
+    NameProblem, iso_literal, iso_literal_start, parsed_iso_literal,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,8 +83,13 @@ pub fn name_location<TProfile: CompilationProfile>(
     literal: DeclarationId,
     name: Span,
 ) -> Option<DefinitionLocation> {
-    let DeclarationId::Literal(literal) = literal;
-    DefinitionLocation::of_name(literal.path, iso_literal_start(db, literal)?, name).wrap_some()
+    match literal {
+        DeclarationId::Provided(provided) => provided_location(db, provided, LiteralSpan(name)),
+        DeclarationId::Literal(literal) => {
+            let start = iso_literal_start(db, literal)?;
+            DefinitionLocation::of_name(literal.path, start, name).wrap_some()
+        }
+    }
 }
 
 /// The location of each definition of `name`. A built-in entity has a
@@ -511,7 +518,9 @@ pub(crate) fn literal_context<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: DeclarationId,
 ) -> Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)> {
-    let DeclarationId::Literal(literal) = literal;
+    let DeclarationId::Literal(literal) = literal else {
+        return None;
+    };
     let source = iso_literal(db, literal).as_ref()?;
     (literal.path, source.context.as_ref()?).wrap_some()
 }
@@ -760,13 +769,22 @@ pub(crate) fn literal_item<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     id: DeclarationId,
 ) -> Option<SourceIsoLiteralItem<'_>> {
-    let DeclarationId::Literal(literal) = id;
-    let source = iso_literal(db, literal).as_ref()?;
-    let parsed = parsed_iso_literal(db, source.iso_literal_text.clone());
+    let (text, item) = match id {
+        DeclarationId::Provided(provided) => {
+            let text = provided_text(db, provided).as_ref()?;
+            (text, parsed_item(parsed_iso_literal(db, text.clone()))?)
+        }
+        DeclarationId::Literal(literal) => {
+            let source = iso_literal(db, literal).as_ref()?;
+            let text = source.iso_literal_text.reference();
+            let parsed = parsed_iso_literal(db, text.clone());
+            (text, source.declaration(parsed).ok()??)
+        }
+    };
     SourceIsoLiteralItem {
         id,
-        text: source.iso_literal_text.as_str(),
-        item: source.declaration(parsed).ok()??,
+        text: text.as_str(),
+        item,
     }
     .wrap_some()
 }

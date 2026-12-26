@@ -64,7 +64,7 @@ These are signs that a change breaks this rule:
 
 ### Sources
 
-The compiler holds a list of sources. A source is anything that defines entities and selectables. Every source implements one trait, and the core knows a source only through that trait.
+The compiler holds a list of sources. A source is anything that defines entities and selectables. A plugin is a source, and the profile of the compiler has a list of plugins. The core knows a plugin only as a name and a function that returns declarations. Each declaration is iso text, such as `struct User { name: String }`, with the location of each name in the file that the plugin read.
 
 - The built-in entities of the iso types are one source.
 - The iso literals in the project's file tree are another source.
@@ -75,7 +75,7 @@ To find the entity with a given name, the core asks each source in the list for 
 
 The core does not know what a source reads. A source is not assumed to be a file, a set of files, or a schema document. The iso literals are not privileged: they are one entry in the list, and the core reaches them the way it reaches any other source.
 
-A reference to an entity or a selectable is written in a context, and the context determines the set of sources that the reference can name. The built-in entities come before the iso literals, so a built-in entity is the first definition of its name. The iso literals order their definitions of a name by the text of the path of the source file, then by the position in the file. The place of any other source in the order is decided when that source exists. Lookup asks each source in the set, and the rule above applies within the set: the first definition of a name is the definition of the name, and each later definition is an error at that definition. Go to definition on a use of the name lists every definition.
+A reference to an entity or a selectable is written in a context, and the context determines the set of sources that the reference can name. The built-in entities come first, so a built-in entity is the first definition of its name. The declarations of the plugins are next, by the name of the plugin and then in the order in which the plugin returns them. The iso literals are last. They order their definitions of a name by the text of the path of the source file, then by the position in the file. Lookup asks each source in the set, and the rule above applies within the set: the first definition of a name is the definition of the name, and each later definition is an error at that definition. Go to definition on a use of the name lists every definition.
 
 The set differs between contexts. The set of the application does not contain the source that defines `users`, so the application cannot name `users`. The declaration of `validatedUser` is written in a context whose set does contain that source.
 
@@ -87,7 +87,7 @@ The compiler does not support names that differ only in case. Two entities canno
 
 In this document, "source file" keeps its existing meaning: a file of the project that contains iso literals. A source is not a source file.
 
-The list of sources and its trait are the intended design and are not implemented. The core reads the built-in entities and the iso literals directly, and they are the only sources.
+The list of plugins exists, but it is empty, so the built-in entities and the iso literals are the only sources. The core reads these two directly.
 
 A function constructs a field's value. The function produces the value by any means: it reads its record, calls a REST endpoint, opens a subscription. The framework does not know which means the function uses, and it does not inspect the value.
 
@@ -99,13 +99,11 @@ A project in which every entity and selectable is declared in iso literals, and 
 
 Not designed yet:
 
-- The trait that a source implements, and how a project configures its list of sources.
+- How a project configures its list of plugins.
 - What delimits a context, and how the set of sources of a context is stated.
 - How a layer states what it exposes, and what a re-exposed entity or selectable is.
 - The form of the information that a provided selectable carries for the execution plan.
 - How the step of a provided selectable receives a value that the compiler computes from the selections under that step, such as query text.
-
-Until the plugin interface exists, no plugin provides an entity or a selectable, and the built-in entities and the iso literals are the only definitions.
 
 ## Errors
 
@@ -184,7 +182,7 @@ trait RuntimeFramework {}
 
 `TRuntimeFramework: RuntimeFramework` encodes the runtime the generated artifacts target, for example that this is a React application.
 
-The code has one type parameter, `CompilationProfile`, whose only associated type is `HostLanguage`. The `NetworkProtocol` trait is deleted, and the list of sources is not implemented.
+The code has one type parameter, `CompilationProfile`, with the associated type `HostLanguage` and the list of plugins, `PLUGINS`. The `NetworkProtocol` trait is deleted.
 
 ## Entity
 
@@ -239,7 +237,7 @@ A selectable declaration's parent is a type. The type may name an entity from an
 
 ## EntityDeclaration
 
-An `EntityDeclaration` adds a named entity. The iso keyword decides its shape: `entity` declares an opaque entity, whose type the host language defines; `struct` declares a wrapper of one type or a record of keys; `enum` declares a list of variants, each with or without a payload of one type. A variant that declares no payload has a payload of type `Unit`. A declaration may write type parameters after its name. The type in parentheses of a wrapper comes next. The parser then accepts an optional directive list, before the braces of a record or an enum; validation accepts `@description` there. The description appears on hover at the declaration and uses of the type. A variant and a key of a record can each end with directives, and their description appears on hover at the declaration and at the uses of the name. A named entity that a plugin provides is not an entity declaration. GraphQL `type User` and `scalar ID` are not this form.
+An `EntityDeclaration` adds a named entity. The iso keyword decides its shape: `entity` declares an opaque entity, whose type the host language defines; `struct` declares a wrapper of one type or a record of keys; `enum` declares a list of variants, each with or without a payload of one type. A variant that declares no payload has a payload of type `Unit`. A declaration may write type parameters after its name. The type in parentheses of a wrapper comes next. The parser then accepts an optional directive list, before the braces of a record or an enum; validation accepts `@description` there. The description appears on hover at the declaration and uses of the type. A variant and a key of a record can each end with directives, and their description appears on hover at the declaration and at the uses of the name. A plugin provides a named entity as the text of an entity declaration.
 
 ```rust
 struct EntityDeclaration {
@@ -354,7 +352,7 @@ The value of a struct without braces, such as `struct Name(String)`, has no memb
 
 ## SelectableDeclaration
 
-A `SelectableDeclaration` adds a selectable. The iso keyword is `field`. A selectable that a plugin provides is not a selectable declaration. A GraphQL field is not this form.
+A `SelectableDeclaration` adds a selectable. The iso keyword is `field`. A plugin provides a selectable as the text of a selectable declaration.
 
 Every selectable declaration produces exactly one selectable. Not every selectable comes from a selectable declaration.
 
