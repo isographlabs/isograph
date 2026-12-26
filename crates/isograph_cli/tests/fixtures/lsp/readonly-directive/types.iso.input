@@ -1,0 +1,2 @@
+entity  Page  @readonly
+entity  Photo

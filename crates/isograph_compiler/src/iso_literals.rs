@@ -10,7 +10,7 @@ use pico_macros::memo;
 use prelude::Postfix;
 use span::WithSpan;
 
-use crate::directive_set::builtin_directive_of;
+use crate::directive_set::readonly_directive_of;
 use crate::host_language::{
     CompilationProfile, ExtractedIsoLiterals, HostLanguage, IsoLiteral, IsoLiteralExtraction,
     IsoSourceKind,
@@ -108,7 +108,7 @@ pub fn standalone_declaration_error(parsed: &ParsedIsoLiteral) -> Option<Diagnos
             // The compiler knows the host type of a built-in entity.
             if let Ok(slot) = parsed.item.as_ref()
                 && let IsoLiteralItem::Entity(declaration) = slot.item.item.item.reference()
-                && builtin_directive_of(declaration).is_some()
+                && readonly_directive_of(declaration).is_some()
             {
                 return None;
             }

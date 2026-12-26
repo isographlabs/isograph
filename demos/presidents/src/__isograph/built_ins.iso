@@ -2,36 +2,36 @@
 // The compiler replaces it.
 // It declares the entities that every project has.
 
-entity Array<T> @builtin @description("A list. Every item has the type `T`.")
+entity Array<T> @readonly @description("A list. Every item has the type `T`.")
 
-entity Boolean @builtin @description("`true` or `false`.")
+entity Boolean @readonly @description("`true` or `false`.")
 
-enum Never @builtin @description(
+enum Never @readonly @description(
   "An enum without variants. It has no values."
 ) {}
 
-entity Number @builtin @description("A 64-bit floating-point number.")
+entity Number @readonly @description("A 64-bit floating-point number.")
 
-enum Option<T> @builtin @description(
+enum Option<T> @readonly @description(
   "A value that can be missing. It is `Some` with a value of type `T`, or `None`."
 ) {
   None
   Some(T)
 }
 
-enum Result<T, E> @builtin @description(
+enum Result<T, E> @readonly @description(
   "The result of an operation that can fail. It is `Ok` with a value of type `T`, or `Err` with an error of type `E`."
 ) {
   Err(E)
   Ok(T)
 }
 
-entity Root @builtin @description(
+entity Root @readonly @description(
   "The start of an application. A `fn` literal selects a field of `Root`."
 )
 
-entity String @builtin @description("A piece of text.")
+entity String @readonly @description("A piece of text.")
 
-entity Unit @builtin @description(
+entity Unit @readonly @description(
   "A type with only one value. A variant that declares no type, such as `None`, holds this value."
 )

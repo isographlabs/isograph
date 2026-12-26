@@ -21,7 +21,7 @@ use crate::{ArgumentDefinition, ClientId, CompilationProfile, IsographDb};
 pub const DISPOSABLE_DIRECTIVE: &str = "disposable";
 pub const ID_DIRECTIVE: &str = "id";
 pub const DESCRIPTION_DIRECTIVE: &str = "description";
-const BUILTIN_DIRECTIVE: &str = "builtin";
+const READONLY_DIRECTIVE: &str = "readonly";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectiveDefinition {
@@ -43,9 +43,9 @@ pub(crate) fn id_directive() -> DirectiveDefinition {
     }
 }
 
-pub(crate) fn builtin_directive() -> DirectiveDefinition {
+pub(crate) fn readonly_directive() -> DirectiveDefinition {
     DirectiveDefinition {
-        name: BUILTIN_DIRECTIVE.intern().to(),
+        name: READONLY_DIRECTIVE.intern().to(),
         parameters: vec![],
     }
 }
@@ -161,11 +161,11 @@ pub(crate) fn directive_named(
         .find(|directive| directive.item.name.item.0 == name)
 }
 
-pub(crate) fn builtin_directive_of(
+pub(crate) fn readonly_directive_of(
     declaration: &EntityDeclaration,
 ) -> Option<&WithSpan<IsographFieldDirective>> {
     let list = declaration.directive_set.as_ref()?;
-    directive_named(list.item.reference(), builtin_directive().name)
+    directive_named(list.item.reference(), readonly_directive().name)
 }
 
 /// `Err` when no directive has the name and a directive did not parse.

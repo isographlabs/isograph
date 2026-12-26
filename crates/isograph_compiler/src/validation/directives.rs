@@ -9,8 +9,8 @@ use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use super::DirectiveTarget;
 use crate::check_value::{Callee, check_arguments};
 use crate::directive_set::{
-    DirectiveDefinition, builtin_directive, description_directive, disposable_directive,
-    id_directive,
+    DirectiveDefinition, description_directive, disposable_directive, id_directive,
+    readonly_directive,
 };
 use crate::entity_definition::declared_body;
 use crate::schema::keyword_of;
@@ -20,7 +20,7 @@ impl DirectiveTarget {
     fn accepted_directives(self) -> Vec<DirectiveDefinition> {
         match self {
             Self::Field => vec![description_directive(), disposable_directive()],
-            Self::BuiltInEntity(_) => vec![builtin_directive(), description_directive()],
+            Self::BuiltInEntity(_) => vec![readonly_directive(), description_directive()],
             Self::RecordKey => vec![description_directive(), id_directive()],
             Self::Entity(_) | Self::Variant | Self::Parameter => description_directive().wrap_vec(),
             Self::Loadable | Self::Selection => vec![],

@@ -1346,14 +1346,14 @@ mod validation_tests {
     }
 
     #[test]
-    fn only_the_file_of_the_built_in_entities_accepts_the_builtin_directive() {
+    fn only_the_file_of_the_built_in_entities_accepts_the_readonly_directive() {
         for (declaration, keyword) in [
-            ("entity Page @builtin", "entity"),
-            ("enum Choice<T> @builtin { None, Some(T) }", "enum"),
+            ("entity Page @readonly", "entity"),
+            ("enum Choice<T> @readonly { None, Some(T) }", "enum"),
         ] {
             let error = (
-                format!("`{keyword}` declarations do not accept the directive `@builtin`."),
-                "@builtin".to_owned(),
+                format!("`{keyword}` declarations do not accept the directive `@readonly`."),
+                "@readonly".to_owned(),
             );
             let embedded = format!("iso(`{declaration}`)");
             for (file, contents, expected) in [
