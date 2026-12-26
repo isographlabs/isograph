@@ -1,3 +1,4 @@
 struct Range { from: Number }
 struct Range { until: Number }
 struct User { name: String }
+enum Shape { Round, Round }

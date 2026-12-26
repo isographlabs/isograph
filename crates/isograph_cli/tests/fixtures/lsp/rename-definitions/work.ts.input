@@ -7,3 +7,5 @@ const
 {"jsonrpc":"2.0","id":3,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":2,"character":7},"newName":"Person"}}
 {"jsonrpc":"2.0","id":4,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":1,"character":41},"newName":"users"}}
 {"jsonrpc":"2.0","id":5,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":2,"character":34},"newName":"badge"}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":3,"character":13},"newName":"Circle"}}
+{"jsonrpc":"2.0","id":7,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":6,"character":39},"newName":"b"}}

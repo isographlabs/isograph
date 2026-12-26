@@ -91,24 +91,18 @@ fn a_standalone_type_parameter_has_an_editable_declaration_and_use() {
 }
 
 #[test]
-fn a_parameter_requires_a_unique_declaration_in_an_editable_literal() {
-    for text in [
-        "iso(`field String.page(arg: String, arg: Number)`)",
-        "function other(iso) { iso(`field String.page(arg: Number)`);",
-    ] {
-        let db = db_with(&[(FIELD, text)]);
-        let cursor = occurrence(text, "arg", 0).start;
-        assert_eq!(
-            prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
-            LSPRuntimeError::ExpectedError.wrap_err(),
-            "{text}"
-        );
-        assert_eq!(
-            rename(db.reference(), CLIENT, path(FIELD), cursor, "other"),
-            LSPRuntimeError::ExpectedError.wrap_err(),
-            "{text}"
-        );
-    }
+fn a_parameter_requires_an_editable_literal() {
+    let text = "function other(iso) { iso(`field String.page(arg: Number)`);";
+    let db = db_with(&[(FIELD, text)]);
+    let cursor = occurrence(text, "arg", 0).start;
+    assert_eq!(
+        prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+        LSPRuntimeError::ExpectedError.wrap_err()
+    );
+    assert_eq!(
+        rename(db.reference(), CLIENT, path(FIELD), cursor, "other"),
+        LSPRuntimeError::ExpectedError.wrap_err()
+    );
 }
 
 #[test]
@@ -365,7 +359,7 @@ fn a_rejected_declaration_cannot_rename_a_definition_in_another_file() {
 }
 
 #[test]
-fn aliases_builtins_and_ambiguous_declarations_have_no_rename_target() {
+fn aliases_and_builtins_have_no_rename_target() {
     for (text, name) in [
         (
             "iso(`field String.name`); iso(`field String.page { label: name }`)",
@@ -377,7 +371,6 @@ fn aliases_builtins_and_ambiguous_declarations_have_no_rename_target() {
             "iso(`enum Choice { Small }`); iso(`field Choice.page { label: when Small {} }`)",
             "label",
         ),
-        ("iso(`field String.page`); iso(`field String.page`)", "page"),
     ] {
         let db = db_with(&[(FIELD, text)]);
         let cursor = occurrence(text, name, 0).start;

@@ -4,3 +4,4 @@ export const c2 = iso(`field User.card`)(f);
 export const c3 = iso(`field Root.twice to User`)(f);
 export const c4 = iso(`field Root.twice to User`)(f);
 export const c5 = iso(`field Root.all { twice { card } }`)(f);
+export const c6 = iso(`field Root.both(a: String, a: Number)`)(f);

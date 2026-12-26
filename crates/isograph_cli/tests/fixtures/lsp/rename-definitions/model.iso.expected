@@ -9,3 +9,8 @@ struct Range {
 struct User {
   name: String
 }
+
+enum Shape {
+  Round
+  Round
+}

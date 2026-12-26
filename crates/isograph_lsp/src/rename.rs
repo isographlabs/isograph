@@ -262,8 +262,7 @@ fn entity_places<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> LSPRuntimeResult<RangesByFile> {
-    let definition = unique(entity_definition_locations(db, client, name))
-        .flatten()
+    let definition = one_definition(name, entity_definition_locations(db, client, name))?
         .ok_or(LSPRuntimeError::ExpectedError)?;
     places_in_project(db, client, definition, entity_uses(db, client, name))
 }
@@ -278,9 +277,10 @@ fn selectable_places<TProfile: CompilationProfile>(
         .as_ref()
         .map_err(|_| LSPRuntimeError::ExpectedError)?;
     check_parent_type(db, client, parent)?;
-    let definition = unique_field_definition(db, client, field)
-        .dereference()
-        .ok_or(LSPRuntimeError::ExpectedError)?;
+    let definition = one_definition(
+        written_field_name(db, client, field),
+        overlapping_field_definitions(db, client, field, field.selectable),
+    )?;
     let uses = selectable_uses(db, client, field);
     let places = places_in_project(db, client, definition, uses)?;
     check_selections(db, client, uses)?;
@@ -295,9 +295,11 @@ fn variant_places<TProfile: CompilationProfile>(
     name: VariantName,
 ) -> LSPRuntimeResult<RangesByFile> {
     check_parent_entity(db, client, entity).clone()?;
-    let definition = unique(variant_definitions(db, client, entity, name))
-        .flatten()
-        .ok_or(LSPRuntimeError::ExpectedError)?;
+    let definition = one_definition(
+        format_args!("{entity}.{name}"),
+        variant_definitions(db, client, entity, name),
+    )?
+    .ok_or(LSPRuntimeError::ExpectedError)?;
     let uses = variant_uses(db, client, entity, name);
     let places = places_in_project(db, client, definition, uses)?;
     check_selections(db, client, uses)?;
@@ -326,6 +328,22 @@ fn variable_places<TProfile: CompilationProfile>(
     let definition = definition_in_literal(db, literal, variable);
     let uses = variable_uses(db, literal, variable);
     uses_and_definition(db, literal.client, uses.as_slice(), definition)
+}
+
+/// The only one of `definitions`, which are the definitions of `name`. A name
+/// without a definition has no reason to show, because it has its own error.
+fn one_definition<T>(
+    name: impl Display,
+    mut definitions: impl Iterator<Item = T>,
+) -> LSPRuntimeResult<T> {
+    let definition = definitions.next().ok_or(LSPRuntimeError::ExpectedError)?;
+    match definitions.next() {
+        Some(_) => LSPRuntimeError::RequestFailed(format!(
+            "Cannot rename `{name}` without a unique definition."
+        ))
+        .wrap_err(),
+        None => definition.wrap_ok(),
+    }
 }
 
 /// The ranges of a name that every file of the project can use.
@@ -699,7 +717,7 @@ fn parameters_in_scope<'a, T: PartialEq>(
 }
 
 /// Checks that no other parameter in the scope of `parameter` has its name.
-fn check_one_parameter<T: PartialEq + Copy>(
+fn check_one_parameter<T: PartialEq + Copy + Display>(
     scopes: &[(T, ParameterScope)],
     parameter: LiteralSpan,
 ) -> LSPRuntimeResult<()> {
@@ -707,9 +725,7 @@ fn check_one_parameter<T: PartialEq + Copy>(
         .iter()
         .find(|(_, scope)| scope.name == parameter.0)
         .expect("the literal defines the parameter");
-    unique(parameters_in_scope(scopes, scope, name.dereference()))
-        .map(|_| ())
-        .ok_or(LSPRuntimeError::ExpectedError)
+    one_definition(name, parameters_in_scope(scopes, scope, name.dereference())).map(drop)
 }
 
 fn type_parameters_in_project<TProfile: CompilationProfile>(

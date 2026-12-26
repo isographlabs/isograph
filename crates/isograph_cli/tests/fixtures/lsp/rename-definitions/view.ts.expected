@@ -22,3 +22,6 @@ export const c5 = iso(`
     }
   }
 `)(f);
+export const c6 = iso(`
+  field Root.both(a: String, a: Number)
+`)(f);

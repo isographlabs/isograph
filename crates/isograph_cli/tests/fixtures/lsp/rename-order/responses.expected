@@ -3,3 +3,4 @@
 {"id":1,"jsonrpc":"2.0","result":null}
 {"error":{"code":-32803,"message":"Cannot rename through `Size` without a unique type definition."},"id":2,"jsonrpc":"2.0"}
 {"error":{"code":-32803,"message":"Cannot rename through `Size` without a unique type definition."},"id":3,"jsonrpc":"2.0"}
+{"error":{"code":-32803,"message":"Cannot rename `Size` without a unique definition."},"id":4,"jsonrpc":"2.0"}
