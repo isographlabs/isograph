@@ -55,8 +55,16 @@ pub(crate) enum TypeScriptItem {
     ExportedThrowingFunction(ThrowingFunction),
     /// `let <name>: <type> = null;`
     NullInitializedLet(TypedName),
+    /// `export const <name> = <value>;`
+    ExportedConst(ExportedConst),
     /// `export default <expression>;`
     ExportDefault(Expression),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct ExportedConst {
+    pub name: Identifier,
+    pub value: Expression,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -225,6 +233,18 @@ pub(crate) enum Expression {
     Arrow(Box<ArrowFunction>),
     /// `(<target> ??= <value>)`
     NullishAssign(Box<NullishAssign>),
+    /// `<left> === <right>`
+    StrictEquals(Box<StrictEquals>),
+    /// `<operand> && ...`, or `true` without an operand
+    And(Vec<Expression>),
+    /// `<operand> || ...`, or `false` without an operand
+    Or(Vec<Expression>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct StrictEquals {
+    pub left: Expression,
+    pub right: Expression,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

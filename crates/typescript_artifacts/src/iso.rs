@@ -19,7 +19,7 @@ use crate::module::{
     ConditionalType, FunctionSignature, FunctionType, ThrowingFunction, TupleMember, TypeParam,
     TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::{GeneratedModule, loadable_hash};
+use crate::names::{ERROR, GeneratedModule, equal_parameter_name, loadable_hash};
 use crate::{TypeScriptLiteralContext, printed};
 
 const LITERAL_TYPE_PARAM: &str = "T";
@@ -50,7 +50,7 @@ where
     let mut imports = ModuleImports::default();
     let iso = imports.identifier(LocalName::Generated(ISO))?;
     let implementation_parameter = imports.identifier(LocalName::Generated("_literal"))?;
-    let error = imports.identifier(LocalName::Generated("Error"))?;
+    let error = imports.identifier(LocalName::Generated(ERROR))?;
     let entities = embedded_entity_names(db, client);
     let mut declarations = declared_field_keys(db, client)
         .iter()
@@ -323,7 +323,7 @@ fn opaque_entity_type(
     let equals = parameters
         .map(|parameter| {
             TupleMember {
-                label: Identifier::try_from(format!("equal{parameter}"))?,
+                label: Identifier::try_from(equal_parameter_name(parameter))?,
                 type_: equal.clone(),
             }
             .wrap_ok()

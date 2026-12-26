@@ -6,7 +6,7 @@ use std::fmt;
 use common_lang_types::{DiagnosticResult, EntityName, LoadableText, SelectableName, VariantName};
 use intern::Lookup;
 use iso_calls::{ISO_FILE, LoadableHash};
-use iso_types::{ParentKey, ParentKeyKind};
+use iso_types::{ParentKey, ParentKeyKind, TypeParameterName};
 use isograph_compiler::{
     ArtifactPath, CompilationProfile, FieldOwner, IsographDb, LoadablePlanKey, SelectableKey,
 };
@@ -35,6 +35,8 @@ pub(crate) const READONLY_ARRAY: &str = "ReadonlyArray";
 pub(crate) const RECORD: &str = "Record";
 pub(crate) const PROPERTY_KEY: &str = "PropertyKey";
 pub(crate) const RETURN_TYPE: &str = "ReturnType";
+pub(crate) const ERROR: &str = "Error";
+pub(crate) const OBJECT: &str = "Object";
 
 pub(crate) const RUNTIME: &str = "@isograph/runtime";
 pub(crate) const DISPOSABLE_TYPES: &str = "@isograph/disposable-types";
@@ -52,6 +54,7 @@ pub(crate) enum GeneratedFile {
 pub(crate) enum GeneratedModule {
     Iso,
     Types,
+    Equal,
     Entities(EntityFieldFile),
     EveryType(FieldFile),
     RecordPlans(RecordPlanHash),
@@ -104,6 +107,7 @@ impl GeneratedModule {
         match self {
             Self::Iso => ISO_FILE.to_owned(),
             Self::Types => "types".to_owned(),
+            Self::Equal => "equal".to_owned(),
             Self::Entities(EntityFieldFile {
                 entity,
                 arguments,
@@ -211,6 +215,15 @@ pub(crate) fn loadable_import_name(key: LoadableHash) -> String {
 
 pub(crate) fn variant_tag(entity: EntityName, variant: VariantName) -> String {
     format!("{entity}.{variant}")
+}
+
+pub(crate) fn equal_function_name(entity: EntityName) -> String {
+    format!("equal{entity}")
+}
+
+/// The function that compares two values of the type parameter `name`.
+pub(crate) fn equal_parameter_name(name: TypeParameterName) -> String {
+    format!("equal{name}")
 }
 
 pub(crate) fn entity_alias(name: EntityName) -> String {

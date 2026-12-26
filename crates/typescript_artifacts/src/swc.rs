@@ -10,20 +10,20 @@ use prelude::Postfix;
 use swc_common::sync::Lrc;
 use swc_common::{DUMMY_SP, SourceMap, SyntaxContext};
 use swc_ecma_ast::{
-    ArrayLit, ArrowExpr, ArrowFunctionBody, AssignExpr, AssignOp, AssignTarget, BindingIdent, Bool,
-    CallExpr, Callee, Decl, EsVersion, ExportDecl, ExportDefaultExpr, ExportNamedSpecifier,
-    ExportSpecifier, Expr, ExprOrSpread, FnDecl, Function, FunctionBody, Ident, IdentName,
-    ImportDecl, ImportDefaultSpecifier, ImportNamedSpecifier, ImportPhase, KeyValueProp, Lit,
-    MemberExpr, MemberProp, Module, ModuleDecl, ModuleExportName, ModuleItem, NamedExport, NewExpr,
-    Null, Number, ObjectLit, Param, ParenExpr, Pat, Prop, PropName, PropOrSpread, RestPat,
-    SimpleAssignTarget, Stmt, Str, ThrowStmt, TplElement, TsAsExpr, TsConditionalType,
-    TsEntityName, TsFnOrConstructorType, TsFnParam, TsFnType, TsIndexedAccessType,
-    TsIntersectionType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType, TsParenthesizedType,
-    TsPropertySignature, TsQualifiedName, TsTplLitType, TsTupleElement, TsTupleType, TsType,
-    TsTypeAliasDecl, TsTypeAnn, TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp,
-    TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr,
-    TsTypeRef, TsUnionOrIntersectionType, TsUnionType, UnaryExpr, UnaryOp, VarDecl, VarDeclKind,
-    VarDeclarator,
+    ArrayLit, ArrowExpr, ArrowFunctionBody, AssignExpr, AssignOp, AssignTarget, BinExpr, BinaryOp,
+    BindingIdent, Bool, CallExpr, Callee, Decl, EsVersion, ExportDecl, ExportDefaultExpr,
+    ExportNamedSpecifier, ExportSpecifier, Expr, ExprOrSpread, FnDecl, Function, FunctionBody,
+    Ident, IdentName, ImportDecl, ImportDefaultSpecifier, ImportNamedSpecifier, ImportPhase,
+    KeyValueProp, Lit, MemberExpr, MemberProp, Module, ModuleDecl, ModuleExportName, ModuleItem,
+    NamedExport, NewExpr, Null, Number, ObjectLit, Param, ParenExpr, Pat, Prop, PropName,
+    PropOrSpread, RestPat, SimpleAssignTarget, Stmt, Str, ThrowStmt, TplElement, TsAsExpr,
+    TsConditionalType, TsEntityName, TsFnOrConstructorType, TsFnParam, TsFnType,
+    TsIndexedAccessType, TsIntersectionType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType,
+    TsParenthesizedType, TsPropertySignature, TsQualifiedName, TsTplLitType, TsTupleElement,
+    TsTupleType, TsType, TsTypeAliasDecl, TsTypeAnn, TsTypeElement, TsTypeLit, TsTypeOperator,
+    TsTypeOperatorOp, TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery,
+    TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType, TsUnionType, UnaryExpr, UnaryOp,
+    VarDecl, VarDeclKind, VarDeclarator,
 };
 use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter, Node};
@@ -189,6 +189,25 @@ fn module_item(item: &TypeScriptItem) -> impl Iterator<Item = ModuleItem> {
         TypeScriptItem::NullInitializedLet(name) => {
             (variable(name, VariableKind::NullInitializedLet), None)
         }
+        TypeScriptItem::ExportedConst(constant) => (
+            exported(Decl::Var(
+                VarDecl {
+                    span: DUMMY_SP,
+                    ctxt: SyntaxContext::empty(),
+                    kind: VarDeclKind::Const,
+                    declare: false,
+                    decls: VarDeclarator {
+                        span: DUMMY_SP,
+                        name: Pat::Ident(ident(constant.name).to()),
+                        init: expr(constant.value.reference()).wrap_some(),
+                        definite: false,
+                    }
+                    .wrap_vec(),
+                }
+                .boxed(),
+            )),
+            None,
+        ),
         TypeScriptItem::ExportDefault(expression) => (
             ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultExpr(ExportDefaultExpr {
                 span: DUMMY_SP,
@@ -656,7 +675,7 @@ fn expr(expression: &Expression) -> Box<Expr> {
         Expression::Call(call) => Expr::Call(CallExpr {
             span: DUMMY_SP,
             ctxt: SyntaxContext::empty(),
-            callee: Callee::Expr(expr(call.callee.reference())),
+            callee: Callee::Expr(callee(call.callee.reference())),
             args: call
                 .args
                 .iter()
@@ -707,6 +726,47 @@ fn expr(expression: &Expression) -> Box<Expr> {
             })
             .boxed(),
         }),
+        Expression::StrictEquals(equals) => {
+            let [left, right] = [equals.left.reference(), equals.right.reference()].map(expr);
+            return binary(BinaryOp::EqEqEq, left, right);
+        }
+        Expression::And(operands) => {
+            return joined(BinaryOp::LogicalAnd, operands, BooleanLiteral::True);
+        }
+        Expression::Or(operands) => {
+            return joined(BinaryOp::LogicalOr, operands, BooleanLiteral::False);
+        }
     }
+    .boxed()
+}
+
+fn callee(expression: &Expression) -> Box<Expr> {
+    match expression {
+        Expression::As(_) => Expr::Paren(ParenExpr {
+            span: DUMMY_SP,
+            expr: expr(expression),
+        })
+        .boxed(),
+        _ => expr(expression),
+    }
+}
+
+/// `empty` is the value without an operand. An operand binds at least as
+/// strongly as `op`, so it needs no parentheses.
+fn joined(op: BinaryOp, operands: &[Expression], empty: BooleanLiteral) -> Box<Expr> {
+    operands
+        .iter()
+        .map(expr)
+        .reduce(|left, right| binary(op, left, right))
+        .unwrap_or_else(|| expr(Expression::Boolean(empty).reference()))
+}
+
+fn binary(op: BinaryOp, left: Box<Expr>, right: Box<Expr>) -> Box<Expr> {
+    Expr::Bin(BinExpr {
+        span: DUMMY_SP,
+        op,
+        left,
+        right,
+    })
     .boxed()
 }
