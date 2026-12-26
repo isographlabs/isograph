@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, RelativePathError, RelativePathToSourceFile,
+    AbsolutePath, CurrentWorkingDirectory, NotAbsoluteError, RelativePathError,
+    RelativePathToSourceFile, SourceDirective, SourcePosition,
     relative_path_from_absolute_and_working_directory,
 };
 use intern::Lookup;
@@ -10,6 +11,7 @@ use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, DefinitionLocation, DocumentLanguage,
     IsoSourceKind, IsographDb, artifact_folder,
 };
+use isograph_lsp::DefinitionTarget;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use pico::Database;
 use prelude::Postfix;
@@ -80,16 +82,41 @@ pub(crate) fn definition_response<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<<lsp_types::request::GotoDefinition as lsp_types::request::Request>::Result> {
     let position = params.text_document_position_params;
     let path = relative_from_uri(db, position.text_document.uri.reference()).map_err(lsp_error)?;
-    let locations = isograph_lsp::definition_at_lsp_position(db, client, path, position.position)
-        .into_iter()
-        .map(|definition| definition_lsp_location(db, client, definition))
-        .collect::<LSPRuntimeResult<Vec<_>>>()?;
+    let target = isograph_lsp::definition_at_lsp_position(db, client, path, position.position);
+    let locations = match target {
+        DefinitionTarget::Source(source) => source_lsp_location(db, source)?.wrap_vec(),
+        DefinitionTarget::Definitions(definitions) => definitions
+            .into_iter()
+            .map(|definition| definition_lsp_location(db, client, definition))
+            .collect::<LSPRuntimeResult<Vec<_>>>()?,
+    };
     let response = if locations.is_empty() {
         None
     } else {
         lsp_types::GotoDefinitionResponse::Array(locations).wrap_some()
     };
     response.wrap_ok()
+}
+
+/// The start of the file when `source` has no range.
+fn source_lsp_location<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    source: SourceDirective<'_>,
+) -> LSPRuntimeResult<lsp_types::Location> {
+    let uri = uri_for_source(db, source.file)
+        .map_err(|error| LSPRuntimeError::UnexpectedError(error.to_string()))?;
+    let range = source
+        .range
+        .map_or_else(lsp_types::Range::default, |range| {
+            lsp_types::Range::new(lsp_position(range.start), lsp_position(range.end))
+        });
+    lsp_types::Location { uri, range }.wrap_ok()
+}
+
+/// A cast to `u32` drops the fraction, and a negative number becomes 0. So the
+/// line 1.5 is the first one, and so is the line 0.
+fn lsp_position(position: SourcePosition) -> lsp_types::Position {
+    lsp_types::Position::new((position.line - 1.0) as u32, (position.column - 1.0) as u32)
 }
 
 pub(crate) fn definition_lsp_location<TProfile: CompilationProfile>(
@@ -389,6 +416,19 @@ pub(crate) fn uri_for_path<TProfile: CompilationProfile>(
 ) -> Result<lsp_types::Uri, PathUriError> {
     let absolute = absolute_path(db, path)
         .map_err(|MissingWorkingDirectory| PathUriError::MissingWorkingDirectory)?;
+    file_uri(absolute.reference())
+}
+
+/// `file` is relative to the config directory.
+fn uri_for_source<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    file: &str,
+) -> Result<lsp_types::Uri, PathUriError> {
+    let directory = db
+        .get_singleton::<CurrentWorkingDirectory>()
+        .ok_or(PathUriError::MissingWorkingDirectory)?;
+    let absolute = AbsolutePath::try_from(directory.as_path().join(file))
+        .map_err(|NotAbsoluteError(_)| PathUriError::NotAbsolute)?;
     file_uri(absolute.reference())
 }
 

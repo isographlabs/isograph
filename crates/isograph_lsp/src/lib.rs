@@ -18,7 +18,7 @@ mod test_profile;
 
 pub use code_action::code_actions_for_range;
 pub use completion::completion_at_lsp_position;
-pub use definition::definition_at_lsp_position;
+pub use definition::{DefinitionTarget, definition_at_lsp_position};
 pub use document_highlight::{TokenUnderCursor, token_range_at_lsp_position};
 pub use file_diagnostics::{
     FileDiagnostic, diagnostic, lsp_diagnostics_for_file, lsp_diagnostics_for_markdown_file,

@@ -1,0 +1,10 @@
+export const card = iso(`
+  field User.card(size: Size) @source("../notes/card.txt", Option.None) {
+    id
+  }
+`)(f);
+export const page = iso(`
+  field User.page {
+    card(Size.Large)
+  }
+`)(f);

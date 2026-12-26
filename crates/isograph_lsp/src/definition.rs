@@ -1,29 +1,72 @@
-use common_lang_types::RelativePathToSourceFile;
+use common_lang_types::{RelativePathToSourceFile, SourceDirective};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, LiteralSpan,
     entity_definition_locations, selectable_definition_locations,
     selectable_for_selectable_name_path, type_parameter_for_path, variable_for_path,
-    variant_definitions,
+    variant_definitions, written_source,
 };
 use isograph_parser::{
-    IsographResolutionNode as Node, SelectionItem, SelectionNameWrapperParent,
-    ValueKeyNameWrapperParent, ValueKeyNameWrapperPath, VariantNameWrapperParent,
-    VariantNameWrapperPath,
+    EntityNameWrapperParent, IsographResolutionNode as Node, SelectionItem,
+    SelectionNameWrapperParent, ValueKeyNameWrapperParent, ValueKeyNameWrapperPath,
+    VariantNameWrapperParent, VariantNameWrapperPath,
 };
 use prelude::Postfix;
 
 use crate::hover::{file_span_of_literal_span, resolved_position_at_lsp_position};
 use crate::reference_index::{literal_references_by_id, member_of_value_key};
 
+/// The answer of go to definition.
+#[derive(Debug, PartialEq)]
+pub enum DefinitionTarget<'a> {
+    /// The `@source` of the declaration, key or variant whose name is at the
+    /// position.
+    Source(SourceDirective<'a>),
+    Definitions(Vec<DefinitionLocation>),
+}
+
 pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
-) -> Vec<DefinitionLocation> {
-    resolved_position_at_lsp_position(db, client, path, position)
-        .and_then(|(literal, node, _)| definitions_of_name(db, literal, node.reference()))
-        .unwrap_or_default()
+) -> DefinitionTarget<'_> {
+    let Some((literal, node, _)) = resolved_position_at_lsp_position(db, client, path, position)
+    else {
+        return DefinitionTarget::Definitions(Vec::new());
+    };
+    match source_of_declared_name(node.reference()) {
+        Some(source) => DefinitionTarget::Source(source),
+        None => DefinitionTarget::Definitions(
+            definitions_of_name(db, literal, node.reference()).unwrap_or_default(),
+        ),
+    }
+}
+
+/// `None` for the use of a name.
+fn source_of_declared_name<'a>(node: &Node<'a>) -> Option<SourceDirective<'a>> {
+    let directives = match node {
+        Node::EntityNameWrapper(name) => match name.parent.reference() {
+            EntityNameWrapperParent::EntityDeclaration(declaration) => {
+                declaration.inner.directive_set.as_ref()
+            }
+            EntityNameWrapperParent::TypeAnnotation(_) => None,
+        },
+        Node::SelectableNameWrapper(name) => name.parent.inner.directive_set.as_ref(),
+        Node::ValueKeyNameWrapper(name) => match name.parent.reference() {
+            ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
+                key.inner.directive_set.as_ref()
+            }
+            ValueKeyNameWrapperParent::ObjectEntry(_) => None,
+        },
+        Node::VariantNameWrapper(name) => match name.parent.reference() {
+            VariantNameWrapperParent::Declaration(variant) => variant.inner.directive_set.as_ref(),
+            VariantNameWrapperParent::Value(_)
+            | VariantNameWrapperParent::MatchArm(_)
+            | VariantNameWrapperParent::Selection(_) => None,
+        },
+        _ => None,
+    };
+    written_source(directives)
 }
 
 fn definitions_of_name<TProfile: CompilationProfile>(
@@ -148,7 +191,7 @@ pub(crate) fn definition_in_literal<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::RelativePathToSourceFile;
+    use common_lang_types::{RelativePathToSourceFile, SourceDirective};
     use isograph_compiler::{
         ClientId, ConfigFile, ConfigText, DefinitionLocation, FileSpan, IsographDb,
     };
@@ -157,7 +200,7 @@ mod tests {
     use prelude::Postfix;
     use span::Span;
 
-    use super::definition_at_lsp_position;
+    use super::{DefinitionTarget, definition_at_lsp_position};
     use crate::test_profile::{TestProfile, db_with, source_path};
     use crate::{ReferencesUnderCursor, hover_for_position, references_at_lsp_position};
 
@@ -195,7 +238,10 @@ mod tests {
         file: &str,
         position: Position,
     ) -> Vec<DefinitionLocation> {
-        definition_at_lsp_position(db, client(), path(file), position)
+        match definition_at_lsp_position(db, client(), path(file), position) {
+            DefinitionTarget::Definitions(definitions) => definitions,
+            DefinitionTarget::Source(source) => panic!("the name has the source {source:?}"),
+        }
     }
 
     fn located(file: &str, contents: &str, needle: &str) -> DefinitionLocation {
@@ -231,6 +277,24 @@ mod tests {
             })
             .collect::<Vec<_>>();
         assert_eq!(found, expected);
+    }
+
+    #[test]
+    fn a_declaration_with_an_undefined_type_still_leads_to_its_source() {
+        let model = "iso(`struct User @source(\"a\", Option.None) { id: Missing }`)";
+        let db = db_with(&[("src/model.ts", model)]);
+        assert_eq!(
+            definition_at_lsp_position(
+                db.reference(),
+                client(),
+                path("src/model.ts"),
+                position_of(model, "User")
+            ),
+            DefinitionTarget::Source(SourceDirective {
+                file: "a",
+                range: None,
+            })
+        );
     }
 
     #[test]
@@ -541,9 +605,9 @@ mod tests {
             definition(db.reference(), "src/use.ts", at),
             located("src/name.ts", field, "name").wrap_vec()
         );
-        assert!(
-            definition_at_lsp_position(db.reference(), ClientId(2), path("src/use.ts"), at)
-                .is_empty()
+        assert_eq!(
+            definition_at_lsp_position(db.reference(), ClientId(2), path("src/use.ts"), at),
+            DefinitionTarget::Definitions(Vec::new())
         );
     }
 
