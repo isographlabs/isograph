@@ -392,7 +392,7 @@ A request is the existing step `ConstructDisposableField`. The plan needs no new
 - The response arrives: the library calls `construct(record)`, and the runtime constructs the nested fields. Their cleanup belongs to the pending value.
 - Cleanup: before the response, the library aborts the `AbortSignal`, and the nested fields are never constructed. After the response, the nested fields are cleaned up first, and they abort their own requests.
 - An error of the request: `readPromise` throws it in the component that reads the promise wrapper. The rest of the page works. Outside of an error boundary, React shows nothing for the page.
-- The get-or-create store: two pages with the same field, the same ID and the same constants share one request. The store never runs a cleanup, so it aborts nothing, and it also keeps an error.
+- The get-or-create store: two pages with the same field, the same ID and the same constants share one request. The store counts the uses of the request. After the last one has ended, it runs the cleanup, immediately or after the time that the app chose ([store.md](runtime/store.md)). Until then it also keeps an error.
 
 No case needs a step that nobody selected:
 
