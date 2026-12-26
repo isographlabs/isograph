@@ -205,20 +205,15 @@ pub fn iso_literal_parse_errors_in_file<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<Vec<Diagnostic<FileSpan>>> {
-    let literals = iso_literals_in_file(db, client, path).as_ref()?;
-    let starts = iso_literal_starts_in_file(db, client, path).as_ref()?;
-    literals
+    let (extractions, _) = extract_iso_literals(db, client, path).as_ref()?;
+    extractions
         .iter()
-        .zip(starts)
-        .flat_map(|(literal, start)| {
-            parsed_iso_literal(db, literal.iso_literal_text.clone())
+        .flat_map(|extraction| {
+            let start = extraction.iso_literal_start_index;
+            parsed_iso_literal(db, extraction.literal.iso_literal_text.clone())
                 .errors
                 .iter()
-                .map(move |error| {
-                    error
-                        .clone()
-                        .map_location(|location| location.in_file(start.dereference()))
-                })
+                .map(move |error| error.clone().map_location(|span| span.in_file(start)))
         })
         .collect::<Vec<_>>()
         .wrap_some()
@@ -230,16 +225,16 @@ pub fn iso_literal_host_errors_in_file<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<Vec<Diagnostic<FileSpan>>> {
-    let literals = iso_literals_in_file(db, client, path).as_ref()?;
-    let starts = iso_literal_starts_in_file(db, client, path).as_ref()?;
-    literals
+    let (extractions, _) = extract_iso_literals(db, client, path).as_ref()?;
+    extractions
         .iter()
-        .zip(starts)
-        .flat_map(|(literal, start)| {
+        .flat_map(|extraction| {
+            let start = extraction.iso_literal_start_index;
+            let literal = extraction.literal.reference();
             let parsed = parsed_iso_literal(db, literal.iso_literal_text.clone());
             TProfile::HostLanguage::literal_errors(literal, parsed)
                 .into_iter()
-                .map(|error| error.map_location(|span| span.in_file(start.dereference())))
+                .map(move |error| error.map_location(|span| span.in_file(start)))
         })
         .collect::<Vec<_>>()
         .wrap_some()
