@@ -165,16 +165,17 @@ export const Box = iso(`entity Box<T>`)<<T>() => BoxValue<T>>(
 );
 ```
 
-The comparison of a generic entity receives one comparison for each type parameter. `iso.ts` has these types:
+The comparison of a generic entity receives one comparison for each type parameter. `iso.ts` uses these types, and gives the literal of `entity Box<T>` the type `GenericEntity<readonly [equalT: Equal<unknown>]>`:
 
 ```ts
-type Equal<T> = (a: T, b: T) => boolean;
-// from libs/isograph-runtime/src/isoTypes.ts, after
+// from libs/isograph-runtime/src/isoTypes.ts
+export type Equal<T> = (a: T, b: T) => boolean;
 export type Entity = <TBacking>(equal?: Equal<TBacking>) => TBacking;
-// for `entity Box<T>`, with one parameter for each type parameter
-<TBacking extends () => unknown>(
-  equal?: (equalT: Equal<unknown>) => Equal<ReturnType<TBacking>>,
-) => TBacking
+export type GenericEntity<TEquals extends ReadonlyArray<Equal<unknown>>> = <
+  TBacking extends () => unknown,
+>(
+  equal?: (...equals: TEquals) => Equal<ReturnType<TBacking>>,
+) => TBacking;
 ```
 
 `T` is `unknown` in the comparison, so the function can only pass a value of the type `T` to `equalT`. If the function says that two different drafts are equal, two pages share one draft.
@@ -189,7 +190,7 @@ export const equalRange = (a: Range, b: Range): boolean =>
   Object.is(a.from, b.from) && equalArray(Object.is)(a.labels, b.labels);
 ```
 
-The functions are in the generated file `__isograph/equal.ts`, and a step refers to them in `identity.equal`. For `Option<Cursor>` it is `equalOption(Object.is)`. The comparison of an opaque entity is the value of the author's call: the Babel and SWC plugins replace ``iso(`entity Draft`)<DraftValue>(equal)`` by `equal`, so the generator writes `Draft as unknown as Equal<unknown>`. For `Box<Number>` it calls `Box` with `Object.is`. `TypeScriptLiteralContext::Exported` also says whether the call has an argument, and without one the generator writes `Object.is`. `equalArray` is a function of the runtime.
+The functions are in the generated file `__isograph/equal.ts`, and a step refers to them in `identity.equal`. For `Option<Cursor>` it is `equalOption(Object.is)`. The comparison of an opaque entity is the value of the author's call: the Babel and SWC plugins replace ``iso(`entity Draft`)<DraftValue>(equal)`` by `equal`, so the generator writes `Draft as unknown as Equal<Draft>`. For `Box<Number>` it writes `(Box as unknown as (equalT: Equal<number>) => Equal<Box<number>>)(Object.is)`. `Equal<unknown>` is not enough, because the comparison of a `Box<Draft>` is an argument of `equalOption` in a comparison of `Option<Box<Draft>>`. `TypeScriptLiteralContext::Exported` also says whether the call has an argument, and without one the generator writes `Object.is`. `equalArray` is a function of the runtime.
 
 ## The steps
 
@@ -208,9 +209,9 @@ Steps 2 to 4 are done. The stores are built one after another. Step 6 starts whe
 4. The runtime holds the values of a plan in reference-counted pointers. A `fn` can be called while a field uses it, and its open calls end with it: #2239. It lands together with number 10, because the no-op store does not need the counts.
 5. When the owner agrees with "How cells combine": `applyCell` and `DataCell`. `yearsInOffice` uses `applyCell`.
 6. After the same agreement: the result of a `fn` is a cell. This changes its generated type, `load` of the three pagination hooks, `mental-model.md`, and `App`, `FavoritesPage` and `RevealFunFact` of the demo.
-7. An opaque entity accepts a comparison, in `iso.ts`, the Babel plugin and the SWC plugin.
-8. The compiler writes `equal.ts`, and the runtime has `equalArray`.
-9. `identity` and `findOrConstruct` have `equal`.
+7. An opaque entity accepts a comparison, in `iso.ts`, the Babel plugin and the SWC plugin: #2241.
+8. The compiler writes `equal.ts`, and the runtime has `equalArray`: #2242.
+9. `identity` and `findOrConstruct` have `equal`: #2243.
 10. `createGetOrCreateStore`. It replaces #2026 and #2112.
 11. `presidentsConnection` has the parameter `attempt`.
 12. The function that loads the Favorites page receives its environment. This is #2115, rebased on `i2`.
