@@ -374,6 +374,144 @@ fn a_union_with_a_type_that_has_no_variant_is_an_error() {
 }
 
 #[test]
+fn an_argument_and_a_member_of_an_input_object_write_each_list() {
+    let schema = r#"
+        type Query {
+          pets("The number of pets" first: Int! = 10, after: String, filter: Filter): [Int!]!
+        }
+        input Filter { tags: [String!]! "The age" age: Int! = 0 or: [Filter] }
+        extend input Filter { days: [[Day!]!] }
+        enum Day { MONDAY }
+    "#;
+    let expected = "\
+enum Day @readonly {
+  MONDAY
+}
+struct Filter @readonly {
+  age: Number @description(\"The age\")
+  days: Option<Array<Array<Day>>>
+  or: Option<Array<Option<Filter>>>
+  tags: Array<String>
+}
+struct Query @readonly {}
+field Query.pets(
+  first: Number @description(\"The number of pets\")
+  after: Option<String>
+  filter: Option<Filter>
+) to Number @readonly @provided
+field Root.query to Query @readonly @provided @disposable
+";
+    assert_eq!(declarations(schema), expected);
+}
+
+#[test]
+fn an_argument_and_a_member_can_have_a_type_that_starts_with_an_underscore() {
+    let schema = "
+        type Query { tokens(filter: Token_filter, subgraphError: _ErrorPolicy_! = deny): Int! }
+        input Token_filter { _and: [Token_filter] symbols: _text }
+        enum _ErrorPolicy_ { allow }
+        scalar _text
+    ";
+    let expected = "\
+struct Query @readonly {}
+field Query.tokens(
+  filter: Option<Token_filter>
+  subgraphError: V_ErrorPolicy_
+) to Number @readonly @provided
+field Root.query to Query @readonly @provided @disposable
+struct Token_filter @readonly {
+  _and: Option<Array<Option<Token_filter>>>
+  symbols: Option<V_text>
+}
+enum V_ErrorPolicy_ @readonly {
+  Allow
+}
+";
+    assert_eq!(declarations(schema), expected);
+}
+
+#[test]
+fn an_argument_or_a_member_whose_name_is_taken_or_not_valid_gets_an_underscore() {
+    let schema = "
+        type Query { a(true: B, true_: Int, x: Int, X: Int): Int! }
+        input B { true: Int, x: Int, X: Int }
+    ";
+    let expected = "\
+struct B @readonly {
+  X: Option<Number>
+  true: Option<Number>
+  x_: Option<Number>
+}
+struct Query @readonly {}
+field Query.a(
+  true__: Option<B>
+  true_: Option<Number>
+  x: Option<Number>
+  X: Option<Number>
+) to Number @readonly @provided
+field Root.query to Query @readonly @provided @disposable
+";
+    assert_eq!(declarations(schema), expected);
+}
+
+#[test]
+fn a_member_of_an_extension_has_its_own_source() {
+    let schema = "\
+type Query { a(b: B): Int! }
+input B
+extend input B { c: Int! }
+";
+    let iso_text = provided(schema).iso_text;
+    let struct_ = declarations_in(iso_text.as_str())
+        .next()
+        .expect("the first declaration is the struct");
+    let expected = r#"struct B @readonly @source(
+  "schema.graphql"
+  Option.Some(
+    SourceRange {
+      start: SourcePosition { line: 2, column: 7 }
+      end: SourcePosition { line: 2, column: 8 }
+    }
+  )
+) {
+  c: Number @source(
+    "schema.graphql"
+    Option.Some(
+      SourceRange {
+        start: SourcePosition { line: 3, column: 18 }
+        end: SourcePosition { line: 3, column: 19 }
+      }
+    )
+  )
+}"#;
+    assert_eq!(struct_, expected);
+}
+
+#[test]
+fn an_error_in_an_argument_or_a_member_is_at_that_place() {
+    let schema = "
+        type Query { a(b: Missing1!, c: Int, c: Int): Int! d(e: E, f: Missing2, g: Node!): Int! }
+        input E { g: Missing3 h: Int h: Int i: Node }
+        interface Node { id: ID! }
+        extend input Query { k: Int }
+    ";
+    assert_eq!(
+        errors(schema),
+        [
+            ("Missing1", "Type `Missing1` is not defined."),
+            ("c", "Field `Query.a` has the argument `c` more than once."),
+            ("Missing2", "Type `Missing2` is not defined."),
+            ("Node", "`Node` is an interface, which has no entity."),
+            ("Missing3", "Type `Missing3` is not defined."),
+            ("h", "Field `E.h` is defined more than once."),
+            ("Node", "`Node` is an interface, which has no entity."),
+            ("Query", "Type `Query` is not an input object."),
+        ]
+        .map(|(text, message)| (text, message.to_owned()))
+    );
+}
+
+#[test]
 fn a_schema_names_its_query_type() {
     let schema = "
         schema { query: Start mutation: Query }
