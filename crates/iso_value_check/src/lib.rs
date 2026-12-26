@@ -187,9 +187,8 @@ where
     };
     let mut literal = |found: EntityName| {
         let expected = expected?;
-        if let IsoType::Entity(entity) = expected
-            && entity.name() == found
-        {
+        let written = WrittenValueType::Name(found);
+        if let Some(entity) = fitting_type(expected, written.reference()) {
             return entity.arguments().wrap_some();
         }
         emit(
@@ -212,7 +211,7 @@ where
             };
             let variable_type = definition.type_.as_ref().ok()?;
             let expected = expected?;
-            if variable_type != expected {
+            if !variable_fits(variable_type, expected) {
                 emit(
                     report,
                     ValueError::VariableTypeMismatch((
@@ -436,10 +435,46 @@ where
 
 /// Whether the type of a member contains no type parameter that the value
 /// leaves open. `Option.Some(3)` leaves `T` open when no type is expected.
-fn is_known(ty: &IsoType, expected: Option<&IsoType>, written: &WrittenValueType) -> bool {
+pub fn is_known(ty: &IsoType, expected: Option<&IsoType>, written: &WrittenValueType) -> bool {
     match (expected, written) {
         (None, WrittenValueType::Name(_)) => ty.substitute(BTreeMap::new().reference()).is_some(),
         (Some(_), _) | (None, WrittenValueType::Applied(_)) => true,
+    }
+}
+
+/// Whether a variable of type `variable` fits where a value of type `expected`
+/// is needed.
+pub fn variable_fits(variable: &IsoType, expected: &IsoType) -> bool {
+    variable == expected
+}
+
+/// The type of a value that is written as `written` where a value of type
+/// `expected` is needed. `None` when the value does not fit.
+pub fn fitting_type<'a>(
+    expected: &'a IsoType,
+    written: &WrittenValueType,
+) -> Option<&'a EntityType> {
+    let IsoType::Entity(expected) = expected else {
+        return None;
+    };
+    let fits = match written {
+        WrittenValueType::Name(name) => name.dereference() == expected.name(),
+        WrittenValueType::Applied(applied) => applied == expected,
+    };
+    if fits { expected.wrap_some() } else { None }
+}
+
+/// The type of a value that is written as `written`, an entity whose type is
+/// `declared`. `None` when the value does not fit `expected`.
+pub fn constructed_type<'a>(
+    expected: Option<&'a IsoType>,
+    declared: &'a EntityType,
+    written: &'a WrittenValueType,
+) -> Option<&'a EntityType> {
+    match (expected, written) {
+        (Some(expected), _) => fitting_type(expected, written),
+        (None, WrittenValueType::Name(_)) => declared.wrap_some(),
+        (None, WrittenValueType::Applied(applied)) => applied.wrap_some(),
     }
 }
 
@@ -454,36 +489,22 @@ fn check_entity<'ty, TReport>(
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
     report: &mut TReport,
 ) -> Option<&'ty EntityType> {
-    let Some(expected) = expected else {
-        return match found {
-            WrittenValueType::Name(_) => declared,
-            WrittenValueType::Applied(ty) => ty,
-        }
-        .wrap_some();
-    };
-    match (expected, found) {
-        (IsoType::Entity(ty), WrittenValueType::Name(name)) if ty.name() == name.dereference() => {
-            ty.wrap_some()
-        }
-        (IsoType::Entity(ty), WrittenValueType::Applied(applied)) if ty == applied => {
-            ty.wrap_some()
-        }
-        _ => {
-            emit(
-                report,
-                match found {
-                    WrittenValueType::Name(found) => ValueError::Message(format!(
-                        "A value of `{found}` does not fit `{expected}`."
-                    ))
-                    .with_span(name),
-                    WrittenValueType::Applied(found) => {
-                        ValueError::Message(wrong_type_message(found, expected)).with_span(location)
-                    }
-                },
-            );
-            None
-        }
+    let ty = constructed_type(expected, declared, found);
+    if let (None, Some(expected)) = (ty, expected) {
+        emit(
+            report,
+            match found {
+                WrittenValueType::Name(found) => {
+                    ValueError::Message(format!("A value of `{found}` does not fit `{expected}`."))
+                        .with_span(name)
+                }
+                WrittenValueType::Applied(found) => {
+                    ValueError::Message(wrong_type_message(found, expected)).with_span(location)
+                }
+            },
+        );
     }
+    ty
 }
 
 fn check_variant<TReport>(
