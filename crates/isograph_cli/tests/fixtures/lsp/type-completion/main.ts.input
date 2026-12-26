@@ -1,0 +1,8 @@
+iso(`struct Page<T> { items: Array<T> }`);
+export const card = iso(`
+  field<T> Page<T>.card(
+    first: 
+  )
+`)(card);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":3,"character":11}}}

@@ -103,8 +103,8 @@ pub use selectable_for_path::{
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use type_parameter_for_path::{
-    annotation_that_can_name_a_type_parameter, type_parameter_for_path, variable_for_path,
-    variables_in_scope,
+    annotation_that_can_name_a_type_parameter, type_parameter_for_path,
+    type_parameters_for_annotation, variable_for_path, variables_in_scope,
 };
 pub use validation::{
     SelectableKey, entities_ignoring_case, fields_ignoring_case, iso_literal_validation_errors,

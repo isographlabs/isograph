@@ -1,15 +1,16 @@
 use std::collections::BTreeSet;
 
-use common_lang_types::{RelativePathToSourceFile, SelectionName};
+use common_lang_types::{RelativePathToSourceFile, SelectionName, TypeParameterName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, CompletionCandidate, IsographDb, SelectionParent,
-    entity_for_match_arms_path, item_context, selectables_for_record, variables_in_scope,
-    variants_for_entity, written_description,
+    ClientId, CompilationProfile, CompletionCandidate, EntityKeyword, IsographDb, SelectionParent,
+    annotation_that_can_name_a_type_parameter, entity_for_match_arms_path, entity_named,
+    entity_names, item_context, selectables_for_record, type_parameters_for_annotation,
+    variables_in_scope, variants_for_entity, written_description,
 };
 use isograph_parser::{
     ArmPattern, IsographResolutionNode, MatchArmsPath, NonConstantValueParent, SelectionItemParent,
-    SelectionNameWrapperParent, VariableNameWrapperParent, VariantNameWrapperParent,
-    canonical_type, items_that_parsed, parse_iso_literal, resolve_offset,
+    SelectionNameWrapperParent, TypeAnnotationPath, VariableNameWrapperParent,
+    VariantNameWrapperParent, canonical_type, items_that_parsed, parse_iso_literal, resolve_offset,
 };
 use prelude::Postfix;
 use span::Span;
@@ -67,13 +68,16 @@ fn completion_items<TProfile: CompilationProfile>(
             VariableNameWrapperParent::Usage(value) => variable_items(value).wrap_some(),
             VariableNameWrapperParent::Declaration(_) => None,
         },
+        IsographResolutionNode::EntityNameWrapper(name) => {
+            annotation_that_can_name_a_type_parameter(name.reference())
+                .map(|annotation| type_items(db, client, annotation))
+        }
         IsographResolutionNode::ChunkedRoot(_)
         | IsographResolutionNode::IsoLiteralSlot(_)
         | IsographResolutionNode::LoadableDeclaration(_)
         | IsographResolutionNode::EntityDeclaration(_)
         | IsographResolutionNode::LoadableKeyword(_)
         | IsographResolutionNode::SelectableDeclaration(_)
-        | IsographResolutionNode::EntityNameWrapper(_)
         | IsographResolutionNode::SelectableNameWrapper(_)
         | IsographResolutionNode::UnparsedChunkItems(_)
         | IsographResolutionNode::ChunkedLevel(_)
@@ -220,6 +224,53 @@ fn variable_items(value: &NonConstantValueParent<'_>) -> Vec<lsp_types::Completi
                 lsp_types::CompletionItemKind::VARIABLE,
             )
         })
+        .collect()
+}
+
+/// A type parameter hides an entity with the same name.
+fn type_items<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    annotation: &TypeAnnotationPath<'_>,
+) -> Vec<lsp_types::CompletionItem> {
+    let parameters = type_parameters_for_annotation(annotation);
+    let entities = entity_names(db, client)
+        .iter()
+        .filter(|name| {
+            !parameters.contains(name.unchecked_conversion::<TypeParameterName>().reference())
+        })
+        .map(|name| {
+            entity_named(db, client, name.dereference())
+                .as_ref()
+                .expect("each name in `entity_names` is built in or has a declaration")
+        })
+        .map(|entity| {
+            completion_item(
+                &CompletionCandidate {
+                    name: entity.name,
+                    description: entity.description,
+                    detail: entity.keyword.to_string().wrap_some(),
+                },
+                match entity.keyword {
+                    EntityKeyword::Entity => lsp_types::CompletionItemKind::CLASS,
+                    EntityKeyword::Struct => lsp_types::CompletionItemKind::STRUCT,
+                    EntityKeyword::Enum => lsp_types::CompletionItemKind::ENUM,
+                },
+            )
+        });
+    parameters
+        .iter()
+        .map(|name| {
+            completion_item(
+                &CompletionCandidate {
+                    name: name.dereference(),
+                    description: None,
+                    detail: None,
+                },
+                lsp_types::CompletionItemKind::TYPE_PARAMETER,
+            )
+        })
+        .chain(entities)
         .collect()
 }
 
@@ -648,6 +699,128 @@ mod tests {
                 labels(&[]),
                 "{parameters} {arguments}"
             );
+        }
+    }
+
+    /// The labels where a type can be written, with the names of the built-in
+    /// entities.
+    fn types(names: &[&str]) -> Option<Vec<String>> {
+        let built_in = [
+            "Array", "Boolean", "Never", "Number", "Option", "Result", "Root", "String", "Unit",
+        ];
+        labels([built_in.as_slice(), names].concat().as_slice())
+    }
+
+    #[test]
+    fn a_place_for_a_type_offers_the_entities() {
+        for marked in [
+            "iso(`field Pet.card(first: |)`)",
+            "iso(`field Pet.card(first: Pe|)`)",
+            "iso(`field Pet.card(first: |, second: Pet)`)",
+            "iso(`field Pet.card(first: Array<|>)`)",
+            "iso(`field Pet.card to |`)",
+            "iso(`field Pet.card to | @disposable { name }`)",
+            "iso(`field Pet.card to Option<|>`)",
+            "iso(`field |.card`)",
+            "iso(`field Option<|>.card`)",
+            "iso(`field Pet.card { get<|> }`)",
+            "iso(`field Pet.card { later: fn(first: |) => name }`)",
+            "iso(`fn(first: |) => name`)",
+        ] {
+            assert_eq!(labels_at(marked), types(&["Pet"]), "{marked}");
+        }
+    }
+
+    #[test]
+    fn a_declaration_of_an_entity_offers_the_entities_and_itself() {
+        for marked in [
+            "iso(`struct Item(|)`)",
+            "iso(`struct Item { key: | }`)",
+            "iso(`struct Item { key: Array<|> }`)",
+            "iso(`enum Item { One(|) }`)",
+        ] {
+            assert_eq!(labels_at(marked), types(&["Item", "Pet"]), "{marked}");
+        }
+    }
+
+    #[test]
+    fn an_unclosed_list_of_parameters_offers_the_entities() {
+        for marked in [
+            "iso(`field Pet.card(first: |`)",
+            "iso(`field Pet.card(first: | { name }`)",
+            "iso(`field Pet.card(first: Array<|>`)",
+        ] {
+            assert_eq!(labels_at(marked), types(&["Pet"]), "{marked}");
+        }
+    }
+
+    #[test]
+    fn a_type_can_name_the_type_parameters_in_scope() {
+        for (marked, names) in [
+            (
+                "iso(`field<A> Option<A>.card<B>(first: |)`)",
+                vec!["A", "B", "Pet"],
+            ),
+            (
+                "iso(`field<A> Option<A>.card<B> to |`)",
+                vec!["A", "B", "Pet"],
+            ),
+            ("iso(`field<A> Option<|>.card<B>`)", vec!["A", "Pet"]),
+            (
+                "iso(`field<A> Option<A>.card { later: fn<B>(first: |) => get }`)",
+                vec!["A", "B", "Pet"],
+            ),
+            ("iso(`fn<B>() => get<|>`)", vec!["B", "Pet"]),
+            ("iso(`struct Item<T> { key: | }`)", vec!["Item", "Pet", "T"]),
+            ("iso(`enum Item<T> { One(|) }`)", vec!["Item", "Pet", "T"]),
+        ] {
+            assert_eq!(labels_at(marked), types(names.as_slice()), "{marked}");
+        }
+    }
+
+    #[test]
+    fn a_type_parameter_hides_the_entity_with_its_name() {
+        assert_eq!(
+            labels_at("iso(`field Pet.card<Pet>(first: |)`)"),
+            types(&["Pet"])
+        );
+    }
+
+    #[test]
+    fn an_entity_is_offered_with_its_keyword_and_its_description() {
+        let items = items_at(
+            r#"iso(`struct Edge<T> @description("A step.") { node: T }`) iso(`field Pet.card<T>(first: |)`)"#,
+        )
+        .expect("the caret is in a literal");
+        let item = |label: &str| {
+            items
+                .iter()
+                .find(|item| item.label == label)
+                .expect("the label is offered")
+        };
+        let edge = item("Edge");
+        assert_eq!(edge.kind, lsp_types::CompletionItemKind::STRUCT.wrap_some());
+        assert_eq!(edge.detail, "struct".to_owned().wrap_some());
+        assert_eq!(
+            edge.documentation,
+            lsp_types::Documentation::String("A step.".to_owned()).wrap_some()
+        );
+        assert_eq!(
+            item("T").kind,
+            lsp_types::CompletionItemKind::TYPE_PARAMETER.wrap_some()
+        );
+    }
+
+    #[test]
+    fn a_new_name_is_not_completed() {
+        for marked in [
+            "iso(`entity |`)",
+            "iso(`entity It|em`)",
+            "iso(`field Pet.card(|: Pet)`)",
+            "iso(`field Pet.card<|>`)",
+            "iso(`struct Item { |: Pet }`)",
+        ] {
+            assert_eq!(labels_at(marked), labels(&[]), "{marked}");
         }
     }
 

@@ -190,6 +190,17 @@ pub fn type_parameter_for_path<'a>(
     nearest
 }
 
+/// The names of the type parameters that the type at `annotation` can name.
+pub fn type_parameters_for_annotation(
+    annotation: &TypeAnnotationPath<'_>,
+) -> IndexSet<TypeParameterName> {
+    let mut names = IndexSet::new();
+    type_parameters_around_type(annotation.parent.reference(), &mut |parameter| {
+        names.insert(parameter.item.0);
+    });
+    names
+}
+
 /// `visit` receives each type parameter that a type at `parent` can name, those
 /// of the innermost declaration first. A name refers to the first type
 /// parameter that has it.
