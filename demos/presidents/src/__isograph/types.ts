@@ -1,4 +1,5 @@
 import type { nominal } from '@isograph/runtime';
+import type { PresidentIds as PresidentIds__entity } from '../data-layer/fields.ts';
 
 export type Assassination = {
   readonly assassin: Name;
@@ -83,6 +84,7 @@ export type President = {
 export type PresidentId = string & {
   readonly [nominal]: readonly ['PresidentId'];
 };
+export type PresidentIds = typeof PresidentIds__entity;
 export type Resignation = {
   readonly effectiveDate: string;
   readonly letterUrl: string;

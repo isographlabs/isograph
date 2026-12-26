@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { iso } from '../../__isograph/iso';
-import type { PresidentId } from '../../__isograph/types';
+import type { PresidentIds } from '../../__isograph/types';
 import { environment } from '../../environment';
 import { log } from '../../log';
 import type { Component, SelectProps } from '../component';
@@ -9,7 +9,7 @@ import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 const loadFavorites = iso(`
   // The page waits for one request. No field that Card selects sends its own.
-  fn(ids: Array<PresidentId>) => {
+  fn(ids: PresidentIds) => {
     terms(ids) {
       number
       Card
@@ -19,10 +19,10 @@ const loadFavorites = iso(`
 
 /** Each favorite appears once, under the number of their first term. */
 export function loadFavoritesPage(
-  ids: ReadonlyArray<PresidentId>,
+  ids: PresidentIds,
 ): ItemCleanupPair<Component<SelectProps>> {
   const [data, cleanup] = loadFavorites(environment, ids);
-  log('constructing', `the favorites page with [${ids.join(', ')}]`);
+  log('constructing', `the favorites page with [${[...ids].join(', ')}]`);
   function FavoritesPageComponent({ onSelect }: SelectProps) {
     return (
       <main>
