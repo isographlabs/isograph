@@ -2,10 +2,11 @@ use std::collections::BTreeSet;
 
 use common_lang_types::{RelativePathToSourceFile, SelectionName, TypeParameterName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, CompletionCandidate, EntityKeyword, IsographDb, SelectionParent,
-    annotation_that_can_name_a_type_parameter, directives_to_add, entity_for_match_arms_path,
-    entity_named, entity_names, item_context, keys_for_entity, selectables_for_record,
-    type_parameters_for_annotation, variables_in_scope, variants_for_entity, written_description,
+    BOOLEAN, ClientId, CompilationProfile, CompletionCandidate, EntityKeyword, IsographDb,
+    SelectionParent, annotation_that_can_name_a_type_parameter, directives_to_add,
+    entity_for_match_arms_path, entity_named, entity_names, item_context, keys_for_entity,
+    selectables_for_record, type_parameters_for_annotation, variables_in_scope,
+    variants_for_entity, written_description,
 };
 use isograph_parser::{
     ArmPattern, IsographResolutionNode, MatchArmsPath, ObjectLiteralPath, SelectionItemParent,
@@ -269,7 +270,7 @@ fn constant_items<TProfile: CompilationProfile>(
             &CompletionCandidate {
                 name,
                 description: None,
-                detail: "Boolean".to_owned().wrap_some(),
+                detail: BOOLEAN.to_owned().wrap_some(),
             },
             lsp_types::CompletionItemKind::KEYWORD,
         )

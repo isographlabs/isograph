@@ -4,13 +4,14 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, DocumentLanguage, EntityKeyword, FileOffset,
-    FileSpan, HostLanguage, IsographDb, KeySignature, LiteralId, LiteralSpan, ParentKeyKind,
-    Selectable, SelectableDefinition, SelectionDetails, anonymous_field, document_language,
-    entity_named, entity_of_declaration, field_header, field_type, field_type_parameters,
-    field_value_parameters, key_signature, key_signature_of_declaration, loadable_literals,
-    loadable_text, parameter_for_argument, selection_hover, target_detail_of_declaration,
-    variable_for_path, variant_signature, variant_signature_of_declaration, written_description,
+    ArtifactPath, BOOLEAN, ClientId, CompilationProfile, DocumentLanguage, EntityKeyword,
+    FileOffset, FileSpan, HostLanguage, IsographDb, KeySignature, LiteralId, LiteralSpan, NUMBER,
+    ParentKeyKind, STRING, Selectable, SelectableDefinition, SelectionDetails, anonymous_field,
+    document_language, entity_named, entity_of_declaration, field_header, field_type,
+    field_type_parameters, field_value_parameters, key_signature, key_signature_of_declaration,
+    loadable_literals, loadable_text, parameter_for_argument, selection_hover,
+    target_detail_of_declaration, variable_for_path, variant_signature,
+    variant_signature_of_declaration, written_description,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
@@ -142,13 +143,13 @@ fn hover_markdown<TProfile: CompilationProfile>(
             type_parameter_hover_markdown(name.inner.0).wrap_some()
         }
         IsographResolutionNode::StringLiteralValueWrapper(value) => {
-            value_hover_markdown(db, client, "`String`".to_owned(), value.parent.reference()).wrap_some()
+            value_hover_markdown(db, client, format!("`{STRING}`"), value.parent.reference()).wrap_some()
         }
         IsographResolutionNode::NumberValue(value) => {
-            value_hover_markdown(db, client, "`Number`".to_owned(), value.parent.reference()).wrap_some()
+            value_hover_markdown(db, client, format!("`{NUMBER}`"), value.parent.reference()).wrap_some()
         }
         IsographResolutionNode::BooleanValue(value) => {
-            value_hover_markdown(db, client, "`Boolean`".to_owned(), value.parent.reference()).wrap_some()
+            value_hover_markdown(db, client, format!("`{BOOLEAN}`"), value.parent.reference()).wrap_some()
         }
         IsographResolutionNode::IsographDirectiveNameWrapper(name) => match name.inner.0.lookup() {
             "disposable" => "Only field declarations accept `@disposable`. It takes no arguments. The field returns a value and a cleanup function."

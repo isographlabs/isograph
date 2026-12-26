@@ -19,9 +19,13 @@ pub struct BuiltIn {
 }
 
 pub static ARRAY: LazyLock<EntityName> = LazyLock::new(|| "Array".intern().to());
-pub(crate) static ROOT: LazyLock<EntityName> = LazyLock::new(|| "Root".intern().to());
+pub static ROOT: LazyLock<EntityName> = LazyLock::new(|| "Root".intern().to());
 
-pub(crate) static UNIT: LazyLock<EntityName> = LazyLock::new(|| "Unit".intern().to());
+pub static UNIT: LazyLock<EntityName> = LazyLock::new(|| "Unit".intern().to());
+
+pub const STRING: &str = "String";
+pub const NUMBER: &str = "Number";
+pub const BOOLEAN: &str = "Boolean";
 
 pub static BUILT_INS: LazyLock<[BuiltIn; 9]> = LazyLock::new(|| {
     let t = "T".intern().to::<TypeParameterName>();

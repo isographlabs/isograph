@@ -5,7 +5,7 @@ use indexmap::set::Slice;
 use intern::string_key::Intern;
 use prelude::Postfix;
 
-use crate::{EntityName, ROOT, TypeParameterName, UNIT, built_in};
+use crate::{EntityName, ROOT, STRING, TypeParameterName, UNIT, built_in};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, strum::Display)]
 pub enum IsoType {
@@ -139,7 +139,7 @@ pub fn unit_type() -> IsoType {
 /// The built-in entity `String` as a type.
 pub fn string_type() -> IsoType {
     IsoType::Entity(EntityType {
-        name: "String".intern().to(),
+        name: STRING.intern().to(),
         arguments: Vec::new(),
     })
 }

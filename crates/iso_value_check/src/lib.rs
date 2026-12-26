@@ -8,8 +8,8 @@ pub use argument_value::{
 };
 use intern::string_key::Intern;
 use iso_types::{
-    ARRAY, BuiltIn, EntityName, IsoType, MemberName, NamedEntity, Parameter, Payload, Shape,
-    ValueKeyName, VariableName, VariantName, written_payload,
+    ARRAY, BOOLEAN, BuiltIn, EntityName, IsoType, MemberName, NUMBER, NamedEntity, Parameter,
+    Payload, STRING, Shape, ValueKeyName, VariableName, VariantName, written_payload,
 };
 use isograph_parser::{
     ArgumentList, ConstructorPayload, NonConstantValue, ObjectLiteral, ValueType, VariantValue,
@@ -203,12 +203,12 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
             ArgumentValue::Variable(variable.0)
         }
         NonConstantValue::String(string) => {
-            literal("String".intern().to())?;
+            literal(STRING.intern().to())?;
             ArgumentValue::String(string.0)
         }
         NonConstantValue::Number(number) => {
             if expected.is_some() {
-                literal("Number".intern().to())?;
+                literal(NUMBER.intern().to())?;
             }
             finite_number(number.dereference())
                 .map_err(|error| {
@@ -221,7 +221,7 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                 .map(ArgumentValue::Number)?
         }
         NonConstantValue::Boolean(boolean) => {
-            literal("Boolean".intern().to())?;
+            literal(BOOLEAN.intern().to())?;
             ArgumentValue::Boolean(boolean.0)
         }
         NonConstantValue::Entity(entity) => {

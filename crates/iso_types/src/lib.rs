@@ -9,8 +9,9 @@ pub use names::{
     TypeParameterName, ValueKeyName, VariableName, VariantName,
 };
 
-pub use built_in::{ARRAY, BUILT_INS, BuiltIn, built_in, written_payload};
-pub(crate) use built_in::{ROOT, UNIT};
+pub use built_in::{
+    ARRAY, BOOLEAN, BUILT_INS, BuiltIn, NUMBER, ROOT, STRING, UNIT, built_in, written_payload,
+};
 pub use iso_type::{
     EntityHead, EntityType, IsoType, TypeArgumentCountError, root_type, string_type, unit_type,
 };

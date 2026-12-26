@@ -1,5 +1,5 @@
 use intern::Lookup;
-use iso_types::EntityName;
+use iso_types::{ARRAY, BOOLEAN, EntityName, NUMBER, ROOT, STRING, UNIT};
 use prelude::Postfix;
 
 use crate::module::Expression;
@@ -21,11 +21,11 @@ pub(crate) const ROOT_VALUE: Expression = Expression::Null;
 /// `None` when `types.ts` has a generated type for the entity.
 pub(crate) fn native_type(name: EntityName) -> Option<NativeType> {
     match name.lookup() {
-        "String" => NativeType::String.wrap_some(),
-        "Number" => NativeType::Number.wrap_some(),
-        "Boolean" => NativeType::Boolean.wrap_some(),
-        "Array" => NativeType::Array.wrap_some(),
-        "Root" | "Unit" => NativeType::Null.wrap_some(),
+        STRING => NativeType::String.wrap_some(),
+        NUMBER => NativeType::Number.wrap_some(),
+        BOOLEAN => NativeType::Boolean.wrap_some(),
+        _ if name == *ARRAY => NativeType::Array.wrap_some(),
+        _ if [*ROOT, *UNIT].contains(name.reference()) => NativeType::Null.wrap_some(),
         _ => None,
     }
 }
