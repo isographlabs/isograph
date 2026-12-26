@@ -11,16 +11,11 @@ use std::time::{Duration, Instant};
 use lsp_server::{Message, Request, RequestId};
 use lsp_types::notification::{DidOpenTextDocument, Initialized, Notification, ShowMessage};
 use lsp_types::request::{
-    Initialize, Request as LspRequest, SemanticTokensFullRequest, SemanticTokensRefresh,
+    Initialize, Request as LspRequest, SemanticTokensFullRequest, SemanticTokensRefresh, Shutdown,
 };
 use prelude::Postfix;
 
 const DEADLINE: Duration = Duration::from_secs(10);
-const SETTLE: Duration = Duration::from_millis(250);
-
-fn settle() {
-    std::thread::sleep(SETTLE);
-}
 
 fn isograph_bin() -> PathBuf {
     match std::env::var_os("ISOGRAPH_BIN") {
@@ -38,7 +33,7 @@ impl Daemon {
         std::fs::write(config.reference(), "{\"source_files\":[]}\n")
             .expect("a test can write a config file");
         let daemon = Self(dir);
-        let output = daemon.isograph(["start", "--filesystem", "injected"].reference());
+        let output = daemon.isograph(["start"].reference());
         assert!(
             output.status.success(),
             "start failed: {}",
@@ -48,20 +43,6 @@ impl Daemon {
         let path = dunce::canonicalize(config.reference()).expect("the fixture exists");
         assert!(text.contains("started"), "{text}");
         assert!(text.contains(&path.display().to_string()), "{text}");
-        daemon
-    }
-
-    fn start_watch(source_files: &str) -> Self {
-        let dir = tempfile::tempdir().expect("a test can create a temp directory");
-        let config = dir.path().join("isograph.config.json");
-        std::fs::write(config.reference(), source_files).expect("a test can write a config file");
-        let daemon = Self(dir);
-        let output = daemon.isograph(["start"].reference());
-        assert!(
-            output.status.success(),
-            "start failed: {}",
-            String::from_utf8_lossy(output.stderr.reference())
-        );
         daemon
     }
 
@@ -200,6 +181,16 @@ fn write_initialize(stdin: &mut impl std::io::Write) {
     stdin.flush().expect("flushing initialize");
 }
 
+fn write_initialized(writer: &mut impl Write) {
+    write_message(
+        writer,
+        Message::Notification(lsp_server::Notification {
+            method: Initialized::METHOD.to_owned(),
+            params: serde_json::json!({}),
+        }),
+    );
+}
+
 fn read_initialize_result(stdout: &mut impl std::io::BufRead) -> lsp_server::Response {
     let message = lsp_server::Message::read(stdout)
         .expect("reading an lsp message")
@@ -214,6 +205,16 @@ fn read_initialize_result(stdout: &mut impl std::io::BufRead) -> lsp_server::Res
         .expect("initialize result is present");
     assert!(result.get("capabilities").is_some(), "{result}");
     response
+}
+
+/// Connects to the port in the port file and initializes a session.
+fn connect(daemon: &Daemon) -> (TcpStream, BufReader<TcpStream>) {
+    let mut writer = TcpStream::connect((Ipv4Addr::LOCALHOST, daemon_port(daemon)))
+        .expect("the daemon listens on its port");
+    let mut reader = BufReader::new(writer.try_clone().expect("cloning the stream"));
+    write_initialize(&mut writer);
+    read_initialize_result(&mut reader);
+    (writer, reader)
 }
 
 const STOP: &[&str] = &["stop"];
@@ -231,77 +232,51 @@ fn start_then_status_reports_running() {
 }
 
 #[test]
-fn send_after_start_needs_no_extra_wait() {
+fn the_daemon_accepts_a_connection_when_start_returns() {
     let daemon = Daemon::start();
-    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
-    let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
-    assert!(
-        sent.status.success(),
-        "stdout: {} stderr: {}",
-        stdout(sent.reference()),
-        stderr(sent.reference())
-    );
+    connect(daemon.reference());
 }
 
 #[test]
-fn send_after_restart_needs_no_extra_wait() {
+fn the_daemon_accepts_a_connection_when_restart_returns() {
     let daemon = Daemon::start();
-    let restarted = daemon.isograph(["restart", "--filesystem", "injected"].reference());
+    let restarted = daemon.isograph(["restart"].reference());
     assert!(
         restarted.status.success(),
         "stdout: {} stderr: {}",
         stdout(restarted.reference()),
         stderr(restarted.reference())
     );
-    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
-    let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
-    assert!(
-        sent.status.success(),
-        "stdout: {} stderr: {}",
-        stdout(sent.reference()),
-        stderr(sent.reference())
-    );
+    connect(daemon.reference());
 }
 
 #[test]
 fn start_does_not_open_an_lsp_session() {
     let daemon = Daemon::start();
-    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
-    let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
-    assert!(sent.status.success(), "{}", stderr(sent.reference()));
-    let log = poll(|| {
-        let log = daemon.log_text();
-        log.contains("hello world").to_option().map(|()| log)
-    });
+    assert_eq!(errors_text(daemon.reference()), "0 errors\n");
+    let log = daemon.log_text();
     assert!(!log.contains("lsp session did not start"), "{log}");
 }
 
 #[test]
-fn start_with_a_garbage_leftover_port_file_then_send() {
+fn start_replaces_a_leftover_port_file_that_is_not_valid() {
     let daemon = Daemon::start();
     let path = port_file_path(daemon.reference());
     let _ = daemon.isograph(STOP);
     std::fs::write(path.reference(), "not-a-port\n")
         .expect("a test can write a leftover port file");
-    let started = daemon.isograph(["start", "--filesystem", "injected"].reference());
+    let started = daemon.isograph(["start"].reference());
     assert!(
         started.status.success(),
         "stdout: {} stderr: {}",
         stdout(started.reference()),
         stderr(started.reference())
     );
-    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
-    let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
-    assert!(
-        sent.status.success(),
-        "stdout: {} stderr: {}",
-        stdout(sent.reference()),
-        stderr(sent.reference())
-    );
+    connect(daemon.reference());
 }
 
 #[test]
-fn start_with_a_closed_leftover_port_then_send() {
+fn start_replaces_a_leftover_port_that_is_closed() {
     let daemon = Daemon::start();
     let path = port_file_path(daemon.reference());
     let mut port_file = serde_json::from_str::<serde_json::Value>(
@@ -324,21 +299,14 @@ fn start_with_a_closed_leftover_port_then_send() {
     port_file["pid"] = std::process::id().to();
     std::fs::write(path.reference(), port_file.to_string())
         .expect("a test can write a leftover port file");
-    let started = daemon.isograph(["start", "--filesystem", "injected"].reference());
+    let started = daemon.isograph(["start"].reference());
     assert!(
         started.status.success(),
         "stdout: {} stderr: {}",
         stdout(started.reference()),
         stderr(started.reference())
     );
-    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
-    let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
-    assert!(
-        sent.status.success(),
-        "stdout: {} stderr: {}",
-        stdout(sent.reference()),
-        stderr(sent.reference())
-    );
+    connect(daemon.reference());
 }
 
 #[test]
@@ -380,14 +348,13 @@ fn a_command_of_another_build_than_the_running_daemon_exits_2() {
 
     let status = daemon.isograph(["status"].reference());
     assert!(status.status.success(), "{}", stderr(status.reference()));
-    let restarted = daemon.isograph(["restart", "--filesystem", "injected"].reference());
+    let restarted = daemon.isograph(["restart"].reference());
     assert!(
         restarted.status.success(),
         "{}",
         stderr(restarted.reference())
     );
-    let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
-    assert!(sent.status.success(), "{}", stderr(sent.reference()));
+    assert_eq!(errors_text(daemon.reference()), "0 errors\n");
 }
 
 #[test]
@@ -406,7 +373,7 @@ fn restart_ignores_a_leftover_port_that_another_program_has_taken() {
         serde_json::json!({ "port": port, "pid": 1, "build": "another-build" }).to_string(),
     )
     .expect("a test can write a leftover port file");
-    let restarted = daemon.isograph(["restart", "--filesystem", "injected"].reference());
+    let restarted = daemon.isograph(["restart"].reference());
     assert!(
         restarted.status.success(),
         "{}",
@@ -456,23 +423,15 @@ fn the_log_contains_the_config_path() {
         .display()
         .to_string();
     let path_in_log = path_in_json_log(path.reference());
-    poll(|| {
-        let log = daemon.log_text();
-        (log.contains("isograph daemon up")
-            && log.contains(path_in_log.reference())
-            && log.contains("\"port\":"))
-        .to_option()
-    });
-    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
-    let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
-    assert!(
-        sent.status.success(),
-        "stdout: {} stderr: {}",
-        stdout(sent.reference()),
-        stderr(sent.reference())
-    );
-    poll(|| daemon.log_text().contains("hello world").to_option());
-    assert!(frame.exists(), "send keeps --file");
+    // The daemon answers after it wrote the line.
+    assert_eq!(errors_text(daemon.reference()), "0 errors\n");
+    let log = daemon.log_text();
+    let started = log
+        .lines()
+        .find(|line| line.contains("isograph daemon up"))
+        .expect("the daemon logs its start");
+    assert!(started.contains(path_in_log.as_str()), "{started}");
+    assert!(started.contains("\"port\":"), "{started}");
 }
 
 #[test]
@@ -798,15 +757,20 @@ fn errors_closes_its_output_although_the_daemon_keeps_running() {
     assert!(stdout(status.reference()).contains("is running"));
 }
 
+/// Returns the first line of `isograph errors --watch`.
+fn read_initial_report(watch: &mut std::process::Child) -> String {
+    let mut initial = String::new();
+    BufReader::new(watch.stdout.as_mut().expect("the test pipes stdout"))
+        .read_line(&mut initial)
+        .expect("the test can read the initial report");
+    initial
+}
+
 #[test]
 fn errors_watch_exits_2_when_the_daemon_stops() {
     let daemon = Daemon::start();
     let mut child = daemon.spawn(["errors", "--watch"].reference());
-    let mut initial = String::new();
-    BufReader::new(child.stdout.as_mut().expect("the test pipes stdout"))
-        .read_line(&mut initial)
-        .expect("the test can read the initial report");
-    assert_eq!(initial.trim_end(), "0 errors");
+    assert_eq!(read_initial_report(&mut child), "0 errors\n");
 
     assert!(daemon.isograph(STOP).status.success());
     let status = child.wait().expect("the test can wait for the watcher");
@@ -814,48 +778,11 @@ fn errors_watch_exits_2_when_the_daemon_stops() {
 }
 
 #[test]
-fn stop_after_send_exits_without_force() {
+fn stop_after_two_requests_exits_without_force() {
     let daemon = Daemon::start();
-    poll(|| daemon.log_text().contains("isograph daemon up").to_option());
-    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
-    let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
-    assert!(
-        sent.status.success(),
-        "stdout: {} stderr: {}",
-        stdout(sent.reference()),
-        stderr(sent.reference())
-    );
-    poll(|| daemon.log_text().contains("hello world").to_option());
-    let stopped = daemon.isograph(STOP);
-    assert!(
-        stopped.status.success(),
-        "stdout: {} stderr: {}",
-        stdout(stopped.reference()),
-        stderr(stopped.reference())
-    );
-    poll(|| (!daemon.isograph(["status"].reference()).status.success()).to_option());
-    poll(|| daemon.log_text().contains("kill: exiting").to_option());
-    #[cfg(windows)]
-    assert!(!daemon.log_text().contains("SIGTERM: quitting"));
-    #[cfg(not(windows))]
-    assert!(daemon.log_text().contains("SIGTERM: quitting"));
-}
-
-#[test]
-fn two_sends_then_stop_exits_without_force() {
-    let daemon = Daemon::start();
-    poll(|| daemon.log_text().contains("isograph daemon up").to_option());
     for _ in 0..2 {
-        let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
-        let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
-        assert!(
-            sent.status.success(),
-            "stdout: {} stderr: {}",
-            stdout(sent.reference()),
-            stderr(sent.reference())
-        );
+        assert_eq!(errors_text(daemon.reference()), "0 errors\n");
     }
-    poll(|| daemon.log_text().contains("hello world").to_option());
     let stopped = daemon.isograph(STOP);
     assert!(
         stopped.status.success(),
@@ -863,37 +790,39 @@ fn two_sends_then_stop_exits_without_force() {
         stdout(stopped.reference()),
         stderr(stopped.reference())
     );
-    poll(|| (!daemon.isograph(["status"].reference()).status.success()).to_option());
-    poll(|| daemon.log_text().contains("kill: exiting").to_option());
+    assert!(!daemon.isograph(["status"].reference()).status.success());
+    let log = daemon.log_text();
+    assert!(log.contains("kill: exiting"), "{log}");
     #[cfg(windows)]
-    assert!(!daemon.log_text().contains("SIGTERM: quitting"));
+    assert!(!log.contains("SIGTERM: quitting"), "{log}");
     #[cfg(not(windows))]
-    assert!(daemon.log_text().contains("SIGTERM: quitting"));
+    assert!(log.contains("SIGTERM: quitting"), "{log}");
 }
 
 #[test]
 fn truncated_body_does_not_kill_the_daemon() {
-    use std::io::Write;
-
     let daemon = Daemon::start();
-    poll(|| daemon.log_text().contains("isograph daemon up").to_option());
     let port = daemon_port(daemon.reference());
     {
-        let mut stream = std::net::TcpStream::connect((std::net::Ipv4Addr::LOCALHOST, port))
-            .expect("connecting to the daemon");
+        let mut stream =
+            TcpStream::connect((Ipv4Addr::LOCALHOST, port)).expect("connecting to the daemon");
         stream
             .write_all(b"Content-Length: 100\r\n\r\n{")
             .expect("writing a truncated body");
     }
-    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
-    let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
-    assert!(
-        sent.status.success(),
-        "stdout: {} stderr: {}",
-        stdout(sent.reference()),
-        stderr(sent.reference())
+    let (mut writer, mut reader) = connect(daemon.reference());
+    write_initialized(&mut writer);
+    let id = RequestId::from(2);
+    write_message(
+        &mut writer,
+        Message::Request(Request {
+            id: id.clone(),
+            method: Shutdown::METHOD.to_owned(),
+            params: serde_json::Value::Null,
+        }),
     );
-    poll(|| daemon.log_text().contains("hello world").to_option());
+    let response = read_response(&mut reader, id.reference());
+    assert!(response.error.is_none(), "{response:?}");
 }
 
 #[test]
@@ -915,20 +844,25 @@ fn stop_then_status_reports_not_running() {
     assert!(daemon.log_text().contains("SIGTERM: quitting"));
 }
 
+/// `isograph stop` sends this message on Windows.
 #[test]
-fn send_of_quit_then_status_reports_not_running() {
+fn a_quit_message_stops_the_daemon() {
     let daemon = Daemon::start();
-    let frame = write_frame(daemon.0.path(), "{\"kind\":\"Quit\"}\n");
-    let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
-    assert!(
-        sent.status.success(),
-        "stdout: {} stderr: {}",
-        stdout(sent.reference()),
-        stderr(sent.reference())
+    let (mut writer, mut reader) = connect(daemon.reference());
+    write_initialized(&mut writer);
+    write_message(
+        &mut writer,
+        Message::Notification(lsp_server::Notification {
+            method: "isograph/event".to_owned(),
+            params: serde_json::json!({ "kind": "Quit" }),
+        }),
     );
-    poll(|| (!daemon.isograph(["status"].reference()).status.success()).to_option());
-    poll(|| daemon.log_text().contains("kill: exiting").to_option());
-    assert!(!daemon.log_text().contains("SIGTERM: quitting"));
+    // The connection closes when the process ends.
+    while let Ok(Some(_)) = Message::read(&mut reader) {}
+    assert!(!daemon.isograph(["status"].reference()).status.success());
+    let log = daemon.log_text();
+    assert!(log.contains("kill: exiting"), "{log}");
+    assert!(!log.contains("SIGTERM: quitting"), "{log}");
 }
 
 #[test]
@@ -987,11 +921,14 @@ fn start_help_contains_filesystem() {
 
 #[test]
 fn watch_of_empty_source_files_logs_scan_finished() {
-    let daemon = Daemon::start_watch("{\"source_files\":[]}\n");
-    poll(|| {
-        let log = daemon.log_text();
-        (log.contains("scan finished") && log.contains("isograph daemon up")).to_option()
-    });
+    let daemon = Daemon::start();
+    // Unlike `isograph errors`, this command does not start another scan.
+    let mut watch = daemon.spawn(["errors", "--watch"].reference());
+    assert_eq!(read_initial_report(&mut watch), "0 errors\n");
+    let log = daemon.log_text();
+    assert!(log.contains("scan finished"), "{log}");
+    watch.kill().expect("the test owns the process");
+    watch.wait().expect("the process ends");
 }
 
 #[test]
@@ -1066,14 +1003,7 @@ fn a_second_start_adopts_the_running_daemon() {
         stdout(again.reference())
     );
     assert!(daemon.isograph(["status"].reference()).status.success());
-    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
-    let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
-    assert!(
-        sent.status.success(),
-        "stdout: {} stderr: {}",
-        stdout(sent.reference()),
-        stderr(sent.reference())
-    );
+    connect(daemon.reference());
 }
 
 #[test]
@@ -1157,52 +1087,36 @@ fn config_path_with_no_config_exits_1() {
     assert!(err.contains("no isograph.config.json"), "{err}");
 }
 
+/// An editor that runs `isograph lsp`.
 struct LspClient {
-    writer: TcpStream,
-    reader: BufReader<TcpStream>,
+    process: std::process::Child,
+    /// `None` after the editor ended the session.
+    writer: Option<std::process::ChildStdin>,
+    reader: BufReader<std::process::ChildStdout>,
     next_id: i32,
 }
 
 impl LspClient {
-    fn connect(port: u16) -> Self {
-        let stream =
-            TcpStream::connect((Ipv4Addr::LOCALHOST, port)).expect("connecting to the daemon");
-        let writer = stream.try_clone().expect("cloning the stream");
-        let mut client = Self {
-            writer,
-            reader: BufReader::new(stream),
+    fn start(daemon: &Daemon) -> Self {
+        let mut process = daemon.spawn(["lsp"].reference());
+        let mut writer = process.stdin.take().expect("the child has stdin");
+        let mut reader = BufReader::new(process.stdout.take().expect("the child has stdout"));
+        write_initialize(&mut writer);
+        read_initialize_result(&mut reader);
+        write_initialized(&mut writer);
+        Self {
+            process,
+            writer: writer.wrap_some(),
+            reader,
             next_id: 2,
-        };
-        client.initialize();
-        client
-    }
-
-    fn initialize(&mut self) {
-        let id = RequestId::from(1);
-        write_message(
-            &mut self.writer,
-            Message::Request(Request {
-                id: id.clone(),
-                method: Initialize::METHOD.to_owned(),
-                params: serde_json::json!({ "capabilities": {} }),
-            }),
-        );
-        let response = read_response(&mut self.reader, id.reference());
-        assert!(response.error.is_none(), "{response:?}");
-        write_message(
-            &mut self.writer,
-            Message::Notification(lsp_server::Notification {
-                method: Initialized::METHOD.to_owned(),
-                params: serde_json::json!({}),
-            }),
-        );
+        }
     }
 
     fn semantic_tokens_full(&mut self, uri: &str) -> Option<Vec<lsp_types::SemanticToken>> {
         let id = RequestId::from(self.next_id);
         self.next_id += 1;
         write_message(
-            &mut self.writer,
+            self.writer.as_mut().expect("the session is open"),
             Message::Request(Request {
                 id: id.clone(),
                 method: SemanticTokensFullRequest::METHOD.to_owned(),
@@ -1210,6 +1124,15 @@ impl LspClient {
             }),
         );
         tokens_from_response(read_response(&mut self.reader, id.reference()))
+    }
+}
+
+/// Without the wait, `isograph lsp` could start another daemon after the test
+/// stops its own.
+impl Drop for LspClient {
+    fn drop(&mut self) {
+        self.writer.take();
+        let _ = self.process.wait();
     }
 }
 
@@ -1297,108 +1220,78 @@ fn absent(path: &std::path::Path) -> serde_json::Value {
 const CONTENTS: &str = "export const Home = iso(`fn() => HomeRoute`)";
 const KEYWORD: u32 = 0;
 
-#[test]
-fn send_of_a_present_iso_literal_returns_loadable_as_keyword() {
-    let daemon = Daemon::start();
-    let path = source_path(daemon.reference(), "src/Home.ts");
-    assert!(!path.exists(), "injected send does not write the path");
-    send_json(daemon.reference(), present(path.reference(), CONTENTS));
-    settle();
-    let mut client = LspClient::connect(daemon_port(daemon.reference()));
-    let uri = file_uri(path.reference());
-    let tokens = client
-        .semantic_tokens_full(uri.as_str())
-        .expect("the test interned this path");
-    assert!(!path.exists(), "injected send does not write the path");
-    assert_eq!(tokens[0].delta_line, 0);
-    assert_eq!(tokens[0].token_type, KEYWORD);
-    assert_eq!(tokens[0].length, 2);
-    assert_eq!(
-        tokens[0].delta_start,
-        "export const Home = iso(`".encode_utf16().count() as u32
+/// Returns a project with one source file. No daemon runs.
+fn project_with_home(contents: &str) -> Daemon {
+    let daemon = new_project();
+    write_project_file(daemon.reference(), "src/Home.ts", contents);
+    write_project_file(
+        daemon.reference(),
+        "isograph.config.json",
+        r#"{"source_files":["src/**"]}"#,
     );
+    daemon
 }
 
 #[test]
 fn the_daemon_answers_for_a_file_that_makes_swc_panic() {
-    let daemon = Daemon::start();
+    let daemon = project_with_home(&(CONTENTS.to_owned() + "\nconst y = -`\\u`;"));
     let path = source_path(daemon.reference(), "src/Home.ts");
-    send_json(
-        daemon.reference(),
-        present(
-            path.reference(),
-            &(CONTENTS.to_owned() + "\nconst y = -`\\u`;"),
-        ),
-    );
-    settle();
-    let mut client = LspClient::connect(daemon_port(daemon.reference()));
+    let mut client = LspClient::start(daemon.reference());
     let tokens = client
         .semantic_tokens_full(file_uri(path.reference()).as_str())
-        .expect("the test interned this path");
+        .expect("the daemon read this file");
     assert_eq!(tokens[0].token_type, KEYWORD);
 }
 
 #[test]
-fn send_of_a_path_never_interned_returns_null_tokens() {
+fn a_file_that_does_not_exist_has_no_tokens() {
     let daemon = Daemon::start();
     let path = source_path(daemon.reference(), "src/missing.ts");
-    let mut client = LspClient::connect(daemon_port(daemon.reference()));
+    let mut client = LspClient::start(daemon.reference());
     let uri = file_uri(path.reference());
     assert!(client.semantic_tokens_full(uri.as_str()).is_none());
 }
 
 #[test]
-fn send_of_a_present_file_with_no_iso_returns_empty_data() {
-    let daemon = Daemon::start();
+fn a_file_without_iso_has_an_empty_list_of_tokens() {
+    let daemon = project_with_home("export const x = 1;\n");
     let path = source_path(daemon.reference(), "src/Home.ts");
-    send_json(
-        daemon.reference(),
-        present(path.reference(), "export const x = 1;\n"),
-    );
-    settle();
-    let mut client = LspClient::connect(daemon_port(daemon.reference()));
-    let uri = file_uri(path.reference());
+    let mut client = LspClient::start(daemon.reference());
     let tokens = client
-        .semantic_tokens_full(uri.as_str())
-        .expect("the test interned this path");
+        .semantic_tokens_full(file_uri(path.reference()).as_str())
+        .expect("the daemon read this file");
     assert!(tokens.is_empty());
 }
 
 #[test]
-fn send_of_absent_after_present_returns_null_tokens() {
-    let daemon = Daemon::start();
+fn a_deleted_file_has_no_tokens() {
+    let daemon = project_with_home(CONTENTS);
     let path = source_path(daemon.reference(), "src/Home.ts");
-    send_json(daemon.reference(), present(path.reference(), CONTENTS));
-    settle();
-    let mut client = LspClient::connect(daemon_port(daemon.reference()));
     let uri = file_uri(path.reference());
-    let _present = client
-        .semantic_tokens_full(uri.as_str())
-        .expect("the test interned this path");
-    send_json(daemon.reference(), absent(path.reference()));
-    settle();
+    let mut client = LspClient::start(daemon.reference());
+    assert!(client.semantic_tokens_full(uri.as_str()).is_some());
+    std::fs::remove_file(path).expect("the test wrote this file");
+    read_the_project_again(daemon.reference());
     assert!(client.semantic_tokens_full(uri.as_str()).is_none());
 }
 
 #[test]
-fn send_prefix_increments_delta_line_and_keeps_keyword() {
-    let daemon = Daemon::start();
-    let path = source_path(daemon.reference(), "src/Home.ts");
-    send_json(daemon.reference(), present(path.reference(), CONTENTS));
-    settle();
-    let mut client = LspClient::connect(daemon_port(daemon.reference()));
-    let uri = file_uri(path.reference());
+fn a_new_first_line_moves_the_tokens_down() {
+    let daemon = project_with_home(CONTENTS);
+    let uri = file_uri(source_path(daemon.reference(), "src/Home.ts").reference());
+    let mut client = LspClient::start(daemon.reference());
     let before = client
         .semantic_tokens_full(uri.as_str())
-        .expect("the test interned this path");
-    send_json(
+        .expect("the daemon read this file");
+    write_project_file(
         daemon.reference(),
-        present(path.reference(), &("const x = 1;\n".to_owned() + CONTENTS)),
+        "src/Home.ts",
+        &("const x = 1;\n".to_owned() + CONTENTS),
     );
-    settle();
+    read_the_project_again(daemon.reference());
     let after = client
         .semantic_tokens_full(uri.as_str())
-        .expect("the test interned this path");
+        .expect("the daemon read this file");
     assert_eq!(after[0].delta_line, 1);
     assert_eq!(after[0].delta_start, before[0].delta_start);
     assert_eq!(after[0].token_type, KEYWORD);
@@ -1407,35 +1300,34 @@ fn send_prefix_increments_delta_line_and_keeps_keyword() {
 
 #[test]
 fn semantic_tokens_see_the_boot_scan_and_a_later_edit_on_disk() {
-    let dir = tempfile::tempdir().expect("a test can create a temp directory");
-    std::fs::create_dir_all(dir.path().join("src")).expect("a test can create src");
-    std::fs::write(dir.path().join("src/Home.ts"), CONTENTS).expect("a test can write a source");
-    std::fs::write(
-        dir.path().join("isograph.config.json"),
-        "{\"source_files\":[\"src/**\"]}",
-    )
-    .expect("a test can write a config file");
-    let daemon = Daemon(dir);
-    let output = daemon.isograph(["start"].reference());
-    assert!(
-        output.status.success(),
-        "start failed: {}",
-        String::from_utf8_lossy(output.stderr.reference())
-    );
+    let daemon = project_with_home(CONTENTS);
     let path = source_path(daemon.reference(), "src/Home.ts");
-    let mut client = LspClient::connect(daemon_port(daemon.reference()));
+    let mut client = LspClient::start(daemon.reference());
     let tokens = client
         .semantic_tokens_full(file_uri(path.reference()).as_str())
         .expect("the boot scan interned this path");
+    assert_eq!(tokens[0].delta_line, 0);
+    assert_eq!(
+        tokens[0].delta_start,
+        "export const Home = iso(`".encode_utf16().count() as u32
+    );
     assert_eq!(tokens[0].token_type, KEYWORD);
     assert_eq!(tokens[0].length, 2);
+    // `HomeRoute` does not exist, so the number of errors shows when the watcher
+    // has reported the edit.
+    let mut watch = daemon.spawn(["errors", "--watch"].reference());
+    let mut lines = BufReader::new(watch.stdout.take().expect("the test pipes stdout"))
+        .lines()
+        .map(|line| line.expect("the output is UTF-8"));
+    assert_ne!(lines.next(), "0 errors".to_owned().wrap_some());
     std::fs::write(path.reference(), "").expect("a test can edit a source");
-    poll(|| {
-        client
-            .semantic_tokens_full(file_uri(path.reference()).as_str())
-            .is_some_and(|tokens| tokens.is_empty())
-            .to_option()
-    });
+    assert!(lines.any(|line| line == "0 errors"));
+    let tokens = client
+        .semantic_tokens_full(file_uri(path.reference()).as_str())
+        .expect("the daemon read this file");
+    assert!(tokens.is_empty());
+    watch.kill().expect("the test owns the process");
+    watch.wait().expect("the process ends");
 }
 
 #[test]
@@ -1745,6 +1637,12 @@ fn start(daemon: &Daemon) {
         "start failed: {}",
         stderr(output.reference())
     );
+    errors_text(daemon);
+}
+
+/// `isograph errors` returns after the daemon has read the files on disk, so a
+/// later answer does not depend on the watcher.
+fn read_the_project_again(daemon: &Daemon) {
     errors_text(daemon);
 }
 
