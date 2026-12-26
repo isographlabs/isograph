@@ -57,7 +57,7 @@ fn texts_of_plugin<TProfile: CompilationProfile>(
 }
 
 /// The text of each declaration of each plugin.
-pub(crate) fn provided_texts<TProfile: CompilationProfile>(
+pub fn provided_texts<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> impl Iterator<Item = (ProvidedDeclarationId, &str)> {
@@ -133,8 +133,17 @@ mod tests {
         }
     }
 
-    fn in_shapes(name: &str) -> DefinitionLocation {
-        location("shapes.txt", SHAPES_FILE, name)
+    /// The definition of `name` in the declaration of `SHAPES` at `index`.
+    fn in_shapes(index: usize, name: &str) -> (DeclarationId, DefinitionLocation) {
+        (shapes(index), location("shapes.txt", SHAPES_FILE, name))
+    }
+
+    fn shapes(index: usize) -> DeclarationId {
+        DeclarationId::Provided(ProvidedDeclarationId {
+            client: CLIENT,
+            plugin: PluginName("shapes"),
+            index,
+        })
     }
 
     /// The message of each error, and what the related declarations are.
@@ -173,16 +182,16 @@ mod tests {
         let db = db.reference();
         assert_eq!(
             entity_definition_locations(db, CLIENT, "Shape".intern().to()).collect::<Vec<_>>(),
-            in_shapes("Shape").wrap_some().wrap_vec()
+            in_shapes(0, "Shape").wrap_some().wrap_vec()
         );
         assert_eq!(
             selectable_definition_locations(db, CLIENT, key("Shape", "name")).collect::<Vec<_>>(),
-            in_shapes("name").wrap_vec()
+            location("shapes.txt", SHAPES_FILE, "name").wrap_vec()
         );
         assert_eq!(
             variant_definitions(db, CLIENT, "Kind".intern().to(), "Round".intern().to())
                 .collect::<Vec<_>>(),
-            in_shapes("Round").wrap_some().wrap_vec()
+            in_shapes(1, "Round").wrap_some().wrap_vec()
         );
         assert_eq!(
             selectable_definition_locations(db, CLIENT, key("Shape", "color")).collect::<Vec<_>>(),
@@ -192,13 +201,6 @@ mod tests {
 
     #[test]
     fn a_literal_with_a_provided_name_is_the_later_definition() {
-        let provided = |index| {
-            DeclarationId::Provided(ProvidedDeclarationId {
-                client: CLIENT,
-                plugin: PluginName("shapes"),
-                index,
-            })
-        };
         for (literal, message, index) in [
             (
                 "entity Shape",
@@ -224,7 +226,7 @@ mod tests {
             let db = db_with(format!("iso(`{literal}`)").as_str());
             assert_eq!(
                 errors(db.reference()),
-                (message.to_owned(), provided(index).wrap_vec()).wrap_vec(),
+                (message.to_owned(), shapes(index).wrap_vec()).wrap_vec(),
                 "{literal}"
             );
         }

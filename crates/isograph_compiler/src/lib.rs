@@ -86,6 +86,7 @@ pub use project_graph::{
     EntryPoint, GraphEntity, GraphField, LiteralSelections, NestedLoadable, ProjectGraph, Selector,
     project_graph,
 };
+pub use provided_declarations::provided_texts;
 pub use record_plan_key::{RecordPlanKey, RecordPlanReader};
 pub use resolve_selection::{SelectionDetails, overlapping_field_definitions};
 pub use schema::{

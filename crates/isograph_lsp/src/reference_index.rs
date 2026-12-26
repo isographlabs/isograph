@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{EntityName, RelativePathToSourceFile, VariantName};
+use common_lang_types::{EntityName, PluginName, RelativePathToSourceFile, VariantName};
 use isograph_compiler::{
     ClientId, CompilationProfile, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralId,
     LiteralRecords, LiteralSpan, SelectableKey, for_each_path_with_records,
     iso_literal_starts_in_file, iso_literals_in_file, member_key, parsed_iso_literal,
-    selection_key, source_file_paths, type_parameter_for_path, variable_for_path,
+    provided_texts, selection_key, source_file_paths, type_parameter_for_path, variable_for_path,
 };
 use isograph_parser::{
     EntityNameWrapperParent, IsographResolutionNode as Node, Selection, SelectionNameWrapperParent,
@@ -198,6 +198,17 @@ pub(crate) fn project_references<TProfile: CompilationProfile>(
     })
 }
 
+/// What each provided declaration refers to, with its plugin and its text.
+pub(crate) fn plugin_references<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> impl Iterator<Item = (PluginName, &str, &LiteralReferences)> {
+    provided_texts(db, client).map(move |(id, text)| {
+        let references = literal_references(db, client, text.to_owned());
+        (id.plugin, text, references)
+    })
+}
+
 #[memo]
 pub(crate) fn entity_uses<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -230,6 +241,19 @@ pub(crate) fn variant_uses<TProfile: CompilationProfile>(
     uses_in_project(db, client, (entity, name), |references| {
         references.variants.reference()
     })
+}
+
+/// The plugin of the first provided declaration that refers to `target`. `list`
+/// returns the names of one kind.
+pub(crate) fn plugin_that_uses<TProfile: CompilationProfile, T: PartialEq>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    target: T,
+    list: impl Fn(&LiteralReferences) -> &BTreeMap<LiteralSpan, T>,
+) -> Option<PluginName> {
+    plugin_references(db, client)
+        .find(|(_, _, references)| list(references).values().any(|name| *name == target))
+        .map(|(plugin, _, _)| plugin)
 }
 
 /// `list` returns the names of one kind.

@@ -26,7 +26,7 @@ pub use file_diagnostics::{
 pub use file_semantic_tokens::lsp_semantic_tokens_for_file;
 pub use folding::folding_ranges;
 pub use hover::hover_for_position;
-pub use line_index::{LineIndex, iso_literal_line_index};
+pub use line_index::{LineIndex, file_line_index, iso_literal_line_index};
 pub use markdown::{DocumentIsoLiteral, document_iso_literals, formatting_iso_literals};
 pub use references::{References, ReferencesUnderCursor, references_at_lsp_position};
 pub use rename::{prepare_rename, rename};

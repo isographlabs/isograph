@@ -321,7 +321,7 @@ pub fn overlapping_field_definitions<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
     name: SelectableName,
-) -> impl Iterator<Item = DefinitionLocation> {
+) -> impl Iterator<Item = (DeclarationId, DefinitionLocation)> {
     field_parent(db, client, key)
         .iter()
         .flat_map(move |parent| overlapping_definitions(db, client, parent, name))

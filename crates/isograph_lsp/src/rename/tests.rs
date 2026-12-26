@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::RelativePathToSourceFile;
-use isograph_compiler::ClientId;
+use common_lang_types::{Plugin, PluginName, RelativePathToSourceFile};
+use isograph_compiler::{ClientId, CompilationProfile};
+use isograph_extract_typescript::TypeScriptHostLanguage;
 use lsp_types::{Position, Range};
 use prelude::Postfix;
 
 use super::{LSPRuntimeError, prepare_rename, rename};
-use crate::test_profile::{db_with, source_path};
+use crate::test_profile::{PluginTestProfile, db_of_profile, db_with, provide, source_path};
 
 const CLIENT: ClientId = ClientId(1);
 const FIELD: &str = "src/page.ts";
@@ -771,4 +772,131 @@ fn a_selection_under_a_member_requires_an_editable_key() {
         ),
         Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/term.ts")
     ));
+}
+
+#[test]
+fn a_name_that_a_plugin_provides_has_no_rename_target() {
+    let text = "iso(`field Shape.page(shape: Shape) { name, kind { when Round {} } }`); \
+                iso(`field Root.page { shape { kind { when Square { name } } } }`); \
+                iso(`struct Pet(String)`)";
+    let db = db_of_profile::<PluginTestProfile>(&[(FIELD, text)]);
+    for (name, replacement) in [
+        ("Shape", "Form"),
+        ("name", "title"),
+        ("kind", "sort"),
+        ("Round", "Circle"),
+        ("shape {", "form"),
+    ] {
+        let cursor = occurrence(text, name, 0).start;
+        assert_eq!(
+            prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+            None,
+            "{name}"
+        );
+        assert_eq!(
+            rename(db.reference(), CLIENT, path(FIELD), cursor, replacement),
+            LSPRuntimeError::ExpectedError.wrap_err(),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn a_field_of_the_author_is_renamed_below_the_names_of_a_plugin() {
+    let text = "iso(`field Shape.card`); iso(`struct Pet(String)`); \
+                iso(`field Root.page { shape { card, kind { when Square { card } } } }`)";
+    let db = db_of_profile::<PluginTestProfile>(&[(FIELD, text)]);
+    let at = |index| occurrence(text, "card", index);
+    let mut edits = rename(db.reference(), CLIENT, path(FIELD), at(0).start, "tile")
+        .expect("the author declares the field once");
+    let ranges = edits
+        .get_mut(path(FIELD).reference())
+        .expect("the edits are in this file");
+    ranges.sort_by_key(|range| range.start);
+    assert_eq!(ranges.as_slice(), [at(0), at(1), at(2)]);
+}
+
+#[test]
+fn a_name_that_a_plugin_uses_cannot_be_renamed() {
+    let text = "iso(`struct Pet(String)`)";
+    let db = db_of_profile::<PluginTestProfile>(&[(FIELD, text)]);
+    let cursor = occurrence(text, "Pet", 0).start;
+    assert_eq!(
+        rename(db.reference(), CLIENT, path(FIELD), cursor, "Animal"),
+        LSPRuntimeError::RequestFailed(
+            "Cannot rename `Pet`, because the plugin `shapes` uses it.".to_owned()
+        )
+        .wrap_err()
+    );
+}
+
+#[test]
+fn an_entity_cannot_get_a_name_that_a_plugin_declares() {
+    let text = "iso(`struct Box(String)`)";
+    let db = db_of_profile::<PluginTestProfile>(&[(FIELD, text)]);
+    let cursor = occurrence(text, "Box", 0).start;
+    for name in ["Shape", "Item"] {
+        assert!(
+            matches!(
+                rename(db.reference(), CLIENT, path(FIELD), cursor, name),
+                Err(LSPRuntimeError::RequestFailed(_))
+            ),
+            "{name}"
+        );
+    }
+}
+
+struct ReportTestProfile;
+
+impl CompilationProfile for ReportTestProfile {
+    type HostLanguage = TypeScriptHostLanguage;
+
+    const PLUGINS: &'static [Plugin] = &[Plugin {
+        name: PluginName("reports"),
+        declarations: |_| {
+            provide(&["field Root.report(toy: Toy) { pet { name, owner, sort { when Cat {} } } }"])
+        },
+    }];
+}
+
+#[test]
+fn a_field_a_key_or_a_variant_that_a_plugin_uses_cannot_be_renamed() {
+    let text = "iso(`struct Pet { name: String }`); iso(`field Pet.owner`); \
+                iso(`enum Sort { Cat }`); iso(`field Pet.sort to Sort`); \
+                iso(`field Root.pet to Pet`)";
+    let db = db_of_profile::<ReportTestProfile>(&[(FIELD, text)]);
+    for name in ["name", "owner", "Cat"] {
+        let cursor = occurrence(text, name, 0).start;
+        assert_eq!(
+            rename(db.reference(), CLIENT, path(FIELD), cursor, "Other"),
+            LSPRuntimeError::RequestFailed(format!(
+                "Cannot rename `{name}`, because the plugin `reports` uses it."
+            ))
+            .wrap_err()
+        );
+    }
+}
+
+#[test]
+fn a_definition_cannot_get_a_name_that_a_plugin_uses_without_a_definition() {
+    let text = "iso(`struct Pet { title: String }`); iso(`field Pet.keeper`); \
+                iso(`enum Sort { Tiger }`); iso(`field Pet.sort to Sort`); \
+                iso(`field Root.pet to Pet`); iso(`struct Box(String)`)";
+    let db = db_of_profile::<ReportTestProfile>(&[(FIELD, text)]);
+    for (name, new_name, undefined) in [
+        ("Box", "Toy", "Toy"),
+        ("title", "name", "Pet.name"),
+        ("keeper", "owner", "Pet.owner"),
+        ("Tiger", "Cat", "Sort.Cat"),
+    ] {
+        let cursor = occurrence(text, name, 0).start;
+        assert_eq!(
+            rename(db.reference(), CLIENT, path(FIELD), cursor, new_name),
+            LSPRuntimeError::RequestFailed(format!(
+                "Cannot rename to `{new_name}`. The plugin `reports` uses `{undefined}`, which \
+                 has no definition, and that use could then refer to the renamed definition."
+            ))
+            .wrap_err()
+        );
+    }
 }
