@@ -1347,12 +1347,12 @@ mod validation_tests {
 
     #[test]
     fn only_the_file_of_the_built_in_entities_accepts_the_readonly_directive() {
-        for (declaration, keyword) in [
-            ("entity Page @readonly", "entity"),
-            ("enum Choice<T> @readonly { None, Some(T) }", "enum"),
+        for declaration in [
+            "entity Page @readonly",
+            "enum Choice<T> @readonly { None, Some(T) }",
         ] {
             let error = (
-                format!("`{keyword}` declarations do not accept the directive `@readonly`."),
+                "The directive `@readonly` can only be used in `__isograph/built_ins.iso`, which the compiler writes.".to_owned(),
                 "@readonly".to_owned(),
             );
             let embedded = format!("iso(`{declaration}`)");
@@ -1364,6 +1364,51 @@ mod validation_tests {
                 let db = db_with(&[(file, contents)]);
                 assert_eq!(errors_of(&db, file, contents), expected, "{file}");
             }
+        }
+    }
+
+    #[test]
+    fn the_readonly_directive_is_used_once_and_without_arguments() {
+        let text = "entity Page @readonly(1) @readonly";
+        let db = db_with(&[("src/a.iso", text)]);
+        assert_eq!(
+            errors_of(&db, "src/a.iso", text),
+            [
+                (
+                    "Too many arguments for `@readonly`. Expected 0, got 1.",
+                    "1",
+                ),
+                (
+                    "The directive `@readonly` is written more than once.",
+                    "@readonly",
+                ),
+                (
+                    "The directive `@readonly` can only be used in `__isograph/built_ins.iso`, which the compiler writes.",
+                    "@readonly(1)",
+                ),
+            ]
+            .map(|(message, text)| (message.to_owned(), text.to_owned()))
+        );
+    }
+
+    #[test]
+    fn only_an_entity_accepts_the_readonly_directive() {
+        for (literal, target) in [
+            ("field Owner.x @readonly", "`field` declarations"),
+            ("field Owner.x(size: Number @readonly)", "Parameters"),
+            ("struct Page { a: Number @readonly }", "Record keys"),
+            ("enum Page { Small @readonly }", "Enum variants"),
+        ] {
+            let errors = errors_in(format!("iso(`{literal}`)").as_str(), &[]);
+            assert_eq!(
+                errors,
+                (
+                    format!("{target} do not accept the directive `@readonly`."),
+                    "@readonly".to_owned(),
+                )
+                    .wrap_vec(),
+                "{literal}"
+            );
         }
     }
 
