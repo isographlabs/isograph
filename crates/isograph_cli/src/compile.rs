@@ -9,8 +9,8 @@ use isograph_compiler::{
     compiler_errors_in_file, config_errors, name_location, plugin_file_errors, provided_files,
     source_file_paths, unreadable_plugin_files,
 };
-use isograph_lsp::LineIndex;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
+use line_index::LineIndex;
 use lsp_types::notification::{Notification, ShowMessage};
 use pico::{Database, MemoRef};
 use pico_macros::memo;

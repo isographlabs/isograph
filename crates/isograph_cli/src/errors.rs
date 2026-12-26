@@ -213,7 +213,7 @@ fn print_excerpt(out: &mut impl Write, excerpt: &Excerpt) -> io::Result<()> {
 mod tests {
     use anstream::StripStream;
     use isograph_compiler::FileSpan;
-    use isograph_lsp::LineIndex;
+    use line_index::LineIndex;
     use prelude::Postfix;
     use span::Span;
 

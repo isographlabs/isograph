@@ -6,11 +6,12 @@ use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, compiler_errors_in_file,
     file_contents, name_location, parsed_iso_literal, plugin_file_errors,
 };
+use line_index::LineIndex;
 use pico_macros::memo;
 use prelude::Postfix;
 
+use crate::iso_literal_line_index;
 use crate::markdown::{document_iso_literals, markdown_comment_errors};
-use crate::{LineIndex, iso_literal_line_index};
 
 const DIAGNOSTIC_SOURCE: &str = "isograph";
 

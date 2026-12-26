@@ -8,7 +8,7 @@ use intern::Lookup;
 use isograph_compiler::{
     ClientId, FileOffset, entity_definition_locations, entity_names, file_contents,
 };
-use isograph_lsp::LineIndex;
+use line_index::LineIndex;
 use lsp_server::Message;
 use lsp_types::request::Request;
 use prelude::Postfix;
