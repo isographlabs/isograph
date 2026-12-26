@@ -246,7 +246,7 @@ pub(crate) fn write_beside_others(&mut self, folder: ArtifactFolder, files: Arti
 ```
 
 - As for `built_ins.iso` today, each compile writes the file if it differs on disk. The daemon compiles after a change of a source file, and after an edit or a deletion in the artifact folder. A saved change of the schema also starts a compile (#2206).
-- An error in the author's files does not stop the write, because the text does not depend on them and an error can point to the file. An error in the schema stops it, because the type with the error would disappear from the file until the next save. An invalid config stops it too, as today.
+- An error in the author's files does not stop the write, because the text does not depend on them and an error can point to the file. An error in the schema stops it, because the type with the error would disappear from the file until the next save. While the config has an error, the compiler writes the files that the last config without an error gives.
 - One write contains all files. The writer stops after another program made the same change three times. A write of one file would reset the count of the others.
 - When the config no longer names the plugin, its declarations are gone, and nothing reads the file. The next compile without errors deletes it, because it deletes every file that it did not generate.
 - No glob matches a file in a folder `__isograph/sources`, so an old copy after a change of `output_directory` is not read. The file of a plugin called `built_ins` would have the path of `built_ins.iso`, so `run` panics.
@@ -340,18 +340,20 @@ struct GraphQLConfig { schema: String }
 // from crates/isograph_compiler/src/configured_plugins.rs
 /// A plugin that the config names, with the value under its key.
 pub struct ConfiguredPlugin { pub plugin: PluginName, pub config: serde_json::Value, pub files: Vec<RelativePathToSourceFile> }
-/// Also the errors of the section. A plugin with an error in its value is not in the list.
-pub type ConfiguredPlugins = (Vec<ConfiguredPlugin>, Vec<Diagnostic<Option<FileSpan>>>);
-#[memo] pub fn configured_plugins<TProfile: CompilationProfile>(db: &IsographDb<TProfile>) -> ConfiguredPlugins;
+/// The plugins of the last config without an error. If there was none, a plugin with an error in its value is not in the list.
+#[memo] pub fn configured_plugins<TProfile: CompilationProfile>(db: &IsographDb<TProfile>) -> Vec<ConfiguredPlugin>;
+/// The errors of the current config, also those of the section.
+#[memo] pub fn config_errors<TProfile: CompilationProfile>(db: &IsographDb<TProfile>) -> Vec<Diagnostic<Option<FileSpan>>>;
 /// An error for each file that a plugin needs and that `client` cannot read.
 #[memo] pub fn unreadable_plugin_files<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId) -> Vec<Diagnostic<Option<FileSpan>>>;
 // from crates/isograph_cli/src/discover.rs
-pub(crate) struct ProjectFiles { pub globs: ConfigResult<ProjectGlobs>, pub plugin_files: ConfigResult<BTreeSet<RelativePathToSourceFile>> }
+/// `last_valid` is the last config without an error.
+pub(crate) struct ProjectFiles { pub last_valid: Option<ConfigFile>, pub globs: ConfigResult<ProjectGlobs>, pub plugin_files: ConfigResult<BTreeSet<RelativePathToSourceFile>> }
 ```
 
 - A mistake in the section is an error at the whole value under the key, because `serde_json::Value` has no positions.
 - A file of a plugin that does not exist, that is outside of the folder of the config or that is in the artifact folder is an error at the same place.
-- A mistake in the value of one plugin does not affect the source files, the other plugins or `isograph format`. The compiler writes no files while the config has an error. The Babel plugin and the SWC plugin accept the key and do not use it.
+- While the config has an error, such as a mistake in the value of one plugin, everything uses the last config without an error (open question 1). The compiler then writes only the provided files and `built_ins.iso`. The Babel plugin and the SWC plugin accept the key and do not use it.
 - A project cannot use the same plugin twice, for example for two servers.
 
 ### What the editor shows
@@ -383,14 +385,14 @@ PRs 1 to 4 are open. PRs 12 to 16 need only PRs 3 and 6, so they can be built at
 14. The crate provides enums, unions, and fields with arguments and input objects, in one PR each.
 15. The package `@isograph/graphql` has the four functions, which throw.
 16. `demos/pets` has its schema and a local GraphQL server, which answers every query of the schema.
-17. `demos/pets` has its pages, and CI compiles them and checks their types. The pages throw when they run. The GraphQL example in `mental-model.md` gets the types of its fields, and its sentences that a provided field is not a selectable declaration change.
+17. `demos/pets` has its pages. CI compiles them with the binary `isograph-graphql`, compares the generated files with the checked-in ones, and checks the types. The pages throw when they run. The GraphQL example in `mental-model.md` gets the types of its fields. The sentences there that a provided entity or field is not a declaration change in PRs 7 and 10.
 18. The VS Code extension sends the unsaved text of a schema.
 
 ## Open questions
 
 The PRs build the recommendation.
 
-1. What happens to the provided declarations while the config has an error? This matters for PR 7. A plugin then provides nothing, so one mistake in the config causes an error at every use of the schema. The recommendation is that `ProjectFiles` keeps the last valid `ConfiguredPlugins`, as it keeps the last valid patterns of the source files.
+1. What happens to the provided declarations while the config has an error? The last config without any error is the one that everything uses: the source files, the output directory, and the plugins with their files. The current config gives only its errors. So a mistake in the config does not cause an error at every use of the schema. The singleton `LastValidConfig` has that config, next to `ConfigFile`, and `ProjectFiles` keeps it for the task that reads the disk. The compiler continues to write the provided files, because go to definition opens them. A mistake in one section holds back a valid change in another until it is corrected. If the daemon starts with an invalid config, it uses the valid parts of that config. This is a PR of its own after PR 11.
 2. Does a project have to declare a custom scalar that it does not use? The GitHub schema has 12 custom scalars, and its fields name 11 of them, in about 1,100 places.
    - Yes. Core has no special case, and each type in `types.ts` is defined. This is the recommendation.
    - No. Core reports only the errors of the provided declarations that the project uses. `types.ts` then needs the same filter, and a mistake of the plugin stays hidden.
