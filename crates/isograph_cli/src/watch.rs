@@ -995,11 +995,28 @@ mod tests {
     }
 
     #[test]
-    fn create_of_the_config_path_is_not_a_disk_changed() {
+    fn create_of_the_config_path_is_not_a_change_of_a_source_file() {
         let mut h = Harness::new(&["**/*.in"]);
         let config = h.config_path.path().as_path().to_owned();
         h.ingest_event(Event::new(EventKind::Any).add_path(config));
         assert!(h.state.db.get_disk_file_map().untracked().0.is_empty());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_event_of_a_non_utf8_path_changes_nothing() {
+        use std::ffi::OsStr;
+        use std::os::unix::ffi::OsStrExt;
+
+        let h = Harness::new(&["**/*.in"]);
+        let path = h.abs("src").join(OsStr::from_bytes(b"\xFF.in"));
+        let event = Event::new(EventKind::Any).add_path(path);
+        let changes = categorize_and_filter_events(
+            &[DebouncedEvent::new(event, Instant::now())],
+            h.globs.reference(),
+            h.config_path.reference(),
+        );
+        assert!(changes.is_none());
     }
 
     #[test]

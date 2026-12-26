@@ -952,6 +952,19 @@ mod tests {
     }
 
     #[test]
+    fn a_relative_path_in_a_report_is_a_parse_error() {
+        let report = serde_json::json!({
+            "path": "src/a.ts",
+            "message": "",
+            "location": null,
+            "related_information": [],
+        });
+        let error = serde_json::from_value::<CompilerErrorReport>(report)
+            .expect_err("the path is relative");
+        assert_eq!(error.to_string(), "src/a.ts is not an absolute path");
+    }
+
+    #[test]
     fn project_errors_of_no_disk_files_is_empty() {
         let state = state();
         assert_eq!(errors(state.reference()), vec![]);

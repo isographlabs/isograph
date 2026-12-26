@@ -31,12 +31,11 @@ pub enum LspEvent {
     Response(LspResponse),
 }
 
-#[derive(Clone, Debug, serde::Deserialize, serde::Serialize, derive_more::From)]
-#[serde(tag = "kind", content = "value")]
+#[derive(Clone, Debug, serde::Deserialize, serde::Serialize)]
+#[serde(tag = "kind")]
 pub enum InternalEvent {
     HelloWorld,
     Quit,
-    DiskChanged(DiskChanged),
 }
 
 #[derive(Clone, Debug)]
@@ -199,41 +198,4 @@ pub struct DiskScanEvent {
     pub complete_subtrees: BTreeSet<RelativePathToSourceFile>,
     /// The text of each file, or the error of reading it.
     pub files: Vec<(RelativePathToSourceFile, DiagnosticResult<String>)>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
-pub enum DiskChanged {
-    File(DiskFileChanged),
-    FolderRemoved(FolderRemoved),
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
-pub struct DiskFileChanged {
-    pub path: AbsolutePath,
-    pub presence: Presence,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
-pub struct FolderRemoved {
-    pub path: AbsolutePath,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
-pub enum Presence {
-    Present(String),
-    Absent,
-}
-
-#[cfg(test)]
-mod tests {
-    use super::DiskFileChanged;
-
-    #[test]
-    fn a_disk_file_changed_with_a_relative_path_is_a_parse_error() {
-        let error = serde_json::from_value::<DiskFileChanged>(
-            serde_json::json!({ "path": "src/a.ts", "presence": "Absent" }),
-        )
-        .expect_err("the path is relative");
-        assert_eq!(error.to_string(), "src/a.ts is not an absolute path");
-    }
 }

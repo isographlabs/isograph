@@ -41,7 +41,7 @@ enum Filesystem {
 }
 ```
 
-`Watch` starts a source that observes the OS and emits `DiskChanged`. `Injected` does not scan and does not watch. The LSP port listens in both modes. The CLI and the adapter submit `Internal` events into the same `handle`. `Watch` posts in-process.
+`Watch` starts a source that observes the OS and posts `DiskScan` and `ConfigChanged` in-process. `Injected` does not scan and does not watch. The LSP port listens in both modes.
 
 ## Inner
 
@@ -49,18 +49,18 @@ enum Filesystem {
 fn handle(state: &mut IsographState, event: IsographEvent) -> Vec<IsographEffect>
 ```
 
-`IsographState` is the process wrapper (`db: IsographDb`, live sessions, `timers`, `client_ids`, `compiler_client`). A guard of a timer is not a pico source. `IsographDb` is the pico database. The test harness calls `handle`. It does not start a daemon, open a socket, or write a file. A test constructs a `DiskChanged` or an `LspNotification`, runs `handle`, and asserts the effects and the `DiskFile` sources. The binary's event loop calls the same `handle` with the same types.
+`IsographState` is the process wrapper (`db: IsographDb`, live sessions, `timers`, `client_ids`, `compiler_client`). A guard of a timer is not a pico source. `IsographDb` is the pico database. The test harness calls `handle`. It does not start a daemon, open a socket, or write a file. A test constructs a `DiskScanEvent` or an `LspNotification`, runs `handle`, and asserts the effects and the `DiskFile` sources. The binary's event loop calls the same `handle` with the same types.
 
-`IsographEvent` is `Lsp(LspEvent)` | `Internal(InternalEvent)` | `DiskScan(DiskScanEvent)` | `ConfigChanged(ConfigChangedEvent)` | `ProjectRead(ProjectReadEvent)` | `ArtifactsReplaced(ArtifactsReplacedEvent)` | `ArtifactsChanged(ArtifactsChangedEvent)` | `ArtifactsDiffer` | `ArtifactCycle(ArtifactCycleEvent)` | `ClientConnection(ClientConnectionEvent)` | `Timer(TimerFired<TimerPayload>)`. `LspEvent` is `Request` / `Notification` / `Response`. `handle` of `Lsp` matches those and runs isograph request/notification dispatch. A request leftover is `method_not_found`: one immediate `SendLspResponseEffect`. HelloWorld returns `LogHelloWorld`. An accepted `didOpen`, `didChange`, or `didClose`, and a `DiskChanged` whose path is applied, arm two diagnostics timers. Each change replaces both. 100 milliseconds after the last change, `handle` computes the errors of the files that a client has open and of the config, and returns a `PublishDiagnosticsEffect` with those that changed. What was sent for other files stays. 1 second after the last change, `handle` does the same for every source file of the project, as the client reads it, and clears the errors of files that are gone. That is the plumbing the previous sentence named: a handler returns a timer plus an event. A notification leftover is no effects. A notification that matches returns `Vec<IsographEffect>` and not `SendLspResponseEffect`. Bad `isograph/event` params are leftover (empty effects). An LSP request and an LSP response carry the `ClientId` of their connection. `handle` drops a response from a client not in `LiveSessions`; a response from a live client is no effects. `handle` of `Internal` is `HelloWorld` / `Quit` / `DiskChanged`. `handle` of `ConfigChanged` sets the `ConfigFile` and the `DiskFile`s that it carries, and returns `CompareArtifacts` with the path of the output directory, which stands for everything in it. `handle` of `ArtifactsChanged` returns `CompareArtifacts` with its directory and its paths. `handle` of `ArtifactsDiffer` arms the compile debounce. `ClientConnectionEvent::Started` carries the session and a channel; `handle` mints the `ClientId` from `IsographState.client_ids`, stores the session under it, and returns `AssignClientId`. When the client accepts diagnostics, `handle` also arms the two diagnostics timers, so an editor without an open document receives the errors of the project. The session forwards nothing until it receives the id. An applied `DiskChanged` arms the compile debounce. `handle` of that `TimerFired` computes every source file's errors as `compiler_client` reads them. After computing errors, the compile fire generates every artifact when the project has no errors, and returns `WriteArtifacts` with all of them, also when none changed. `handle` does not know which files are on disk. `handle` of `Timer` uses `trigger_if_matching`. `handle` does not sleep. `handle` does not touch the socket. The effect loop writes the `Response`.
+`IsographEvent` is `Lsp(LspEvent)` | `Internal(InternalEvent)` | `DiskScan(DiskScanEvent)` | `ConfigChanged(ConfigChangedEvent)` | `ProjectRead(ProjectReadEvent)` | `ArtifactsReplaced(ArtifactsReplacedEvent)` | `ArtifactsChanged(ArtifactsChangedEvent)` | `ArtifactsDiffer` | `ArtifactCycle(ArtifactCycleEvent)` | `ClientConnection(ClientConnectionEvent)` | `Timer(TimerFired<TimerPayload>)`. `LspEvent` is `Request` / `Notification` / `Response`. `handle` of `Lsp` matches those and runs isograph request/notification dispatch. A request leftover is `method_not_found`: one immediate `SendLspResponseEffect`. HelloWorld returns `LogHelloWorld`. An accepted `didOpen`, `didChange`, or `didClose`, and a `DiskScan` that changes a file, arm two diagnostics timers. Each change replaces both. 100 milliseconds after the last change, `handle` computes the errors of the files that a client has open and of the config, and returns a `PublishDiagnosticsEffect` with those that changed. What was sent for other files stays. 1 second after the last change, `handle` does the same for every source file of the project, as the client reads it, and clears the errors of files that are gone. That is the plumbing the previous sentence named: a handler returns a timer plus an event. A notification leftover is no effects. A notification that matches returns `Vec<IsographEffect>` and not `SendLspResponseEffect`. Bad `isograph/event` params are leftover (empty effects). An LSP request and an LSP response carry the `ClientId` of their connection. `handle` drops a response from a client not in `LiveSessions`; a response from a live client is no effects. `handle` of `Internal` is `HelloWorld` / `Quit`. `handle` of `ConfigChanged` sets the `ConfigFile` and the `DiskFile`s that it carries, and returns `CompareArtifacts` with the path of the output directory, which stands for everything in it. `handle` of `ArtifactsChanged` returns `CompareArtifacts` with its directory and its paths. `handle` of `ArtifactsDiffer` arms the compile debounce. `ClientConnectionEvent::Started` carries the session and a channel; `handle` mints the `ClientId` from `IsographState.client_ids`, stores the session under it, and returns `AssignClientId`. When the client accepts diagnostics, `handle` also arms the two diagnostics timers, so an editor without an open document receives the errors of the project. The session forwards nothing until it receives the id. A `DiskScan` that changes a file arms the compile debounce. `handle` of that `TimerFired` computes every source file's errors as `compiler_client` reads them. After computing errors, the compile fire generates every artifact when the project has no errors, and returns `WriteArtifacts` with all of them, also when none changed. `handle` does not know which files are on disk. `handle` of `Timer` uses `trigger_if_matching`. `handle` does not sleep. `handle` does not touch the socket. The effect loop writes the `Response`.
 
-Scope of disk files is the watcher's job. The watcher posts a path that is a source file (it matches `source_files` and `TProfile::HostLanguage::should_include_source_file` includes it). `handle` stores every `File` `Present` as a `DiskFile`. The memo `source_file_paths` lists the paths that match the globs of the config; the editor receives the diagnostics of the paths in that list, and of the Markdown documents that it has open. `handle` does not know about gitignore.
+Scope of disk files is the watcher's job. The watcher posts a path that is a source file (it matches `source_files` and `TProfile::HostLanguage::should_include_source_file` includes it). `handle` stores every file of a `DiskScan` as a `DiskFile`. The memo `source_file_paths` lists the paths that match the globs of the config; the editor receives the diagnostics of the paths in that list, and of the Markdown documents that it has open. `handle` does not know about gitignore.
 
 ## Outer
 
 The binary is the outer. Each source is outside `handle` and feeds it. One process, one channel, one worker that owns `IsographState`. Sources do not read state. Performers do not mutate it.
 
-- Watcher: OS notifications become `DiskChanged` (path plus contents or absent). It may read the disk to fill `Present.contents`. `handle` does not. The watcher posts in-process on the event channel. It does not run the CLI and it does not write to the LSP port. At startup, after each edit of the config and when the operating system lost events, the daemon reads the config and every source file that its globs match, and posts them as one `ConfigChanged`. If it changes neither the config nor a source file, `handle` does not compile. It always returns `CompareArtifacts` for the whole output directory, because changes in it can be among the lost events. The first one is posted before the LSP port accepts its first connection, so every session's events follow it.
-- LSP port: LSP JSON-RPC on `{slug}.port`. `isograph stop` is a client on Windows: initialize, `initialized`, notification `isograph/event` whose params are `InternalEvent` (`HelloWorld` / `Quit` / `DiskChanged`). After initialize the session posts every message as `Lsp`. It clones the writer only for requests. It does not interpret methods. `handle` of `Lsp` is isograph's server-loop match. A request leftover is `MethodNotFound`. A notification leftover is no effects. `isograph/event` is the first notification arm and runs `handle` of `Internal`. Bad `isograph/event` params do not kill the daemon. Later, `textDocument/didOpen` / `didChange` / `didClose` are notification arms; hover and `semanticTokens/full` are request arms. Effects from `handle` (`PublishDiagnosticsEffect`) become LSP notifications (`publishDiagnostics`). They carry the errors of the source files and the error of the config. The `isograph/errors` request returns all compiler errors for the requesting client’s source files. `handle` returns `ReadProject`, as for `isograph/compile`, so the response describes the files on disk when the request arrives, also if the watcher has not reported a change yet. A source file that cannot be read is a compiler error, as after a file event. If the read changed something, `handle` also starts the timers of the diagnostics and of the compile. A client with no open buffers shares the results that the compiler stored.
+- Watcher: each batch of OS notifications becomes one `DiskScan`. The watcher reads the text of the files. `handle` does not. The watcher posts in-process on the event channel. It does not run the CLI and it does not write to the LSP port. At startup, after each edit of the config and when the operating system lost events, the daemon reads the config and every source file that its globs match, and posts them as one `ConfigChanged`. If it changes neither the config nor a source file, `handle` does not compile. It always returns `CompareArtifacts` for the whole output directory, because changes in it can be among the lost events. The first one is posted before the LSP port accepts its first connection, so every session's events follow it.
+- LSP port: LSP JSON-RPC on `{slug}.port`. `isograph stop` is a client on Windows: initialize, `initialized`, notification `isograph/event` whose params are `InternalEvent` (`HelloWorld` / `Quit`). After initialize the session posts every message as `Lsp`. It clones the writer only for requests. It does not interpret methods. `handle` of `Lsp` is isograph's server-loop match. A request leftover is `MethodNotFound`. A notification leftover is no effects. `isograph/event` is the first notification arm and runs `handle` of `Internal`. Bad `isograph/event` params do not kill the daemon. Later, `textDocument/didOpen` / `didChange` / `didClose` are notification arms; hover and `semanticTokens/full` are request arms. Effects from `handle` (`PublishDiagnosticsEffect`) become LSP notifications (`publishDiagnostics`). They carry the errors of the source files and the error of the config. The `isograph/errors` request returns all compiler errors for the requesting client’s source files. `handle` returns `ReadProject`, as for `isograph/compile`, so the response describes the files on disk when the request arrives, also if the watcher has not reported a change yet. A source file that cannot be read is a compiler error, as after a file event. If the read changed something, `handle` also starts the timers of the diagnostics and of the compile. A client with no open buffers shares the results that the compiler stored.
 - The `isograph/watchErrors` request subscribes a session to disk diagnostics and returns the initial report in the same event. An invalid request or a failed report returns an error. The compiler shares one disk result across subscribers. Each session receives `isograph/errorsChanged` when its list changes, including when the last error disappears. Closing the session ends its subscription.
 - `isograph errors` starts the daemon if needed and prints the result of `isograph/errors`. It exits with code 0 for a clean project, 1 for compiler errors and 2 if the command fails. An invalid config is a compiler error. It comes first and has a path and a message. It has a position if the config is a `.json` file whose text is not a valid config. A command that needs a daemon uses the running one and does not read the config first. A command that has to start a daemon loads the config and refuses an invalid one. `isograph restart` does so before it stops the running daemon.
 - `isograph compile` starts the daemon if needed and sends `isograph/compile`. `handle` returns `ReadProject`, and the effect loop passes it to the task that reads the disk, in order with file events. That task loads the config, scans every source file and posts `ProjectRead`. A source file that cannot be read is a compiler error with a path and no position. If a folder that can hold source files cannot be listed, it is unknown which files exist, so the request fails and `handle` applies nothing. Otherwise `handle` applies the changes, cancels the pending compile and computes the errors on disk. A project with errors, which includes an invalid config, writes only the file of the built-in entities and responds with the errors. An invalid config has no output directory, so nothing is written. A clean project returns `WriteArtifacts`, which carries the request. The effect loop compares the whole output directory with the last write, writes the files and posts `ArtifactsReplaced`, and `handle` then responds. Each request has its own scan. With `Injected`, the task loads the config and scans no source files. The command has the exit codes of `isograph errors`, and the daemon keeps running.
@@ -84,7 +84,7 @@ Figaro is one process per machine, so a default port is enough. Isograph is one 
 
 The LSP port binds `127.0.0.1:0`. The kernel assigns a port from its local/dynamic range. There is no `--port`. After the lock, `run_daemon` unlinks the leftover `{slug}.port`, then `serve` binds, starts the watcher and writes the port file, a sibling of its lock (`{slug}.lock` → `{slug}.port`). After that it reads the config, so an edit during startup is an event of the watcher. A config that is invalid at that moment is a compiler error, as after an edit. The port file is JSON that names the port, the daemon's pid and the build of its executable (`{"port":53124,"pid":4711,"build":"76fff5bb42953b698775c90b82d5cc6b"}`). The build is the identifier that the linker wrote: `LC_UUID` on macOS, the GNU build id on Linux, and the PDB GUID and age on Windows. Every command except `status`, `stop`, `restart` and the hidden `daemon` compares it with its own before doing anything. If the builds differ and the port accepts a connection, the command prints both builds and exits with 2. `serve` writes `{slug}.port.tmp` and renames it to `{slug}.port`, so a reader never sees a partial file. `isograph start` and `isograph restart` return once the port file names the pid that holds the lock. They wait on the OS file watcher of the lock's directory and on `await_free_at` of the lock. This wait does not connect to the port and does not poll. A lock that comes free first fails the verb, and a timeout of 5 seconds on that wait fails it too. On quit, after `Kill` ends the loops, `serve` unlinks the file, then `process::exit(0)`. Flock is released when the holder dies.
 
-There is one listener. There is no `{slug}.lsp` and no `freddie_event_socket`. `Watch` posts `DiskChanged` in-process.
+There is one listener. There is no `{slug}.lsp` and no `freddie_event_socket`. The watcher posts in-process.
 
 ## Event
 
@@ -154,49 +154,30 @@ struct LspRequest {
     reply: crossbeam::channel::Sender<lsp_server::Message>,
 }
 
+struct DiskScanEvent {
+    /// Relative to the config directory. Only a complete walk proves that
+    /// unlisted files disappeared.
+    complete_subtrees: BTreeSet<RelativePathToSourceFile>,
+    /// The text of each file, or the error of reading it.
+    files: Vec<(RelativePathToSourceFile, DiagnosticResult<String>)>,
+}
+
 #[derive(serde::Deserialize, serde::Serialize)]
-#[serde(tag = "kind", content = "value")]
+#[serde(tag = "kind")]
 enum InternalEvent {
-    DiskChanged(DiskChanged),
-    AsyncWorkFinished,
     Quit,
-}
-
-#[derive(serde::Deserialize, serde::Serialize)]
-enum DiskChanged {
-    File(DiskFileChanged),
-    FolderRemoved(FolderRemoved),
-}
-
-#[derive(serde::Deserialize, serde::Serialize)]
-struct DiskFileChanged {
-    path: AbsolutePath,
-    presence: Presence,
-}
-
-#[derive(serde::Deserialize, serde::Serialize)]
-struct FolderRemoved {
-    path: AbsolutePath,
-}
-
-#[derive(serde::Deserialize, serde::Serialize)]
-enum Presence {
-    Present(String),
-    Absent,
 }
 ```
 
-`DiskFileChanged.path` and `FolderRemoved.path` are absolute and canonical. A frame with a relative path is not a valid `InternalEvent`, because `AbsolutePath` rejects the path when it is deserialized. A relative path is resolved by the source that constructed the event, never by `handle`.
+`DiskScan` is a filesystem fact. `files` has the text of each source file that the watcher read. `handle` does not open the path. `handle` removes every `DiskFile` at or below a path in `complete_subtrees` that `files` does not contain. A deleted file or folder is therefore a complete subtree without files. notify does not deliver one `Remove` per child of a folder. There is no event for a move. A rename has both paths in `complete_subtrees`, and `files` has what is at the new one. pico sources are keyed by path; a rename is remove old plus intern new. A directory is not a `DiskFile`. If a `DiskScan` changes nothing, `handle` returns no effects.
 
-`File` `Present` is create or modify or the destination of a move of a file. `File` `Absent` is delete or the source of a move of a file. `FolderRemoved` is delete or the source of a move of a directory: notify does not deliver one `Remove` per child. There is no `Moved` variant. A rename the watcher sees becomes `FolderRemoved` then file `Present`s, or file `Absent` then file `Present`. pico sources are keyed by path; a rename is remove old plus intern new. A directory is not a `DiskFile`.
+The watcher resolves the path that the OS reports and makes it relative to the config directory. A `DiskScan` never has a path that is not UTF-8.
 
-`InternalEvent` values come from outside `handle`: `DiskChanged`. The CLI submits `Internal`. The watcher submits `DiskChanged`. `Lsp` is not `Internal`; the session posts it from the socket.
+The files at startup arrive in one `ConfigChanged`. In injected mode that event has the config and no files.
+
+`InternalEvent` values come from outside the daemon. `Lsp` is not `Internal`; the session posts it from the socket.
 
 The wire is `serde_json` of `InternalEvent`. A frame that is not a valid `InternalEvent` is logged and dropped. The connection stays up. `Lsp` is not a wire kind.
-
-`DiskChanged` is a filesystem fact. `File` `Present` carries the contents. `handle` does not open the path. The files at startup arrive in one `ConfigChanged`. In injected mode that event has the config and no files. `FolderRemoved` is a directory gone from disk.
-
-`AsyncWorkFinished` is the answer to work `handle` asked the effect loop to do off-thread: a compilation. Tests and the CLI may inject it.
 
 `Quit` is SIGTERM, and a `Quit` frame on the socket (`isograph stop` on Windows). `handle` returns `Kill`.
 
@@ -245,8 +226,6 @@ struct WriteBuiltInsEffect {
 ```
 
 `Kill` ends the effect loop. `run` returns. The process exits.
-
-event-loop.md ships `HelloWorld` / `LogHelloWorld`, `Quit` / `Kill`, tokio `run_event_loop` / `run_effect_loop`, and `handle` returning `Vec<IsographEffect>`. send-events.md ships the event socket, the port file, `Serialize` + `Deserialize` on `IsographEvent`, and `isograph send`. filesystem-events.md makes `IsographDb` a pico database, adds `DiskChanged` with `Presence`, and interns `DiskFile`.
 
 ## State
 
@@ -297,10 +276,10 @@ event-loop.md ships `IsographDb` with no fields. filesystem-events.md makes `Iso
 
 ## Dispatch
 
-`DiskChanged::File` with `Present` sets `DiskFile` from the payload. `DiskChanged::File` with `Absent` calls `remove_disk_file`. `DiskChanged::FolderRemoved` calls `remove_disk_files_from_path`. `DidOpenTextDocument` and `DidChangeTextDocument` (one change, no range) call `set_editor_buffer` for the notification's client. `DidCloseTextDocument` calls `remove_editor_buffer`. `ClientConnectionEvent::Gone` calls `remove_editor_buffers_of_client`. An LSP notification carries the `ClientId` of its connection. `handle` drops a notification from a client not in `LiveSessions`. `AsyncWorkFinished` records the result. `Quit` returns `Kill`.
+`DiskScan` calls `set_disk_file` for each file whose text changed, and `remove_disk_file` for each file that disappeared. `DidOpenTextDocument` and `DidChangeTextDocument` (one change, no range) call `set_editor_buffer` for the notification's client. `DidCloseTextDocument` calls `remove_editor_buffer`. `ClientConnectionEvent::Gone` calls `remove_editor_buffers_of_client`. An LSP notification carries the `ClientId` of its connection. `handle` drops a notification from a client not in `LiveSessions`. `Quit` returns `Kill`.
 
 ## Watch and batch
 
-Watch mode is the process listening for `DiskChanged` and compiling.
+Watch mode is the process listening for `DiskScan` and `ConfigChanged` and compiling.
 
 Batch mode is watch mode from a fresh start. Startup is one `ConfigChanged`; the same `handle` runs.

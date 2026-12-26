@@ -407,11 +407,7 @@ mod tests {
 
     use super::{IsographEventNotification, accept_loop};
     use crate::daemon::{run_effect_loop, run_event_loop};
-    use crate::discover::absolute_path_for_test;
-    use crate::event::{
-        ClientConnectionEvent, ClientStartedEvent, DiskChanged, DiskFileChanged, InternalEvent,
-        IsographEvent, Presence,
-    };
+    use crate::event::{ClientConnectionEvent, ClientStartedEvent, InternalEvent, IsographEvent};
     use crate::lsp_client::notify;
     use crate::state::IsographState;
     use crate::test_profile::{TestProfile, file_saved};
@@ -720,55 +716,6 @@ mod tests {
             posted_internal(event_rx.recv().await.expect("HelloWorld arrived")),
             InternalEvent::HelloWorld
         ));
-        assert_eq!(take_gone(&mut event_rx).await, started);
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
-    async fn notify_disk_changed_present_then_absent() {
-        let (port, mut event_rx) = listen_for_events().await;
-        notify(
-            connect(port),
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
-                presence: Presence::Present("export const a = 1;\n".to_owned()),
-            })),
-        )
-        .expect("notify present returns");
-        let started = take_started_and_assign(&mut event_rx, ClientId(1)).await;
-        let InternalEvent::DiskChanged(present) =
-            posted_internal(event_rx.recv().await.expect("present arrived"))
-        else {
-            panic!("present is DiskChanged");
-        };
-        assert_eq!(
-            present,
-            DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
-                presence: Presence::Present("export const a = 1;\n".to_owned()),
-            })
-        );
-        assert_eq!(take_gone(&mut event_rx).await, started);
-        notify(
-            connect(port),
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
-                presence: Presence::Absent,
-            })),
-        )
-        .expect("notify absent returns");
-        let started = take_started_and_assign(&mut event_rx, ClientId(2)).await;
-        let InternalEvent::DiskChanged(absent) =
-            posted_internal(event_rx.recv().await.expect("absent arrived"))
-        else {
-            panic!("absent is DiskChanged");
-        };
-        assert_eq!(
-            absent,
-            DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
-                presence: Presence::Absent,
-            })
-        );
         assert_eq!(take_gone(&mut event_rx).await, started);
     }
 

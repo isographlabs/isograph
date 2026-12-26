@@ -1,12 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
 use std::marker::PhantomData;
-use std::path::Path;
 
 use common_lang_types::{
     ClientId, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, RelativePathToSourceFile,
 };
-use intern::Lookup;
 use pico::{Database, SourceId, Storage};
 use pico_macros::{Db, Source, memo};
 use prelude::Postfix;
@@ -300,24 +298,6 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
             .remove(path.reference());
         self.remove(source_id);
     }
-
-    pub fn remove_disk_files_from_path(&mut self, path: RelativePathToSourceFile) {
-        let in_folder =
-            |key: &RelativePathToSourceFile| Path::new(key.lookup()).starts_with(path.lookup());
-        if !self.get_disk_file_map().untracked().0.keys().any(in_folder) {
-            return;
-        }
-        let ids = self
-            .get_disk_file_map_mut()
-            .tracked()
-            .0
-            .extract_if(.., |key, _| in_folder(key))
-            .map(|(_, source_id)| source_id)
-            .collect::<Vec<_>>();
-        for source_id in ids {
-            self.remove(source_id);
-        }
-    }
 }
 
 #[cfg(test)]
@@ -410,27 +390,6 @@ mod tests {
             "empty".to_owned().wrap_some()
         );
         state.remove_disk_file(path);
-        assert!(read(state.reference(), ClientId(1), path).is_none());
-    }
-
-    #[test]
-    fn remove_disk_files_from_path_does_not_treat_a_filename_prefix_as_a_directory() {
-        let mut state = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        state.insert_disk_file(path, "a".to_owned());
-        state.remove_disk_files_from_path(intern_path("src/a.ts.bak"));
-        assert_eq!(
-            read(state.reference(), ClientId(1), path),
-            "a".to_owned().wrap_some()
-        );
-    }
-
-    #[test]
-    fn remove_disk_files_from_path_of_the_empty_relative_path_removes_every_file() {
-        let mut state = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        state.insert_disk_file(path, "a".to_owned());
-        state.remove_disk_files_from_path(intern_path(""));
         assert!(read(state.reference(), ClientId(1), path).is_none());
     }
 
@@ -904,26 +863,6 @@ mod tests {
         assert_eq!(disk_file_paths(db.reference()), HashSet::from([path]));
     }
 
-    #[test]
-    fn remove_disk_files_from_path_removes_descendants_only() {
-        let mut db = IsographDb::<TestProfile>::default();
-        db.set(source_files(r#"["**"]"#));
-        let inside = intern_path("src/a.ts");
-        let outside = intern_path("src2/b.ts");
-        db.insert_disk_file(inside, "a".to_owned());
-        db.insert_disk_file(outside, "b".to_owned());
-        db.remove_disk_files_from_path(intern_path("src"));
-        assert!(read(db.reference(), ClientId(1), inside).is_none());
-        assert_eq!(
-            read(db.reference(), ClientId(1), outside),
-            "b".to_owned().wrap_some()
-        );
-        assert_eq!(
-            source_file_paths(db.reference(), ClientId(1)),
-            BTreeSet::from([outside]).reference()
-        );
-    }
-
     static DISK_FILE_COUNT_RUNS: AtomicUsize = AtomicUsize::new(0);
 
     #[memo]
@@ -961,7 +900,6 @@ mod tests {
         db.insert_disk_file(intern_path("src/a.ts"), String::new());
         has_disk_files(db.reference());
         db.remove_disk_file(intern_path("src/b.ts"));
-        db.remove_disk_files_from_path(intern_path("other"));
         has_disk_files(db.reference());
         assert_eq!(DISK_FILES_READER_RUNS.load(Ordering::SeqCst), 1);
     }

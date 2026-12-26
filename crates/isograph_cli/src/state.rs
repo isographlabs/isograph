@@ -1,10 +1,6 @@
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 
-use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, RelativePathError, RelativePathToSourceFile,
-    relative_path_from_absolute_and_working_directory,
-};
 use isograph_compiler::{ArtifactPath, ClientId, CompilationProfile, DiskFile, artifact_folder};
 use pico::Database;
 use prelude::Postfix;
@@ -14,8 +10,7 @@ use crate::discover::ConfigPath;
 use crate::effect::{CompareArtifactsEffect, IsographEffect, no_effects};
 use crate::event::{
     ArtifactCycleEvent, ArtifactsChangedEvent, ClientConnectionEvent, ConfigChangedEvent,
-    DiskChanged, DiskScanEvent, InternalEvent, IsographEvent, LiveSessions, Presence,
-    ProjectReadEvent, ProjectRequest,
+    DiskScanEvent, InternalEvent, IsographEvent, LiveSessions, ProjectReadEvent, ProjectRequest,
 };
 use crate::timer::{TimerPayload, Timers};
 
@@ -108,7 +103,7 @@ pub fn handle<TProfile: CompilationProfile>(
 ) -> Vec<IsographEffect> {
     match event {
         IsographEvent::Lsp(lsp) => dispatch_lsp(state, lsp),
-        IsographEvent::Internal(internal) => handle_internal_event(state, internal),
+        IsographEvent::Internal(internal) => handle_internal_event(internal),
         IsographEvent::DiskScan(scan) => handle_disk_scan(state, scan),
         IsographEvent::ConfigChanged(change) => handle_config_changed(state, change),
         IsographEvent::ProjectRead(read) => handle_project_read(state, read),
@@ -359,14 +354,10 @@ fn method_not_found(
     )
 }
 
-fn handle_internal_event<TProfile: CompilationProfile>(
-    state: &mut IsographState<TProfile>,
-    internal: InternalEvent,
-) -> Vec<IsographEffect> {
+fn handle_internal_event(internal: InternalEvent) -> Vec<IsographEffect> {
     match internal {
         InternalEvent::HelloWorld => IsographEffect::LogHelloWorld.wrap_vec(),
         InternalEvent::Quit => IsographEffect::Kill.wrap_vec(),
-        InternalEvent::DiskChanged(change) => handle_disk_changed(state, change),
     }
 }
 
@@ -426,33 +417,11 @@ fn dispatch_lsp_notification<TProfile: CompilationProfile>(
 }
 
 fn on_isograph_event_notification<TProfile: CompilationProfile>(
-    state: &mut IsographState<TProfile>,
+    _state: &mut IsographState<TProfile>,
     _client: ClientId,
     internal: InternalEvent,
 ) -> Vec<IsographEffect> {
-    handle_internal_event(state, internal)
-}
-
-#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-#[error("{}: {error}", .path.as_path().display())]
-struct DiskChangedPathError {
-    path: AbsolutePath,
-    error: RelativePathError,
-}
-
-fn relative_path_to_source_file(
-    state: &IsographDb<impl CompilationProfile>,
-    absolute: &AbsolutePath,
-) -> Result<RelativePathToSourceFile, DiskChangedPathError> {
-    let cwd = *state
-        .get_singleton::<CurrentWorkingDirectory>()
-        .expect("CurrentWorkingDirectory is interned from the config path before DiskChanged");
-    relative_path_from_absolute_and_working_directory(cwd, absolute).map_err(|error| {
-        DiskChangedPathError {
-            path: absolute.clone(),
-            error,
-        }
-    })
+    handle_internal_event(internal)
 }
 
 fn handle_disk_scan<TProfile: CompilationProfile>(
@@ -612,39 +581,6 @@ fn schedule_diagnostics_and_compile<TProfile: CompilationProfile>(
     effects
 }
 
-fn handle_disk_changed<TProfile: CompilationProfile>(
-    state: &mut IsographState<TProfile>,
-    change: DiskChanged,
-) -> Vec<IsographEffect> {
-    apply_disk_changed(&mut state.db, change).map_or_else(
-        |error| {
-            tracing::warn!(%error, "DiskChanged path");
-            no_effects()
-        },
-        |()| schedule_diagnostics_and_compile(state),
-    )
-}
-
-fn apply_disk_changed<TProfile: CompilationProfile>(
-    db: &mut IsographDb<TProfile>,
-    change: DiskChanged,
-) -> Result<(), DiskChangedPathError> {
-    match change {
-        DiskChanged::File(change) => {
-            let path = relative_path_to_source_file(db, &change.path)?;
-            match change.presence {
-                Presence::Present(contents) => db.insert_disk_file(path, contents),
-                Presence::Absent => db.remove_disk_file(path),
-            }
-        }
-        DiskChanged::FolderRemoved(folder) => {
-            let path = relative_path_to_source_file(db, &folder.path)?;
-            db.remove_disk_files_from_path(path);
-        }
-    }
-    ().wrap_ok()
-}
-
 #[cfg(test)]
 mod tests {
     mod code_actions;
@@ -666,12 +602,10 @@ mod tests {
 
     use super::{IsographState, handle};
     use crate::diagnostics::PublishedDiagnostics;
-    use crate::discover::absolute_path_for_test;
     use crate::effect::IsographEffect;
     use crate::event::{
-        ClientConnectionEvent, ClientStartedEvent, DiskChanged, DiskFileChanged, DiskScanEvent,
-        InternalEvent, IsographEvent, LiveSession, LiveSessions, LspEvent, LspNotification,
-        LspResponse, Presence,
+        ClientConnectionEvent, ClientStartedEvent, DiskScanEvent, InternalEvent, IsographEvent,
+        LiveSession, LiveSessions, LspEvent, LspNotification, LspResponse,
     };
     use isograph_compiler::ClientId;
     use pico::Database;
@@ -737,28 +671,10 @@ mod tests {
     fn a_saved_file_is_stored() {
         let mut state = with_config();
         let effects = handle(&mut state, file_saved("src/a.ts", "export const a = 1;\n"));
-        assert_disk_changed_timers(state.reference(), effects.as_slice());
+        assert_source_change_timers(state.reference(), effects.as_slice());
         assert_eq!(
             contents(state.reference(), interned("src/a.ts")),
             "export const a = 1;\n".wrap_some()
-        );
-    }
-
-    #[test]
-    fn disk_changed_present_outside_the_config_dir_is_a_parent_relative_path() {
-        let mut state = with_config();
-        let effects = handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/other/a.ts"),
-                presence: Presence::Present("outside".to_owned()),
-            }))
-            .to(),
-        );
-        assert_disk_changed_timers(state.reference(), effects.as_slice());
-        assert_eq!(
-            contents(state.reference(), interned("../other/a.ts")),
-            "outside".wrap_some()
         );
     }
 
@@ -767,7 +683,7 @@ mod tests {
         let mut state = with_config();
         handle(&mut state, file_saved("src/a.ts", "export const a = 1;\n"));
         let effects = handle(&mut state, path_deleted("src/a.ts"));
-        assert_disk_changed_timers(state.reference(), effects.as_slice());
+        assert_source_change_timers(state.reference(), effects.as_slice());
         assert!(contents(state.reference(), interned("src/a.ts")).is_none());
     }
 
@@ -1127,29 +1043,13 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(
-        expected = "CurrentWorkingDirectory is interned from the config path before DiskChanged"
-    )]
-    fn disk_changed_without_a_config_directory_panics() {
-        let mut state = empty();
-        handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
-                presence: Presence::Present("export const a = 1;\n".to_owned()),
-            }))
-            .to(),
-        );
-    }
-
-    #[test]
     fn a_deleted_folder_src_removes_files_under_src_not_src2() {
         let mut state = with_config();
         for (path, text) in [("src/a.ts", "a"), ("src/b.ts", "b"), ("src2/c.ts", "c")] {
             handle(&mut state, file_saved(path, text));
         }
         let effects = handle(&mut state, path_deleted("src"));
-        assert_disk_changed_timers(state.reference(), effects.as_slice());
+        assert_source_change_timers(state.reference(), effects.as_slice());
         assert!(contents(state.reference(), interned("src/a.ts")).is_none());
         assert!(contents(state.reference(), interned("src/b.ts")).is_none());
         assert_eq!(
@@ -1164,7 +1064,7 @@ mod tests {
         handle(&mut state, file_saved("src/a.ts", "a"));
         handle(&mut state, file_saved("src2/c.ts", "c"));
         let effects = handle(&mut state, path_deleted("/tmp/proj"));
-        assert_disk_changed_timers(state.reference(), effects.as_slice());
+        assert_source_change_timers(state.reference(), effects.as_slice());
         assert!(contents(state.reference(), interned("src/a.ts")).is_none());
         assert!(contents(state.reference(), interned("src2/c.ts")).is_none());
     }
@@ -1193,24 +1093,6 @@ mod tests {
             panic!("perform sends Message::Response");
         };
         response
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn disk_changed_of_a_non_utf8_path_returns_no_effects_and_interns_nothing() {
-        use std::ffi::OsStr;
-        use std::os::unix::ffi::OsStrExt;
-        let mut state = with_config();
-        let effects = handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test(OsStr::from_bytes(b"/tmp/proj/\xFF.ts")),
-                presence: Presence::Present("a".to_owned()),
-            }))
-            .to(),
-        );
-        assert!(effects.is_empty());
-        assert!(state.db.get_disk_file_map().untracked().0.is_empty());
     }
 
     #[cfg(unix)]
@@ -1584,7 +1466,7 @@ mod tests {
         isograph_lsp::semantic_token_legend().token_types[token.token_type as usize].clone()
     }
 
-    fn disk_changed(state: &mut IsographState<TestProfile>, path: &str, text: &str) {
+    fn save_file(state: &mut IsographState<TestProfile>, path: &str, text: &str) {
         handle(state, file_saved(path, text));
     }
 
@@ -1668,7 +1550,7 @@ mod tests {
 
     fn with_disk_home() -> IsographState<TestProfile> {
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/Home.ts", HOME_DISK);
+        save_file(&mut state, "/tmp/proj/src/Home.ts", HOME_DISK);
         state
     }
 
@@ -1682,7 +1564,7 @@ mod tests {
     #[test]
     fn formatting_reads_the_clients_buffer_over_disk() {
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", "const x = 1;\n");
+        save_file(&mut state, "/tmp/proj/src/x.ts", "const x = 1;\n");
         let one = live_client(&mut state);
         handle(&mut state, did_open(one.client, X_URI, FIELD_X));
         let edits = formatting_edits(&mut state, &one, X_URI).expect("the buffer has text");
@@ -1695,7 +1577,7 @@ mod tests {
     #[test]
     fn will_save_wait_until_returns_the_formatting_edits_of_the_buffer() {
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", "const x = 1;\n");
+        save_file(&mut state, "/tmp/proj/src/x.ts", "const x = 1;\n");
         let one = live_client(&mut state);
         handle(&mut state, did_open(one.client, X_URI, FIELD_X));
         let formatting = formatting_edits(&mut state, &one, X_URI);
@@ -1707,7 +1589,7 @@ mod tests {
     #[test]
     fn formatting_after_did_close_reads_disk() {
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", "const x = 1;\n");
+        save_file(&mut state, "/tmp/proj/src/x.ts", "const x = 1;\n");
         let one = live_client(&mut state);
         handle(&mut state, did_open(one.client, X_URI, FIELD_X));
         assert_eq!(
@@ -1725,7 +1607,7 @@ mod tests {
     /// `buffer` with the edits of `willSaveWaitUntil` applied.
     fn buffer_after_edits(buffer: &str) -> String {
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", "const x = 1;\n");
+        save_file(&mut state, "/tmp/proj/src/x.ts", "const x = 1;\n");
         let one = live_client(&mut state);
         handle(&mut state, did_open(one.client, X_URI, buffer));
         let edits = will_save_edits(&mut state, &one, X_URI).expect("the buffer has text");
@@ -1925,7 +1807,7 @@ mod tests {
     /// on disk is `text`.
     fn disk_hover(text: &str, line: u32, character: u32) -> Option<lsp_types::Hover> {
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", text);
+        save_file(&mut state, "/tmp/proj/src/x.ts", text);
         let one = live_client(&mut state);
         hover(&mut state, &one, X_URI, line, character)
     }
@@ -1962,7 +1844,7 @@ mod tests {
     fn hover_on_a_loadable_links_to_its_generated_file() {
         let text = "export const a = iso(`field Root.a`)(f); iso(`fn() => a`);";
         let mut state = IsographState::for_test(Path::new("/tmp/proj"), &["src/**"], "./src");
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", text);
+        save_file(&mut state, "/tmp/proj/src/x.ts", text);
         let one = live_client(&mut state);
         let hover = hover_text(&mut state, &one, X_URI, 0, column(text, "fn"))
             .expect("the keyword has a hover");
@@ -1979,7 +1861,7 @@ mod tests {
     #[test]
     fn hover_on_a_loadable_in_a_file_outside_the_globs_shows_no_generated_file() {
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", "iso(`field Root.a`)");
+        save_file(&mut state, "/tmp/proj/src/x.ts", "iso(`field Root.a`)");
         let one = live_client(&mut state);
         let uri = "file:///tmp/proj/other/x.ts";
         let text = "iso(`fn() => a`)";
@@ -2030,7 +1912,7 @@ mod tests {
     #[test]
     fn hover_reads_the_clients_buffer_and_disk_after_did_close() {
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/Home.ts", FIELD_X);
+        save_file(&mut state, "/tmp/proj/src/Home.ts", FIELD_X);
         let one = live_client(&mut state);
         let two = live_client(&mut state);
         handle(
@@ -2149,7 +2031,7 @@ mod tests {
     /// of `src/x.ts`, whose text on disk is `text`.
     fn definition_on_disk(text: &str, line: u32, character: u32) -> serde_json::Value {
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", text);
+        save_file(&mut state, "/tmp/proj/src/x.ts", text);
         let one = live_client(&mut state);
         request_result(
             &mut state,
@@ -2194,9 +2076,9 @@ mod tests {
     #[test]
     fn hover_and_definition_read_declarations_across_source_files() {
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);
-        disk_changed(&mut state, "/tmp/proj/src/fullName.ts", FULL_NAME_FILE);
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", SELECTING_FILE);
+        save_file(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);
+        save_file(&mut state, "/tmp/proj/src/fullName.ts", FULL_NAME_FILE);
+        save_file(&mut state, "/tmp/proj/src/x.ts", SELECTING_FILE);
         let one = live_client(&mut state);
         let at = |needle: &str| hover_params(X_URI, 0, column(SELECTING_FILE, needle));
         let definition = |state: &mut IsographState<TestProfile>, needle: &str| {
@@ -2242,9 +2124,9 @@ mod tests {
     #[test]
     fn completion_in_a_selection_set_returns_the_fields_of_its_entity() {
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);
-        disk_changed(&mut state, "/tmp/proj/src/fullName.ts", FULL_NAME_FILE);
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", SELECTING_FILE);
+        save_file(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);
+        save_file(&mut state, "/tmp/proj/src/fullName.ts", FULL_NAME_FILE);
+        save_file(&mut state, "/tmp/proj/src/x.ts", SELECTING_FILE);
         let one = live_client(&mut state);
         let in_owner = column(SELECTING_FILE, "fullName");
         let labels = |result: serde_json::Value| -> Vec<String> {
@@ -2283,9 +2165,9 @@ mod tests {
     #[test]
     fn completion_from_a_trigger_character_returns_the_items_of_an_invoked_completion() {
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);
-        disk_changed(&mut state, "/tmp/proj/src/fullName.ts", FULL_NAME_FILE);
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", SELECTING_FILE);
+        save_file(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);
+        save_file(&mut state, "/tmp/proj/src/fullName.ts", FULL_NAME_FILE);
+        save_file(&mut state, "/tmp/proj/src/x.ts", SELECTING_FILE);
         let one = live_client(&mut state);
         let in_owner = column(SELECTING_FILE, "fullName");
         let with_context = |context: lsp_types::CompletionContext| {
@@ -2582,7 +2464,7 @@ mod tests {
         character: u32,
     ) -> Option<Vec<lsp_types::DocumentHighlight>> {
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", text);
+        save_file(&mut state, "/tmp/proj/src/x.ts", text);
         let one = live_client(&mut state);
         highlights(&mut state, &one, X_URI, line, character)
     }
@@ -2738,32 +2620,6 @@ mod tests {
         assert!(effects.is_empty());
     }
 
-    #[test]
-    fn file_absent_of_a_directory_path_does_not_remove_files_under_it() {
-        let mut state = with_config();
-        handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src/a.ts"),
-                presence: Presence::Present("a".to_owned()),
-            }))
-            .to(),
-        );
-        let effects = handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test("/tmp/proj/src"),
-                presence: Presence::Absent,
-            }))
-            .to(),
-        );
-        assert_disk_changed_timers(state.reference(), effects.as_slice());
-        assert_eq!(
-            contents(state.reference(), interned("src/a.ts")),
-            "a".wrap_some()
-        );
-    }
-
     fn event_notification(client: ClientId, params: serde_json::Value) -> IsographEvent {
         LspEvent::Notification(LspNotification {
             client,
@@ -2809,30 +2665,6 @@ mod tests {
             ),
         );
         assert!(matches!(effects.as_slice(), [IsographEffect::Kill]));
-    }
-
-    #[test]
-    fn lsp_isograph_event_disk_changed_interns() {
-        let mut state = with_config();
-        let client = start_a_client(&mut state);
-        let effects = handle(
-            &mut state,
-            event_notification(
-                client,
-                serde_json::to_value(InternalEvent::DiskChanged(DiskChanged::File(
-                    DiskFileChanged {
-                        path: absolute_path_for_test("/tmp/proj/src/a.ts"),
-                        presence: Presence::Present("export const a = 1;\n".to_owned()),
-                    },
-                )))
-                .expect("serializes"),
-            ),
-        );
-        assert_disk_changed_timers(state.reference(), effects.as_slice());
-        assert_eq!(
-            contents(state.reference(), interned("src/a.ts")),
-            "export const a = 1;\n".wrap_some()
-        );
     }
 
     #[test]
@@ -2908,26 +2740,6 @@ mod tests {
                 .guard(TimerPayload::DiagnosticsDebounce)
                 .is_none()
         );
-    }
-
-    #[test]
-    fn lsp_notification_disk_changed_from_a_client_that_never_started_does_not_intern() {
-        let mut state = with_config();
-        let effects = handle(
-            &mut state,
-            event_notification(
-                ClientId(1),
-                serde_json::to_value(InternalEvent::DiskChanged(DiskChanged::File(
-                    DiskFileChanged {
-                        path: absolute_path_for_test("/tmp/proj/src/a.ts"),
-                        presence: Presence::Present("export const a = 1;\n".to_owned()),
-                    },
-                )))
-                .expect("serializes"),
-            ),
-        );
-        assert!(effects.is_empty());
-        assert!(contents(state.reference(), interned("src/a.ts")).is_none());
     }
 
     #[test]
@@ -3177,7 +2989,7 @@ mod tests {
         start_with_capabilities(state, diagnostics_capabilities())
     }
 
-    fn assert_disk_changed_timers(state: &IsographState<TestProfile>, effects: &[IsographEffect]) {
+    fn assert_source_change_timers(state: &IsographState<TestProfile>, effects: &[IsographEffect]) {
         assert_diagnostics_timers(state, effects);
         armed_timer(effects, state.timers.guard(TimerPayload::CompileDebounce));
     }
@@ -3557,7 +3369,7 @@ mod tests {
     fn renamed_in_an_editor() -> (IsographState<TestProfile>, TestClient, Vec<IsographEffect>) {
         let mut state = with_config();
         let y = "export const b = iso(`field Root.b { a }`)(() => null)";
-        disk_changed(&mut state, "/tmp/proj/src/y.ts", y);
+        save_file(&mut state, "/tmp/proj/src/y.ts", y);
         let (client, rx) = diagnostics_client(&mut state);
         handle(&mut state, did_open(client, X_URI, DECLARATION));
         let armed = handle(&mut state, change(client, X_URI, RENAMED));
@@ -3580,7 +3392,7 @@ mod tests {
         let sent = published(effects, rx.reference());
         assert_eq!(uris(sent.reference()), HashSet::from([UNOPENED_URI]));
 
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", RENAMED);
+        save_file(&mut state, "/tmp/proj/src/x.ts", RENAMED);
         let compiled = crate::compile::project_errors(state.compile_input().reference())
             .expect("the config directory is set");
         assert_eq!(
@@ -3658,26 +3470,8 @@ mod tests {
             path_deleted("/tmp/proj/src"),
         ] {
             let effects = handle(&mut state, change);
-            assert_disk_changed_timers(state.reference(), effects.as_slice());
+            assert_source_change_timers(state.reference(), effects.as_slice());
         }
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_disk_changed_whose_path_is_rejected_does_not_arm_either_debounce() {
-        use std::ffi::OsStr;
-        use std::os::unix::ffi::OsStrExt;
-        let mut state = with_config();
-        let (_, _rx) = diagnostics_client(&mut state);
-        let effects = handle(
-            &mut state,
-            InternalEvent::DiskChanged(DiskChanged::File(DiskFileChanged {
-                path: absolute_path_for_test(OsStr::from_bytes(b"/tmp/proj/src/\xFF.ts")),
-                presence: Presence::Present(CLEAN.to_owned()),
-            }))
-            .to(),
-        );
-        assert!(effects.is_empty());
     }
 
     #[test]
@@ -3772,7 +3566,7 @@ mod tests {
     #[test]
     fn a_client_without_an_open_document_receives_the_errors_of_the_project() {
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", BROKEN);
+        save_file(&mut state, "/tmp/proj/src/x.ts", BROKEN);
         let (tx, rx) = crossbeam::channel::unbounded();
         let armed = handle(&mut state, started_event(tx, diagnostics_capabilities()));
         let effects = fire_project(&mut state, armed);
@@ -4093,8 +3887,8 @@ mod tests {
             iso(`field String.name`);"#;
         let page = "/* 𐐀 */ iso (`field String.page { parent { label: name } }`)";
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", definitions);
-        disk_changed(
+        save_file(&mut state, "/tmp/proj/src/x.ts", definitions);
+        save_file(
             &mut state,
             "/tmp/proj/src/y.ts",
             "iso(`field String.page { name }`)",
@@ -4138,9 +3932,9 @@ mod tests {
     #[test]
     fn references_to_an_entity_come_from_field_parents_and_to_across_files() {
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);
-        disk_changed(&mut state, "/tmp/proj/src/fullName.ts", FULL_NAME_FILE);
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", SELECTING_FILE);
+        save_file(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);
+        save_file(&mut state, "/tmp/proj/src/fullName.ts", FULL_NAME_FILE);
+        save_file(&mut state, "/tmp/proj/src/x.ts", SELECTING_FILE);
         let one = live_client(&mut state);
         let at = column(SELECTING_FILE, "Pet");
         let uses = vec![
@@ -4175,10 +3969,10 @@ mod tests {
     fn references_to_a_field_come_from_selections_in_every_file_by_field_name() {
         let aliasing = "iso(`field Pet.y { owner { n: fullName }, fullName }`)";
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);
-        disk_changed(&mut state, "/tmp/proj/src/fullName.ts", FULL_NAME_FILE);
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", SELECTING_FILE);
-        disk_changed(&mut state, "/tmp/proj/src/y.ts", aliasing);
+        save_file(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);
+        save_file(&mut state, "/tmp/proj/src/fullName.ts", FULL_NAME_FILE);
+        save_file(&mut state, "/tmp/proj/src/x.ts", SELECTING_FILE);
+        save_file(&mut state, "/tmp/proj/src/y.ts", aliasing);
         let one = live_client(&mut state);
         let uses = vec![
             reference_at("x.ts", SELECTING_FILE, "fullName", 0),
@@ -4230,10 +4024,10 @@ mod tests {
     fn references_read_the_clients_buffer_and_another_client_reads_disk() {
         let buffer = "iso(`field Pet.y { fullName }`)";
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);
-        disk_changed(&mut state, "/tmp/proj/src/fullName.ts", FULL_NAME_FILE);
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", SELECTING_FILE);
-        disk_changed(&mut state, "/tmp/proj/src/y.ts", "const y = 1;");
+        save_file(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);
+        save_file(&mut state, "/tmp/proj/src/fullName.ts", FULL_NAME_FILE);
+        save_file(&mut state, "/tmp/proj/src/x.ts", SELECTING_FILE);
+        save_file(&mut state, "/tmp/proj/src/y.ts", "const y = 1;");
         let one = live_client(&mut state);
         let two = live_client(&mut state);
         handle(&mut state, did_open(one.client, Y_URI, buffer));
@@ -4268,8 +4062,8 @@ mod tests {
     fn references_outside_every_literal_are_null_and_without_a_target_are_empty() {
         let undefined = "iso(`field Pet.z { bogus }`)";
         let mut state = with_config();
-        disk_changed(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);
-        disk_changed(&mut state, "/tmp/proj/src/x.ts", undefined);
+        save_file(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);
+        save_file(&mut state, "/tmp/proj/src/x.ts", undefined);
         let one = live_client(&mut state);
         assert_eq!(
             references_result(&mut state, &one, X_URI, 0, include_declaration()),
@@ -4328,7 +4122,7 @@ mod tests {
         #[test]
         fn an_invalid_config_is_an_error_and_writes_nothing() {
             let mut state = state();
-            disk_changed(&mut state, "/tmp/proj/src/x.ts", CLEAN);
+            save_file(&mut state, "/tmp/proj/src/x.ts", CLEAN);
             handle(&mut state, invalid());
             assert_eq!(
                 project_errors(state.compile_input().reference()),
@@ -4395,7 +4189,7 @@ mod tests {
         #[test]
         fn hover_answers_while_the_config_is_invalid() {
             let mut state = state();
-            disk_changed(&mut state, "/tmp/proj/src/x.ts", FIELD_X);
+            save_file(&mut state, "/tmp/proj/src/x.ts", FIELD_X);
             let client = live_client(&mut state);
             handle(&mut state, invalid());
             assert_eq!(
@@ -4455,7 +4249,7 @@ mod tests {
         #[test]
         fn a_fixed_config_compiles_with_its_new_globs() {
             let mut state = state();
-            disk_changed(&mut state, "/tmp/proj/src/x.ts", "iso(`fn`)");
+            save_file(&mut state, "/tmp/proj/src/x.ts", "iso(`fn`)");
             handle(&mut state, invalid());
             let scan = DiskScanEvent {
                 complete_subtrees: BTreeSet::from([RelativePathToSourceFile::config_directory()]),
