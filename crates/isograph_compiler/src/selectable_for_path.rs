@@ -13,6 +13,7 @@ use prelude::Postfix;
 use span::WithSpan;
 
 use crate::declaration::resolve_type_with;
+use crate::directive_set::directive_definition;
 use crate::entity_definition::declared_type;
 use crate::field_declaration::{
     field_declaration_diagnostic, field_literal, field_parameters, selected_target,
@@ -374,11 +375,15 @@ pub(crate) fn argument_type<TProfile: CompilationProfile>(
     argument: &ArgumentPath<'_>,
 ) -> Option<IsoType> {
     let list = argument.parent.parent.reference();
-    let ArgumentListParent::Selection(selection) = list.parent.reference() else {
-        return None;
-    };
     // The check of the arguments pairs them with the parameters by slot too.
     let index = slot_index(list.inner.0.as_slice(), argument.parent.inner)?;
+    let selection = match list.parent.reference() {
+        ArgumentListParent::Selection(selection) => selection,
+        ArgumentListParent::IsographFieldDirective(directive) => {
+            let definition = directive_definition(directive.inner.name.item.0)?;
+            return definition.parameters.into_iter().nth(index)?.type_.ok();
+        }
+    };
     let name = selection.inner.name.item.0.unchecked_conversion();
     let parent = item_context(db, client, selection.parent.reference()).ok()?;
     let selected = selected_field(db, client, parent.reference(), name)?;

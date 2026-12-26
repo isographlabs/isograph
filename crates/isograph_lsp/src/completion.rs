@@ -97,7 +97,7 @@ fn completion_items<TProfile: CompilationProfile>(
             VariantNameWrapperParent::Declaration(_) => None,
         },
         IsographResolutionNode::VariableNameWrapper(name) => match name.parent.reference() {
-            VariableNameWrapperParent::Usage(value) => value_items(db, client, value),
+            VariableNameWrapperParent::Usage(value) => value_items(db, client, value).wrap_some(),
             VariableNameWrapperParent::Declaration(_) => None,
         },
         IsographResolutionNode::EntityNameWrapper(name) => {
@@ -271,14 +271,12 @@ fn value_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     parent: &NonConstantValueParent<'_>,
-) -> Option<Vec<lsp_types::CompletionItem>> {
+) -> Vec<lsp_types::CompletionItem> {
     let expected = expected_type(db, client, parent);
-    // No value is offered in the arguments of a directive.
-    variables_for_value(db, client, parent, expected.as_ref())?
+    variables_for_value(db, client, parent, expected.as_ref())
         .map(variable_item)
         .chain(constant_items(db, client, expected.as_ref()))
-        .collect::<Vec<_>>()
-        .wrap_some()
+        .collect()
 }
 
 fn variable_item(variable: &VariableDeclaration) -> lsp_types::CompletionItem {
@@ -1227,12 +1225,30 @@ mod tests {
             ("(first: Number)", "(Range { | })"),
             ("(first: Number)", "(1 |)"),
             ("(first: Number, |)", "(first)"),
-            ("(first: Number) @disposable(|)", ""),
         ] {
             assert_eq!(
                 labels_in_arguments(parameters, arguments),
                 labels(&[]),
                 "{parameters} {arguments}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_argument_of_a_directive_offers_what_fits_and_no_variable() {
+        for (directive, expected) in [
+            ("@source(|)", labels(&[])),
+            (
+                r#"@source("a", |)"#,
+                labels(&["Option.None", "Option.Some"]),
+            ),
+            (r#"@source("a", Option.Some(|))"#, labels(&["SourceRange"])),
+            ("@disposable(|)", values(&[])),
+        ] {
+            assert_eq!(
+                labels_in_arguments(format!("(first: String) {directive}").as_str(), ""),
+                expected,
+                "{directive}"
             );
         }
     }
