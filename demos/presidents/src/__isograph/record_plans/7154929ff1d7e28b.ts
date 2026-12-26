@@ -1,4 +1,4 @@
-import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields } from '@isograph/runtime';
 import { MountRushmorePage as Root__MountRushmorePage__resolver } from '../../application/pages/MountRushmorePage.tsx';
 import { term as Root__term__resolver } from '../../data-layer/fields.ts';
@@ -62,19 +62,19 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'jefferson' as SelectionName,
-          valueIndex: 0,
+          valueIndex: 0 as ValueIndex,
         },
         {
           alias: 'lincoln' as SelectionName,
-          valueIndex: 1,
+          valueIndex: 1 as ValueIndex,
         },
         {
           alias: 'roosevelt' as SelectionName,
-          valueIndex: 2,
+          valueIndex: 2 as ValueIndex,
         },
         {
           alias: 'washington' as SelectionName,
-          valueIndex: 3,
+          valueIndex: 3 as ValueIndex,
         },
       ],
     },
@@ -83,7 +83,7 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 4,
+        valueIndex: 4 as ValueIndex,
       },
     ]),
   ],

@@ -1,4 +1,9 @@
-import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import type {
+  NestedPlan,
+  SelectionName,
+  ValueIndex,
+  VariableIndex,
+} from '@isograph/runtime';
 import { readFields, returnData } from '@isograph/runtime';
 import { terms as Root__terms__resolver } from '../../data-layer/fields.ts';
 import record_plan__e6f5152905997f69 from './e6f5152905997f69';
@@ -12,7 +17,7 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [
         {
           kind: 'Variable',
-          index: 0,
+          index: 0 as VariableIndex,
         },
       ],
       data: null,
@@ -25,7 +30,7 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'terms' as SelectionName,
-          valueIndex: 0,
+          valueIndex: 0 as ValueIndex,
         },
       ],
     },
@@ -34,7 +39,7 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 1,
+        valueIndex: 1 as ValueIndex,
       },
     ]),
   ],

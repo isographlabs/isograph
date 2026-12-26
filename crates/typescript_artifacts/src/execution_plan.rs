@@ -4,7 +4,7 @@ use isograph_compiler::{
     ArgumentValue, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan, ExecutionPlanStep,
     ExecutionPlanStepTarget, HostLanguage, IsographDb, LoadableStep, MatchProjection, NestedPlan,
     PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey, RecordPlanReader,
-    SelectableDeclarationDirectiveSet, VariantStep, nested_record_plan,
+    SelectableDeclarationDirectiveSet, ValueIndex, VariantStep, nested_record_plan,
 };
 use isograph_parser::Boolean;
 use pico_macros::memo;
@@ -161,7 +161,7 @@ fn loadable_step_expression<TProfile: CompilationProfile>(
         .iter()
         .copied()
         .map(ArgumentValue::Variable)
-        .map(|variable| argument_value_expression(variable.reference()))
+        .map(|variable| argument_value_expression(variable.reference(), imports))
         .collect::<Result<Vec<_>, _>>()?;
     step_object(
         SelectableDeclarationDirectiveSet::Disposable(
@@ -183,7 +183,7 @@ fn step_expression<TProfile: CompilationProfile>(
     let args = step
         .arguments
         .iter()
-        .map(argument_value_expression)
+        .map(|argument| argument_value_expression(argument, imports))
         .collect::<Result<Vec<_>, _>>()?;
     let data = match step.data.as_ref() {
         None => Expression::Null,
@@ -225,11 +225,14 @@ fn step_object(
 
 fn argument_value_expression(
     value: &ArgumentValue<PlanVariable>,
-) -> Result<Expression, NotIdentifierNameError> {
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
     match value {
-        ArgumentValue::Variable(variable) => {
-            tagged_argument("Variable", "index", Expression::Number(variable.0))
-        }
+        ArgumentValue::Variable(variable) => tagged_argument(
+            "Variable",
+            "index",
+            variable_index_expression(variable.dereference(), imports)?,
+        ),
         ArgumentValue::String(string) => {
             literal_argument(Expression::String(string.lookup().to_owned()))
         }
@@ -245,7 +248,7 @@ fn argument_value_expression(
                 .entries
                 .iter()
                 .map(|(key, value)| {
-                    argument_value_expression(value)
+                    argument_value_expression(value, imports)
                         .map(|value| argument_entry(key.lookup(), value))
                 })
                 .collect::<Result<_, _>>()?;
@@ -254,12 +257,12 @@ fn argument_value_expression(
         ArgumentValue::List(items) => {
             let values = items
                 .iter()
-                .map(argument_value_expression)
+                .map(|item| argument_value_expression(item, imports))
                 .collect::<Result<_, _>>()?;
             tagged_argument("List", "value", Expression::Array(values))
         }
         ArgumentValue::Wrapper(wrapper) => {
-            let payload = argument_value_expression(wrapper.payload.reference())?;
+            let payload = argument_value_expression(wrapper.payload.reference(), imports)?;
             match wrapper_form(wrapper.declared_payload.reference()) {
                 WrapperForm::BrandedPrimitive => payload.wrap_ok(),
                 WrapperForm::Object => object_argument(argument_entry("value", payload).wrap_vec()),
@@ -268,7 +271,7 @@ fn argument_value_expression(
         ArgumentValue::Variant(variant) => {
             let kind = variant_tag(variant.entity, variant.variant);
             let value = match variant.payload.as_ref() {
-                Some(payload) => argument_value_expression(payload)?,
+                Some(payload) => argument_value_expression(payload, imports)?,
                 None => literal_argument(Expression::Null)?,
             };
             object_argument(vec![
@@ -283,7 +286,7 @@ fn tagged_argument(
     kind: &str,
     name: &str,
     value: Expression,
-) -> Result<Expression, NotIdentifierNameError> {
+) -> Result<Expression, IdentifierError> {
     Expression::Object(vec![
         property("kind", Expression::String(kind.to_owned()))?,
         property(name, value)?,
@@ -291,11 +294,11 @@ fn tagged_argument(
     .wrap_ok()
 }
 
-fn literal_argument(value: Expression) -> Result<Expression, NotIdentifierNameError> {
+fn literal_argument(value: Expression) -> Result<Expression, IdentifierError> {
     tagged_argument("Literal", "value", value)
 }
 
-fn object_argument(entries: Vec<Expression>) -> Result<Expression, NotIdentifierNameError> {
+fn object_argument(entries: Vec<Expression>) -> Result<Expression, IdentifierError> {
     tagged_argument("Object", "value", Expression::Array(entries))
 }
 
@@ -311,7 +314,40 @@ fn property(name: &str, value: Expression) -> Result<ObjectProperty, NotIdentifi
     .wrap_ok()
 }
 
-/// `[{ alias: '<alias>' as SelectionName, valueIndex: <n> }, ...]`
+/// `<expression> as <name>`, where `name` is a type of `@isograph/runtime`.
+fn as_runtime_type(
+    expression: Expression,
+    name: RuntimeTypeName,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    let type_ = imports.runtime_type(name)?;
+    Expression::As(AsExpression { expression, type_ }.boxed()).wrap_ok()
+}
+
+fn value_index_expression(
+    index: ValueIndex,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    as_runtime_type(
+        Expression::Number(index.0),
+        RuntimeTypeName::ValueIndex,
+        imports,
+    )
+}
+
+fn variable_index_expression(
+    variable: PlanVariable,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    as_runtime_type(
+        Expression::Number(variable.0),
+        RuntimeTypeName::VariableIndex,
+        imports,
+    )
+}
+
+/// `[{ alias: '<alias>' as SelectionName, valueIndex: <n> as ValueIndex },
+/// ...]`
 fn selection_set_expression(
     selection_set: &PlanSelectionSet,
     imports: &mut ModuleImports,
@@ -320,19 +356,19 @@ fn selection_set_expression(
         .0
         .iter()
         .map(|(alias, value_index)| {
-            let selection_name = imports.runtime_type(RuntimeTypeName::SelectionName)?;
             Expression::Object(vec![
                 property(
                     "alias",
-                    Expression::As(
-                        AsExpression {
-                            expression: Expression::String(alias.lookup().to_owned()),
-                            type_: selection_name,
-                        }
-                        .boxed(),
-                    ),
+                    as_runtime_type(
+                        Expression::String(alias.lookup().to_owned()),
+                        RuntimeTypeName::SelectionName,
+                        imports,
+                    )?,
                 )?,
-                property("valueIndex", Expression::Number(value_index.0))?,
+                property(
+                    "valueIndex",
+                    value_index_expression(value_index.dereference(), imports)?,
+                )?,
             ])
             .wrap_ok()
         })
@@ -378,7 +414,10 @@ fn match_expression(
             let kind = variant_tag(projection.entity, variant.dereference());
             Expression::Object(vec![
                 property("kind", Expression::String(kind))?,
-                property("valueIndex", Expression::Number(index.0))?,
+                property(
+                    "valueIndex",
+                    value_index_expression(index.dereference(), imports)?,
+                )?,
             ])
             .wrap_ok()
         })
@@ -448,7 +487,7 @@ mod tests {
     }
 
     fn printed(value: &ArgumentValue<PlanVariable>) -> String {
-        let expression = argument_value_expression(value)
+        let expression = argument_value_expression(value, &mut ModuleImports::default())
             .expect("the plan property names are valid identifiers");
         printed_expression(expression)
     }
@@ -480,7 +519,7 @@ mod tests {
             .expect("all arm property names are valid");
         assert_eq!(
             printed_expression(expression),
-            r#"exportdefaultreadMatch([{kind:"Option.None",valueIndex:1},{kind:"Option.Some",valueIndex:3}]);"#
+            r#"exportdefaultreadMatch([{kind:"Option.None",valueIndex:1asValueIndex},{kind:"Option.Some",valueIndex:3asValueIndex}]);"#
         );
     }
 
@@ -532,8 +571,9 @@ mod tests {
             payload: ArgumentValue::Variable(PlanVariable(0)),
         };
         assert!(
-            printed(ArgumentValue::Wrapper(wrapper.boxed()).reference())
-                .contains(r#"{kind:"Object",value:[["value",{kind:"Variable",index:0}]]}"#)
+            printed(ArgumentValue::Wrapper(wrapper.boxed()).reference()).contains(
+                r#"{kind:"Object",value:[["value",{kind:"Variable",index:0asVariableIndex}]]}"#
+            )
         );
     }
 
@@ -558,7 +598,7 @@ mod tests {
             variant: "Some".intern().to(),
             payload: ArgumentValue::Variable(PlanVariable(0)).wrap_some(),
         };
-        assert!(printed(ArgumentValue::Variant(some.boxed()).reference()).contains(r#"{kind:"Object",value:[["kind",{kind:"Literal",value:"Option.Some"}],["value",{kind:"Variable",index:0}]]}"#));
+        assert!(printed(ArgumentValue::Variant(some.boxed()).reference()).contains(r#"{kind:"Object",value:[["kind",{kind:"Literal",value:"Option.Some"}],["value",{kind:"Variable",index:0asVariableIndex}]]}"#));
     }
 
     #[test]

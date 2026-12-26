@@ -1,4 +1,4 @@
-import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields, wholeRecord } from '@isograph/runtime';
 import {
   effectiveDate as Resignation__effectiveDate__resolver,
@@ -27,11 +27,11 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'effectiveDate' as SelectionName,
-        valueIndex: 0,
+        valueIndex: 0 as ValueIndex,
       },
       {
         alias: 'letterUrl' as SelectionName,
-        valueIndex: 1,
+        valueIndex: 1 as ValueIndex,
       },
     ]),
   ],

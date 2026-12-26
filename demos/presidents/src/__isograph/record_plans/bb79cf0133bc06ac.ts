@@ -1,4 +1,4 @@
-import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields, wholeRecord } from '@isograph/runtime';
 import { assassin as Assassination__assassin__resolver } from '../../data-layer/fields.ts';
 
@@ -17,7 +17,7 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'assassin' as SelectionName,
-        valueIndex: 0,
+        valueIndex: 0 as ValueIndex,
       },
     ]),
   ],

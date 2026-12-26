@@ -1,4 +1,4 @@
-import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields } from '@isograph/runtime';
 import {
   edges as Connection__edges__resolver,
@@ -29,11 +29,11 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'edges' as SelectionName,
-        valueIndex: 0,
+        valueIndex: 0 as ValueIndex,
       },
       {
         alias: 'pageInfo' as SelectionName,
-        valueIndex: 1,
+        valueIndex: 1 as ValueIndex,
       },
     ]),
   ],

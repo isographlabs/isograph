@@ -84,6 +84,14 @@ export type NestedPlan = {
 declare const selectionNameBrand: unique symbol;
 export type SelectionName = string & { readonly [selectionNameBrand]: true };
 
+declare const valueIndexBrand: unique symbol;
+/** The position of a value in the values of a plan. */
+export type ValueIndex = number & { readonly [valueIndexBrand]: true };
+
+declare const variableIndexBrand: unique symbol;
+/** The position of a variable in the variables with which a plan runs. */
+export type VariableIndex = number & { readonly [variableIndexBrand]: true };
+
 /** One value for each argument definition of the step's field, in order. */
 type Args = ReadonlyArray<ArgumentValue>;
 
@@ -96,9 +104,12 @@ type Reader = (constructedRecord: ConstructedRecord) => unknown;
  * although `record` can be.
  */
 type ConstructedRecord = {
-  readonly values: ReadonlyArray<unknown>;
+  readonly values: Values;
   readonly record: unknown;
 };
+
+/** An array of values. Only a `ValueIndex` can read from it. */
+type Values = { readonly [index: ValueIndex]: unknown };
 
 /**
  * The property `alias` of a selection set's object holds the value at
@@ -106,15 +117,14 @@ type ConstructedRecord = {
  */
 type Selection = {
   readonly alias: SelectionName;
-  readonly valueIndex: number;
+  readonly valueIndex: ValueIndex;
 };
 
 /** The object of a selection set. */
 type SelectionData = { readonly [alias: SelectionName]: unknown };
 
-/** A variable index refers to the loadable's variables array. */
 type ArgumentValue =
-  | { readonly kind: 'Variable'; readonly index: number }
+  | { readonly kind: 'Variable'; readonly index: VariableIndex }
   | {
       readonly kind: 'Literal';
       readonly value: string | number | boolean | null;
@@ -125,7 +135,8 @@ type ArgumentValue =
     }
   | { readonly kind: 'List'; readonly value: ReadonlyArray<ArgumentValue> };
 
-type Variables = ReadonlyArray<unknown>;
+/** An array of variables. Only a `VariableIndex` can read from it. */
+type Variables = { readonly [index: VariableIndex]: unknown };
 
 type FieldInput = {
   /**
@@ -251,7 +262,7 @@ export function loadable(plan: () => NestedPlan) {
 
 type MatchArm = {
   readonly kind: `${string}.${string}`;
-  readonly valueIndex: number;
+  readonly valueIndex: ValueIndex;
 };
 
 export function readMatch(arms: ReadonlyArray<MatchArm>): Reader {
@@ -328,7 +339,9 @@ function runPlan(
   plan: ExecutionPlan,
   variables: Variables,
   record: unknown,
-): ItemCleanupPair<ConstructedRecord> {
+): ItemCleanupPair<
+  ConstructedRecord & { readonly values: ReadonlyArray<unknown> }
+> {
   const values: Array<unknown> = [];
   const cleanups: Array<CleanupFn> = [];
   for (const step of plan) {
@@ -417,7 +430,7 @@ export function readFields(selectionSet: SelectionSet): Reader {
 
 function selectionData(
   selectionSet: SelectionSet,
-  values: ReadonlyArray<unknown>,
+  values: Values,
 ): SelectionData {
   const data: { [alias: SelectionName]: unknown } = {};
   for (const { alias, valueIndex } of selectionSet) {

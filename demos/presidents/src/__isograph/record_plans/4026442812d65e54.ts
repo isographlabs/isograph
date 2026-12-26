@@ -1,4 +1,4 @@
-import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields, selectVariant } from '@isograph/runtime';
 import record_plan__78101ea195140a86 from './78101ea195140a86';
 
@@ -17,7 +17,7 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'Some' as SelectionName,
-        valueIndex: 0,
+        valueIndex: 0 as ValueIndex,
       },
     ]),
   ],

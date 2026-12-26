@@ -1,4 +1,4 @@
-import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields, returnData, wholeRecord } from '@isograph/runtime';
 import { Portrait as President__Portrait__resolver } from '../../application/components/Portrait.tsx';
 import { TabTitle as President__TabTitle__resolver } from '../../application/components/TabTitle.ts';
@@ -46,11 +46,11 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'credit' as SelectionName,
-          valueIndex: 2,
+          valueIndex: 2 as ValueIndex,
         },
         {
           alias: 'url' as SelectionName,
-          valueIndex: 3,
+          valueIndex: 3 as ValueIndex,
         },
       ],
     },
@@ -61,15 +61,15 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'isFavorite' as SelectionName,
-          valueIndex: 0,
+          valueIndex: 0 as ValueIndex,
         },
         {
           alias: 'name' as SelectionName,
-          valueIndex: 1,
+          valueIndex: 1 as ValueIndex,
         },
         {
           alias: 'portrait' as SelectionName,
-          valueIndex: 4,
+          valueIndex: 4 as ValueIndex,
         },
       ],
     },
@@ -80,7 +80,7 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'name' as SelectionName,
-          valueIndex: 1,
+          valueIndex: 1 as ValueIndex,
         },
       ],
     },
@@ -89,17 +89,17 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'Portrait' as SelectionName,
-        valueIndex: 5,
+        valueIndex: 5 as ValueIndex,
       },
       {
         alias: 'name' as SelectionName,
-        valueIndex: 1,
+        valueIndex: 1 as ValueIndex,
       },
     ]),
     readFields([
       {
         alias: 'TabTitle' as SelectionName,
-        valueIndex: 6,
+        valueIndex: 6 as ValueIndex,
       },
     ]),
   ],

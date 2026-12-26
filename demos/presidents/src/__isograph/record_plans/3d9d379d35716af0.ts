@@ -1,4 +1,4 @@
-import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields, wholeRecord } from '@isograph/runtime';
 import { Nameplate as Term__Nameplate__resolver } from '../../application/components/Nameplate.tsx';
 import {
@@ -48,19 +48,19 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'number' as SelectionName,
-          valueIndex: 0,
+          valueIndex: 0 as ValueIndex,
         },
         {
           alias: 'president' as SelectionName,
-          valueIndex: 1,
+          valueIndex: 1 as ValueIndex,
         },
         {
           alias: 'termEnd' as SelectionName,
-          valueIndex: 3,
+          valueIndex: 3 as ValueIndex,
         },
         {
           alias: 'yearsInOffice' as SelectionName,
-          valueIndex: 4,
+          valueIndex: 4 as ValueIndex,
         },
       ],
     },
@@ -69,11 +69,11 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'Nameplate' as SelectionName,
-        valueIndex: 5,
+        valueIndex: 5 as ValueIndex,
       },
       {
         alias: 'president' as SelectionName,
-        valueIndex: 2,
+        valueIndex: 2 as ValueIndex,
       },
     ]),
   ],

@@ -580,12 +580,12 @@ fn the_step_of_a_loadable_in_a_field_holds_the_plan_of_the_field_under_it() {
         .and_then(|rest| rest.split(')').next())
         .expect("the plan has a step for the `fn`");
     let step = format!(
-        "{{kind:'ConstructDisposableOpaqueField',field:loadable(record_plan__{hash}),args:[{{kind:'Variable',index:0,}},],data:null,}}"
+        "{{kind:'ConstructDisposableOpaqueField',field:loadable(record_plan__{hash}),args:[{{kind:'Variable',index:0asVariableIndex,}},],data:null,}}"
     );
     assert!(plan.contains(step.as_str()), "{plan}");
     let record_plan = without_whitespace(record_plan(artifacts.as_slice(), hash));
     assert!(
-        record_plan.contains("args:[{kind:'Variable',index:1,},{kind:'Variable',index:0,},]"),
+        record_plan.contains("args:[{kind:'Variable',index:1asVariableIndex,},{kind:'Variable',index:0asVariableIndex,},]"),
         "{record_plan}"
     );
 }
@@ -739,7 +739,7 @@ fn a_plan_without_a_selection_does_not_import_selection_name() {
     let plan = record_plan(artifacts.as_slice(), nested_plan_hash(page));
     assert!(!plan.contains("SelectionName"), "{plan}");
     assert!(
-        plan.contains("import type { NestedPlan } from '@isograph/runtime';"),
+        plan.contains("import type { NestedPlan, ValueIndex } from '@isograph/runtime';"),
         "{plan}"
     );
 }
@@ -1467,12 +1467,12 @@ fn the_step_of_a_selection_set_returns_its_data() {
     let text = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
     assert!(
         text.contains(
-            "{kind:'ConstructOpaqueField',field:returnData,args:[],data:[{alias:'title'asSelectionName,valueIndex:0,},],}"
+            "{kind:'ConstructOpaqueField',field:returnData,args:[],data:[{alias:'title'asSelectionName,valueIndex:0asValueIndex,},],}"
         ),
         "{text}"
     );
     assert!(
-        text.contains("data:[{alias:'details'asSelectionName,valueIndex:1,},]"),
+        text.contains("data:[{alias:'details'asSelectionName,valueIndex:1asValueIndex,},]"),
         "{text}"
     );
 }

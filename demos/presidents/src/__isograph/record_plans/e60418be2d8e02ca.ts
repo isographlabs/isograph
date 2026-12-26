@@ -1,4 +1,9 @@
-import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import type {
+  NestedPlan,
+  SelectionName,
+  ValueIndex,
+  VariableIndex,
+} from '@isograph/runtime';
 import { readFields } from '@isograph/runtime';
 import { Stepper as Root__Stepper__resolver } from '../../application/components/Stepper.tsx';
 import { GalleryPage as Root__GalleryPage__resolver } from '../../application/pages/GalleryPage.tsx';
@@ -18,7 +23,7 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [
         {
           kind: 'Variable',
-          index: 0,
+          index: 0 as VariableIndex,
         },
         {
           kind: 'Object',
@@ -49,7 +54,7 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [
         {
           kind: 'Variable',
-          index: 0,
+          index: 0 as VariableIndex,
         },
         {
           kind: 'Object',
@@ -80,17 +85,17 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [
         {
           kind: 'Variable',
-          index: 0,
+          index: 0 as VariableIndex,
         },
       ],
       data: [
         {
           alias: 'next' as SelectionName,
-          valueIndex: 1,
+          valueIndex: 1 as ValueIndex,
         },
         {
           alias: 'previous' as SelectionName,
-          valueIndex: 3,
+          valueIndex: 3 as ValueIndex,
         },
       ],
     },
@@ -100,7 +105,7 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [
         {
           kind: 'Variable',
-          index: 0,
+          index: 0 as VariableIndex,
         },
       ],
       data: null,
@@ -112,25 +117,25 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [
         {
           kind: 'Variable',
-          index: 0,
+          index: 0 as VariableIndex,
         },
       ],
       data: [
         {
           alias: 'Stepper' as SelectionName,
-          valueIndex: 4,
+          valueIndex: 4 as ValueIndex,
         },
         {
           alias: 'predecessor' as SelectionName,
-          valueIndex: 2,
+          valueIndex: 2 as ValueIndex,
         },
         {
           alias: 'successor' as SelectionName,
-          valueIndex: 0,
+          valueIndex: 0 as ValueIndex,
         },
         {
           alias: 'term' as SelectionName,
-          valueIndex: 5,
+          valueIndex: 5 as ValueIndex,
         },
       ],
     },
@@ -139,7 +144,7 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 6,
+        valueIndex: 6 as ValueIndex,
       },
     ]),
   ],

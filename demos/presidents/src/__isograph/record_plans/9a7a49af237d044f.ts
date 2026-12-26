@@ -1,4 +1,4 @@
-import type { NestedPlan } from '@isograph/runtime';
+import type { NestedPlan, ValueIndex } from '@isograph/runtime';
 import { readMatch, selectVariant } from '@isograph/runtime';
 import record_plan__6ee0a4402c846a23 from './6ee0a4402c846a23';
 import record_plan__8acede508b4b8614 from './8acede508b4b8614';
@@ -33,15 +33,15 @@ export default (): NestedPlan => (recordPlan ??= {
     readMatch([
       {
         kind: 'TermEnd.Completed',
-        valueIndex: 0,
+        valueIndex: 0 as ValueIndex,
       },
       {
         kind: 'TermEnd.DiedInOffice',
-        valueIndex: 1,
+        valueIndex: 1 as ValueIndex,
       },
       {
         kind: 'TermEnd.Resigned',
-        valueIndex: 2,
+        valueIndex: 2 as ValueIndex,
       },
     ]),
   ],

@@ -104,6 +104,8 @@ pub(crate) enum RuntimeTypeName {
     Nominal,
     ReadonlyCell,
     SelectionName,
+    ValueIndex,
+    VariableIndex,
 }
 
 impl LocalName {

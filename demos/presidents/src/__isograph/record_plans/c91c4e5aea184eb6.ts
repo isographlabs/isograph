@@ -1,4 +1,4 @@
-import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields, returnData } from '@isograph/runtime';
 import {
   birthplace as President__birthplace__resolver,
@@ -27,11 +27,11 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'birthplace' as SelectionName,
-          valueIndex: 0,
+          valueIndex: 0 as ValueIndex,
         },
         {
           alias: 'funFact' as SelectionName,
-          valueIndex: 1,
+          valueIndex: 1 as ValueIndex,
         },
       ],
     },
@@ -40,7 +40,7 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 2,
+        valueIndex: 2 as ValueIndex,
       },
     ]),
   ],

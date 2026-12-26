@@ -1,4 +1,4 @@
-import type { NestedPlan } from '@isograph/runtime';
+import type { NestedPlan, ValueIndex } from '@isograph/runtime';
 import { readMatch, selectVariant } from '@isograph/runtime';
 import record_plan__7e0de27ad5abed92 from './7e0de27ad5abed92';
 import record_plan__bb79cf0133bc06ac from './bb79cf0133bc06ac';
@@ -25,11 +25,11 @@ export default (): NestedPlan => (recordPlan ??= {
     readMatch([
       {
         kind: 'DeathReason.Assassination',
-        valueIndex: 0,
+        valueIndex: 0 as ValueIndex,
       },
       {
         kind: 'DeathReason.Medical',
-        valueIndex: 1,
+        valueIndex: 1 as ValueIndex,
       },
     ]),
   ],

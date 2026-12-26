@@ -1,4 +1,4 @@
-import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import {
   loadable,
   readFields,
@@ -52,11 +52,11 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'credit' as SelectionName,
-          valueIndex: 2,
+          valueIndex: 2 as ValueIndex,
         },
         {
           alias: 'url' as SelectionName,
-          valueIndex: 3,
+          valueIndex: 3 as ValueIndex,
         },
       ],
     },
@@ -67,15 +67,15 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'isFavorite' as SelectionName,
-          valueIndex: 0,
+          valueIndex: 0 as ValueIndex,
         },
         {
           alias: 'name' as SelectionName,
-          valueIndex: 1,
+          valueIndex: 1 as ValueIndex,
         },
         {
           alias: 'portrait' as SelectionName,
-          valueIndex: 4,
+          valueIndex: 4 as ValueIndex,
         },
       ],
     },
@@ -96,21 +96,21 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'Portrait' as SelectionName,
-        valueIndex: 5,
+        valueIndex: 5 as ValueIndex,
       },
       {
         alias: 'name' as SelectionName,
-        valueIndex: 1,
+        valueIndex: 1 as ValueIndex,
       },
     ]),
     readFields([
       {
         alias: 'facts' as SelectionName,
-        valueIndex: 6,
+        valueIndex: 6 as ValueIndex,
       },
       {
         alias: 'loadFacts' as SelectionName,
-        valueIndex: 7,
+        valueIndex: 7 as ValueIndex,
       },
     ]),
   ],

@@ -1,5 +1,5 @@
 import { joinCleanups, type ItemCleanupPair } from '@isograph/disposable-types';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, expectTypeOf, test } from 'vitest';
 import {
   applyDirectly,
   createNoopStore,
@@ -17,6 +17,9 @@ import {
   type PromiseWrapper,
   type ReadonlyCell,
   type SelectionName,
+  type Store,
+  type ValueIndex,
+  type VariableIndex,
 } from '../src/index';
 import type { ExecutionPlan } from '../src/executionPlan';
 
@@ -35,7 +38,12 @@ type Input = {
 
 const select = (alias: string, valueIndex: number) => ({
   alias: alias as SelectionName,
-  valueIndex,
+  valueIndex: valueIndex as ValueIndex,
+});
+
+const variable = (index: number) => ({
+  kind: 'Variable' as const,
+  index: index as VariableIndex,
 });
 
 /** Returns the object of the field's selection set. */
@@ -221,6 +229,17 @@ const count = (line: string): number =>
 const constructionsOf = (name: string): ReadonlyArray<string> =>
   log.filter((entry) => entry.startsWith(`construct ${name} on `));
 
+test('the values and the variables of a plan reject the index of the other', () => {
+  type Values = Parameters<ReturnType<typeof readFields>>[0]['values'];
+  type Variables = Parameters<Store['execute']>[1];
+  expectTypeOf<Values[ValueIndex]>().toBeUnknown();
+  expectTypeOf<Variables[VariableIndex]>().toBeUnknown();
+  // @ts-expect-error
+  type WrongValue = Values[VariableIndex];
+  // @ts-expect-error
+  type WrongVariable = Variables[ValueIndex];
+});
+
 describe('createNoopStore', () => {
   describe('one record', () => {
     const threeSteps = (): ExecutionPlan => [
@@ -360,15 +379,15 @@ describe('createNoopStore', () => {
           kind: 'ConstructOpaqueField',
           field: opaque('a', ({ parameters }) => parameters),
           args: [
-            { kind: 'Variable', index: 1 },
-            { kind: 'Variable', index: 0 },
+            variable(1),
+            variable(0),
             { kind: 'Literal', value: 3 },
             { kind: 'Literal', value: 'text' },
             {
               kind: 'Object',
-              value: [['key', { kind: 'Variable', index: 0 }]],
+              value: [['key', variable(0)]],
             },
-            { kind: 'List', value: [{ kind: 'Variable', index: 1 }] },
+            { kind: 'List', value: [variable(1)] },
           ],
           data: null,
         },
@@ -488,8 +507,8 @@ describe('createNoopStore', () => {
 
   describe('match readers', () => {
     const readOption = readMatch([
-      { kind: 'Option.None', valueIndex: 0 },
-      { kind: 'Option.Some', valueIndex: 1 },
+      { kind: 'Option.None', valueIndex: 0 as ValueIndex },
+      { kind: 'Option.Some', valueIndex: 1 as ValueIndex },
     ]);
 
     const empty = (): NestedPlan => ({
@@ -770,7 +789,7 @@ describe('createNoopStore', () => {
               {
                 kind: 'ConstructOpaqueField',
                 field: ({ parameters }: Input) => parameters[0],
-                args: [{ kind: 'Variable', index: 0 }],
+                args: [variable(0)],
                 data: null,
               },
             ],
@@ -1859,7 +1878,7 @@ describe('createNoopStore', () => {
           {
             kind: 'ConstructDisposableOpaqueField',
             field,
-            args: args.map((index) => ({ kind: 'Variable', index })),
+            args: args.map(variable),
             data: null,
           },
         ],
@@ -1958,7 +1977,7 @@ describe('createNoopStore', () => {
               [1, 0],
             ),
           ),
-          args: [{ kind: 'Variable', index: 1 }],
+          args: [variable(1)],
           data: null,
         },
       ];
@@ -2038,7 +2057,7 @@ describe('createNoopStore', () => {
               page: input.parameters[0],
               nextPage: selected(input)['nextPage'],
             }),
-            args: [{ kind: 'Variable', index: 0 }],
+            args: [variable(0)],
             data: [select('nextPage', 0)],
           },
         ],

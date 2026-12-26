@@ -12,6 +12,8 @@ export {
   type SelectionName,
   selectVariant,
   type Store,
+  type ValueIndex,
+  type VariableIndex,
   wholeRecord,
 } from './executionPlan';
 export {

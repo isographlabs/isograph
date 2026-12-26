@@ -1,4 +1,9 @@
-import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import type {
+  NestedPlan,
+  SelectionName,
+  ValueIndex,
+  VariableIndex,
+} from '@isograph/runtime';
 import { readFields } from '@isograph/runtime';
 import { LineagePage as Root__LineagePage__resolver } from '../../application/pages/LineagePage.tsx';
 import { term as Root__term__resolver } from '../../data-layer/fields.ts';
@@ -13,7 +18,7 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [
         {
           kind: 'Variable',
-          index: 0,
+          index: 0 as VariableIndex,
         },
       ],
       data: null,
@@ -25,13 +30,13 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [
         {
           kind: 'Variable',
-          index: 0,
+          index: 0 as VariableIndex,
         },
       ],
       data: [
         {
           alias: 'term' as SelectionName,
-          valueIndex: 0,
+          valueIndex: 0 as ValueIndex,
         },
       ],
     },
@@ -40,7 +45,7 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 1,
+        valueIndex: 1 as ValueIndex,
       },
     ]),
   ],

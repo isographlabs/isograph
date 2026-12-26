@@ -1,4 +1,4 @@
-import type { NestedPlan, SelectionName } from '@isograph/runtime';
+import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields, wholeRecord } from '@isograph/runtime';
 import { Card as Term__Card__resolver } from '../../application/components/Card.tsx';
 import {
@@ -39,15 +39,15 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'number' as SelectionName,
-          valueIndex: 0,
+          valueIndex: 0 as ValueIndex,
         },
         {
           alias: 'president' as SelectionName,
-          valueIndex: 1,
+          valueIndex: 1 as ValueIndex,
         },
         {
           alias: 'yearsInOffice' as SelectionName,
-          valueIndex: 2,
+          valueIndex: 2 as ValueIndex,
         },
       ],
     },
@@ -56,11 +56,11 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'Card' as SelectionName,
-        valueIndex: 3,
+        valueIndex: 3 as ValueIndex,
       },
       {
         alias: 'number' as SelectionName,
-        valueIndex: 0,
+        valueIndex: 0 as ValueIndex,
       },
     ]),
   ],
