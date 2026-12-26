@@ -3,7 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, IsographDb, document_language,
-    source_file_paths,
+    plugin_file_paths, source_file_paths,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -21,7 +21,8 @@ pub(crate) enum DiagnosticsScope {
     /// The files that the client has open. What was sent for other files
     /// stays.
     OpenFiles,
-    /// Every source file, and the open Markdown documents.
+    /// Every source file and every file of a plugin, and the open Markdown
+    /// documents.
     Project,
 }
 
@@ -154,9 +155,9 @@ fn config_diagnostic(error: &CompilerErrorReport) -> lsp_types::Diagnostic {
     isograph_lsp::diagnostic(range, error.message.clone())
 }
 
-/// Returns the diagnostics of the source files in `scope` and of each Markdown
-/// document that `client` has open, leaving out the files that have no
-/// diagnostics.
+/// Returns the diagnostics of the source files and of the files of the plugins
+/// in `scope`, and of each Markdown document that `client` has open, leaving
+/// out the files that have no diagnostics.
 fn client_diagnostics<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -169,20 +170,34 @@ fn client_diagnostics<TProfile: CompilationProfile>(
             .editor_buffer_paths_of_client(client)
             .into_iter()
             .filter_map(errors_of)
-            .collect::<Vec<_>>(),
+            .collect::<BTreeMap<_, _>>(),
         DiagnosticsScope::Project => source_file_errors(db, client)
             .iter()
             .map(|(path, errors)| (path.dereference(), errors.as_slice()))
             .collect(),
     };
-    let markdown_paths = db
-        .all_editor_buffer_paths_of_client(client)
-        .into_iter()
-        .filter(|path| {
-            document_language(db, client, path.dereference()).dereference()
-                == DocumentLanguage::Markdown
-        });
+    let open = db.all_editor_buffer_paths_of_client(client);
+    let markdown_paths = open.iter().copied().filter(|path| {
+        document_language(db, client, path.dereference()).dereference()
+            == DocumentLanguage::Markdown
+    });
+    // A source file can be open as a Markdown document.
     errors.extend(markdown_paths.filter_map(errors_of));
+    let in_scope = |path: &RelativePathToSourceFile| match scope {
+        DiagnosticsScope::OpenFiles => open.contains(path),
+        DiagnosticsScope::Project => true,
+    };
+    // The errors of the plugins need a check of all their declarations.
+    let plugin_errors = if plugin_file_paths(db).iter().any(in_scope) {
+        isograph_lsp::lsp_diagnostics_for_plugin_files(db, client).wrap_some()
+    } else {
+        None
+    };
+    let plugin_errors = plugin_errors
+        .into_iter()
+        .flatten()
+        .filter(|(path, _)| in_scope(path))
+        .map(|(path, errors)| (path.dereference(), errors.as_slice()));
     let location = |definition| {
         if !matches!(capabilities.related_information, Some(true)) {
             return None;
@@ -191,21 +206,23 @@ fn client_diagnostics<TProfile: CompilationProfile>(
             .inspect_err(|error| tracing::warn!(?error, "related definition"))
             .ok()
     };
+    // A file of a plugin can also be a source file.
+    let mut diagnostics = BTreeMap::<_, Vec<_>>::new();
     errors
         .into_iter()
+        .chain(plugin_errors)
         .filter(|(_, errors)| !errors.is_empty())
         .filter_map(|(path, errors)| {
-            let diagnostics = errors
-                .iter()
-                .cloned()
-                .map(|error| error.into_lsp(location))
-                .collect::<Vec<_>>();
             let path = crate::adapter::absolute_path(db, path)
                 .inspect_err(|error| tracing::warn!(%error, "publishDiagnostics"))
                 .ok()?;
-            (path, diagnostics).wrap_some()
+            (path, errors).wrap_some()
         })
-        .collect()
+        .for_each(|(path, errors)| {
+            let errors = errors.iter().cloned().map(|error| error.into_lsp(location));
+            diagnostics.entry(path).or_default().extend(errors);
+        });
+    diagnostics
 }
 
 /// The errors of each source file that has errors. This function is a memo
@@ -283,10 +300,16 @@ mod tests {
     use std::path::Path;
 
     use common_lang_types::AbsolutePath;
+    use isograph_compiler::ClientId;
     use prelude::Postfix;
 
-    use super::{PublishedDiagnostics, changed_diagnostics};
+    use super::{DiagnosticsScope, PublishedDiagnostics, changed_diagnostics, publish_diagnostics};
     use crate::discover::absolute_path_for_test;
+    use crate::event::{ClientConnectionEvent, ClientStartedEvent, LiveSession};
+    use crate::state::{IsographState, handle};
+    use crate::test_profile::{
+        PluginTestProfile, SHAPES_FILE, assigned_client, diagnostics_capabilities, source_path,
+    };
 
     fn path(s: &str) -> AbsolutePath {
         absolute_path_for_test(Path::new("/tmp/proj").join(s))
@@ -304,6 +327,91 @@ mod tests {
         current: &BTreeMap<AbsolutePath, Vec<lsp_types::Diagnostic>>,
     ) -> BTreeMap<AbsolutePath, Vec<lsp_types::Diagnostic>> {
         changed_diagnostics(published, current).collect()
+    }
+
+    const DIRECTORY: &str = "/tmp/proj";
+
+    /// A project with a plugin and one client, with `contents` in the file of
+    /// the plugin.
+    fn plugin_state(
+        source_files: &str,
+        contents: String,
+    ) -> (IsographState<PluginTestProfile>, ClientId) {
+        let mut state = IsographState::for_test(Path::new(DIRECTORY), &[source_files], ".");
+        state
+            .db
+            .insert_disk_file(source_path("shapes.ts"), contents);
+        let (sender, _messages) = crossbeam::channel::unbounded();
+        let (assign, _assigned) = crossbeam::channel::bounded(1);
+        let session = LiveSession {
+            sender,
+            capabilities: diagnostics_capabilities(),
+            errors_subscription: None,
+            published_diagnostics: Default::default(),
+            outstanding: Default::default(),
+        };
+        let started = ClientConnectionEvent::Started(ClientStartedEvent { session, assign });
+        let client = assigned_client(handle(&mut state, started.to()).as_slice());
+        (state, client)
+    }
+
+    /// The line and the message of each error in the file of the plugin, which
+    /// is the only file with errors. `None` when it has none.
+    fn published(
+        state: &mut IsographState<PluginTestProfile>,
+        client: ClientId,
+        scope: DiagnosticsScope,
+    ) -> Option<Vec<(u32, String)>> {
+        publish_diagnostics(state, scope);
+        let published = state.live_sessions.0[client.reference()]
+            .published_diagnostics
+            .0
+            .reference();
+        let (file, errors) = published.first_key_value()?;
+        assert_eq!(published.len(), 1);
+        assert_eq!(file, path("shapes.ts").reference());
+        errors
+            .iter()
+            .map(|error| (error.range.start.line, error.message.clone()))
+            .collect::<Vec<_>>()
+            .wrap_some()
+    }
+
+    fn missing_in_line(line: u32) -> (u32, String) {
+        (line, "Entity `Missing` is not defined.".to_owned())
+    }
+
+    #[test]
+    fn the_errors_of_a_plugin_are_published_in_its_file() {
+        let (mut state, client) = plugin_state("src/**", SHAPES_FILE.to_owned());
+        assert_eq!(
+            published(&mut state, client, DiagnosticsScope::OpenFiles),
+            None
+        );
+        let expected = missing_in_line(1).wrap_vec().wrap_some();
+        assert_eq!(
+            published(&mut state, client, DiagnosticsScope::Project),
+            expected
+        );
+        let buffer = format!("\n{SHAPES_FILE}");
+        state
+            .db
+            .set_editor_buffer(client, source_path("shapes.ts"), buffer);
+        assert_eq!(
+            published(&mut state, client, DiagnosticsScope::OpenFiles),
+            expected
+        );
+    }
+
+    #[test]
+    fn a_source_file_of_a_plugin_has_its_own_errors_and_those_of_the_plugin() {
+        let contents = format!("{SHAPES_FILE};\niso(` `)");
+        let (mut state, client) = plugin_state("shapes.ts", contents);
+        let empty = "Expected a declaration. An isograph literal cannot be empty.";
+        assert_eq!(
+            published(&mut state, client, DiagnosticsScope::Project),
+            vec![(2, empty.to_owned()), missing_in_line(1)].wrap_some()
+        );
     }
 
     #[test]

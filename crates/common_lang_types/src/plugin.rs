@@ -62,6 +62,11 @@ impl ProvidedDeclaration {
         self.iso_literal_text.as_str()
     }
 
+    pub fn locations(&self) -> impl Iterator<Item = DefinitionLocation> {
+        let located = self.located.iter().map(|(_, location)| location);
+        std::iter::once(self.location).chain(located.copied())
+    }
+
     /// The location of the part that contains the start of `span`.
     pub fn location_of(&self, LiteralSpan(span): LiteralSpan) -> DefinitionLocation {
         self.located

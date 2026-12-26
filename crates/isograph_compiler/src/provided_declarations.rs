@@ -1,6 +1,8 @@
+use std::collections::BTreeSet;
+
 use common_lang_types::{
-    DefinitionLocation, LiteralSpan, Plugin, PluginName, ProvidedDeclaration,
-    ProvidedDeclarationId, ProvidedDeclarations,
+    DefinitionLocation, Diagnostic, LiteralSpan, Plugin, PluginName, ProvidedDeclaration,
+    ProvidedDeclarationId, ProvidedDeclarations, RelativePathToSourceFile,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -56,21 +58,65 @@ fn texts_of_plugin<TProfile: CompilationProfile>(
         .collect()
 }
 
+fn with_ids<T>(
+    client: ClientId,
+    plugin: Plugin,
+    items: &[T],
+) -> impl Iterator<Item = (ProvidedDeclarationId, &T)> {
+    items.iter().enumerate().map(move |(index, item)| {
+        let id = ProvidedDeclarationId {
+            client,
+            plugin: plugin.name,
+            index,
+        };
+        (id, item)
+    })
+}
+
+/// The errors of the files of each plugin.
+pub(crate) fn plugin_file_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+) -> impl Iterator<Item = &Diagnostic<DefinitionLocation>> {
+    plugins::<TProfile>().flat_map(move |plugin| {
+        let (_, errors) = declarations_of_plugin(db, plugin);
+        errors
+    })
+}
+
+/// Each declaration of each plugin with its locations. `provided_texts` returns
+/// the texts without them.
+pub(crate) fn provided_declarations<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> impl Iterator<Item = (ProvidedDeclarationId, &ProvidedDeclaration)> {
+    plugins::<TProfile>().flat_map(move |plugin| {
+        let (declarations, _) = declarations_of_plugin(db, plugin);
+        with_ids(client, plugin, declarations)
+    })
+}
+
+/// The files in which something that a plugin provides has its location.
+#[memo]
+pub fn plugin_file_paths<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+) -> BTreeSet<RelativePathToSourceFile> {
+    plugins::<TProfile>()
+        .flat_map(|plugin| {
+            let (declarations, errors) = declarations_of_plugin(db, plugin);
+            let locations = declarations.iter().flat_map(ProvidedDeclaration::locations);
+            locations.chain(errors.iter().map(|error| error.location))
+        })
+        .map(|location| location.path)
+        .collect()
+}
+
 /// The text of each declaration of each plugin.
 pub fn provided_texts<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> impl Iterator<Item = (ProvidedDeclarationId, &str)> {
     plugins::<TProfile>().flat_map(move |plugin| {
-        let texts = texts_of_plugin(db, plugin).iter().enumerate();
-        texts.map(move |(index, text)| {
-            let id = ProvidedDeclarationId {
-                client,
-                plugin: plugin.name,
-                index,
-            };
-            (id, text.as_str())
-        })
+        with_ids(client, plugin, texts_of_plugin(db, plugin)).map(|(id, text)| (id, text.as_str()))
     })
 }
 
