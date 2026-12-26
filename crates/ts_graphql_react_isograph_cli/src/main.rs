@@ -10,5 +10,5 @@ impl CompilationProfile for TypeScriptGraphQL {
 }
 
 fn main() -> ExitCode {
-    isograph_cli::run::<TypeScriptGraphQL>()
+    isograph_cli::run::<TypeScriptGraphQL>(&[])
 }

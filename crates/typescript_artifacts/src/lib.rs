@@ -39,6 +39,10 @@ pub enum TypeScriptLiteralContext {
     Unknown,
 }
 
+/// The package that exports the functions of a plugin's library.
+#[derive(Clone, Copy, Debug)]
+pub struct NpmPackage(pub &'static str);
+
 pub fn generate_artifacts<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

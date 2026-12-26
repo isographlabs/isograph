@@ -1,7 +1,9 @@
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 
-use isograph_compiler::{ArtifactPath, ClientId, CompilationProfile, DiskFile, artifact_folder};
+use isograph_compiler::{
+    ArtifactPath, ClientId, CompilationProfile, DiskFile, PluginOf, artifact_folder,
+};
 use pico::Database;
 use prelude::Postfix;
 
@@ -40,8 +42,12 @@ pub struct IsographState<TProfile: CompilationProfile> {
 }
 
 impl<TProfile: CompilationProfile> IsographState<TProfile> {
-    pub(crate) fn new(config_path: ConfigPath, compiler_client: ClientId) -> Self {
-        let mut db = IsographDb::default();
+    pub(crate) fn new(
+        config_path: ConfigPath,
+        compiler_client: ClientId,
+        plugins: &'static [PluginOf<TProfile>],
+    ) -> Self {
+        let mut db = IsographDb::new(plugins);
         db.set(config_path.directory());
         Self {
             db,
@@ -61,7 +67,7 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
         output_directory: &str,
     ) -> Self {
         let config_path = crate::discover::config_path_for_test(directory);
-        let mut state = Self::new(config_path, ClientId(0));
+        let mut state = Self::new(config_path, ClientId(0), &[]);
         state.db.set(crate::discover::config_for_test(
             source_files,
             output_directory,

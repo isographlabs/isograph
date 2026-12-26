@@ -1,10 +1,13 @@
+use std::collections::BTreeSet;
 use std::marker::PhantomData;
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{CommandFactory, FromArgMatches, Parser};
+use common_lang_types::Plugin;
 use freddie_cli::{App, Instance};
 use freddie_single_instance::Pid;
-use isograph_compiler::CompilationProfile;
+use isograph_compiler::{CompilationProfile, PluginOf};
 use prelude::Postfix;
 
 mod adapter;
@@ -42,8 +45,11 @@ mod watch;
 mod write_artifacts;
 mod write_file;
 
+/// Runs the command line of a compiler with these plugins. Panics if two of
+/// them have one name.
 #[expect(clippy::print_stderr)]
-pub fn run<TProfile: CompilationProfile>() -> ExitCode {
+pub fn run<TProfile: CompilationProfile>(plugins: &'static [PluginOf<TProfile>]) -> ExitCode {
+    assert_different_names(plugins);
     // The arguments are parsed first, so `--help` prints and a bad flag exits
     // before the lock is taken. The matches are kept next to the parsed `Cli`
     // because `run_lifecycle_verb` reads the arguments as written from the
@@ -65,11 +71,13 @@ pub fn run<TProfile: CompilationProfile>() -> ExitCode {
     match verb {
         CliVerb::Lifecycle(verb) => match verb {
             freddie_cli::Verb::Start(_) | freddie_cli::Verb::Restart(_) => {
-                crate::start::run::<TProfile>(verb, matches.reference())
+                crate::start::run::<TProfile>(verb, matches.reference(), plugins)
             }
-            verb => {
-                freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches.reference())
-            }
+            verb => freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(
+                verb,
+                matches.reference(),
+                plugins,
+            ),
         },
         CliVerb::Compile(id) => errors::compile(id.reference()),
         CliVerb::Errors(args) => errors::run(args.reference()),
@@ -80,8 +88,29 @@ pub fn run<TProfile: CompilationProfile>() -> ExitCode {
     }
 }
 
-/// The name of the executable and of the folder of its logs.
+fn assert_different_names<TLibrary>(plugins: &[Plugin<TLibrary>]) {
+    let mut names = BTreeSet::new();
+    for plugin in plugins {
+        assert!(
+            names.insert(plugin.name),
+            "Two plugins have the name `{}`.",
+            plugin.name
+        );
+    }
+}
+
+/// The name of the program in its help, and of the folder of its logs.
 const PROGRAM_NAME: &str = "isograph";
+
+/// The name under which the executable was started, for a message that names a
+/// command. On Linux, `current_exe` ends in ` (deleted)` after a rebuild.
+fn executable_name() -> String {
+    std::env::args_os()
+        .next()
+        .map(PathBuf::from)
+        .and_then(|path| path.file_stem()?.to_str().map(str::to_owned))
+        .unwrap_or_else(|| PROGRAM_NAME.to_owned())
+}
 
 #[derive(Parser)]
 #[command(name = PROGRAM_NAME, version, about = "The isograph compiler.", long_about = None)]
@@ -167,6 +196,7 @@ struct Isograph<TProfile>(PhantomData<TProfile>);
 impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
     type Id = ConfigFlag;
     type DaemonArgs = freddie_cli::NoArgs;
+    type Context = &'static [PluginOf<TProfile>];
 
     const NAME: &'static str = PROGRAM_NAME;
 
@@ -184,7 +214,7 @@ impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
         ().wrap_ok()
     }
 
-    fn run_daemon(id: &ConfigFlag, _args: &freddie_cli::NoArgs) {
+    fn run_daemon(plugins: Self::Context, id: &ConfigFlag, _args: &freddie_cli::NoArgs) {
         let (path, instance) = match discover::instance_for_config_path(id.config.as_deref()) {
             Ok(pair) => pair,
             Err(e) => {
@@ -197,7 +227,7 @@ impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
         };
         let port_path = discover::port_file(instance.lock_file());
         let _ = std::fs::remove_file(port_path.as_path());
-        crate::daemon::run::<TProfile>(path, port_path);
+        crate::daemon::run::<TProfile>(path, port_path, plugins);
     }
 
     #[cfg(windows)]
@@ -214,4 +244,24 @@ fn post_quit(instance: &Instance) -> Result<(), Box<dyn std::error::Error + Send
     stream.set_write_timeout(std::time::Duration::from_secs(5).wrap_some())?;
     lsp_client::notify(stream, event::InternalEvent::Quit)?;
     ().wrap_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use common_lang_types::{Plugin, PluginName};
+    use prelude::Postfix;
+
+    use super::assert_different_names;
+
+    #[test]
+    #[should_panic(expected = "Two plugins have the name `graphql`.")]
+    fn two_plugins_with_one_name_are_a_panic() {
+        let plugin = Plugin {
+            name: PluginName("graphql"),
+            library: (),
+            files: |_| Vec::new().wrap_ok(),
+            declarations: |_, _, _| Default::default(),
+        };
+        assert_different_names(&[plugin, plugin]);
+    }
 }

@@ -775,6 +775,7 @@ mod tests {
 
     impl HostLanguage for InHost {
         type LiteralContext = ();
+        type PluginLibrary = ();
 
         const MARKDOWN_LANGUAGE: &'static str = "in";
 
