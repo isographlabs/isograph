@@ -38,6 +38,7 @@ test('the generated plan of the timeline loads two pages of the same size', asyn
 
   const [connection, disposeConnection] = page.loadMoreTerms(
     first.pageInfo.endCursor,
+    1,
   );
   onTestFinished(disposeConnection);
   expect((await load(connection)).numbers).toEqual([3, 4]);

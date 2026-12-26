@@ -12,7 +12,7 @@ export const TimelinePage = iso(`
   field Root.TimelinePage(pageSize: Number) @description(
     "Cleveland appears twice, as the 22nd and the 24th president."
   ) {
-    firstPage: presidentsConnection(pageSize, Option.None) {
+    firstPage: presidentsConnection(pageSize, Option.None, 0) {
       edges {
         node {
           number
@@ -24,10 +24,10 @@ export const TimelinePage = iso(`
         endCursor
       }
     }
-    loadMoreTerms: fn(after: Option<Cursor>) => presidentsConnection(
-      pageSize
-      after
-    ) {
+    loadMoreTerms: fn(
+      after: Option<Cursor>
+      attempt: Number
+    ) => presidentsConnection(pageSize, after, attempt) {
       edges {
         node {
           number
@@ -45,8 +45,10 @@ export const TimelinePage = iso(`
 
   function TermList({ onSelect }: SelectProps) {
     const { loadMoreTerms, firstPage } = useCell(data);
+    const attempt = useRef(0);
     const loadPage = useCallback(
-      (_first: number, after: Option<Cursor>) => loadMoreTerms(after),
+      (_first: number, after: Option<Cursor>) =>
+        loadMoreTerms(after, ++attempt.current),
       [loadMoreTerms],
     );
     const { results, requestId, latest } = useConnectionSpecPagination(

@@ -165,11 +165,14 @@ export const presidentsConnection = iso(`
   field Root.presidentsConnection(
     first: Number
     after: Option<Cursor>
+    attempt: Number @description(
+      "A store can keep a request that failed, so a retry passes another number."
+    )
   ) to Connection<Term> @disposable @description(
     "The terms after the cursor. None starts with Washington."
   )
-`)(({ parameters: [first, after] }) => {
-  const subject = `Root.presidentsConnection(${first}, ${after.value})`;
+`)(({ parameters: [first, after, attempt] }) => {
+  const subject = `Root.presidentsConnection(${first}, ${after.value}, ${attempt})`;
   log('constructing', subject);
   const query = new URLSearchParams({
     ...(after.value == null ? {} : { after: after.value }),
