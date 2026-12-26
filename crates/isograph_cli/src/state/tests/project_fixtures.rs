@@ -187,8 +187,8 @@ fn compile(config_path: &ConfigPath) -> (IsographState<TestProfile>, Vec<Compile
         }
         next = match disk_rx.try_recv() {
             Ok(DiskRequest::ReadProject(request)) => {
-                let read =
-                    try_read_project::<TestProfile>(config_path, &[]).map(|(change, _)| change);
+                let read = try_read_project::<TestProfile>(config_path, None, &[])
+                    .map(|(change, _)| change);
                 ProjectReadEvent { request, read }
                     .to::<IsographEvent>()
                     .wrap_some()

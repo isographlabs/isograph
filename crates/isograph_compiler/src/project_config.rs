@@ -19,6 +19,11 @@ pub enum ConfigFile {
     Unreadable(String),
 }
 
+/// The last version of the config for which `config_errors` was empty. The
+/// database has none if every version had an error.
+#[derive(Clone, Debug, PartialEq, Eq, Singleton)]
+pub struct LastValidConfig(pub ConfigText);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConfigText {
     /// The text of a `.json` config.
@@ -95,32 +100,42 @@ fn error_span(text: &str, error: &serde_json::Error) -> FileSpan {
     ))
 }
 
+/// The settings of `LastValidConfig`, or of `ConfigFile` if there is none.
 #[memo]
 pub(crate) fn compiler_config<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-) -> ConfigResult<IsographProjectConfig> {
-    db.get_singleton::<ConfigFile>()
-        .ok_or_else(|| Diagnostic::new("The database has no config.", None))?
-        .parse()
+) -> DiagnosticResult<IsographProjectConfig> {
+    match db.get_singleton::<LastValidConfig>() {
+        Some(LastValidConfig(text)) => text.parse(),
+        None => db
+            .get_singleton::<ConfigFile>()
+            .ok_or_else(|| Diagnostic::new("The database has no config.", None))?
+            .parse(),
+    }
+    .map_err(|error| error.map_location(|_| None))
+}
+
+pub fn config_globs(config: &ConfigFile) -> ConfigResult<ProjectGlobs> {
+    config.parse().and_then(|settings| {
+        ProjectGlobs::new(settings.reference())
+            .map_err(|error| error.map_location(|pattern| config.pattern_span(pattern)))
+    })
 }
 
 #[memo]
 pub fn project_globs<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-) -> ConfigResult<ProjectGlobs> {
-    ProjectGlobs::new(compiler_config(db).clone_err()?).map_err(|error| {
-        error.map_location(|pattern| db.get_singleton::<ConfigFile>()?.pattern_span(pattern))
-    })
+) -> DiagnosticResult<ProjectGlobs> {
+    ProjectGlobs::new(compiler_config(db).clone_err()?)
+        .map_err(|error| error.map_location(|_| None))
 }
 
-/// Fails if the config is not valid.
+/// Fails if the config is not valid and no earlier version was.
 #[memo]
 pub fn artifact_folder<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
 ) -> DiagnosticResult<ArtifactFolder> {
-    let config = compiler_config(db)
-        .clone_err()
-        .map_err(|error| error.map_location(|_| None))?;
+    let config = compiler_config(db).clone_err()?;
     db.get_singleton::<CurrentWorkingDirectory>()
         .ok_or_else(|| Diagnostic::new("The database has no config directory.", None))?
         .join_artifact_folder(config.artifact_folder.reference())

@@ -16,8 +16,7 @@ pub fn provided_function<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> DiagnosticResult<(PluginName, LibraryFunction)> {
-    let (configured, _) = configured_plugins(db);
-    let mut functions = configured.iter().filter_map(|configured| {
+    let mut functions = configured_plugins(db).iter().filter_map(|configured| {
         let FieldOwner::Entity(entity) = field.entity() else {
             return None;
         };

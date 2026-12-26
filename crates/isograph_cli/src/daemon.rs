@@ -116,6 +116,7 @@ async fn serve<TProfile: CompilationProfile>(
     // The watcher runs before this read, so a later edit is an event.
     let (change, files) = crate::watch::read_project::<TProfile>(
         config_path.reference(),
+        None,
         plugins,
         crate::watch::warn_unreadable,
     );
@@ -196,14 +197,20 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
             DiskRequest::PathsChanged(events) => events,
             DiskRequest::ReadProject(request) => {
                 let path = config_path.clone();
+                let last_valid = files.last_valid.clone();
                 let read = match request.reference() {
                     ProjectRequest::Compile(_) => tokio::task::spawn_blocking(move || {
-                        crate::watch::try_read_project::<TProfile>(path.reference(), plugins)
+                        crate::watch::try_read_project::<TProfile>(
+                            path.reference(),
+                            last_valid,
+                            plugins,
+                        )
                     }),
                     ProjectRequest::Errors(_) | ProjectRequest::Graph(_) => {
                         tokio::task::spawn_blocking(move || {
                             crate::watch::read_project::<TProfile>(
                                 path.reference(),
+                                last_valid,
                                 plugins,
                                 crate::watch::warn_unreadable,
                             )
@@ -218,7 +225,7 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
                         {
                             let _ = event_tx.send(changed.to());
                         }
-                        files = new_files.or(files);
+                        files = new_files;
                         change.wrap_ok()
                     }
                     Ok(Err(error)) => error.wrap_err(),
@@ -230,10 +237,12 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
         };
         if crate::watch::config_edit(events.as_slice(), config_path.reference()) {
             let path = config_path.clone();
+            let last_valid = files.last_valid.clone();
             // Editors get answers while a config script runs.
             let read = tokio::task::spawn_blocking(move || {
                 crate::watch::read_project::<TProfile>(
                     path.reference(),
+                    last_valid,
                     plugins,
                     crate::watch::warn_unreadable,
                 )
@@ -245,11 +254,8 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
                         let _ = watcher.watch_output_directory(globs, events.as_slice());
                     }
                     let _ = event_tx.send(change.to());
-                    let read_every_file = new_files.globs.is_ok();
-                    files = new_files.or(files);
-                    if read_every_file {
-                        continue;
-                    }
+                    files = new_files;
+                    continue;
                 }
                 Err(error) => tracing::error!(%error, "could not read the project"),
             }
