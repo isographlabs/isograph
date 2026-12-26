@@ -82,7 +82,7 @@ fn print_graph(GraphArgs { id, format }: &GraphArgs) -> Result<Option<String>, G
     let (text, warning) = match format {
         GraphFormat::Mermaid => {
             let text = mermaid(diagram.reference()).to_string();
-            let warning = limit_warning(text.as_str(), diagram.arrows.len());
+            let warning = limit_warning(text.as_str(), diagram.arrows().len());
             (text, warning)
         }
         GraphFormat::Graphviz => (graphviz(diagram.reference()).to_string(), None),

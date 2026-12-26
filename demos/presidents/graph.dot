@@ -1,210 +1,289 @@
 digraph {
-  graph [rankdir=LR fontname="Helvetica"]
+  graph [compound=true rankdir=TB fontname="Helvetica"]
   node [fontname="Helvetica"]
-  "fn$0" [label="src/application/App.tsx:35\nGalleryPage" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
-  "fn$1" [label="src/application/App.tsx:40\nLineagePage" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
-  "fn$2" [label="src/application/App.tsx:45\nMountRushmorePage" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
-  "fn$3" [label="src/application/App.tsx:49\nTimelinePage" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
-  "fn$4" [label="src/application/pages/FavoritesPage.tsx:12" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
-  subgraph "cluster $every_type" {
-    graph [label="every type" style=filled color="#1f883d" fillcolor="#1f883d1a"]
-    "$every_type.luckyNumber" [label="luckyNumber" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+  "fn$0" [label="fn() => MountRushmorePage" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
+  "fn$2" [label="fn(pageSize: Number) => TimelinePage(pageSize)" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
+  "fn$3" [label="fn(termNumber: TermNumber) => GalleryPage(termNumber)" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
+  "fn$4" [label="fn(termNumber: TermNumber) => LineagePage(termNumber)" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
+  subgraph "cluster fn$1" {
+    graph [label="fn(ids: Array<PresidentId>)" labeljust=l style=filled color="#b37400" fillcolor="#b374001a"]
+    "fn$1$0" [label="Root.terms to Term" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "fn$1$0$0" [label="Term.Card" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "fn$1$0$1" [label="Term.number to TermNumber" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    {rank=same; "fn$1$0"}
   }
-  subgraph "cluster Assassination" {
-    graph [label="struct Assassination" style=filled color="#888888" fillcolor="#8888881a"]
-    "Assassination.assassin" [label="assassin: Name" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+  subgraph "cluster President.NameplateControls" {
+    graph [label="field President.NameplateControls" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
+    "President.NameplateControls$0" [label="President.isFavorite" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    {rank=same; "President.NameplateControls$0"}
   }
-  subgraph "cluster Connection" {
-    graph [label="struct Connection" style=filled color="#888888" fillcolor="#8888881a"]
-    "Connection.edges" [label="edges: Array<Edge<T>>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Connection.pageInfo" [label="pageInfo: PageInfo" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+  subgraph "cluster President.Portrait" {
+    graph [label="field President.Portrait" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
+    "President.Portrait$0" [label="President.isFavorite" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "President.Portrait$1" [label="President.name to Name" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "President.Portrait$2" [label="portrait" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
+    "President.Portrait$2$0" [label="President.portraitCredit to String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "President.Portrait$2$1" [label="President.portraitUrl to String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    {rank=same; "President.Portrait$0"; "President.Portrait$1"; "President.Portrait$2"}
   }
-  subgraph "cluster Death" {
-    graph [label="struct Death" style=filled color="#888888" fillcolor="#8888881a"]
-    "Death.date" [label="date: String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Death.reason" [label="reason: DeathReason" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Death.successorName" [label="successorName: Name" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+  subgraph "cluster President.RevealFunFact" {
+    graph [label="field President.RevealFunFact" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
+    "President.RevealFunFact$0" [label="fn loadFacts" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
+    "President.RevealFunFact$0$0" [label="President.birthplace" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "President.RevealFunFact$0$1" [label="President.funFact" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "President.RevealFunFact$0$2" [label="President.name to Name" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    {rank=same; "President.RevealFunFact$0"}
   }
-  subgraph "cluster DeathReason" {
-    graph [label="enum DeathReason" style=filled color="#8250df" fillcolor="#8250df1a"]
-    "DeathReason.when.Assassination" [label="Assassination" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
-    "DeathReason.when.Medical" [label="Medical" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+  subgraph "cluster President.TabTitle" {
+    graph [label="field President.TabTitle" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
+    "President.TabTitle$0" [label="President.name to Name" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    {rank=same; "President.TabTitle$0"}
   }
-  subgraph "cluster Edge" {
-    graph [label="struct Edge" style=filled color="#888888" fillcolor="#8888881a"]
-    "Edge.node" [label="node: T" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+  subgraph "cluster President.ZoomControls" {
+    graph [label="field President.ZoomControls" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
+    "President.ZoomControls$0" [label="President.zoom" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    {rank=same; "President.ZoomControls$0"}
   }
-  subgraph "cluster Medical" {
-    graph [label="struct Medical" style=filled color="#888888" fillcolor="#8888881a"]
-    "Medical.reason" [label="reason: String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+  subgraph "cluster President.ZoomablePortrait" {
+    graph [label="field President.ZoomablePortrait" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
+    "President.ZoomablePortrait$0" [label="President.Portrait" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "President.ZoomablePortrait$1" [label="President.ZoomControls" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "President.ZoomablePortrait$2" [label="President.zoom" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    {rank=same; "President.ZoomablePortrait$0"; "President.ZoomablePortrait$1"; "President.ZoomablePortrait$2"}
   }
-  subgraph "cluster Name" {
-    graph [label="struct Name" style=filled color="#888888" fillcolor="#8888881a"]
-    "Name.asString" [label="asString: String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+  subgraph "cluster Root.GalleryPage" {
+    graph [label="field Root.GalleryPage" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
+    "Root.GalleryPage$0" [label="Root.Stepper" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.GalleryPage$1" [label="Root.neighbor to Option<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.GalleryPage$1$0" [label="when Some" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+    "Root.GalleryPage$1$0$0" [label="Term.Card" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.GalleryPage$2" [label="Root.neighbor to Option<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.GalleryPage$2$0" [label="when Some" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+    "Root.GalleryPage$2$0$0" [label="Term.Card" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.GalleryPage$3" [label="Root.term to Option<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.GalleryPage$3$0" [label="when Some" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+    "Root.GalleryPage$3$0$0" [label="Term.Nameplate" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.GalleryPage$3$0$1" [label="Term.president to President" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.GalleryPage$3$0$1$0" [label="President.RevealFunFact" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.GalleryPage$3$0$1$1" [label="President.TabTitle" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.GalleryPage$3$0$1$2" [label="President.ZoomablePortrait" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    {rank=same; "Root.GalleryPage$0"; "Root.GalleryPage$1"; "Root.GalleryPage$2"; "Root.GalleryPage$3"}
   }
-  subgraph "cluster Option" {
-    graph [label="enum Option" style=filled color="#8250df" fillcolor="#8250df1a"]
-    "Option.when.None" [label="None" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
-    "Option.when.Some" [label="Some" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+  subgraph "cluster Root.LineagePage" {
+    graph [label="field Root.LineagePage" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
+    "Root.LineagePage$0" [label="Root.term to Option<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.LineagePage$0$0" [label="when Some" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+    "Root.LineagePage$0$0$0" [label="Term.Lineage" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.LineagePage$0$0$1" [label="Term.president to President" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.LineagePage$0$0$1$0" [label="President.TabTitle" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    {rank=same; "Root.LineagePage$0"}
   }
-  subgraph "cluster PageInfo" {
-    graph [label="struct PageInfo" style=filled color="#888888" fillcolor="#8888881a"]
-    "PageInfo.endCursor" [label="endCursor: Option<Cursor>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "PageInfo.hasNextPage" [label="hasNextPage: Boolean" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+  subgraph "cluster Root.MountRushmorePage" {
+    graph [label="field Root.MountRushmorePage" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
+    "Root.MountRushmorePage$0" [label="Root.term to Option<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.MountRushmorePage$0$0" [label="when Some" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+    "Root.MountRushmorePage$0$0$0" [label="Term.Card" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.MountRushmorePage$1" [label="Root.term to Option<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.MountRushmorePage$1$0" [label="when Some" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+    "Root.MountRushmorePage$1$0$0" [label="Term.Card" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.MountRushmorePage$2" [label="Root.term to Option<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.MountRushmorePage$2$0" [label="when Some" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+    "Root.MountRushmorePage$2$0$0" [label="Term.Card" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.MountRushmorePage$3" [label="Root.term to Option<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.MountRushmorePage$3$0" [label="when Some" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+    "Root.MountRushmorePage$3$0$0" [label="Term.Card" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    {rank=same; "Root.MountRushmorePage$0"; "Root.MountRushmorePage$1"; "Root.MountRushmorePage$2"; "Root.MountRushmorePage$3"}
   }
-  subgraph "cluster President" {
-    graph [label="struct President" style=filled color="#888888" fillcolor="#8888881a"]
-    "President.NameplateControls" [label="NameplateControls" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "President.Portrait" [label="Portrait" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "President.RevealFunFact" [label="RevealFunFact" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "President.RevealFunFact.fn$108" [label="fn loadFacts" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
-    "President.TabTitle" [label="TabTitle" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "President.ZoomControls" [label="ZoomControls" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "President.ZoomablePortrait" [label="ZoomablePortrait" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "President.birthplace" [label="birthplace" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "President.facts" [label="facts" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "President.funFact" [label="funFact" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "President.isFavorite" [label="isFavorite" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "President.name" [label="name: Name" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "President.portraitCredit" [label="portraitCredit: String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "President.portraitUrl" [label="portraitUrl: String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "President.zoom" [label="zoom" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+  subgraph "cluster Root.Stepper" {
+    graph [label="field Root.Stepper" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
+    "Root.Stepper$0" [label="Root.neighbor to Option<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.Stepper$0$0" [label="when Some" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+    "Root.Stepper$0$0$0" [label="Term.number to TermNumber" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.Stepper$1" [label="Root.neighbor to Option<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.Stepper$1$0" [label="when Some" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+    "Root.Stepper$1$0$0" [label="Term.number to TermNumber" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    {rank=same; "Root.Stepper$0"; "Root.Stepper$1"}
   }
-  subgraph "cluster Resignation" {
-    graph [label="struct Resignation" style=filled color="#888888" fillcolor="#8888881a"]
-    "Resignation.effectiveDate" [label="effectiveDate: String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Resignation.letterUrl" [label="letterUrl: String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+  subgraph "cluster Root.TimelinePage" {
+    graph [label="field Root.TimelinePage" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
+    "Root.TimelinePage$0" [label="Root.presidentsConnection to Connection<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.TimelinePage$0$0" [label="Connection<T>.edges to Array<Edge<T>>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.TimelinePage$0$0$0" [label="Edge<T>.node to T" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.TimelinePage$0$0$0$0" [label="Term.TimelineRow" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.TimelinePage$0$0$0$1" [label="Term.number to TermNumber" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.TimelinePage$0$1" [label="Connection<T>.pageInfo to PageInfo" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.TimelinePage$0$1$0" [label="PageInfo.endCursor to Option<Cursor>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.TimelinePage$0$1$1" [label="PageInfo.hasNextPage to Boolean" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.TimelinePage$1" [label="fn loadMoreTerms" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
+    "Root.TimelinePage$1$0" [label="Root.presidentsConnection to Connection<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.TimelinePage$1$0$0" [label="Connection<T>.edges to Array<Edge<T>>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.TimelinePage$1$0$0$0" [label="Edge<T>.node to T" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.TimelinePage$1$0$0$0$0" [label="Term.TimelineRow" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.TimelinePage$1$0$0$0$1" [label="Term.number to TermNumber" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.TimelinePage$1$0$1" [label="Connection<T>.pageInfo to PageInfo" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.TimelinePage$1$0$1$0" [label="PageInfo.endCursor to Option<Cursor>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Root.TimelinePage$1$0$1$1" [label="PageInfo.hasNextPage to Boolean" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    {rank=same; "Root.TimelinePage$0"; "Root.TimelinePage$1"}
   }
-  subgraph "cluster Root" {
-    graph [label="entity Root" style=filled color="#1f883d" fillcolor="#1f883d1a"]
-    "Root.GalleryPage" [label="GalleryPage" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Root.LineagePage" [label="LineagePage" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Root.MountRushmorePage" [label="MountRushmorePage" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Root.Stepper" [label="Stepper" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Root.TimelinePage" [label="TimelinePage" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Root.TimelinePage.fn$367" [label="fn loadMoreTerms" shape=hexagon style=filled color="#b37400" fillcolor="#ffe8b3"]
-    "Root.neighbor" [label="neighbor: Option<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Root.presidentsConnection" [label="presidentsConnection: Connection<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Root.term" [label="term: Option<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Root.terms" [label="terms: Term" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+  subgraph "cluster Term.Card" {
+    graph [label="field Term.Card" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
+    "Term.Card$0" [label="Term.number to TermNumber" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Card$1" [label="Term.president to President" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Card$1$0" [label="President.Portrait" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Card$1$1" [label="President.name to Name" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Card$1$2" [label="T.luckyNumber" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Card$2" [label="Term.yearsInOffice to String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Card$3" [label="T.luckyNumber" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    {rank=same; "Term.Card$0"; "Term.Card$1"; "Term.Card$2"; "Term.Card$3"}
   }
-  subgraph "cluster String" {
-    graph [label="entity String" style=filled color="#1f883d" fillcolor="#1f883d1a"]
-    "String.uppercase" [label="uppercase: String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+  subgraph "cluster Term.Lineage" {
+    graph [label="field Term.Lineage" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
+    "Term.Lineage$0" [label="Term.Card" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Lineage$1" [label="Term.predecessor to Option<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Lineage$1$0" [label="when Some" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+    "Term.Lineage$1$0$0" [label="Term.Lineage" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    {rank=same; "Term.Lineage$0"; "Term.Lineage$1"}
   }
-  subgraph "cluster Term" {
-    graph [label="struct Term" style=filled color="#888888" fillcolor="#8888881a"]
-    "Term.Card" [label="Card" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Term.Lineage" [label="Lineage" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Term.Nameplate" [label="Nameplate" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Term.TimelineRow" [label="TimelineRow" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Term.end" [label="end: Year" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Term.number" [label="number: TermNumber" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Term.predecessor" [label="predecessor: Option<Term>" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Term.president" [label="president: President" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Term.start" [label="start: Year" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Term.termEnd" [label="termEnd: TermEnd" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
-    "Term.yearsInOffice" [label="yearsInOffice: String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+  subgraph "cluster Term.Nameplate" {
+    graph [label="field Term.Nameplate" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
+    "Term.Nameplate$0" [label="Term.number to TermNumber" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Nameplate$1" [label="Term.president to President" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Nameplate$1$0" [label="President.NameplateControls" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Nameplate$1$1" [label="President.name to Name" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Nameplate$1$1$0" [label="Name.asString to String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Nameplate$1$1$0$0" [label="String.uppercase to String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Nameplate$1$2" [label="President.portraitCredit to String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Nameplate$2" [label="Term.termEnd to TermEnd" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Nameplate$2$0" [label="when Completed" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+    "Term.Nameplate$2$1" [label="when DiedInOffice" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+    "Term.Nameplate$2$1$0" [label="Death.date to String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Nameplate$2$1$1" [label="Death.reason to DeathReason" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Nameplate$2$1$1$0" [label="when Assassination" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+    "Term.Nameplate$2$1$1$0$0" [label="Assassination.assassin to Name" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Nameplate$2$1$1$1" [label="when Medical" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+    "Term.Nameplate$2$1$1$1$0" [label="Medical.reason to String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Nameplate$2$1$2" [label="Death.successorName to Name" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Nameplate$2$2" [label="when Resigned" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+    "Term.Nameplate$2$2$0" [label="Resignation.effectiveDate to String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Nameplate$2$2$1" [label="Resignation.letterUrl to String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.Nameplate$3" [label="Term.yearsInOffice to String" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    {rank=same; "Term.Nameplate$0"; "Term.Nameplate$1"; "Term.Nameplate$2"; "Term.Nameplate$3"}
   }
-  subgraph "cluster TermEnd" {
-    graph [label="enum TermEnd" style=filled color="#8250df" fillcolor="#8250df1a"]
-    "TermEnd.when.Completed" [label="Completed" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
-    "TermEnd.when.DiedInOffice" [label="DiedInOffice" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
-    "TermEnd.when.Resigned" [label="Resigned" shape=ellipse style=filled color="#8250df" fillcolor="#e6d6ff"]
+  subgraph "cluster Term.TimelineRow" {
+    graph [label="field Term.TimelineRow" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
+    "Term.TimelineRow$0" [label="Term.Card" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.TimelineRow$1" [label="Term.president to President" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.TimelineRow$1$0" [label="President.facts" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    {rank=same; "Term.TimelineRow$0"; "Term.TimelineRow$1"}
   }
-  "fn$0" -> "Root.GalleryPage" [style=dashed]
-  "fn$1" -> "Root.LineagePage" [style=dashed]
-  "fn$2" -> "Root.MountRushmorePage" [style=dashed]
-  "fn$3" -> "Root.TimelinePage" [style=dashed]
-  "fn$4" -> "Root.terms" [style=dashed]
-  "fn$4" -> "Term.Card" [style=dashed]
-  "fn$4" -> "Term.number" [style=dashed]
-  "President.NameplateControls" -> "President.isFavorite" [style=solid]
-  "President.Portrait" -> "President.isFavorite" [style=solid]
-  "President.Portrait" -> "President.name" [style=solid]
-  "President.Portrait" -> "President.portraitCredit" [style=solid]
-  "President.Portrait" -> "President.portraitUrl" [style=solid]
-  "President.RevealFunFact" -> "President.RevealFunFact.fn$108" [style=solid]
-  "President.RevealFunFact.fn$108" -> "President.birthplace" [style=dashed]
-  "President.RevealFunFact.fn$108" -> "President.funFact" [style=dashed]
-  "President.RevealFunFact.fn$108" -> "President.name" [style=dashed]
-  "President.TabTitle" -> "President.name" [style=solid]
-  "President.ZoomControls" -> "President.zoom" [style=solid]
-  "President.ZoomablePortrait" -> "President.Portrait" [style=solid]
-  "President.ZoomablePortrait" -> "President.ZoomControls" [style=solid]
-  "President.ZoomablePortrait" -> "President.zoom" [style=solid]
-  "Root.GalleryPage" -> "President.RevealFunFact" [style=solid]
-  "Root.GalleryPage" -> "President.TabTitle" [style=solid]
-  "Root.GalleryPage" -> "President.ZoomablePortrait" [style=solid]
-  "Root.GalleryPage" -> "Root.Stepper" [style=solid]
-  "Root.GalleryPage" -> "Root.neighbor" [style=solid]
-  "Root.GalleryPage" -> "Root.term" [style=solid]
-  "Root.GalleryPage" -> "Term.Card" [style=solid]
-  "Root.GalleryPage" -> "Term.Nameplate" [style=solid]
-  "Root.GalleryPage" -> "Term.president" [style=solid]
-  "Root.GalleryPage" -> "Option.when.Some" [style=solid]
-  "Root.LineagePage" -> "President.TabTitle" [style=solid]
-  "Root.LineagePage" -> "Root.term" [style=solid]
-  "Root.LineagePage" -> "Term.Lineage" [style=solid]
-  "Root.LineagePage" -> "Term.president" [style=solid]
-  "Root.LineagePage" -> "Option.when.Some" [style=solid]
-  "Root.MountRushmorePage" -> "Root.term" [style=solid]
-  "Root.MountRushmorePage" -> "Term.Card" [style=solid]
-  "Root.MountRushmorePage" -> "Option.when.Some" [style=solid]
-  "Root.Stepper" -> "Root.neighbor" [style=solid]
-  "Root.Stepper" -> "Term.number" [style=solid]
-  "Root.Stepper" -> "Option.when.Some" [style=solid]
-  "Root.TimelinePage" -> "Root.TimelinePage.fn$367" [style=solid]
-  "Root.TimelinePage" -> "Connection.edges" [style=solid]
-  "Root.TimelinePage" -> "Connection.pageInfo" [style=solid]
-  "Root.TimelinePage" -> "Edge.node" [style=solid]
-  "Root.TimelinePage" -> "PageInfo.endCursor" [style=solid]
-  "Root.TimelinePage" -> "PageInfo.hasNextPage" [style=solid]
-  "Root.TimelinePage" -> "Root.presidentsConnection" [style=solid]
-  "Root.TimelinePage" -> "Term.TimelineRow" [style=solid]
-  "Root.TimelinePage" -> "Term.number" [style=solid]
-  "Root.TimelinePage.fn$367" -> "Connection.edges" [style=dashed]
-  "Root.TimelinePage.fn$367" -> "Connection.pageInfo" [style=dashed]
-  "Root.TimelinePage.fn$367" -> "Edge.node" [style=dashed]
-  "Root.TimelinePage.fn$367" -> "PageInfo.endCursor" [style=dashed]
-  "Root.TimelinePage.fn$367" -> "PageInfo.hasNextPage" [style=dashed]
-  "Root.TimelinePage.fn$367" -> "Root.presidentsConnection" [style=dashed]
-  "Root.TimelinePage.fn$367" -> "Term.TimelineRow" [style=dashed]
-  "Root.TimelinePage.fn$367" -> "Term.number" [style=dashed]
-  "Term.Card" -> "President.Portrait" [style=solid]
-  "Term.Card" -> "President.name" [style=solid]
-  "Term.Card" -> "Term.number" [style=solid]
-  "Term.Card" -> "Term.president" [style=solid]
-  "Term.Card" -> "Term.yearsInOffice" [style=solid]
-  "Term.Card" -> "$every_type.luckyNumber" [style=solid]
-  "Term.Lineage" -> "Term.Card" [style=solid]
-  "Term.Lineage" -> "Term.Lineage" [style=solid]
-  "Term.Lineage" -> "Term.predecessor" [style=solid]
-  "Term.Lineage" -> "Option.when.Some" [style=solid]
-  "Term.Nameplate" -> "Assassination.assassin" [style=solid]
-  "Term.Nameplate" -> "Death.date" [style=solid]
-  "Term.Nameplate" -> "Death.reason" [style=solid]
-  "Term.Nameplate" -> "Death.successorName" [style=solid]
-  "Term.Nameplate" -> "Medical.reason" [style=solid]
-  "Term.Nameplate" -> "Name.asString" [style=solid]
-  "Term.Nameplate" -> "President.NameplateControls" [style=solid]
-  "Term.Nameplate" -> "President.name" [style=solid]
-  "Term.Nameplate" -> "President.portraitCredit" [style=solid]
-  "Term.Nameplate" -> "Resignation.effectiveDate" [style=solid]
-  "Term.Nameplate" -> "Resignation.letterUrl" [style=solid]
-  "Term.Nameplate" -> "String.uppercase" [style=solid]
-  "Term.Nameplate" -> "Term.number" [style=solid]
-  "Term.Nameplate" -> "Term.president" [style=solid]
-  "Term.Nameplate" -> "Term.termEnd" [style=solid]
-  "Term.Nameplate" -> "Term.yearsInOffice" [style=solid]
-  "Term.Nameplate" -> "DeathReason.when.Assassination" [style=solid]
-  "Term.Nameplate" -> "DeathReason.when.Medical" [style=solid]
-  "Term.Nameplate" -> "TermEnd.when.Completed" [style=solid]
-  "Term.Nameplate" -> "TermEnd.when.DiedInOffice" [style=solid]
-  "Term.Nameplate" -> "TermEnd.when.Resigned" [style=solid]
-  "Term.TimelineRow" -> "President.facts" [style=solid]
-  "Term.TimelineRow" -> "Term.Card" [style=solid]
-  "Term.TimelineRow" -> "Term.president" [style=solid]
-  "Term.yearsInOffice" -> "Term.end" [style=solid]
-  "Term.yearsInOffice" -> "Term.start" [style=solid]
+  subgraph "cluster Term.yearsInOffice" {
+    graph [label="field Term.yearsInOffice to String" labeljust=l style=filled color="#1f6feb" fillcolor="#1f6feb1a"]
+    "Term.yearsInOffice$0" [label="Term.end to Year" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    "Term.yearsInOffice$1" [label="Term.start to Year" shape=box style="filled,rounded" color="#1f6feb" fillcolor="#cfe5ff"]
+    {rank=same; "Term.yearsInOffice$0"; "Term.yearsInOffice$1"}
+  }
+  "fn$1$0" -> "fn$1$0$0"
+  "fn$1$0" -> "fn$1$0$1"
+  "President.Portrait$2" -> "President.Portrait$2$0"
+  "President.Portrait$2" -> "President.Portrait$2$1"
+  "President.RevealFunFact$0" -> "President.RevealFunFact$0$0"
+  "President.RevealFunFact$0" -> "President.RevealFunFact$0$1"
+  "President.RevealFunFact$0" -> "President.RevealFunFact$0$2"
+  "Root.GalleryPage$1" -> "Root.GalleryPage$1$0"
+  "Root.GalleryPage$1$0" -> "Root.GalleryPage$1$0$0"
+  "Root.GalleryPage$2" -> "Root.GalleryPage$2$0"
+  "Root.GalleryPage$2$0" -> "Root.GalleryPage$2$0$0"
+  "Root.GalleryPage$3" -> "Root.GalleryPage$3$0"
+  "Root.GalleryPage$3$0" -> "Root.GalleryPage$3$0$0"
+  "Root.GalleryPage$3$0" -> "Root.GalleryPage$3$0$1"
+  "Root.GalleryPage$3$0$1" -> "Root.GalleryPage$3$0$1$0"
+  "Root.GalleryPage$3$0$1" -> "Root.GalleryPage$3$0$1$1"
+  "Root.GalleryPage$3$0$1" -> "Root.GalleryPage$3$0$1$2"
+  "Root.LineagePage$0" -> "Root.LineagePage$0$0"
+  "Root.LineagePage$0$0" -> "Root.LineagePage$0$0$0"
+  "Root.LineagePage$0$0" -> "Root.LineagePage$0$0$1"
+  "Root.LineagePage$0$0$1" -> "Root.LineagePage$0$0$1$0"
+  "Root.MountRushmorePage$0" -> "Root.MountRushmorePage$0$0"
+  "Root.MountRushmorePage$0$0" -> "Root.MountRushmorePage$0$0$0"
+  "Root.MountRushmorePage$1" -> "Root.MountRushmorePage$1$0"
+  "Root.MountRushmorePage$1$0" -> "Root.MountRushmorePage$1$0$0"
+  "Root.MountRushmorePage$2" -> "Root.MountRushmorePage$2$0"
+  "Root.MountRushmorePage$2$0" -> "Root.MountRushmorePage$2$0$0"
+  "Root.MountRushmorePage$3" -> "Root.MountRushmorePage$3$0"
+  "Root.MountRushmorePage$3$0" -> "Root.MountRushmorePage$3$0$0"
+  "Root.Stepper$0" -> "Root.Stepper$0$0"
+  "Root.Stepper$0$0" -> "Root.Stepper$0$0$0"
+  "Root.Stepper$1" -> "Root.Stepper$1$0"
+  "Root.Stepper$1$0" -> "Root.Stepper$1$0$0"
+  "Root.TimelinePage$0" -> "Root.TimelinePage$0$0"
+  "Root.TimelinePage$0$0" -> "Root.TimelinePage$0$0$0"
+  "Root.TimelinePage$0$0$0" -> "Root.TimelinePage$0$0$0$0"
+  "Root.TimelinePage$0$0$0" -> "Root.TimelinePage$0$0$0$1"
+  "Root.TimelinePage$0" -> "Root.TimelinePage$0$1"
+  "Root.TimelinePage$0$1" -> "Root.TimelinePage$0$1$0"
+  "Root.TimelinePage$0$1" -> "Root.TimelinePage$0$1$1"
+  "Root.TimelinePage$1" -> "Root.TimelinePage$1$0"
+  "Root.TimelinePage$1$0" -> "Root.TimelinePage$1$0$0"
+  "Root.TimelinePage$1$0$0" -> "Root.TimelinePage$1$0$0$0"
+  "Root.TimelinePage$1$0$0$0" -> "Root.TimelinePage$1$0$0$0$0"
+  "Root.TimelinePage$1$0$0$0" -> "Root.TimelinePage$1$0$0$0$1"
+  "Root.TimelinePage$1$0" -> "Root.TimelinePage$1$0$1"
+  "Root.TimelinePage$1$0$1" -> "Root.TimelinePage$1$0$1$0"
+  "Root.TimelinePage$1$0$1" -> "Root.TimelinePage$1$0$1$1"
+  "Term.Card$1" -> "Term.Card$1$0"
+  "Term.Card$1" -> "Term.Card$1$1"
+  "Term.Card$1" -> "Term.Card$1$2"
+  "Term.Lineage$1" -> "Term.Lineage$1$0"
+  "Term.Lineage$1$0" -> "Term.Lineage$1$0$0"
+  "Term.Nameplate$1" -> "Term.Nameplate$1$0"
+  "Term.Nameplate$1" -> "Term.Nameplate$1$1"
+  "Term.Nameplate$1$1" -> "Term.Nameplate$1$1$0"
+  "Term.Nameplate$1$1$0" -> "Term.Nameplate$1$1$0$0"
+  "Term.Nameplate$1" -> "Term.Nameplate$1$2"
+  "Term.Nameplate$2" -> "Term.Nameplate$2$0"
+  "Term.Nameplate$2" -> "Term.Nameplate$2$1"
+  "Term.Nameplate$2$1" -> "Term.Nameplate$2$1$0"
+  "Term.Nameplate$2$1" -> "Term.Nameplate$2$1$1"
+  "Term.Nameplate$2$1$1" -> "Term.Nameplate$2$1$1$0"
+  "Term.Nameplate$2$1$1$0" -> "Term.Nameplate$2$1$1$0$0"
+  "Term.Nameplate$2$1$1" -> "Term.Nameplate$2$1$1$1"
+  "Term.Nameplate$2$1$1$1" -> "Term.Nameplate$2$1$1$1$0"
+  "Term.Nameplate$2$1" -> "Term.Nameplate$2$1$2"
+  "Term.Nameplate$2" -> "Term.Nameplate$2$2"
+  "Term.Nameplate$2$2" -> "Term.Nameplate$2$2$0"
+  "Term.Nameplate$2$2" -> "Term.Nameplate$2$2$1"
+  "Term.TimelineRow$1" -> "Term.TimelineRow$1$0"
+  "fn$0" -> "Root.MountRushmorePage$0" [lhead="cluster Root.MountRushmorePage" penwidth=1.8 minlen=3]
+  "fn$2" -> "Root.TimelinePage$0" [lhead="cluster Root.TimelinePage" penwidth=1.8 minlen=3]
+  "fn$3" -> "Root.GalleryPage$0" [lhead="cluster Root.GalleryPage" penwidth=1.8 minlen=3]
+  "fn$4" -> "Root.LineagePage$0" [lhead="cluster Root.LineagePage" penwidth=1.8 minlen=3]
+  "fn$1$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" penwidth=1.8 minlen=3]
+  "President.ZoomablePortrait$0" -> "President.Portrait$0" [lhead="cluster President.Portrait" penwidth=1.8 minlen=3]
+  "President.ZoomablePortrait$1" -> "President.ZoomControls$0" [lhead="cluster President.ZoomControls" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$0" -> "Root.Stepper$0" [lhead="cluster Root.Stepper" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$1$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$2$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$3$0$0" -> "Term.Nameplate$0" [lhead="cluster Term.Nameplate" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$3$0$1$0" -> "President.RevealFunFact$0" [lhead="cluster President.RevealFunFact" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$3$0$1$1" -> "President.TabTitle$0" [lhead="cluster President.TabTitle" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$3$0$1$2" -> "President.ZoomablePortrait$0" [lhead="cluster President.ZoomablePortrait" penwidth=1.8 minlen=3]
+  "Root.LineagePage$0$0$0" -> "Term.Lineage$0" [lhead="cluster Term.Lineage" penwidth=1.8 minlen=3]
+  "Root.LineagePage$0$0$1$0" -> "President.TabTitle$0" [lhead="cluster President.TabTitle" penwidth=1.8 minlen=3]
+  "Root.MountRushmorePage$0$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" penwidth=1.8 minlen=3]
+  "Root.MountRushmorePage$1$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" penwidth=1.8 minlen=3]
+  "Root.MountRushmorePage$2$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" penwidth=1.8 minlen=3]
+  "Root.MountRushmorePage$3$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" penwidth=1.8 minlen=3]
+  "Root.TimelinePage$0$0$0$0" -> "Term.TimelineRow$0" [lhead="cluster Term.TimelineRow" penwidth=1.8 minlen=3]
+  "Root.TimelinePage$1$0$0$0$0" -> "Term.TimelineRow$0" [lhead="cluster Term.TimelineRow" penwidth=1.8 minlen=3]
+  "Term.Card$1$0" -> "President.Portrait$0" [lhead="cluster President.Portrait" penwidth=1.8 minlen=3]
+  "Term.Card$2" -> "Term.yearsInOffice$0" [lhead="cluster Term.yearsInOffice" penwidth=1.8 minlen=3]
+  "Term.Lineage$0" -> "Term.Card$0" [lhead="cluster Term.Card" penwidth=1.8 minlen=3]
+  "Term.Nameplate$1$0" -> "President.NameplateControls$0" [lhead="cluster President.NameplateControls" penwidth=1.8 minlen=3]
+  "Term.Nameplate$3" -> "Term.yearsInOffice$0" [lhead="cluster Term.yearsInOffice" penwidth=1.8 minlen=3]
+  "Term.TimelineRow$0" -> "Term.Card$0" [lhead="cluster Term.Card" penwidth=1.8 minlen=3]
+  subgraph "cluster Term.Lineage" {
+    "Term.Lineage$title" [shape=point style=invis width=0 height=0]
+    "Term.Lineage$title" -> "Term.Lineage$0" [style=invis]
+  }
+  "Term.Lineage$1$0$0" -> "Term.Lineage$title" [penwidth=1.8 constraint=false]
 }

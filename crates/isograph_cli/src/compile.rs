@@ -1385,11 +1385,11 @@ mod generation_tests {
     #[test]
     fn a_graph_request_shows_a_file_that_the_watcher_did_not_report_yet() {
         let mut state = state();
-        let text = "iso(`field Root.a`); iso(`fn() => a`);";
+        let text = "iso(`field Root.a {}`); iso(`fn() => a`);";
         let (effects, messages) = request_project(&mut state, "isograph/graph", "src", text);
         let response = response(effects, messages.reference());
         let diagram = response.result.expect("the request succeeds");
-        assert_eq!(diagram["arrows"][0]["to"], "Root.a");
+        assert_eq!(diagram["boxes"][0]["id"], "Root.a");
     }
 
     #[test]

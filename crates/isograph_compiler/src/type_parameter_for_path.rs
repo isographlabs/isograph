@@ -298,7 +298,7 @@ pub(crate) fn parameters(
 
 /// `visit` receives each `fn` that contains a selection at `parent`,
 /// innermost first, and then the field that contains it.
-pub(crate) fn declarations_around_item<'a>(
+fn declarations_around_item<'a>(
     parent: &SelectionItemParent<'a>,
     visit: &mut dyn FnMut(SelectingDeclaration<'a>),
 ) {
@@ -409,7 +409,7 @@ fn declarations_around_arguments<'a>(
     }
 }
 
-pub(crate) fn declarations_around_body<'a>(
+fn declarations_around_body<'a>(
     parent: &SelectionBodyParent<'a>,
     visit: &mut dyn FnMut(SelectingDeclaration<'a>),
 ) {

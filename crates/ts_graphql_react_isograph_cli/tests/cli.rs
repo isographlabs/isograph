@@ -2355,7 +2355,7 @@ fn graph_prints_the_diagram_of_a_project_with_errors() {
     let output = daemon.isograph(["graph"].reference());
     assert_eq!(output.status.code(), 0.wrap_some());
     let diagram = stdout(output.reference());
-    assert!(diagram.contains("flowchart LR"), "{diagram}");
+    assert!(diagram.contains("flowchart TB"), "{diagram}");
 }
 
 #[test]

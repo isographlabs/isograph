@@ -2,216 +2,273 @@
 config:
   look: classic
 ---
-flowchart LR
+flowchart TB
   classDef fn fill:#ffe8b3,stroke:#b37400,color:#000
   classDef computed fill:#cfe5ff,stroke:#1f6feb,color:#000
   classDef variant fill:#e6d6ff,stroke:#8250df,color:#000
-  classDef structBox fill:#8888881a,stroke:#888888
-  classDef enumBox fill:#8250df1a,stroke:#8250df
-  classDef entityBox fill:#1f883d1a,stroke:#1f883d
-  n$fn$0{{"src/application/App.tsx:35<br/>GalleryPage"}}:::fn
-  n$fn$1{{"src/application/App.tsx:40<br/>LineagePage"}}:::fn
-  n$fn$2{{"src/application/App.tsx:45<br/>MountRushmorePage"}}:::fn
-  n$fn$3{{"src/application/App.tsx:49<br/>TimelinePage"}}:::fn
-  n$fn$4{{"src/application/pages/FavoritesPage.tsx:12"}}:::fn
-  subgraph n$type$$every_type["every type"]
-    n$$every_type.luckyNumber("luckyNumber"):::computed
+  classDef fieldBox fill:#1f6feb1a,stroke:#1f6feb,color:#000
+  classDef fnBox fill:#b374001a,stroke:#b37400,color:#000
+  n$fn$0{{"fn() => MountRushmorePage"}}:::fn
+  n$fn$2{{"fn(pageSize: Number) => TimelinePage(pageSize)"}}:::fn
+  n$fn$3{{"fn(termNumber: TermNumber) => GalleryPage(termNumber)"}}:::fn
+  n$fn$4{{"fn(termNumber: TermNumber) => LineagePage(termNumber)"}}:::fn
+  subgraph n$fn$1["fn(ids: Array#lt;PresidentId>)"]
+    n$fn$1$0("Root.terms to Term"):::computed
+    n$fn$1$0$0("Term.Card"):::computed
+    n$fn$1$0$1("Term.number to TermNumber"):::computed
   end
-  class n$type$$every_type entityBox
-  subgraph n$type$Assassination["struct Assassination"]
-    n$Assassination.assassin("assassin: Name"):::computed
+  subgraph n$President.NameplateControls["field President.NameplateControls"]
+    n$President.NameplateControls$0("President.isFavorite"):::computed
   end
-  class n$type$Assassination structBox
-  subgraph n$type$Connection["struct Connection"]
-    n$Connection.edges("edges: Array#lt;Edge#lt;T>>"):::computed
-    n$Connection.pageInfo("pageInfo: PageInfo"):::computed
+  subgraph n$President.Portrait["field President.Portrait"]
+    n$President.Portrait$0("President.isFavorite"):::computed
+    n$President.Portrait$1("President.name to Name"):::computed
+    n$President.Portrait$2{{"portrait"}}:::fn
+    n$President.Portrait$2$0("President.portraitCredit to String"):::computed
+    n$President.Portrait$2$1("President.portraitUrl to String"):::computed
   end
-  class n$type$Connection structBox
-  subgraph n$type$Death["struct Death"]
-    n$Death.date("date: String"):::computed
-    n$Death.reason("reason: DeathReason"):::computed
-    n$Death.successorName("successorName: Name"):::computed
+  subgraph n$President.RevealFunFact["field President.RevealFunFact"]
+    n$President.RevealFunFact$0{{"fn loadFacts"}}:::fn
+    n$President.RevealFunFact$0$0("President.birthplace"):::computed
+    n$President.RevealFunFact$0$1("President.funFact"):::computed
+    n$President.RevealFunFact$0$2("President.name to Name"):::computed
   end
-  class n$type$Death structBox
-  subgraph n$type$DeathReason["enum DeathReason"]
-    n$DeathReason.when.Assassination(["Assassination"]):::variant
-    n$DeathReason.when.Medical(["Medical"]):::variant
+  subgraph n$President.TabTitle["field President.TabTitle"]
+    n$President.TabTitle$0("President.name to Name"):::computed
   end
-  class n$type$DeathReason enumBox
-  subgraph n$type$Edge["struct Edge"]
-    n$Edge.node("node: T"):::computed
+  subgraph n$President.ZoomControls["field President.ZoomControls"]
+    n$President.ZoomControls$0("President.zoom"):::computed
   end
-  class n$type$Edge structBox
-  subgraph n$type$Medical["struct Medical"]
-    n$Medical.reason("reason: String"):::computed
+  subgraph n$President.ZoomablePortrait["field President.ZoomablePortrait"]
+    n$President.ZoomablePortrait$0("President.Portrait"):::computed
+    n$President.ZoomablePortrait$1("President.ZoomControls"):::computed
+    n$President.ZoomablePortrait$2("President.zoom"):::computed
   end
-  class n$type$Medical structBox
-  subgraph n$type$Name["struct Name"]
-    n$Name.asString("asString: String"):::computed
+  subgraph n$Root.GalleryPage["field Root.GalleryPage"]
+    n$Root.GalleryPage$0("Root.Stepper"):::computed
+    n$Root.GalleryPage$1("Root.neighbor to Option#lt;Term>"):::computed
+    n$Root.GalleryPage$1$0(["when Some"]):::variant
+    n$Root.GalleryPage$1$0$0("Term.Card"):::computed
+    n$Root.GalleryPage$2("Root.neighbor to Option#lt;Term>"):::computed
+    n$Root.GalleryPage$2$0(["when Some"]):::variant
+    n$Root.GalleryPage$2$0$0("Term.Card"):::computed
+    n$Root.GalleryPage$3("Root.term to Option#lt;Term>"):::computed
+    n$Root.GalleryPage$3$0(["when Some"]):::variant
+    n$Root.GalleryPage$3$0$0("Term.Nameplate"):::computed
+    n$Root.GalleryPage$3$0$1("Term.president to President"):::computed
+    n$Root.GalleryPage$3$0$1$0("President.RevealFunFact"):::computed
+    n$Root.GalleryPage$3$0$1$1("President.TabTitle"):::computed
+    n$Root.GalleryPage$3$0$1$2("President.ZoomablePortrait"):::computed
   end
-  class n$type$Name structBox
-  subgraph n$type$Option["enum Option"]
-    n$Option.when.None(["None"]):::variant
-    n$Option.when.Some(["Some"]):::variant
+  subgraph n$Root.LineagePage["field Root.LineagePage"]
+    n$Root.LineagePage$0("Root.term to Option#lt;Term>"):::computed
+    n$Root.LineagePage$0$0(["when Some"]):::variant
+    n$Root.LineagePage$0$0$0("Term.Lineage"):::computed
+    n$Root.LineagePage$0$0$1("Term.president to President"):::computed
+    n$Root.LineagePage$0$0$1$0("President.TabTitle"):::computed
   end
-  class n$type$Option enumBox
-  subgraph n$type$PageInfo["struct PageInfo"]
-    n$PageInfo.endCursor("endCursor: Option#lt;Cursor>"):::computed
-    n$PageInfo.hasNextPage("hasNextPage: Boolean"):::computed
+  subgraph n$Root.MountRushmorePage["field Root.MountRushmorePage"]
+    n$Root.MountRushmorePage$0("Root.term to Option#lt;Term>"):::computed
+    n$Root.MountRushmorePage$0$0(["when Some"]):::variant
+    n$Root.MountRushmorePage$0$0$0("Term.Card"):::computed
+    n$Root.MountRushmorePage$1("Root.term to Option#lt;Term>"):::computed
+    n$Root.MountRushmorePage$1$0(["when Some"]):::variant
+    n$Root.MountRushmorePage$1$0$0("Term.Card"):::computed
+    n$Root.MountRushmorePage$2("Root.term to Option#lt;Term>"):::computed
+    n$Root.MountRushmorePage$2$0(["when Some"]):::variant
+    n$Root.MountRushmorePage$2$0$0("Term.Card"):::computed
+    n$Root.MountRushmorePage$3("Root.term to Option#lt;Term>"):::computed
+    n$Root.MountRushmorePage$3$0(["when Some"]):::variant
+    n$Root.MountRushmorePage$3$0$0("Term.Card"):::computed
   end
-  class n$type$PageInfo structBox
-  subgraph n$type$President["struct President"]
-    n$President.NameplateControls("NameplateControls"):::computed
-    n$President.Portrait("Portrait"):::computed
-    n$President.RevealFunFact("RevealFunFact"):::computed
-    n$President.RevealFunFact.fn$108{{"fn loadFacts"}}:::fn
-    n$President.TabTitle("TabTitle"):::computed
-    n$President.ZoomControls("ZoomControls"):::computed
-    n$President.ZoomablePortrait("ZoomablePortrait"):::computed
-    n$President.birthplace("birthplace"):::computed
-    n$President.facts("facts"):::computed
-    n$President.funFact("funFact"):::computed
-    n$President.isFavorite("isFavorite"):::computed
-    n$President.name("name: Name"):::computed
-    n$President.portraitCredit("portraitCredit: String"):::computed
-    n$President.portraitUrl("portraitUrl: String"):::computed
-    n$President.zoom("zoom"):::computed
+  subgraph n$Root.Stepper["field Root.Stepper"]
+    n$Root.Stepper$0("Root.neighbor to Option#lt;Term>"):::computed
+    n$Root.Stepper$0$0(["when Some"]):::variant
+    n$Root.Stepper$0$0$0("Term.number to TermNumber"):::computed
+    n$Root.Stepper$1("Root.neighbor to Option#lt;Term>"):::computed
+    n$Root.Stepper$1$0(["when Some"]):::variant
+    n$Root.Stepper$1$0$0("Term.number to TermNumber"):::computed
   end
-  class n$type$President structBox
-  subgraph n$type$Resignation["struct Resignation"]
-    n$Resignation.effectiveDate("effectiveDate: String"):::computed
-    n$Resignation.letterUrl("letterUrl: String"):::computed
+  subgraph n$Root.TimelinePage["field Root.TimelinePage"]
+    n$Root.TimelinePage$0("Root.presidentsConnection to Connection#lt;Term>"):::computed
+    n$Root.TimelinePage$0$0("Connection#lt;T>.edges to Array#lt;Edge#lt;T>>"):::computed
+    n$Root.TimelinePage$0$0$0("Edge#lt;T>.node to T"):::computed
+    n$Root.TimelinePage$0$0$0$0("Term.TimelineRow"):::computed
+    n$Root.TimelinePage$0$0$0$1("Term.number to TermNumber"):::computed
+    n$Root.TimelinePage$0$1("Connection#lt;T>.pageInfo to PageInfo"):::computed
+    n$Root.TimelinePage$0$1$0("PageInfo.endCursor to Option#lt;Cursor>"):::computed
+    n$Root.TimelinePage$0$1$1("PageInfo.hasNextPage to Boolean"):::computed
+    n$Root.TimelinePage$1{{"fn loadMoreTerms"}}:::fn
+    n$Root.TimelinePage$1$0("Root.presidentsConnection to Connection#lt;Term>"):::computed
+    n$Root.TimelinePage$1$0$0("Connection#lt;T>.edges to Array#lt;Edge#lt;T>>"):::computed
+    n$Root.TimelinePage$1$0$0$0("Edge#lt;T>.node to T"):::computed
+    n$Root.TimelinePage$1$0$0$0$0("Term.TimelineRow"):::computed
+    n$Root.TimelinePage$1$0$0$0$1("Term.number to TermNumber"):::computed
+    n$Root.TimelinePage$1$0$1("Connection#lt;T>.pageInfo to PageInfo"):::computed
+    n$Root.TimelinePage$1$0$1$0("PageInfo.endCursor to Option#lt;Cursor>"):::computed
+    n$Root.TimelinePage$1$0$1$1("PageInfo.hasNextPage to Boolean"):::computed
   end
-  class n$type$Resignation structBox
-  subgraph n$type$Root["entity Root"]
-    n$Root.GalleryPage("GalleryPage"):::computed
-    n$Root.LineagePage("LineagePage"):::computed
-    n$Root.MountRushmorePage("MountRushmorePage"):::computed
-    n$Root.Stepper("Stepper"):::computed
-    n$Root.TimelinePage("TimelinePage"):::computed
-    n$Root.TimelinePage.fn$367{{"fn loadMoreTerms"}}:::fn
-    n$Root.neighbor("neighbor: Option#lt;Term>"):::computed
-    n$Root.presidentsConnection("presidentsConnection: Connection#lt;Term>"):::computed
-    n$Root.term("term: Option#lt;Term>"):::computed
-    n$Root.terms("terms: Term"):::computed
+  subgraph n$Term.Card["field Term.Card"]
+    n$Term.Card$0("Term.number to TermNumber"):::computed
+    n$Term.Card$1("Term.president to President"):::computed
+    n$Term.Card$1$0("President.Portrait"):::computed
+    n$Term.Card$1$1("President.name to Name"):::computed
+    n$Term.Card$1$2("T.luckyNumber"):::computed
+    n$Term.Card$2("Term.yearsInOffice to String"):::computed
+    n$Term.Card$3("T.luckyNumber"):::computed
   end
-  class n$type$Root entityBox
-  subgraph n$type$String["entity String"]
-    n$String.uppercase("uppercase: String"):::computed
+  subgraph n$Term.Lineage["field Term.Lineage"]
+    n$Term.Lineage$0("Term.Card"):::computed
+    n$Term.Lineage$1("Term.predecessor to Option#lt;Term>"):::computed
+    n$Term.Lineage$1$0(["when Some"]):::variant
+    n$Term.Lineage$1$0$0("Term.Lineage"):::computed
   end
-  class n$type$String entityBox
-  subgraph n$type$Term["struct Term"]
-    n$Term.Card("Card"):::computed
-    n$Term.Lineage("Lineage"):::computed
-    n$Term.Nameplate("Nameplate"):::computed
-    n$Term.TimelineRow("TimelineRow"):::computed
-    n$Term.end("end: Year"):::computed
-    n$Term.number("number: TermNumber"):::computed
-    n$Term.predecessor("predecessor: Option#lt;Term>"):::computed
-    n$Term.president("president: President"):::computed
-    n$Term.start("start: Year"):::computed
-    n$Term.termEnd("termEnd: TermEnd"):::computed
-    n$Term.yearsInOffice("yearsInOffice: String"):::computed
+  subgraph n$Term.Nameplate["field Term.Nameplate"]
+    n$Term.Nameplate$0("Term.number to TermNumber"):::computed
+    n$Term.Nameplate$1("Term.president to President"):::computed
+    n$Term.Nameplate$1$0("President.NameplateControls"):::computed
+    n$Term.Nameplate$1$1("President.name to Name"):::computed
+    n$Term.Nameplate$1$1$0("Name.asString to String"):::computed
+    n$Term.Nameplate$1$1$0$0("String.uppercase to String"):::computed
+    n$Term.Nameplate$1$2("President.portraitCredit to String"):::computed
+    n$Term.Nameplate$2("Term.termEnd to TermEnd"):::computed
+    n$Term.Nameplate$2$0(["when Completed"]):::variant
+    n$Term.Nameplate$2$1(["when DiedInOffice"]):::variant
+    n$Term.Nameplate$2$1$0("Death.date to String"):::computed
+    n$Term.Nameplate$2$1$1("Death.reason to DeathReason"):::computed
+    n$Term.Nameplate$2$1$1$0(["when Assassination"]):::variant
+    n$Term.Nameplate$2$1$1$0$0("Assassination.assassin to Name"):::computed
+    n$Term.Nameplate$2$1$1$1(["when Medical"]):::variant
+    n$Term.Nameplate$2$1$1$1$0("Medical.reason to String"):::computed
+    n$Term.Nameplate$2$1$2("Death.successorName to Name"):::computed
+    n$Term.Nameplate$2$2(["when Resigned"]):::variant
+    n$Term.Nameplate$2$2$0("Resignation.effectiveDate to String"):::computed
+    n$Term.Nameplate$2$2$1("Resignation.letterUrl to String"):::computed
+    n$Term.Nameplate$3("Term.yearsInOffice to String"):::computed
   end
-  class n$type$Term structBox
-  subgraph n$type$TermEnd["enum TermEnd"]
-    n$TermEnd.when.Completed(["Completed"]):::variant
-    n$TermEnd.when.DiedInOffice(["DiedInOffice"]):::variant
-    n$TermEnd.when.Resigned(["Resigned"]):::variant
+  subgraph n$Term.TimelineRow["field Term.TimelineRow"]
+    n$Term.TimelineRow$0("Term.Card"):::computed
+    n$Term.TimelineRow$1("Term.president to President"):::computed
+    n$Term.TimelineRow$1$0("President.facts"):::computed
   end
-  class n$type$TermEnd enumBox
-  n$fn$0 -.-> n$Root.GalleryPage
-  n$fn$1 -.-> n$Root.LineagePage
-  n$fn$2 -.-> n$Root.MountRushmorePage
-  n$fn$3 -.-> n$Root.TimelinePage
-  n$fn$4 -.-> n$Root.terms
-  n$fn$4 -.-> n$Term.Card
-  n$fn$4 -.-> n$Term.number
-  n$President.NameplateControls --> n$President.isFavorite
-  n$President.Portrait --> n$President.isFavorite
-  n$President.Portrait --> n$President.name
-  n$President.Portrait --> n$President.portraitCredit
-  n$President.Portrait --> n$President.portraitUrl
-  n$President.RevealFunFact --> n$President.RevealFunFact.fn$108
-  n$President.RevealFunFact.fn$108 -.-> n$President.birthplace
-  n$President.RevealFunFact.fn$108 -.-> n$President.funFact
-  n$President.RevealFunFact.fn$108 -.-> n$President.name
-  n$President.TabTitle --> n$President.name
-  n$President.ZoomControls --> n$President.zoom
-  n$President.ZoomablePortrait --> n$President.Portrait
-  n$President.ZoomablePortrait --> n$President.ZoomControls
-  n$President.ZoomablePortrait --> n$President.zoom
-  n$Root.GalleryPage --> n$President.RevealFunFact
-  n$Root.GalleryPage --> n$President.TabTitle
-  n$Root.GalleryPage --> n$President.ZoomablePortrait
-  n$Root.GalleryPage --> n$Root.Stepper
-  n$Root.GalleryPage --> n$Root.neighbor
-  n$Root.GalleryPage --> n$Root.term
-  n$Root.GalleryPage --> n$Term.Card
-  n$Root.GalleryPage --> n$Term.Nameplate
-  n$Root.GalleryPage --> n$Term.president
-  n$Root.GalleryPage --> n$Option.when.Some
-  n$Root.LineagePage --> n$President.TabTitle
-  n$Root.LineagePage --> n$Root.term
-  n$Root.LineagePage --> n$Term.Lineage
-  n$Root.LineagePage --> n$Term.president
-  n$Root.LineagePage --> n$Option.when.Some
-  n$Root.MountRushmorePage --> n$Root.term
-  n$Root.MountRushmorePage --> n$Term.Card
-  n$Root.MountRushmorePage --> n$Option.when.Some
-  n$Root.Stepper --> n$Root.neighbor
-  n$Root.Stepper --> n$Term.number
-  n$Root.Stepper --> n$Option.when.Some
-  n$Root.TimelinePage --> n$Root.TimelinePage.fn$367
-  n$Root.TimelinePage --> n$Connection.edges
-  n$Root.TimelinePage --> n$Connection.pageInfo
-  n$Root.TimelinePage --> n$Edge.node
-  n$Root.TimelinePage --> n$PageInfo.endCursor
-  n$Root.TimelinePage --> n$PageInfo.hasNextPage
-  n$Root.TimelinePage --> n$Root.presidentsConnection
-  n$Root.TimelinePage --> n$Term.TimelineRow
-  n$Root.TimelinePage --> n$Term.number
-  n$Root.TimelinePage.fn$367 -.-> n$Connection.edges
-  n$Root.TimelinePage.fn$367 -.-> n$Connection.pageInfo
-  n$Root.TimelinePage.fn$367 -.-> n$Edge.node
-  n$Root.TimelinePage.fn$367 -.-> n$PageInfo.endCursor
-  n$Root.TimelinePage.fn$367 -.-> n$PageInfo.hasNextPage
-  n$Root.TimelinePage.fn$367 -.-> n$Root.presidentsConnection
-  n$Root.TimelinePage.fn$367 -.-> n$Term.TimelineRow
-  n$Root.TimelinePage.fn$367 -.-> n$Term.number
-  n$Term.Card --> n$President.Portrait
-  n$Term.Card --> n$President.name
-  n$Term.Card --> n$Term.number
-  n$Term.Card --> n$Term.president
-  n$Term.Card --> n$Term.yearsInOffice
-  n$Term.Card --> n$$every_type.luckyNumber
-  n$Term.Lineage --> n$Term.Card
-  n$Term.Lineage --> n$Term.Lineage
-  n$Term.Lineage --> n$Term.predecessor
-  n$Term.Lineage --> n$Option.when.Some
-  n$Term.Nameplate --> n$Assassination.assassin
-  n$Term.Nameplate --> n$Death.date
-  n$Term.Nameplate --> n$Death.reason
-  n$Term.Nameplate --> n$Death.successorName
-  n$Term.Nameplate --> n$Medical.reason
-  n$Term.Nameplate --> n$Name.asString
-  n$Term.Nameplate --> n$President.NameplateControls
-  n$Term.Nameplate --> n$President.name
-  n$Term.Nameplate --> n$President.portraitCredit
-  n$Term.Nameplate --> n$Resignation.effectiveDate
-  n$Term.Nameplate --> n$Resignation.letterUrl
-  n$Term.Nameplate --> n$String.uppercase
-  n$Term.Nameplate --> n$Term.number
-  n$Term.Nameplate --> n$Term.president
-  n$Term.Nameplate --> n$Term.termEnd
-  n$Term.Nameplate --> n$Term.yearsInOffice
-  n$Term.Nameplate --> n$DeathReason.when.Assassination
-  n$Term.Nameplate --> n$DeathReason.when.Medical
-  n$Term.Nameplate --> n$TermEnd.when.Completed
-  n$Term.Nameplate --> n$TermEnd.when.DiedInOffice
-  n$Term.Nameplate --> n$TermEnd.when.Resigned
-  n$Term.TimelineRow --> n$President.facts
-  n$Term.TimelineRow --> n$Term.Card
-  n$Term.TimelineRow --> n$Term.president
-  n$Term.yearsInOffice --> n$Term.end
-  n$Term.yearsInOffice --> n$Term.start
+  subgraph n$Term.yearsInOffice["field Term.yearsInOffice to String"]
+    n$Term.yearsInOffice$0("Term.end to Year"):::computed
+    n$Term.yearsInOffice$1("Term.start to Year"):::computed
+  end
+  n$fn$1$0 --> n$fn$1$0$0
+  n$fn$1$0 --> n$fn$1$0$1
+  n$President.Portrait$2 --> n$President.Portrait$2$0
+  n$President.Portrait$2 --> n$President.Portrait$2$1
+  n$President.RevealFunFact$0 --> n$President.RevealFunFact$0$0
+  n$President.RevealFunFact$0 --> n$President.RevealFunFact$0$1
+  n$President.RevealFunFact$0 --> n$President.RevealFunFact$0$2
+  n$Root.GalleryPage$1 --> n$Root.GalleryPage$1$0
+  n$Root.GalleryPage$1$0 --> n$Root.GalleryPage$1$0$0
+  n$Root.GalleryPage$2 --> n$Root.GalleryPage$2$0
+  n$Root.GalleryPage$2$0 --> n$Root.GalleryPage$2$0$0
+  n$Root.GalleryPage$3 --> n$Root.GalleryPage$3$0
+  n$Root.GalleryPage$3$0 --> n$Root.GalleryPage$3$0$0
+  n$Root.GalleryPage$3$0 --> n$Root.GalleryPage$3$0$1
+  n$Root.GalleryPage$3$0$1 --> n$Root.GalleryPage$3$0$1$0
+  n$Root.GalleryPage$3$0$1 --> n$Root.GalleryPage$3$0$1$1
+  n$Root.GalleryPage$3$0$1 --> n$Root.GalleryPage$3$0$1$2
+  n$Root.LineagePage$0 --> n$Root.LineagePage$0$0
+  n$Root.LineagePage$0$0 --> n$Root.LineagePage$0$0$0
+  n$Root.LineagePage$0$0 --> n$Root.LineagePage$0$0$1
+  n$Root.LineagePage$0$0$1 --> n$Root.LineagePage$0$0$1$0
+  n$Root.MountRushmorePage$0 --> n$Root.MountRushmorePage$0$0
+  n$Root.MountRushmorePage$0$0 --> n$Root.MountRushmorePage$0$0$0
+  n$Root.MountRushmorePage$1 --> n$Root.MountRushmorePage$1$0
+  n$Root.MountRushmorePage$1$0 --> n$Root.MountRushmorePage$1$0$0
+  n$Root.MountRushmorePage$2 --> n$Root.MountRushmorePage$2$0
+  n$Root.MountRushmorePage$2$0 --> n$Root.MountRushmorePage$2$0$0
+  n$Root.MountRushmorePage$3 --> n$Root.MountRushmorePage$3$0
+  n$Root.MountRushmorePage$3$0 --> n$Root.MountRushmorePage$3$0$0
+  n$Root.Stepper$0 --> n$Root.Stepper$0$0
+  n$Root.Stepper$0$0 --> n$Root.Stepper$0$0$0
+  n$Root.Stepper$1 --> n$Root.Stepper$1$0
+  n$Root.Stepper$1$0 --> n$Root.Stepper$1$0$0
+  n$Root.TimelinePage$0 --> n$Root.TimelinePage$0$0
+  n$Root.TimelinePage$0$0 --> n$Root.TimelinePage$0$0$0
+  n$Root.TimelinePage$0$0$0 --> n$Root.TimelinePage$0$0$0$0
+  n$Root.TimelinePage$0$0$0 --> n$Root.TimelinePage$0$0$0$1
+  n$Root.TimelinePage$0 --> n$Root.TimelinePage$0$1
+  n$Root.TimelinePage$0$1 --> n$Root.TimelinePage$0$1$0
+  n$Root.TimelinePage$0$1 --> n$Root.TimelinePage$0$1$1
+  n$Root.TimelinePage$1 --> n$Root.TimelinePage$1$0
+  n$Root.TimelinePage$1$0 --> n$Root.TimelinePage$1$0$0
+  n$Root.TimelinePage$1$0$0 --> n$Root.TimelinePage$1$0$0$0
+  n$Root.TimelinePage$1$0$0$0 --> n$Root.TimelinePage$1$0$0$0$0
+  n$Root.TimelinePage$1$0$0$0 --> n$Root.TimelinePage$1$0$0$0$1
+  n$Root.TimelinePage$1$0 --> n$Root.TimelinePage$1$0$1
+  n$Root.TimelinePage$1$0$1 --> n$Root.TimelinePage$1$0$1$0
+  n$Root.TimelinePage$1$0$1 --> n$Root.TimelinePage$1$0$1$1
+  n$Term.Card$1 --> n$Term.Card$1$0
+  n$Term.Card$1 --> n$Term.Card$1$1
+  n$Term.Card$1 --> n$Term.Card$1$2
+  n$Term.Lineage$1 --> n$Term.Lineage$1$0
+  n$Term.Lineage$1$0 --> n$Term.Lineage$1$0$0
+  n$Term.Nameplate$1 --> n$Term.Nameplate$1$0
+  n$Term.Nameplate$1 --> n$Term.Nameplate$1$1
+  n$Term.Nameplate$1$1 --> n$Term.Nameplate$1$1$0
+  n$Term.Nameplate$1$1$0 --> n$Term.Nameplate$1$1$0$0
+  n$Term.Nameplate$1 --> n$Term.Nameplate$1$2
+  n$Term.Nameplate$2 --> n$Term.Nameplate$2$0
+  n$Term.Nameplate$2 --> n$Term.Nameplate$2$1
+  n$Term.Nameplate$2$1 --> n$Term.Nameplate$2$1$0
+  n$Term.Nameplate$2$1 --> n$Term.Nameplate$2$1$1
+  n$Term.Nameplate$2$1$1 --> n$Term.Nameplate$2$1$1$0
+  n$Term.Nameplate$2$1$1$0 --> n$Term.Nameplate$2$1$1$0$0
+  n$Term.Nameplate$2$1$1 --> n$Term.Nameplate$2$1$1$1
+  n$Term.Nameplate$2$1$1$1 --> n$Term.Nameplate$2$1$1$1$0
+  n$Term.Nameplate$2$1 --> n$Term.Nameplate$2$1$2
+  n$Term.Nameplate$2 --> n$Term.Nameplate$2$2
+  n$Term.Nameplate$2$2 --> n$Term.Nameplate$2$2$0
+  n$Term.Nameplate$2$2 --> n$Term.Nameplate$2$2$1
+  n$Term.TimelineRow$1 --> n$Term.TimelineRow$1$0
+  n$fn$0 ==> n$Root.MountRushmorePage
+  n$fn$2 ==> n$Root.TimelinePage
+  n$fn$3 ==> n$Root.GalleryPage
+  n$fn$4 ==> n$Root.LineagePage
+  n$fn$1$0$0 ==> n$Term.Card
+  n$President.ZoomablePortrait$0 ==> n$President.Portrait
+  n$President.ZoomablePortrait$1 ==> n$President.ZoomControls
+  n$Root.GalleryPage$0 ==> n$Root.Stepper
+  n$Root.GalleryPage$1$0$0 ==> n$Term.Card
+  n$Root.GalleryPage$2$0$0 ==> n$Term.Card
+  n$Root.GalleryPage$3$0$0 ==> n$Term.Nameplate
+  n$Root.GalleryPage$3$0$1$0 ==> n$President.RevealFunFact
+  n$Root.GalleryPage$3$0$1$1 ==> n$President.TabTitle
+  n$Root.GalleryPage$3$0$1$2 ==> n$President.ZoomablePortrait
+  n$Root.LineagePage$0$0$0 ==> n$Term.Lineage
+  n$Root.LineagePage$0$0$1$0 ==> n$President.TabTitle
+  n$Root.MountRushmorePage$0$0$0 ==> n$Term.Card
+  n$Root.MountRushmorePage$1$0$0 ==> n$Term.Card
+  n$Root.MountRushmorePage$2$0$0 ==> n$Term.Card
+  n$Root.MountRushmorePage$3$0$0 ==> n$Term.Card
+  n$Root.TimelinePage$0$0$0$0 ==> n$Term.TimelineRow
+  n$Root.TimelinePage$1$0$0$0$0 ==> n$Term.TimelineRow
+  n$Term.Card$1$0 ==> n$President.Portrait
+  n$Term.Card$2 ==> n$Term.yearsInOffice
+  n$Term.Lineage$0 ==> n$Term.Card
+  n$Term.Nameplate$1$0 ==> n$President.NameplateControls
+  n$Term.Nameplate$3 ==> n$Term.yearsInOffice
+  n$Term.TimelineRow$0 ==> n$Term.Card
+  n$Term.Lineage$1$0$0 ==> n$Term.Lineage
+  class n$fn$1 fnBox
+  class n$President.NameplateControls fieldBox
+  class n$President.Portrait fieldBox
+  class n$President.RevealFunFact fieldBox
+  class n$President.TabTitle fieldBox
+  class n$President.ZoomControls fieldBox
+  class n$President.ZoomablePortrait fieldBox
+  class n$Root.GalleryPage fieldBox
+  class n$Root.LineagePage fieldBox
+  class n$Root.MountRushmorePage fieldBox
+  class n$Root.Stepper fieldBox
+  class n$Root.TimelinePage fieldBox
+  class n$Term.Card fieldBox
+  class n$Term.Lineage fieldBox
+  class n$Term.Nameplate fieldBox
+  class n$Term.TimelineRow fieldBox
+  class n$Term.yearsInOffice fieldBox

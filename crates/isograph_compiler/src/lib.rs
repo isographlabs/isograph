@@ -85,8 +85,8 @@ pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
 pub use project_config::{ConfigFile, ConfigResult, ConfigText, artifact_folder, project_globs};
 pub use project_globs::{DirectoryWalk, ProjectGlobs};
 pub use project_graph::{
-    EntryPoint, GraphEntity, GraphField, GraphSelection, GraphSelectionItem, LiteralSelections,
-    NestedLoadable, ProjectGraph, Selector, project_graph,
+    EntryPoint, EntryPointField, EntryPointSelection, GraphSelection, GraphSelectionItem,
+    ProjectGraph, RootField, project_graph,
 };
 pub use record_plan_key::{RecordPlanKey, RecordPlanReader};
 pub use resolve_selection::{SelectionDetails, overlapping_field_definitions};
