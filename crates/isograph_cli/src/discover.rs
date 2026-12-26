@@ -12,6 +12,7 @@ use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
 use crate::PROGRAM_NAME;
+use crate::compile::config_location;
 use crate::deletable_folder::DeletableFolder;
 use crate::same_build::BuildId;
 
@@ -139,7 +140,18 @@ fn nearest_config(start: &Path) -> Option<PathBuf> {
 #[derive(Debug)]
 pub struct InvalidConfig {
     pub path: PathBuf,
+    /// The first position of the error. `None` if it is not known.
+    pub position: Option<lsp_types::Position>,
     pub message: String,
+}
+
+impl InvalidConfig {
+    /// `:2:20`, or nothing.
+    fn position_after_path(&self) -> String {
+        self.position.map_or_else(String::new, |position| {
+            format!(":{}:{}", position.line + 1, position.character + 1)
+        })
+    }
 }
 
 #[cfg(test)]
@@ -190,15 +202,19 @@ pub(crate) fn load_project(config_path: &ConfigPath) -> Result<ProjectGlobs, Loa
     config_globs(config.reference()).map_err(|error| {
         LoadError::Invalid(InvalidConfig {
             path: config_path.path().as_path().to_owned(),
+            position: error
+                .location
+                .map(|span| config_location(config.reference(), span).range.start),
             message: error.message.to_string(),
         })
     })
 }
 
 pub(crate) fn config_globs(config: &ConfigFile) -> ConfigResult<ProjectGlobs> {
-    config
-        .parse()
-        .and_then(|config| ProjectGlobs::new(config.reference()))
+    config.parse().and_then(|settings| {
+        ProjectGlobs::new(settings.reference())
+            .map_err(|error| error.map_location(|pattern| config.pattern_span(pattern)))
+    })
 }
 
 /// Reads the config file, or runs it if it is a script.
@@ -427,7 +443,7 @@ pub enum LoadError {
     JsFailed(JsFailed),
     #[error("could not run {} on {}: {}", .0.program, .0.path.display(), .0.source)]
     JsIo(JsIo),
-    #[error("{}: {}", .0.path.display(), .0.message)]
+    #[error("{}{}: {}", .0.path.display(), .0.position_after_path(), .0.message)]
     Invalid(InvalidConfig),
 }
 
@@ -922,6 +938,21 @@ mod tests {
             panic!("expected Invalid, got {err}");
         };
         assert_eq!(inner.path, path);
+    }
+
+    #[test]
+    fn the_error_for_an_invalid_glob_has_its_position() {
+        let dir = temp();
+        let path = dir.path().join("isograph.config.json");
+        write_file(
+            path.reference(),
+            "{\n  \"source_files\": [\"a\", \"/b\"]\n}",
+        );
+        let error = load_project(config_at(path.reference()).reference())
+            .expect_err("a pattern cannot start with `/`")
+            .to_string();
+        let start = format!("{}:2:25: invalid source_files glob /b: ", path.display());
+        assert!(error.starts_with(start.as_str()), "{error}");
     }
 
     #[test]

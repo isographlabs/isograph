@@ -480,18 +480,17 @@ pub(crate) fn config_report<TProfile: CompilationProfile>(
     CompilerErrorReport {
         path: config_path.path().clone(),
         message: error.message.to_string(),
-        location: error.location.map(|span| config_location(db, span)),
+        location: error
+            .location
+            .zip(db.get_singleton::<ConfigFile>())
+            .map(|(span, config)| config_location(config, span)),
         related_information: Vec::new(),
     }
     .wrap_some()
 }
 
-fn config_location<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    span: FileSpan,
-) -> ErrorLocation {
-    let Some(ConfigFile::Readable(ConfigText::Json(text))) = db.get_singleton::<ConfigFile>()
-    else {
+pub(crate) fn config_location(config: &ConfigFile, span: FileSpan) -> ErrorLocation {
+    let ConfigFile::Readable(ConfigText::Json(text)) = config else {
         unreachable!("only an error in the text of a `.json` config has a location");
     };
     ErrorLocation::new(text, LineIndex::new(text).reference(), span)

@@ -4,9 +4,11 @@ use common_lang_types::{
 use isograph_config::IsographProjectConfig;
 use pico_macros::{Singleton, memo};
 use prelude::{ErrClone, Postfix};
+use serde::Deserialize;
+use serde_json::value::RawValue;
 use span::Span;
 
-use crate::{CompilationProfile, IsographDb, ProjectGlobs};
+use crate::{CompilationProfile, IsographDb, PatternIndex, ProjectGlobs};
 
 /// The config file as the daemon last read it.
 #[derive(Clone, Debug, PartialEq, Eq, Singleton)]
@@ -37,6 +39,24 @@ impl ConfigFile {
             ConfigFile::Unreadable(message) => Diagnostic::new(message, None).wrap_err(),
         }
     }
+
+    /// The location of a pattern of `source_files`. `None` if the text of the
+    /// config is not in the file.
+    pub fn pattern_span(&self, PatternIndex(index): PatternIndex) -> Option<FileSpan> {
+        let ConfigFile::Readable(ConfigText::Json(text)) = self else {
+            return None;
+        };
+        let written = serde_json::from_str::<WrittenPatterns>(text).ok()?;
+        let range = text.substr_range(written.source_files.get(index)?.get())?;
+        FileSpan(Span::from_usize(range.start, range.end)).wrap_some()
+    }
+}
+
+/// The part of a config that has the patterns, as slices of its text.
+#[derive(Deserialize)]
+struct WrittenPatterns<'a> {
+    #[serde(borrow)]
+    source_files: Vec<&'a RawValue>,
 }
 
 impl ConfigText {
@@ -88,7 +108,9 @@ fn compiler_config<TProfile: CompilationProfile>(
 pub fn project_globs<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
 ) -> ConfigResult<ProjectGlobs> {
-    ProjectGlobs::new(compiler_config(db).clone_err()?)
+    ProjectGlobs::new(compiler_config(db).clone_err()?).map_err(|error| {
+        error.map_location(|pattern| db.get_singleton::<ConfigFile>()?.pattern_span(pattern))
+    })
 }
 
 /// Fails if the config is not valid.

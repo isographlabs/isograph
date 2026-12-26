@@ -9,7 +9,11 @@ use isograph_config::{IsographProjectConfig, RelativePathToArtifactFolder};
 use prelude::Postfix;
 
 use crate::built_ins_file::is_built_ins_file;
-use crate::{CompilationProfile, ConfigResult, HostLanguage, IncludeFile, IsoSourceKind};
+use crate::{CompilationProfile, HostLanguage, IncludeFile, IsoSourceKind};
+
+/// The index of a pattern in `source_files`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PatternIndex(pub usize);
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProjectGlobs {
@@ -18,7 +22,7 @@ pub struct ProjectGlobs {
 }
 
 impl ProjectGlobs {
-    pub fn new(config: &IsographProjectConfig) -> ConfigResult<Self> {
+    pub fn new(config: &IsographProjectConfig) -> Result<Self, Diagnostic<PatternIndex>> {
         ProjectGlobs {
             source_files: Globs::parse(config.source_files.as_slice())?,
             artifact_folder: config.artifact_folder.clone(),
@@ -143,10 +147,11 @@ enum ExcludeGlob {
 }
 
 impl Globs {
-    fn parse(globs: &[String]) -> ConfigResult<Self> {
+    fn parse(globs: &[String]) -> Result<Self, Diagnostic<PatternIndex>> {
         let patterns = globs
             .iter()
-            .map(|raw| {
+            .enumerate()
+            .map(|(index, raw)| {
                 let (exclude, glob_str) = match raw.strip_prefix('!') {
                     Some(rest) => (ExcludeGlob::Exclude, rest),
                     None => (ExcludeGlob::Include, raw.as_str()),
@@ -155,7 +160,10 @@ impl Globs {
                     .literal_separator(true)
                     .build()
                     .map_err(|error| {
-                        Diagnostic::new(format!("invalid source_files glob {raw}: {error}"), None)
+                        Diagnostic::new(
+                            format!("invalid source_files glob {raw}: {error}"),
+                            PatternIndex(index),
+                        )
                     })?;
                 let literal_prefix = literal_prefix(glob_str);
                 // `..` after a wildcard is valid, because `**/../a` matches
@@ -176,7 +184,7 @@ impl Globs {
                              relative to the folder of the config file, so it cannot start with \
                              `./` or `/`, and `..` cannot come after the name of a folder"
                         ),
-                        None,
+                        PatternIndex(index),
                     )
                     .wrap_err();
                 }
@@ -188,7 +196,7 @@ impl Globs {
                 }
                 .wrap_ok()
             })
-            .collect::<ConfigResult<Vec<_>>>()?;
+            .collect::<Result<Vec<_>, _>>()?;
         Globs { patterns }.wrap_ok()
     }
 

@@ -1,3 +1,7 @@
-isograph.config.json: invalid source_files glob lib/[a-: error parsing glob 'lib/[a-': unclosed character class; missing ']'
+isograph.config.json:2:30: invalid source_files glob lib/[a-: error parsing glob 'lib/[a-': unclosed character class; missing ']'
+{
+  "source_files": ["src/**", "lib/[a-"]
+                             ^^^^^^^^^
+}
 
 1 error

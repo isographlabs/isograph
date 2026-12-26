@@ -87,7 +87,7 @@ pub use iso_types::{ARRAY, BOOLEAN, IsoType, NUMBER, ParentKey, ParentKeyKind, S
 pub use iso_value_check::ConstructorShape;
 pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
 pub use project_config::{ConfigFile, ConfigResult, ConfigText, artifact_folder, project_globs};
-pub use project_globs::{DirectoryWalk, ProjectGlobs};
+pub use project_globs::{DirectoryWalk, PatternIndex, ProjectGlobs};
 pub use project_graph::{
     EntryPoint, EntryPointField, EntryPointSelection, GraphSelection, GraphSelectionItem,
     ProjectGraph, RootField, project_graph,
