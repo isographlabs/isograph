@@ -562,24 +562,34 @@ fn proxy_initialize_id() -> RequestId {
 mod tests {
     use std::time::{Duration, Instant};
 
-    use lsp_server::{Message, Notification, Request, RequestId};
-    use lsp_types::notification::{Notification as _, PublishDiagnostics, ShowMessage};
+    use lsp_server::{Message, Notification, Request, RequestId, Response};
+    use lsp_types::notification::{
+        DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Initialized,
+        Notification as _, PublishDiagnostics, ShowMessage,
+    };
     use lsp_types::request::{Initialize, Request as _, Shutdown};
     use prelude::Postfix;
 
     use super::{
         CRASH_PERIOD, DaemonClosedEvent, MAX_RESTARTS, Outgoing, ProxyEffect, ProxyEvent,
-        ProxyState, ReconnectFailedEvent, StreamEvent, handle,
+        ProxyState, ReconnectFailedEvent, StreamEvent, handle, proxy_initialize_id,
     };
     use crate::discover::PortError;
     use crate::lsp_client::{ConnectError, DaemonExit};
     use crate::lsp_frame::Frame;
 
-    fn from_editor(request: Request) -> ProxyEvent {
+    fn from_editor(message: impl Into<Message>) -> ProxyEvent {
         ProxyEvent::Editor(StreamEvent::Message(Frame {
             bytes: Vec::new(),
-            message: request.to(),
+            message: message.to(),
         }))
+    }
+
+    fn initialized_by_daemon(id: RequestId) -> ProxyEvent {
+        ProxyEvent::DaemonMessage(Frame {
+            bytes: Vec::new(),
+            message: Response::new_ok(id, serde_json::json!({})).to(),
+        })
     }
 
     fn initialize() -> ProxyEvent {
@@ -721,5 +731,67 @@ mod tests {
                 ProxyEffect::Exit(_),
             ] if shown.method == ShowMessage::METHOD
         ));
+    }
+
+    #[test]
+    fn a_new_daemon_receives_the_last_text_of_each_open_document() {
+        let mut state = ProxyState::default();
+        handle(&mut state, initialize());
+        handle(&mut state, initialized_by_daemon(RequestId::from(1)));
+        let document = |uri: &str, version: i32, text: &str| {
+            serde_json::json!({
+                "uri": uri, "languageId": "typescript", "version": version, "text": text
+            })
+        };
+        let open = "file:///tmp/proj/src/open.ts";
+        let closed = "file:///tmp/proj/src/closed.ts";
+        for (method, params) in [
+            (Initialized::METHOD, serde_json::json!({})),
+            (
+                DidOpenTextDocument::METHOD,
+                serde_json::json!({ "textDocument": document(open, 1, "a") }),
+            ),
+            (
+                DidChangeTextDocument::METHOD,
+                serde_json::json!({
+                    "textDocument": { "uri": open, "version": 2 },
+                    "contentChanges": [{ "text": "b" }]
+                }),
+            ),
+            (
+                DidOpenTextDocument::METHOD,
+                serde_json::json!({ "textDocument": document(closed, 1, "c") }),
+            ),
+            (
+                DidCloseTextDocument::METHOD,
+                serde_json::json!({ "textDocument": { "uri": closed } }),
+            ),
+        ] {
+            let notification = Notification {
+                method: method.to_owned(),
+                params,
+            };
+            handle(&mut state, from_editor(notification));
+        }
+        let stopped = DaemonClosedEvent {
+            exit: DaemonExit::Stopped,
+            error: None,
+        };
+        handle(&mut state, ProxyEvent::DaemonClosed(stopped));
+
+        let effects = handle(&mut state, initialized_by_daemon(proxy_initialize_id()));
+        let [
+            ProxyEffect::WriteDaemon(Outgoing::Composed(Message::Notification(initialized))),
+            ProxyEffect::WriteDaemon(Outgoing::Composed(Message::Notification(opened))),
+        ] = effects.as_slice()
+        else {
+            panic!("the proxy sends `initialized` and opens one document");
+        };
+        assert_eq!(initialized.method, Initialized::METHOD);
+        assert_eq!(opened.method, DidOpenTextDocument::METHOD);
+        assert_eq!(
+            opened.params,
+            serde_json::json!({ "textDocument": document(open, 2, "b") })
+        );
     }
 }

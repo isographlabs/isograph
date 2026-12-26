@@ -1346,6 +1346,27 @@ mod generation_tests {
     }
 
     #[test]
+    fn a_compile_request_sends_its_errors_to_a_client_that_watches_the_errors() {
+        let mut state = state();
+        let (watcher, _) = connect(&mut state);
+        super::watch_errors(&mut state, watcher, serde_json::Value::Null)
+            .expect("the watch request has unit parameters and a config directory");
+        let (effects, _) = request_compile(&mut state, "src", BROKEN);
+        let methods = effects
+            .iter()
+            .filter_map(|effect| match effect {
+                IsographEffect::PublishDiagnostics(publish) => {
+                    publish.notifications.as_slice().wrap_some()
+                }
+                _ => None,
+            })
+            .flatten()
+            .map(|notification| notification.method.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(methods, ["isograph/errorsChanged"]);
+    }
+
+    #[test]
     fn an_errors_request_reports_a_file_that_the_watcher_did_not_report_yet() {
         let mut state = state();
         let (effects, messages) = request_project(&mut state, "isograph/errors", "src", BROKEN);

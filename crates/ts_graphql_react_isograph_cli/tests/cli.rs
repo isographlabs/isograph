@@ -2231,6 +2231,29 @@ fn format_replaces_a_file_that_is_open_for_reading() {
 }
 
 #[test]
+fn format_check_fails_for_a_file_that_is_not_formatted_and_does_not_change_it() {
+    let unformatted = "struct  UserId(String)";
+    let daemon = new_model_project(unformatted);
+    let output = daemon.isograph(["format", "--check"].reference());
+    assert_eq!(output.status.code(), 1.wrap_some());
+    let errors = stderr(output.reference());
+    assert!(errors.contains("model.iso needs formatting"), "{errors}");
+    assert_eq!(
+        read_project_file(daemon.reference(), "model.iso"),
+        unformatted
+    );
+}
+
+#[test]
+fn format_fails_for_a_file_with_a_syntax_error_and_prints_its_position() {
+    let daemon = new_model_project("struct UserId(String)\nstruct Name(String");
+    let output = daemon.isograph(["format"].reference());
+    assert_eq!(output.status.code(), 1.wrap_some());
+    let errors = stderr(output.reference());
+    assert!(errors.contains("model.iso:2:12: "), "{errors}");
+}
+
+#[test]
 fn compile_uses_the_config_on_disk() {
     let daemon = new_model_project("struct UserId(String)");
     assert_compiles(daemon.reference());
