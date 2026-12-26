@@ -158,11 +158,7 @@ fn entry_point<TProfile: CompilationProfile>(
     EntryPoint {
         location: name_location(db, literal, loadable.keyword.location)?,
         selected,
-        selections: loadable_selections(
-            db,
-            literal.client,
-            source.literal.iso_literal_text.clone(),
-        ),
+        selections: loadable_selections(db, literal.client, source.text.to_owned()),
     }
     .wrap_some()
 }
@@ -208,7 +204,7 @@ fn field_selections<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> LiteralSelections {
     field_literal(db, client, field).map_or_default(|source| {
-        let text = source.literal.iso_literal_text.clone();
+        let text = source.text.to_owned();
         literal_selections(db, client, parsed_iso_literal(db, text))
     })
 }

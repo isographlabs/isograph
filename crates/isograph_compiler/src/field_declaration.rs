@@ -32,7 +32,7 @@ use crate::resolve_selection::{
     SelectedField, enum_variants, field_key, field_parents, literal_with_key, record_type,
     resolve_selection, resolve_variant,
 };
-use crate::schema::{LiteralContextOf, SelectableLiteral, literal_item};
+use crate::schema::{LiteralContextOf, SelectableLiteral, literal_context, literal_item};
 use crate::selectable_definition::{SelectableDefinition, SelectableFunction};
 use crate::validation::{EnumSelection, ParentType, SelectableKey, TypeSource, no_target_message};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, written_field_name};
@@ -41,7 +41,7 @@ pub(crate) fn field_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<SelectableLiteral<'_, TProfile::HostLanguage>> {
+) -> Option<SelectableLiteral<'_>> {
     let literal = literal_with_key(db, client, field)?;
     literal_item(db, literal)?.selectable(field.selectable)
 }
@@ -62,8 +62,7 @@ pub fn field_literal_context<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)> {
-    let source = field_literal(db, client, field)?;
-    (source.id.path, source.literal.context.as_ref()?).wrap_some()
+    literal_context(db, field_literal(db, client, field)?.id)
 }
 
 pub fn field_declaration_diagnostic(field: SelectableKey) -> Diagnostic {

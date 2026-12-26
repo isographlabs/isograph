@@ -33,8 +33,8 @@ use crate::resolve_selection::{
 use crate::selectable_definition::{SelectableDefinition, SelectableFunction, definitions_in_item};
 use crate::validation::SelectableKey;
 use crate::{
-    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsoLiteral, IsographDb, LiteralId,
-    NameProblem, iso_literal, iso_literal_start, parsed_iso_literal,
+    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, LiteralId, NameProblem,
+    iso_literal, iso_literal_start, parsed_iso_literal,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -429,7 +429,7 @@ pub fn loadable_literals<TProfile: CompilationProfile>(
         .loadables
         .iter()
         .filter_map(|literal| literal_item(db, literal.dereference()))
-        .map(|source| loadable_text(source.literal.iso_literal_text.as_str()))
+        .map(|source| loadable_text(source.text))
         .collect()
 }
 
@@ -477,7 +477,7 @@ pub fn embedded_entity_names<TProfile: CompilationProfile>(
         .iter()
         .filter_map(|name| {
             let source = source_entity_definitions(db, client, name.dereference())
-                .find(|source| source.literal.context.is_some())?;
+                .find(|source| literal_context(db, source.id).is_some())?;
             (name.dereference(), keyword_of(source.item)).wrap_some()
         })
         .collect()
@@ -501,12 +501,17 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
     name: EntityName,
 ) -> DiagnosticResult<Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)>> {
     entity_literal(db, client, name)
-        .map(|source| {
-            source.and_then(|literal| {
-                (literal.id.path, literal.literal.context.as_ref()?).wrap_some()
-            })
-        })
+        .map(|source| source.and_then(|source| literal_context(db, source.id)))
         .map_err(|_| unknown_entity_diagnostic(name))
+}
+
+/// `None` when no host file contains the literal.
+pub(crate) fn literal_context<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+) -> Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)> {
+    let source = iso_literal(db, literal).as_ref()?;
+    (literal.path, source.context.as_ref()?).wrap_some()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
@@ -673,13 +678,13 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
         .collect()
 }
 
-type EntityLiteral<'db, THost> = SourceIsoLiteralItem<'db, THost, &'db EntityDeclaration>;
+type EntityLiteral<'db> = SourceIsoLiteralItem<'db, &'db EntityDeclaration>;
 
 pub(crate) fn entity_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> Result<Option<EntityLiteral<'_, TProfile::HostLanguage>>, ()> {
+) -> Result<Option<EntityLiteral<'_>>, ()> {
     if built_in(name).is_some() {
         return None.wrap_ok();
     }
@@ -690,7 +695,7 @@ pub(crate) fn first_entity_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> Option<EntityLiteral<'_, TProfile::HostLanguage>> {
+) -> Option<EntityLiteral<'_>> {
     source_entity_definitions(db, client, name).next()
 }
 
@@ -698,7 +703,7 @@ pub(crate) fn source_entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> impl Iterator<Item = EntityLiteral<'_, TProfile::HostLanguage>> {
+) -> impl Iterator<Item = EntityLiteral<'_>> {
     literals_declaring_entity(db, client, name)
         .iter()
         .filter_map(move |literal| literal_item(db, literal.dereference())?.entity())
@@ -710,38 +715,37 @@ pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     key: SelectableKey,
-) -> impl Iterator<Item = SelectableLiteral<'_, TProfile::HostLanguage>> {
+) -> impl Iterator<Item = SelectableLiteral<'_>> {
     literals_of_field(db, client, key)
         .into_iter()
         .filter_map(move |literal| literal_item(db, literal)?.selectable(key.selectable))
 }
 
-pub(crate) struct SourceIsoLiteralItem<'db, THost: HostLanguage, TItem = &'db IsoLiteralItem> {
+pub(crate) struct SourceIsoLiteralItem<'db, TItem = &'db IsoLiteralItem> {
     pub id: LiteralId,
-    pub literal: &'db IsoLiteral<THost::LiteralContext>,
+    pub text: &'db str,
     pub item: TItem,
 }
 
-pub(crate) type SelectableLiteral<'db, THost> =
-    SourceIsoLiteralItem<'db, THost, SelectableDefinition<'db>>;
+pub(crate) type SelectableLiteral<'db> = SourceIsoLiteralItem<'db, SelectableDefinition<'db>>;
 
-impl<'db, THost: HostLanguage> SourceIsoLiteralItem<'db, THost> {
-    pub(crate) fn entity(self) -> Option<EntityLiteral<'db, THost>> {
+impl<'db> SourceIsoLiteralItem<'db> {
+    pub(crate) fn entity(self) -> Option<EntityLiteral<'db>> {
         let IsoLiteralItem::Entity(item) = self.item else {
             return None;
         };
         SourceIsoLiteralItem {
             id: self.id,
-            literal: self.literal,
+            text: self.text,
             item,
         }
         .wrap_some()
     }
 
-    pub(crate) fn selectable(self, name: SelectableName) -> Option<SelectableLiteral<'db, THost>> {
+    pub(crate) fn selectable(self, name: SelectableName) -> Option<SelectableLiteral<'db>> {
         SourceIsoLiteralItem {
             id: self.id,
-            literal: self.literal,
+            text: self.text,
             item: definitions_in_item(self.item)
                 .find(|definition| definition.name().item == name)?,
         }
@@ -753,12 +757,12 @@ impl<'db, THost: HostLanguage> SourceIsoLiteralItem<'db, THost> {
 pub(crate) fn literal_item<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
-) -> Option<SourceIsoLiteralItem<'_, TProfile::HostLanguage>> {
+) -> Option<SourceIsoLiteralItem<'_>> {
     let source = iso_literal(db, literal).as_ref()?;
     let parsed = parsed_iso_literal(db, source.iso_literal_text.clone());
     SourceIsoLiteralItem {
         id: literal,
-        literal: source,
+        text: source.iso_literal_text.as_str(),
         item: source.declaration(parsed).ok()??,
     }
     .wrap_some()
