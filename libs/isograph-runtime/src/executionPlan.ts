@@ -366,6 +366,9 @@ function execute(
     record,
     capturedValues,
   );
+  if (values.length === 0) {
+    throw new Error('The plan of a `fn` has no value to return.');
+  }
   return [values[values.length - 1], dispose];
 }
 
