@@ -96,8 +96,33 @@ A `fn` can be called as long as something uses it, and not only until the cleanu
 The type of the parameter decides it, as the reader AST does for a result upstream (`libs/isograph-react/src/core/areEqualWithDeepComparison.ts`).
 
 - A `struct` or an `enum`: the members, or the variant and its payload, are equal by their own types.
-- An opaque entity: the host language defines its type, and so it also defines when two values are equal. The TypeScript generator has the comparison of each built-in entity next to its type. `Array<T>` has `ReadonlyArray<T>` and compares the items in order, and `String`, `Number`, `Boolean`, `Root` and `Unit` use `Object.is`. An opaque entity of the author uses `Object.is`, because its value can contain functions, promises or private state.
-- A type parameter: the values are the same by `Object.is`.
+- An opaque entity: the author gives the comparison with the type. Without one, it has the default comparison of the host language, which is `Object.is` in TypeScript.
+- A built-in entity: `String`, `Number`, `Boolean`, `Root` and `Unit` have the default comparison too. `Array<T>` is the only one that needs its own: the host language compares the items in order with the comparison of `T`.
+- A type parameter of a generic entity: the comparison of the type argument. A type parameter of a field, as in `field<T> Root.foo(value: T)`: the values are the same by `Object.is`, because the type is not known where the function is generated.
+
+```ts
+type DraftValue = { readonly id: string; readonly save: () => void };
+
+export const Draft = iso(`entity Draft`)<DraftValue>((a, b) => a.id === b.id);
+export const Environment = iso(`entity Environment`)<{ readonly url: string }>();
+export const Box = iso(`entity Box<T>`)<<T>() => BoxValue<T>>(
+  (equalT) => (a, b) => a.label === b.label && equalT(a.item, b.item),
+);
+```
+
+The comparison of a generic entity receives one comparison for each type parameter. `iso.ts` has these types:
+
+```ts
+type Equal<T> = (a: T, b: T) => boolean;
+// from libs/isograph-runtime/src/isoTypes.ts, after
+export type Entity = <TBacking>(equal?: Equal<TBacking>) => TBacking;
+// for `entity Box<T>`, with one parameter for each type parameter
+<TBacking extends () => unknown>(
+  equal?: (equalT: Equal<unknown>) => Equal<ReturnType<TBacking>>,
+) => TBacking
+```
+
+`T` is `unknown` in the comparison, so the function can only pass a value of the type `T` to `equalT`. Nothing checks the answer of the function. If it says that two different drafts are equal, two pages share one draft.
 
 `self` is compared by `Object.is`. It is the ID, or the record itself when the record has no ID.
 
