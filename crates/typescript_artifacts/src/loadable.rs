@@ -16,7 +16,7 @@ use crate::module::{
 };
 use crate::names::{GeneratedFile, GeneratedModule, STEPS, loadable_hash, record_plan_hash};
 use crate::param_type::item_type;
-use crate::{TypeScriptLiteralContext, printed, swc};
+use crate::{NpmPackage, TypeScriptLiteralContext, printed, swc};
 
 const PARAMETERS: &str = "parameters";
 const ENVIRONMENT: &str = "environment";
@@ -28,7 +28,8 @@ pub(crate) fn loadable_artifact<TProfile: CompilationProfile>(
     text: LoadableText,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
 {
     printed(loadable_module(db, client, text)?)
 }
@@ -42,7 +43,8 @@ pub(crate) fn loadable_module<TProfile: CompilationProfile>(
     text: LoadableText,
 ) -> DiagnosticResult<TypeScriptModule>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
 {
     let loadable = anonymous_field(db, client, text).clone_err()?;
     let key = loadable_record_plan_key(db, client, text).clone_err()?;

@@ -22,7 +22,7 @@ use crate::names::{
     GeneratedModule, RECORD_PLAN, STEPS, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE,
     record_plan_hash, variant_tag,
 };
-use crate::{TypeScriptLiteralContext, printed};
+use crate::{NpmPackage, TypeScriptLiteralContext, printed};
 
 #[memo(raw)]
 pub(crate) fn record_plan_artifact<TProfile: CompilationProfile>(
@@ -31,7 +31,8 @@ pub(crate) fn record_plan_artifact<TProfile: CompilationProfile>(
     key: LoadablePlanKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
 {
     printed(record_plan_module(db, client, key.reference())?)
 }
@@ -45,7 +46,8 @@ pub(crate) fn record_plan_module<TProfile: CompilationProfile>(
     key: &LoadablePlanKey,
 ) -> DiagnosticResult<TypeScriptModule>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
 {
     let record_plan = nested_record_plan(db, client, key.clone()).clone_err()?;
     let file = GeneratedModule::RecordPlans(record_plan_hash(db, key));

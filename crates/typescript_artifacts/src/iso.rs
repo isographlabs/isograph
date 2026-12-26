@@ -20,7 +20,7 @@ use crate::module::{
     TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{GeneratedModule, loadable_hash};
-use crate::{TypeScriptLiteralContext, printed};
+use crate::{NpmPackage, TypeScriptLiteralContext, printed};
 
 const LITERAL_TYPE_PARAM: &str = "T";
 
@@ -34,7 +34,8 @@ pub(crate) fn iso_artifact<TProfile: CompilationProfile>(
     client: ClientId,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
 {
     printed(iso_module(db, client)?)
 }
@@ -45,7 +46,8 @@ pub(crate) fn iso_module<TProfile: CompilationProfile>(
     client: ClientId,
 ) -> DiagnosticResult<TypeScriptModule>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
 {
     let mut imports = ModuleImports::default();
     let iso = imports.identifier(LocalName::Generated(ISO))?;

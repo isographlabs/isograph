@@ -14,7 +14,7 @@ use crate::module::{
     TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{CONSTRUCTED_FIELD, FieldArtifact, GeneratedModule, READER_SELECTION_SET};
-use crate::{TypeScriptLiteralContext, printed};
+use crate::{NpmPackage, TypeScriptLiteralContext, printed};
 
 #[memo(raw)]
 pub(crate) fn output_type_artifact<TProfile: CompilationProfile>(
@@ -23,7 +23,8 @@ pub(crate) fn output_type_artifact<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
 {
     printed(output_type_module(db, client, field)?)
 }
@@ -34,7 +35,8 @@ pub(crate) fn output_type_module<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<TypeScriptModule>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, PluginLibrary = NpmPackage>,
 {
     let kind = selectable_kind(db, client, field).clone_err()?;
     let directives = field_directive_set(db, client, field).clone_err()?;
