@@ -7,7 +7,8 @@ A plugin provides entities and fields, and a project can use several plugins at 
 - Core is the crates `isograph_compiler`, `isograph_lsp` and `isograph_cli`. It knows entities, fields, selections and the plan. It knows a plugin as a name and a function that returns declarations. It does not know GraphQL, a schema, a query, a request or TypeScript.
 - The plugin is the crate `graphql_plugin`. It knows the GraphQL schema and iso syntax, and the names of the functions in its library. It does not know TypeScript, SWC, the plan or the project's files. It depends on `common_lang_types` and `graphql_schema_parser` and not on core, so it cannot call core.
 - The generator of the host language is `typescript_artifacts`. It knows the plan and TypeScript. For a plugin it knows one value, the npm package of the library. It does not know which plugin that is.
-- The profile is `crates/ts_graphql_react_isograph_cli/src/main.rs`. It is the only place that names the plugin, the generator and the package together. Plugins are compiled into the `isograph` binary.
+- A binary passes its plugins to `isograph_cli::run`. Core has no list of plugins and no default. The binary `isograph` passes none. The binary `isograph-graphql`, from the crate `isograph_graphql_cli`, passes the plugin `graphql`. Its `main.rs` is the only file that names the plugin, the generator and the package together. A user who wants other plugins compiles a binary with a `main` of a few lines. No plugin is loaded at run time.
+- Only plain data goes in and out of a plugin: the config, the contents of files, text with locations, and errors. A plugin never receives the database or a callback. A plugin can therefore call a WebAssembly module that is compiled into the binary: a small wrapper in Rust implements the functions of the interface. The interface does not support a module that is loaded at run time.
 - The runtime is `@isograph/runtime`. It runs the steps of a plan and their cleanups. It does not know plugins.
 - The library of the plugin is `@isograph/graphql`. It knows GraphQL responses and the types of the runtime. It does not know the schema or the project. A second host language needs its own library with functions of the same names.
 - The author's code has selections, components and one function that sends a request. It does not call the plugin.
@@ -145,13 +146,20 @@ If the token may not read a field that can be null, the server returns `null` an
 ```rust
 // from crates/common_lang_types/src/plugin.rs
 pub struct Plugin<TLibrary> {
+    /// The key of the plugin in the section `plugins` of the config.
     pub name: PluginName,
     /// What the generator of the host language needs to import the library.
     pub library: TLibrary,
-    pub declarations: fn(&[PluginFile<'_>]) -> ProvidedDeclarations,
+    /// Reads the value under the key of the plugin, and returns the files that
+    /// the compiler loads and watches for the plugin.
+    pub files: fn(&serde_json::Value) -> Result<Vec<PluginPath>, PluginConfigError>,
+    /// Returns what the plugin declares when it reads these files.
+    pub declarations: fn(&serde_json::Value, &[PluginFile<'_>]) -> ProvidedDeclarations,
 }
-/// The name in the config.
 pub struct PluginName(pub &'static str);
+/// The path of a file, relative to the folder of the config file.
+pub struct PluginPath(pub String);
+pub struct PluginConfigError(pub String);
 pub struct PluginFile<'a> { pub path: RelativePathToSourceFile, pub contents: &'a str }
 /// The declarations, and the errors of the files.
 pub type ProvidedDeclarations = (Vec<ProvidedDeclaration>, Vec<Diagnostic<DefinitionLocation>>);
@@ -178,9 +186,19 @@ pub struct DefinitionLocation { pub path: RelativePathToSourceFile, pub span: Fi
 pub enum DeclarationId { Provided(ProvidedDeclarationId), Literal(LiteralId) }
 /// `index` is the position in the result of `declarations`.
 pub struct ProvidedDeclarationId { pub client: ClientId, pub plugin: PluginName, pub index: usize }
+
+// from crates/isograph_graphql_cli/src/main.rs
+const GRAPHQL: Plugin<NpmPackage> = graphql_plugin::plugin(NpmPackage("@isograph/graphql"));
+fn main() -> ExitCode {
+    isograph_cli::run::<TypeScript>(&[GRAPHQL])
+}
+// from crates/isograph_cli/src/lib.rs
+/// Runs the command line of a compiler with these plugins. Panics if two of
+/// them have one name.
+pub fn run<TProfile: CompilationProfile>(plugins: &'static [PluginOf<TProfile>]) -> ExitCode;
 ```
 
-`declarations` is the whole interface in step 1. Core calls it in a memo, for each plugin that the config names, when a file of that plugin changes. It receives the files that the config lists for the plugin, with the unsaved text of the editor if there is one. It returns data. It cannot write a file, print code, read a selection, read a file that the config does not list, or change a declaration of the author or of another plugin, because it receives none of these and its crate does not depend on core.
+`files` and `declarations` are the whole interface in step 1. Core calls `files` when the config changes. It calls `declarations` in a memo, for each plugin that the config names, when the config or a file of that plugin changes. `declarations` receives the files in the order in which `files` returned them, with the unsaved text of the editor if there is one. It returns data. It cannot write a file, print code, read a selection, read a file that `files` did not return, or change a declaration of the author or of another plugin, because it receives none of these and its crate does not depend on core.
 
 Everything about a selected field is in this data: its type, its function and its constants. Core asks for it once for all fields and not at each selection, because in step 1 the text of a request depends only on the field. For the GitHub schema, all 861 requests together select 759,000 characters of fields.
 
@@ -190,26 +208,33 @@ Everything about a selected field is in this data: its type, its function and it
 // from crates/isograph_compiler/src/host_language.rs
 pub trait HostLanguage: Send + Sync + Sized + 'static {
     /// What the generator needs to import the library of a plugin.
-    type PluginLibrary: Copy + 'static;
+    type PluginLibrary: Copy + Debug + Sync + 'static;
     // the other items do not change
 }
-pub trait CompilationProfile: 'static {
-    type HostLanguage: HostLanguage;
-    const PLUGINS: &'static [Plugin<<Self::HostLanguage as HostLanguage>::PluginLibrary>] = &[];
+pub type PluginOf<TProfile> = Plugin<<<TProfile as CompilationProfile>::HostLanguage as HostLanguage>::PluginLibrary>;
+// from crates/isograph_compiler/src/database.rs
+impl<TProfile: CompilationProfile> IsographDb<TProfile> {
+    pub fn new(plugins: &'static [PluginOf<TProfile>]) -> Self;
+    pub fn plugins(&self) -> &'static [PluginOf<TProfile>];
 }
 // from crates/isograph_compiler/src/selectable_definition.rs, which #1964 adds
 pub enum SelectableFunction { Attached, SelectMember, SelectListMember, Library(ProvidedDeclarationId) }
 // from crates/isograph_compiler/src/provided_declarations.rs
+/// What this plugin declares. `None` when the config does not name the plugin,
+/// or when the config or one of the files has an error that prevents the call.
+#[memo]
+fn declarations_of_plugin<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, plugin: PluginName) -> Option<ProvidedDeclarations>;
 /// The function of a provided field, and the library that exports it.
 pub fn library_function<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, id: ProvidedDeclarationId) -> DiagnosticResult<(<TProfile::HostLanguage as HostLanguage>::PluginLibrary, &LibraryFunction)>;
 /// The provided declarations that the author's literals name, and those that these name.
 pub fn used_provided_declarations<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId) -> BTreeSet<ProvidedDeclarationId>;
 /// The errors of the files of each plugin, then those of its declarations.
-pub fn provided_declaration_errors<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId) -> Vec<Diagnostic>;
+pub fn provided_declaration_errors<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId) -> Vec<Diagnostic<DefinitionLocation>>;
 ```
 
+- `run` passes the plugins to the daemon through `App::Context` of `freddie_cli`, and the daemon creates the database with them. Pico does not track the field `plugins` of the database. A memo can read it, because it never changes after the database is created.
 - The index of declarations holds a `DeclarationId` where it holds a `LiteralId` today. The derived order puts provided declarations before the author's. The first definition of a name counts, and each later one is an error, as today.
-- `iso_literal` returns the text of a provided declaration, and `name_location` calls `location_of`. They are separate memos. When a line is added to the schema, all places move and no text changes, so only the readers of places run again.
+- `literal_item` reads the text of a provided declaration from the memo `provided_text`, and `name_location` calls `location_of`. `iso_literal` returns only literals of the author. When a line is added to the schema, all places move and no text changes, so only the readers of places run again.
 - A provided `fn`, a provided `field` without a function, and a `struct` with one are errors at the place of the declaration.
 
 ### What the generator needs
@@ -218,8 +243,6 @@ pub fn provided_declaration_errors<TProfile: CompilationProfile>(db: &IsographDb
 // from crates/typescript_artifacts/src/lib.rs
 #[derive(Clone, Copy, Debug)]
 pub struct NpmPackage(pub &'static str); // `HostLanguage::PluginLibrary` of TypeScript
-// from crates/ts_graphql_react_isograph_cli/src/main.rs
-const PLUGINS: &'static [Plugin<NpmPackage>] = &[graphql_plugin::plugin(NpmPackage("@isograph/graphql"))];
 ```
 
 For `SelectableFunction::Library`, the TypeScript generator calls `library_function`. It does four things that differ from an author's field:
@@ -261,15 +284,67 @@ The runtime calls `request` when it runs the step. The library cannot read what 
 
 ### The config and the files
 
-```rust
-// from crates/isograph_config/src/compilation_options.rs, in `IsographProjectConfig`
-/// The plugins that the project uses, by name.
-#[serde(default)] pub plugins: BTreeMap<String, PluginConfig>,
-/// `files` holds glob patterns with the syntax of `source_files`.
-#[serde(deny_unknown_fields)] pub struct PluginConfig { pub files: Vec<String> }
+```json
+{
+  "source_files": ["src/**/*.tsx"],
+  "plugins": { "graphql": { "schema": "schema.graphql" } }
+}
 ```
 
-`demos/blog/isograph.config.json` has `"plugins": { "graphql": { "files": ["schema.graphql"] } }`. A name that is not in `PLUGINS` is an error of the config: "This compiler has no plugin `rest`. It has `graphql`." The compiler watches and loads these files and does not search them for iso literals.
+```rust
+// from crates/isograph_config/src/compilation_options.rs, in `IsographProjectConfig`
+/// The plugins that the project uses. Each key is the name of a plugin that
+/// is compiled into the compiler. The plugin decides what the value can be.
+#[serde(default)]
+pub plugins: BTreeMap<String, serde_json::Value>,
+
+// from crates/graphql_plugin/src/lib.rs
+/// The value under the key `graphql` in the section `plugins` of the config.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct GraphQLConfig {
+    /// The path of the schema, relative to the folder of the config file.
+    schema: String,
+}
+
+// from crates/isograph_compiler/src/configured_plugins.rs
+/// A plugin that the config names.
+pub struct ConfiguredPlugin {
+    pub plugin: PluginName,
+    /// The value under the key of the plugin.
+    pub config: serde_json::Value,
+    pub files: Vec<RelativePathToSourceFile>,
+}
+/// The plugins that the config names, and the errors of the section `plugins`.
+/// A plugin with an error in its own section is not in the list.
+pub type ConfiguredPlugins = (Vec<ConfiguredPlugin>, Vec<Diagnostic<Option<FileSpan>>>);
+#[memo]
+pub fn configured_plugins<TProfile: CompilationProfile>(db: &IsographDb<TProfile>) -> ConfiguredPlugins;
+/// An error for each file that a plugin needs and that `client` cannot read.
+#[memo]
+pub fn unreadable_plugin_files<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId) -> Vec<Diagnostic<Option<FileSpan>>>;
+
+// from crates/isograph_cli/src/discover.rs
+/// The files that the compiler loads. A mistake in the patterns of
+/// `source_files` does not affect the files of the plugins.
+pub(crate) struct ProjectFiles {
+    pub globs: ConfigResult<ProjectGlobs>,
+    pub plugin_files: ConfigResult<BTreeSet<RelativePathToSourceFile>>,
+}
+```
+
+- Core reads the keys of `plugins` and passes the value under a key to the plugin of that name. A plugin without a key is not called.
+- A mistake in the section is an error of the config file. The messages are:
+  - "The config of the plugin `graphql` is not valid: unknown field `schem`, expected `schema`"
+  - "This compiler has no plugin `rest`. It has `graphql`."
+  - "The plugin `graphql` cannot read `../schema.graphql`, because it is not in the folder of the config file."
+  - "The plugin `graphql` cannot read `__isograph/schema.graphql`, because it is in the folder of the generated files."
+  - "The plugin `graphql` needs the file `schema.graphql`, which does not exist."
+- Each of these errors is at the whole value under the key. `serde_json::Value` has no positions, so core finds the value in the text of the config, and the plugin cannot say which part of the value is wrong. A later improvement is that a plugin receives the JSON text of its value and that `PluginConfigError` has a position in it. The output of a `.js` or `.ts` config has no positions, so its errors have none either.
+- A mistake in the value of one plugin does not affect the source files, the other plugins or `isograph format`. The compiler writes no files while the config has an error.
+- The JSON schema of the config describes `plugins` as an object with any value for each name, because it is generated without the plugins.
+- The compiler loads and watches the files and does not search them for iso literals. It watches only the folder of the config, so a file outside of it is an error. The path can be a link. The compiler notices a change of the file that the link leads to only when that file is in the folder of the config.
+- The Babel plugin and the SWC plugin accept the key and do not use it.
 
 ### Places in the schema
 
@@ -391,16 +466,20 @@ This section is speculation. Nothing in it is built or tested, except that two p
 
 ## 8. Pull requests
 
-1. `Plugin` with `name` and `declarations`, `PluginFile`, `ProvidedDeclaration`, `PLUGINS` and `DeclarationId` exist. The index and the lookups read provided declarations, with their places. `DefinitionLocation` moves to `common_lang_types`, and `RelatedInformation` has a `DeclarationId`. No profile has a plugin, so users notice nothing.
-2. The editor uses the places: the lines of the whole text, find references, and rename of an author's field on a provided entity.
-3. `project_errors` reports `provided_declaration_errors`.
-4. `LibraryFunction`, `HostLanguage::PluginLibrary` and `SelectableFunction::Library` exist, and the TypeScript generator prints them. This PR lands after #1964 and #1998.
-5. The generator writes files only for `used_provided_declarations`.
-6. The config accepts `plugins`. The compiler watches the files, and the editor shows their errors and sends their unsaved text.
-7. The crate `graphql_plugin` provides types, unions, links and the fields of `Query` without arguments. `@isograph/graphql` has `request` and `requestList` with their types, and both throw. `demos/blog` is checked in with its generated files and its graph. `.github/workflows/js.yml` runs its type check, and `scripts/regenerate-demo-graphs.sh` writes its graph. Until here the demo does not run.
-8. `request` and `requestList` send requests, and `setNetwork` exists. `demos/blog` runs in a browser against a small server in the demo.
-9. Fields with arguments, enums and input objects, in one PR each.
-10. Step 3: core computes `SelectedRecord`, then the plugin has `constants`.
+1. Three refactors: `DefinitionLocation` moves to `common_lang_types` (#2159), a definition holds the text of its literal (#2160), and the index of declarations holds a `DeclarationId` (#2161).
+2. The interface: the types of `plugin.rs`, `HostLanguage::PluginLibrary`, the argument of `run`, the crate `graphql_plugin` and the binary `isograph-graphql`. The plugin declares nothing, and core only stores the list. This PR needs `App::Context` in `freddie_cli`. A small PR above it builds the binary in the release job on each platform. Publishing it is not decided.
+3. The config accepts `plugins` and reports the mistakes in it.
+4. The compiler loads and watches the files of the plugins, and reports a file that it cannot read. Nothing reads the texts yet.
+5. The compiler calls `declarations`. The index and the lookups read provided declarations, with their places. `RelatedInformation` has a `DeclarationId` (#2162).
+6. The editor uses the places: the lines of the whole text, find references, and rename of an author's field on a provided entity (#2163).
+7. `project_errors` reports `provided_declaration_errors` (#2164).
+8. `SelectableFunction::Library` exists, and the TypeScript generator prints the `LibraryFunction`. This PR lands after #1964 and #1998.
+9. The generator writes files only for `used_provided_declarations`.
+10. The VS Code extension sends the unsaved text of a schema, and the editor shows the errors in it.
+11. The crate `graphql_plugin` provides types, unions, links and the fields of `Query` without arguments. `@isograph/graphql` has `request` and `requestList` with their types, and both throw. `demos/blog` is checked in with its generated files and its graph. `.github/workflows/js.yml` runs its type check, and `scripts/regenerate-demo-graphs.sh` writes its graph. Until here the demo does not run.
+12. `request` and `requestList` send requests, and `setNetwork` exists. `demos/blog` runs in a browser against a small server in the demo.
+13. Fields with arguments, enums and input objects, in one PR each.
+14. Step 3: core computes `SelectedRecord`, then the plugin has `constants`.
 
 ## Open questions
 
@@ -413,11 +492,15 @@ This section is speculation. Nothing in it is built or tested, except that two p
    - The plugin provides `field User.refetched to User @disposable`, which requests the user by its ID, and the author writes `fn() => refetched { bio }`. Core does not change, and the selection shows that a request is sent.
    - The recommendation is the second option, and #2043 is closed.
 3. Is one request for each link acceptable until step 3? `posts { author { name } }` sends one request for each post, also when all posts have the same author. The library can collect the requests of one microtask into one HTTP call, which removes the extra round trips but not the repeated data. The recommendation is to accept it, because the demo is small and the alternative puts all members of the author into every query for posts.
+4. What happens to the provided declarations while the config has an error? This needs an answer before PR 5.
+   - With the types of section 3, `declarations_of_plugin` returns `None` while the config does not parse or the value of the plugin is wrong. Each name of the schema is then undefined, so one mistake in the config causes an error at every use.
+   - The source files do not have this problem. `ProjectFiles` keeps the patterns of the last valid config and the paths of the plugin files, so their texts stay in the database.
+   - `ProjectFiles` does not solve it for the declarations. It belongs to the task that reads the disk, and it has only paths. `declarations` also needs the value of the plugin, which the database reads from the current text of the config.
 
 ## What was tested
 
-- `demos/blog` was compiled with the branch of #1964. A script then made the changes that PR 4 describes in the generated files. The type check passes, and it reports `name.valu` as an error. With the library of PR 8 and a small server function, both pages rendered in Node with the requests of section 2. A cleanup aborted the open requests, a failed `author` reached `readPromise`, and no rejection was unhandled.
+- `demos/blog` was compiled with the branch of #1964. A script then made the changes that PR 8 describes in the generated files. The type check passes, and it reports `name.valu` as an error. With the library of PR 12 and a small server function, both pages rendered in Node with the requests of section 2. A cleanup aborted the open requests, a failed `author` reached `readPromise`, and no rejection was unhandled.
 - The get-or-create store of #2112, with `selfKey`, sent one request for equal constants and one ID, and another request for another text or ID.
 - The computation of `SelectedRecord` ran on the real plans, with a test for each rule about members, variants, links, `fn` and `Whole`, except for a field on every type.
-- The list `PLUGINS` with two plugins compiled in an earlier prototype. The interface of section 3 compiled in a separate file with stand-ins for the types of core.
-- Not tested: the changes in the editor, the config, the time to check all declarations of the GitHub schema, and the generator itself.
+- PRs 2 to 4 have tests: the config with its errors, the files on disk, and the binary `isograph-graphql` with a config that names the plugin.
+- Not tested: the changes in the editor, the time to check all declarations of the GitHub schema, and the generator itself.
