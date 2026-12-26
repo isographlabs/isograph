@@ -175,11 +175,12 @@ pub enum IsographEvent {
     Timer(freddie_timer::TimerFired<TimerPayload>),
 }
 
-/// A new version of the config, and of the source files that its globs match.
+/// A new version of the config, of the source files that its globs match and of
+/// the files that its plugins need.
 #[derive(Clone, Debug)]
 pub struct ConfigChangedEvent {
     pub config: isograph_compiler::ConfigFile,
-    /// Empty if the config is invalid.
+    /// Has no source files if the config or one of its globs is invalid.
     pub scan: DiskScanEvent,
 }
 

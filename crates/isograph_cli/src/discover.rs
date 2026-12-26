@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::net::{Ipv4Addr, TcpStream};
@@ -7,6 +8,7 @@ use std::process::Command;
 
 use common_lang_types::{
     AbsolutePath, ConfigDirectoryNotUtf8, CurrentWorkingDirectory, Diagnostic, FileSpan, Plugin,
+    RelativePathToSourceFile,
 };
 use freddie_cli::Instance;
 use isograph_compiler::{ConfigFile, ConfigResult, ConfigText, ProjectGlobs, read_plugin_sections};
@@ -215,7 +217,15 @@ pub(crate) fn check_config<TLibrary>(
         |error: Diagnostic<_>| invalid_config(config_path, file.reference(), error.reference());
     config_globs(file.reference()).map_err(invalid)?;
     let config = file.parse().map_err(invalid)?;
-    let (_, errors) = read_plugin_sections(file.reference(), config.reference(), plugins);
+    let folder = config_path
+        .directory()
+        .join_artifact_folder(config.artifact_folder.reference());
+    let (_, errors) = read_plugin_sections(
+        file.reference(),
+        config.reference(),
+        folder.reference(),
+        plugins,
+    );
     match errors.into_iter().next() {
         Some(error) => invalid(error).wrap_err(),
         None => ().wrap_ok(),
@@ -241,6 +251,52 @@ pub(crate) fn config_globs(config: &ConfigFile) -> ConfigResult<ProjectGlobs> {
         ProjectGlobs::new(settings.reference())
             .map_err(|error| error.map_location(|pattern| config.pattern_span(pattern)))
     })
+}
+
+/// The files that the compiler loads. A mistake in the patterns of
+/// `source_files` does not affect the files of the plugins.
+pub(crate) struct ProjectFiles {
+    pub globs: ConfigResult<ProjectGlobs>,
+    pub plugin_files: ConfigResult<BTreeSet<RelativePathToSourceFile>>,
+}
+
+impl ProjectFiles {
+    /// A plugin with an error in its section has no files.
+    pub(crate) fn new<TLibrary>(
+        file: &ConfigFile,
+        config_directory: CurrentWorkingDirectory,
+        plugins: &[Plugin<TLibrary>],
+    ) -> Self {
+        let plugin_files = file.parse().map(|config| {
+            let folder = config_directory.join_artifact_folder(config.artifact_folder.reference());
+            let (configured, _) =
+                read_plugin_sections(file, config.reference(), folder.reference(), plugins);
+            configured
+                .into_iter()
+                .flat_map(|configured| configured.files)
+                .collect::<BTreeSet<_>>()
+        });
+        Self {
+            globs: config_globs(file),
+            plugin_files,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn without_plugins(globs: ProjectGlobs) -> Self {
+        Self {
+            globs: globs.wrap_ok(),
+            plugin_files: BTreeSet::new().wrap_ok(),
+        }
+    }
+
+    /// Takes each part that has an error from `previous`.
+    pub(crate) fn or(self, previous: Self) -> Self {
+        Self {
+            globs: self.globs.or(previous.globs),
+            plugin_files: self.plugin_files.or(previous.plugin_files),
+        }
+    }
 }
 
 /// Reads the config file, or runs it if it is a script.

@@ -8,7 +8,7 @@ use common_lang_types::{
     relative_path_from_absolute_and_working_directory,
 };
 use isograph_compiler::{
-    ArtifactFolder, CompilationProfile, ConfigResult, DirectoryWalk, IncludeFile, ProjectGlobs,
+    ArtifactFolder, CompilationProfile, DirectoryWalk, IncludeFile, PluginOf, ProjectGlobs,
 };
 use notify::event::{EventAttributes, MetadataKind, ModifyKind};
 use notify::{Event, EventHandler, EventKind, RecommendedWatcher, RecursiveMode, WatcherKind};
@@ -20,7 +20,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tracing::{debug, error, info, warn};
 
 use crate::deletable_folder::{FolderId, folder_id};
-use crate::discover::ConfigPath;
+use crate::discover::{ConfigPath, ProjectFiles};
 use crate::event::{ArtifactsChangedEvent, ConfigChangedEvent, DiskScanEvent, ProjectRequest};
 
 const DEBOUNCE: Duration = Duration::from_millis(100);
@@ -241,18 +241,27 @@ fn is_replaced(events: &[DebouncedEvent], folder: &Path) -> bool {
     })
 }
 
-/// Reads the config and every source file that its globs match.
+/// Reads the config, every source file that its globs match and the files of
+/// its plugins.
 pub(crate) fn read_project<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
+    plugins: &[PluginOf<TProfile>],
     on_unreadable: impl FnMut(UnreadableFileError),
-) -> (ConfigChangedEvent, ConfigResult<ProjectGlobs>) {
+) -> (ConfigChangedEvent, ProjectFiles) {
     let config = crate::discover::read_config(config_path);
-    let globs = crate::discover::config_globs(config.reference());
-    let scan = match globs.as_ref() {
-        Ok(globs) => scan_project::<TProfile>(config_path, globs, on_unreadable),
-        Err(_) => DiskScanEvent::default(),
-    };
-    (ConfigChangedEvent { config, scan }, globs)
+    let directory = config_path.directory();
+    let files = ProjectFiles::new(config.reference(), directory, plugins);
+    let mut scan = files
+        .globs
+        .as_ref()
+        .map_or_default(|globs| scan_project::<TProfile>(config_path, globs, on_unreadable));
+    files
+        .plugin_files
+        .iter()
+        .flatten()
+        .copied()
+        .for_each(|file| read_plugin_file(&mut scan, directory, file));
+    (ConfigChangedEvent { config, scan }, files)
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -267,9 +276,10 @@ pub(crate) enum ReadProjectError {
 /// path of a source file is not UTF-8. An invalid config is not a failure.
 pub(crate) fn try_read_project<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
-) -> Result<(ConfigChangedEvent, ConfigResult<ProjectGlobs>), ReadProjectError> {
+    plugins: &[PluginOf<TProfile>],
+) -> Result<(ConfigChangedEvent, ProjectFiles), ReadProjectError> {
     let mut first_error = None;
-    let project = read_project::<TProfile>(config_path, |error| {
+    let project = read_project::<TProfile>(config_path, plugins, |error| {
         first_error.get_or_insert(error);
     });
     match first_error {
@@ -296,8 +306,71 @@ fn whole_project() -> BTreeMap<RelativePathToSourceFile, SourceFileEvent> {
     )])
 }
 
+/// Reads the source files and the files of plugins that `events` can have
+/// changed.
+pub(crate) fn scan_changes<TProfile: CompilationProfile>(
+    events: &[DebouncedEvent],
+    files: &ProjectFiles,
+    config_path: &ConfigPath,
+) -> DiskScanEvent {
+    let directory = config_path.directory();
+    let mut result = files
+        .globs
+        .as_ref()
+        .ok()
+        .and_then(|globs| {
+            let changes = categorize_and_filter_events(events, globs, config_path)?;
+            scan::<TProfile>(config_path, globs, changes, warn_unreadable).wrap_some()
+        })
+        .unwrap_or_default();
+    files
+        .plugin_files
+        .iter()
+        .flatten()
+        .copied()
+        .filter(|file| {
+            let path = directory.join(*file);
+            is_changed(events, path.as_path())
+                // An edit of the file that a link leads to has the path of that
+                // file. A path that leads to no file is read each time.
+                || AbsolutePath::canonicalize(path.as_path())
+                    .map_or(true, |target| is_changed(events, target.as_path()))
+        })
+        .for_each(|file| read_plugin_file(&mut result, directory, file));
+    result
+}
+
+/// Whether an event is about `file` or a folder above it. Reading a file causes
+/// access events.
+fn is_changed(events: &[DebouncedEvent], file: &Path) -> bool {
+    events.iter().any(|event| {
+        event.need_rescan()
+            || (!matches!(event.kind, EventKind::Access(_))
+                && event.paths.iter().any(|path| file.starts_with(path)))
+    })
+}
+
+/// A link is read under its own path, because the config names that path.
+fn read_plugin_file(
+    scan: &mut DiskScanEvent,
+    config_directory: CurrentWorkingDirectory,
+    file: RelativePathToSourceFile,
+) {
+    let path = config_directory.join(file);
+    match std::fs::read_to_string(path.as_path()) {
+        Ok(text) => scan.files.push((file, text.wrap_ok())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            scan.complete_subtrees.insert(file);
+        }
+        Err(error) => {
+            let error = UnreadableFileError { path, error };
+            scan.files.push((file, error.diagnostic().wrap_err()));
+        }
+    }
+}
+
 /// Reads what changed at the paths of `changes`.
-pub(crate) fn scan<TProfile: CompilationProfile>(
+fn scan<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
     globs: &ProjectGlobs,
     changes: BTreeMap<RelativePathToSourceFile, SourceFileEvent>,
@@ -325,7 +398,7 @@ pub(crate) fn scan<TProfile: CompilationProfile>(
     scan
 }
 
-pub(crate) fn categorize_and_filter_events(
+fn categorize_and_filter_events(
     events: &[DebouncedEvent],
     globs: &ProjectGlobs,
     config_path: &ConfigPath,
@@ -749,7 +822,9 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Instant;
 
-    use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
+    use common_lang_types::{
+        AbsolutePath, Plugin, PluginName, PluginPath, RelativePathToSourceFile,
+    };
     use isograph_compiler::{
         CompilationProfile, ExtractedIsoLiterals, HostLanguage, IncludeFile, ProjectGlobs,
     };
@@ -763,10 +838,10 @@ mod tests {
     use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
     use super::{
-        DiskRequest, SourceFileEvent, categorize_and_filter_events, changed_artifacts, scan,
-        scan_project, start, warn_unreadable,
+        DiskRequest, SourceFileEvent, categorize_and_filter_events, changed_artifacts,
+        read_project, scan, scan_changes, scan_project, start, warn_unreadable,
     };
-    use crate::discover::{ConfigPath, absolute_path_for_test, config_path_for_test};
+    use crate::discover::{ConfigPath, ProjectFiles, absolute_path_for_test, config_path_for_test};
     use crate::event::DiskScanEvent;
     use crate::state::{IsographState, handle};
     use crate::test_profile::source_path;
@@ -987,6 +1062,98 @@ mod tests {
             "a".wrap_some()
         );
         assert!(contents(h.state.reference(), "src/b.rs").is_none());
+    }
+
+    /// Ingests an event of a project whose plugin needs `api/schema.txt`.
+    fn ingest_with_plugin(h: &mut Harness, kind: EventKind, path: &str) {
+        let event = Event::new(kind).add_path(h.abs(path));
+        let files = ProjectFiles {
+            globs: h.globs.clone().wrap_ok(),
+            plugin_files: BTreeSet::from([interned("api/schema.txt")]).wrap_ok(),
+        };
+        let scan = scan_changes::<InHostProfile>(
+            &[DebouncedEvent::new(event, Instant::now())],
+            files.reference(),
+            h.config_path.reference(),
+        );
+        handle(&mut h.state, scan.to());
+    }
+
+    const SAVED: EventKind = EventKind::Modify(ModifyKind::Data(DataChange::Any));
+
+    #[test]
+    fn a_file_of_a_plugin_is_read_when_it_or_its_folder_changes() {
+        let mut h = Harness::new(&["src/**/*.in"]);
+        h.write("api/schema.txt", "1");
+        h.write("api/other.txt", "");
+        ingest_with_plugin(&mut h, EventKind::Any, "api");
+        assert_eq!(
+            contents(h.state.reference(), "api/schema.txt").as_deref(),
+            "1".wrap_some()
+        );
+        assert!(contents(h.state.reference(), "api/other.txt").is_none());
+
+        h.write("api/schema.txt", "2");
+        ingest_with_plugin(&mut h, SAVED, "api/schema.txt");
+        assert_eq!(
+            contents(h.state.reference(), "api/schema.txt").as_deref(),
+            "2".wrap_some()
+        );
+
+        std::fs::remove_file(h.abs("api/schema.txt")).expect("the test wrote the file");
+        ingest_with_plugin(&mut h, SAVED, "api/schema.txt");
+        assert!(contents(h.state.reference(), "api/schema.txt").is_none());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_file_of_a_plugin_is_read_when_the_target_of_its_link_changes() {
+        let mut h = Harness::new(&["src/**/*.in"]);
+        h.write("shared.txt", "1");
+        std::fs::create_dir(h.abs("api")).expect("the test owns the project");
+        std::os::unix::fs::symlink("../shared.txt", h.abs("api/schema.txt"))
+            .expect("the test owns the project");
+        ingest_with_plugin(&mut h, SAVED, "shared.txt");
+        assert_eq!(
+            contents(h.state.reference(), "api/schema.txt").as_deref(),
+            "1".wrap_some()
+        );
+    }
+
+    const SCHEMA: Plugin<()> = Plugin {
+        name: PluginName("schema"),
+        library: (),
+        files: |_| PluginPath("schema.txt".to_owned()).wrap_vec().wrap_ok(),
+        declarations: |_, _, _| Default::default(),
+    };
+
+    #[test]
+    fn a_wrong_glob_does_not_affect_the_files_of_plugins() {
+        let h = Harness::new(&[]);
+        h.write(
+            "isograph.config.json",
+            r#"{ "source_files": ["a**"], "plugins": { "schema": {} } }"#,
+        );
+        h.write("schema.txt", "");
+        let mut state = IsographState::<InHostProfile>::new(
+            h.config_path.clone(),
+            isograph_compiler::ClientId(0),
+            &[SCHEMA],
+        );
+        let (change, _) =
+            read_project::<InHostProfile>(h.config_path.reference(), &[SCHEMA], warn_unreadable);
+        handle(&mut state, change.to());
+        let db = state.db.reference();
+        let client = isograph_compiler::ClientId(1);
+        assert!(isograph_compiler::project_globs(db).is_err());
+        assert_eq!(
+            isograph_compiler::unreadable_plugin_files(db, client).as_slice(),
+            []
+        );
+        assert!(
+            !isograph_compiler::source_file_paths(db, client)
+                .contains(interned("schema.txt").reference())
+        );
     }
 
     #[test]

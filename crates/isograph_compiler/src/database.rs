@@ -1,14 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
+use std::path::Path;
 
 use common_lang_types::{
     ClientId, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, RelativePathToSourceFile,
 };
+use intern::Lookup;
 use pico::{Database, SourceId, Storage};
 use pico_macros::{Db, Source, memo};
 use prelude::Postfix;
 
 use crate::built_ins_file::{self, built_ins_path};
+use crate::project_globs::can_hold_literals;
 use crate::{CompilationProfile, IncludeFile, PluginOf, project_globs};
 
 #[derive(Debug, Db)]
@@ -167,8 +170,16 @@ pub fn source_file_paths<TProfile: CompilationProfile>(
                 )
             })
             .collect::<BTreeSet<_>>(),
-        // The files on disk were read with the last valid config.
-        (Err(_), _) | (_, None) => on_disk.collect(),
+        // The files on disk were read with the last valid config. Some of them
+        // can be files of plugins.
+        (Err(_), _) | (_, None) => on_disk
+            .filter(|path| {
+                matches!(
+                    can_hold_literals::<TProfile>(Path::new(path.lookup())),
+                    IncludeFile::Include
+                )
+            })
+            .collect(),
     };
     paths.extend(built_ins_path(db));
     paths
