@@ -36,7 +36,7 @@ mod type_parameter_for_path;
 mod validation;
 
 pub use anonymous_field::anonymous_field;
-pub use built_ins_file::built_ins_file;
+pub use built_ins_file::{BUILT_INS, built_ins_file};
 pub use common_lang_types::{
     ArtifactFolder, ArtifactPath, ClientId, DefinitionLocation, EntityNameAndSelectableName,
     FileSpan, IsoLiteralStartIndex, LiteralEdit, LiteralId, LiteralSpan, QuickFix,
@@ -97,7 +97,7 @@ pub use project_graph::{
     EntryPoint, EntryPointField, EntryPointSelection, GraphSelection, GraphSelectionItem,
     ProjectGraph, RootField, project_graph,
 };
-pub use provided_texts::provided_files;
+pub use provided_texts::{plugin_file_errors, provided_files};
 pub use record_plan_key::{RecordPlanKey, RecordPlanReader};
 pub use resolve_selection::{SelectionDetails, overlapping_field_definitions};
 pub use schema::{

@@ -7,7 +7,7 @@ use clap::{CommandFactory, FromArgMatches, Parser};
 use common_lang_types::Plugin;
 use freddie_cli::{App, Instance};
 use freddie_single_instance::Pid;
-use isograph_compiler::{CompilationProfile, PluginOf};
+use isograph_compiler::{BUILT_INS, CompilationProfile, PluginOf};
 use prelude::Postfix;
 
 mod adapter;
@@ -46,10 +46,10 @@ mod write_artifacts;
 mod write_file;
 
 /// Runs the command line of a compiler with these plugins. Panics if two of
-/// them have one name.
+/// them have one name, or if one is called `built_ins`.
 #[expect(clippy::print_stderr)]
 pub fn run<TProfile: CompilationProfile>(plugins: &'static [PluginOf<TProfile>]) -> ExitCode {
-    assert_different_names(plugins);
+    assert_valid_names(plugins);
     // The arguments are parsed first, so `--help` prints and a bad flag exits
     // before the lock is taken. The matches are kept next to the parsed `Cli`
     // because `run_lifecycle_verb` reads the arguments as written from the
@@ -88,12 +88,18 @@ pub fn run<TProfile: CompilationProfile>(plugins: &'static [PluginOf<TProfile>])
     }
 }
 
-fn assert_different_names<TLibrary>(plugins: &[Plugin<TLibrary>]) {
+/// Some file systems ignore case, and each name is the name of a file.
+fn assert_valid_names<TLibrary>(plugins: &[Plugin<TLibrary>]) {
     let mut names = BTreeSet::new();
     for plugin in plugins {
         assert!(
-            names.insert(plugin.name),
-            "Two plugins have the name `{}`.",
+            plugin.name.0.to_lowercase() != BUILT_INS,
+            "A plugin cannot have the name `{BUILT_INS}`, because the compiler provides \
+             `{BUILT_INS}.iso`."
+        );
+        assert!(
+            names.insert(plugin.name.0.to_lowercase()),
+            "Two plugins have the name `{}`. Uppercase and lowercase letters count as the same.",
             plugin.name
         );
     }
@@ -251,17 +257,26 @@ mod tests {
     use common_lang_types::{Plugin, PluginName};
     use prelude::Postfix;
 
-    use super::assert_different_names;
+    use super::assert_valid_names;
 
     #[test]
-    #[should_panic(expected = "Two plugins have the name `graphql`.")]
+    #[should_panic(expected = "Two plugins have the name `GraphQL`.")]
     fn two_plugins_with_one_name_are_a_panic() {
-        let plugin = Plugin {
-            name: PluginName("graphql"),
+        assert_valid_names(&[plugin("graphql"), plugin("GraphQL")]);
+    }
+
+    #[test]
+    #[should_panic(expected = "A plugin cannot have the name `built_ins`")]
+    fn a_plugin_with_the_name_of_the_built_ins_is_a_panic() {
+        assert_valid_names(&[plugin("Built_Ins")]);
+    }
+
+    fn plugin(name: &'static str) -> Plugin<()> {
+        Plugin {
+            name: PluginName(name),
             library: (),
             files: |_| Vec::new().wrap_ok(),
             declarations: |_, _, _| Default::default(),
-        };
-        assert_different_names(&[plugin, plugin]);
+        }
     }
 }

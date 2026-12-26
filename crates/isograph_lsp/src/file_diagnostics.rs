@@ -1,8 +1,10 @@
+use std::collections::BTreeMap;
+
 use common_lang_types::RelativePathToSourceFile;
 use intern::string_key::StringKey;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, compiler_errors_in_file,
-    file_contents, name_location, parsed_iso_literal,
+    file_contents, name_location, parsed_iso_literal, plugin_file_errors,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -96,6 +98,30 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
         })
         .collect::<Vec<_>>()
         .wrap_some()
+}
+
+/// Returns the errors that the plugins found in their files.
+#[memo]
+pub fn lsp_diagnostics_for_plugin_files<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeMap<RelativePathToSourceFile, Vec<FileDiagnostic>> {
+    plugin_file_errors(db, client)
+        .iter()
+        .map(|(path, errors)| {
+            let text = file_contents(db, client, path.dereference());
+            let line_index = LineIndex::new(text.as_deref().unwrap_or_default());
+            let diagnostics = errors
+                .iter()
+                .map(|error| FileDiagnostic {
+                    range: line_index.range(error.location),
+                    message: error.message,
+                    related_information: Vec::new(),
+                })
+                .collect();
+            (path.dereference(), diagnostics)
+        })
+        .collect()
 }
 
 /// Returns the parse errors of the iso literals of a Markdown document.

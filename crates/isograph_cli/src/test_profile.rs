@@ -2,13 +2,15 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use common_lang_types::{
+    DefinitionLocation, Diagnostic, FileSpan, Plugin, PluginName, PluginPath, ProvidedDeclarations,
     RelativePathToSourceFile, relative_path_from_absolute_and_working_directory,
 };
 use freddie_timer::{TimerEffect, TimerFired, TimerGuard};
-use isograph_compiler::{ClientId, CompilationProfile, IsographDb};
-use isograph_extract_typescript::TypeScriptHostLanguage;
+use isograph_compiler::{ClientId, CompilationProfile, ConfigFile, ConfigText, IsographDb};
+use isograph_extract_typescript::{NpmPackage, TypeScriptHostLanguage};
 use pico::Database;
 use prelude::Postfix;
+use span::Span;
 
 use crate::discover::{absolute_path_for_test, config_path_for_test};
 use crate::effect::{IsographEffect, WriteArtifactsEffect};
@@ -22,6 +24,40 @@ pub(crate) struct TestProfile;
 
 impl CompilationProfile for TestProfile {
     type HostLanguage = TypeScriptHostLanguage;
+}
+
+/// Provides the text of `shapes.ts`. Each `?` in it is an error.
+const SHAPES: Plugin<NpmPackage> = Plugin {
+    name: PluginName("shapes"),
+    library: NpmPackage("shapes"),
+    files: |_| PluginPath("shapes.ts".to_owned()).wrap_vec().wrap_ok(),
+    declarations: |_, files, _| ProvidedDeclarations {
+        iso_text: files.iter().map(|file| file.contents).collect(),
+        errors: files
+            .iter()
+            .flat_map(|file| {
+                file.contents.match_indices('?').map(|(start, mark)| {
+                    let span = FileSpan(Span::from_usize(start, start + mark.len()));
+                    let path = file.path;
+                    Diagnostic::new("This is not a shape.", DefinitionLocation { path, span })
+                })
+            })
+            .collect(),
+        ..Default::default()
+    },
+};
+
+/// A project that uses the plugin `shapes`, with this text of `shapes.ts`.
+pub(crate) fn state_with_shapes(shapes: &str) -> IsographState<TestProfile> {
+    let config_path = config_path_for_test(Path::new("/tmp/proj"));
+    let mut state = IsographState::new(config_path, ClientId(0), &[SHAPES]);
+    state.db.set(ConfigFile::Readable(ConfigText::Json(
+        r#"{ "source_files": ["**"], "plugins": { "shapes": null } }"#.to_owned(),
+    )));
+    state
+        .db
+        .insert_disk_file(source_path("shapes.ts"), shapes.to_owned());
+    state
 }
 
 /// Returns the timer that `guard` belongs to.

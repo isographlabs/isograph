@@ -1,9 +1,16 @@
+use std::collections::BTreeSet;
 use std::path::Path;
 
-use common_lang_types::ArtifactPath;
+use common_lang_types::{ArtifactPath, EntityName};
 use isograph_config::ISOGRAPH_FOLDER;
+use isograph_parser::{StandaloneItem, standalone_items};
+use pico_macros::memo;
+use prelude::Postfix;
 
-const FILE_NAME: &str = "built_ins.iso";
+use crate::{CompilationProfile, IsographDb, parsed_iso_literal};
+
+/// The name of the file without its extension.
+pub const BUILT_INS: &str = "built_ins";
 
 /// The folder in the artifact folder whose files are source files.
 const SOURCES_FOLDER: &str = "sources";
@@ -20,11 +27,28 @@ pub(crate) const TEXT: &str = concat!(
 
 /// The generated file that declares the built-in entities.
 pub fn built_ins_file() -> (ArtifactPath, String) {
-    (path_in_artifact_folder(), TEXT.to_owned())
+    (path_in_artifact_folder(BUILT_INS), TEXT.to_owned())
 }
 
-fn path_in_artifact_folder() -> ArtifactPath {
-    ArtifactPath::try_from(format!("{SOURCES_FOLDER}/{FILE_NAME}"))
+/// The names of the entities that `built_ins.iso` declares.
+#[memo]
+pub(crate) fn built_in_entity_names<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+) -> BTreeSet<EntityName> {
+    standalone_items(TEXT)
+        .filter_map(|item| match item {
+            StandaloneItem::Declaration(range) => {
+                let parsed = parsed_iso_literal(db, TEXT[range].to_owned());
+                parsed.entity()?.name.item.0.wrap_some()
+            }
+            StandaloneItem::Comment(_) => None,
+        })
+        .collect()
+}
+
+/// The path of the file `<name>.iso` of the sources folder.
+pub(crate) fn path_in_artifact_folder(name: &str) -> ArtifactPath {
+    ArtifactPath::try_from(format!("{SOURCES_FOLDER}/{name}.iso"))
         .expect("the name of a file in a folder is the path of an artifact")
 }
 

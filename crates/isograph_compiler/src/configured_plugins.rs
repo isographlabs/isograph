@@ -45,6 +45,18 @@ pub fn configured_plugins<TProfile: CompilationProfile>(
     }
 }
 
+#[memo]
+pub(crate) fn configured_plugin<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    name: PluginName,
+) -> Option<ConfiguredPlugin> {
+    let (configured, _) = configured_plugins(db);
+    configured
+        .iter()
+        .find(|configured| configured.plugin == name)
+        .cloned()
+}
+
 /// An error for each file that a plugin needs and that `client` cannot read.
 #[memo]
 pub fn unreadable_plugin_files<TProfile: CompilationProfile>(

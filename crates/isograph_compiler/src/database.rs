@@ -11,7 +11,7 @@ use pico_macros::{Db, Source, memo};
 use prelude::Postfix;
 
 use crate::project_globs::can_hold_literals;
-use crate::provided_texts::provided_texts;
+use crate::provided_texts::{provided_text, provided_text_paths, provided_texts};
 use crate::{CompilationProfile, IncludeFile, PluginOf, project_globs};
 
 #[derive(Debug, Db)]
@@ -90,14 +90,16 @@ pub struct EditorBufferLanguage {
 }
 
 /// Returns `client`'s editor buffer of `path` when there is one, and otherwise
-/// the file on disk. The compiler has the texts of `provided_texts`.
+/// the file on disk. A path of `provided_texts` has the text of its provider.
 fn read_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<Result<&str, &Diagnostic>> {
-    if let Some(text) = provided_texts(db).get(path.reference()) {
-        return text.as_str().wrap_ok().wrap_some();
+    if let Some(provider) = provided_texts(db).get(path.reference()) {
+        return provided_text(db, client, provider.dereference())?
+            .wrap_ok()
+            .wrap_some();
     }
     match db.try_get(EditorBuffer::id_for_key(
         EditorBufferKey { client, path }.reference(),
@@ -146,7 +148,7 @@ pub fn document_language<TProfile: CompilationProfile>(
 }
 
 /// Returns the source file paths on disk, the paths of `client`'s editor
-/// buffers and the paths of `provided_texts`.
+/// buffers and the paths of `provided_text_paths`.
 #[memo]
 pub fn source_file_paths<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -181,7 +183,7 @@ pub fn source_file_paths<TProfile: CompilationProfile>(
             })
             .collect(),
     };
-    paths.extend(provided_texts(db).keys());
+    paths.extend(provided_text_paths(db, client));
     paths
 }
 
