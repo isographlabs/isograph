@@ -4,13 +4,14 @@ use common_lang_types::{RelativePathToSourceFile, SelectionName, TypeParameterNa
 use isograph_compiler::{
     ClientId, CompilationProfile, CompletionCandidate, EntityKeyword, IsographDb, SelectionParent,
     annotation_that_can_name_a_type_parameter, directives_to_add, entity_for_match_arms_path,
-    entity_named, entity_names, item_context, selectables_for_record,
+    entity_named, entity_names, item_context, keys_for_entity, selectables_for_record,
     type_parameters_for_annotation, variables_in_scope, variants_for_entity, written_description,
 };
 use isograph_parser::{
-    ArmPattern, IsographResolutionNode, MatchArmsPath, SelectionItemParent,
-    SelectionNameWrapperParent, TypeAnnotationPath, VariableDeclaration, VariableNameWrapperParent,
-    VariantNameWrapperParent, canonical_type, items_that_parsed, parse_iso_literal, resolve_offset,
+    ArmPattern, IsographResolutionNode, MatchArmsPath, ObjectLiteralPath, SelectionItemParent,
+    SelectionNameWrapperParent, TypeAnnotationPath, ValueKeyNameWrapperParent, VariableDeclaration,
+    VariableNameWrapperParent, VariantNameWrapperParent, canonical_type, items_that_parsed,
+    parse_iso_literal, resolve_offset,
 };
 use prelude::Postfix;
 use span::Span;
@@ -88,6 +89,12 @@ fn completion_items<TProfile: CompilationProfile>(
             annotation_that_can_name_a_type_parameter(name.reference())
                 .map(|annotation| type_items(db, client, annotation))
         }
+        IsographResolutionNode::ValueKeyNameWrapper(name) => match name.parent.reference() {
+            ValueKeyNameWrapperParent::ObjectEntry(entry) => {
+                key_items(db, client, entry.parent.parent.reference()).wrap_some()
+            }
+            ValueKeyNameWrapperParent::RecordKeyDeclaration(_) => None,
+        },
         IsographResolutionNode::IsographDirectiveNameWrapper(name) => {
             directives_to_add(name.parent.parent.reference())
                 .map(|name| {
@@ -124,7 +131,6 @@ fn completion_items<TProfile: CompilationProfile>(
         | IsographResolutionNode::ObjectLiteral(_)
         | IsographResolutionNode::Argument(_)
         | IsographResolutionNode::ObjectEntry(_)
-        | IsographResolutionNode::ValueKeyNameWrapper(_)
         | IsographResolutionNode::VariableDeclarationSlot(_)
         | IsographResolutionNode::VariableDeclarationList(_)
         | IsographResolutionNode::VariableDeclaration(_)
@@ -283,6 +289,21 @@ fn constant_items<TProfile: CompilationProfile>(
             })
     });
     booleans.chain(variants)
+}
+
+fn key_items<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    record: &ObjectLiteralPath<'_>,
+) -> Vec<lsp_types::CompletionItem> {
+    let written = items_that_parsed(record.inner.0.reference())
+        .map(|entry| entry.item.name.item.0)
+        .collect::<BTreeSet<_>>();
+    keys_for_entity(db, client, record.parent.inner.entity.item.name.item.0)
+        .iter()
+        .filter(|candidate| !written.contains(&candidate.name))
+        .map(|candidate| completion_item(candidate, lsp_types::CompletionItemKind::PROPERTY))
+        .collect()
 }
 
 /// A type parameter hides an entity with the same name.
@@ -998,6 +1019,48 @@ mod tests {
         ] {
             assert_eq!(labels_at(marked), labels(&[]), "{marked}");
         }
+    }
+
+    #[test]
+    fn a_record_value_offers_the_keys_that_it_does_not_write() {
+        for (value, names) in [
+            ("Range { | }", ["from", "until"].as_slice()),
+            ("Range { fr| }", ["from", "until"].as_slice()),
+            ("Range { |: 1 }", ["from", "until"].as_slice()),
+            ("Range { from: 1, | }", ["until"].as_slice()),
+            ("Range { |, until: 1 }", ["from"].as_slice()),
+            ("Range { until: , | }", ["from"].as_slice()),
+            ("Range { |", ["from", "until"].as_slice()),
+            ("[Range { | }]", ["from", "until"].as_slice()),
+            ("Missing { | }", [].as_slice()),
+            ("Pet { | }", [].as_slice()),
+            ("Option { | }", [].as_slice()),
+        ] {
+            let marked = format!(
+                "iso(`struct Range {{ from: Number, until: Number }}`) iso(`field Pet.card {{ set({value}) }}`)"
+            );
+            assert_eq!(labels_at(marked.as_str()), labels(names), "{value}");
+        }
+    }
+
+    #[test]
+    fn a_key_is_offered_with_its_type_and_its_description() {
+        let items = items_at(
+            r#"iso(`struct Range<T> { from: Array<T> @description("The start.") }`) iso(`fn() => set(Range { | })`)"#,
+        )
+        .expect("the caret is in a literal");
+        let [from] = items.as_slice() else {
+            panic!("the struct has one key");
+        };
+        assert_eq!(
+            from.kind,
+            lsp_types::CompletionItemKind::PROPERTY.wrap_some()
+        );
+        assert_eq!(from.detail, "Array<T>".to_owned().wrap_some());
+        assert_eq!(
+            from.documentation,
+            lsp_types::Documentation::String("The start.".to_owned()).wrap_some()
+        );
     }
 
     #[test]

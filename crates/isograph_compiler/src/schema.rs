@@ -209,6 +209,10 @@ fn record_keys(
     declaration: &EntityDeclaration,
     key: ValueKeyName,
 ) -> impl Iterator<Item = &RecordKeyDeclaration> {
+    declared_keys(declaration).filter(move |entry| entry.key.item.0 == key)
+}
+
+fn declared_keys(declaration: &EntityDeclaration) -> impl Iterator<Item = &RecordKeyDeclaration> {
     declaration
         .body
         .iter()
@@ -218,7 +222,6 @@ fn record_keys(
             EntityBody::Wrapper(_) | EntityBody::Enum(_) => None,
         })
         .flat_map(|record| items_that_parsed(record.0.reference()))
-        .filter(move |entry| entry.item.key.item.0 == key)
         .map(|entry| entry.item.reference())
 }
 
@@ -596,6 +599,29 @@ pub fn variants_for_entity<TProfile: CompilationProfile>(
         candidates
             .entry(variant.name.item.0)
             .or_insert_with(|| variant_candidate(variant));
+    });
+    candidates.into_values().collect()
+}
+
+/// The keys that a value of `entity` writes, by name.
+#[memo]
+pub fn keys_for_entity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+) -> Vec<CompletionCandidate<ValueKeyName>> {
+    let Ok(Some(literal)) = entity_literal(db, client, entity) else {
+        return Vec::new();
+    };
+    let mut candidates = BTreeMap::new();
+    declared_keys(literal.item).for_each(|key| {
+        candidates
+            .entry(key.key.item.0)
+            .or_insert_with(|| CompletionCandidate {
+                name: key.key.item.0,
+                description: written_description(key.directive_set.as_ref()),
+                detail: canonical_type(key.type_.item.reference()).wrap_some(),
+            });
     });
     candidates.into_values().collect()
 }

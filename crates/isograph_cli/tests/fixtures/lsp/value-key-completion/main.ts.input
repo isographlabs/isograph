@@ -1,0 +1,10 @@
+iso(`struct Range { from: Number @description("The first year."), until: Number }`);
+export const page = iso(`field Root.page(range: Range)`)(page);
+export const load = iso(`
+  fn() => page(Range {
+    from: 1
+    
+  })
+`);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":5,"character":4}}}

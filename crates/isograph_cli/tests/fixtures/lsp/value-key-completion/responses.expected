@@ -1,0 +1,2 @@
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"This record does not write the key `until`.","range":{"end":{"character":3,"line":6},"start":{"character":15,"line":3}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/main.ts"}}
+{"id":1,"jsonrpc":"2.0","result":[{"detail":"Number","kind":10,"label":"until"}]}
