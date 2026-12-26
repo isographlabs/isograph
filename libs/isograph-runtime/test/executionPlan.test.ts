@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, expectTypeOf, test } from 'vitest';
 import {
   applyDirectly,
   createNoopStore,
+  execute as executeInStore,
   getPromiseState,
   readFields,
   readMatch,
@@ -24,7 +25,11 @@ import {
 } from '../src/index';
 import type { ExecutionPlan } from '../src/executionPlan';
 
-const { execute } = createNoopStore();
+const execute = (
+  plan: ExecutionPlan,
+  variables: Parameters<typeof executeInStore>[2],
+  record: unknown,
+) => executeInStore(createNoopStore(), plan, variables, record);
 
 let log: Array<string> = [];
 beforeEach(() => {
@@ -232,7 +237,7 @@ const constructionsOf = (name: string): ReadonlyArray<string> =>
 
 test('the values and the variables of a plan reject the index of the other', () => {
   type Values = Parameters<ReturnType<typeof readFields>>[0]['values'];
-  type Variables = Parameters<Store['execute']>[1];
+  type Variables = Parameters<typeof executeInStore>[2];
   expectTypeOf<Values[ValueIndex]>().toBeUnknown();
   expectTypeOf<Variables[VariableIndex]>().toBeUnknown();
   // @ts-expect-error
@@ -245,6 +250,59 @@ test('a `fn` whose plan has no value throws', () => {
   expect(() => execute([], [], null)).toThrow(
     'The plan of a `fn` has no value to return.',
   );
+});
+
+test('the runtime asks the store of the page for each field with an identity', () => {
+  const uses: Array<unknown> = [];
+  const store: Store = {
+    findOrConstruct(self, name, args, construct) {
+      const [value, cleanup] = construct();
+      uses.push([name, self, args]);
+      return [
+        value,
+        () => {
+          cleanup();
+          uses.push(`end ${name}`);
+        },
+      ];
+    },
+  };
+  const card = (name: string): ExecutionPlan[number] => ({
+    kind: 'ConstructOpaqueField',
+    field: () => name,
+    identity: { name },
+    selfKey: 'id',
+    args: [variable(0)],
+    data: null,
+  });
+  const plan: ExecutionPlan = [
+    card('User.Card'),
+    {
+      kind: 'ConstructField',
+      field: selectMember('id'),
+      identity: null,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'Loadable',
+      plan: () => ({ steps: [card('User.Details')], selectionSets: [] }),
+      capturedVariables: [0 as VariableIndex],
+      capturedValues: [],
+    },
+  ];
+  const [load, dispose] = executeInStore(store, plan, ['large'], { id: 7 });
+  const [details] = (load as () => ItemCleanupPair<unknown>)();
+  dispose();
+  expect(details).toBe('User.Details');
+  expect(uses).toEqual([
+    ['User.Card', 7, ['large']],
+    ['User.Details', 7, ['large']],
+    'end User.Details',
+    'end User.Card',
+  ]);
 });
 
 describe('createNoopStore', () => {

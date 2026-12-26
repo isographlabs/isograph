@@ -80,6 +80,7 @@ pub(crate) enum ImportedName {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
 #[strum(serialize_all = "camelCase")]
 pub(crate) enum RuntimeFunctionName {
+    Execute,
     ReadFields,
     ReadMatch,
     ReadRecord,
