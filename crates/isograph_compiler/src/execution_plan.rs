@@ -961,7 +961,7 @@ mod tests {
     use crate::loadable_step::{LoadablePlanKey, LoadableStep};
     use crate::record_plan_key::RecordPlanKey;
     use crate::schema::loadable_text;
-    use crate::test_profile::{DEMO, DEMO_LOADABLE, TestProfile, key, number, source_path};
+    use crate::test_profile::{self, DEMO, DEMO_LOADABLE, TestProfile, key, number, source_path};
     use crate::validation::SelectableKey;
     use crate::{
         ClientId, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
@@ -982,7 +982,7 @@ mod tests {
 
     /// The database has `files` and a file with the literal [`PAGE`].
     fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
-        let mut db = IsographDb::<TestProfile>::default();
+        let mut db = test_profile::db_with(&[]);
         db.insert_disk_file(source_path("src/loadable.ts"), format!("iso(`{PAGE}`)"));
         for (path, contents) in files {
             db.insert_disk_file(source_path(path), contents.dereference().to_owned());
@@ -1068,7 +1068,7 @@ mod tests {
     }
 
     fn whole_record() -> RecordPlanKey {
-        let db = IsographDb::<TestProfile>::default();
+        let db = test_profile::db_with(&[]);
         RecordPlanKey::new(db.reference(), BTreeSet::from([None]))
     }
 
