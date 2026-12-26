@@ -1,0 +1,5 @@
+struct  Before(String)
+struct Broken {
+  id:
+}
+struct  After(String)

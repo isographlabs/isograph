@@ -26,11 +26,11 @@ pub(crate) struct FormatArgs {
     pub id: ConfigFlag,
     /// Report unformatted files and exit with failure without writing changes.
     #[arg(long)]
-    check: bool,
+    pub check: bool,
 }
 
 #[derive(Debug, thiserror::Error)]
-enum FormatError {
+pub(crate) enum FormatError {
     #[error("{0}")]
     Discover(#[from] DiscoverError),
 }
@@ -48,7 +48,7 @@ pub(crate) fn run<TProfile: CompilationProfile>(args: FormatArgs) -> ExitCode {
     status
 }
 
-fn format_project<TProfile: CompilationProfile>(
+pub(crate) fn format_project<TProfile: CompilationProfile>(
     args: FormatArgs,
     report: &mut impl FnMut(String),
 ) -> Result<(), FormatError> {

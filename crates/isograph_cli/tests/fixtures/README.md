@@ -4,10 +4,15 @@ Each folder here has one kind of fixtures, and each folder in it is a case.
 
 - [`lsp`](lsp/README.md) has the requests of an editor and the responses of the language server.
 - `compile` has projects and what `isograph compile` does with them.
+- `format` has projects and what `isograph format` does with them.
+
+## Projects
+
+A case of `compile` or `format` is a project, with the paths that its files have in a real project. The project can have a file `isograph.config.json`. Without this file, `src/**` are its source files. The test copies the project to a temporary folder and runs the command there. A path in an expected file has `/` between its names on every system, and `<project>` stands for the temporary folder.
 
 ## Compile fixtures
 
-A case is a project, with the paths that its files have in a real project. The project can have a file `isograph.config.json`. Without this file, `src/**` are its source files. The test copies the project to a temporary folder and compiles it with the state, the reader of the disk and the writer of the daemon.
+The test compiles the project with the state, the reader of the disk and the writer of the daemon.
 
 - `compile.expected` is the text that `isograph compile` prints in the folder of the project, without the colors.
 - `generated-files.expected` lists the files that the command wrote. A project with errors gets only `built_ins.iso`. If the config does not parse, the output directory is not known, and the command writes no file.
@@ -30,7 +35,13 @@ struct User {
 1 error
 ```
 
-A path has `/` between its names on every system.
+## Format fixtures
+
+- `check.expected` is the text that `isograph format --check` prints. The test fails if this command changes a file.
+- `format.expected` is the text that `isograph format` prints after that.
+- A file that `isograph format` changes has its new text beside it, for example `src/page.ts.expected` beside `src/page.ts`. A file without an expected file does not change.
+
+Both texts are empty if every file is formatted. Otherwise each line is a message, and the exit status is 1. The command visits the files in the order in which the file system lists them, so the test sorts the messages. The cases show what the command does with the files of a project. The layout of each syntax is in the `format-*` cases of `lsp`.
 
 ## Add or change a case
 
