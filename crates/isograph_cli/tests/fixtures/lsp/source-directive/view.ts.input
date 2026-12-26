@@ -1,0 +1,5 @@
+export const card = iso(`field User.card @source("schema.txt", Option.None) { id }`)(f);
+export const size = iso(`field User.big(a: Number @source("schema.txt", Option.None))`)(f);
+export const user = iso(`field Root.user to User @`)(f);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":2,"character":50}}}

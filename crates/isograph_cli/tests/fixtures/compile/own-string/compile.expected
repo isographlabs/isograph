@@ -4,8 +4,8 @@ struct String(Number)
 
 struct Title(String)
 
-__isograph/sources/built_ins.iso:37:8: The earlier declaration.
-)
+__isograph/sources/built_ins.iso:51:8: The earlier declaration.
+}
 
 entity String @readonly @provided @description("A piece of text.")
        ^^^^^^

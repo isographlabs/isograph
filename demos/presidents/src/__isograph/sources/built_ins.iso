@@ -34,6 +34,20 @@ entity Root @readonly @provided @description(
   "The start of an application. A `fn` literal selects a field of `Root`."
 )
 
+struct SourcePosition @readonly @description(
+  "A position in a file. The first line is 1 and the first column is 1. A column counts UTF-16 code units."
+) {
+  line: Number
+  column: Number
+}
+
+struct SourceRange @readonly @description(
+  "A part of a file. `end` is the position after the last character."
+) {
+  start: SourcePosition
+  end: SourcePosition
+}
+
 entity String @readonly @provided @description("A piece of text.")
 
 entity Unit @readonly @provided @description(

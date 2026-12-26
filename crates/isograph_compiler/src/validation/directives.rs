@@ -10,7 +10,7 @@ use super::DirectiveTarget;
 use crate::check_value::{Callee, check_arguments};
 use crate::directive_set::{
     DirectiveDefinition, description_directive, disposable_directive, id_directive,
-    provided_directive, readonly_directive,
+    provided_directive, readonly_directive, source_directive,
 };
 use crate::entity_definition::declared_body;
 use crate::schema::keyword_of;
@@ -19,17 +19,25 @@ use crate::{ClientId, CompilationProfile, EntityKeyword, IsographDb, LiteralSpan
 impl DirectiveTarget {
     fn accepted_directives(self) -> Vec<DirectiveDefinition> {
         match self {
-            Self::Field => vec![description_directive(), disposable_directive()],
-            Self::RecordKey => vec![description_directive(), id_directive()],
+            Self::Field => vec![
+                description_directive(),
+                disposable_directive(),
+                source_directive(),
+            ],
+            Self::RecordKey => vec![description_directive(), id_directive(), source_directive()],
             Self::Entity(EntityKeyword::Entity) => vec![
                 description_directive(),
                 provided_directive(),
                 readonly_directive(),
+                source_directive(),
             ],
-            Self::Entity(EntityKeyword::Struct | EntityKeyword::Enum) => {
-                vec![description_directive(), readonly_directive()]
-            }
-            Self::Variant | Self::Parameter => description_directive().wrap_vec(),
+            Self::Entity(EntityKeyword::Struct | EntityKeyword::Enum) => vec![
+                description_directive(),
+                readonly_directive(),
+                source_directive(),
+            ],
+            Self::Variant => vec![description_directive(), source_directive()],
+            Self::Parameter => description_directive().wrap_vec(),
             Self::Loadable | Self::Selection => vec![],
         }
     }
@@ -110,7 +118,10 @@ mod tests {
     use crate::{LiteralId, field_argument_definitions, iso_literal_validation_errors};
 
     fn errors_of_field(directives: &str) -> Vec<(String, String)> {
-        let text = format!("field String.a(size: Number) {directives}");
+        errors_of_literal(format!("field String.a(size: Number) {directives}").as_str())
+    }
+
+    fn errors_of_literal(text: &str) -> Vec<(String, String)> {
         let db = db_with(&[("src/a.ts", format!("iso(`{text}`)").as_str())]);
         let literal = LiteralId {
             client: CLIENT,
@@ -190,6 +201,20 @@ mod tests {
             ),
         ] {
             assert_eq!(errors_of_field(directives), expected(&[error]));
+        }
+    }
+
+    #[test]
+    fn a_declaration_a_key_and_a_variant_accept_a_source() {
+        let source = r#"@source("a.txt", Option.None)"#;
+        for text in [
+            format!("entity A {source}"),
+            format!("struct A {source} {{ a: Number {source} }}"),
+            format!("struct A(Number) {source}"),
+            format!("enum A {source} {{ B {source}, C(Number) {source} }}"),
+            format!("field String.a {source}"),
+        ] {
+            assert_eq!(errors_of_literal(text.as_str()), vec![], "{text}");
         }
     }
 

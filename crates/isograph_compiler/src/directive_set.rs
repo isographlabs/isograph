@@ -3,7 +3,7 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use intern::string_key::Intern;
-use iso_types::string_type;
+use iso_types::{option_type, source_range_type, string_type};
 use isograph_parser::{
     Boolean, ConstructorPayload, EntityDeclaration, IsographFieldDirective,
     IsographFieldDirectiveList, NonConstantValue, ParsedIsoLiteral, RecordKeyDeclaration,
@@ -26,6 +26,7 @@ pub const ID_DIRECTIVE: &str = "id";
 pub const DESCRIPTION_DIRECTIVE: &str = "description";
 const READONLY_DIRECTIVE: &str = "readonly";
 const PROVIDED_DIRECTIVE: &str = "provided";
+const SOURCE_DIRECTIVE: &str = "source";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DirectiveDefinition {
@@ -69,6 +70,22 @@ pub(crate) fn description_directive() -> DirectiveDefinition {
             type_: string_type().wrap_ok(),
         }
         .wrap_vec(),
+    }
+}
+
+pub(crate) fn source_directive() -> DirectiveDefinition {
+    DirectiveDefinition {
+        name: SOURCE_DIRECTIVE.intern().to(),
+        parameters: vec![
+            ArgumentDefinition {
+                name: "file".intern().to(),
+                type_: string_type().wrap_ok(),
+            },
+            ArgumentDefinition {
+                name: "range".intern().to(),
+                type_: option_type(source_range_type()).wrap_ok(),
+            },
+        ],
     }
 }
 

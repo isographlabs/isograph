@@ -273,7 +273,7 @@ fn value_items<TProfile: CompilationProfile>(
     parent: &NonConstantValueParent<'_>,
 ) -> Option<Vec<lsp_types::CompletionItem>> {
     let expected = expected_type(db, client, parent);
-    // The only argument that a directive takes is a text.
+    // No value is offered in the arguments of a directive.
     variables_for_value(db, client, parent, expected.as_ref())?
         .map(variable_item)
         .chain(constant_items(db, client, expected.as_ref()))
@@ -1241,7 +1241,17 @@ mod tests {
     /// entities.
     fn types(names: &[&str]) -> Option<Vec<String>> {
         let built_in = [
-            "Array", "Boolean", "Never", "Number", "Option", "Result", "Root", "String", "Unit",
+            "Array",
+            "Boolean",
+            "Never",
+            "Number",
+            "Option",
+            "Result",
+            "Root",
+            "SourcePosition",
+            "SourceRange",
+            "String",
+            "Unit",
         ];
         labels([built_in.as_slice(), names].concat().as_slice())
     }
@@ -1361,9 +1371,10 @@ mod tests {
 
     #[test]
     fn a_directive_that_the_place_accepts_is_offered() {
-        let of_entity = ["description", "readonly"].as_slice();
-        let of_field = ["description", "disposable"].as_slice();
-        let of_key = ["description", "id"].as_slice();
+        let of_entity = ["description", "readonly", "source"].as_slice();
+        let of_field = ["description", "disposable", "source"].as_slice();
+        let of_key = ["description", "id", "source"].as_slice();
+        let description_and_source = ["description", "source"].as_slice();
         let description = ["description"].as_slice();
         for (marked, names) in [
             ("iso(`field Pet.card @|`)", of_field),
@@ -1374,12 +1385,18 @@ mod tests {
             ("iso(`struct Item { key: Number @|`)", of_key),
             ("iso(`entity Item @|`)", of_entity),
             ("iso(`entity Item @read|`)", of_entity),
-            ("iso(`entity Item @readonly @|`)", description),
-            ("iso(`enum Item { Some @| }`)", description),
+            ("iso(`entity Item @readonly @|`)", description_and_source),
+            ("iso(`enum Item { Some @| }`)", description_and_source),
             ("iso(`field Pet.card(size: Number @|)`)", description),
             ("iso(`fn(size: Number @|) => name`)", description),
-            ("iso(`field Pet.card @disposable @|`)", description),
-            ("iso(`field Pet.card @| @disposable`)", description),
+            (
+                "iso(`field Pet.card @disposable @|`)",
+                description_and_source,
+            ),
+            (
+                "iso(`field Pet.card @| @disposable`)",
+                description_and_source,
+            ),
         ] {
             assert_eq!(labels_at(marked), labels(names), "{marked}");
         }
@@ -1388,7 +1405,7 @@ mod tests {
     #[test]
     fn a_directive_that_the_place_does_not_accept_or_has_already_is_not_offered() {
         for marked in [
-            "iso(`entity Item @description(\"a\") @readonly @|`)",
+            "iso(`entity Item @description(\"a\") @readonly @source(\"a\", Option.None) @|`)",
             "iso(`field Pet.card { name @| }`)",
             "iso(`field Option<Pet>.card { when Some @| {} }`)",
             "iso(`fn() => name @|`)",
