@@ -82,8 +82,11 @@ pub fn run<TProfile: CompilationProfile>() -> ExitCode {
     }
 }
 
+/// The name of the executable and of the folder of its logs.
+const PROGRAM_NAME: &str = "isograph";
+
 #[derive(Parser)]
-#[command(name = "isograph", version, about = "The isograph compiler.", long_about = None)]
+#[command(name = PROGRAM_NAME, version, about = "The isograph compiler.", long_about = None)]
 struct Cli<TProfile: CompilationProfile> {
     #[command(subcommand)]
     verb: Option<CliVerb<TProfile>>,
@@ -196,7 +199,7 @@ impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
     type Id = ConfigFlag;
     type DaemonArgs = IsographArgs;
 
-    const NAME: &'static str = "isograph";
+    const NAME: &'static str = PROGRAM_NAME;
 
     fn instance(id: &ConfigFlag) -> Result<Instance, Box<dyn std::error::Error + Send + Sync>> {
         let (_, instance) = discover::instance_for_config_path(id.config.as_deref())?;

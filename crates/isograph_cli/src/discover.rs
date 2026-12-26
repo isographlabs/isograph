@@ -11,6 +11,7 @@ use isograph_compiler::{ConfigFile, ConfigResult, ConfigText, ProjectGlobs};
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
+use crate::PROGRAM_NAME;
 use crate::deletable_folder::DeletableFolder;
 use crate::same_build::BuildId;
 
@@ -337,7 +338,7 @@ pub fn instance_for_config_path(
 ) -> Result<(ConfigPath, Instance), DiscoverError> {
     let config_path = config_path(flag)?;
     let instance = Instance::named(
-        "isograph",
+        PROGRAM_NAME,
         slug(config_path.reference()),
         config_path.path().as_path().display().to_string(),
     )?;
