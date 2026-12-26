@@ -2399,6 +2399,63 @@ mod tests {
         );
     }
 
+    fn plan_of_user_after_an_edit(before: &str, after: &str) -> Result<NestedPlan, String> {
+        let mut db = db_with(&[
+            ("src/user.ts", before),
+            (
+                "src/page.ts",
+                "iso(`entity User`) iso(`field User.Card { name }`) \
+                iso(`field Root.user to User`) iso(`field Root.Page { user { name, Card } }`)",
+            ),
+        ]);
+        let plan = page_plan_in(db.reference());
+        let user = nested_key(step(plan.reference(), key("Root", "user"))).clone();
+        db.insert_disk_file(source_path("src/user.ts"), after.to_owned());
+        nested_record_plan(db.reference(), CLIENT, user.to())
+            .clone()
+            .map_err(|error| error.message.to_string())
+    }
+
+    #[test]
+    fn a_record_plan_key_from_before_a_field_gets_a_target_has_a_plan() {
+        let name = key("User", "name");
+        assert_eq!(
+            plan_of_user_after_an_edit(
+                "iso(`field User.name`)",
+                "iso(`field User.name to String`)"
+            ),
+            nested(
+                vec![
+                    to(
+                        name,
+                        NO_DIRECTIVE,
+                        None,
+                        RecordPlanKey::new(
+                            IsographDb::<TestProfile>::default().reference(),
+                            BTreeSet::from([None]),
+                        ),
+                    ),
+                    opaque(
+                        key("User", "Card"),
+                        NO_DIRECTIVE,
+                        selections(vec![select("name", 0)]).wrap_some(),
+                    ),
+                    opaque(name, NO_DIRECTIVE, None),
+                ],
+                field_reader(vec![select("Card", 1), select("name", 2)]).wrap_vec(),
+            )
+            .wrap_ok()
+        );
+    }
+
+    #[test]
+    fn a_record_plan_key_from_before_a_field_is_removed_has_an_error() {
+        assert_eq!(
+            plan_of_user_after_an_edit("iso(`field User.name`)", ""),
+            message("Field `User.name` is not defined.").wrap_err()
+        );
+    }
+
     #[test]
     fn a_record_plan_key_from_before_an_edit_keeps_the_targets_of_its_selections() {
         let mut db = db_with(&[

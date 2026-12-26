@@ -40,13 +40,21 @@ fn sources(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
         CurrentWorkingDirectory::try_from(directory.reference()).expect("the test path is UTF-8");
     db.set(directory);
     for (path, contents) in files {
-        let path = AbsolutePath::try_from(directory.as_path().join(path))
-            .expect("the test path is absolute");
-        let path = relative_path_from_absolute_and_working_directory(directory, path.reference())
-            .expect("the test path is UTF-8");
-        db.insert_disk_file(path, contents.dereference().to_owned());
+        write_source(&mut db, path, contents);
     }
     db
+}
+
+fn write_source(db: &mut IsographDb<TestProfile>, path: &str, contents: &str) {
+    let directory = db
+        .get_singleton::<CurrentWorkingDirectory>()
+        .expect("`sources` sets the directory")
+        .dereference();
+    let path =
+        AbsolutePath::try_from(directory.as_path().join(path)).expect("the test path is absolute");
+    let path = relative_path_from_absolute_and_working_directory(directory, path.reference())
+        .expect("the test path is UTF-8");
+    db.insert_disk_file(path, contents.to_owned());
 }
 
 fn project(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
@@ -761,6 +769,46 @@ fn the_order_of_declarations_and_selections_does_not_change_what_a_fn_captures()
             .collect::<Vec<_>>()
     };
     assert_eq!(plans(declarations.as_slice()), plans(reordered.as_slice()));
+}
+
+#[test]
+fn an_edit_of_the_target_of_a_field_gives_the_files_of_a_new_compilation() {
+    const NAME: &str = "src/name.ts";
+    const OPAQUE: &str = "export const name = iso(`field User.name`)(get);";
+    const TO: &str = "export const name = iso(`field User.name to String`)(get);";
+    let page = |name: &str| {
+        format!(
+            "export const User = iso(`entity User`)<null>();
+            export const user = iso(`field Root.user to User`)(get);
+            export const Card = iso(`field User.Card {{ name }}`)(read);
+            export const Page = iso(`field Root.Page {{
+                user {{ {name}, Card, load: fn() => {name} }}
+            }}`)(read);
+            iso(`fn() => Page`);"
+        )
+    };
+    let artifacts = |db: &IsographDb<TestProfile>| {
+        TypeScriptHostLanguage::generate_artifacts(db, CLIENT)
+            .map(|artifacts| artifacts.into_iter().cloned().collect::<Vec<_>>())
+            .map_err(|error| error.message.to_string())
+    };
+    for (selection, before, after) in [
+        ("name", OPAQUE, TO),
+        ("name", TO, OPAQUE),
+        ("name {}", TO, OPAQUE),
+        ("name", OPAQUE, ""),
+        ("name", TO, ""),
+    ] {
+        let page = page(selection);
+        let mut db = project(&[(HOME_PAGE, page.as_str()), (NAME, before)]);
+        artifacts_of(db.reference());
+        write_source(&mut db, NAME, after);
+        assert_eq!(
+            artifacts(db.reference()),
+            artifacts(project(&[(HOME_PAGE, page.as_str()), (NAME, after)]).reference()),
+            "{selection}: {before} -> {after}"
+        );
+    }
 }
 
 #[test]
