@@ -1,0 +1,20 @@
+[package]
+name = "graphql_plugin"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+
+[dependencies]
+common_lang_types = { path = "../common_lang_types" }
+derive_more = { workspace = true }
+graphql_schema_parser = { path = "../graphql_schema_parser" }
+intern = { path = "../../relay-crates/intern" }
+isograph_parser = { path = "../isograph_parser" }
+line_index = { path = "../line_index" }
+lsp-types = { workspace = true }
+prelude = { path = "../prelude" }
+serde_json = { workspace = true }
+span = { path = "../span" }
+
+[lints]
+workspace = true

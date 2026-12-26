@@ -847,6 +847,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "graphql_plugin"
+version = "0.5.3"
+dependencies = [
+ "common_lang_types",
+ "derive_more",
+ "graphql_schema_parser",
+ "intern",
+ "isograph_parser",
+ "line_index",
+ "lsp-types",
+ "prelude",
+ "serde_json",
+ "span",
+]
+
+[[package]]
 name = "graphql_schema_parser"
 version = "0.5.3"
 dependencies = [
