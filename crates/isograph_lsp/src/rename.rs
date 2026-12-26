@@ -415,17 +415,20 @@ fn check_entity_name<TProfile: CompilationProfile>(
     new_name: EntityName,
 ) -> LSPRuntimeResult<()> {
     valid_name(entity_name_error(new_name))?;
-    free_name(new_name, entity_definition_locations(db, client, new_name))?;
-    free_name(
+    let same_name = entity_definition_locations(db, client, new_name).map(drop);
+    let other_case = entities_ignoring_case(db, client, new_name)
+        .filter(|(other, _)| other.dereference() != name)
+        .map(drop);
+    check_free_name(
         new_name,
-        entities_ignoring_case(db, client, new_name)
-            .filter(|(other, _)| other.dereference() != name),
+        same_name.chain(other_case),
+        undefined_uses(new_name, entity_uses(db, client, new_name)),
     )?;
-    no_undefined_use(new_name, new_name, entity_uses(db, client, new_name))?;
     let parameter = new_name.unchecked_conversion::<TypeParameterName>();
-    free_name(
+    check_free_name(
         new_name,
         type_parameters_in_project(db, client).filter(|other| other.dereference() == parameter),
+        None,
     )
 }
 
@@ -436,16 +439,15 @@ fn check_selectable_name<TProfile: CompilationProfile>(
     field: SelectableKey,
     new_name: SelectableName,
 ) -> LSPRuntimeResult<()> {
-    free_name(
+    let same_name = overlapping_field_definitions(db, client, field, new_name).map(drop);
+    let other_case = fields_ignoring_case(db, client, field.entity(), new_name)
+        .filter(|(other, _)| other.dereference() != field && other.selectable != new_name)
+        .map(drop);
+    check_free_name(
         new_name,
-        overlapping_field_definitions(db, client, field, new_name),
+        same_name.chain(other_case),
+        undefined_selections(db, client, field, new_name),
     )?;
-    free_name(
-        new_name,
-        fields_ignoring_case(db, client, field.entity(), new_name)
-            .filter(|(other, _)| other.dereference() != field && other.selectable != new_name),
-    )?;
-    check_undefined_selections(db, client, field, new_name)?;
     check_response_names(
         db,
         client,
@@ -463,11 +465,13 @@ fn check_variant_name<TProfile: CompilationProfile>(
     new_name: VariantName,
 ) -> LSPRuntimeResult<()> {
     valid_name(variant_name_error(new_name))?;
-    free_name(new_name, variant_definitions(db, client, entity, new_name))?;
-    no_undefined_use(
+    check_free_name(
         new_name,
-        format_args!("{entity}.{new_name}"),
-        variant_uses(db, client, entity, new_name),
+        variant_definitions(db, client, entity, new_name),
+        undefined_uses(
+            format_args!("{entity}.{new_name}"),
+            variant_uses(db, client, entity, new_name),
+        ),
     )?;
     check_response_names(
         db,
@@ -485,23 +489,18 @@ fn check_type_parameter_name<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<()> {
     valid_name(type_parameter_name_error(new_name))?;
     let entity = new_name.unchecked_conversion::<EntityName>();
-    free_name(
-        new_name,
-        entity_definition_locations(db, literal.client, entity),
-    )?;
     let parsed = parsed_iso_literal_by_id(db, literal);
     let scopes = type_parameter_scopes(parsed);
     let scope = scope_of(scopes.as_slice(), parameter);
-    free_name(
-        new_name,
-        parameters_in_scope(scopes.as_slice(), scope, new_name),
-    )?;
-    check_no_node(parsed, literal.path, new_name, |node| {
+    let entities = entity_definition_locations(db, literal.client, entity).map(drop);
+    let parameters = parameters_in_scope(scopes.as_slice(), scope, new_name).map(drop);
+    let undefined = undefined_use_in_literal(parsed, literal.path, new_name, |node| {
         matches!(node.item, Node::EntityNameWrapper(name)
             if annotation_that_can_name_a_type_parameter(name.reference()).is_some()
                 && name.inner.0 == entity
                 && scope.contains(node.location))
-    })
+    });
+    check_free_name(new_name, entities.chain(parameters), undefined)
 }
 
 fn check_variable_name<TProfile: CompilationProfile>(
@@ -516,16 +515,17 @@ fn check_variable_name<TProfile: CompilationProfile>(
     let parsed = parsed_iso_literal_by_id(db, literal);
     let scopes = variable_scopes(parsed);
     let scope = scope_of(scopes.as_slice(), variable);
-    free_name(
-        new_name,
-        parameters_in_scope(scopes.as_slice(), scope, new_name),
-    )?;
-    check_no_node(parsed, literal.path, new_name, |node| {
+    let undefined = undefined_use_in_literal(parsed, literal.path, new_name, |node| {
         matches!(node.item, Node::VariableNameWrapper(name)
             if matches!(name.parent, VariableNameWrapperParent::Usage(_))
                 && name.inner.0 == new_name
                 && scope.contains(node.location))
-    })
+    });
+    check_free_name(
+        new_name,
+        parameters_in_scope(scopes.as_slice(), scope, new_name),
+        undefined,
+    )
 }
 
 /// `error` is the error that a definition with the new name would have.
@@ -536,10 +536,33 @@ fn valid_name(error: Option<String>) -> LSPRuntimeResult<()> {
     }
 }
 
-/// `others` are the other names that `new_name` must differ from.
-fn free_name(new_name: impl Display, mut others: impl Iterator) -> LSPRuntimeResult<()> {
-    match others.next() {
-        Some(_) => name_conflict(new_name).wrap_err(),
+/// A use of the new name. It has no definition unless another definition has
+/// the new name.
+struct UndefinedUse {
+    /// For a member of a type it includes the type, because another type can
+    /// define the same name.
+    name: String,
+    path: RelativePathToSourceFile,
+}
+
+/// `others` are the definitions that `new_name` must differ from. `undefined`
+/// are the uses that could refer to the renamed definition. If `others` is
+/// empty, these uses have no definition.
+fn check_free_name(
+    new_name: impl Display,
+    mut others: impl Iterator,
+    undefined: impl IntoIterator<Item = UndefinedUse>,
+) -> LSPRuntimeResult<()> {
+    if others.next().is_some() {
+        return name_conflict(new_name).wrap_err();
+    }
+    match undefined.into_iter().next() {
+        Some(UndefinedUse { name, path }) => LSPRuntimeError::RequestFailed(format!(
+            "Cannot rename to `{new_name}`. `{}` uses `{name}`, which has no definition, and \
+             that use could then refer to the renamed definition.",
+            path.lookup()
+        ))
+        .wrap_err(),
         None => ().wrap_ok(),
     }
 }
@@ -550,45 +573,32 @@ fn name_conflict(new_name: impl Display) -> LSPRuntimeError {
     ))
 }
 
-/// `uses` are the uses of `undefined`, which has no definition.
-fn no_undefined_use(
-    new_name: impl Display,
-    undefined: impl Display,
-    uses: &[Place],
-) -> LSPRuntimeResult<()> {
-    match uses.first() {
-        Some((path, _)) => undefined_use(new_name, undefined, path.dereference()).wrap_err(),
-        None => ().wrap_ok(),
-    }
+/// `uses` are the uses of `name`.
+fn undefined_uses(name: impl Display, uses: &[Place]) -> impl Iterator<Item = UndefinedUse> {
+    uses.iter().map(move |(path, _)| UndefinedUse {
+        name: name.to_string(),
+        path: path.dereference(),
+    })
 }
 
-/// `undefined` is the name that the file at `path` uses. For a member of a type
-/// it includes the type, because another type can define the same name.
-fn undefined_use(
-    new_name: impl Display,
-    undefined: impl Display,
-    path: RelativePathToSourceFile,
-) -> LSPRuntimeError {
-    LSPRuntimeError::RequestFailed(format!(
-        "Cannot rename to `{new_name}`. `{}` uses `{undefined}`, which has no definition, and \
-         that use could then refer to the renamed definition.",
-        path.lookup()
-    ))
-}
-
-fn check_no_node(
+/// The first node of the literal that `uses_name` accepts.
+fn undefined_use_in_literal(
     parsed: &ParsedIsoLiteral,
     path: RelativePathToSourceFile,
-    new_name: impl Display,
-    conflicts: impl Fn(WithSpan<Node<'_>>) -> bool,
-) -> LSPRuntimeResult<()> {
-    let mut checked = ().wrap_ok();
+    name: impl Display,
+    uses_name: impl Fn(WithSpan<Node<'_>>) -> bool,
+) -> Option<UndefinedUse> {
+    let mut found = None;
     parsed.for_each_path(|node| {
-        if checked.is_ok() && conflicts(node) {
-            checked = undefined_use(new_name.reference(), new_name.reference(), path).wrap_err();
+        if found.is_none() && uses_name(node) {
+            found = UndefinedUse {
+                name: name.to_string(),
+                path,
+            }
+            .wrap_some();
         }
     });
-    checked
+    found
 }
 
 /// The name of a parameter and the part of the literal that can use it.
@@ -856,22 +866,22 @@ fn unique_field_definition<TProfile: CompilationProfile>(
     ))
 }
 
-/// Returns an error when a selection or a value uses `new_name` without a
+/// The selections and the keys of values that use `new_name` without a
 /// definition and would refer to `field` after the rename.
-fn check_undefined_selections<TProfile: CompilationProfile>(
+fn undefined_selections<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
     new_name: SelectableName,
-) -> LSPRuntimeResult<()> {
-    let undefined = project_references(db, client)
+) -> impl Iterator<Item = UndefinedUse> {
+    project_references(db, client)
         .flat_map(|(path, start, references)| {
             references
                 .selectables
                 .iter()
                 .map(move |(location, field)| (path, location.in_file(start), field.dereference()))
         })
-        .find(|(path, span, candidate)| {
+        .filter(move |(path, span, candidate)| {
             candidate.selectable == new_name
                 && selectable_named(db, client, candidate.dereference()).is_err()
                 && selected_key(
@@ -881,13 +891,11 @@ fn check_undefined_selections<TProfile: CompilationProfile>(
                     span.dereference(),
                     field.selectable,
                 ) == field.wrap_some()
-        });
-    match undefined {
-        Some((path, _, candidate)) => {
-            undefined_use(new_name, written_field_name(db, client, candidate), path).wrap_err()
-        }
-        None => ().wrap_ok(),
-    }
+        })
+        .map(move |(path, _, candidate)| UndefinedUse {
+            name: written_field_name(db, client, candidate).to_string(),
+            path,
+        })
 }
 
 /// The field that the name at `span`, of a selection or of the key of a value,
