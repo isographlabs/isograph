@@ -2,10 +2,13 @@ use std::fmt::{self, Debug};
 use std::path::Path;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
+use iso_types::IsoType;
 use isograph_parser::ParsedIsoLiteral;
+use prelude::Postfix;
 
 use crate::{
-    ArtifactPath, ClientId, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralSpan, ReaderLoadable,
+    ArtifactPath, ClientId, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralSpan,
+    ReaderLoadable, ReaderSelectionItem,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -126,6 +129,70 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
     fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath>;
 }
 
-pub trait CompilationProfile: 'static {
+pub trait CompilationProfile: Sized + 'static {
     type HostLanguage: HostLanguage;
+
+    /// The selection that a `fn` constructs on `record`. `selection` is the one
+    /// that its author wrote.
+    ///
+    /// An implementation cannot read what a field selects. That reads the
+    /// selection of each `fn` in the field, so a `fn` that leads to itself would
+    /// be a cycle of memos. The result uses no other variables than `selection`.
+    /// An error has to be one that `project_errors` reports too, because the
+    /// error returned here has no location.
+    fn wrap(
+        _db: &IsographDb<Self>,
+        _client: ClientId,
+        _record: &IsoType,
+        selection: ReaderSelectionItem<VariableName>,
+    ) -> DiagnosticResult<ReaderSelectionItem<VariableName>> {
+        selection.wrap_ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeMap;
+
+    use common_lang_types::{DiagnosticResult, VariableName};
+    use iso_types::IsoType;
+    use prelude::Postfix;
+
+    use crate::test_profile::{CLIENT, TestHostLanguage, TestProfile, db_of, file, key};
+    use crate::{
+        ClientId, CompilationProfile, IsographDb, ReaderSelectionItem, ReaderSelectionSet,
+        selectable_reader_selection_set,
+    };
+
+    struct EveryFnSelectsNothing;
+
+    impl CompilationProfile for EveryFnSelectsNothing {
+        type HostLanguage = TestHostLanguage;
+
+        fn wrap(
+            _db: &IsographDb<Self>,
+            _client: ClientId,
+            _record: &IsoType,
+            _selection: ReaderSelectionItem<VariableName>,
+        ) -> DiagnosticResult<ReaderSelectionItem<VariableName>> {
+            ReaderSelectionItem::SelectionSet(ReaderSelectionSet(BTreeMap::new())).wrap_ok()
+        }
+    }
+
+    fn page<TProfile: CompilationProfile>(page: &str) -> ReaderSelectionSet<VariableName> {
+        let literals = file(&["field Root.a", page]);
+        let db = db_of::<TProfile>(&[("src/page.ts", literals.as_str())]);
+        selectable_reader_selection_set(db.reference(), CLIENT, key("Root", "page"))
+            .clone()
+            .expect("the literals have no errors")
+            .expect("the field has a selection set")
+    }
+
+    #[test]
+    fn a_profile_changes_the_selection_of_a_fn() {
+        assert_eq!(
+            page::<EveryFnSelectsNothing>("field Root.page { load: fn() => a }"),
+            page::<TestProfile>("field Root.page { load: fn() => {} }"),
+        );
+    }
 }
