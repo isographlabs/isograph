@@ -173,11 +173,13 @@ field User.name to Option<String> @readonly @provided @source(
 #[test]
 fn only_a_type_that_implements_node_has_an_id_as_a_member() {
     let schema = "
-        type Query { a: A! b: B! c: C! }
+        type Query { a: A! b: B! c: C! d: D! }
         type A implements Node { id: ID! }
         type B { id: ID! }
         type C { name: String! }
         extend type C implements Node { id: ID! }
+        type D implements Resource { id: ID! }
+        interface Resource implements Node { id: ID! }
         interface Node { id: ID! }
     ";
     let expected = "\
@@ -190,10 +192,14 @@ struct C @readonly {
   id: String @id
 }
 field C.name to String @readonly @provided
+struct D @readonly {
+  id: String @id
+}
 struct Query @readonly {}
 field Query.a to A @readonly @provided
 field Query.b to B @readonly @provided
 field Query.c to C @readonly @provided
+field Query.d to D @readonly @provided
 field Root.query to Query @readonly @provided @disposable
 ";
     assert_eq!(declarations(schema), expected);
@@ -366,8 +372,160 @@ fn a_union_with_a_type_that_has_no_variant_is_an_error() {
         [
             ("Query", "Union `A` has the type `Query` more than once."),
             ("Missing", "Type `Missing` is not defined."),
-            ("Node", "`Node` is an interface, which has no entity."),
+            (
+                "Node",
+                "`Node` is an interface. Only a field can have it as its type.",
+            ),
             ("Query", "Type `Query` is not a union."),
+        ]
+        .map(|(text, message)| (text, message.to_owned()))
+    );
+}
+
+#[test]
+fn an_interface_is_an_enum_of_the_object_types_that_implement_it() {
+    let schema = "
+        type Query { actor: Actor! actors: [Actor] }
+        interface Actor { login(short: Boolean): String! team: Team }
+        type Bot implements Actor
+        type users
+        extend type users implements Member & Actor
+        type _App implements Member
+        interface Member
+        extend interface Member implements Actor
+        type Team { a: Int! }
+    ";
+    let expected = "\
+enum Actor @readonly {
+  Bot(Bot)
+  Users(Users)
+  V_App(V_App)
+}
+field Actor.login(short: Option<Boolean>) to String @readonly @provided
+field Actor.team to Option<Team> @readonly @provided
+struct Bot @readonly {}
+struct Query @readonly {}
+field Query.actor to Actor @readonly @provided
+field Query.actors to Option<Actor> @readonly @provided
+field Root.query to Query @readonly @provided @disposable
+struct Team @readonly {}
+field Team.a to Number @readonly @provided
+struct Users @readonly {}
+struct V_App @readonly {}
+";
+    assert_eq!(declarations(schema), expected);
+}
+
+#[test]
+fn an_interface_that_no_type_implements_is_an_enum_without_variants() {
+    let schema = "type Query { a: Empty } interface Empty { b: Int! }";
+    let expected = "\
+enum Empty @readonly {}
+field Empty.b to Number @readonly @provided
+struct Query @readonly {}
+field Query.a to Option<Empty> @readonly @provided
+field Root.query to Query @readonly @provided @disposable
+";
+    assert_eq!(declarations(schema), expected);
+}
+
+#[test]
+fn the_source_of_a_variant_is_the_name_after_implements() {
+    let schema = "\
+type Query { a: A! }
+interface A
+interface B implements A
+type C implements B
+interface D implements A
+type E implements B & A & D
+";
+    let iso_text = provided(schema).iso_text;
+    let enum_ = declarations_in(iso_text.as_str())
+        .next()
+        .expect("the first declaration is the enum");
+    let expected = r#"enum A @readonly @source(
+  "schema.graphql"
+  Option.Some(
+    SourceRange {
+      start: SourcePosition { line: 2, column: 11 }
+      end: SourcePosition { line: 2, column: 12 }
+    }
+  )
+) {
+  C(C) @source(
+    "schema.graphql"
+    Option.Some(
+      SourceRange {
+        start: SourcePosition { line: 4, column: 19 }
+        end: SourcePosition { line: 4, column: 20 }
+      }
+    )
+  )
+  E(E) @source(
+    "schema.graphql"
+    Option.Some(
+      SourceRange {
+        start: SourcePosition { line: 6, column: 23 }
+        end: SourcePosition { line: 6, column: 24 }
+      }
+    )
+  )
+}"#;
+    assert_eq!(enum_, expected);
+}
+
+#[test]
+fn interfaces_that_implement_each_other_have_the_same_variants() {
+    let schema = "
+        type Query { a: A! b: B! }
+        interface A implements B
+        interface B implements A
+        type C implements A
+    ";
+    let expected = "\
+enum A @readonly {
+  C(C)
+}
+enum B @readonly {
+  C(C)
+}
+struct C @readonly {}
+struct Query @readonly {}
+field Query.a to A @readonly @provided
+field Query.b to B @readonly @provided
+field Root.query to Query @readonly @provided @disposable
+";
+    assert_eq!(declarations(schema), expected);
+}
+
+#[test]
+fn an_id_stays_a_member_while_the_interface_node_does_not_parse() {
+    let schema = "type Query implements Node { id: ID! } interface Node { id: }";
+    let expected = "\
+struct Query @readonly {
+  id: String @id
+}
+field Root.query to Query @readonly @provided @disposable
+";
+    assert_eq!(
+        without_sources(provided(schema).iso_text.as_str()),
+        expected
+    );
+}
+
+#[test]
+fn a_type_can_implement_only_an_interface() {
+    let schema = "
+        type Query implements Missing
+        interface A implements Query
+        extend interface Query { a: Int! }
+    ";
+    assert_eq!(
+        errors(schema),
+        [
+            ("Missing", "Type `Missing` is not defined."),
+            ("Query", "Type `Query` is not an interface."),
+            ("Query", "Type `Query` is not an interface."),
         ]
         .map(|(text, message)| (text, message.to_owned()))
     );
@@ -501,10 +659,16 @@ fn an_error_in_an_argument_or_a_member_is_at_that_place() {
             ("Missing1", "Type `Missing1` is not defined."),
             ("c", "Field `Query.a` has the argument `c` more than once."),
             ("Missing2", "Type `Missing2` is not defined."),
-            ("Node", "`Node` is an interface, which has no entity."),
+            (
+                "Node",
+                "`Node` is an interface. Only a field can have it as its type.",
+            ),
             ("Missing3", "Type `Missing3` is not defined."),
             ("h", "Field `E.h` is defined more than once."),
-            ("Node", "`Node` is an interface, which has no entity."),
+            (
+                "Node",
+                "`Node` is an interface. Only a field can have it as its type.",
+            ),
             ("Query", "Type `Query` is not an input object."),
         ]
         .map(|(text, message)| (text, message.to_owned()))
@@ -544,10 +708,9 @@ field Root.query to Query @readonly @provided @disposable
 }
 
 #[test]
-fn interfaces_and_mutations_are_left_out() {
+fn mutations_are_left_out() {
     let schema = "
-        type Query { node: Node a: Int! }
-        interface Node { id: ID! }
+        type Query { a: Int! }
         type Mutation { b: B! }
         type B { c: Undefined! }
     ";

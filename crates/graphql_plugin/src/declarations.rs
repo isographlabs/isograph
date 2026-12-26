@@ -6,8 +6,8 @@ use common_lang_types::{
 };
 use graphql_schema_parser::{
     Description, EnumTypeDefinition, FieldDefinition, InputObjectTypeDefinition,
-    NullableTypeAnnotation, ObjectTypeDefinition, TypeAnnotation, TypeDefinition,
-    UnionTypeDefinition,
+    InterfaceTypeDefinition, NullableTypeAnnotation, ObjectTypeDefinition, TypeAnnotation,
+    TypeDefinition, UnionTypeDefinition,
 };
 use intern::string_key::Intern;
 use line_index::LineIndex;
@@ -46,17 +46,26 @@ pub(crate) struct DeclarationReader<'a> {
     pub declarations: Declarations,
 }
 
+/// A field of an object type or of an interface, without an error in its types.
+struct DeclaredField<'a> {
+    name: SelectableName,
+    definition: &'a FieldDefinition,
+    parameters: Vec<Parameter>,
+    entity: EntityName,
+}
+
 impl DeclarationReader<'_> {
     pub fn read(mut self, types: &[&TypeDefinition]) -> Declarations {
         self.add_root_query();
         for type_ in types {
             match type_ {
                 TypeDefinition::Object(object) => self.add_object(object),
+                TypeDefinition::Interface(interface) => self.add_interface(interface),
                 TypeDefinition::Enum(enum_) => self.add_enum(enum_),
                 TypeDefinition::Union(union) => self.add_union(union),
                 TypeDefinition::InputObject(input) => self.add_input_object(input),
                 // The author declares a custom scalar.
-                TypeDefinition::Scalar(_) | TypeDefinition::Interface(_) => {}
+                TypeDefinition::Scalar(_) => {}
             }
         }
         self.declarations
@@ -87,42 +96,90 @@ impl DeclarationReader<'_> {
         let Some(parent) = self.names.get(type_) else {
             return;
         };
-        let schema = self.schema;
-        let fields = object.fields.iter().map(|field| {
-            let field = field.item.reference();
-            (field.name.map(|name| name.0), field)
-        });
-        let fields = by_iso_name::<_, SelectableName, _>(fields, NameKind::Selectable, |name| {
-            self.errors.push(repeated_field_error(type_, name));
-        });
-        let (members, fields) = fields
+        let (members, fields) = self
+            .declared_fields(type_, object.fields.as_slice())
             .into_iter()
-            .filter(|(_, field)| schema.is_declared(field))
-            .filter_map(|(name, field)| {
-                let parameters = self.parameters(type_, field);
-                let entity = self.entity(field.type_.reference())?;
-                (name, field, parameters?, entity).wrap_some()
-            })
-            .partition::<Vec<_>, _>(|(_, field, _, _)| is_member(object, field));
+            .partition::<Vec<_>, _>(|field| is_member(self.schema, type_, field.definition));
         let struct_ = StructDeclaration {
             name: parent,
             origin: self.origin(object.name.location, object.description),
             members: members
                 .into_iter()
-                .map(|(name, field, _, entity)| Member {
-                    name,
-                    type_: IsoType::new(field.type_.item.reference(), entity),
+                .map(|field| Member {
+                    name: field.name,
+                    type_: IsoType::new(field.definition.type_.item.reference(), field.entity),
                     kind: MemberKind::Id,
-                    origin: self.origin(field.name.location, field.description),
+                    origin: self
+                        .origin(field.definition.name.location, field.definition.description),
                 })
                 .collect(),
         };
         self.declarations
             .texts
             .insert((parent, None), formatted(struct_.reference()));
-        for (name, field, parameters, entity) in fields {
-            self.add_field((parent, name), field, parameters, entity);
+        for field in fields {
+            self.add_field(parent, field);
         }
+    }
+
+    /// An interface is an enum with a variant for each object type that
+    /// implements it. The fields of the interface are fields of the enum.
+    fn add_interface(&mut self, interface: &InterfaceTypeDefinition) {
+        let type_ = interface.name.item.0;
+        let Some(name) = self.names.get(type_) else {
+            return;
+        };
+        let variants = self
+            .schema
+            .implementations
+            .get(type_.reference())
+            .into_iter()
+            .flatten()
+            .filter_map(|(object, location)| {
+                (
+                    self.names.get(object.dereference())?,
+                    location.dereference(),
+                )
+                    .wrap_some()
+            })
+            .collect();
+        let origin = self.origin(interface.name.location, interface.description);
+        self.add_enum_of_types(name, origin, variants);
+        for field in self.declared_fields(type_, interface.fields.as_slice()) {
+            self.add_field(name, field);
+        }
+    }
+
+    fn declared_fields<'a>(
+        &mut self,
+        type_: EntityName,
+        fields: &'a [WithSpan<FieldDefinition>],
+    ) -> Vec<DeclaredField<'a>> {
+        let fields = fields.iter().map(|field| {
+            let field = field.item.reference();
+            (field.name.map(|name| name.0), field)
+        });
+        let fields = by_iso_name::<_, SelectableName, _>(fields, NameKind::Selectable, |name| {
+            self.errors.push(repeated_field_error(type_, name));
+        });
+        fields
+            .into_iter()
+            .filter_map(|(name, definition)| {
+                let parameters = self.parameters(type_, definition);
+                let entity = self.names.entity(
+                    self.schema,
+                    innermost_type(definition.type_.reference()),
+                    self.errors,
+                )?;
+                DeclaredField {
+                    name,
+                    definition,
+                    parameters: parameters?,
+                    entity,
+                }
+                .wrap_some()
+            })
+            .collect()
     }
 
     /// In the order of the schema. `None` if the type of an argument has an
@@ -147,7 +204,8 @@ impl DeclarationReader<'_> {
         let parameters = arguments
             .into_iter()
             .map(|(name, argument)| {
-                let entity = self.entity(argument.type_.reference())?;
+                let entity =
+                    self.entity_unless_interface(innermost_type(argument.type_.reference()))?;
                 Parameter {
                     name,
                     type_: IsoType::new(argument.type_.item.reference(), entity),
@@ -159,27 +217,26 @@ impl DeclarationReader<'_> {
         parameters.into_iter().collect::<Option<Vec<_>>>()
     }
 
-    fn add_field(
-        &mut self,
-        key: (EntityName, SelectableName),
-        field: &FieldDefinition,
-        parameters: Vec<Parameter>,
-        entity: EntityName,
-    ) {
-        let (parent, name) = key;
-        let (target, function) = target_and_function(field.type_.item.reference(), entity);
+    fn add_field(&mut self, parent: EntityName, field: DeclaredField<'_>) {
+        let DeclaredField {
+            name,
+            definition,
+            parameters,
+            entity,
+        } = field;
+        let (target, function) = target_and_function(definition.type_.item.reference(), entity);
         let declaration = FieldDeclaration {
             parent,
             name,
             parameters,
             target,
-            origin: self.origin(field.name.location, field.description),
+            origin: self.origin(definition.name.location, definition.description),
         };
         self.declarations.texts.insert(
             (parent, name.wrap_some()),
             formatted(declaration.reference()),
         );
-        self.declarations.functions.insert(key, function);
+        self.declarations.functions.insert((parent, name), function);
     }
 
     fn add_input_object(&mut self, input: &InputObjectTypeDefinition) {
@@ -200,7 +257,8 @@ impl DeclarationReader<'_> {
         let members = members
             .into_iter()
             .filter_map(|(name, member)| {
-                let entity = self.entity(member.type_.reference())?;
+                let entity =
+                    self.entity_unless_interface(innermost_type(member.type_.reference()))?;
                 Member {
                     name,
                     type_: IsoType::new(member.type_.item.reference(), entity),
@@ -269,13 +327,24 @@ impl DeclarationReader<'_> {
                     format!("Union `{type_}` has the type `{member_type}` more than once."),
                     member.location,
                 ));
-            } else if let Some(entity) = self.names.entity(self.schema, member, self.errors) {
+            } else if let Some(entity) = self.entity_unless_interface(member) {
                 variants.insert(entity, member.location);
             }
         }
+        let origin = self.origin(union.name.location, union.description);
+        self.add_enum_of_types(name, origin, variants);
+    }
+
+    /// `variants` are the entities, each with the place of its `@source`.
+    fn add_enum_of_types(
+        &mut self,
+        name: EntityName,
+        origin: Origin,
+        variants: BTreeMap<EntityName, Span>,
+    ) {
         let declaration = EnumDeclaration {
             name,
-            origin: self.origin(union.name.location, union.description),
+            origin,
             variants: variants
                 .into_iter()
                 .map(|(entity, location)| PayloadVariant {
@@ -289,9 +358,20 @@ impl DeclarationReader<'_> {
             .insert((name, None), formatted(declaration.reference()));
     }
 
-    fn entity(&mut self, annotation: &WithSpan<TypeAnnotation>) -> Option<EntityName> {
-        self.names
-            .entity(self.schema, innermost_type(annotation), self.errors)
+    /// The entity for the type of an argument or of a member, or for a type of
+    /// a union. GraphQL does not allow an interface there.
+    fn entity_unless_interface(&mut self, type_: WithSpan<EntityName>) -> Option<EntityName> {
+        if let Some(TypeDefinition::Interface(_)) = self.schema.types.get(type_.item.reference()) {
+            self.errors.push(Diagnostic::new(
+                format!(
+                    "`{}` is an interface. Only a field can have it as its type.",
+                    type_.item
+                ),
+                type_.location,
+            ));
+            return None;
+        }
+        self.names.entity(self.schema, type_, self.errors)
     }
 
     fn origin(&self, name: Span, description: Option<WithSpan<Description>>) -> Origin {
@@ -310,14 +390,14 @@ fn repeated_field_error(type_: EntityName, field: WithSpan<SelectableName>) -> D
     )
 }
 
-/// Whether the struct of `object` has `field` as a member. Each other field is
-/// a `field` declaration.
-fn is_member(object: &ObjectTypeDefinition, field: &FieldDefinition) -> bool {
+/// Whether the struct of the object type `object` has `field` as a member. Each
+/// other field is a `field` declaration.
+fn is_member(schema: &Schema, object: EntityName, field: &FieldDefinition) -> bool {
     field.name.item.0 == "id"
-        && object
-            .interfaces
-            .iter()
-            .any(|interface| interface.item.0 == "Node")
+        && schema
+            .implementations
+            .get("Node".intern().to::<EntityName>().reference())
+            .is_some_and(|types| types.contains_key(object.reference()))
 }
 
 /// The type of a field leaves out the outermost list, because a selection set
