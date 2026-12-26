@@ -491,12 +491,12 @@ fn completion_item(
 #[cfg(test)]
 mod tests {
     use common_lang_types::RelativePathToSourceFile;
-    use isograph_compiler::{ClientId, IsographDb};
+    use isograph_compiler::ClientId;
     use lsp_types::Position;
     use prelude::Postfix;
 
     use super::completion_at_lsp_position;
-    use crate::test_profile::{TestProfile, source_path};
+    use crate::test_profile::{db_with, source_path};
 
     const PET: &str = "iso(`entity Pet`) iso(`field Pet.owner to Pet @description(\"Who owns it.\")`) iso(`field Pet.name`) iso(`field Pet.plain`)";
 
@@ -520,7 +520,7 @@ mod tests {
         capabilities: lsp_types::CompletionClientCapabilities,
     ) -> Option<Vec<lsp_types::CompletionItem>> {
         let caret = marked.find('|').expect("the fixture marks the caret");
-        let mut db = IsographDb::<TestProfile>::default();
+        let mut db = db_with(&[]);
         db.insert_disk_file(path("src/Pet.ts"), PET.to_owned());
         db.insert_disk_file(path("src/x.ts"), marked.replacen('|', "", 1));
         completion_at_lsp_position(
@@ -1511,7 +1511,7 @@ mod tests {
 
     #[test]
     fn a_field_defined_twice_is_offered_with_its_first_definition() {
-        let mut db = IsographDb::<TestProfile>::default();
+        let mut db = db_with(&[]);
         db.insert_disk_file(
             path("src/Pet.ts"),
             "iso(`entity Pet`) iso(`field Pet.a to Pet @description(\"Once.\")`) iso(`field Pet.b to Pet @description(\"First.\")`) iso(`field Pet.b @description(\"Second.\")`)".to_owned(),

@@ -500,7 +500,7 @@ mod tests {
 
     #[test]
     fn the_selection_of_a_loadable_looks_up_the_selectable_on_root() {
-        let db = IsographDb::<TestProfile>::default();
+        let db = db_with(&[]);
         let page = selectable_named_error(db.reference(), "Root", "page");
         assert!(page.is_some());
         assert_eq!(

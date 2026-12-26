@@ -301,8 +301,8 @@ mod tests {
         SelectableDeclarationDirectiveSet, directive_parameters, field_directive_set,
         record_key_directive_set, written_description,
     };
-    use crate::test_profile::{TestProfile, source_path};
-    use crate::{ClientId, IsographDb};
+    use crate::ClientId;
+    use crate::test_profile::{db_with, source_path};
 
     #[test]
     fn a_key_with_an_id_directive_has_the_directive_set_id() {
@@ -396,7 +396,7 @@ mod tests {
 
     #[test]
     fn field_directive_set_reads_the_field_declaration() {
-        let mut db = IsographDb::<TestProfile>::default();
+        let mut db = db_with(&[]);
         db.insert_disk_file(
             source_path("src/a.ts"),
             "iso(`entity User`) iso(`field Root.disposable to User @disposable`) iso(`field Root.plain to User`)".to_owned(),
@@ -427,7 +427,7 @@ mod tests {
     #[test]
     fn a_mistake_in_a_directive_does_not_hide_which_directives_a_field_has() {
         let set_of = |directives: &str| {
-            let mut db = IsographDb::<TestProfile>::default();
+            let mut db = db_with(&[]);
             db.insert_disk_file(
                 source_path("src/a.ts"),
                 format!("iso(`field Root.a {directives}`)"),

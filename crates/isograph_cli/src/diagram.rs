@@ -296,11 +296,11 @@ fn type_arguments_id(arguments: &[ParentKey]) -> impl Display {
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use isograph_compiler::{ClientId, IsographDb};
+    use isograph_compiler::ClientId;
     use prelude::Postfix;
 
     use super::{Diagram, diagram};
-    use crate::test_profile::{TestProfile, source_path};
+    use crate::test_profile::db_with;
 
     /// Has every kind of node, of box and of arrow, a box without a node, and a
     /// field that selects itself.
@@ -313,8 +313,7 @@ pub(crate) mod tests {
         iso(`fn(id: String) => Page(id)`); iso(`fn() => { user }`);";
 
     pub(crate) fn diagram_of(contents: &str) -> Diagram {
-        let mut db = IsographDb::<TestProfile>::default();
-        db.insert_disk_file(source_path("src/a.ts"), contents.to_owned());
+        let db = db_with(&[("src/a.ts", contents)]);
         diagram(db.reference(), ClientId(1)).clone()
     }
 

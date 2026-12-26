@@ -503,10 +503,8 @@ fn format_iso_literals<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use std::path::Path;
-
     use crate::discover::absolute_path_for_test;
-    use crate::test_profile::{TestProfile, source_path};
+    use crate::test_profile::{TestProfile, db_with, source_path};
     use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
     use isograph_compiler::{ClientId, IsographDb};
     use prelude::Postfix;
@@ -515,15 +513,8 @@ pub(crate) mod tests {
         PathUriError, UriPathError, definition_lsp_location, file_path, format_iso_literals,
         relative_from_uri, uri_for_path,
     };
-    use pico::Database;
 
     const PRETTY: &str = "export const fullName = iso(`\n  field Pet.fullName(bar: Int, baz: String) {\n    id\n  }\n`);\n";
-
-    fn db_with(contents: String) -> IsographDb<TestProfile> {
-        let mut db = config_db();
-        db.insert_disk_file(source_path("src/Pet.ts"), contents);
-        db
-    }
 
     fn client() -> ClientId {
         ClientId(1)
@@ -640,7 +631,7 @@ pub(crate) mod tests {
     }
 
     fn formatted_source(contents: String) -> String {
-        let db = db_with(contents.clone());
+        let db = db_with(&[("src/Pet.ts", contents.as_str())]);
         let edits =
             format_iso_literals(&db, client(), path()).expect("the test stores text for the file");
         apply_text_edits(&contents, &edits)
@@ -659,7 +650,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_formatted_file_has_no_edits() {
-        let db = db_with(TWO_LITERALS_PRETTY.to_owned());
+        let db = db_with(&[("src/Pet.ts", TWO_LITERALS_PRETTY)]);
         assert_eq!(
             format_iso_literals(&db, client(), path()),
             Vec::new().wrap_some()
@@ -668,7 +659,7 @@ pub(crate) mod tests {
 
     #[test]
     fn edits_for_a_client_with_that_buffer_open_are_pretty_when_applied_to_it() {
-        let mut db = db_with(PRETTY.to_owned());
+        let mut db = db_with(&[("src/Pet.ts", PRETTY)]);
         (0usize..=4).for_each(|spaces| {
             let buffer = source_with_blank_spaces(spaces);
             db.set_editor_buffer(client(), path(), buffer.clone());
@@ -685,7 +676,7 @@ pub(crate) mod tests {
 
     #[test]
     fn two_literals_are_two_edits_of_their_interiors() {
-        let db = db_with(TWO_LITERALS.to_owned());
+        let db = db_with(&[("src/Pet.ts", TWO_LITERALS)]);
         let edits =
             format_iso_literals(&db, client(), path()).expect("the test stores text for the file");
         assert_eq!(edits.len(), 2);
@@ -696,7 +687,7 @@ pub(crate) mod tests {
     fn formatting_disk_applied_to_a_buffer_with_a_different_blank_width_is_pretty() {
         (0usize..=4).for_each(|disk_spaces| {
             let disk = source_with_blank_spaces(disk_spaces);
-            let db = db_with(disk);
+            let db = db_with(&[("src/Pet.ts", disk.as_str())]);
             let edits = format_iso_literals(&db, client(), path())
                 .expect("the test stores text for the file");
             (0usize..=4).for_each(|buffer_spaces| {
@@ -707,12 +698,6 @@ pub(crate) mod tests {
                 );
             });
         });
-    }
-
-    fn config_db() -> IsographDb<TestProfile> {
-        let mut db = IsographDb::<TestProfile>::default();
-        db.set(crate::discover::config_path_for_test(Path::new("/tmp/proj")).directory());
-        db
     }
 
     fn uri_of(db: &IsographDb<TestProfile>, path: &str) -> String {
@@ -734,7 +719,7 @@ pub(crate) mod tests {
 
     #[test]
     fn uri_for_path_joins_the_config_directory_and_round_trips() {
-        let db = config_db();
+        let db = db_with(&[]);
         let uri = uri_of(db.reference(), "src/a.ts");
         assert_eq!(uri, "file:///tmp/proj/src/a.ts");
         assert_eq!(
@@ -745,7 +730,7 @@ pub(crate) mod tests {
 
     #[test]
     fn uri_for_path_percent_encodes_a_space_and_a_non_ascii_char_and_round_trips() {
-        let db = config_db();
+        let db = db_with(&[]);
         let uri = uri_of(db.reference(), "src/a b/é.ts");
         assert_eq!(uri, "file:///tmp/proj/src/a%20b/%C3%A9.ts");
         assert_eq!(
@@ -756,7 +741,7 @@ pub(crate) mod tests {
 
     #[test]
     fn uri_for_path_resolves_a_parent_relative_path_and_round_trips() {
-        let db = config_db();
+        let db = db_with(&[]);
         let uri = uri_of(db.reference(), "../other/a.ts");
         assert_eq!(uri, "file:///tmp/other/a.ts");
         assert_eq!(
@@ -767,7 +752,7 @@ pub(crate) mod tests {
 
     #[test]
     fn uri_for_path_drops_a_current_directory_component() {
-        let db = config_db();
+        let db = db_with(&[]);
         assert_eq!(
             uri_of(db.reference(), "src/./a.ts"),
             "file:///tmp/proj/src/a.ts"
@@ -841,7 +826,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_definition_maps_to_the_defining_files_uri_and_range() {
-        let mut db = config_db();
+        let mut db = db_with(&[]);
         db.insert_disk_file(source_path("src/Pet.ts"), PET.to_owned());
         assert_eq!(
             definition_lsp_location(db.reference(), client(), owner_definition()),
@@ -857,7 +842,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_definition_range_comes_from_the_clients_buffer_of_the_defining_file() {
-        let mut db = config_db();
+        let mut db = db_with(&[]);
         let path = source_path("src/Pet.ts");
         db.insert_disk_file(path, PET.to_owned());
         db.set_editor_buffer(client(), path, format!("\n{PET}"));
@@ -871,7 +856,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_definition_in_a_file_with_no_text_is_an_unexpected_error() {
-        let db = config_db();
+        let db = db_with(&[]);
         assert!(matches!(
             definition_lsp_location(db.reference(), client(), owner_definition()),
             Err(isograph_lsp::lsp_runtime_error::LSPRuntimeError::UnexpectedError(_))

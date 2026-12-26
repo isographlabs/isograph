@@ -126,10 +126,10 @@ pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_profile::{TestProfile, source_path};
+    use crate::test_profile::{db_with, source_path};
     use common_lang_types::RelativePathToSourceFile;
     use intern::Lookup;
-    use isograph_compiler::{ClientId, IsographDb, iso_literal_parse_errors_in_file};
+    use isograph_compiler::{ClientId, iso_literal_parse_errors_in_file};
     use prelude::Postfix;
 
     use super::lsp_diagnostics_for_file;
@@ -143,7 +143,7 @@ mod tests {
     }
 
     fn diagnostics_of(contents: &str) -> Vec<super::FileDiagnostic> {
-        let mut db = IsographDb::<TestProfile>::default();
+        let mut db = db_with(&[]);
         let path = intern_path("src/a.ts");
         db.insert_disk_file(path, contents.to_owned());
         lsp_diagnostics_for_file(&db, client(), path)
@@ -153,14 +153,14 @@ mod tests {
 
     #[test]
     fn missing_file_has_no_diagnostics() {
-        let db = IsographDb::<TestProfile>::default();
+        let db = db_with(&[]);
         let path = intern_path("src/a.ts");
         assert_eq!(lsp_diagnostics_for_file(&db, client(), path).as_ref(), None);
     }
 
     #[test]
     fn a_variable_error_is_published_at_the_selection_in_the_declaring_file() {
-        let mut db = IsographDb::<TestProfile>::default();
+        let mut db = db_with(&[]);
         let schema = intern_path("src/a.ts");
         let page = intern_path("src/b.ts");
         db.insert_disk_file(
@@ -202,7 +202,7 @@ mod tests {
 
     #[test]
     fn each_diagnostic_is_an_error_from_isograph_with_the_parse_error_message() {
-        let mut db = IsographDb::<TestProfile>::default();
+        let mut db = db_with(&[]);
         let path = intern_path("src/a.ts");
         db.insert_disk_file(path, "iso(`fn`)".to_owned());
         let errors = iso_literal_parse_errors_in_file(&db, client(), path)

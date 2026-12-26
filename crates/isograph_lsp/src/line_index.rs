@@ -225,13 +225,13 @@ fn line_breaks(text: &str) -> Vec<LineBreak> {
 #[cfg(test)]
 mod tests {
     use common_lang_types::RelativePathToSourceFile;
-    use isograph_compiler::{ClientId, FileOffset, FileSpan, IsographDb};
+    use isograph_compiler::{ClientId, FileOffset, FileSpan};
     use lsp_types::Position;
     use prelude::Postfix;
     use span::Span;
 
     use super::{LineBreak, LineIndex, iso_literal_line_index, line_breaks};
-    use crate::test_profile::{TestProfile, source_path};
+    use crate::test_profile::{db_with, source_path};
 
     fn at(line: u32, character: u32) -> Position {
         Position { line, character }
@@ -406,13 +406,13 @@ mod tests {
 
     #[test]
     fn missing_disk_file_has_no_iso_literal_line_index() {
-        let db = IsographDb::<TestProfile>::default();
+        let db = db_with(&[]);
         assert!(iso_literal_line_index(db.reference(), client(), path()).is_none());
     }
 
     #[test]
     fn file_with_no_iso_has_the_index_of_empty_text() {
-        let mut db = IsographDb::<TestProfile>::default();
+        let mut db = db_with(&[]);
         db.insert_disk_file(path(), "export const Foo = 1;".to_owned());
         assert_eq!(
             iso_literal_line_index(db.reference(), client(), path()),
@@ -422,7 +422,7 @@ mod tests {
 
     #[test]
     fn iso_literal_line_index_stops_at_the_interior_end() {
-        let mut db = IsographDb::<TestProfile>::default();
+        let mut db = db_with(&[]);
         let contents = "export const Home = iso(`fn() => HomeRoute`);\nconst y = 1;\n";
         db.insert_disk_file(path(), contents.to_owned());
         assert_eq!(
@@ -435,7 +435,7 @@ mod tests {
 
     #[test]
     fn two_literals_stop_at_the_second_interior_end() {
-        let mut db = IsographDb::<TestProfile>::default();
+        let mut db = db_with(&[]);
         let contents = "iso(`fn() => A`)\niso(`fn() => B`)\nconst y = 1;\n";
         db.insert_disk_file(path(), contents.to_owned());
         assert_eq!(
@@ -446,7 +446,7 @@ mod tests {
 
     #[test]
     fn append_after_the_last_literal_keeps_iso_literal_line_index() {
-        let mut db = IsographDb::<TestProfile>::default();
+        let mut db = db_with(&[]);
         let contents = "export const Home = iso(`fn() => HomeRoute`)";
         db.insert_disk_file(path(), contents.to_owned());
         let before = iso_literal_line_index(db.reference(), client(), path()).clone();
@@ -459,7 +459,7 @@ mod tests {
 
     #[test]
     fn remove_disk_file_clears_iso_literal_line_index() {
-        let mut db = IsographDb::<TestProfile>::default();
+        let mut db = db_with(&[]);
         db.insert_disk_file(path(), "iso(`fn() => HomeRoute`)".to_owned());
         assert!(iso_literal_line_index(db.reference(), client(), path()).is_some());
         db.remove_disk_file(path());

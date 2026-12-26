@@ -1019,19 +1019,11 @@ mod tests {
         ArgumentDefinition, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
         SelectedTarget, field_argument_definitions, selectable_reader_selection_set,
     };
-    use crate::test_profile::{DEMO, TestProfile, key, number, source_path};
+    use crate::test_profile::{DEMO, TestProfile, db_with, key, number};
     use crate::validation::SelectableKey;
     use crate::{ClientId, IsographDb};
 
     const CLIENT: ClientId = ClientId(1);
-
-    fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
-        let mut db = IsographDb::<TestProfile>::default();
-        for (path, contents) in files {
-            db.insert_disk_file(source_path(path), contents.dereference().to_owned());
-        }
-        db
-    }
 
     fn declaration_selection_set_of(
         db: &IsographDb<TestProfile>,

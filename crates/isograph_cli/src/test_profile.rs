@@ -5,8 +5,9 @@ use common_lang_types::{
     RelativePathToSourceFile, relative_path_from_absolute_and_working_directory,
 };
 use freddie_timer::{TimerEffect, TimerFired, TimerGuard};
-use isograph_compiler::{ClientId, CompilationProfile};
+use isograph_compiler::{ClientId, CompilationProfile, IsographDb};
 use isograph_extract_typescript::TypeScriptHostLanguage;
+use pico::Database;
 use prelude::Postfix;
 
 use crate::discover::{absolute_path_for_test, config_path_for_test};
@@ -128,4 +129,13 @@ pub(crate) fn path_deleted(path: &str) -> IsographEvent {
         files: Vec::new(),
     }
     .to()
+}
+
+pub(crate) fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
+    let mut db = IsographDb::<TestProfile>::default();
+    db.set(config_path_for_test(Path::new("/tmp/proj")).directory());
+    for (path, contents) in files {
+        db.insert_disk_file(source_path(path), contents.dereference().to_owned());
+    }
+    db
 }
