@@ -13,9 +13,7 @@ use isograph_parser::{
 use prelude::Postfix;
 use span::WithSpan;
 
-use crate::field_declaration::field_parameters;
 use crate::growing_argument::enclosing_argument;
-use crate::selectable_definition::SelectableDefinition;
 use crate::validation::variable_name_error;
 
 pub fn variable_for_path<'a>(
@@ -140,23 +138,22 @@ impl<'a> SelectingDeclaration<'a> {
     }
 
     pub(crate) fn type_parameters(self) -> IndexSet<TypeParameterName> {
-        match self {
-            Self::Selectable(field) => field_parameters(SelectableDefinition::Field(field)),
-            Self::Loadable(loadable) => parameters(loadable.type_parameters.as_ref())
-                .map(|parameter| parameter.item.0)
-                .collect(),
-        }
+        self.declared_type_parameters()
+            .map(|parameter| parameter.item.0)
+            .collect()
     }
 
-    fn type_parameter(
+    fn declared_type_parameters(
         self,
-        name: TypeParameterName,
-    ) -> Option<&'a WithSpan<TypeParameterNameWrapper>> {
-        match self {
-            Self::Selectable(field) => field_type_parameter(field, name),
-            Self::Loadable(loadable) => parameters(loadable.type_parameters.as_ref())
-                .find(|parameter| parameter.item.0 == name),
-        }
+    ) -> impl Iterator<Item = &'a WithSpan<TypeParameterNameWrapper>> {
+        let (of_parent, own) = match self {
+            Self::Selectable(field) => (
+                field.parent_type_parameters.as_ref(),
+                field.type_parameters.as_ref(),
+            ),
+            Self::Loadable(loadable) => (None, loadable.type_parameters.as_ref()),
+        };
+        parameters(of_parent).chain(parameters(own))
     }
 }
 
@@ -183,63 +180,68 @@ pub fn type_parameter_for_path<'a>(
     path: &EntityNameWrapperPath<'a>,
 ) -> Option<&'a WithSpan<TypeParameterNameWrapper>> {
     let annotation = annotation_that_can_name_a_type_parameter(path)?;
-    parameter_in(
-        annotation.parent.reference(),
-        path.inner.0.unchecked_conversion(),
-    )
+    let name = path.inner.0.unchecked_conversion::<TypeParameterName>();
+    let mut nearest = None;
+    type_parameters_around_type(annotation.parent.reference(), &mut |parameter| {
+        if nearest.is_none() && parameter.item.0 == name {
+            nearest = parameter.wrap_some();
+        }
+    });
+    nearest
 }
 
-fn parameter_in<'a>(
+/// `visit` receives each type parameter that a type at `parent` can name, those
+/// of the innermost declaration first. A name refers to the first type
+/// parameter that has it.
+fn type_parameters_around_type<'a>(
     parent: &TypeAnnotationParent<'a>,
-    name: TypeParameterName,
-) -> Option<&'a WithSpan<TypeParameterNameWrapper>> {
+    visit: &mut dyn FnMut(&'a WithSpan<TypeParameterNameWrapper>),
+) {
     match parent {
-        TypeAnnotationParent::FieldParent(field) => parent_type_parameter(field.inner, name),
+        TypeAnnotationParent::FieldParent(field) => {
+            parameters(field.inner.parent_type_parameters.as_ref()).for_each(visit);
+        }
         TypeAnnotationParent::SelectableDeclaration(field) => {
-            field_type_parameter(field.inner, name)
+            SelectingDeclaration::Selectable(field.inner)
+                .declared_type_parameters()
+                .for_each(visit);
         }
         TypeAnnotationParent::VariableDeclaration(variable) => {
-            nearest_type_parameter(name, |visit| {
-                declarations_around_variable(variable, visit);
-            })
+            declarations_around_variable(variable, &mut |declaration| {
+                declaration.declared_type_parameters().for_each(&mut *visit);
+            });
         }
         TypeAnnotationParent::RecordKeyDeclaration(key) => {
-            entity_type_parameter(key.parent.parent.parent.inner, name)
+            entity_type_parameters(key.parent.parent.parent.inner).for_each(visit);
         }
         TypeAnnotationParent::WrappedTypeItem(item) => {
             let entity = match item.parent.parent.parent.reference() {
                 WrappedTypeParent::Struct(entity) => entity.inner,
                 WrappedTypeParent::Variant(variant) => variant.parent.parent.parent.inner,
             };
-            entity_type_parameter(entity, name)
+            entity_type_parameters(entity).for_each(visit);
         }
         TypeAnnotationParent::TypeArgumentSlot(slot) => match slot.parent.parent.reference() {
             TypeArgumentListParent::TypeAnnotation(annotation) => {
-                parameter_in(annotation.parent.reference(), name)
+                type_parameters_around_type(annotation.parent.reference(), visit);
             }
-            TypeArgumentListParent::Selection(selection) => nearest_type_parameter(name, |visit| {
-                declarations_around_item(selection.parent.reference(), visit);
-            }),
+            TypeArgumentListParent::Selection(selection) => {
+                declarations_around_item(selection.parent.reference(), &mut |declaration| {
+                    declaration.declared_type_parameters().for_each(&mut *visit);
+                });
+            }
         },
-        TypeAnnotationParent::Entity(value) => nearest_type_parameter(name, |visit| {
-            declarations_around_value(value.parent.reference(), visit);
-        }),
-        TypeAnnotationParent::Variant(value) => nearest_type_parameter(name, |visit| {
-            declarations_around_value(value.parent.reference(), visit);
-        }),
+        TypeAnnotationParent::Entity(value) => {
+            declarations_around_value(value.parent.reference(), &mut |declaration| {
+                declaration.declared_type_parameters().for_each(&mut *visit);
+            });
+        }
+        TypeAnnotationParent::Variant(value) => {
+            declarations_around_value(value.parent.reference(), &mut |declaration| {
+                declaration.declared_type_parameters().for_each(&mut *visit);
+            });
+        }
     }
-}
-
-/// `visit_declarations` passes the innermost declaration first.
-fn nearest_type_parameter<'a>(
-    name: TypeParameterName,
-    visit_declarations: impl FnOnce(&mut dyn FnMut(SelectingDeclaration<'a>)),
-) -> Option<&'a WithSpan<TypeParameterNameWrapper>> {
-    let mut nearest = None;
-    visit_declarations(&mut |declaration| {
-        nearest = nearest.or_else(|| declaration.type_parameter(name));
-    });
-    nearest
 }
 
 /// The type parameters that a type in a selection at `parent` can name.
@@ -253,16 +255,14 @@ pub(crate) fn type_parameters_in_scope(
     names
 }
 
-fn entity_type_parameter(
+fn entity_type_parameters(
     entity: &EntityDeclaration,
-    name: TypeParameterName,
-) -> Option<&WithSpan<TypeParameterNameWrapper>> {
+) -> impl Iterator<Item = &WithSpan<TypeParameterNameWrapper>> {
     entity
         .type_parameters
         .iter()
         .flatten()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .find(|parameter| parameter.item.0 == name)
 }
 
 pub(crate) fn parameters(
@@ -271,22 +271,6 @@ pub(crate) fn parameters(
     list.into_iter()
         .flatten()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
-}
-
-fn parent_type_parameter(
-    field: &SelectableDeclaration,
-    name: TypeParameterName,
-) -> Option<&WithSpan<TypeParameterNameWrapper>> {
-    parameters(field.parent_type_parameters.as_ref()).find(|parameter| parameter.item.0 == name)
-}
-
-fn field_type_parameter(
-    field: &SelectableDeclaration,
-    name: TypeParameterName,
-) -> Option<&WithSpan<TypeParameterNameWrapper>> {
-    parent_type_parameter(field, name).or_else(|| {
-        parameters(field.type_parameters.as_ref()).find(|parameter| parameter.item.0 == name)
-    })
 }
 
 /// `visit` receives each `fn` that contains a selection at `parent`,
