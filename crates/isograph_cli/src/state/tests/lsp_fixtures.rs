@@ -1,7 +1,9 @@
+use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::fs;
 use std::path::Path;
 
+use isograph_compiler::ClientId;
 use lsp_server::Message;
 use prelude::Postfix;
 use serde_json::{Value, json};
@@ -11,6 +13,7 @@ use super::{
     only_response, perform_all, start_with_capabilities, with_config,
 };
 use crate::effect::IsographEffect;
+use crate::event::IsographEvent;
 use crate::state::IsographState;
 use crate::test_profile::{TestProfile, armed_timer, fire_timer};
 use crate::timer::TimerPayload;
@@ -54,32 +57,36 @@ fn responses(case: &Path) -> Result<String, std::fmt::Error> {
         }))
         .expect("the fixture client supports related locations"),
     );
-    let documents = documents(case);
-    let mut script = None;
-    let armed = documents
-        .iter()
-        .map(|(uri, text)| {
+    let mut requests = None;
+    let sources = files(case, ".input")
+        .into_iter()
+        .map(|(name, text)| {
             let source = match text
                 .split_once("--- requests\n")
                 .or_else(|| text.split_once("--- requests\r\n"))
             {
-                Some((source, events)) => {
-                    assert!(source.is_empty() || source.ends_with(['\n', '\r']), "{uri}");
-                    assert!(script.replace(events).is_none(), "two scripts in {case:?}");
-                    source
+                Some((source, lines)) => {
+                    assert!(
+                        source.is_empty() || source.ends_with(['\n', '\r']),
+                        "{name}"
+                    );
+                    assert!(
+                        requests.replace(lines.to_owned()).is_none(),
+                        "two scripts in {case:?}"
+                    );
+                    source.to_owned()
                 }
                 None => text,
             };
-            let language = if uri.ends_with(".md") {
-                "markdown"
-            } else {
-                "typescript"
-            };
-            handle(
-                &mut state,
-                did_open_with_language(client, uri, language, source),
-            )
+            (name, source)
         })
+        .collect::<BTreeMap<_, _>>();
+    let requests = requests
+        .filter(|lines| !lines.is_empty())
+        .unwrap_or_else(|| panic!("no requests in {case:?}"));
+    let armed = sources
+        .iter()
+        .map(|(name, source)| handle(&mut state, open(client, name, source)))
         .reduce(|_, last| last)
         .expect("each fixture has a document");
     let mut output = String::new();
@@ -95,10 +102,7 @@ fn responses(case: &Path) -> Result<String, std::fmt::Error> {
     };
     diagnostics(&mut state, armed, &mut output)?;
 
-    let script = script
-        .filter(|events| !events.is_empty())
-        .unwrap_or_else(|| panic!("no requests in {case:?}"));
-    for line in script.lines() {
+    for line in requests.lines() {
         let event: Value =
             serde_json::from_str(line).unwrap_or_else(|error| panic!("{case:?} {line}: {error}"));
         assert_eq!(event["jsonrpc"], "2.0", "{case:?} {line}");
@@ -138,18 +142,31 @@ fn responses(case: &Path) -> Result<String, std::fmt::Error> {
     output.wrap_ok()
 }
 
-fn documents(case: &Path) -> Vec<(String, String)> {
-    let mut documents = fs::read_dir(case)
+fn open(client: ClientId, name: &str, source: &str) -> IsographEvent {
+    let language = if name.ends_with(".md") {
+        "markdown"
+    } else {
+        "typescript"
+    };
+    did_open_with_language(client, uri(name).as_str(), language, source)
+}
+
+fn uri(name: &str) -> String {
+    format!("file:///tmp/proj/src/{name}")
+}
+
+/// The texts of the files of `case` that end with `suffix`, keyed by file name
+/// without `suffix`.
+fn files(case: &Path, suffix: &str) -> BTreeMap<String, String> {
+    fs::read_dir(case)
         .expect("the fixture exists")
         .filter_map(|entry| {
-            let path = entry.expect("the input is readable").path();
-            let name = path.file_name()?.to_str()?.strip_suffix(".input")?;
-            let text = fs::read_to_string(path.as_path()).expect("the input is UTF-8");
-            (format!("file:///tmp/proj/src/{name}"), text).wrap_some()
+            let path = entry.expect("the file is readable").path();
+            let name = path.file_name()?.to_str()?.strip_suffix(suffix)?;
+            let text = fs::read_to_string(path.as_path()).expect("the file is UTF-8");
+            (name.to_owned(), text).wrap_some()
         })
-        .collect::<Vec<_>>();
-    documents.sort();
-    documents
+        .collect::<BTreeMap<_, _>>()
 }
 
 fn record(output: &mut String, message: Message) -> std::fmt::Result {
