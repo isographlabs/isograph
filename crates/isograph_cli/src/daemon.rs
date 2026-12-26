@@ -1,12 +1,12 @@
 use std::ops::ControlFlow;
 
 use freddie_timer::TimerEffect;
-use isograph_compiler::{CompilationProfile, PluginOf, ProjectGlobs};
+use isograph_compiler::{CompilationProfile, PluginOf};
 use prelude::Postfix;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot::error::TryRecvError;
 
-use crate::discover::{ConfigPath, PortFilePath};
+use crate::discover::{ConfigPath, PortFilePath, ProjectFiles};
 use crate::effect::{
     IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, WriteBuiltInsEffect,
 };
@@ -114,13 +114,14 @@ async fn serve<TProfile: CompilationProfile>(
     tracing::info!(config = %config_path.path().as_path().display(), port, "isograph daemon up");
 
     // The watcher runs before this read, so a later edit is an event.
-    let (change, globs) = crate::watch::read_project::<TProfile>(
+    let (change, files) = crate::watch::read_project::<TProfile>(
         config_path.reference(),
+        plugins,
         crate::watch::warn_unreadable,
     );
     // Nothing is written before the event loop runs, so there is nothing to
     // compare yet.
-    if let Ok(globs) = globs.as_ref() {
+    if let Ok(globs) = files.globs.as_ref() {
         let _ = watcher.watch_output_directory(globs, &[]);
     }
     // `accept_loop` is first polled inside `select!`, so the events of every
@@ -171,7 +172,8 @@ async fn serve<TProfile: CompilationProfile>(
             disk_rx,
             event_tx,
             config_path,
-            globs.ok(),
+            plugins,
+            files,
         ) => {}
     }
     // The session threads keep their connections open until the process
@@ -186,7 +188,8 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
     mut disk_rx: UnboundedReceiver<DiskRequest>,
     event_tx: UnboundedSender<IsographEvent>,
     config_path: ConfigPath,
-    mut globs: Option<ProjectGlobs>,
+    plugins: &'static [PluginOf<TProfile>],
+    mut files: ProjectFiles,
 ) {
     while let Some(request) = disk_rx.recv().await {
         let events = match request {
@@ -195,12 +198,13 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
                 let path = config_path.clone();
                 let read = match request.reference() {
                     ProjectRequest::Compile(_) => tokio::task::spawn_blocking(move || {
-                        crate::watch::try_read_project::<TProfile>(path.reference())
+                        crate::watch::try_read_project::<TProfile>(path.reference(), plugins)
                     }),
                     ProjectRequest::Errors(_) | ProjectRequest::Graph(_) => {
                         tokio::task::spawn_blocking(move || {
                             crate::watch::read_project::<TProfile>(
                                 path.reference(),
+                                plugins,
                                 crate::watch::warn_unreadable,
                             )
                             .wrap_ok()
@@ -208,13 +212,13 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
                     }
                 };
                 let read = match read.await {
-                    Ok(Ok((change, new_globs))) => {
-                        if let Ok(globs) = new_globs.as_ref()
+                    Ok(Ok((change, new_files))) => {
+                        if let Ok(globs) = new_files.globs.as_ref()
                             && let Some(changed) = watcher.watch_output_directory(globs, &[])
                         {
                             let _ = event_tx.send(changed.to());
                         }
-                        globs = new_globs.ok().or(globs);
+                        files = new_files.or(files);
                         change.wrap_ok()
                     }
                     Ok(Err(error)) => error.wrap_err(),
@@ -230,42 +234,37 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
             let read = tokio::task::spawn_blocking(move || {
                 crate::watch::read_project::<TProfile>(
                     path.reference(),
+                    plugins,
                     crate::watch::warn_unreadable,
                 )
             });
             match read.await {
-                Ok((change, new_globs)) => {
+                Ok((change, new_files)) => {
                     // `ConfigChanged` compares the whole folder.
-                    if let Ok(globs) = new_globs.as_ref() {
+                    if let Ok(globs) = new_files.globs.as_ref() {
                         let _ = watcher.watch_output_directory(globs, events.as_slice());
                     }
                     let _ = event_tx.send(change.to());
-                    if let Ok(new_globs) = new_globs {
-                        globs = new_globs.wrap_some();
+                    let read_every_file = new_files.globs.is_ok();
+                    files = new_files.or(files);
+                    if read_every_file {
                         continue;
                     }
                 }
                 Err(error) => tracing::error!(%error, "could not read the project"),
             }
         }
-        let Some(globs) = globs.as_ref() else {
+        let scan = crate::watch::scan_changes::<TProfile>(
+            events.as_slice(),
+            files.reference(),
+            config_path.reference(),
+        );
+        if !scan.complete_subtrees.is_empty() || !scan.files.is_empty() {
+            let _ = event_tx.send(scan.to());
+        }
+        let Ok(globs) = files.globs.as_ref() else {
             continue;
         };
-        if let Some(changes) = crate::watch::categorize_and_filter_events(
-            events.as_slice(),
-            globs,
-            config_path.reference(),
-        ) {
-            let scan = crate::watch::scan::<TProfile>(
-                config_path.reference(),
-                globs,
-                changes,
-                crate::watch::warn_unreadable,
-            );
-            if !scan.complete_subtrees.is_empty() || !scan.files.is_empty() {
-                let _ = event_tx.send(scan.to());
-            }
-        }
         let changed = watcher
             .watch_output_directory(globs, events.as_slice())
             .or_else(|| {
@@ -451,7 +450,8 @@ mod tests {
 
     use super::{perform, run_effect_loop, run_event_loop};
     use crate::discover::{
-        absolute_path_for_test, artifact_folder_for_test, config_path_for_test, port_file,
+        ProjectFiles, absolute_path_for_test, artifact_folder_for_test, config_path_for_test,
+        port_file,
     };
     use crate::effect::IsographEffect;
     use crate::event::{
@@ -546,7 +546,8 @@ mod tests {
             disk_rx,
             event_tx,
             config_path,
-            crate::discover::globs_for_test(source_files, ".").wrap_some(),
+            &[],
+            ProjectFiles::without_plugins(crate::discover::globs_for_test(source_files, ".")),
         )
         .await;
         event_rx
@@ -655,7 +656,8 @@ mod tests {
                 disk_rx,
                 event_tx,
                 config_path,
-                globs.wrap_some(),
+                &[],
+                ProjectFiles::without_plugins(globs),
             ));
             Self {
                 root,

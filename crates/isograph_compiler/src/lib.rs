@@ -46,6 +46,7 @@ pub use compiler_errors::{
 };
 pub use configured_plugins::{
     ConfiguredPlugin, ConfiguredPlugins, configured_plugins, read_plugin_sections,
+    unreadable_plugin_files,
 };
 pub use database::{
     DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, IsographDb, document_language,

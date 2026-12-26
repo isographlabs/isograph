@@ -7,6 +7,7 @@ use isograph_compiler::{
     ArtifactFolder, ClientId, CompilationProfile, ConfigFile, ConfigText, DefinitionLocation,
     FileSpan, HostLanguage, IsographDb, RelatedInformation, artifact_folder, built_ins_file,
     compiler_errors_in_file, configured_plugins, name_location, project_globs, source_file_paths,
+    unreadable_plugin_files,
 };
 use isograph_lsp::LineIndex;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
@@ -463,7 +464,7 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
         location: None,
         related_information: Vec::new(),
     });
-    config_reports(input.db, input.config_path)
+    config_reports(input.db, input.client, input.config_path)
         .into_iter()
         .chain(artifact_cycle)
         .chain(reports)
@@ -475,6 +476,7 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
 /// config as a whole is first.
 pub(crate) fn config_reports<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
+    client: ClientId,
     config_path: &ConfigPath,
 ) -> Vec<CompilerErrorReport> {
     let (_, plugin_errors) = configured_plugins(db);
@@ -483,6 +485,7 @@ pub(crate) fn config_reports<TProfile: CompilationProfile>(
         .err()
         .into_iter()
         .chain(plugin_errors)
+        .chain(unreadable_plugin_files(db, client))
         .map(|error| CompilerErrorReport {
             path: config_path.path().clone(),
             message: error.message.to_string(),

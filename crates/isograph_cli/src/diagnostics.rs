@@ -56,7 +56,6 @@ pub(crate) fn publish_diagnostics<TProfile: CompilationProfile>(
 ) -> Vec<IsographEffect> {
     let db = state.db.reference();
     let config_path = state.config_path.path();
-    let config_errors = config_reports(db, state.config_path.reference());
     state
         .live_sessions
         .0
@@ -75,12 +74,12 @@ pub(crate) fn publish_diagnostics<TProfile: CompilationProfile>(
                     .map(|(path, sent)| (path.clone(), sent.clone()));
                 current.extend(not_open);
             }
-            for error in config_errors.as_slice() {
+            for error in config_reports(db, client, state.config_path.reference()) {
                 // A pattern of the config can include the config itself.
                 current
                     .entry(error.path.clone())
                     .or_default()
-                    .push(config_diagnostic(error));
+                    .push(config_diagnostic(error.reference()));
             }
             publish_to_client(session, current)
         })
