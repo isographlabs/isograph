@@ -5,10 +5,10 @@ import {
   transpose,
 } from '@isograph/runtime';
 
-/** Early cleanup disposes the selected fields as soon as they arrive. */
+/** The selected fields are not constructed if the cleanup runs first. */
 export const promisedRecord = <R>(wrapper: PromiseWrapper<R>) => ({
   mergedSelectionSet: <C>(construct: (record: R) => ItemCleanupPair<C>) =>
-    transpose(mapPromiseWrapper(wrapper, construct)),
+    transpose(wrapper, construct),
   readerSelectionSet: <C, T>(
     constructed: PromiseWrapper<C>,
     read: (record: C) => T,
@@ -19,11 +19,7 @@ export const promisedRecords = <R>(
   wrapper: PromiseWrapper<ReadonlyArray<R>>,
 ) => ({
   mergedSelectionSet: <C>(construct: (record: R) => ItemCleanupPair<C>) =>
-    transpose(
-      mapPromiseWrapper(wrapper, (rows) =>
-        joinCleanups(...rows.map(construct)),
-      ),
-    ),
+    transpose(wrapper, (rows) => joinCleanups(...rows.map(construct))),
   readerSelectionSet: <C, T>(
     constructed: PromiseWrapper<ReadonlyArray<C>>,
     read: (record: C) => T,

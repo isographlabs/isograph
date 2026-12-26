@@ -135,7 +135,7 @@ const promised =
       mergedSelectionSet: <C>(
         constructRecord: (record: R) => ItemCleanupPair<C>,
       ): ItemCleanupPair<PromiseWrapper<C>> =>
-        transpose(wrapPromise(record.then(constructRecord))),
+        transpose(wrapPromise(record), constructRecord),
       readerSelectionSet: <C, T>(
         constructed: PromiseWrapper<C>,
         read: (constructedRecord: C) => T,
@@ -156,12 +156,9 @@ const nullable =
         constructRecord: (record: R) => ItemCleanupPair<C>,
       ): ItemCleanupPair<PromiseWrapper<C | null>> =>
         transpose(
-          wrapPromise(
-            record.then(
-              (present): ItemCleanupPair<C | null> =>
-                present == null ? [null, () => {}] : constructRecord(present),
-            ),
-          ),
+          wrapPromise(record),
+          (present): ItemCleanupPair<C | null> =>
+            present == null ? [null, () => {}] : constructRecord(present),
         ),
       readerSelectionSet: <C, T>(
         constructed: PromiseWrapper<C | null>,
@@ -206,7 +203,7 @@ const listOfPromised =
       ): ItemCleanupPair<ReadonlyArray<PromiseWrapper<C>>> =>
         joinCleanups(
           ...records.map((record) =>
-            transpose(wrapPromise(record.then(constructRecord))),
+            transpose(wrapPromise(record), constructRecord),
           ),
         ),
       readerSelectionSet: <C, T>(
@@ -2908,19 +2905,18 @@ describe('createNoopStore', () => {
       expect(log.slice(-2)).toEqual(['construct name', 'dispose name']);
     });
 
-    test('disposal before the record arrives disposes its fields when it arrives', async () => {
+    test('after a disposal, a record that arrives constructs no fields', async () => {
       const user = deferred<string>();
-      const [value, cleanup] = execute(
+      const [, cleanup] = execute(
         userWithDisposableName(user.promise),
         [],
         null,
       );
       cleanup();
-      expect(log.some((line) => line.endsWith(' name'))).toBe(false);
 
       user.resolve('Sam');
-      await (value as PromiseWrapper<unknown>).promise;
-      expect(log.slice(-2)).toEqual(['construct name', 'dispose name']);
+      await user.promise;
+      expect(count('construct name')).toBe(0);
     });
   });
 
