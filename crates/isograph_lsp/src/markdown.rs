@@ -116,9 +116,11 @@ pub(crate) fn document_iso_literal<TProfile: CompilationProfile>(
 pub(crate) fn parsed_iso_literal_by_id<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal_id: LiteralId,
-) -> Option<&ParsedIsoLiteral> {
-    let literal = document_iso_literal(db, literal_id).as_ref()?;
-    parsed_iso_literal(db, literal.iso_literal_text.clone()).wrap_some()
+) -> &ParsedIsoLiteral {
+    let literal = document_iso_literal(db, literal_id)
+        .as_ref()
+        .expect("a `LiteralId` is the index of a literal in its document");
+    parsed_iso_literal(db, literal.iso_literal_text.clone())
 }
 
 fn markdown_iso_literals(contents: &str) -> impl Iterator<Item = DocumentIsoLiteral> {

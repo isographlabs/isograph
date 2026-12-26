@@ -42,7 +42,7 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
     let (literal_id, parsed, cursor) = ast_at_lsp_position(db, client, path, position)?;
     let node = resolve_offset(parsed, cursor.0)?;
     let value = hover_markdown(db, literal_id, node, artifact_uri)?;
-    let span = file_span_of_literal_span(db, literal_id, cursor)?;
+    let span = file_span_of_literal_span(db, literal_id, cursor);
     lsp_types::Hover {
         contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
             kind: lsp_types::MarkupKind::Markdown,
@@ -278,7 +278,9 @@ fn loadable_hover_markdown<TProfile: CompilationProfile>(
     if let DocumentLanguage::Markdown = document_language(db, client, path) {
         return header.wrap_some();
     }
-    let literal = document_iso_literal(db, literal_id).as_ref()?;
+    let literal = document_iso_literal(db, literal_id)
+        .as_ref()
+        .expect("a `LiteralId` is the index of a literal in its document");
     let text = loadable_text(literal.iso_literal_text.as_str());
     let Ok(field) = anonymous_field(db, client, text) else {
         return format!(
@@ -578,21 +580,18 @@ pub(crate) fn ast_at_lsp_position<TProfile: CompilationProfile>(
     position: lsp_types::Position,
 ) -> Option<(LiteralId, &ParsedIsoLiteral, LiteralSpan)> {
     let (literal_id, cursor) = iso_literal_at_lsp_position(db, client, path, position)?;
-    (
-        literal_id,
-        parsed_iso_literal_by_id(db, literal_id)?,
-        cursor,
-    )
-        .wrap_some()
+    (literal_id, parsed_iso_literal_by_id(db, literal_id), cursor).wrap_some()
 }
 
 pub(crate) fn file_span_of_literal_span<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal_id: LiteralId,
     span: LiteralSpan,
-) -> Option<FileSpan> {
-    let literal = document_iso_literal(db, literal_id).as_ref()?;
-    span.in_file(literal.iso_literal_start_index).wrap_some()
+) -> FileSpan {
+    let literal = document_iso_literal(db, literal_id)
+        .as_ref()
+        .expect("a `LiteralId` is the index of a literal in its document");
+    span.in_file(literal.iso_literal_start_index)
 }
 
 /// Returns the literal whose interior contains `position`, and the span of the

@@ -91,7 +91,10 @@ fn check_literal<TProfile: CompilationProfile>(
     source_file_paths(db, client)
         .contains(path.reference())
         .to_option()?;
-    let span = document_iso_literal(db, literal).as_ref()?.span();
+    let span = document_iso_literal(db, literal)
+        .as_ref()
+        .expect("a `LiteralId` is the index of a literal in its document")
+        .span();
     editable(db, client, path, span)
 }
 
@@ -259,6 +262,7 @@ fn entity_places<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<RangesByFile> {
     let definition = unique(entity_definition_locations(db, client, name)).flatten();
     check_sources_readable(db, client)?;
+    let definition = definition.ok_or(LSPRuntimeError::ExpectedError)?;
     editable_places(db, client, definition, entity_uses(db, client, name))
 }
 
@@ -268,7 +272,9 @@ fn selectable_places<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> LSPRuntimeResult<RangesByFile> {
-    let definition = unique_field_definition(db, client, field).dereference();
+    let definition = unique_field_definition(db, client, field)
+        .dereference()
+        .ok_or(LSPRuntimeError::ExpectedError)?;
     let definition = editable_definition(db, client, definition)?;
     check_sources_readable(db, client)?;
     let parent = field_parent(db, client, field)
@@ -289,7 +295,9 @@ fn variant_places<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<RangesByFile> {
     unique(entity_definition_locations(db, client, entity))
         .ok_or(LSPRuntimeError::ExpectedError)?;
-    let definition = unique(variant_definitions(db, client, entity, name)).flatten();
+    let definition = unique(variant_definitions(db, client, entity, name))
+        .flatten()
+        .ok_or(LSPRuntimeError::ExpectedError)?;
     let definition = editable_definition(db, client, definition)?;
     check_sources_readable(db, client)?;
     let uses = variant_uses(db, client, entity, name);
@@ -302,10 +310,10 @@ fn type_parameter_places<TProfile: CompilationProfile>(
     literal: LiteralId,
     parameter: LiteralSpan,
 ) -> LSPRuntimeResult<RangesByFile> {
-    let parsed = parsed_iso_literal_by_id(db, literal).ok_or(LSPRuntimeError::ExpectedError)?;
+    let parsed = parsed_iso_literal_by_id(db, literal);
     check_one_parameter(type_parameter_scopes(parsed).as_slice(), parameter)?;
     let definition = definition_in_literal(db, literal, parameter);
-    let uses = type_parameter_uses(db, literal, parameter).ok_or(LSPRuntimeError::ExpectedError)?;
+    let uses = type_parameter_uses(db, literal, parameter);
     editable_places(db, literal.client, definition, uses.as_slice())
 }
 
@@ -314,17 +322,17 @@ fn variable_places<TProfile: CompilationProfile>(
     literal: LiteralId,
     variable: LiteralSpan,
 ) -> LSPRuntimeResult<RangesByFile> {
-    let parsed = parsed_iso_literal_by_id(db, literal).ok_or(LSPRuntimeError::ExpectedError)?;
+    let parsed = parsed_iso_literal_by_id(db, literal);
     check_one_parameter(variable_scopes(parsed).as_slice(), variable)?;
     let definition = definition_in_literal(db, literal, variable);
-    let uses = variable_uses(db, literal, variable).ok_or(LSPRuntimeError::ExpectedError)?;
+    let uses = variable_uses(db, literal, variable);
     editable_places(db, literal.client, definition, uses.as_slice())
 }
 
 fn editable_places<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    definition: Option<DefinitionLocation>,
+    definition: DefinitionLocation,
     uses: &[Place],
 ) -> LSPRuntimeResult<RangesByFile> {
     let definition = editable_definition(db, client, definition)?;
@@ -337,9 +345,8 @@ fn editable_places<TProfile: CompilationProfile>(
 fn editable_definition<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    definition: Option<DefinitionLocation>,
+    definition: DefinitionLocation,
 ) -> LSPRuntimeResult<DefinitionLocation> {
-    let definition = definition.ok_or(LSPRuntimeError::ExpectedError)?;
     editable(db, client, definition.path, definition.span)
         .map(|()| definition)
         .ok_or(LSPRuntimeError::ExpectedError)
@@ -482,9 +489,9 @@ fn check_type_parameter_name<TProfile: CompilationProfile>(
         new_name,
         entity_definition_locations(db, literal.client, entity),
     )?;
-    let parsed = parsed_iso_literal_by_id(db, literal).ok_or(LSPRuntimeError::ExpectedError)?;
+    let parsed = parsed_iso_literal_by_id(db, literal);
     let scopes = type_parameter_scopes(parsed);
-    let scope = scope_of(scopes.as_slice(), parameter)?;
+    let scope = scope_of(scopes.as_slice(), parameter);
     free_name(
         new_name,
         parameters_in_scope(scopes.as_slice(), scope, new_name),
@@ -506,9 +513,9 @@ fn check_variable_name<TProfile: CompilationProfile>(
     if variable_name_error(new_name).is_some() {
         return name_conflict(new_name).wrap_err();
     }
-    let parsed = parsed_iso_literal_by_id(db, literal).ok_or(LSPRuntimeError::ExpectedError)?;
+    let parsed = parsed_iso_literal_by_id(db, literal);
     let scopes = variable_scopes(parsed);
-    let scope = scope_of(scopes.as_slice(), variable)?;
+    let scope = scope_of(scopes.as_slice(), variable);
     free_name(
         new_name,
         parameters_in_scope(scopes.as_slice(), scope, new_name),
@@ -666,15 +673,12 @@ fn variable_scopes(parsed: &ParsedIsoLiteral) -> Vec<(VariableName, ParameterSco
 }
 
 /// The scope of the parameter that the literal defines at `parameter`.
-fn scope_of<T>(
-    scopes: &[(T, ParameterScope)],
-    parameter: LiteralSpan,
-) -> LSPRuntimeResult<&ParameterScope> {
+fn scope_of<T>(scopes: &[(T, ParameterScope)], parameter: LiteralSpan) -> &ParameterScope {
     scopes
         .iter()
         .map(|(_, scope)| scope)
         .find(|scope| scope.name == parameter.0)
-        .ok_or(LSPRuntimeError::ExpectedError)
+        .expect("the literal defines the parameter")
 }
 
 /// The parameters called `name` that are visible in a part of `scope`.
@@ -698,7 +702,7 @@ fn check_one_parameter<T: PartialEq + Copy>(
     let (name, scope) = scopes
         .iter()
         .find(|(_, scope)| scope.name == parameter.0)
-        .ok_or(LSPRuntimeError::ExpectedError)?;
+        .expect("the literal defines the parameter");
     unique(parameters_in_scope(scopes, scope, name.dereference()))
         .map(|_| ())
         .ok_or(LSPRuntimeError::ExpectedError)
@@ -917,8 +921,7 @@ fn reference_node<TProfile: CompilationProfile>(
     span: FileSpan,
 ) -> Option<Node<'_>> {
     let (literal, cursor) = iso_literal_at_file_offset(db, client, path, FileOffset(span.0.start))?;
-    let parsed = parsed_iso_literal_by_id(db, literal)?;
-    resolve_offset(parsed, cursor.0)
+    resolve_offset(parsed_iso_literal_by_id(db, literal), cursor.0)
 }
 
 fn selection_item<'a, 'db>(node: &'a Node<'db>) -> Option<&'a SelectionItemParent<'db>> {
@@ -956,8 +959,7 @@ fn check_response_names<TProfile: CompilationProfile>(
         let (literal, cursor) =
             iso_literal_at_file_offset(db, client, path.dereference(), FileOffset(span.0.start))
                 .ok_or(LSPRuntimeError::ExpectedError)?;
-        let node = parsed_iso_literal_by_id(db, literal)
-            .and_then(|parsed| resolve_offset(parsed, cursor.0))
+        let node = resolve_offset(parsed_iso_literal_by_id(db, literal), cursor.0)
             .ok_or(LSPRuntimeError::ExpectedError)?;
         let Some(slot) = selection_slot(node.reference()) else {
             return ().wrap_ok();

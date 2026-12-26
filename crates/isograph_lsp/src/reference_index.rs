@@ -255,12 +255,11 @@ fn uses_in_project<TProfile: CompilationProfile, T: PartialEq>(
 }
 
 /// The uses of the type parameter that `literal` defines at `parameter`.
-/// `None` when `literal` does not exist.
 pub(crate) fn type_parameter_uses<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     parameter: LiteralSpan,
-) -> Option<Vec<Place>> {
+) -> Vec<Place> {
     uses_in_literal(db, literal, |node| {
         matches!(node, Node::EntityNameWrapper(name)
             if type_parameter_for_path(name)
@@ -268,13 +267,12 @@ pub(crate) fn type_parameter_uses<TProfile: CompilationProfile>(
     })
 }
 
-/// The uses of the variable that `literal` defines at `variable`. `None` when
-/// `literal` does not exist.
+/// The uses of the variable that `literal` defines at `variable`.
 pub(crate) fn variable_uses<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     variable: LiteralSpan,
-) -> Option<Vec<Place>> {
+) -> Vec<Place> {
     uses_in_literal(db, literal, |node| {
         matches!(node, Node::VariableNameWrapper(name)
             if matches!(name.parent, VariableNameWrapperParent::Usage(_))
@@ -287,8 +285,10 @@ fn uses_in_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     refers: impl Fn(&Node<'_>) -> bool,
-) -> Option<Vec<Place>> {
-    let document = document_iso_literal(db, literal).as_ref()?;
+) -> Vec<Place> {
+    let document = document_iso_literal(db, literal)
+        .as_ref()
+        .expect("a `LiteralId` is the index of a literal in its document");
     let parsed = parsed_iso_literal(db, document.iso_literal_text.clone());
     let start = document.iso_literal_start_index;
     let mut uses = Vec::new();
@@ -297,7 +297,7 @@ fn uses_in_literal<TProfile: CompilationProfile>(
             uses.push((literal.path, LiteralSpan(path.location).in_file(start)));
         }
     });
-    uses.wrap_some()
+    uses
 }
 
 #[cfg(test)]
@@ -422,8 +422,6 @@ mod tests {
         assert_eq!(
             variable_uses(db.reference(), literal(), LiteralSpan(at("n:"))),
             [(source_path("src/x.iso"), FileSpan(at("n)")))]
-                .to_vec()
-                .wrap_some()
         );
     }
 
@@ -464,7 +462,6 @@ mod tests {
             uses.iter()
                 .map(|span| (source_path("src/x.iso"), FileSpan(span.dereference())))
                 .collect::<Vec<_>>()
-                .wrap_some()
         };
         let types = spans("T");
         assert_eq!(

@@ -168,9 +168,14 @@ fn type_parameter_references<TProfile: CompilationProfile>(
     literal: LiteralId,
     parameter: LiteralSpan,
 ) -> Option<References> {
-    let definition = definition_in_literal(db, literal, parameter).map(Some);
-    let uses = type_parameter_uses(db, literal, parameter)?;
-    references_to(db, literal.client, definition.into_iter(), uses.as_slice())
+    let definition = definition_in_literal(db, literal, parameter).wrap_some();
+    let uses = type_parameter_uses(db, literal, parameter);
+    references_to(
+        db,
+        literal.client,
+        std::iter::once(definition),
+        uses.as_slice(),
+    )
 }
 
 fn variable_references<TProfile: CompilationProfile>(
@@ -178,9 +183,14 @@ fn variable_references<TProfile: CompilationProfile>(
     literal: LiteralId,
     variable: LiteralSpan,
 ) -> Option<References> {
-    let definition = definition_in_literal(db, literal, variable).map(Some);
-    let uses = variable_uses(db, literal, variable)?;
-    references_to(db, literal.client, definition.into_iter(), uses.as_slice())
+    let definition = definition_in_literal(db, literal, variable).wrap_some();
+    let uses = variable_uses(db, literal, variable);
+    references_to(
+        db,
+        literal.client,
+        std::iter::once(definition),
+        uses.as_slice(),
+    )
 }
 
 /// `None` when there is no definition. A built-in definition is `None` in

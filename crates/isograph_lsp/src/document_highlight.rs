@@ -23,7 +23,7 @@ pub fn token_range_at_lsp_position<TProfile: CompilationProfile>(
     let Some(token) = semantic_token_span_at(parsed.tokens.as_slice(), cursor) else {
         return TokenUnderCursor::BetweenTokens.wrap_some();
     };
-    let span = file_span_of_literal_span(db, literal_id, token)?;
+    let span = file_span_of_literal_span(db, literal_id, token);
     let index = iso_literal_line_index(db, client, path).as_ref()?;
     TokenUnderCursor::Token(index.range(span)).wrap_some()
 }

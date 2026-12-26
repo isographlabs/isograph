@@ -33,7 +33,11 @@ fn definitions_of_name<TProfile: CompilationProfile>(
 ) -> Option<Vec<DefinitionLocation>> {
     let client = literal.client;
     let references = || literal_references_by_id(db, literal);
-    let in_literal = |name| definition_in_literal(db, literal, name).map(Postfix::wrap_vec);
+    let in_literal = |name| {
+        definition_in_literal(db, literal, name)
+            .wrap_vec()
+            .wrap_some()
+    };
     let of_field = |field| selectable_definition_locations(db, client, field).collect::<Vec<_>>();
     let of_variant = |(entity, name)| {
         variant_definitions(db, client, entity, name)
@@ -112,7 +116,7 @@ pub(crate) fn declared_value_key<TProfile: CompilationProfile>(
 ) -> Option<DefinitionLocation> {
     match name.parent.reference() {
         ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
-            definition_in_literal(db, literal, LiteralSpan(key.inner.key.location))
+            definition_in_literal(db, literal, LiteralSpan(key.inner.key.location)).wrap_some()
         }
         ValueKeyNameWrapperParent::ObjectEntry(_) => None,
     }
@@ -126,7 +130,7 @@ pub(crate) fn declared_variant<TProfile: CompilationProfile>(
 ) -> Option<DefinitionLocation> {
     match name.parent.reference() {
         VariantNameWrapperParent::Declaration(variant) => {
-            definition_in_literal(db, literal, LiteralSpan(variant.inner.name.location))
+            definition_in_literal(db, literal, LiteralSpan(variant.inner.name.location)).wrap_some()
         }
         VariantNameWrapperParent::Value(_)
         | VariantNameWrapperParent::MatchArm(_)
@@ -134,18 +138,16 @@ pub(crate) fn declared_variant<TProfile: CompilationProfile>(
     }
 }
 
-/// The definition at `name` in `literal`. `None` when the literal does not
-/// exist.
+/// The definition at `name` in `literal`.
 pub(crate) fn definition_in_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     name: LiteralSpan,
-) -> Option<DefinitionLocation> {
+) -> DefinitionLocation {
     DefinitionLocation {
         path: literal.path,
-        span: file_span_of_literal_span(db, literal, name)?,
+        span: file_span_of_literal_span(db, literal, name),
     }
-    .wrap_some()
 }
 
 #[cfg(test)]
