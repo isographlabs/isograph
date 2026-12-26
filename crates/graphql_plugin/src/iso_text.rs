@@ -26,16 +26,23 @@ pub(crate) struct StructDeclaration {
 
 #[derive(derive_more::Display)]
 #[display("enum {name} @readonly {origin} {{ {} }}", comma_separated(variants))]
-pub(crate) struct EnumDeclaration {
+pub(crate) struct EnumDeclaration<TVariant: fmt::Display> {
     pub name: EntityName,
     pub origin: Origin,
-    pub variants: Vec<Variant>,
+    pub variants: Vec<TVariant>,
 }
 
 #[derive(derive_more::Display)]
 #[display("{name} {origin}")]
-pub(crate) struct Variant {
+pub(crate) struct UnitVariant {
     pub name: VariantName,
+    pub origin: Origin,
+}
+
+#[derive(derive_more::Display)]
+#[display("{entity}({entity}) {origin}")]
+pub(crate) struct PayloadVariant {
+    pub entity: EntityName,
     pub origin: Origin,
 }
 

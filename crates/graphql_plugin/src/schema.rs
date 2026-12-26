@@ -6,7 +6,8 @@ use graphql_schema_parser::{
     DefinitionError, DefinitionName, EntityNameWrapper, EnumTypeDefinition, FieldDefinition,
     NullableTypeAnnotation, ObjectTypeDefinition, OperationType, ParsedSchema,
     RootOperationTypeDefinition, TypeAnnotation, TypeDefinition, TypeExtension,
-    TypeSystemDefinition, TypeSystemDefinitionOrExtension, TypeSystemExtension, parse_schema,
+    TypeSystemDefinition, TypeSystemDefinitionOrExtension, TypeSystemExtension,
+    UnionTypeDefinition, parse_schema,
 };
 use intern::string_key::Intern;
 use prelude::{DuplicateKey, Postfix, vacant_entry_if_unique};
@@ -139,9 +140,13 @@ impl Schema {
                 .filter(|field| self.is_declared(field))
                 .map(|field| innermost_type(field.type_.reference()).item)
                 .collect(),
+            TypeDefinition::Union(union) => union
+                .member_types
+                .iter()
+                .map(|member| member.item.0)
+                .collect(),
             TypeDefinition::Scalar(_)
             | TypeDefinition::Interface(_)
-            | TypeDefinition::Union(_)
             | TypeDefinition::Enum(_)
             | TypeDefinition::InputObject(_) => Vec::new(),
         }
@@ -153,11 +158,7 @@ impl Schema {
         field.arguments.is_empty()
             && !matches!(
                 self.types.get(type_.reference()),
-                Some(
-                    TypeDefinition::Interface(_)
-                        | TypeDefinition::Union(_)
-                        | TypeDefinition::InputObject(_)
-                )
+                Some(TypeDefinition::Interface(_) | TypeDefinition::InputObject(_))
             )
     }
 
@@ -175,9 +176,13 @@ impl Schema {
                     enum_.values.extend(extension.values);
                 }
             }
+            TypeExtension::Union(extension) => {
+                if let Some(union) = self.union_type(entity_name(extension.name), errors) {
+                    union.member_types.extend(extension.member_types);
+                }
+            }
             TypeExtension::Scalar(_)
             | TypeExtension::Interface(_)
-            | TypeExtension::Union(_)
             | TypeExtension::InputObject(_) => {}
         }
     }
@@ -202,6 +207,18 @@ impl Schema {
     ) -> Option<&mut EnumTypeDefinition> {
         self.type_of_kind("an enum", name, errors, |type_| match type_ {
             TypeDefinition::Enum(enum_) => enum_.wrap_some(),
+            _ => None,
+        })
+    }
+
+    /// Returns `None` after it reports that `name` is not a union.
+    fn union_type(
+        &mut self,
+        name: WithSpan<EntityName>,
+        errors: &mut Vec<Diagnostic<Span>>,
+    ) -> Option<&mut UnionTypeDefinition> {
+        self.type_of_kind("a union", name, errors, |type_| match type_ {
+            TypeDefinition::Union(union) => union.wrap_some(),
             _ => None,
         })
     }
@@ -264,7 +281,7 @@ pub(crate) fn name_of_type(type_: &TypeDefinition) -> WithSpan<EntityName> {
     })
 }
 
-fn entity_name(name: WithSpan<EntityNameWrapper>) -> WithSpan<EntityName> {
+pub(crate) fn entity_name(name: WithSpan<EntityNameWrapper>) -> WithSpan<EntityName> {
     name.map(|EntityNameWrapper(name)| name)
 }
 
