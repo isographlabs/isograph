@@ -1,0 +1,9 @@
+export const c0 = iso(`field Root.list(user: User)`)(f);
+export const c1 = iso(`field User.other { card }`)(f);
+const
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":0,"character":15},"newName":"start"}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":0,"character":39},"newName":"Item"}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":2,"character":7},"newName":"Person"}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":1,"character":41},"newName":"users"}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":2,"character":34},"newName":"badge"}}

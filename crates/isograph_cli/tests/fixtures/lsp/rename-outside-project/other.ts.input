@@ -1,0 +1,4 @@
+export const c0 = iso(`field Root.other(size: Number)`)(f);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/prepareRename","params":{"textDocument":{"uri":"file:///tmp/proj/src/other.ts"},"position":{"line":0,"character":40}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/other.ts"},"position":{"line":0,"character":40},"newName":"width"}}

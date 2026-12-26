@@ -1,0 +1,5 @@
+export const c0 = iso(`field<T> Option<T>.first`)(f);
+export const c1 = iso(`field Root.page(user: T)`)(f);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":0,"character":7},"newName":"T"}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":1,"character":39},"newName":"true"}}

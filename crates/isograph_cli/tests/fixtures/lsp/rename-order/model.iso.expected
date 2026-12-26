@@ -1,0 +1,7 @@
+enum Size {
+  Compact
+}
+
+enum Size {
+  Full
+}
