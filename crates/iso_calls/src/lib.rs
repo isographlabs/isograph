@@ -7,6 +7,7 @@ mod parse;
 
 use std::borrow::Cow;
 
+use isograph_config::ISOGRAPH_FOLDER;
 use prelude::Postfix;
 use swc_common::{Span, SyntaxContext};
 use swc_ecma_ast::{
@@ -18,6 +19,12 @@ use swc_ecma_visit::{Visit, VisitWith};
 use keyword::Keyword;
 pub use loadable::{ArtifactPathUnavailable, LoadableHash};
 pub use parse::{input, parse_file, parser_panicked, syntax, visit_unmarked_iso_calls};
+
+/// The name of the generated function.
+pub const ISO: &str = "iso";
+
+/// The name of the generated file that exports `iso`, without its extension.
+pub const ISO_FILE: &str = "iso";
 
 /// A literal in a call of `iso`, such as ``iso(`field Root.x`)(f)``.
 pub struct IsoLiteral<'a> {
@@ -98,11 +105,11 @@ fn iso_import(module: &Module) -> Option<SyntaxContext> {
         import.specifiers.iter().find_map(|specifier| {
             let named = specifier.as_named()?;
             if !named.is_type_only
-                && named.local.sym == "iso"
+                && named.local.sym == ISO
                 && named
                     .imported
                     .as_ref()
-                    .is_none_or(|name| name.atom().as_ref() == "iso")
+                    .is_none_or(|name| name.atom().as_ref() == ISO)
             {
                 named.local.ctxt.wrap_some()
             } else {
@@ -124,18 +131,20 @@ fn renamed_iso_imports(module: &Module) -> impl Iterator<Item = IsoMistake> + '_
             let mut path = source.rsplit('/');
             !import.type_only
                 && (source == "@iso"
-                    || matches!(path.next(), Some("iso" | "iso.ts" | "iso.js"))
-                        && path.next() == "__isograph".wrap_some())
+                    || matches!(
+                        path.next().and_then(|name| name.strip_prefix(ISO_FILE)),
+                        Some("" | ".ts" | ".js")
+                    ) && path.next() == ISOGRAPH_FOLDER.wrap_some())
         })
         .flat_map(|import| import.specifiers.iter())
         .filter_map(|specifier| specifier.as_named())
         .filter(|named| {
             !named.is_type_only
-                && named.local.sym != "iso"
+                && named.local.sym != ISO
                 && named
                     .imported
                     .as_ref()
-                    .is_some_and(|name| name.atom().as_ref() == "iso")
+                    .is_some_and(|name| name.atom().as_ref() == ISO)
         })
         .map(|named| IsoMistake {
             span: named.span,
@@ -274,7 +283,7 @@ fn uncalled_iso_literal(
     let is_iso = |callee: &Expr| {
         callee
             .as_ident()
-            .is_some_and(|name| name.sym == "iso" && name.ctxt == iso)
+            .is_some_and(|name| name.sym == ISO && name.ctxt == iso)
     };
     match expr {
         Expr::Call(call) if call.callee.as_expr().is_some_and(|callee| is_iso(callee)) => {

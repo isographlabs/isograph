@@ -5,6 +5,7 @@ use std::fmt;
 
 use common_lang_types::{DiagnosticResult, EntityName, LoadableText, SelectableName, VariantName};
 use intern::Lookup;
+use iso_calls::ISO_FILE;
 use iso_types::{ParentKey, ParentKeyKind};
 use isograph_compiler::{
     ArgumentValue, ArtifactPath, CompilationProfile, FieldOwner, IsographDb, LoadablePlanKey,
@@ -84,7 +85,7 @@ impl GeneratedModule {
     /// The path from the artifact folder.
     pub(crate) fn path_without_extension(self) -> String {
         match self {
-            Self::Iso => "iso".to_owned(),
+            Self::Iso => ISO_FILE.to_owned(),
             Self::Types => "types".to_owned(),
             Self::Entities(EntityFieldFile {
                 entity,

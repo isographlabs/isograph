@@ -5,7 +5,7 @@ use std::path::Path;
 use common_lang_types::Diagnostic;
 use intern::string_key::Intern;
 use iso_calls::{
-    IsoCall, IsoMistake, input, parse_file, parser_panicked, syntax, visit_unmarked_iso_calls,
+    ISO, IsoCall, IsoMistake, input, parse_file, parser_panicked, syntax, visit_unmarked_iso_calls,
 };
 use isograph_compiler::FileSpan;
 use prelude::Postfix;
@@ -154,10 +154,7 @@ fn recover_tokens(
             if !token.starts_with('`') || !token.ends_with('`') || token.len() < 2 {
                 return;
             }
-            let Some(name) = tokens[..index]
-                .iter()
-                .rposition(|(_, token)| *token == "iso")
-            else {
+            let Some(name) = tokens[..index].iter().rposition(|(_, token)| *token == ISO) else {
                 return;
             };
             if let [.., (_, "." | "?." | "#")] = &tokens[..name] {

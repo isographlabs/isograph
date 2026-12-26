@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, LoadableText};
 use intern::Lookup;
+use iso_calls::ISO;
 use iso_types::{EntityType, IsoType};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, EntityKeyword, HostLanguage, IsographDb,
@@ -21,7 +22,6 @@ use crate::module::{
 use crate::names::{GeneratedModule, loadable_hash};
 use crate::{TypeScriptLiteralContext, printed};
 
-const ISO: &str = "iso";
 const LITERAL_TYPE_PARAM: &str = "T";
 
 const UNEXPECTED_INVOCATION: &str = "iso: Unexpected invocation at runtime. Either the Babel \

@@ -4,6 +4,7 @@ use std::path::Path;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, SelectionName, VariableName};
 use intern::Lookup;
+use iso_calls::ISO;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, EntityNameAndSelectableName, ExtractedIsoLiterals,
     FileSpan, HostLanguage, IncludeFile, IsoLiteral, IsoLiteralExtraction, IsoLiteralStartIndex,
@@ -95,7 +96,7 @@ impl HostLanguage for TypeScriptHostLanguage {
 
     fn new_field(field: EntityNameAndSelectableName, declaration: &str) -> String {
         format!(
-            "export const {}__{} = iso(`\n  {declaration}\n`)(() => {{\n  return null;\n}});",
+            "export const {}__{} = {ISO}(`\n  {declaration}\n`)(() => {{\n  return null;\n}});",
             field.parent_entity_name, field.selectable_name
         )
     }

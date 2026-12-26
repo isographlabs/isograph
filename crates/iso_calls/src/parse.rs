@@ -7,12 +7,12 @@ use swc_ecma_ast::Program;
 use swc_ecma_parser::{Parser, StringInput, Syntax, TsSyntax, error::Error};
 use swc_ecma_transforms_base::resolver;
 
-use crate::{IsoCall, IsoMistake, visit_iso_calls};
+use crate::{ISO, IsoCall, IsoMistake, visit_iso_calls};
 
 /// `Ok(None)` if the text does not contain `iso`, or if it has a syntax error
 /// and no literal. SWC panics on some texts that do not parse.
 pub fn parse_file(path: &Path, contents: &str) -> Result<Option<Program>, IsoMistake> {
-    if !contents.contains("iso") {
+    if !contents.contains(ISO) {
         return None.wrap_ok();
     }
     match (parse(path, contents), iso_before_backtick(contents)) {
@@ -73,7 +73,7 @@ fn iso_before_backtick(contents: &str) -> Option<Span> {
     let before = &contents[..contents.rfind('`')?];
     let in_name = |character: char| character.is_alphanumeric() || matches!(character, '_' | '$');
     before
-        .match_indices("iso")
+        .match_indices(ISO)
         .map(|(start, iso)| start..start + iso.len())
         .find(|iso| {
             !before[..iso.start].ends_with(in_name) && !before[iso.end..].starts_with(in_name)
