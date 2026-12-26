@@ -9,6 +9,9 @@ async function exists(file: string): Promise<boolean> {
     .catch(() => false);
 }
 
+const ARTIFACTS = 'artifacts';
+const BINARY = 'isograph_cli';
+
 type PlatformBinary =
   | { readonly kind: 'Supported'; readonly relativePath: string }
   | { readonly kind: 'Unsupported' };
@@ -17,35 +20,35 @@ function getBinaryPathRelativeToPackage(): PlatformBinary {
   if (process.platform === 'darwin' && process.arch === 'x64') {
     return {
       kind: 'Supported',
-      relativePath: path.join('artifacts', 'macos-x64', 'isograph_cli'),
+      relativePath: path.join(ARTIFACTS, 'macos-x64', BINARY),
     };
   }
 
   if (process.platform === 'darwin' && process.arch === 'arm64') {
     return {
       kind: 'Supported',
-      relativePath: path.join('artifacts', 'macos-arm64', 'isograph_cli'),
+      relativePath: path.join(ARTIFACTS, 'macos-arm64', BINARY),
     };
   }
 
   if (process.platform === 'linux' && process.arch === 'x64') {
     return {
       kind: 'Supported',
-      relativePath: path.join('artifacts', 'linux-x64', 'isograph_cli'),
+      relativePath: path.join(ARTIFACTS, 'linux-x64', BINARY),
     };
   }
 
   if (process.platform === 'linux' && process.arch === 'arm64') {
     return {
       kind: 'Supported',
-      relativePath: path.join('artifacts', 'linux-arm64', 'isograph_cli'),
+      relativePath: path.join(ARTIFACTS, 'linux-arm64', BINARY),
     };
   }
 
   if (process.platform === 'win32' && process.arch === 'x64') {
     return {
       kind: 'Supported',
-      relativePath: path.join('artifacts', 'win-x64', 'isograph_cli.exe'),
+      relativePath: path.join(ARTIFACTS, 'win-x64', `${BINARY}.exe`),
     };
   }
 
