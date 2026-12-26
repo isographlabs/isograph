@@ -96,7 +96,7 @@ pub use record_plan_key::{RecordPlanKey, RecordPlanReader};
 pub use resolve_selection::{SelectionDetails, overlapping_field_definitions};
 pub use schema::{
     CompletionCandidate, EntityKeyword, KeySignature, LiteralContextOf, Selectable, SelectableKind,
-    declared_field_keys, embedded_entity_names, entity_definition_locations,
+    VariantCandidate, declared_field_keys, embedded_entity_names, entity_definition_locations,
     entity_literal_context, entity_names, key_signature, key_signature_of_declaration,
     keys_for_entity, keyword_of_declaration, loadable_literals, loadable_text, member_key,
     name_location, selectable_definition_locations, selectable_kind, selectable_named,

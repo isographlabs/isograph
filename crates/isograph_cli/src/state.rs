@@ -240,21 +240,24 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
             ProjectRequest::Graph,
         );
     }
+    let text_document = |client: ClientId| {
+        state
+            .live_sessions
+            .0
+            .get(client.reference())
+            .expect("a request is dispatched only for a client with a session")
+            .capabilities
+            .text_document
+            .as_ref()
+    };
     let get_response = || {
         let request = crate::lsp_request_dispatch::LSPRequestDispatch::new(incoming, &state.db)
             .on_request_sync::<lsp_types::request::SemanticTokensFullRequest>(
                 crate::adapter::semantic_tokens_response::<TProfile>,
             )?
             .on_request_sync::<lsp_types::request::FoldingRangeRequest>(|db, client, params| {
-                let capabilities = state
-                    .live_sessions
-                    .0
-                    .get(client.reference())
-                    .expect("a request is dispatched only for a client with a session")
-                    .capabilities
-                    .text_document
-                    .as_ref()
-                    .and_then(|document| document.folding_range.as_ref());
+                let capabilities =
+                    text_document(client).and_then(|document| document.folding_range.as_ref());
                 crate::adapter::folding_range_response(db, client, params, capabilities)
             })?
             .on_request_sync::<lsp_types::request::Formatting>(
@@ -275,9 +278,11 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
             .on_request_sync::<lsp_types::request::CodeActionRequest>(
                 crate::adapter::code_action_response::<TProfile>,
             )?
-            .on_request_sync::<lsp_types::request::Completion>(
-                crate::adapter::completion_response::<TProfile>,
-            )?
+            .on_request_sync::<lsp_types::request::Completion>(|db, client, params| {
+                let capabilities =
+                    text_document(client).and_then(|document| document.completion.as_ref());
+                crate::adapter::completion_response(db, client, params, capabilities)
+            })?
             .on_request_sync::<lsp_types::request::References>(
                 crate::adapter::references_response::<TProfile>,
             )?

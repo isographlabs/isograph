@@ -1,14 +1,16 @@
 use std::collections::BTreeSet;
 
-use common_lang_types::{EntityName, RelativePathToSourceFile, SelectionName, TypeParameterName};
+use common_lang_types::{
+    EntityName, RelativePathToSourceFile, SelectionName, TypeParameterName, ValueKeyName,
+};
 use intern::string_key::{Intern, Lookup};
 use isograph_compiler::{
     ARRAY, BOOLEAN, ClientId, CompilationProfile, CompletionCandidate, ConstructorShape,
-    EntityKeyword, IsoType, IsographDb, annotation_that_can_name_a_type_parameter,
-    directives_to_add, entities_for_value, entity_definition, entity_description,
-    entity_for_match_arms_path, entity_names, expected_type, item_context, keys_for_entity,
-    selectables_for_record, type_parameters_for_annotation, variables_for_value,
-    variants_for_entity, variants_for_record, written_description,
+    EntityKeyword, IsoType, IsographDb, VariantCandidate,
+    annotation_that_can_name_a_type_parameter, directives_to_add, entities_for_value,
+    entity_definition, entity_description, entity_for_match_arms_path, entity_names, expected_type,
+    item_context, keys_for_entity, selectables_for_record, type_parameters_for_annotation,
+    variables_for_value, variants_for_entity, variants_for_record, written_description,
 };
 use isograph_parser::{
     ArmPattern, Boolean, IsographResolutionNode, MatchArmsPath, NonConstantValueParent,
@@ -25,12 +27,14 @@ use crate::markdown::document_iso_literals;
 /// Stands at the caret for the name that completion inserts.
 const MARKER: &str = "isographCompletionMarker";
 
-/// Returns `None` when `position` is outside every iso literal.
+/// Returns `None` when `position` is outside every iso literal. An editor
+/// without support for snippets inserts the label of an item.
 pub fn completion_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
+    capabilities: Option<&lsp_types::CompletionClientCapabilities>,
 ) -> Option<Vec<lsp_types::CompletionItem>> {
     let offset = byte_offset_at_lsp_position(db, client, path, position)?;
     let literals = document_iso_literals(db, client, path).as_ref()?;
@@ -38,9 +42,16 @@ pub fn completion_at_lsp_position<TProfile: CompilationProfile>(
         let caret = offset.in_literal(literal.iso_literal_start_index)?;
         literal.iso_literal_text.split_at_checked(caret.0 as usize)
     })?;
-    completion_items(db, client, before, after)
-        .unwrap_or_default()
-        .wrap_some()
+    let mut items = completion_items(db, client, before, after).unwrap_or_default();
+    let snippets =
+        capabilities.and_then(|completion| completion.completion_item.as_ref()?.snippet_support);
+    if !matches!(snippets, Some(true)) {
+        for item in &mut items {
+            item.insert_text = None;
+            item.insert_text_format = None;
+        }
+    }
+    items.wrap_some()
 }
 
 /// The parser decides what a name at the caret is.
@@ -70,8 +81,15 @@ fn completion_items<TProfile: CompilationProfile>(
                 let entity = value.inner.entity.item.name.item.0;
                 variants_for_entity(db, client, entity)
                     .iter()
-                    .map(|candidate| {
-                        completion_item(candidate, lsp_types::CompletionItemKind::ENUM_MEMBER)
+                    .map(|variant| {
+                        let candidate = variant.candidate.reference();
+                        match value.inner.payload.as_ref() {
+                            None => variant_value_item(candidate, variant.payload),
+                            Some(_) => completion_item(
+                                candidate,
+                                lsp_types::CompletionItemKind::ENUM_MEMBER,
+                            ),
+                        }
                     })
                     .collect::<Vec<_>>()
                     .wrap_some()
@@ -306,14 +324,13 @@ fn constant_items<TProfile: CompilationProfile>(
         let variants = variants_for_entity(db, client, entity)
             .iter()
             .map(move |variant| {
-                completion_item(
-                    &CompletionCandidate {
-                        name: format!("{entity}.{}", variant.name),
-                        description: variant.description,
-                        detail: variant.detail.clone(),
-                    },
-                    lsp_types::CompletionItemKind::ENUM_MEMBER,
-                )
+                let VariantCandidate { candidate, payload } = variant;
+                let candidate = CompletionCandidate {
+                    name: format!("{entity}.{}", candidate.name),
+                    description: candidate.description,
+                    detail: candidate.detail.clone(),
+                };
+                variant_value_item(candidate.reference(), payload.dereference())
             });
         let constructor =
             expected.and_then(|expected| constructor_item(db, client, entity, expected));
@@ -329,24 +346,69 @@ fn constructor_item<TProfile: CompilationProfile>(
     expected: &IsoType,
 ) -> Option<lsp_types::CompletionItem> {
     let definition = entity_definition(db, client, entity).as_ref()?;
-    let (name, kind) = match definition.body.as_ref().ok()? {
-        ConstructorShape::Wrapper(_) | ConstructorShape::Record(_) => {
-            (entity.lookup(), lsp_types::CompletionItemKind::STRUCT)
-        }
-        ConstructorShape::Opaque if entity == *ARRAY => {
-            ("[]", lsp_types::CompletionItemKind::VALUE)
-        }
+    let (name, snippet, kind) = match definition.body.as_ref().ok()? {
+        ConstructorShape::Wrapper(_) => (
+            entity.lookup(),
+            format!("{entity}($1)"),
+            lsp_types::CompletionItemKind::STRUCT,
+        ),
+        ConstructorShape::Record(_) => (
+            entity.lookup(),
+            record_snippet(entity, keys_for_entity(db, client, entity)),
+            lsp_types::CompletionItemKind::STRUCT,
+        ),
+        ConstructorShape::Opaque if entity == *ARRAY => (
+            "[]",
+            "[$1]".to_owned(),
+            lsp_types::CompletionItemKind::VALUE,
+        ),
         ConstructorShape::Opaque | ConstructorShape::Enum(_) => return None,
     };
-    completion_item(
-        &CompletionCandidate {
-            name,
-            description: entity_description(db, client, entity),
-            detail: expected.to_string().wrap_some(),
-        },
-        kind,
-    )
-    .wrap_some()
+    let candidate = CompletionCandidate {
+        name,
+        description: entity_description(db, client, entity),
+        detail: expected.to_string().wrap_some(),
+    };
+    with_snippet(completion_item(candidate.reference(), kind), snippet).wrap_some()
+}
+
+/// `Range { from: $1, until: $2 }`
+fn record_snippet(entity: EntityName, keys: &[CompletionCandidate<ValueKeyName>]) -> String {
+    if keys.is_empty() {
+        return format!("{entity} {{}}");
+    }
+    let entries = keys
+        .iter()
+        .zip(1..)
+        .map(|(key, place)| format!("{}: ${place}", key.name))
+        .collect::<Vec<_>>()
+        .join(", ");
+    format!("{entity} {{ {entries} }}")
+}
+
+/// A variant without its payload, which the author fills in. `payload` is
+/// `None` when the variant declares none.
+fn variant_value_item(
+    variant: &CompletionCandidate<impl ToString>,
+    payload: Option<()>,
+) -> lsp_types::CompletionItem {
+    let item = completion_item(variant, lsp_types::CompletionItemKind::ENUM_MEMBER);
+    match payload {
+        None => item,
+        Some(()) => {
+            let snippet = format!("{}($1)", item.label);
+            with_snippet(item, snippet)
+        }
+    }
+}
+
+/// `$1`, `$2` and so on in `snippet` are the places that the author fills in.
+fn with_snippet(item: lsp_types::CompletionItem, snippet: String) -> lsp_types::CompletionItem {
+    lsp_types::CompletionItem {
+        insert_text: snippet.wrap_some(),
+        insert_text_format: lsp_types::InsertTextFormat::SNIPPET.wrap_some(),
+        ..item
+    }
 }
 
 fn key_items<TProfile: CompilationProfile>(
@@ -450,6 +512,13 @@ mod tests {
     /// database holds `PET` in `src/Pet.ts`, and `marked` without its `|` in
     /// `src/x.ts`.
     fn items_at(marked: &str) -> Option<Vec<lsp_types::CompletionItem>> {
+        items_with(marked, lsp_types::CompletionClientCapabilities::default())
+    }
+
+    fn items_with(
+        marked: &str,
+        capabilities: lsp_types::CompletionClientCapabilities,
+    ) -> Option<Vec<lsp_types::CompletionItem>> {
         let caret = marked.find('|').expect("the fixture marks the caret");
         let mut db = IsographDb::<TestProfile>::default();
         db.insert_disk_file(path("src/Pet.ts"), PET.to_owned());
@@ -459,7 +528,87 @@ mod tests {
             client(),
             path("src/x.ts"),
             Position::new(0, caret as u32),
+            capabilities.reference().wrap_some(),
         )
+    }
+
+    fn snippet_support(support: bool) -> lsp_types::CompletionClientCapabilities {
+        lsp_types::CompletionClientCapabilities {
+            completion_item: lsp_types::CompletionItemCapability {
+                snippet_support: support.wrap_some(),
+                ..Default::default()
+            }
+            .wrap_some(),
+            ..Default::default()
+        }
+    }
+
+    /// The label of each item at the `|`, and the text that an editor inserts
+    /// with places to fill in.
+    fn snippets_at(marked: &str, support: bool) -> Vec<(String, Option<String>)> {
+        items_with(marked, snippet_support(support))
+            .expect("the caret is in a literal")
+            .into_iter()
+            .map(|item| {
+                assert_eq!(
+                    item.insert_text_format,
+                    item.insert_text
+                        .as_ref()
+                        .map(|_| lsp_types::InsertTextFormat::SNIPPET)
+                );
+                (item.label, item.insert_text)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_value_is_inserted_with_the_places_that_the_author_fills_in() {
+        for (type_, value, expected) in [
+            (
+                "Range",
+                "|",
+                ("Range", "Range { from: $1, until: $2 }").wrap_vec(),
+            ),
+            ("Empty", "|", ("Empty", "Empty {}").wrap_vec()),
+            ("Meters", "|", ("Meters", "Meters($1)").wrap_vec()),
+            ("Array<Pet>", "|", ("[]", "[$1]").wrap_vec()),
+            (
+                "Option<Pet>",
+                "|",
+                vec![("Option.None", ""), ("Option.Some", "Option.Some($1)")],
+            ),
+            (
+                "Option<Pet>",
+                "Option.|",
+                vec![("None", ""), ("Some", "Some($1)")],
+            ),
+            (
+                "Option<Pet>",
+                "Option.|(1)",
+                vec![("None", ""), ("Some", "")],
+            ),
+            ("Broken", "Broken.|", vec![("Off", ""), ("On", "On($1)")]),
+        ] {
+            let marked = format!(
+                "iso(`struct Range {{ until: Number, from: Number }}`) iso(`struct Meters(Number)`) iso(`struct Empty {{}}`) iso(`enum Broken {{ Off, On(5) }}`) iso(`field Pet.set(value: {type_})`) iso(`field Pet.card {{ set({value}) }}`)"
+            );
+            let items = |snippet: fn(&str) -> Option<String>| {
+                expected
+                    .iter()
+                    .map(|(label, text)| (label.dereference().to_owned(), snippet(text)))
+                    .collect::<Vec<_>>()
+            };
+            assert_eq!(
+                snippets_at(marked.as_str(), true),
+                items(|text| (!text.is_empty()).to_option().map(|()| text.to_owned())),
+                "{type_} {value}"
+            );
+            assert_eq!(
+                snippets_at(marked.as_str(), false),
+                items(|_| None),
+                "{type_} {value}"
+            );
+        }
     }
 
     /// Returns the labels of the completion items at the `|` in `marked`. The
@@ -1370,9 +1519,14 @@ mod tests {
         let marked = "iso(`field Pet.card { | }`)";
         db.insert_disk_file(path("src/x.ts"), marked.replacen('|', "", 1));
         let caret = marked.find('|').expect("the fixture marks the caret") as u32;
-        let items =
-            completion_at_lsp_position(&db, client(), path("src/x.ts"), Position::new(0, caret))
-                .expect("the caret is in a literal");
+        let items = completion_at_lsp_position(
+            &db,
+            client(),
+            path("src/x.ts"),
+            Position::new(0, caret),
+            None,
+        )
+        .expect("the caret is in a literal");
         assert_eq!(
             sorted(items.iter().map(|item| item.label.clone())).wrap_some(),
             labels(&["a", "b", "card"])

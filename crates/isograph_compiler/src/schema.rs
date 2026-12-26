@@ -491,13 +491,20 @@ pub struct CompletionCandidate<Name = SelectableName> {
     pub detail: Option<String>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VariantCandidate {
+    pub candidate: CompletionCandidate<VariantName>,
+    /// `None` when the variant declares no payload.
+    pub payload: Option<()>,
+}
+
 /// The variants of the enum, with the payloads as they are written.
 #[memo]
 pub fn variants_for_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
-) -> Vec<CompletionCandidate<VariantName>> {
+) -> Vec<VariantCandidate> {
     variant_candidates(db, client, entity, |_, payload| payload.written_type())
 }
 
@@ -510,6 +517,9 @@ pub fn variants_for_record<TProfile: CompilationProfile>(
     variant_candidates(db, client, record.name(), |name, payload| {
         payload_text(db, client, record, name, payload)
     })
+    .into_iter()
+    .map(|variant| variant.candidate)
+    .collect()
 }
 
 fn variant_candidates<TProfile: CompilationProfile>(
@@ -517,7 +527,7 @@ fn variant_candidates<TProfile: CompilationProfile>(
     client: ClientId,
     entity: EntityName,
     payload_text: impl Fn(VariantName, PayloadSource<'_>) -> Option<String>,
-) -> Vec<CompletionCandidate<VariantName>> {
+) -> Vec<VariantCandidate> {
     let Some(definition) = entity_definitions(db, client, entity).next() else {
         return Vec::new();
     };
@@ -529,10 +539,13 @@ fn variant_candidates<TProfile: CompilationProfile>(
     };
     variants
         .iter()
-        .map(|(name, payload)| CompletionCandidate {
-            name: name.dereference(),
-            description: variant_description(definition.reference(), name.dereference()),
-            detail: payload.and_then(|payload| payload_text(name.dereference(), payload)),
+        .map(|(name, payload)| VariantCandidate {
+            candidate: CompletionCandidate {
+                name: name.dereference(),
+                description: variant_description(definition.reference(), name.dereference()),
+                detail: payload.and_then(|payload| payload_text(name.dereference(), payload)),
+            },
+            payload: payload.map(|_| ()),
         })
         .collect()
 }

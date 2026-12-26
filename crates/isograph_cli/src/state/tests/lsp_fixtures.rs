@@ -72,9 +72,12 @@ fn outputs(case: &Path) -> Result<BTreeMap<String, String>, std::fmt::Error> {
     let (client, rx) = start_with_capabilities(
         &mut state,
         serde_json::from_value(json!({
-            "textDocument": {"publishDiagnostics": {"relatedInformation": true}}
+            "textDocument": {
+                "completion": {"completionItem": {"snippetSupport": true}},
+                "publishDiagnostics": {"relatedInformation": true}
+            }
         }))
-        .expect("the fixture client supports related locations"),
+        .expect("the fixture client supports related locations and snippets"),
     );
     let mut requests = None;
     let sources = files(case, ".input")
