@@ -270,9 +270,9 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
         ControlFlow::Continue(request)
     };
     match get_response() {
-        ControlFlow::Break(body) => send_lsp_response(&mut state.live_sessions, after, body),
+        ControlFlow::Break(body) => send_lsp_response(state.live_sessions.reference(), after, body),
         ControlFlow::Continue(request) => {
-            method_not_found(&mut state.live_sessions, after, request)
+            method_not_found(state.live_sessions.reference(), after, request)
         }
     }
 }
@@ -283,13 +283,13 @@ fn send_errors<TProfile: CompilationProfile>(
     after: crate::event::AfterCompute,
     body: crate::lsp_request_dispatch::ResponseBody,
 ) -> Vec<IsographEffect> {
-    let mut effects = send_lsp_response(&mut state.live_sessions, after, body);
+    let mut effects = send_lsp_response(state.live_sessions.reference(), after, body);
     effects.extend(crate::garbage_collection::arm_garbage_collection(state));
     effects
 }
 
 pub(crate) fn send_lsp_response(
-    sessions: &mut crate::event::LiveSessions,
+    sessions: &crate::event::LiveSessions,
     after: crate::event::AfterCompute,
     body: crate::lsp_request_dispatch::ResponseBody,
 ) -> Vec<IsographEffect> {
@@ -305,7 +305,7 @@ fn shut_down<TProfile: CompilationProfile>(
 ) -> Vec<IsographEffect> {
     let client = after.client();
     let mut effects = send_lsp_response(
-        &mut state.live_sessions,
+        state.live_sessions.reference(),
         after,
         serde_json::Value::Null.wrap_ok(),
     );
@@ -314,7 +314,7 @@ fn shut_down<TProfile: CompilationProfile>(
 }
 
 fn method_not_found(
-    sessions: &mut crate::event::LiveSessions,
+    sessions: &crate::event::LiveSessions,
     after: crate::event::AfterCompute,
     request: lsp_server::Request,
 ) -> Vec<IsographEffect> {
@@ -540,7 +540,11 @@ fn answer_after_read<TProfile: CompilationProfile>(
         DiskScanResult::Changed => schedule_diagnostics_and_compile(state),
     };
     let body = body(state, request.client());
-    effects.extend(send_lsp_response(&mut state.live_sessions, request, body));
+    effects.extend(send_lsp_response(
+        state.live_sessions.reference(),
+        request,
+        body,
+    ));
     effects.extend(crate::garbage_collection::arm_garbage_collection(state));
     effects
 }
@@ -708,15 +712,6 @@ mod tests {
             error.message,
             "No handler registered for method 'textDocument/unsupported'"
         );
-        assert!(
-            state
-                .live_sessions
-                .0
-                .get(&client)
-                .expect("the client is live")
-                .outstanding
-                .is_empty()
-        );
     }
 
     #[test]
@@ -736,15 +731,6 @@ mod tests {
         let response = response_to(effects, sender.reference());
         assert_eq!(response.id, id);
         assert_eq!(response.result, serde_json::Value::Null.wrap_some());
-        assert!(
-            state
-                .live_sessions
-                .0
-                .get(&client)
-                .expect("the client is live")
-                .outstanding
-                .is_empty()
-        );
     }
 
     #[test]
@@ -765,15 +751,6 @@ mod tests {
         assert_eq!(response.id, id);
         assert!(response.result.is_none());
         assert!(response.error.is_some());
-        assert!(
-            state
-                .live_sessions
-                .0
-                .get(&client)
-                .expect("the client is live")
-                .outstanding
-                .is_empty()
-        );
     }
 
     const REQUEST_METHODS: [&str; 11] = [
@@ -825,15 +802,6 @@ mod tests {
                 );
             }
         }
-        assert!(
-            state
-                .live_sessions
-                .0
-                .get(&client.client)
-                .expect("the client is live")
-                .outstanding
-                .is_empty()
-        );
     }
 
     #[test]
@@ -2631,7 +2599,6 @@ mod tests {
             capabilities,
             errors_subscription: None,
             published_diagnostics: PublishedDiagnostics::default(),
-            outstanding: std::collections::BTreeSet::new(),
         }
     }
 
@@ -2712,7 +2679,7 @@ mod tests {
 
     #[test]
     fn reply_of_a_client_that_is_not_in_the_map_is_none() {
-        let mut sessions = LiveSessions::default();
+        let sessions = LiveSessions::default();
         assert!(
             sessions
                 .reply(ClientId(1), lsp_server::RequestId::from(1))
@@ -2729,25 +2696,9 @@ mod tests {
         let after = sessions
             .reply(client, id.clone())
             .expect("reply of a live client is Some");
-        assert!(
-            sessions
-                .0
-                .get(&client)
-                .expect("the client is live")
-                .outstanding
-                .contains(&id)
-        );
         let respond = sessions
             .after_compute(after, serde_json::json!([]).wrap_ok())
-            .expect("after_compute of an outstanding id is Some");
-        assert!(
-            sessions
-                .0
-                .get(&client)
-                .expect("the client is live")
-                .outstanding
-                .is_empty()
-        );
+            .expect("after_compute of a live client is Some");
         assert!(
             respond
                 .sender
@@ -2768,28 +2719,6 @@ mod tests {
             .reply(client, lsp_server::RequestId::from(1))
             .expect("reply of a live client is Some");
         sessions.0.remove(&client);
-        assert!(
-            sessions
-                .after_compute(after, serde_json::json!([]).wrap_ok())
-                .is_none()
-        );
-    }
-
-    #[test]
-    fn after_compute_after_removing_the_id_is_none() {
-        let mut sessions = LiveSessions::default();
-        let client = ClientId(1);
-        let id = lsp_server::RequestId::from(1);
-        insert_live_session(&mut sessions, client);
-        let after = sessions
-            .reply(client, id.clone())
-            .expect("reply of a live client is Some");
-        sessions
-            .0
-            .get_mut(&client)
-            .expect("the client is live")
-            .outstanding
-            .remove(&id);
         assert!(
             sessions
                 .after_compute(after, serde_json::json!([]).wrap_ok())

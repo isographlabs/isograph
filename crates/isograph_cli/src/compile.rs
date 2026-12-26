@@ -310,7 +310,7 @@ where
 {
     match request_params::<TRequest>(params) {
         Ok(()) => IsographEffect::ReadProject(project_request(request)).wrap_vec(),
-        Err(error) => send_lsp_response(&mut state.live_sessions, request, error.wrap_err()),
+        Err(error) => send_lsp_response(state.live_sessions.reference(), request, error.wrap_err()),
     }
 }
 
@@ -332,7 +332,11 @@ pub(crate) fn compile_for_request<TProfile: CompilationProfile>(
         }
         ControlFlow::Break(body) => {
             effects.extend(write_built_ins(state));
-            effects.extend(send_lsp_response(&mut state.live_sessions, request, body));
+            effects.extend(send_lsp_response(
+                state.live_sessions.reference(),
+                request,
+                body,
+            ));
         }
     }
     effects
@@ -366,7 +370,7 @@ pub(crate) fn finish_compile_request<TProfile: CompilationProfile>(
         Ok(()) => reports_body(Vec::new()),
         Err(error) => failed_body(error),
     };
-    send_lsp_response(&mut state.live_sessions, replaced.request, body)
+    send_lsp_response(state.live_sessions.reference(), replaced.request, body)
 }
 
 pub(crate) fn fail_request<TProfile: CompilationProfile>(
@@ -374,7 +378,7 @@ pub(crate) fn fail_request<TProfile: CompilationProfile>(
     request: AfterCompute,
     error: impl std::fmt::Display,
 ) -> Vec<IsographEffect> {
-    send_lsp_response(&mut state.live_sessions, request, failed_body(error))
+    send_lsp_response(state.live_sessions.reference(), request, failed_body(error))
 }
 
 fn reports_body(reports: Vec<CompilerErrorReport>) -> ResponseBody {

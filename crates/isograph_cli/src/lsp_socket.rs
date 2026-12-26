@@ -252,7 +252,6 @@ fn start_session(
                     capabilities: params.capabilities,
                     errors_subscription: None,
                     published_diagnostics: crate::diagnostics::PublishedDiagnostics::default(),
-                    outstanding: std::collections::BTreeSet::new(),
                 },
             })
             .to(),

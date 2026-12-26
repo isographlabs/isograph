@@ -514,7 +514,7 @@ pub struct IsographState<TProfile: CompilationProfile> {
 }
 ```
 
-State that exists to perform outbound I/O (connections, reply channels, outstanding request ids, timer guards, and the planned last-published diagnostics per client) is a field on `IsographState`, not a pico source. Memos take `&IsographDb` and never read it. `IsographState` holds the database, so no memo can reach `IsographState`. Request handlers receive `&state.db`. Data that memos read (file text, editor buffers) lives in the database, keyed by client.
+State that exists to perform outbound I/O (connections, reply channels, timer guards, and the planned last-published diagnostics per client) is a field on `IsographState`, not a pico source. Memos take `&IsographDb` and never read it. `IsographState` holds the database, so no memo can reach `IsographState`. Request handlers receive `&state.db`. Data that memos read (file text, editor buffers) lives in the database, keyed by client.
 
 ### One line model
 

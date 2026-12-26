@@ -508,7 +508,6 @@ mod tests {
                 capabilities: lsp_types::ClientCapabilities::default(),
                 errors_subscription: None,
                 published_diagnostics: Default::default(),
-                outstanding: Default::default(),
             },
         );
         sessions
