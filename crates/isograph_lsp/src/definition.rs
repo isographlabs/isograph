@@ -39,16 +39,12 @@ fn definitions_of_name<TProfile: CompilationProfile>(
             .wrap_some()
     };
     let of_field = |field| selectable_definition_locations(db, client, field).collect::<Vec<_>>();
-    let of_variant = |(entity, name)| {
-        variant_definitions(db, client, entity, name)
-            .flatten()
-            .collect::<Vec<_>>()
-    };
+    let of_variant =
+        |(entity, name)| variant_definitions(db, client, entity, name).collect::<Vec<_>>();
     match node {
         Node::EntityNameWrapper(name) => match type_parameter_for_path(name) {
             Some(parameter) => in_literal(LiteralSpan(parameter.location)),
             None => entity_definition_locations(db, client, name.inner.0)
-                .flatten()
                 .collect::<Vec<_>>()
                 .wrap_some(),
         },
@@ -586,7 +582,8 @@ mod tests {
     }
 
     #[test]
-    fn a_builtin_keeps_its_hover_and_only_literals_have_locations() {
+    fn a_built_in_entity_leads_to_its_declaration_and_then_to_later_ones() {
+        let (_, built_ins) = isograph_compiler::built_ins_file();
         for (name, hover) in [
             (
                 "Option",
@@ -600,23 +597,19 @@ mod tests {
             let contents = format!("iso(`struct Cursor({name})`)");
             let at = position_of(contents.as_str(), name);
             let later = format!("iso(`struct {name}(String)`)");
-            for (files, locations) in [
-                (("src/a.ts", contents.as_str()).wrap_vec(), vec![]),
-                (
-                    vec![
-                        ("src/a.ts", contents.as_str()),
-                        ("src/z.ts", later.as_str()),
-                    ],
-                    located("src/z.ts", later.as_str(), name).wrap_vec(),
-                ),
-            ] {
-                let db = db_with(files.as_slice());
-                assert_eq!(
-                    hover_text(db.reference(), "src/a.ts", at),
-                    hover.to_owned().wrap_some()
-                );
-                assert_eq!(definition(db.reference(), "src/a.ts", at), locations);
-            }
+            // `A` sorts before `_`.
+            let db = db_with(&[("src/a.ts", contents.as_str()), ("A.ts", later.as_str())]);
+            assert_eq!(
+                hover_text(db.reference(), "src/a.ts", at),
+                hover.to_owned().wrap_some()
+            );
+            assert_eq!(
+                definition(db.reference(), "src/a.ts", at),
+                vec![
+                    located("__isograph/built_ins.iso", built_ins.as_str(), name),
+                    located("A.ts", later.as_str(), name),
+                ]
+            );
         }
     }
 

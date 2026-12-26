@@ -1346,7 +1346,7 @@ mod validation_tests {
     }
 
     #[test]
-    fn only_the_file_of_the_built_in_entities_accepts_the_readonly_directive() {
+    fn a_file_of_the_project_does_not_accept_the_readonly_directive() {
         for declaration in [
             "entity Page @readonly",
             "enum Choice<T> @readonly { None, Some(T) }",
@@ -1357,13 +1357,40 @@ mod validation_tests {
             );
             let embedded = format!("iso(`{declaration}`)");
             for (file, contents, expected) in [
-                ("__isograph/built_ins.iso", declaration, vec![]),
-                ("src/built_ins.iso", declaration, error.clone().wrap_vec()),
-                ("src/a.ts", embedded.as_str(), error.wrap_vec()),
+                ("src/built_ins.iso", declaration, error.clone()),
+                ("src/a.ts", embedded.as_str(), error),
             ] {
                 let db = db_with(&[(file, contents)]);
-                assert_eq!(errors_of(&db, file, contents), expected, "{file}");
+                assert_eq!(
+                    errors_of(&db, file, contents),
+                    expected.wrap_vec(),
+                    "{file}"
+                );
             }
+        }
+    }
+
+    #[test]
+    fn a_built_in_entity_is_defined_before_an_entity_in_a_file_with_an_earlier_path() {
+        let (_, built_ins) = isograph_compiler::built_ins_file();
+        for (name, message) in [
+            ("String", "Entity `String` is defined more than once."),
+            (
+                "STRING",
+                "The names of the entities `STRING` and `String` differ only in case.",
+            ),
+        ] {
+            let text = format!("struct {name}(Number)");
+            // `A` sorts before `_`.
+            let db = db_with(&[("A.iso", text.as_str())]);
+            assert_eq!(
+                errors_of(&db, "A.iso", text.as_str()),
+                (message.to_owned(), name.to_owned()).wrap_vec()
+            );
+            assert_eq!(
+                errors_of(&db, "__isograph/built_ins.iso", built_ins.as_str()),
+                []
+            );
         }
     }
 

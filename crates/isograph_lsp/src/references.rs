@@ -33,7 +33,6 @@ pub enum ReferencesUnderCursor {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct References {
-    /// A built-in definition has no location and is not listed.
     pub declarations: Vec<DefinitionLocation>,
     /// A file with no reference has no entry.
     pub references: RangesByFile,
@@ -146,7 +145,7 @@ fn selectable_references<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> Option<References> {
-    let definitions = selectable_definition_locations(db, client, field).map(Some);
+    let definitions = selectable_definition_locations(db, client, field);
     let uses = selectable_uses(db, client, field);
     references_to(db, client, definitions, uses)
 }
@@ -168,7 +167,7 @@ fn type_parameter_references<TProfile: CompilationProfile>(
     literal: LiteralId,
     parameter: LiteralSpan,
 ) -> Option<References> {
-    let definition = definition_in_literal(db, literal, parameter).wrap_some();
+    let definition = definition_in_literal(db, literal, parameter);
     let uses = type_parameter_uses(db, literal, parameter);
     references_to(
         db,
@@ -183,7 +182,7 @@ fn variable_references<TProfile: CompilationProfile>(
     literal: LiteralId,
     variable: LiteralSpan,
 ) -> Option<References> {
-    let definition = definition_in_literal(db, literal, variable).wrap_some();
+    let definition = definition_in_literal(db, literal, variable);
     let uses = variable_uses(db, literal, variable);
     references_to(
         db,
@@ -193,18 +192,19 @@ fn variable_references<TProfile: CompilationProfile>(
     )
 }
 
-/// `None` when there is no definition. A built-in definition is `None` in
-/// `definitions`.
+/// `None` when there is no definition.
 fn references_to<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    definitions: impl Iterator<Item = Option<DefinitionLocation>>,
+    definitions: impl Iterator<Item = DefinitionLocation>,
     uses: &[Place],
 ) -> Option<References> {
-    let mut definitions = definitions.peekable();
-    definitions.peek()?;
+    let declarations = definitions.collect::<Vec<_>>();
+    if declarations.is_empty() {
+        return None;
+    }
     References {
-        declarations: definitions.flatten().collect::<Vec<_>>(),
+        declarations,
         references: ranges_by_file(db, client, uses.iter())?,
     }
     .wrap_some()

@@ -12,7 +12,7 @@ use crate::{CompilationProfile, IsographDb, artifact_folder};
 
 const FILE_NAME: &str = "built_ins.iso";
 
-const TEXT: &str = concat!(
+pub(crate) const TEXT: &str = concat!(
     "\
 // The Isograph compiler generated this file. Do not edit it.
 // The compiler replaces it.
@@ -58,25 +58,23 @@ pub(crate) fn is_built_ins_file(path: &Path) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::BTreeSet;
 
-    use common_lang_types::VariantName;
     use iso_types::BUILT_INS;
-    use iso_value_check::{ConstructorShape, MemberNames};
     use isograph_parser::{
-        IsoLiteralItem, LineEnding, ParsedIsoLiteral, StandaloneItem,
-        format_standalone_declaration, parse_iso_literal, standalone_items,
+        LineEnding, ParsedIsoLiteral, StandaloneItem, format_standalone_declaration,
+        parse_iso_literal, standalone_items,
     };
     use pico::Database;
     use prelude::Postfix;
 
     use super::{TEXT, built_ins_path};
-    use crate::directive_set::readonly_directive_of;
-    use crate::entity_definition::{
-        PayloadSource, built_in_body, declared_body, declared_type_parameters,
+    use crate::directive_set::read_only_declaration;
+    use crate::test_profile::{CLIENT, db_with, source_path};
+    use crate::{
+        ConfigFile, ConfigText, compiler_errors_in_file, entity_description, entity_host_shape,
+        file_contents,
     };
-    use crate::test_profile::{db_with, source_path};
-    use crate::{ConfigFile, ConfigText, written_description};
 
     fn declarations() -> impl Iterator<Item = (&'static str, ParsedIsoLiteral)> {
         standalone_items(TEXT).filter_map(|item| match item {
@@ -88,55 +86,35 @@ mod tests {
         })
     }
 
-    /// The variants with their payloads, or `None` for an opaque entity.
-    fn variants(
-        shape: ConstructorShape<PayloadSource<'_>>,
-    ) -> Option<BTreeMap<VariantName, Option<String>>> {
-        match shape {
-            ConstructorShape::Opaque => None,
-            ConstructorShape::Enum(MemberNames::Complete(variants)) => variants
-                .into_iter()
-                .map(|(name, payload)| (name, payload.and_then(PayloadSource::written_type)))
-                .collect::<BTreeMap<_, _>>()
-                .wrap_some(),
-            _ => panic!("a built-in entity is opaque or an enum"),
-        }
+    #[test]
+    fn the_file_declares_the_built_in_entities_in_the_order_of_their_names() {
+        let names = declarations()
+            .map(|(text, parsed)| {
+                let declaration = read_only_declaration(parsed.reference())
+                    .unwrap_or_else(|| panic!("the file declares only entities, and not {text}"));
+                declaration.name.item.0
+            })
+            .collect::<Vec<_>>();
+        assert!(names.is_sorted(), "{names:?}");
+        assert_eq!(
+            names.into_iter().collect::<BTreeSet<_>>(),
+            BUILT_INS.iter().map(|entry| entry.name).collect()
+        );
     }
 
     #[test]
-    fn the_file_declares_the_built_in_entities_in_the_order_of_their_names() {
-        let declared = declarations()
-            .map(|(text, parsed)| {
-                assert_eq!(parsed.errors, [], "{text}");
-                let Ok(IsoLiteralItem::Entity(declaration)) = parsed
-                    .item
-                    .as_ref()
-                    .map(|slot| slot.item.item.item.reference())
-                else {
-                    panic!("the file declares only entities, and not {text}");
-                };
-                assert!(readonly_directive_of(declaration).is_some(), "{text}");
-                (
-                    declaration.name.item.0,
-                    written_description(declaration.directive_set.as_ref()),
-                    declared_type_parameters(declaration),
-                    variants(declared_body(declaration).expect("the declaration parsed")),
-                )
-            })
-            .collect::<Vec<_>>();
-        let mut built_ins = BUILT_INS
-            .iter()
-            .map(|entry| {
-                (
-                    entry.name,
-                    entry.description.wrap_some(),
-                    entry.entity.type_parameters.clone().wrap_ok(),
-                    variants(built_in_body(entry.entity.shape.reference())),
-                )
-            })
-            .collect::<Vec<_>>();
-        built_ins.sort_by_key(|(name, ..)| name.dereference());
-        assert_eq!(declared, built_ins);
+    fn the_declarations_define_the_same_entities_as_the_list() {
+        let db = db_with(&[]);
+        for entry in BUILT_INS.iter() {
+            assert_eq!(
+                entity_host_shape(db.reference(), CLIENT, entry.name),
+                entry.entity.clone().wrap_ok()
+            );
+            assert_eq!(
+                entity_description(db.reference(), CLIENT, entry.name),
+                entry.description.wrap_some()
+            );
+        }
     }
 
     #[test]
@@ -159,6 +137,29 @@ mod tests {
                 built_ins_path(db.reference()).dereference(),
                 source_path(path).wrap_some(),
                 "{config}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_edit_of_the_copy_does_not_change_the_text() {
+        let path = source_path("__isograph/built_ins.iso");
+        let mut db = db_with(&[("__isograph/built_ins.iso", "on disk")]);
+        db.set_editor_buffer(CLIENT, path, "in the editor".to_owned());
+        assert_eq!(
+            file_contents(db.reference(), CLIENT, path).as_deref(),
+            TEXT.wrap_some()
+        );
+    }
+
+    #[test]
+    fn the_declarations_have_no_errors_next_to_entities_called_like_their_type_parameters() {
+        let db = db_with(&[("src/a.ts", "iso(`entity E`) iso(`entity T`)")]);
+        for path in ["__isograph/built_ins.iso", "src/a.ts"] {
+            assert_eq!(
+                compiler_errors_in_file(db.reference(), CLIENT, source_path(path)),
+                &Vec::new().wrap_ok().wrap_some(),
+                "{path}"
             );
         }
     }

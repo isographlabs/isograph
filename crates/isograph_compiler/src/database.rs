@@ -9,6 +9,7 @@ use pico::{Database, SourceId, Storage};
 use pico_macros::{Db, Source, memo};
 use prelude::Postfix;
 
+use crate::built_ins_file::{self, built_ins_path};
 use crate::{CompilationProfile, IncludeFile, project_globs};
 
 #[derive(Debug, Db)]
@@ -74,12 +75,15 @@ pub struct EditorBufferLanguage {
 }
 
 /// Returns `client`'s editor buffer of `path` when there is one, and otherwise
-/// the file on disk.
+/// the file on disk. The text of the built-in entities is part of the compiler.
 fn read_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<Result<&str, &Diagnostic>> {
+    if built_ins_path(db).dereference() == path.wrap_some() {
+        return built_ins_file::TEXT.wrap_ok().wrap_some();
+    }
     match db.try_get(EditorBuffer::id_for_key(
         EditorBufferKey { client, path }.reference(),
     )) {
@@ -126,8 +130,8 @@ pub fn document_language<TProfile: CompilationProfile>(
     })
 }
 
-/// Returns the source file paths on disk and the paths of `client`'s editor
-/// buffers.
+/// Returns the source file paths on disk, the paths of `client`'s editor
+/// buffers and the path of the built-in entities.
 #[memo]
 pub fn source_file_paths<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -135,7 +139,7 @@ pub fn source_file_paths<TProfile: CompilationProfile>(
 ) -> BTreeSet<RelativePathToSourceFile> {
     let disk_files = db.get_disk_file_map();
     let on_disk = disk_files.tracked().0.keys().copied();
-    match (
+    let mut paths = match (
         project_globs(db),
         db.get_singleton::<CurrentWorkingDirectory>(),
     ) {
@@ -150,10 +154,12 @@ pub fn source_file_paths<TProfile: CompilationProfile>(
                     IncludeFile::Include
                 )
             })
-            .collect(),
+            .collect::<BTreeSet<_>>(),
         // The files on disk were read with the last valid config.
         (Err(_), _) | (_, None) => on_disk.collect(),
-    }
+    };
+    paths.extend(built_ins_path(db));
+    paths
 }
 
 impl<TProfile: CompilationProfile> IsographDb<TProfile> {
@@ -311,11 +317,24 @@ mod tests {
     use prelude::Postfix;
 
     use super::{ClientId, EditorBufferKey, IsographDb, file_contents, source_file_paths};
+    use crate::built_ins_file::built_ins_path;
     use crate::test_profile::{TestProfile, config_directory, source_path};
     use crate::{ConfigFile, ConfigText};
 
     fn intern_path(s: &str) -> RelativePathToSourceFile {
         source_path(s)
+    }
+
+    /// The source files without the one of the built-in entities.
+    fn project_file_paths(
+        db: &IsographDb<TestProfile>,
+        client: ClientId,
+    ) -> BTreeSet<RelativePathToSourceFile> {
+        let mut paths = source_file_paths(db, client).clone();
+        if let Some(built_ins) = built_ins_path(db) {
+            paths.remove(built_ins);
+        }
+        paths
     }
 
     fn disk_file_paths(db: &IsographDb<TestProfile>) -> HashSet<RelativePathToSourceFile> {
@@ -829,8 +848,8 @@ mod tests {
             "a".to_owned().wrap_some()
         );
         assert_eq!(
-            source_file_paths(db.reference(), ClientId(1)),
-            BTreeSet::from([source]).reference()
+            project_file_paths(db.reference(), ClientId(1)),
+            BTreeSet::from([source])
         );
     }
 
@@ -845,8 +864,8 @@ mod tests {
         db.insert_disk_file(on_disk, String::new());
         db.set_editor_buffer(ClientId(1), in_editor, String::new());
         assert_eq!(
-            source_file_paths(db.reference(), ClientId(1)),
-            BTreeSet::new().reference()
+            project_file_paths(db.reference(), ClientId(1)),
+            BTreeSet::new()
         );
     }
 
@@ -915,8 +934,8 @@ mod tests {
         for (globs, path) in [(r#"["src/a.ts"]"#, a), (r#"["src/b.ts"]"#, b)] {
             db.set(source_files(globs));
             assert_eq!(
-                source_file_paths(db.reference(), ClientId(1)),
-                BTreeSet::from([path]).reference()
+                project_file_paths(db.reference(), ClientId(1)),
+                BTreeSet::from([path])
             );
         }
     }
@@ -929,8 +948,8 @@ mod tests {
         for invalid in ["{}", r#"{"source_files":["["]}"#] {
             db.set(ConfigFile::Readable(ConfigText::Json(invalid.to_owned())));
             assert_eq!(
-                source_file_paths(db.reference(), ClientId(1)),
-                BTreeSet::from([path]).reference(),
+                project_file_paths(db.reference(), ClientId(1)),
+                BTreeSet::from([path]),
                 "{invalid}"
             );
         }
@@ -941,9 +960,9 @@ mod tests {
         let mut db = db_with_source_files_in_src();
         let client = ClientId(1);
         db.set_editor_buffer(client, intern_path("src/a.ts"), String::new());
-        assert!(!source_file_paths(db.reference(), client).is_empty());
+        assert!(!project_file_paths(db.reference(), client).is_empty());
         db.set(ConfigFile::Readable(ConfigText::Json("{}".to_owned())));
-        assert!(source_file_paths(db.reference(), client).is_empty());
+        assert!(project_file_paths(db.reference(), client).is_empty());
         assert!(db.editor_buffer_paths_of_client(client).is_empty());
     }
 
@@ -952,15 +971,15 @@ mod tests {
         let mut db = db_with_source_files_in_src();
         let path = intern_path("src/a.ts");
         let (first, second) = (ClientId(1), ClientId(2));
-        assert!(source_file_paths(db.reference(), first).is_empty());
+        assert!(project_file_paths(db.reference(), first).is_empty());
         db.set_editor_buffer(first, path, String::new());
-        assert!(source_file_paths(db.reference(), first).contains(path.reference()));
-        assert!(source_file_paths(db.reference(), second).is_empty());
+        assert!(project_file_paths(db.reference(), first).contains(path.reference()));
+        assert!(project_file_paths(db.reference(), second).is_empty());
 
         db.set_editor_buffer(second, path, String::new());
         db.remove_editor_buffer(first, path);
-        assert!(source_file_paths(db.reference(), first).is_empty());
-        assert!(source_file_paths(db.reference(), second).contains(path.reference()));
+        assert!(project_file_paths(db.reference(), first).is_empty());
+        assert!(project_file_paths(db.reference(), second).contains(path.reference()));
     }
 
     #[test]
@@ -970,10 +989,10 @@ mod tests {
         db.set_editor_buffer(ClientId(1), path, "a".to_owned());
         db.set_editor_buffer(ClientId(2), path, "a".to_owned());
         db.remove_editor_buffers_of_client(ClientId(1));
-        assert!(source_file_paths(db.reference(), ClientId(1)).is_empty());
+        assert!(project_file_paths(db.reference(), ClientId(1)).is_empty());
         assert_eq!(
-            source_file_paths(db.reference(), ClientId(2)),
-            BTreeSet::from([path]).reference()
+            project_file_paths(db.reference(), ClientId(2)),
+            BTreeSet::from([path])
         );
     }
 
