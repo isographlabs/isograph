@@ -160,7 +160,7 @@ export function transpose<T>(
         break;
       case 'Arrived':
       case 'Cleared':
-        break;
+        throw new Error('A promise settled more than once.');
     }
     return item;
   });
