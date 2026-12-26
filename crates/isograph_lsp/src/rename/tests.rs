@@ -28,6 +28,13 @@ fn occurrence(text: &str, name: &str, index: usize) -> Range {
     )
 }
 
+fn readonly_error(entity: &str) -> LSPRuntimeError {
+    LSPRuntimeError::RequestFailed(format!(
+        "Cannot rename, because that would change the declaration of `{entity}`, which has \
+         `@readonly`."
+    ))
+}
+
 #[test]
 fn a_parameter_rename_stays_inside_its_literal() {
     let text = "iso(`field String.a<T>(arg: T) { use(arg) }`); iso(`field String.b<T>(arg: T) { use(arg) }`)";
@@ -358,14 +365,12 @@ fn an_entity_without_its_host_type_is_a_definition_of_its_name() {
 }
 
 #[test]
-fn aliases_and_builtins_have_no_rename_target() {
+fn aliases_have_no_rename_target() {
     for (text, name) in [
         (
             "iso(`field String.name`); iso(`field String.page { label: name }`)",
             "label",
         ),
-        ("iso(`field String.page`)", "String"),
-        ("iso(`field Option<String>.page { when Some {} }`)", "Some"),
         (
             "iso(`enum Choice { Small }`); iso(`field Choice.page { label: when Small {} }`)",
             "label",
@@ -388,24 +393,63 @@ fn aliases_and_builtins_have_no_rename_target() {
 
 #[test]
 fn rename_refuses_the_names_in_a_declaration_with_the_readonly_directive() {
-    for (declaration, name) in [
-        ("enum Choice @readonly { None, Some(String) }", "Choice"),
-        ("enum Choice @readonly { None, Some(String) }", "None"),
-        ("struct Pair<T> @readonly { first: T }", "T"),
-        ("struct Pair<T> @readonly { first: T }", "first"),
+    for (text, name, entity) in [
+        (
+            "iso(`enum Choice @readonly { None, Some(String) }`)",
+            "Choice",
+            "Choice",
+        ),
+        (
+            "iso(`enum Choice @readonly { None, Some(String) }`)",
+            "None",
+            "Choice",
+        ),
+        ("iso(`struct Pair<T> @readonly { first: T }`)", "T", "Pair"),
+        (
+            "iso(`struct Pair<T> @readonly { first: T }`)",
+            "first",
+            "Pair",
+        ),
+        ("iso(`field String.page`)", "String", "String"),
+        (
+            "iso(`field Option<String>.page { when Some {} }`)",
+            "Some",
+            "Option",
+        ),
     ] {
-        let db = db_with(&[("src/types.iso", declaration)]);
-        let cursor = occurrence(declaration, name, 0).start;
-        let file = path("src/types.iso");
+        let db = db_with(&[(FIELD, text)]);
+        let cursor = occurrence(text, name, 0).start;
         assert_eq!(
-            prepare_rename(db.reference(), CLIENT, file, cursor),
-            LSPRuntimeError::ExpectedError.wrap_err(),
+            prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+            readonly_error(entity).wrap_err(),
             "{name}"
         );
         assert_eq!(
-            rename(db.reference(), CLIENT, file, cursor, "Other"),
-            LSPRuntimeError::ExpectedError.wrap_err(),
+            rename(db.reference(), CLIENT, path(FIELD), cursor, "Other"),
+            readonly_error(entity).wrap_err(),
             "{name}"
+        );
+    }
+}
+
+#[test]
+fn rename_refuses_a_name_that_a_declaration_with_the_readonly_directive_uses() {
+    let item = "struct Item(String)";
+    let db = db_with(&[
+        ("src/item.iso", item),
+        ("src/foo.iso", "enum Foo<T> @readonly { A(T), B(Item) }"),
+    ]);
+    let file = path("src/item.iso");
+    let cursor = occurrence(item, "Item", 0).start;
+    assert_eq!(
+        prepare_rename(db.reference(), CLIENT, file, cursor),
+        readonly_error("Foo").wrap_err()
+    );
+    for new_name in ["Thing", "T"] {
+        assert_eq!(
+            rename(db.reference(), CLIENT, file, cursor, new_name),
+            readonly_error("Foo").wrap_err(),
+            "{new_name}"
         );
     }
 }

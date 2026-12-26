@@ -1344,27 +1344,13 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_file_of_the_project_does_not_accept_the_readonly_directive() {
-        for declaration in [
-            "struct Page(Number) @readonly",
-            "enum Choice<T> @readonly { None, Some(T) }",
+    fn a_file_of_the_project_accepts_the_readonly_directive() {
+        for (file, contents) in [
+            ("src/a.iso", "enum Choice<T> @readonly { None, Some(T) }"),
+            ("src/a.ts", "iso(`entity Page @readonly`)"),
         ] {
-            let error = (
-                "The directive `@readonly` can only be used in `__isograph/sources/built_ins.iso`, which the compiler writes.".to_owned(),
-                "@readonly".to_owned(),
-            );
-            let embedded = format!("iso(`{declaration}`)");
-            for (file, contents, expected) in [
-                ("src/built_ins.iso", declaration, error.clone()),
-                ("src/a.ts", embedded.as_str(), error),
-            ] {
-                let db = db_with(&[(file, contents)]);
-                assert_eq!(
-                    errors_of(&db, file, contents),
-                    expected.wrap_vec(),
-                    "{file}"
-                );
-            }
+            let db = db_with(&[(file, contents)]);
+            assert_eq!(errors_of(&db, file, contents), [], "{file}");
         }
     }
 
@@ -1394,10 +1380,8 @@ mod validation_tests {
 
     #[test]
     fn the_readonly_directive_is_used_once_and_without_arguments() {
-        let text = "enum Page @readonly(1) @readonly {}";
-        let db = db_with(&[("src/a.iso", text)]);
         assert_eq!(
-            errors_of(&db, "src/a.iso", text),
+            errors_in("iso(`entity Page @readonly(1) @readonly`)", &[]),
             [
                 (
                     "Too many arguments for `@readonly`. Expected 0, got 1.",
@@ -1406,10 +1390,6 @@ mod validation_tests {
                 (
                     "The directive `@readonly` is written more than once.",
                     "@readonly",
-                ),
-                (
-                    "The directive `@readonly` can only be used in `__isograph/sources/built_ins.iso`, which the compiler writes.",
-                    "@readonly(1)",
                 ),
             ]
             .map(|(message, text)| (message.to_owned(), text.to_owned()))

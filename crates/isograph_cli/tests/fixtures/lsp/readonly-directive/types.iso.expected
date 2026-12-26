@@ -1,3 +1,8 @@
-entity Page @readonly
+struct Page @readonly {
+  title: String
+}
 
-entity Photo
+enum Size<T> @readonly {
+  Small
+  Other(T)
+}

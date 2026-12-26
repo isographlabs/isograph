@@ -312,7 +312,6 @@ fn type_parameter_places<TProfile: CompilationProfile>(
     let parsed = parsed_iso_literal_by_id(db, literal);
     check_one_parameter(type_parameter_scopes(parsed).as_slice(), parameter)?;
     let definition = definition_in_literal(db, literal, parameter);
-    let definition = editable_definition(db, literal.client, definition)?;
     let uses = type_parameter_uses(db, literal, parameter);
     uses_and_definition(db, literal.client, uses.as_slice(), definition)
 }
@@ -352,30 +351,17 @@ fn places_in_project<TProfile: CompilationProfile>(
     definition: DefinitionLocation,
     uses: &[Place],
 ) -> LSPRuntimeResult<RangesByFile> {
-    let definition = editable_definition(db, client, definition)?;
+    check_edit(db, client, definition.path, definition.span)?;
+    let places = uses_and_definition(db, client, uses, definition)?;
     check_sources_readable(db, client)?;
     uses.iter().try_for_each(|(path, span)| {
         check_edit(db, client, path.dereference(), span.dereference())
     })?;
-    uses_and_definition(db, client, uses, definition)
+    places.wrap_ok()
 }
 
-/// The definition, or the reason why a rename cannot change it.
-fn editable_definition<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    definition: DefinitionLocation,
-) -> LSPRuntimeResult<DefinitionLocation> {
-    check_edit(db, client, definition.path, definition.span)?;
-    let start = FileOffset(definition.span.0.start);
-    let (literal, _) = iso_literal_at_file_offset(db, client, definition.path, start)
-        .ok_or(LSPRuntimeError::ExpectedError)?;
-    if read_only_declaration(parsed_iso_literal_by_id(db, literal)).is_some() {
-        return LSPRuntimeError::ExpectedError.wrap_err();
-    }
-    definition.wrap_ok()
-}
-
+/// The ranges of all edits of a rename, or an error if a declaration with
+/// `@readonly` contains one of them.
 fn uses_and_definition<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -383,8 +369,29 @@ fn uses_and_definition<TProfile: CompilationProfile>(
     definition: DefinitionLocation,
 ) -> LSPRuntimeResult<RangesByFile> {
     let definition = (definition.path, definition.span);
+    check_not_read_only(db, client, definition)?;
+    uses.iter()
+        .try_for_each(|place| check_not_read_only(db, client, place.dereference()))?;
     let places = uses.iter().chain(std::iter::once(definition.reference()));
     ranges_by_file(db, client, places).ok_or(LSPRuntimeError::ExpectedError)
+}
+
+fn check_not_read_only<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    (path, span): Place,
+) -> LSPRuntimeResult<()> {
+    let (literal, _) = iso_literal_at_file_offset(db, client, path, FileOffset(span.0.start))
+        .ok_or(LSPRuntimeError::ExpectedError)?;
+    match read_only_declaration(parsed_iso_literal_by_id(db, literal)) {
+        Some(declaration) => LSPRuntimeError::RequestFailed(format!(
+            "Cannot rename, because that would change the declaration of `{}`, which has \
+             `@readonly`.",
+            declaration.name.item.0
+        ))
+        .wrap_err(),
+        None => ().wrap_ok(),
+    }
 }
 
 fn check_sources_readable<TProfile: CompilationProfile>(

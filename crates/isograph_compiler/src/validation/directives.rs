@@ -36,8 +36,7 @@ impl DirectiveTarget {
 }
 
 /// The names of the directives that `list` accepts and does not contain yet.
-/// `@provided` and `@readonly` are left out, because only the compiler writes
-/// them.
+/// `@provided` is left out, because each use in a project is an error.
 pub fn directives_to_add(
     list: &IsographFieldDirectiveListPath<'_>,
 ) -> impl Iterator<Item = IsographDirectiveName> {
@@ -61,8 +60,7 @@ pub fn directives_to_add(
         .into_iter()
         .map(|definition| definition.name)
         .filter(move |name| {
-            ![provided_directive().name, readonly_directive().name].contains(name)
-                && !written.contains(name)
+            name.dereference() != provided_directive().name && !written.contains(name)
         })
 }
 

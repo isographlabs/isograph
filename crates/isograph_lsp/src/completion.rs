@@ -1361,6 +1361,7 @@ mod tests {
 
     #[test]
     fn a_directive_that_the_place_accepts_is_offered() {
+        let of_entity = ["description", "readonly"].as_slice();
         let of_field = ["description", "disposable"].as_slice();
         let of_key = ["description", "id"].as_slice();
         let description = ["description"].as_slice();
@@ -1371,7 +1372,9 @@ mod tests {
             ("iso(`field Pet.card @other @|`)", of_field),
             ("iso(`struct Item { key: Number @| }`)", of_key),
             ("iso(`struct Item { key: Number @|`)", of_key),
-            ("iso(`entity Item @|`)", description),
+            ("iso(`entity Item @|`)", of_entity),
+            ("iso(`entity Item @read|`)", of_entity),
+            ("iso(`entity Item @readonly @|`)", description),
             ("iso(`enum Item { Some @| }`)", description),
             ("iso(`field Pet.card(size: Number @|)`)", description),
             ("iso(`fn(size: Number @|) => name`)", description),
@@ -1385,7 +1388,7 @@ mod tests {
     #[test]
     fn a_directive_that_the_place_does_not_accept_or_has_already_is_not_offered() {
         for marked in [
-            "iso(`entity Item @description(\"a\") @|`)",
+            "iso(`entity Item @description(\"a\") @readonly @|`)",
             "iso(`field Pet.card { name @| }`)",
             "iso(`field Option<Pet>.card { when Some @| {} }`)",
             "iso(`fn() => name @|`)",

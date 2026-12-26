@@ -38,7 +38,6 @@ use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan, WithSpanPostfix};
 
-use crate::built_ins_file::built_ins_path;
 use crate::check_value::{
     Callee, EnclosingSets, FieldCallee, Scope, SelectionOwner, check_arguments,
 };
@@ -201,7 +200,6 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                     errors.push(error);
                 });
             }
-            errors.extend(readonly_place_error(db, literal, declaration));
             errors.extend(provided_error(db, literal, declaration));
             errors.into_iter().boxed()
         }
@@ -473,23 +471,6 @@ fn unused_names<TName: Copy + Ord>(
         let first = first_locations.entry(name.item).or_insert(name.location);
         !used.contains(first)
     })
-}
-
-/// The error of `@readonly` outside of the file that the compiler writes.
-fn readonly_place_error<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    literal: LiteralId,
-    declaration: &EntityDeclaration,
-) -> Option<Diagnostic<LiteralSpan>> {
-    let directive = readonly_directive_of(declaration)?;
-    if built_ins_path(db).dereference() == literal.path.wrap_some() {
-        return None;
-    }
-    Diagnostic::new(
-        "The directive `@readonly` can only be used in `__isograph/sources/built_ins.iso`, which the compiler writes.",
-        LiteralSpan(directive.location),
-    )
-    .wrap_some()
 }
 
 /// The error of `@provided` on an entity that has a type from its iso call, or

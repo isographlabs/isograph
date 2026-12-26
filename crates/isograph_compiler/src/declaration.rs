@@ -109,7 +109,8 @@ fn type_parameters<TProfile: CompilationProfile>(
         .flatten()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
         .for_each(|parameter| {
-            // A project can declare an entity with the name of the parameter.
+            // The compiler or another tool can own a declaration with
+            // `@readonly`, so the author cannot rename its parameters.
             if readonly_directive_of(declaration).is_some() {
                 insert_type_parameter(&mut parameters, parameter, &mut report);
             } else {

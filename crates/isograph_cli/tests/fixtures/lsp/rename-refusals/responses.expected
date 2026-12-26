@@ -2,7 +2,7 @@
 {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"Field `User.nick` is not defined.","range":{"end":{"character":42,"line":1},"start":{"character":38,"line":1}},"severity":1,"source":"isograph"},{"message":"Field `User.twice` is defined more than once.","range":{"end":{"character":39,"line":3},"start":{"character":34,"line":3}},"relatedInformation":[{"location":{"range":{"end":{"character":39,"line":2},"start":{"character":34,"line":2}},"uri":"file:///tmp/proj/src/view.ts"},"message":"The earlier declaration, a `field` literal."}],"severity":1,"source":"isograph"},{"message":"Entity `Missing` is not defined.","range":{"end":{"character":47,"line":7},"start":{"character":40,"line":7}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/view.ts"}}
 {"error":{"code":-32803,"message":"Cannot rename to `nick`. `src/view.ts` uses `User.nick`, which has no definition, and that use could then refer to the renamed definition."},"id":1,"jsonrpc":"2.0"}
 {"error":{"code":-32803,"message":"`bad.name` is not an Isograph identifier."},"id":2,"jsonrpc":"2.0"}
-{"id":3,"jsonrpc":"2.0","result":null}
+{"error":{"code":-32803,"message":"Cannot rename, because that would change the declaration of `String`, which has `@readonly`."},"id":3,"jsonrpc":"2.0"}
 {"error":{"code":-32803,"message":"Cannot rename `User.twice` without a unique definition."},"id":4,"jsonrpc":"2.0"}
 {"error":{"code":-32803,"message":"Cannot rename `E` without a unique definition."},"id":5,"jsonrpc":"2.0"}
 {"error":{"code":-32803,"message":"Cannot rename through `E` without a unique type definition."},"id":6,"jsonrpc":"2.0"}
