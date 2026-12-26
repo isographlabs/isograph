@@ -52,16 +52,36 @@ pub(super) fn check_fixtures(
     );
 }
 
-/// The texts of the files of `case` that end with `suffix`, keyed by file name
+/// The texts of the files of `case` that end with `suffix`, keyed by path
 /// without `suffix`.
 pub(super) fn files(case: &Path, suffix: &str) -> BTreeMap<String, String> {
-    fs::read_dir(case)
-        .expect("the fixture exists")
-        .filter_map(|entry| {
-            let path = entry.expect("the file is readable").path();
-            let name = path.file_name()?.to_str()?.strip_suffix(suffix)?;
-            let text = fs::read_to_string(path.as_path()).expect("the file is UTF-8");
-            (name.to_owned(), text).wrap_some()
+    read_folder(case)
+        .into_iter()
+        .filter_map(|(path, contents)| {
+            let path = path.strip_suffix(suffix)?.to_owned();
+            let text = String::from_utf8(contents).expect("the file is UTF-8");
+            (path, text).wrap_some()
         })
-        .collect::<BTreeMap<_, _>>()
+        .collect()
+}
+
+/// The files at every depth of `folder`, keyed by their path from `folder` with
+/// `/` between the names.
+pub(super) fn read_folder(folder: &Path) -> BTreeMap<String, Vec<u8>> {
+    let mut files = BTreeMap::new();
+    let mut folders = (String::new(), folder.to_owned()).wrap_vec();
+    while let Some((prefix, folder)) = folders.pop() {
+        for entry in fs::read_dir(folder).expect("the folder is readable") {
+            let entry = entry.expect("the folder is readable");
+            let name = entry.file_name();
+            let path = format!("{prefix}{}", name.to_str().expect("the name is UTF-8"));
+            if entry.path().is_dir() {
+                folders.push((path + "/", entry.path()));
+            } else {
+                let contents = fs::read(entry.path()).expect("the file is readable");
+                files.insert(path, contents);
+            }
+        }
+    }
+    files
 }

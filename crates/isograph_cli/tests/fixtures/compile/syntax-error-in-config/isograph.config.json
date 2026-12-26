@@ -1,0 +1,4 @@
+{
+  "source_files": ["src/**"],
+  "output_directory": "src",
+}

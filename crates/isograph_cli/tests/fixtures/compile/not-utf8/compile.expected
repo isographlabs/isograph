@@ -1,0 +1,10 @@
+src/a.iso: The file could not be read: stream did not contain valid UTF-8
+
+src/b.iso:2:7: Entity `Missing` is not defined.
+struct Card {
+  id: Missing
+      ^^^^^^^
+}
+
+
+2 errors

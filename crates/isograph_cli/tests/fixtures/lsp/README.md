@@ -30,4 +30,4 @@ scripts/regenerate-lsp-fixtures.sh
 git diff -- crates/isograph_cli/tests/fixtures/lsp
 ```
 
-The first command checks the fixtures. The second rewrites the `*.expected` files and removes those without an input. The diff shows the behavior changes.
+The first command checks the fixtures. The second rewrites the `*.expected` files, also those of the other fixtures, and removes those without an input. The diff shows the behavior changes.

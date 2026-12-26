@@ -1,0 +1,6 @@
+generated/__isograph/built_ins.iso
+generated/__isograph/entities/Root/fields/user/output_type.ts
+generated/__isograph/entities/Root/fields/user/param_type.ts
+generated/__isograph/iso.ts
+generated/__isograph/tsconfig.json
+generated/__isograph/types.ts

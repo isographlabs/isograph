@@ -1,0 +1,8 @@
+isograph.config.json:4:1: The config is not valid: trailing comma at line 4 column 1
+  "source_files": ["src/**"],
+  "output_directory": "src",
+}
+^
+
+
+1 error

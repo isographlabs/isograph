@@ -122,7 +122,7 @@ fn print_reports(reports: &[CompilerErrorReport], cwd: &AbsolutePath) -> io::Res
     write_reports(&mut anstream::stdout().lock(), reports, cwd)
 }
 
-fn write_reports(
+pub(crate) fn write_reports(
     out: &mut impl Write,
     reports: &[CompilerErrorReport],
     cwd: &AbsolutePath,

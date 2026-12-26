@@ -1,0 +1,3 @@
+isograph.config.json: invalid source_files glob lib/[a-: error parsing glob 'lib/[a-': unclosed character class; missing ']'
+
+1 error

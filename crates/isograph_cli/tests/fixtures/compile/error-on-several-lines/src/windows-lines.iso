@@ -1,0 +1,4 @@
+struct B {
+  a: String
+  b: Missing
+}

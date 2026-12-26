@@ -1,0 +1,13 @@
+src/b.iso:1:6: Entity `User` is defined more than once.
+enum User {
+     ^^^^
+  Guest
+}
+
+src/a.iso:1:8: The earlier declaration.
+struct User {
+       ^^^^
+  name: String
+}
+
+1 error

@@ -1,0 +1,3 @@
+```iso
+struct Ignored(Missing)
+```

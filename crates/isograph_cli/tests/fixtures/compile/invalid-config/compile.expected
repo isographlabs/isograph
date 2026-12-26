@@ -1,0 +1,8 @@
+isograph.config.json:2:26: The config is not valid: invalid type: string "src/**", expected a sequence at line 2 column 26
+{
+  "source_files": "src/**",
+                         ^
+  "output_directory": "src"
+}
+
+1 error

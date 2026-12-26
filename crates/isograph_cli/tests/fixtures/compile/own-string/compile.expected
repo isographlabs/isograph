@@ -1,0 +1,7 @@
+src/model.iso:1:8: Entity `String` is defined more than once.
+struct String(Number)
+       ^^^^^^
+
+struct Title(String)
+
+1 error

@@ -13,11 +13,11 @@ repos:
       - id: detect-private-key
       - id: end-of-file-fixer
         # The whitespace of these texts is part of the test.
-        exclude: &lsp_fixtures '/tests/fixtures/lsp/.*\.(input|expected|disk)$'
+        exclude: &fixtures '/tests/fixtures/(lsp/.*\.(input|expected|disk)|compile/.*/.*)$'
       - id: mixed-line-ending
-        exclude: *lsp_fixtures
+        exclude: *fixtures
       - id: trailing-whitespace
-        exclude: *lsp_fixtures
+        exclude: *fixtures
   - repo: local
     hooks:
       - id: cargo-fmt

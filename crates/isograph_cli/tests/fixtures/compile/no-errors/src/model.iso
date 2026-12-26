@@ -1,0 +1,12 @@
+struct PresidentId(String)
+
+struct President {
+  id: PresidentId @id
+  name: String
+  party: Option<Party>
+}
+
+enum Party {
+  Federalist
+  Other(String)
+}

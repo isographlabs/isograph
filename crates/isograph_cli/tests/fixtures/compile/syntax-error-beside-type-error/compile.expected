@@ -1,0 +1,22 @@
+src/model.iso:2:6: Expected a type, like 'Number' or 'Option<Cursor>', found nothing more.
+struct Broken {
+  id:
+     ^
+}
+
+
+src/model.iso:6:9: Entity `Missing` is not defined.
+
+struct Card {
+  size: Missing
+        ^^^^^^^
+}
+
+
+src/page.ts:2:57: Field `Card.missing` is not defined.
+export const card = iso(`field Root.card to Card`)(() => null);
+export const page = iso(`field Root.page { card { size, missing } }`)(() => null);
+                                                        ^^^^^^^
+
+
+3 errors

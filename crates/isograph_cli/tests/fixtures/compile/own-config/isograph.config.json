@@ -1,0 +1,4 @@
+{
+  "source_files": ["app/**/*.iso", "app/**/*.ts"],
+  "output_directory": "generated"
+}

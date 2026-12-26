@@ -1,0 +1,31 @@
+src/first-and-last-line.iso:1:10: Entity `Missing` is not defined.
+struct A(Missing)
+         ^^^^^^^
+
+src/page.ts:1:21: Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);
+export const size = iso(`
+                    ^^^^^
+	struct Size { width: Number, height: Number }
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+`);
+^^
+export const box = iso(`field Root.box(width: Number)`)(() => null);
+export const page = iso(`
+
+src/page.ts:7:7: A value of `Size` does not fit `Number`.
+export const page = iso(`
+	field Root.page {
+		box(Size {
+		    ^^^^
+			width: 1,
+			height: 2,
+
+src/windows-lines.iso:3:6: Entity `Missing` is not defined.
+struct B {
+  a: String
+  b: Missing
+     ^^^^^^^
+}
+
+
+4 errors

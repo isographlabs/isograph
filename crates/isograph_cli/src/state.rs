@@ -561,6 +561,7 @@ mod tests {
     mod code_actions;
     mod fixtures;
     mod lsp_fixtures;
+    mod project_fixtures;
 
     use std::path::Path;
 
