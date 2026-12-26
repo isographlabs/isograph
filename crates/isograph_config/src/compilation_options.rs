@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::{Component, Path, PathBuf};
 
 use prelude::Postfix;
@@ -31,6 +32,10 @@ pub struct IsographProjectConfig {
     #[serde(default, rename = "output_directory")]
     #[schemars(with = "PathBuf")]
     pub artifact_folder: RelativePathToArtifactFolder,
+    /// The plugins that the project uses. Each key is the name of a plugin that
+    /// is compiled into the compiler. The plugin decides what the value can be.
+    #[serde(default)]
+    pub plugins: BTreeMap<String, serde_json::Value>,
 }
 
 #[derive(Debug, thiserror::Error)]

@@ -6,7 +6,7 @@ use intern::Lookup;
 use isograph_compiler::{
     ArtifactFolder, ClientId, CompilationProfile, ConfigFile, ConfigText, DefinitionLocation,
     FileSpan, HostLanguage, IsographDb, RelatedInformation, artifact_folder, built_ins_file,
-    compiler_errors_in_file, name_location, project_globs, source_file_paths,
+    compiler_errors_in_file, configured_plugins, name_location, project_globs, source_file_paths,
 };
 use isograph_lsp::LineIndex;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
@@ -434,7 +434,7 @@ fn generated_files<TProfile: CompilationProfile>(
     (folder, ArtifactFiles(files.collect())).wrap_ok()
 }
 
-/// The error of the config is first, then the error of a generated file. The
+/// The errors of the config are first, then the error of a generated file. The
 /// errors of the source files are sorted by path, then by start position.
 pub(crate) fn project_errors<TProfile: CompilationProfile>(
     input: &CompileInput<'_, TProfile>,
@@ -463,7 +463,7 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
         location: None,
         related_information: Vec::new(),
     });
-    config_report(input.db, input.config_path)
+    config_reports(input.db, input.config_path)
         .into_iter()
         .chain(artifact_cycle)
         .chain(reports)
@@ -471,22 +471,28 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-/// The error of the config. `None` when the config is valid.
-pub(crate) fn config_report<TProfile: CompilationProfile>(
+/// The errors of the config. The error of the section `source_files` or of the
+/// config as a whole is first.
+pub(crate) fn config_reports<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     config_path: &ConfigPath,
-) -> Option<CompilerErrorReport> {
-    let error = project_globs(db).as_ref().err()?;
-    CompilerErrorReport {
-        path: config_path.path().clone(),
-        message: error.message.to_string(),
-        location: error
-            .location
-            .zip(db.get_singleton::<ConfigFile>())
-            .map(|(span, config)| config_location(config, span)),
-        related_information: Vec::new(),
-    }
-    .wrap_some()
+) -> Vec<CompilerErrorReport> {
+    let (_, plugin_errors) = configured_plugins(db);
+    project_globs(db)
+        .as_ref()
+        .err()
+        .into_iter()
+        .chain(plugin_errors)
+        .map(|error| CompilerErrorReport {
+            path: config_path.path().clone(),
+            message: error.message.to_string(),
+            location: error
+                .location
+                .zip(db.get_singleton::<ConfigFile>())
+                .map(|(span, config)| config_location(config, span)),
+            related_information: Vec::new(),
+        })
+        .collect()
 }
 
 pub(crate) fn config_location(config: &ConfigFile, span: FileSpan) -> ErrorLocation {

@@ -2,6 +2,7 @@ mod anonymous_field;
 mod built_ins_file;
 mod check_value;
 mod compiler_errors;
+mod configured_plugins;
 mod database;
 mod declaration;
 mod declaration_index;
@@ -42,6 +43,9 @@ pub use common_lang_types::{
 };
 pub use compiler_errors::{
     compiler_errors_in_file, editable_literal_start, unreadable_source_files,
+};
+pub use configured_plugins::{
+    ConfiguredPlugin, ConfiguredPlugins, configured_plugins, read_plugin_sections,
 };
 pub use database::{
     DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, IsographDb, document_language,

@@ -5,9 +5,11 @@ use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use common_lang_types::{AbsolutePath, ConfigDirectoryNotUtf8, CurrentWorkingDirectory};
+use common_lang_types::{
+    AbsolutePath, ConfigDirectoryNotUtf8, CurrentWorkingDirectory, Diagnostic, FileSpan, Plugin,
+};
 use freddie_cli::Instance;
-use isograph_compiler::{ConfigFile, ConfigResult, ConfigText, ProjectGlobs};
+use isograph_compiler::{ConfigFile, ConfigResult, ConfigText, ProjectGlobs, read_plugin_sections};
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
@@ -199,14 +201,38 @@ pub(crate) fn globs_for_test(source_files: &[&str], output_directory: &str) -> P
 /// Returns the globs of the config, which must be valid.
 pub(crate) fn load_project(config_path: &ConfigPath) -> Result<ProjectGlobs, LoadError> {
     let config = checked_config(config_path, config_json(config_path)?);
-    config_globs(config.reference()).map_err(|error| {
-        LoadError::Invalid(InvalidConfig {
-            path: config_path.path().as_path().to_owned(),
-            position: error
-                .location
-                .map(|span| config_location(config.reference(), span).range.start),
-            message: error.message.to_string(),
-        })
+    config_globs(config.reference())
+        .map_err(|error| invalid_config(config_path, config.reference(), error.reference()))
+}
+
+/// Fails with the first error of the config.
+pub(crate) fn check_config<TLibrary>(
+    config_path: &ConfigPath,
+    plugins: &[Plugin<TLibrary>],
+) -> Result<(), LoadError> {
+    let file = checked_config(config_path, config_json(config_path)?);
+    let invalid =
+        |error: Diagnostic<_>| invalid_config(config_path, file.reference(), error.reference());
+    config_globs(file.reference()).map_err(invalid)?;
+    let config = file.parse().map_err(invalid)?;
+    let (_, errors) = read_plugin_sections(file.reference(), config.reference(), plugins);
+    match errors.into_iter().next() {
+        Some(error) => invalid(error).wrap_err(),
+        None => ().wrap_ok(),
+    }
+}
+
+fn invalid_config(
+    config_path: &ConfigPath,
+    file: &ConfigFile,
+    error: &Diagnostic<Option<FileSpan>>,
+) -> LoadError {
+    LoadError::Invalid(InvalidConfig {
+        path: config_path.path().as_path().to_owned(),
+        position: error
+            .location
+            .map(|span| config_location(file, span).range.start),
+        message: error.message.to_string(),
     })
 }
 

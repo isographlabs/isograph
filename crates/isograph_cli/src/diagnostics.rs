@@ -8,14 +8,14 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::Postfix;
 
-use crate::compile::{CompilerErrorReport, config_report};
+use crate::compile::{CompilerErrorReport, config_reports};
 use crate::effect::{IsographEffect, PublishDiagnosticsEffect};
 use crate::event::LiveSession;
 use crate::state::IsographState;
 use crate::timer::{TimerPayload, Timers};
 
-/// The files whose diagnostics are computed and sent. The error of the config
-/// is sent with both.
+/// The files whose diagnostics are computed and sent. The errors of the config
+/// are sent with both.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum DiagnosticsScope {
     /// The files that the client has open. What was sent for other files
@@ -56,7 +56,7 @@ pub(crate) fn publish_diagnostics<TProfile: CompilationProfile>(
 ) -> Vec<IsographEffect> {
     let db = state.db.reference();
     let config_path = state.config_path.path();
-    let config_error = config_report(db, state.config_path.reference());
+    let config_errors = config_reports(db, state.config_path.reference());
     state
         .live_sessions
         .0
@@ -75,7 +75,7 @@ pub(crate) fn publish_diagnostics<TProfile: CompilationProfile>(
                     .map(|(path, sent)| (path.clone(), sent.clone()));
                 current.extend(not_open);
             }
-            if let Some(error) = config_error.as_ref() {
+            for error in config_errors.as_slice() {
                 // A pattern of the config can include the config itself.
                 current
                     .entry(error.path.clone())

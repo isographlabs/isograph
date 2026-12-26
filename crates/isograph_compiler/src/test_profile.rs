@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use common_lang_types::{
     AbsolutePath, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, EntityName, LoadableText,
+    Plugin, PluginConfigError, PluginName, PluginPath, ProvidedDeclarations,
     RelativePathToSourceFile, SelectableName, VariableName,
     relative_path_from_absolute_and_working_directory,
 };
@@ -10,6 +11,7 @@ use iso_value_check::{ArgumentValue, finite_number};
 use isograph_parser::NumberValue;
 use pico::Database;
 use prelude::Postfix;
+use serde::Deserialize;
 use span::Span;
 
 use crate::host_language::{
@@ -102,6 +104,22 @@ pub(crate) struct TestProfile;
 impl CompilationProfile for TestProfile {
     type HostLanguage = TestHostLanguage;
 }
+
+/// The value under its key is the list of its files.
+pub(crate) const FILES: Plugin<()> = Plugin {
+    name: PluginName("files"),
+    library: (),
+    files: |config| {
+        let paths = Vec::<String>::deserialize(config)
+            .map_err(|error| PluginConfigError(error.to_string()))?;
+        paths
+            .into_iter()
+            .map(PluginPath)
+            .collect::<Vec<_>>()
+            .wrap_ok()
+    },
+    declarations: |_, _, _| ProvidedDeclarations::default(),
+};
 
 /// The iso literals of a project about presidents. `HomePage` and `Header`
 /// both select `featuredPresident`, each with a selection set of its own.
