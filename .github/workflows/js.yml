@@ -84,6 +84,9 @@ jobs:
       - name: Test the React hooks
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/react test
+      - name: Test the library of the GraphQL plugin
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: pnpm --filter @isograph/graphql test
       - name: Test the TypeScript plugin
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/ts-plugin test
