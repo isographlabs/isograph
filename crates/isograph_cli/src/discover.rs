@@ -14,7 +14,7 @@ use sha2::{Digest, Sha256};
 use crate::deletable_folder::DeletableFolder;
 use crate::same_build::BuildId;
 
-pub const CONFIG_FILE_NAMES: &[&str] = &[
+pub const CONFIG_FILE_NAMES: [&str; 3] = [
     "isograph.config.json",
     "isograph.config.js",
     "isograph.config.ts",
@@ -84,7 +84,13 @@ pub struct NoCurrentDir {
 pub enum DiscoverError {
     #[error("could not resolve the config at {}: {}", .0.path.display(), .0.source)]
     ConfigNotReadable(ConfigNotReadable),
-    #[error("no isograph.config.json, isograph.config.js, or isograph.config.ts at or above {}; create one, or pass one using the --config flag", .0.start.display())]
+    #[error(
+        "no {}, {}, or {} at or above {}; create one, or pass one using the --config flag",
+        CONFIG_FILE_NAMES[0],
+        CONFIG_FILE_NAMES[1],
+        CONFIG_FILE_NAMES[2],
+        .0.start.display()
+    )]
     NotFound(ConfigNotFound),
     #[error("the config cannot be at {}: {}", .0.path.as_path().display(), .0.error)]
     InvalidPath(InvalidConfigPath),
@@ -413,7 +419,13 @@ pub enum LoadError {
     Unreadable(ConfigNotReadable),
     #[error("{} is not .json, .js, or .ts", .0.path.display())]
     UnknownSyntax(UnknownSyntax),
-    #[error("loading {} requires bun, deno, or node", .0.path.display())]
+    #[error(
+        "loading {} requires {}, {}, or {}",
+        .0.path.display(),
+        JsRuntime::Bun.program(),
+        JsRuntime::Deno.program(),
+        JsRuntime::Node.program()
+    )]
     NoJsRuntime(NoJsRuntime),
     #[error("{} failed on {}: {}", .0.program, .0.path.display(), .0.stderr)]
     JsFailed(JsFailed),
@@ -446,13 +458,13 @@ fn tsx_cli(start: &Path) -> Option<PathBuf> {
 /// Returns a runtime that is already installed. No package manager runs `tsx`,
 /// because it could download it.
 fn first_runtime(config: &Path) -> Option<JsRuntime> {
-    if on_path("bun") {
+    if on_path(JsRuntime::Bun.program()) {
         return JsRuntime::Bun.wrap_some();
     }
-    if on_path("deno") {
+    if on_path(JsRuntime::Deno.program()) {
         return JsRuntime::Deno.wrap_some();
     }
-    on_path("node")
+    on_path(JsRuntime::Node.program())
         .to_option()
         .map(|()| tsx_cli(config).map_or(JsRuntime::Node, JsRuntime::Tsx))
 }
