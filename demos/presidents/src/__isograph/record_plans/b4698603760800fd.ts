@@ -11,6 +11,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Name__asString__resolver,
       identity: {
         name: 'Name.asString',
+        equal: [],
       },
       selfKey: null,
       args: [],

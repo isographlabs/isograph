@@ -17,6 +17,9 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__term__resolver,
       identity: {
         name: 'Root.term',
+        equal: [
+          Object.is,
+        ],
       },
       selfKey: null,
       args: [
@@ -33,6 +36,9 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__LineagePage__resolver,
       identity: {
         name: 'Root.LineagePage',
+        equal: [
+          Object.is,
+        ],
       },
       selfKey: null,
       args: [

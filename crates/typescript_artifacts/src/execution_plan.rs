@@ -5,14 +5,16 @@ use isograph_compiler::{
     ExecutionPlanStepTarget, HostLanguage, IsographDb, LoadablePlanKey, LoadableStep,
     MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, PlanVariable,
     RecordPlanKey, RecordPlanReader, SelectableDeclarationDirectiveSet, SelectableFunction,
-    SelectableKey, ValueIndex, VariantStep, WrittenFieldName, field_function, nested_record_plan,
+    SelectableKey, ValueIndex, VariantStep, WrittenFieldName, field_argument_definitions,
+    field_function, nested_record_plan,
 };
 use isograph_parser::Boolean;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
+use crate::equal::equal_expression;
 use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
-use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, RuntimeTypeName};
+use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, RuntimeTypeName, TypeOwner};
 use crate::iso_type::{WrapperForm, wrapper_form};
 use crate::module::{
     ArrowFunction, AsExpression, BooleanLiteral, CallExpression, Expression, NullishAssign,
@@ -100,7 +102,10 @@ fn plan_expression<TProfile: CompilationProfile>(
     client: ClientId,
     plan: &ExecutionPlan,
     imports: &mut ModuleImports,
-) -> DiagnosticResult<Expression> {
+) -> DiagnosticResult<Expression>
+where
+    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+{
     plan.0
         .iter()
         .map(|step| {
@@ -132,7 +137,7 @@ fn variant_step_expression<TProfile: CompilationProfile>(
     step_object(
         SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
         field,
-        None,
+        Expression::Null,
         None,
         Vec::new(),
         Expression::Null,
@@ -147,7 +152,7 @@ fn selection_set_step_expression(
     step_object(
         SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
         imports.runtime_function(RuntimeFunctionName::ReturnData)?,
-        None,
+        Expression::Null,
         None,
         Vec::new(),
         selection_set_expression(selection_set, imports)?,
@@ -206,7 +211,10 @@ fn step_expression<TProfile: CompilationProfile>(
     client: ClientId,
     step: &ExecutionPlanStep,
     imports: &mut ModuleImports,
-) -> DiagnosticResult<Expression> {
+) -> DiagnosticResult<Expression>
+where
+    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+{
     let field = function_expression(db, client, step.field, imports)?;
     let args = step
         .arguments
@@ -221,10 +229,14 @@ fn step_expression<TProfile: CompilationProfile>(
         ExecutionPlanStepTarget::Opaque => None,
         ExecutionPlanStepTarget::To(key) => nested_plan_expression(db, key, imports)?.wrap_some(),
     };
+    let identity = match step.identity.as_ref() {
+        None => Expression::Null,
+        Some(name) => identity_expression(db, client, step.field, name, imports)?,
+    };
     step_object(
         step.directive_set,
         field,
-        step.identity.as_ref(),
+        identity,
         step.self_key,
         args,
         data,
@@ -233,10 +245,37 @@ fn step_expression<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
+/// `{ name: 'Root.neighbor', equal: [Object.is, equalNeighbor] }`
+fn identity_expression<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+    name: &WrittenFieldName,
+    imports: &mut ModuleImports,
+) -> DiagnosticResult<Expression>
+where
+    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+{
+    let owner = TypeOwner::Field(field);
+    let equal = field_argument_definitions(db, client, field)
+        .clone_err()?
+        .iter()
+        .map(|definition| {
+            let type_ = definition.type_.clone_err()?;
+            equal_expression(db, client, owner, type_, imports)
+        })
+        .collect::<DiagnosticResult<_>>()?;
+    Expression::Object(vec![
+        property("name", Expression::String(name.to_string()))?,
+        property("equal", Expression::Array(equal))?,
+    ])
+    .wrap_ok()
+}
+
 fn step_object(
     directive_set: SelectableDeclarationDirectiveSet,
     field: Expression,
-    identity: Option<&WrittenFieldName>,
+    identity: Expression,
     self_key: Option<SelectableName>,
     args: Vec<Expression>,
     data: Expression,
@@ -249,13 +288,6 @@ fn step_object(
         }
         (Some(_), SelectableDeclarationDirectiveSet::None(_)) => "ConstructField",
         (Some(_), SelectableDeclarationDirectiveSet::Disposable(_)) => "ConstructDisposableField",
-    };
-    let identity = match identity {
-        None => Expression::Null,
-        Some(name) => {
-            let name = property("name", Expression::String(name.to_string()))?;
-            Expression::Object(name.wrap_vec())
-        }
     };
     let self_key = self_key.map_or(Expression::Null, |key| {
         Expression::String(key.lookup().to_owned())
@@ -493,7 +525,10 @@ fn nested_expression<TProfile: CompilationProfile>(
     client: ClientId,
     nested: &NestedPlan,
     imports: &mut ModuleImports,
-) -> DiagnosticResult<Expression> {
+) -> DiagnosticResult<Expression>
+where
+    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+{
     Expression::Object(vec![
         property(
             STEPS,

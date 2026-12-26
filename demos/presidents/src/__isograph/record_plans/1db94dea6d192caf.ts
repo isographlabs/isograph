@@ -11,6 +11,7 @@ import {
   neighbor as Root__neighbor__resolver,
   term as Root__term__resolver,
 } from '../../data-layer/fields.ts';
+import { equalNeighbor } from '../equal';
 import record_plan__d41b07b674d733de from './d41b07b674d733de';
 import record_plan__d9e5b61703ba33c2 from './d9e5b61703ba33c2';
 
@@ -22,6 +23,10 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__neighbor__resolver,
       identity: {
         name: 'Root.neighbor',
+        equal: [
+          Object.is,
+          equalNeighbor,
+        ],
       },
       selfKey: null,
       args: [
@@ -57,6 +62,10 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__neighbor__resolver,
       identity: {
         name: 'Root.neighbor',
+        equal: [
+          Object.is,
+          equalNeighbor,
+        ],
       },
       selfKey: null,
       args: [
@@ -92,6 +101,9 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__Stepper__resolver,
       identity: {
         name: 'Root.Stepper',
+        equal: [
+          Object.is,
+        ],
       },
       selfKey: null,
       args: [
@@ -116,6 +128,9 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__term__resolver,
       identity: {
         name: 'Root.term',
+        equal: [
+          Object.is,
+        ],
       },
       selfKey: null,
       args: [
@@ -132,6 +147,9 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__GalleryPage__resolver,
       identity: {
         name: 'Root.GalleryPage',
+        equal: [
+          Object.is,
+        ],
       },
       selfKey: null,
       args: [

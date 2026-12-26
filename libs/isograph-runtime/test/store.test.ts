@@ -33,7 +33,7 @@ function createSharingStore(
   };
   const entries = new Map<string, Entry>();
   return {
-    findOrConstruct(self, name, _args, construct) {
+    findOrConstruct(self, name, _args, _equal, construct) {
       const key = `${name} ${String(self)}`;
       const create = (): Entry => {
         const [value, cleanup] = construct();
@@ -79,7 +79,7 @@ const onPresident = (
       () => log.push(`clean up ${name}`),
     ];
   },
-  identity: { name: `President.${name}` },
+  identity: { name: `President.${name}`, equal: [] },
   selfKey: 'id',
   args: [],
   data,
@@ -134,7 +134,7 @@ test('a shared field that read a member keeps the field that gave the record', (
     {
       kind: 'ConstructDisposableField',
       field: () => [applyDirectly(taft), () => log.push(`clean up ${request}`)],
-      identity: { name: request },
+      identity: { name: request, equal: [] },
       selfKey: null,
       args: [],
       data: null,
@@ -232,7 +232,7 @@ test('a page that closes while a response is constructed cleans up everything', 
           },
           () => log.push('clean up request'),
         ],
-        identity: { name: 'Root.request' },
+        identity: { name: 'Root.request', equal: [] },
         selfKey: null,
         args: [],
         data: null,
