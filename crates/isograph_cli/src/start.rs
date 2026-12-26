@@ -7,7 +7,7 @@ use clap::ArgMatches;
 use clap::error::ErrorKind;
 use freddie_cli::Verb;
 use freddie_single_instance::{Held, LockError, Pid};
-use isograph_compiler::CompilationProfile;
+use isograph_compiler::{CompilationProfile, PluginOf};
 use notify::Watcher;
 use prelude::Postfix;
 
@@ -19,12 +19,13 @@ const DEADLINE: Duration = Duration::from_secs(5);
 pub fn run<TProfile: CompilationProfile>(
     verb: Verb<Isograph<TProfile>>,
     matches: &ArgMatches,
+    plugins: &'static [PluginOf<TProfile>],
 ) -> ExitCode {
     let id = match &verb {
         Verb::Start(args) => &args.id,
         Verb::Restart(args) => &args.id,
         _ => {
-            return freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches);
+            return freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches, plugins);
         }
     };
     let loaded =
@@ -42,7 +43,7 @@ pub fn run<TProfile: CompilationProfile>(
     if let Err(e) = loaded {
         clap::Error::raw(ErrorKind::ValueValidation, format!("{e}\n")).exit();
     }
-    freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches)
+    freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches, plugins)
 }
 
 #[derive(Debug, thiserror::Error)]

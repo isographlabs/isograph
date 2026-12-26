@@ -1,0 +1,24 @@
+[package]
+name = "isograph_graphql_cli"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+
+[[bin]]
+name = "isograph-graphql"
+path = "src/main.rs"
+
+[dependencies]
+common_lang_types = { path = "../common_lang_types" }
+graphql_plugin = { path = "../graphql_plugin" }
+isograph_cli = { path = "../isograph_cli" }
+isograph_compiler = { path = "../isograph_compiler" }
+isograph_extract_typescript = { path = "../isograph_extract_typescript" }
+
+[dev-dependencies]
+prelude = { path = "../prelude" }
+serde_json = { workspace = true }
+tempfile = "3"
+
+[lints]
+workspace = true

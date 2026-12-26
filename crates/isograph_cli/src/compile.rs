@@ -1433,10 +1433,13 @@ mod generation_tests {
         assert_eq!(report["path"], "/tmp/proj/src/__isograph/iso.ts");
         assert_eq!(
             report["message"],
-            "another program changed this file after each of the last 3 writes, so Isograph \
+            format!(
+                "another program changed this file after each of the last 3 writes, so Isograph \
              stopped writing the generated files. Exclude this folder from that program. Isograph \
              writes again after the next change of a source file or of the config, or after \
-             `isograph compile`."
+             `{} compile`.",
+                crate::executable_name()
+            )
         );
     }
 

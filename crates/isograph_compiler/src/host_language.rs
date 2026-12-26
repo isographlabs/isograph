@@ -1,7 +1,7 @@
 use std::fmt::{self, Debug};
 use std::path::Path;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, Plugin, VariableName};
 use isograph_parser::ParsedIsoLiteral;
 
 use crate::{
@@ -93,6 +93,9 @@ pub enum IncludeFile {
 pub trait HostLanguage: Send + Sync + Sized + 'static {
     type LiteralContext: Clone + PartialEq + Eq + Debug + 'static;
 
+    /// What the generator needs to import the library of a plugin.
+    type PluginLibrary: Copy + Debug + Sync + 'static;
+
     /// The name of the host language in a Markdown code block.
     const MARKDOWN_LANGUAGE: &'static str;
 
@@ -134,3 +137,6 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
 pub trait CompilationProfile: 'static {
     type HostLanguage: HostLanguage;
 }
+
+pub type PluginOf<TProfile> =
+    Plugin<<<TProfile as CompilationProfile>::HostLanguage as HostLanguage>::PluginLibrary>;

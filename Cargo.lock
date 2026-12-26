@@ -384,6 +384,7 @@ dependencies = [
  "pico",
  "prelude",
  "serde",
+ "serde_json",
  "span",
  "string_key_newtype",
  "thiserror 1.0.69",
@@ -753,7 +754,7 @@ dependencies = [
 [[package]]
 name = "freddie_cli"
 version = "0.0.1"
-source = "git+https://github.com/freddiehg/freddie?rev=abec8fa2d44a05baa3db6cd03649915c189aade3#abec8fa2d44a05baa3db6cd03649915c189aade3"
+source = "git+https://github.com/freddiehg/freddie?rev=506dbb28696af9dbadc268c961c01bc05b098314#506dbb28696af9dbadc268c961c01bc05b098314"
 dependencies = [
  "clap",
  "freddie_single_instance",
@@ -768,12 +769,12 @@ dependencies = [
 [[package]]
 name = "freddie_single_instance"
 version = "0.0.1"
-source = "git+https://github.com/freddiehg/freddie?rev=abec8fa2d44a05baa3db6cd03649915c189aade3#abec8fa2d44a05baa3db6cd03649915c189aade3"
+source = "git+https://github.com/freddiehg/freddie?rev=506dbb28696af9dbadc268c961c01bc05b098314#506dbb28696af9dbadc268c961c01bc05b098314"
 
 [[package]]
 name = "freddie_timer"
 version = "0.0.1"
-source = "git+https://github.com/freddiehg/freddie?rev=abec8fa2d44a05baa3db6cd03649915c189aade3#abec8fa2d44a05baa3db6cd03649915c189aade3"
+source = "git+https://github.com/freddiehg/freddie?rev=506dbb28696af9dbadc268c961c01bc05b098314#506dbb28696af9dbadc268c961c01bc05b098314"
 dependencies = [
  "tokio",
 ]
@@ -844,6 +845,16 @@ dependencies = [
  "log",
  "regex-automata",
  "regex-syntax 0.8.11",
+]
+
+[[package]]
+name = "graphql_plugin"
+version = "0.5.3"
+dependencies = [
+ "common_lang_types",
+ "prelude",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -1248,6 +1259,20 @@ dependencies = [
  "swc_ecma_parser",
  "tracing",
  "typescript_artifacts",
+]
+
+[[package]]
+name = "isograph_graphql_cli"
+version = "0.5.3"
+dependencies = [
+ "common_lang_types",
+ "graphql_plugin",
+ "isograph_cli",
+ "isograph_compiler",
+ "isograph_extract_typescript",
+ "prelude",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]

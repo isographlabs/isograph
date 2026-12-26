@@ -25,6 +25,7 @@ pub(crate) struct TestHostLanguage;
 
 impl HostLanguage for TestHostLanguage {
     type LiteralContext = ();
+    type PluginLibrary = ();
 
     const MARKDOWN_LANGUAGE: &'static str = "test";
 

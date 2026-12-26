@@ -1,6 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
-use std::marker::PhantomData;
 
 use common_lang_types::{
     ClientId, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, RelativePathToSourceFile,
@@ -10,7 +9,7 @@ use pico_macros::{Db, Source, memo};
 use prelude::Postfix;
 
 use crate::built_ins_file::{self, built_ins_path};
-use crate::{CompilationProfile, IncludeFile, project_globs};
+use crate::{CompilationProfile, IncludeFile, PluginOf, project_globs};
 
 #[derive(Debug, Db)]
 pub struct IsographDb<TProfile: CompilationProfile> {
@@ -19,17 +18,30 @@ pub struct IsographDb<TProfile: CompilationProfile> {
     disk_file_map: DiskFileMap,
     #[tracked]
     editor_buffer_map: EditorBufferMap,
-    phantom_data: PhantomData<TProfile>,
+    /// A memo can read this field, although Pico does not track it, because
+    /// its value never changes after the database is created.
+    plugins: &'static [PluginOf<TProfile>],
 }
 
+/// A database without plugins.
 impl<TProfile: CompilationProfile> Default for IsographDb<TProfile> {
     fn default() -> Self {
+        Self::new(&[])
+    }
+}
+
+impl<TProfile: CompilationProfile> IsographDb<TProfile> {
+    pub fn new(plugins: &'static [PluginOf<TProfile>]) -> Self {
         Self {
             storage: Storage::default(),
             disk_file_map: DiskFileMap::default(),
             editor_buffer_map: EditorBufferMap::default(),
-            phantom_data: PhantomData,
+            plugins,
         }
+    }
+
+    pub fn plugins(&self) -> &'static [PluginOf<TProfile>] {
+        self.plugins
     }
 }
 
