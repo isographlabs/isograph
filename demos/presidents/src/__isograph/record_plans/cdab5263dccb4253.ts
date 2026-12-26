@@ -23,23 +23,11 @@ export default (): NestedPlan => (recordPlan ??= {
           index: 0 as VariableIndex,
         },
         {
-          kind: 'Object',
-          value: [
-            [
-              'kind',
-              {
-                kind: 'Literal',
-                value: 'Option.None',
-              },
-            ],
-            [
-              'value',
-              {
-                kind: 'Literal',
-                value: null,
-              },
-            ],
-          ],
+          kind: 'Literal',
+          value: {
+            kind: 'Option.None',
+            value: null,
+          },
         },
       ],
       data: null,

@@ -11,19 +11,19 @@ use swc_common::sync::Lrc;
 use swc_common::{DUMMY_SP, SourceMap, SyntaxContext};
 use swc_ecma_ast::{
     ArrayLit, ArrowExpr, ArrowFunctionBody, AssignExpr, AssignOp, AssignTarget, BindingIdent, Bool,
-    CallExpr, Callee, Decl, EsVersion, ExportDecl, ExportDefaultExpr, ExportNamedSpecifier,
-    ExportSpecifier, Expr, ExprOrSpread, FnDecl, Function, FunctionBody, Ident, IdentName,
-    ImportDecl, ImportDefaultSpecifier, ImportNamedSpecifier, ImportPhase, KeyValueProp, Lit,
-    MemberExpr, MemberProp, Module, ModuleDecl, ModuleExportName, ModuleItem, NamedExport, NewExpr,
-    Null, Number, ObjectLit, Param, ParenExpr, Pat, Prop, PropName, PropOrSpread, RestPat,
-    SimpleAssignTarget, Stmt, Str, ThrowStmt, TplElement, TsAsExpr, TsConditionalType,
-    TsEntityName, TsFnOrConstructorType, TsFnParam, TsFnType, TsIndexedAccessType,
-    TsIntersectionType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType, TsParenthesizedType,
-    TsPropertySignature, TsQualifiedName, TsTplLitType, TsTupleElement, TsTupleType, TsType,
-    TsTypeAliasDecl, TsTypeAnn, TsTypeElement, TsTypeLit, TsTypeOperator, TsTypeOperatorOp,
-    TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery, TsTypeQueryExpr,
-    TsTypeRef, TsUnionOrIntersectionType, TsUnionType, UnaryExpr, UnaryOp, VarDecl, VarDeclKind,
-    VarDeclarator,
+    CallExpr, Callee, ComputedPropName, Decl, EsVersion, ExportDecl, ExportDefaultExpr,
+    ExportNamedSpecifier, ExportSpecifier, Expr, ExprOrSpread, FnDecl, Function, FunctionBody,
+    Ident, IdentName, ImportDecl, ImportDefaultSpecifier, ImportNamedSpecifier, ImportPhase,
+    KeyValueProp, Lit, MemberExpr, MemberProp, Module, ModuleDecl, ModuleExportName, ModuleItem,
+    NamedExport, NewExpr, Null, Number, ObjectLit, Param, ParenExpr, Pat, Prop, PropName,
+    PropOrSpread, RestPat, SimpleAssignTarget, Stmt, Str, ThrowStmt, TplElement, TsAsExpr,
+    TsConditionalType, TsEntityName, TsFnOrConstructorType, TsFnParam, TsFnType,
+    TsIndexedAccessType, TsIntersectionType, TsKeywordType, TsKeywordTypeKind, TsLit, TsLitType,
+    TsParenthesizedType, TsPropertySignature, TsQualifiedName, TsTplLitType, TsTupleElement,
+    TsTupleType, TsType, TsTypeAliasDecl, TsTypeAnn, TsTypeElement, TsTypeLit, TsTypeOperator,
+    TsTypeOperatorOp, TsTypeParam, TsTypeParamDecl, TsTypeParamInstantiation, TsTypeQuery,
+    TsTypeQueryExpr, TsTypeRef, TsUnionOrIntersectionType, TsUnionType, UnaryExpr, UnaryOp,
+    VarDecl, VarDeclKind, VarDeclarator,
 };
 use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter, Node};
@@ -138,6 +138,18 @@ fn ident(name: Identifier) -> Ident {
 
 fn ident_name(name: PropertyName) -> IdentName {
     IdentName::new(name.as_str().to(), DUMMY_SP)
+}
+
+/// In an object literal, `__proto__: value` sets the prototype of the object.
+/// The computed name `['__proto__']` defines a property.
+fn property_key(name: PropertyName) -> PropName {
+    match name.as_str() {
+        "__proto__" => PropName::Computed(ComputedPropName {
+            span: DUMMY_SP,
+            expr: Expr::Lit(Lit::Str(string(name.as_str()))).boxed(),
+        }),
+        _ => PropName::Ident(ident_name(name)),
+    }
 }
 
 fn string(value: &str) -> Str {
@@ -640,7 +652,7 @@ fn expr(expression: &Expression) -> Box<Expr> {
                 .map(|property| {
                     PropOrSpread::Prop(
                         Prop::KeyValue(KeyValueProp {
-                            key: PropName::Ident(ident_name(property.name)),
+                            key: property_key(property.name),
                             value: expr(property.value.reference()),
                         })
                         .boxed(),

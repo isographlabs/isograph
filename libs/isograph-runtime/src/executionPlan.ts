@@ -159,10 +159,12 @@ type ArgumentValue =
   | { readonly kind: 'Variable'; readonly index: VariableIndex }
   /** The field receives `value` itself, so each run passes the same object. */
   | { readonly kind: 'Literal'; readonly value: LiteralValue }
+  /** An object with a variable in it. Each run creates a new object. */
   | {
       readonly kind: 'Object';
       readonly value: ReadonlyArray<readonly [string, ArgumentValue]>;
     }
+  /** A list with a variable in it. Each run creates a new list. */
   | { readonly kind: 'List'; readonly value: ReadonlyArray<ArgumentValue> };
 
 type LiteralValue =

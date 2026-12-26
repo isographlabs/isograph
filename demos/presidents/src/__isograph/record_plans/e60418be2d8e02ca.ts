@@ -27,23 +27,11 @@ export default (): NestedPlan => (recordPlan ??= {
           index: 0 as VariableIndex,
         },
         {
-          kind: 'Object',
-          value: [
-            [
-              'kind',
-              {
-                kind: 'Literal',
-                value: 'Neighbor.Successor',
-              },
-            ],
-            [
-              'value',
-              {
-                kind: 'Literal',
-                value: null,
-              },
-            ],
-          ],
+          kind: 'Literal',
+          value: {
+            kind: 'Neighbor.Successor',
+            value: null,
+          },
         },
       ],
       data: null,
@@ -59,23 +47,11 @@ export default (): NestedPlan => (recordPlan ??= {
           index: 0 as VariableIndex,
         },
         {
-          kind: 'Object',
-          value: [
-            [
-              'kind',
-              {
-                kind: 'Literal',
-                value: 'Neighbor.Predecessor',
-              },
-            ],
-            [
-              'value',
-              {
-                kind: 'Literal',
-                value: null,
-              },
-            ],
-          ],
+          kind: 'Literal',
+          value: {
+            kind: 'Neighbor.Predecessor',
+            value: null,
+          },
         },
       ],
       data: null,

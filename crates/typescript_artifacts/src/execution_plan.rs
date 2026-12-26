@@ -209,7 +209,7 @@ fn step_expression<TProfile: CompilationProfile>(
     let args = step
         .arguments
         .iter()
-        .map(|argument| argument_value_expression(argument, imports))
+        .map(|argument| plan_argument(argument, imports)?.into_node())
         .collect::<Result<Vec<_>, _>>()?;
     let data = match step.data.as_ref() {
         None => Expression::Null,
@@ -254,65 +254,167 @@ fn step_object(
     Expression::Object(common.into_iter().chain(nested).collect()).wrap_ok()
 }
 
-fn argument_value_expression(
+/// How a plan describes an argument.
+enum PlanArgument {
+    /// The value itself, which contains no variable.
+    Literal(Expression),
+    /// A node of the kind `Variable`, `Object` or `List`.
+    Node(Expression),
+}
+
+/// The values in a list or in an object.
+enum Parts {
+    /// The values themselves. None of them contains a variable.
+    Literals(Vec<Expression>),
+    /// One node for each value.
+    Nodes(Vec<Expression>),
+}
+
+impl PlanArgument {
+    fn into_node(self) -> Result<Expression, IdentifierError> {
+        match self {
+            Self::Literal(value) => literal_node(value),
+            Self::Node(node) => node.wrap_ok(),
+        }
+    }
+}
+
+fn plan_argument(
     value: &ArgumentValue<PlanVariable>,
     imports: &mut ModuleImports,
-) -> Result<Expression, IdentifierError> {
+) -> Result<PlanArgument, IdentifierError> {
     match value {
-        ArgumentValue::Variable(variable) => tagged_argument(
+        ArgumentValue::Variable(variable) => PlanArgument::Node(tagged_argument(
             "Variable",
             "index",
             variable_index_expression(variable.dereference(), imports)?,
-        ),
+        )?),
         ArgumentValue::String(string) => {
-            literal_argument(Expression::String(string.lookup().to_owned()))
+            PlanArgument::Literal(Expression::String(string.lookup().to_owned()))
         }
-        ArgumentValue::Number(number) => literal_argument(Expression::NumberLiteral(number.text())),
+        ArgumentValue::Number(number) => {
+            PlanArgument::Literal(Expression::NumberLiteral(number.text()))
+        }
         ArgumentValue::Boolean(Boolean::True) => {
-            literal_argument(Expression::Boolean(BooleanLiteral::True))
+            PlanArgument::Literal(Expression::Boolean(BooleanLiteral::True))
         }
         ArgumentValue::Boolean(Boolean::False) => {
-            literal_argument(Expression::Boolean(BooleanLiteral::False))
+            PlanArgument::Literal(Expression::Boolean(BooleanLiteral::False))
         }
         ArgumentValue::Object(record) => {
             let entries = record
                 .entries
                 .iter()
                 .map(|(key, value)| {
-                    argument_value_expression(value, imports)
-                        .map(|value| argument_entry(key.lookup(), value))
+                    let name = key.lookup().parse::<PropertyName>()?;
+                    (name, plan_argument(value, imports)?).wrap_ok()
                 })
-                .collect::<Result<_, _>>()?;
-            object_argument(entries)
+                .collect::<Result<Vec<_>, IdentifierError>>()?;
+            object_argument(entries)?
         }
         ArgumentValue::List(items) => {
-            let values = items
+            let items = items
                 .iter()
-                .map(|item| argument_value_expression(item, imports))
-                .collect::<Result<_, _>>()?;
-            tagged_argument("List", "value", Expression::Array(values))
+                .map(|item| plan_argument(item, imports))
+                .collect::<Result<Vec<_>, _>>()?;
+            list_argument(items)?
         }
         ArgumentValue::Wrapper(wrapper) => {
-            let payload = argument_value_expression(wrapper.payload.reference(), imports)?;
+            let payload = plan_argument(wrapper.payload.reference(), imports)?;
             match wrapper_form(wrapper.declared_payload.reference()) {
-                WrapperForm::BrandedPrimitive => payload.wrap_ok(),
+                WrapperForm::BrandedPrimitive => payload,
                 WrapperForm::Object => {
-                    object_argument(argument_entry(WRAPPER_VALUE, payload).wrap_vec())
+                    object_argument((WRAPPER_VALUE.parse::<PropertyName>()?, payload).wrap_vec())?
                 }
             }
         }
         ArgumentValue::Variant(variant) => {
-            let kind = variant_tag(variant.entity, variant.variant);
+            let kind = Expression::String(variant_tag(variant.entity, variant.variant));
             let value = match variant.payload.as_ref() {
-                Some(payload) => argument_value_expression(payload, imports)?,
-                None => literal_argument(Expression::Null)?,
+                Some(payload) => plan_argument(payload, imports)?,
+                None => PlanArgument::Literal(Expression::Null),
             };
             object_argument(vec![
-                argument_entry(VARIANT_KIND, literal_argument(Expression::String(kind))?),
-                argument_entry(VARIANT_VALUE, value),
-            ])
+                (
+                    VARIANT_KIND.parse::<PropertyName>()?,
+                    PlanArgument::Literal(kind),
+                ),
+                (VARIANT_VALUE.parse::<PropertyName>()?, value),
+            ])?
         }
     }
+    .wrap_ok()
+}
+
+fn object_argument(
+    entries: Vec<(PropertyName, PlanArgument)>,
+) -> Result<PlanArgument, IdentifierError> {
+    let (names, values) = entries.into_iter().unzip::<_, _, Vec<_>, Vec<_>>();
+    match parts(values)? {
+        Parts::Literals(values) => {
+            let properties = names
+                .into_iter()
+                .zip(values)
+                .map(|(name, value)| ObjectProperty { name, value })
+                .collect();
+            PlanArgument::Literal(Expression::Object(properties))
+        }
+        Parts::Nodes(nodes) => {
+            let entries = names
+                .into_iter()
+                .zip(nodes)
+                .map(|(name, node)| {
+                    Expression::Array(vec![Expression::String(name.as_str().to_owned()), node])
+                })
+                .collect();
+            PlanArgument::Node(tagged_argument(
+                "Object",
+                "value",
+                Expression::Array(entries),
+            )?)
+        }
+    }
+    .wrap_ok()
+}
+
+fn list_argument(items: Vec<PlanArgument>) -> Result<PlanArgument, IdentifierError> {
+    match parts(items)? {
+        Parts::Literals(items) => PlanArgument::Literal(Expression::Array(items)),
+        Parts::Nodes(nodes) => {
+            PlanArgument::Node(tagged_argument("List", "value", Expression::Array(nodes))?)
+        }
+    }
+    .wrap_ok()
+}
+
+fn parts(values: Vec<PlanArgument>) -> Result<Parts, IdentifierError> {
+    values
+        .into_iter()
+        .try_fold(Parts::Literals(Vec::new()), |parts, value| {
+            match (parts, value) {
+                (Parts::Literals(mut literals), PlanArgument::Literal(value)) => {
+                    literals.push(value);
+                    Parts::Literals(literals)
+                }
+                (Parts::Literals(literals), PlanArgument::Node(node)) => {
+                    let mut nodes = literals
+                        .into_iter()
+                        .map(literal_node)
+                        .collect::<Result<Vec<_>, _>>()?;
+                    nodes.push(node);
+                    Parts::Nodes(nodes)
+                }
+                (Parts::Nodes(mut nodes), value) => {
+                    nodes.push(value.into_node()?);
+                    Parts::Nodes(nodes)
+                }
+            }
+            .wrap_ok()
+        })
+}
+
+fn literal_node(value: Expression) -> Result<Expression, IdentifierError> {
+    tagged_argument("Literal", "value", value)
 }
 
 fn tagged_argument(
@@ -325,18 +427,6 @@ fn tagged_argument(
         property(name, value)?,
     ])
     .wrap_ok()
-}
-
-fn literal_argument(value: Expression) -> Result<Expression, IdentifierError> {
-    tagged_argument("Literal", "value", value)
-}
-
-fn object_argument(entries: Vec<Expression>) -> Result<Expression, IdentifierError> {
-    tagged_argument("Object", "value", Expression::Array(entries))
-}
-
-fn argument_entry(key: &str, value: Expression) -> Expression {
-    Expression::Array(vec![Expression::String(key.to_owned()), value])
 }
 
 fn property(name: &str, value: Expression) -> Result<ObjectProperty, NotIdentifierNameError> {
@@ -506,13 +596,13 @@ mod tests {
     use iso_types::{EntityType, IsoType, root_type};
     use iso_value_check::finite_number;
     use isograph_compiler::{
-        ArgumentValue, MatchProjection, PlanVariable, ValueIndex, VariantArgumentValue,
-        WrapperArgumentValue,
+        ArgumentValue, MatchProjection, ObjectArgumentValue, PlanVariable, ValueIndex,
+        VariantArgumentValue, WrapperArgumentValue,
     };
     use isograph_parser::NumberValue;
     use prelude::Postfix;
 
-    use super::{argument_value_expression, match_expression};
+    use super::{PlanArgument, match_expression, plan_argument};
     use crate::imports::ModuleImports;
     use crate::module::{Expression, TypeScriptItem, TypeScriptModule};
     use crate::names::GeneratedModule;
@@ -525,8 +615,9 @@ mod tests {
     }
 
     fn printed(value: &ArgumentValue<PlanVariable>) -> String {
-        let expression = argument_value_expression(value, &mut ModuleImports::default())
-            .expect("the plan property names are valid identifiers");
+        let expression = plan_argument(value, &mut ModuleImports::default())
+            .and_then(PlanArgument::into_node)
+            .expect("the names in the value and in the plan are valid identifiers");
         printed_expression(expression)
     }
 
@@ -587,7 +678,7 @@ mod tests {
         };
         assert!(
             printed(ArgumentValue::Wrapper(wrapper.boxed()).reference())
-                .contains(r#"{kind:"Object",value:[["value",{kind:"Literal",value:1}]]}"#)
+                .contains(r#"{kind:"Literal",value:{value:1}}"#)
         );
     }
 
@@ -605,17 +696,43 @@ mod tests {
         );
     }
 
+    fn none() -> ArgumentValue<PlanVariable> {
+        ArgumentValue::Variant(
+            VariantArgumentValue {
+                entity: "Option".intern().to(),
+                variant: "None".intern().to(),
+                payload: None,
+            }
+            .boxed(),
+        )
+    }
+
     #[test]
-    fn a_unit_variant_has_a_null_value() {
-        let none = VariantArgumentValue {
-            entity: "Option".intern().to(),
-            variant: "None".intern().to(),
-            payload: None,
+    fn a_value_without_a_variable_is_one_literal() {
+        assert_eq!(
+            printed(ArgumentValue::List(vec![none(), ArgumentValue::List(Vec::new())]).reference()),
+            r#"exportdefault{kind:"Literal",value:[{kind:"Option.None",value:null},[]]};"#
+        );
+    }
+
+    #[test]
+    fn a_part_without_a_variable_is_a_literal_in_a_value_with_a_variable() {
+        let value = ArgumentValue::List(vec![ArgumentValue::Variable(PlanVariable(0)), none()]);
+        assert_eq!(
+            printed(value.reference()),
+            r#"exportdefault{kind:"List",value:[{kind:"Variable",index:0asVariableIndex},{kind:"Literal",value:{kind:"Option.None",value:null}}]};"#
+        );
+    }
+
+    #[test]
+    fn a_member_with_the_name_proto_is_a_property_of_a_literal() {
+        let record = ObjectArgumentValue {
+            entity: "Settings".intern().to(),
+            entries: [("__proto__".intern().to(), number("1"))].to(),
         };
-        assert!(
-            printed(ArgumentValue::Variant(none.boxed()).reference()).contains(
-                r#"{kind:"Object",value:[["kind",{kind:"Literal",value:"Option.None"}],["value",{kind:"Literal",value:null}]]}"#
-            )
+        assert_eq!(
+            printed(ArgumentValue::Object(record).reference()),
+            r#"exportdefault{kind:"Literal",value:{["__proto__"]:1}};"#
         );
     }
 
