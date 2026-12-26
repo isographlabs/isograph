@@ -16,3 +16,5 @@ export const c7 = iso(`field Root.w { v(Missing.X) }`)(f);
 {"jsonrpc":"2.0","id":7,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":6,"character":38},"newName":"every"}}
 {"jsonrpc":"2.0","id":8,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":1,"character":9},"newName":"Z"}}
 {"jsonrpc":"2.0","id":9,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":7,"character":48},"newName":"Y"}}
+{"jsonrpc":"2.0","id":10,"method":"textDocument/prepareRename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":5,"character":31}}}
+{"jsonrpc":"2.0","id":11,"method":"textDocument/prepareRename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":7,"character":48}}}

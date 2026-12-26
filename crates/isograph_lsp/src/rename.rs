@@ -43,14 +43,16 @@ pub fn prepare_rename<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
-) -> Option<lsp_types::Range> {
-    let (literal, node, _) = resolved_position_at_lsp_position(db, client, path, position)?;
-    check_literal(db, literal)?;
-    let places = places_of_name(db, literal, node.reference())?.ok()?;
-    check_cursor(path, position, places.reference())?;
-    match token_range_at_lsp_position(db, client, path, position)? {
-        TokenUnderCursor::Token(range) => range.wrap_some(),
-        TokenUnderCursor::BetweenTokens => None,
+) -> LSPRuntimeResult<lsp_types::Range> {
+    let (literal, node, _) = resolved_position_at_lsp_position(db, client, path, position)
+        .ok_or(LSPRuntimeError::ExpectedError)?;
+    check_literal(db, literal).ok_or(LSPRuntimeError::ExpectedError)?;
+    let places =
+        places_of_name(db, literal, node.reference()).ok_or(LSPRuntimeError::ExpectedError)??;
+    check_cursor(path, position, places.reference()).ok_or(LSPRuntimeError::ExpectedError)?;
+    match token_range_at_lsp_position(db, client, path, position) {
+        Some(TokenUnderCursor::Token(range)) => range.wrap_ok(),
+        Some(TokenUnderCursor::BetweenTokens) | None => LSPRuntimeError::ExpectedError.wrap_err(),
     }
 }
 

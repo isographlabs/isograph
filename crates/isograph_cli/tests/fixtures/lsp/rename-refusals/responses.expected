@@ -9,3 +9,5 @@
 {"error":{"code":-32803,"message":"Cannot rename through `E` without a unique type definition."},"id":7,"jsonrpc":"2.0"}
 {"error":{"code":-32803,"message":"Cannot rename through `E` without a unique type definition."},"id":8,"jsonrpc":"2.0"}
 {"id":9,"jsonrpc":"2.0","result":null}
+{"error":{"code":-32803,"message":"Cannot rename through `E` without a unique type definition."},"id":10,"jsonrpc":"2.0"}
+{"id":11,"jsonrpc":"2.0","result":null}

@@ -37,7 +37,7 @@ fn a_parameter_rename_stays_inside_its_literal() {
         let usage = occurrence(text, name, 1);
         assert_eq!(
             prepare_rename(db.reference(), CLIENT, path(FIELD), usage.start),
-            usage.wrap_some()
+            usage.wrap_ok()
         );
         let edits = rename(
             db.reference(),
@@ -100,7 +100,7 @@ fn a_parameter_requires_a_unique_declaration_in_an_editable_literal() {
         let cursor = occurrence(text, "arg", 0).start;
         assert_eq!(
             prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
-            None,
+            LSPRuntimeError::ExpectedError.wrap_err(),
             "{text}"
         );
         assert_eq!(
@@ -197,7 +197,7 @@ fn a_variant_rename_edits_the_constructor_and_selection_but_keeps_the_alias() {
     let selection = occurrence(page, "Small", 0);
     assert_eq!(
         prepare_rename(db.reference(), CLIENT, path(FIELD), selection.start),
-        selection.wrap_some()
+        selection.wrap_ok()
     );
     let edits = rename(
         db.reference(),
@@ -270,10 +270,10 @@ fn an_ambiguous_variant_cannot_determine_the_field_to_rename() {
         (FIELD, page),
     ]);
     let cursor = occurrence(page, "name", 0).start;
-    assert_eq!(
+    assert!(matches!(
         prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
-        None
-    );
+        Err(LSPRuntimeError::RequestFailed(message)) if message.contains("Choice.Item")
+    ));
     assert!(matches!(
         rename(db.reference(), CLIENT, path(FIELD), cursor, "title"),
         Err(LSPRuntimeError::RequestFailed(message)) if message.contains("Choice.Item")
@@ -312,10 +312,10 @@ fn an_enum_that_is_defined_twice_blocks_a_rename_under_its_variant() {
         (FIELD, page),
     ]);
     let cursor = occurrence(page, "name", 0).start;
-    assert_eq!(
+    assert!(matches!(
         prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
-        None
-    );
+        Err(LSPRuntimeError::RequestFailed(message)) if message.contains("Choice")
+    ));
     assert!(matches!(
         rename(db.reference(), CLIENT, path(FIELD), cursor, "title"),
         Err(LSPRuntimeError::RequestFailed(message)) if message.contains("Choice")
@@ -331,10 +331,10 @@ fn a_variant_rename_requires_a_verified_parent_field() {
         (FIELD, page),
     ]);
     let cursor = occurrence(page, "Item", 0).start;
-    assert_eq!(
+    assert!(matches!(
         prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
-        None
-    );
+        Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/other.ts")
+    ));
     assert!(matches!(
         rename(db.reference(), CLIENT, path(FIELD), cursor, "Other"),
         Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/other.ts")
@@ -348,7 +348,10 @@ fn a_rejected_declaration_cannot_rename_a_definition_in_another_file() {
     let db = db_with(&[("src/bad.iso", rejected), ("src/valid.iso", valid)]);
     let bad = path("src/bad.iso");
     let cursor = occurrence(rejected, "User", 0).start;
-    assert_eq!(prepare_rename(db.reference(), CLIENT, bad, cursor), None);
+    assert_eq!(
+        prepare_rename(db.reference(), CLIENT, bad, cursor),
+        LSPRuntimeError::ExpectedError.wrap_err()
+    );
     assert_eq!(
         rename(db.reference(), CLIENT, bad, cursor, "Person"),
         LSPRuntimeError::ExpectedError.wrap_err()
@@ -380,7 +383,7 @@ fn aliases_builtins_and_ambiguous_declarations_have_no_rename_target() {
         let cursor = occurrence(text, name, 0).start;
         assert_eq!(
             prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
-            None,
+            LSPRuntimeError::ExpectedError.wrap_err(),
             "{text}"
         );
         assert_eq!(
@@ -517,10 +520,10 @@ fn a_nested_selection_requires_a_unique_parent_field() {
                 "iso(`field String.name`); iso(`field Number.name`)",
             ),
         ]);
-        assert_eq!(
+        assert!(matches!(
             prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
-            None
-        );
+            Err(LSPRuntimeError::RequestFailed(message)) if message.contains("`T.next`")
+        ));
         assert!(matches!(
             rename(db.reference(), CLIENT, path(FIELD), cursor, "title"),
             Err(LSPRuntimeError::RequestFailed(message)) if message.contains("`T.next`")
@@ -548,10 +551,10 @@ fn a_nested_selection_cannot_be_renamed_through_an_unverified_parent() {
             ("src/user.ts", "iso(`entity User`); iso(`field User.name`)"),
             ("src/other.ts", untrusted),
         ]);
-        assert_eq!(
+        assert!(matches!(
             prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
-            None
-        );
+            Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/other.ts")
+        ));
         assert!(
             matches!(
                 rename(db.reference(), CLIENT, path(FIELD), cursor, "title"),
@@ -573,10 +576,10 @@ fn a_field_rename_requires_a_unique_parent_type() {
         ),
     ]);
     let cursor = occurrence(text, "name", 0).start;
-    assert_eq!(
+    assert!(matches!(
         prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
-        None
-    );
+        Err(LSPRuntimeError::RequestFailed(message)) if message.contains("User")
+    ));
     assert!(matches!(
         rename(db.reference(), CLIENT, path(FIELD), cursor, "title"),
         Err(LSPRuntimeError::RequestFailed(message)) if message.contains("User")
@@ -588,10 +591,10 @@ fn a_field_on_a_generic_parent_requires_verified_type_arguments() {
     let text = "iso(`field Option<User>.name`)";
     let db = db_with(&[(FIELD, text), ("src/other.ts", "iso(`entity User`); const")]);
     let cursor = occurrence(text, "name", 0).start;
-    assert_eq!(
+    assert!(matches!(
         prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
-        None
-    );
+        Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/other.ts")
+    ));
     assert!(matches!(
         rename(db.reference(), CLIENT, path(FIELD), cursor, "title"),
         Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/other.ts")
@@ -641,7 +644,7 @@ fn an_unrelated_unverified_literal_does_not_block_a_schema_rename() {
     let name = occurrence(text, "Box", 0);
     assert_eq!(
         prepare_rename(db.reference(), CLIENT, model, name.start),
-        name.wrap_some()
+        name.wrap_ok()
     );
     assert_eq!(
         rename(db.reference(), CLIENT, model, name.start, "Parcel"),

@@ -144,7 +144,7 @@ pub(crate) fn prepare_rename_response<TProfile: CompilationProfile>(
     let path = relative_from_uri(db, params.text_document.uri.reference()).map_err(lsp_error)?;
     isograph_lsp::prepare_rename(db, client, path, params.position)
         .map(lsp_types::PrepareRenameResponse::Range)
-        .wrap_ok()
+        .map(Some)
 }
 
 pub(crate) fn rename_response<TProfile: CompilationProfile>(
