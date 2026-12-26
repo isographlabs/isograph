@@ -3,7 +3,6 @@ iso(`entity Session`)<string>();
             ^^^^^^^
 iso(`struct NeedsNoExport(String)`);
 
-
 src/fields.ts:1:37: This isograph field literal must be exported as a named export, for example as `export const notExported`
 const notExported = iso(`field Root.notExported`)(() => null);
                                     ^^^^^^^^^^^
@@ -15,6 +14,5 @@ const notExported = iso(`field Root.notExported`)(() => null);
 export default iso(`field Root.defaultExport`)(() => null);
                                ^^^^^^^^^^^^^
 export const otherName = iso(`field Root.fullName`)(() => null);
-
 
 3 errors

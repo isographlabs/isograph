@@ -2,35 +2,29 @@ src/a/z.ts:1:48: Field `Root.missingInZ` is not defined.
 export const nested = iso(`field Root.nested { missingInZ }`)(() => null);
                                                ^^^^^^^^^^
 
-
 src/a.ts:1:44: Field `Root.missingInA` is not defined.
 export const last = iso(`field Root.last { missingInA, alsoMissing }`)(() => null);
                                            ^^^^^^^^^^
 export const first = iso(`field Missing.first`)(() => null);
-
 
 src/a.ts:1:56: Field `Root.alsoMissing` is not defined.
 export const last = iso(`field Root.last { missingInA, alsoMissing }`)(() => null);
                                                        ^^^^^^^^^^^
 export const first = iso(`field Missing.first`)(() => null);
 
-
 src/a.ts:2:33: Entity `Missing` is not defined.
 export const last = iso(`field Root.last { missingInA, alsoMissing }`)(() => null);
 export const first = iso(`field Missing.first`)(() => null);
                                 ^^^^^^^
 
-
 src/b.ts:1:48: Field `Root.missingInB` is not defined.
 export const second = iso(`field Root.second { missingInB }`)(() => null);
                                                ^^^^^^^^^^
-
 
 src/z.iso:2:7: Entity `AlsoMissing` is not defined.
 struct Card {
   id: AlsoMissing
       ^^^^^^^^^^^
 }
-
 
 6 errors

@@ -12,11 +12,9 @@ struct Card {
         ^^^^^^^
 }
 
-
 src/page.ts:2:57: Field `Card.missing` is not defined.
 export const card = iso(`field Root.card to Card`)(() => null);
 export const page = iso(`field Root.page { card { size, missing } }`)(() => null);
                                                         ^^^^^^^
-
 
 3 errors

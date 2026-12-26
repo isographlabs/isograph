@@ -87,6 +87,15 @@ impl LineIndex {
         (line_start..line_end).wrap_some()
     }
 
+    /// The byte ranges of the lines of the text from a zero-based line on,
+    /// excluding their terminators. As in `str::lines`, a line break at the end
+    /// of the text does not start another line.
+    pub fn lines_from(&self, line: u32) -> impl Iterator<Item = Range<u32>> + '_ {
+        (line..)
+            .map_while(|line| self.line_range(line))
+            .take_while(|range| range.start < self.len)
+    }
+
     /// Returns `None` when the line is past the last line, when the column is
     /// past the end of the line, or when the column falls between the two code
     /// units of a surrogate pair.

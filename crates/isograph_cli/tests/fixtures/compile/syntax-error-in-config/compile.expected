@@ -4,5 +4,4 @@ isograph.config.json:4:1: The config is not valid: trailing comma at line 4 colu
 }
 ^
 
-
 1 error

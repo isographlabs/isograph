@@ -54,8 +54,9 @@ impl Excerpt {
                 head: spanned_line(first),
                 tail: (first..last).map(|line| spanned_line(line + 1)).collect(),
             },
-            lines_after: (last..last.saturating_add(CONTEXT_LINES))
-                .map_while(|line| index.line_range(line + 1))
+            lines_after: index
+                .lines_from(last + 1)
+                .take(CONTEXT_LINES as usize)
                 .map(line_text)
                 .collect(),
         }
@@ -86,5 +87,17 @@ mod tests {
                 .eq(["one", "two"])
         );
         assert_eq!(excerpt.lines_after, ["three"]);
+    }
+
+    #[test]
+    fn a_line_break_at_the_end_starts_no_line_and_an_empty_line_stays() {
+        let lines_after = |text| {
+            let span = FileSpan(Span::from_usize(0, 1));
+            Excerpt::new(text, LineIndex::new(text).reference(), span)
+                .expect("the span is in the text")
+                .lines_after
+        };
+        assert!(lines_after("a\n").is_empty());
+        assert_eq!(lines_after("a\n\n"), [""]);
     }
 }

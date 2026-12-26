@@ -3,13 +3,11 @@ export const title = iso(`field Root.title to String`)(() => 'Home');
                                      ^^^^^
 export const page = iso(`field Root.page { title }`)(({ data }) => data);
 
-
 src/components/Card.ts:3:14: The earlier declaration, a `field` literal.
 // The first declaration in the order of the paths.
 export const title = iso(`
   field Root.title to String
              ^^^^^
 `)(() => 'Card');
-
 
 1 error
