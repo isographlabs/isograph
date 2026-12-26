@@ -19,6 +19,7 @@ export {
   type VariableIndex,
   wholeRecord,
 } from './executionPlan';
+export { createGetOrCreateStore } from './getOrCreateStore';
 export {
   getPromiseState,
   mapPromiseWrapper,
