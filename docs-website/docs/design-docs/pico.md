@@ -39,7 +39,7 @@ Memos take `&IsographDb<TProfile>`. `set` and `remove` take `&mut` and panic if 
 
 A source is an input fact. Disk contents and open editor buffers are sources. The config is a singleton source.
 
-The inner model does not know about the filesystem. A `DiskFile` is a row in the database, not a path the compiler opens. The watcher, `isograph send`, and the editor adapter observe the OS and intern facts. Memos read those facts. They do not open a path. Only `source_from_artifact_folder` and `source_file_paths` read where the config file is.
+The inner model does not know about the filesystem. A `DiskFile` is a row in the database, not a path the compiler opens. The watcher and the editor adapter observe the OS and intern facts. Memos read those facts. They do not open a path. Only `source_from_artifact_folder` and `source_file_paths` read where the config file is.
 
 `PathBuf` and `AbsolutePath` are OS paths. They belong on events and in the outer process. One of them on a source key, a tracked map, or a memo argument is a leak of the filesystem into the inner model.
 

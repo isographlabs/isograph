@@ -33,7 +33,6 @@ mod lsp_stdio;
 mod lsp_without_daemon;
 mod mermaid;
 mod same_build;
-mod send;
 mod start;
 mod state;
 #[cfg(test)]
@@ -76,7 +75,6 @@ pub fn run<TProfile: CompilationProfile>() -> ExitCode {
         CliVerb::Errors(args) => errors::run(args.reference()),
         CliVerb::Graph(args) => graph::run(args.reference()),
         CliVerb::Format(args) => format::run::<TProfile>(args),
-        CliVerb::Send(args) => send::run(args.reference()),
         CliVerb::ConfigPath(id) => config_path::run(id.reference()),
         CliVerb::Lsp(args) => lsp_stdio::run(args.reference()),
     }
@@ -111,10 +109,6 @@ enum CliVerb<TProfile: CompilationProfile> {
     /// Format iso literals in configured source files on disk.
     Format(format::FormatArgs),
 
-    /// Encode one IsographEvent as an LSP notification to the running daemon.
-    #[command(hide = true)]
-    Send(SendArgs),
-
     /// Print the canonical isograph config path.
     ConfigPath(ConfigFlag),
 
@@ -139,7 +133,6 @@ impl<TProfile: CompilationProfile> CliVerb<TProfile> {
             },
             Self::Errors(args) => args.id.reference(),
             Self::Format(args) => args.id.reference(),
-            Self::Send(args) => args.id.reference(),
             Self::Graph(args) => args.id.reference(),
             Self::Compile(id) | Self::ConfigPath(id) => id,
             // The `isograph start` that it runs reports another build, and the
@@ -159,16 +152,6 @@ struct LspArgs {
     /// transport, which this command always uses.
     #[arg(long, hide = true)]
     pub stdio: bool,
-}
-
-#[derive(clap::Args, Debug)]
-struct SendArgs {
-    #[command(flatten)]
-    pub id: ConfigFlag,
-
-    /// JSON frame to send.
-    #[arg(long)]
-    pub file: std::path::PathBuf,
 }
 
 #[derive(clap::Args, Debug)]
@@ -239,10 +222,10 @@ impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
 
 #[cfg(windows)]
 fn post_quit(instance: &Instance) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    let stream =
-        crate::discover::connect_to_daemon(&crate::discover::port_file(instance.lock_file()))?;
+    let port_file = discover::read_port(discover::port_file(instance.lock_file()).reference())?;
+    let stream = discover::connect_to(port_file.reference())?;
     stream.set_read_timeout(std::time::Duration::from_secs(5).wrap_some())?;
     stream.set_write_timeout(std::time::Duration::from_secs(5).wrap_some())?;
-    crate::send::notify(stream, crate::event::InternalEvent::Quit)?;
+    lsp_client::notify(stream, event::InternalEvent::Quit)?;
     ().wrap_ok()
 }

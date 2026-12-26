@@ -135,12 +135,6 @@ fn path_in_json_log(path: &str) -> String {
     path.replace('\\', "\\\\")
 }
 
-fn write_frame(dir: &std::path::Path, contents: &str) -> std::path::PathBuf {
-    let path = dir.join("frame.json");
-    std::fs::write(path.reference(), contents).expect("a test can write a frame");
-    path
-}
-
 fn port_file_path(daemon: &Daemon) -> PathBuf {
     let home = daemon.0.path().join("home");
     let mut stack = home.wrap_vec();
@@ -324,14 +318,12 @@ fn a_command_of_another_build_than_the_running_daemon_exits_2() {
     std::fs::write(path.reference(), port_file.to_string())
         .expect("a test can write the port file");
 
-    let frame = write_frame(daemon.0.path(), "{\"kind\":\"HelloWorld\"}\n");
-    let commands: [&[&str]; 8] = [
+    let commands: [&[&str]; 7] = [
         &[],
         &["start"],
         &["logs"],
         &["errors"],
         &["format"],
-        &["send", "--file", frame.to_str().expect("utf-8")],
         &["config-path"],
         &["lsp"],
     ];
@@ -432,90 +424,6 @@ fn the_log_contains_the_config_path() {
         .expect("the daemon logs its start");
     assert!(started.contains(path_in_log.as_str()), "{started}");
     assert!(started.contains("\"port\":"), "{started}");
-}
-
-#[test]
-fn send_of_disk_changed_present_then_absent_exits_0() {
-    let daemon = Daemon::start();
-    let path = source_path(daemon.reference(), "src/a.ts");
-    send_json(
-        daemon.reference(),
-        present(path.reference(), "export const a = 1;\n"),
-    );
-    send_json(daemon.reference(), absent(path.reference()));
-}
-
-#[test]
-fn send_of_folder_removed_exits_0() {
-    let daemon = Daemon::start();
-    let path = source_path(daemon.reference(), "src/a.ts");
-    send_json(
-        daemon.reference(),
-        present(path.reference(), "export const a = 1;\n"),
-    );
-    let folder = source_path(daemon.reference(), "src");
-    send_json(
-        daemon.reference(),
-        serde_json::json!({
-            "kind": "DiskChanged",
-            "value": { "FolderRemoved": { "path": folder } }
-        }),
-    );
-}
-
-#[test]
-fn send_with_the_daemon_stopped_fails() {
-    let dir = tempfile::tempdir().expect("a test can create a temp directory");
-    let config = dir.path().join("isograph.config.json");
-    std::fs::write(config.reference(), "{}\n").expect("a test can write a config file");
-    let frame = write_frame(dir.path(), "{\"kind\":\"HelloWorld\"}\n");
-    let home = dir.path().join("home");
-    std::fs::create_dir_all(home.reference()).expect("a test can create its private HOME");
-    let output = Command::new(isograph_bin())
-        .args(["send", "--file", frame.to_str().expect("utf-8")].reference())
-        .current_dir(dir.path())
-        .env("HOME", home.reference())
-        .env("XDG_STATE_HOME", home.join("state"))
-        .env("LOCALAPPDATA", home.join("appdata"))
-        .output()
-        .expect("the isograph binary runs");
-    assert!(!output.status.success());
-    let err = stderr(output.reference());
-    assert!(err.contains("not running"), "{err}");
-}
-
-#[test]
-fn send_of_not_json_fails() {
-    let daemon = Daemon::start();
-    poll(|| daemon.log_text().contains("isograph daemon up").to_option());
-    let frame = write_frame(daemon.0.path(), "not json\n");
-    let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
-    assert!(!sent.status.success());
-    let err = stderr(sent.reference());
-    assert!(err.contains("Internal"), "{err}");
-}
-
-#[test]
-fn send_of_unknown_kind_fails() {
-    let daemon = Daemon::start();
-    poll(|| daemon.log_text().contains("isograph daemon up").to_option());
-    let frame = write_frame(daemon.0.path(), "{\"kind\":\"Nope\"}\n");
-    let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
-    assert!(!sent.status.success());
-    let err = stderr(sent.reference());
-    assert!(err.contains("Internal"), "{err}");
-}
-
-#[test]
-fn send_is_not_in_help() {
-    let output = Command::new(isograph_bin())
-        .arg("--help")
-        .output()
-        .expect("the isograph binary runs");
-    assert!(output.status.success());
-    let text = stdout(output.reference());
-    assert!(text.contains("start"), "{text}");
-    assert!(!text.contains("send"), "{text}");
 }
 
 fn daemon_with_empty_source_files() -> Daemon {
@@ -1180,41 +1088,6 @@ fn file_uri(path: &std::path::Path) -> String {
     url::Url::from_file_path(path)
         .expect("the path is absolute")
         .to_string()
-}
-
-fn send_json(daemon: &Daemon, value: serde_json::Value) {
-    let frame = write_frame(daemon.0.path(), value.to_string().as_str());
-    let sent = daemon.isograph(["send", "--file", frame.to_str().expect("utf-8")].reference());
-    assert!(
-        sent.status.success(),
-        "stdout: {} stderr: {}",
-        stdout(sent.reference()),
-        stderr(sent.reference())
-    );
-}
-
-fn present(path: &std::path::Path, contents: &str) -> serde_json::Value {
-    serde_json::json!({
-        "kind": "DiskChanged",
-        "value": {
-            "File": {
-                "path": path,
-                "presence": { "Present": contents }
-            }
-        }
-    })
-}
-
-fn absent(path: &std::path::Path) -> serde_json::Value {
-    serde_json::json!({
-        "kind": "DiskChanged",
-        "value": {
-            "File": {
-                "path": path,
-                "presence": "Absent"
-            }
-        }
-    })
 }
 
 const CONTENTS: &str = "export const Home = iso(`fn() => HomeRoute`)";

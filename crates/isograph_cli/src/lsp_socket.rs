@@ -412,7 +412,7 @@ mod tests {
         ClientConnectionEvent, ClientStartedEvent, DiskChanged, DiskFileChanged, InternalEvent,
         IsographEvent, Presence,
     };
-    use crate::send::notify;
+    use crate::lsp_client::notify;
     use crate::state::IsographState;
     use crate::test_profile::TestProfile;
     use isograph_compiler::ClientId;

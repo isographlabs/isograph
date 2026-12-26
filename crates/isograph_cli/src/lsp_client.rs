@@ -306,6 +306,22 @@ pub(crate) fn initialize(
     ().wrap_ok()
 }
 
+/// Sends `event` to the daemon on a new connection.
+#[cfg(any(windows, test))]
+pub(crate) fn notify(
+    stream: TcpStream,
+    event: crate::event::InternalEvent,
+) -> Result<(), LspClientError> {
+    let mut writer = stream.reference();
+    initialize(&mut writer, &mut BufReader::new(stream.reference()))?;
+    lsp_server::Message::Notification(lsp_server::Notification::new(
+        crate::lsp_socket::IsographEventNotification::METHOD.to_owned(),
+        event,
+    ))
+    .write(&mut writer)
+    .map_err(LspClientError::Write)
+}
+
 pub(crate) fn read_response(
     reader: &mut impl BufRead,
     expected: &lsp_server::RequestId,

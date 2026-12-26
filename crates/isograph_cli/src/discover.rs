@@ -310,10 +310,6 @@ pub(crate) enum PortError {
     Connect(Connect),
 }
 
-pub(crate) fn connect_to_daemon(path: &PortFilePath) -> Result<TcpStream, PortError> {
-    connect_to(read_port(path)?.reference())
-}
-
 pub(crate) fn connect_to(daemon: &PortFile) -> Result<TcpStream, PortError> {
     let port = daemon.port.get();
     TcpStream::connect((Ipv4Addr::LOCALHOST, port))
@@ -953,6 +949,16 @@ mod tests {
         let path = super::port_file(dir.path().join("isograph.lock").as_path());
         write_file(path.as_path(), text);
         super::read_port(path.reference())
+    }
+
+    #[test]
+    fn read_port_of_a_missing_file_is_no_port() {
+        let dir = temp();
+        let path = super::port_file(dir.path().join("gone.lock").as_path());
+        assert!(matches!(
+            super::read_port(path.reference()),
+            Err(super::PortError::NoPort)
+        ));
     }
 
     #[test]
