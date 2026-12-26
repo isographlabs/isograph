@@ -117,13 +117,13 @@ type PlanValue = { readonly value: unknown; readonly pointer: ReferenceCountedPo
 /** `source` is the field that `record` came from, or `null` for the record of a top-level `fn`. */
 function runPlan(store: Store, plan: ExecutionPlan, variables: Variables, record: unknown, source: ReferenceCountedPointer<unknown> | null, capturedValues: ReadonlyArray<PlanValue>): ItemCleanupPair<ConstructedRecord>;
 // from libs/isograph-runtime/src/getOrCreateStore.ts, in a `Map` by name and `self`
-type Entry = { readonly self: unknown; readonly args: ReadonlyArray<unknown>; readonly value: unknown; readonly cleanup: CleanupFn; uses: number; timeout: ReturnType<typeof setTimeout> | undefined };
+type Entry = { readonly self: unknown; readonly args: ReadonlyArray<unknown>; readonly value: unknown; readonly cleanup: CleanupFn; uses: number; keepUntil: number; timeout: ReturnType<typeof setTimeout> | undefined };
 /** A store belongs to one project, because the name in `identity` does not contain the project. */
 export function createGetOrCreateStore(options?: { readonly keepUnusedForMs?: number }): Store;
 ```
 
 - The no-op store returns `construct()`. The end of the only use is the end of the value.
-- The get-or-create store counts the uses of each value. When the count becomes 0, it cleans up the value and forgets it. With `createGetOrCreateStore({ keepUnusedForMs: 30_000 })` it does so 30 seconds later, unless a new use starts before then. What only this value used is cleaned up together with it, without another 30 seconds.
+- The get-or-create store counts the uses of each value. When the count becomes 0, it cleans up the value and forgets it. With `createGetOrCreateStore({ keepUnusedForMs: 30_000 })` it does so 30 seconds later, unless a new use starts before then. The 30 seconds of a value start again whenever a use of it ends, but not when the use ends because the store cleans up the value that used it. So what only this value used is cleaned up together with it, without another 30 seconds, and what a page used 10 seconds ago stays for the other 20 seconds. With `Infinity`, the store never cleans up and starts no timer. With a finite time, the timer delays the exit of a Node process.
 
 A value that is kept is not paused. If nobody uses `funFact` for 30 seconds, its request goes on, and so does the side effect of a field with `@disposable`, such as a timer.
 
