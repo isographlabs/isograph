@@ -17,12 +17,13 @@ use prelude::{ErrClone, Postfix};
 use span::Span;
 
 use crate::declaration::unknown_entity_message;
-use crate::declaration_index::{declaration_index, field_names, field_owners};
+use crate::declaration_index::{declaration_index, field_names, field_owners, literals_defining};
 use crate::directive_set::{RecordKeyDirectiveSet, record_key_directive_set, written_description};
 use crate::entity_definition::{
     EntitySource, declared_body, declared_type, entity_definitions, variant_payload, written_type,
 };
 use crate::field_declaration::{field_definition, field_function, field_type, selected_type};
+use crate::provided_texts::provided_texts;
 use crate::resolve_selection::{
     SelectedField, field_key, first_field_parents, literals_of_field, selected_field,
 };
@@ -355,13 +356,13 @@ pub fn loadable_text(iso_literal_text: &str) -> LoadableText {
         .to()
 }
 
-/// The fields whose function the project writes. Only these have generated
-/// files.
+/// The fields whose function the project writes.
 #[memo]
 pub fn declared_field_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeSet<SelectableKey> {
+    let provided = provided_texts(db);
     field_owners(db, client)
         .iter()
         .copied()
@@ -369,6 +370,11 @@ pub fn declared_field_keys<TProfile: CompilationProfile>(
             field_names(db, client, owner)
                 .iter()
                 .copied()
+                .filter(move |name| {
+                    literals_defining(db, client, owner, name.dereference())
+                        .iter()
+                        .any(|literal| !provided.contains_key(literal.path.reference()))
+                })
                 .flat_map(move |name| {
                     first_field_parents(db, client, owner, name)
                         .map(move |parent| field_key(name, parent))

@@ -33,6 +33,8 @@ pub enum SelectableDefinition<'db> {
 pub enum SelectableFunction {
     /// The function that the project passes to the `field` literal.
     Attached,
+    /// The function of a `field` that no `iso` call contains. A plugin has it.
+    Provided,
     /// Reads the member. Its value is the record of a nested selection.
     SelectMember,
     /// Reads the member. Each item of its value is a record.
@@ -189,21 +191,11 @@ impl<'db> SelectableDefinition<'db> {
     /// The type of the records that a nested selection reads. `Err` when it did
     /// not parse.
     pub(crate) fn target_type(self) -> Option<Result<&'db WithSpan<TypeAnnotation>, ()>> {
-        match self.function() {
-            SelectableFunction::Attached | SelectableFunction::SelectMember => self.type_(),
-            SelectableFunction::SelectListMember => {
-                self.type_().map(|list| only_type_argument(list?).ok_or(()))
-            }
-        }
-    }
-
-    pub(crate) fn function(self) -> SelectableFunction {
         match self {
-            Self::Field(_) => SelectableFunction::Attached,
-            Self::Member((_, member)) if member.type_.item.name.item.0 == *ARRAY => {
-                SelectableFunction::SelectListMember
-            }
-            Self::Member(_) => SelectableFunction::SelectMember,
+            Self::Field(_) => self.type_(),
+            Self::Member((_, member)) => list_item_type(member)
+                .unwrap_or_else(|| member.type_.reference().wrap_ok())
+                .wrap_some(),
         }
     }
 
@@ -234,6 +226,19 @@ fn boxed_type_parameters(
     list: Option<&Result<WithSpan<Box<TypeParameterList>>, ()>>,
 ) -> Option<Result<&TypeParameterList, ()>> {
     list.map(|list| list.as_ref().ok().map(|list| list.item.as_ref()).ok_or(()))
+}
+
+/// `X` if the type of the member is `Array<X>`. `Err` when it did not parse.
+pub(crate) fn list_item_type(
+    member: &RecordKeyDeclaration,
+) -> Option<Result<&WithSpan<TypeAnnotation>, ()>> {
+    if member.type_.item.name.item.0 == *ARRAY {
+        only_type_argument(member.type_.reference())
+            .ok_or(())
+            .wrap_some()
+    } else {
+        None
+    }
 }
 
 /// `X` of `Array<X>`.

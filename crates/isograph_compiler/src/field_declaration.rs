@@ -36,7 +36,7 @@ use crate::resolve_selection::{
 use crate::schema::{
     LiteralContextOf, SelectableLiteral, id_member, literal_context, literal_item,
 };
-use crate::selectable_definition::{SelectableDefinition, SelectableFunction};
+use crate::selectable_definition::{SelectableDefinition, SelectableFunction, list_item_type};
 use crate::validation::{EnumSelection, ParentType, SelectableKey, TypeSource, no_target_message};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, written_field_name};
 
@@ -315,7 +315,19 @@ pub fn field_function<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> DiagnosticResult<SelectableFunction> {
-    field_definition(db, client, field)?.function().wrap_ok()
+    let literal =
+        field_literal(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+    match literal.item {
+        SelectableDefinition::Field(_) => match literal_context(db, literal.id) {
+            Some(_) => SelectableFunction::Attached,
+            None => SelectableFunction::Provided,
+        },
+        SelectableDefinition::Member((_, member)) => match list_item_type(member) {
+            Some(_) => SelectableFunction::SelectListMember,
+            None => SelectableFunction::SelectMember,
+        },
+    }
+    .wrap_ok()
 }
 
 /// What the function of a field receives as `self`.
@@ -349,7 +361,7 @@ pub fn field_self<TProfile: CompilationProfile>(
         SelectableFunction::SelectMember | SelectableFunction::SelectListMember => {
             return FieldSelf::Record(record).wrap_ok();
         }
-        SelectableFunction::Attached => {}
+        SelectableFunction::Attached | SelectableFunction::Provided => {}
     }
     match id_member(db, client, record.name())
         .clone_err()?
