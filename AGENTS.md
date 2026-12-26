@@ -45,10 +45,20 @@ The owner should never wait for work that is built.
 
 - Open a PR and send its link as soon as its tests pass locally. If it needs another open PR, that branch is its base. Independent review and CI run while the owner reads. Only landing waits for them.
 - Approved work never waits for another design doc or a planned refactor. The later work adapts to it.
-- Work on every approved design at the same time, in one worktree each. A design doc still needs the owner’s approval before anything is built.
+- Work on several approved designs at the same time, in one worktree each, within the limits of "Load on the computer". A design doc still needs the owner’s approval before anything is built.
 - The stack that the owner is reviewing or has asked for lands first. A stack that conflicts with it waits.
 - When the owner describes an API, the brief for the author quotes the message in full, with earlier messages on the same feature. Before the build, send the owner the resulting types and one example, in at most 20 lines, and list each difference from the owner’s words.
 - A PR waits for the Windows jobs only when it changes the daemon, processes, paths or the config loader. The run on i2 covers Windows for the others.
+
+## Load on the computer
+
+The owner works on the same computer, often on battery.
+
+- At most four subagents run at once, and at most two of them build. The next task starts when one ends. The work that the owner is waiting for goes first.
+- A commit is tested with the tests of the crates that it changes. The whole workspace runs once, at the top of a stack, before it lands. CI runs the rest.
+- No benchmarks, stress runs or repeated runs of a test, unless the owner asks for them or the change is about speed or about a test that fails sometimes.
+- An agent ends every process that it started, and removes its worktree when its commits are cherry-picked or on GitHub.
+- Agents build with the `cargo` of `~/code/pico/plan-iso/scripts/limited_cargo.py`. It allows two builds at once, shares the compiled dependencies between worktrees, and starts `clean_worktrees.py` once per hour. The commits of a removed worktree are in `refs/old-worktrees/<name>`.
 
 ## Review of a PR
 
