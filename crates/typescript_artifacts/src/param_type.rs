@@ -17,7 +17,7 @@ use crate::module::{
     MemberKey, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
     TypeScriptType,
 };
-use crate::names::{FieldArtifact, GeneratedModule};
+use crate::names::{FieldArtifact, GeneratedModule, PROPERTY_KEY, RECORD, RETURN_TYPE};
 use crate::{TypeScriptLiteralContext, printed};
 
 #[memo(raw)]
@@ -144,9 +144,9 @@ pub(crate) fn item_type<TProfile: CompilationProfile>(
 
 fn empty_object(imports: &mut ModuleImports) -> Result<TypeScriptType, IdentifierError> {
     TypeScriptType::generic(
-        imports.identifier(LocalName::Generated("Record"))?,
+        imports.identifier(LocalName::Generated(RECORD))?,
         vec![
-            TypeScriptType::reference(imports.identifier(LocalName::Generated("PropertyKey"))?),
+            TypeScriptType::reference(imports.identifier(LocalName::Generated(PROPERTY_KEY))?),
             TypeScriptType::Keyword(TypeScriptKeyword::Never),
         ],
     )
@@ -230,7 +230,7 @@ pub(crate) fn return_type(
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
     TypeScriptType::generic(
-        imports.identifier(LocalName::Generated("ReturnType"))?,
+        imports.identifier(LocalName::Generated(RETURN_TYPE))?,
         function.wrap_vec(),
     )
     .wrap_ok()

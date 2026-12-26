@@ -14,7 +14,8 @@ use crate::module::{
     FunctionType, MemberKey, RenamedTypeAlias, TupleMember, TypeAlias, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptType, TypedName,
 };
-use crate::names::variant_tag;
+use crate::names::{READONLY_ARRAY, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE, variant_tag};
+use crate::param_type::return_type;
 
 pub(crate) fn typescript_type(
     ty: &IsoType,
@@ -47,7 +48,7 @@ fn typescript_entity_type(
         Some(NativeType::Null) => {
             return TypeScriptType::Keyword(TypeScriptKeyword::Null).wrap_ok();
         }
-        Some(NativeType::Array) => imports.identifier(LocalName::Generated("ReadonlyArray"))?,
+        Some(NativeType::Array) => imports.identifier(LocalName::Generated(READONLY_ARRAY))?,
         None => match owner {
             TypeOwner::Entity(_) => imports.identifier(LocalName::Alias(entity.name()))?,
             TypeOwner::Field(_) | TypeOwner::Loadable => imports.iso_type_alias(entity.name())?,
@@ -99,10 +100,7 @@ pub(crate) fn iso_type_alias(
             if type_params.is_empty() {
                 export
             } else {
-                TypeScriptType::generic(
-                    imports.identifier(LocalName::Generated("ReturnType"))?,
-                    export.wrap_vec(),
-                )
+                return_type(export, imports)?
             }
         }
         Shape::Struct(payload) => {
@@ -110,7 +108,7 @@ pub(crate) fn iso_type_alias(
                 Payload::Wrapper(ty) => match wrapper_form(ty) {
                     WrapperForm::BrandedPrimitive => typescript_type(ty, owner, imports)?,
                     WrapperForm::Object => TypeScriptType::Object(BTreeMap::from([(
-                        MemberKey::Named("value".parse::<PropertyName>()?),
+                        MemberKey::Named(WRAPPER_VALUE.parse::<PropertyName>()?),
                         typescript_type(ty, owner, imports)?,
                     )])),
                 },
@@ -149,10 +147,13 @@ fn tagged_value(
 ) -> Result<TypeScriptType, NotIdentifierNameError> {
     TypeScriptType::Object(BTreeMap::from([
         (
-            MemberKey::Named("kind".parse::<PropertyName>()?),
+            MemberKey::Named(VARIANT_KIND.parse::<PropertyName>()?),
             TypeScriptType::StringLiteral(tag),
         ),
-        (MemberKey::Named("value".parse::<PropertyName>()?), value),
+        (
+            MemberKey::Named(VARIANT_VALUE.parse::<PropertyName>()?),
+            value,
+        ),
     ]))
     .wrap_ok()
 }

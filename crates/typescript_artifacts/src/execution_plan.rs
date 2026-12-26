@@ -18,7 +18,10 @@ use crate::module::{
     ArrowFunction, AsExpression, BooleanLiteral, CallExpression, Expression, NullishAssign,
     ObjectProperty, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::{GeneratedModule, RECORD_PLAN, record_plan_hash, variant_tag};
+use crate::names::{
+    GeneratedModule, RECORD_PLAN, STEPS, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE,
+    record_plan_hash, variant_tag,
+};
 use crate::{TypeScriptLiteralContext, printed};
 
 #[memo(raw)]
@@ -263,7 +266,9 @@ fn argument_value_expression(
             let payload = argument_value_expression(wrapper.payload.reference(), imports)?;
             match wrapper_form(wrapper.declared_payload.reference()) {
                 WrapperForm::BrandedPrimitive => payload.wrap_ok(),
-                WrapperForm::Object => object_argument(argument_entry("value", payload).wrap_vec()),
+                WrapperForm::Object => {
+                    object_argument(argument_entry(WRAPPER_VALUE, payload).wrap_vec())
+                }
             }
         }
         ArgumentValue::Variant(variant) => {
@@ -273,8 +278,8 @@ fn argument_value_expression(
                 None => literal_argument(Expression::Null)?,
             };
             object_argument(vec![
-                argument_entry("kind", literal_argument(Expression::String(kind))?),
-                argument_entry("value", value),
+                argument_entry(VARIANT_KIND, literal_argument(Expression::String(kind))?),
+                argument_entry(VARIANT_VALUE, value),
             ])
         }
     }
@@ -440,7 +445,7 @@ fn nested_expression<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Expression> {
     Expression::Object(vec![
         property(
-            "steps",
+            STEPS,
             plan_expression(db, nested.steps.reference(), imports)?,
         )?,
         property(

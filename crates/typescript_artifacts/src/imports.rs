@@ -15,9 +15,10 @@ use crate::iso_type::typescript_type;
 use crate::module::TypeParam;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
-    DISPOSABLE_TYPES, FieldArtifact, GeneratedModule, ITEM_CLEANUP_PAIR, RESOLVER, RUNTIME,
-    RecordPlanHash, constructed_field_name, entity_alias, loadable_import_name, output_type_name,
-    param_type_name, parameters_type_name, read_name, record_plan_alias, resolver_alias,
+    DISPOSABLE_TYPES, FieldArtifact, GeneratedModule, ITEM_CLEANUP_PAIR, PROPERTY_KEY,
+    READONLY_ARRAY, RECORD, RESOLVER, RETURN_TYPE, RUNTIME, RecordPlanHash, constructed_field_name,
+    entity_alias, loadable_import_name, output_type_name, param_type_name, parameters_type_name,
+    read_name, record_plan_alias, resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 
@@ -158,8 +159,8 @@ impl LocalName {
 fn type_identifier(name: &str) -> Result<Identifier, IdentifierError> {
     match name {
         "any" | "unknown" | "never" | "number" | "bigint" | "boolean" | "string" | "symbol"
-        | "object" | "undefined" | "infer" | "keyof" | "readonly" | "unique" | "ReadonlyArray"
-        | "Record" | "PropertyKey" | "ReturnType" => Identifier::try_from(format!("${name}")),
+        | "object" | "undefined" | "infer" | "keyof" | "readonly" | "unique" | READONLY_ARRAY
+        | RECORD | PROPERTY_KEY | RETURN_TYPE => Identifier::try_from(format!("${name}")),
         _ => Identifier::escape_reserved(name).map_err(IdentifierError::from),
     }
 }

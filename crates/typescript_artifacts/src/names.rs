@@ -19,6 +19,25 @@ pub(crate) const RESOLVER: &str = "resolver";
 pub(crate) const CONSTRUCTED_FIELD: &str = "constructedField";
 pub(crate) const ITEM_CLEANUP_PAIR: &str = "ItemCleanupPair";
 pub(crate) const RECORD_PLAN: &str = "recordPlan";
+
+/// The keys of the value of an enum.
+pub(crate) const VARIANT_KIND: &str = "kind";
+pub(crate) const VARIANT_VALUE: &str = "value";
+
+/// The key of the value of a struct that is a wrapper.
+pub(crate) const WRAPPER_VALUE: &str = "value";
+
+/// The steps of an execution plan.
+pub(crate) const STEPS: &str = "steps";
+/// A method of a constructed field.
+pub(crate) const READER_SELECTION_SET: &str = "readerSelectionSet";
+
+/// Global types of TypeScript.
+pub(crate) const READONLY_ARRAY: &str = "ReadonlyArray";
+pub(crate) const RECORD: &str = "Record";
+pub(crate) const PROPERTY_KEY: &str = "PropertyKey";
+pub(crate) const RETURN_TYPE: &str = "ReturnType";
+
 pub(crate) const RUNTIME: &str = "@isograph/runtime";
 pub(crate) const DISPOSABLE_TYPES: &str = "@isograph/disposable-types";
 

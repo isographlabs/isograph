@@ -14,7 +14,7 @@ use crate::module::{
     ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, MemberExpression,
     TupleMember, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::{GeneratedFile, GeneratedModule, loadable_hash, record_plan_hash};
+use crate::names::{GeneratedFile, GeneratedModule, STEPS, loadable_hash, record_plan_hash};
 use crate::param_type::item_type;
 use crate::{TypeScriptLiteralContext, printed, swc};
 
@@ -83,7 +83,7 @@ where
                 member(Expression::Identifier(environment.name), "store")?,
                 "execute",
             )?,
-            args: vec![member(plan, "steps")?, arguments, ROOT_VALUE],
+            args: vec![member(plan, STEPS)?, arguments, ROOT_VALUE],
         }
         .boxed(),
     );

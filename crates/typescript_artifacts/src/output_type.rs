@@ -13,7 +13,7 @@ use crate::module::{
     FunctionSignature, FunctionType, IndexedAccess, TypeAlias, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::{CONSTRUCTED_FIELD, FieldArtifact, GeneratedModule};
+use crate::names::{CONSTRUCTED_FIELD, FieldArtifact, GeneratedModule, READER_SELECTION_SET};
 use crate::{TypeScriptLiteralContext, printed};
 
 #[memo(raw)]
@@ -93,7 +93,7 @@ fn constructed_functions(
     let checked = checked_constructed_field(imports)?;
     let nested = crate::param_type::return_type(
         method(
-            "readerSelectionSet",
+            READER_SELECTION_SET,
             vec![
                 TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
                 TypeScriptType::reference(read),
@@ -182,7 +182,7 @@ fn checked_constructed_field(
             ),
             TypeScriptType::typeof_query(
                 constructed_field,
-                "readerSelectionSet".parse::<PropertyName>()?.wrap_vec(),
+                READER_SELECTION_SET.parse::<PropertyName>()?.wrap_vec(),
                 vec![
                     on_record,
                     TypeScriptType::Keyword(TypeScriptKeyword::Unknown),
