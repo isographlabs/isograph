@@ -1,5 +1,6 @@
 use common_lang_types::{
     DescriptionValue, DeserializationError, Diagnostic, DiagnosticResult, IsographDirectiveName,
+    SourceDirective,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
@@ -163,6 +164,13 @@ pub fn written_description(
     directive_parameters::<DescriptionDirectiveParameters>(list, description_directive().name)
         .ok()?
         .map(|parameters| parameters.text.intern().to())
+}
+
+/// The arguments of `@source`. `None` when an argument cannot be read.
+pub fn written_source(
+    directives: Option<&WithSpan<IsographFieldDirectiveList>>,
+) -> Option<SourceDirective<'_>> {
+    directive_parameters(directives?.item.reference(), source_directive().name).ok()?
 }
 
 /// The arguments of the directive `name`, as a struct with a member for each

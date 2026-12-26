@@ -1,0 +1,45 @@
+struct User @source(
+  "schema.graphql"
+  Option.Some(
+    SourceRange {
+      start: SourcePosition { line: 1, column: 6 }
+      end: SourcePosition { line: 1, column: 10 }
+    }
+  )
+) {
+  id: String @id @source(
+    "schema.graphql"
+    Option.Some(
+      SourceRange {
+        start: SourcePosition { line: 2, column: 3 }
+        end: SourcePosition { line: 2, column: 5 }
+      }
+    )
+  )
+  name: String
+}
+
+enum Size @source("schema.graphql", Option.None) {
+  Large @source(
+    "schema.graphql"
+    Option.Some(
+      SourceRange {
+        start: SourcePosition { line: 6, column: 3 }
+        end: SourcePosition { line: 6, column: 8 }
+      }
+    )
+  )
+  Small
+}
+
+struct Odd(String) @source(
+  "schema.graphql"
+  Option.Some(
+    SourceRange {
+      start: SourcePosition { line: 0, column: 1.5 }
+      end: SourcePosition { line: 2.5, column: 3 }
+    }
+  )
+)
+
+struct Wrong(String) @source("schema.graphql")
