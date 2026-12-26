@@ -5,7 +5,11 @@ import { Suspense, useEffect, useState } from 'react';
 import { brand } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type { TermNumber } from '../__isograph/types';
-import { environment } from '../environment';
+import {
+  createKeepingEnvironment,
+  environment,
+  noopEnvironment,
+} from '../environment';
 import { log } from '../log';
 import { disposeStorage, favoriteIds } from '../storage';
 import { Log } from './Log';
@@ -30,26 +34,24 @@ const tabs: ReadonlyArray<{
 ];
 
 function load(route: Route) {
+  const current = environment.getUnsafe();
   switch (route.kind) {
     case 'Gallery':
       return iso(`fn(termNumber: TermNumber) => GalleryPage(termNumber)`)(
-        environment,
+        current,
         route.number,
       );
     case 'Lineage':
       return iso(`fn(termNumber: TermNumber) => LineagePage(termNumber)`)(
-        environment,
+        current,
         route.number,
       );
     case 'MountRushmore':
-      return iso(`fn() => MountRushmorePage`)(environment);
+      return iso(`fn() => MountRushmorePage`)(current);
     case 'Favorites':
-      return loadFavoritesPage(environment, favoriteIds());
+      return loadFavoritesPage(current, favoriteIds());
     case 'Timeline':
-      return iso(`fn(pageSize: Number) => TimelinePage(pageSize)`)(
-        environment,
-        10,
-      );
+      return iso(`fn(pageSize: Number) => TimelinePage(pageSize)`)(current, 10);
   }
 }
 
@@ -155,14 +157,21 @@ function loadAddress() {
 
 const initiallyLoaded = loadAddress();
 
+// The old store would return values that the code before the edit constructed.
+import.meta.hot?.dispose(() => {
+  if (environment.getUnsafe() !== noopEnvironment) {
+    environment.set(createKeepingEnvironment());
+  }
+});
+
 export function App() {
   const [{ route, Page, cleanup }, setLoaded] = useState(initiallyLoaded);
 
   useEffect(() => disposeStorage, []);
 
-  // When the next route replaces this one, the cleanup destroys every field
-  // that this route's function constructed and cancels each request still
-  // in flight.
+  // When the next route replaces this one, the cleanup ends the use of every
+  // field on this page. The store decides when an unused field is destroyed,
+  // which cancels its request if it is still in flight.
   useEffect(() => cleanup, [cleanup]);
 
   useEffect(() => {

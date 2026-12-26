@@ -26,7 +26,7 @@ export const zoomLevels = [1, 1.5, 2, 2.5, 3] as const;
 
 export const zoom = iso(`
   field President.zoom @description(
-    "Reopening the portrait restores its original size."
+    "Reopening the portrait restores its original size, unless the store kept the zoom."
   )
 `)(({ self }) => {
   log('constructing', `President(${self}).zoom`);

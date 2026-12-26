@@ -4,11 +4,17 @@ import {
   fetchCacheEnabled,
   setFetchCacheEnabled,
 } from '../data-layer/fetchCache';
+import {
+  createKeepingEnvironment,
+  environment,
+  noopEnvironment,
+} from '../environment';
 import { clearLog, logEntries, logKindLabels, subscribeToLog } from '../log';
 
 export function Log() {
   const entries = useSyncExternalStore(subscribeToLog, logEntries);
   const cacheEnabled = useCell(fetchCacheEnabled);
+  const keepsUnused = useCell(environment) !== noopEnvironment;
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
     const element = list.current;
@@ -43,6 +49,20 @@ export function Log() {
             onChange={(event) => setFetchCacheEnabled(event.target.checked)}
           />
           Keep responses in a fetch cache
+        </label>
+        <label className="log-setting">
+          <input
+            type="checkbox"
+            checked={keepsUnused}
+            onChange={(event) =>
+              environment.set(
+                event.target.checked
+                  ? createKeepingEnvironment()
+                  : noopEnvironment,
+              )
+            }
+          />
+          Keep what a page constructed for 30 seconds
         </label>
       </header>
       <ol className="log-entries" ref={list}>

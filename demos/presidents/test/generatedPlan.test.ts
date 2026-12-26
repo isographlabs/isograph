@@ -2,7 +2,7 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { expect, test, vi } from 'vitest';
 import type { Root__TimelinePage__param } from '../src/__isograph/entities/Root/fields/TimelinePage/param_type';
 import { iso } from '../src/__isograph/iso';
-import { environment } from '../src/environment';
+import { noopEnvironment } from '../src/environment';
 
 type TimelineData = ReturnType<Root__TimelinePage__param['data']['getUnsafe']>;
 
@@ -31,7 +31,7 @@ test('the generated plan of the timeline loads two pages of the same size', asyn
 
   const [page, disposePage] = iso(
     `fn(pageSize: Number) => TimelinePage(pageSize)`,
-  )(environment, 2) as unknown as ItemCleanupPair<TimelineData>;
+  )(noopEnvironment, 2) as unknown as ItemCleanupPair<TimelineData>;
   onTestFinished(disposePage);
   const first = await load(page.firstPage);
   expect(first.numbers).toEqual([1, 2]);
