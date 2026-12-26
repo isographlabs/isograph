@@ -2,11 +2,11 @@ import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields, returnData, wholeRecord } from '@isograph/runtime';
 import { Portrait as President__Portrait__resolver } from '../../application/components/Portrait.tsx';
 import {
-  facts as President__facts__resolver,
   isFavorite as President__isFavorite__resolver,
   name as President__name__resolver,
   portraitCredit as President__portraitCredit__resolver,
   portraitUrl as President__portraitUrl__resolver,
+  luckyNumber as every_type__luckyNumber__resolver,
 } from '../../data-layer/fields.ts';
 
 let recordPlan: NestedPlan | null = null;
@@ -74,8 +74,8 @@ export default (): NestedPlan => (recordPlan ??= {
       ],
     },
     {
-      kind: 'ConstructDisposableOpaqueField',
-      field: President__facts__resolver,
+      kind: 'ConstructOpaqueField',
+      field: every_type__luckyNumber__resolver,
       args: [],
       data: null,
     },
@@ -87,14 +87,12 @@ export default (): NestedPlan => (recordPlan ??= {
         valueIndex: 5 as ValueIndex,
       },
       {
+        alias: 'luckyNumber' as SelectionName,
+        valueIndex: 6 as ValueIndex,
+      },
+      {
         alias: 'name' as SelectionName,
         valueIndex: 1 as ValueIndex,
-      },
-    ]),
-    readFields([
-      {
-        alias: 'facts' as SelectionName,
-        valueIndex: 6 as ValueIndex,
       },
     ]),
   ],

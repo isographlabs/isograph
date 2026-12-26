@@ -14,6 +14,10 @@ flowchart LR
   n$fn$2{{"src/application/App.tsx:45<br/>MountRushmorePage"}}:::fn
   n$fn$3{{"src/application/App.tsx:49<br/>TimelinePage"}}:::fn
   n$fn$4{{"src/application/pages/FavoritesPage.tsx:12"}}:::fn
+  subgraph n$type$$every_type["every type"]
+    n$$every_type.luckyNumber("luckyNumber"):::computed
+  end
+  class n$type$$every_type entityBox
   subgraph n$type$Assassination["struct Assassination"]
     n$Assassination.assassin("assassin: Name"):::computed
   end
@@ -178,6 +182,7 @@ flowchart LR
   n$Term.Card --> n$Term.number
   n$Term.Card --> n$Term.president
   n$Term.Card --> n$Term.yearsInOffice
+  n$Term.Card --> n$$every_type.luckyNumber
   n$Term.Lineage --> n$Term.Card
   n$Term.Lineage --> n$Term.Lineage
   n$Term.Lineage --> n$Term.predecessor

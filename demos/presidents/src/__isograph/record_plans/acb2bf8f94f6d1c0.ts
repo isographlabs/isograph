@@ -7,13 +7,20 @@ import {
   predecessor as Term__predecessor__resolver,
   president as Term__president__resolver,
   yearsInOffice as Term__yearsInOffice__resolver,
+  luckyNumber as every_type__luckyNumber__resolver,
 } from '../../data-layer/fields.ts';
 import record_plan__4026442812d65e54 from './4026442812d65e54';
-import record_plan__55efc0dfd24ed340 from './55efc0dfd24ed340';
+import record_plan__678bac1ddcaf1899 from './678bac1ddcaf1899';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
+    {
+      kind: 'ConstructOpaqueField',
+      field: every_type__luckyNumber__resolver,
+      args: [],
+      data: null,
+    },
     {
       kind: 'ConstructField',
       field: Term__number__resolver,
@@ -26,7 +33,7 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Term__president__resolver,
       args: [],
       data: null,
-      nested: record_plan__55efc0dfd24ed340,
+      nested: record_plan__678bac1ddcaf1899,
     },
     {
       kind: 'ConstructField',
@@ -41,16 +48,20 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [],
       data: [
         {
-          alias: 'number' as SelectionName,
+          alias: 'luckyNumber' as SelectionName,
           valueIndex: 0 as ValueIndex,
         },
         {
-          alias: 'president' as SelectionName,
+          alias: 'number' as SelectionName,
           valueIndex: 1 as ValueIndex,
         },
         {
+          alias: 'president' as SelectionName,
+          valueIndex: 2 as ValueIndex,
+        },
+        {
           alias: 'yearsInOffice' as SelectionName,
-          valueIndex: 3 as ValueIndex,
+          valueIndex: 4 as ValueIndex,
         },
       ],
     },
@@ -61,7 +72,7 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'number' as SelectionName,
-          valueIndex: 0 as ValueIndex,
+          valueIndex: 1 as ValueIndex,
         },
       ],
       nested: record_plan__4026442812d65e54,
@@ -73,11 +84,11 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'Card' as SelectionName,
-          valueIndex: 4 as ValueIndex,
+          valueIndex: 5 as ValueIndex,
         },
         {
           alias: 'predecessor' as SelectionName,
-          valueIndex: 5 as ValueIndex,
+          valueIndex: 6 as ValueIndex,
         },
       ],
     },
@@ -86,11 +97,11 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'Lineage' as SelectionName,
-        valueIndex: 6 as ValueIndex,
+        valueIndex: 7 as ValueIndex,
       },
       {
         alias: 'president' as SelectionName,
-        valueIndex: 2 as ValueIndex,
+        valueIndex: 3 as ValueIndex,
       },
     ]),
   ],

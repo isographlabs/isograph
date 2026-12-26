@@ -233,6 +233,15 @@ export const uppercase = iso(`
   return applyDirectly(uppercased);
 });
 
+export const luckyNumber = iso(`
+  field<T> T.luckyNumber @description(
+    "Picked once for each record, so it stays the same while the page is open."
+  )
+`)(() => {
+  log('constructing', 'luckyNumber');
+  return Math.floor(Math.random() * 100);
+});
+
 export const terms = iso(`
   field Root.terms(ids: Array<PresidentId>) to Term @disposable @description(
     "One request returns each president’s first term in presidential order."

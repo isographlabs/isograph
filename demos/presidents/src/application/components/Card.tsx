@@ -12,14 +12,16 @@ export const Card = iso(`
     president {
       Portrait
       name
+      luckyNumber
     }
     number
     yearsInOffice
+    luckyNumber
   }
 `)(({ data }) => {
   log('constructing', `Term(${data.getUnsafe().number}).Card`);
   return function CardComponent({ onSelect }: SelectProps) {
-    const { president, number, yearsInOffice } = useCell(data);
+    const { president, number, yearsInOffice, luckyNumber } = useCell(data);
     return (
       <button
         type="button"
@@ -33,6 +35,8 @@ export const Card = iso(`
         <span className="card-name">{president.name}</span>
         <span className="card-meta">
           {ordinal(number)} president, {yearsInOffice}
+          <br />
+          Lucky number {president.luckyNumber}, {luckyNumber} for this term
         </span>
       </button>
     );
