@@ -73,8 +73,12 @@ field PetStats.cuteness to Number                                               
 - An argument and a member of an input object write each list: `[Species!]` is `Option<Array<Species>>`.
 - A selection passes every argument, because iso has no default values. The plugin does not use the default of the schema: `limit: Int = 10` is `limit: Option<Number>`, and the author writes `Option.Some(10)`.
 - A GraphQL enum is an enum without payloads. A union is an enum with one variant for each type.
+- An interface is an enum too, with one variant for each object type that implements it, also through another interface. `interface Actor { login: String! }` with the types `User` and `Bot` is `enum Actor { Bot(Bot), User(User) }`. An interface is never a variant. An interface that no type implements is an enum without variants.
+- A field of an interface is a `field` on the enum, such as `field Actor.login to String`. A selection can use it beside a variant: `actor { login, when User { name } }`. The function of such a field, and the function of an author's field on an interface, receive the value of the enum as `self`, such as `{ kind: 'Actor.User', value: … }`, and not an ID. This also holds for `Node`, whose `id` is a `field`.
+- The `@source` of a variant is the name of the interface after `implements` in the object type. For a union, it is the name of the type in the union.
+- The text has the types that the query type reaches. An interface reaches each type that implements it, and the types of its own fields. An interface that no field has as its type is not in the text.
 - The author declares the type of a custom scalar: ``export const DateTime = iso(`entity DateTime`)<string>();``. Without the declaration, each provided declaration that names `DateTime` has the error "Entity `DateTime` is not defined.", also if nothing selects the field (open question 2).
-- Interfaces, fields whose type is an interface, mutations and subscriptions are left out at first.
+- Mutations and subscriptions are left out at first.
 - The member `id` has no parameters. If the field `id` of a type that implements `Node` has arguments in the schema, the text does not have them.
 
 ### Names
@@ -99,12 +103,13 @@ pub(crate) fn iso_names<TName: Copy + Ord + Lookup, TIsoName: Copy + From<String
 pub(crate) enum NameKind { Entity, Selectable, Variant, Argument }
 ```
 
-The way back uses the same map, read from its values to its keys. It depends only on the schema and the names of the built-in entities, and no two names of a group have the same name in iso, so each name in the map leads back to exactly one. The standard scalars are not in the map: `Int` and `Float` are both `Number`, and `ID` and `String` are both `String`. The type of a variable in a request therefore comes from the argument in the schema, and not from the iso type. The text of a request also needs the names of fields, arguments and types in the schema, for example in `... on query_root`. The keys of an input object go back in the variables. Two kinds of names are values at runtime: an enum value goes back in the variables and gets its iso name in a response, and `__typename` in a response is a type of the schema, which gives the variant of a union. A field gets its iso name when the plugin reads a response. The requests are not designed yet, and nothing is built for them.
+The way back uses the same map, read from its values to its keys. It depends only on the schema and the names of the built-in entities, and no two names of a group have the same name in iso, so each name in the map leads back to exactly one. The standard scalars are not in the map: `Int` and `Float` are both `Number`, and `ID` and `String` are both `String`. The type of a variable in a request therefore comes from the argument in the schema, and not from the iso type. The text of a request also needs the names of fields, arguments and types in the schema, for example in `... on query_root`. The keys of an input object go back in the variables. Two kinds of names are values at runtime: an enum value goes back in the variables and gets its iso name in a response, and `__typename` in a response is a type of the schema, which gives the variant of a union or of an interface. A field gets its iso name when the plugin reads a response. The requests are not designed yet, and nothing is built for them.
 
 ### Errors of the schema
 
 - A schema without a query type has the error "The schema has no query type." at the start of the file.
 - A type, a field, an argument, a member or an enum value that is defined twice, and a type that is not defined, are errors at their place. GraphQL does not allow such a schema.
+- An interface as the type of an argument or of a member of an input object, or as a type of a union, is an error at its place, for the same reason. So is a name after `implements` that is not an interface.
 
 ### What the author writes
 
@@ -251,7 +256,7 @@ pub(crate) fn write_beside_others(&mut self, folder: ArtifactFolder, files: Arti
 - When the config no longer names the plugin, its declarations are gone, and nothing reads the file. The next compile without errors deletes it, because it deletes every file that it did not generate.
 - No glob matches a file in a folder `__isograph/sources`, so an old copy after a change of `output_directory` is not read. The file of a plugin called `built_ins` would have the path of `built_ins.iso`, so `run` panics.
 - The plugin formats the text with `format_standalone_declaration` of `isograph_parser`, so the formatter of the editor changes nothing.
-- From the GitHub schema come 697 structs, 234 of them with an ID and 67 of them for input objects, 243 enums, and 4,656 fields, of which 395 have arguments. The file has 2.4 MB, or 0.21 MB with gzip. The schema has 1.1 MB. A new line in the schema changes two lines of each `@source` below it. A project can leave the file out of Git, because the compiler creates it again.
+- From the GitHub schema come 712 structs, 240 of them with an ID and 67 of them for input objects, 262 enums, 17 of them for interfaces, and 4,990 fields, of which 426 have arguments. The largest enum is `Node` with 240 variants. The file has 2.6 MB, or 0.23 MB with gzip. The schema has 1.1 MB. A new line in the schema changes two lines of each `@source` below it. A project can leave the file out of Git, because the compiler creates it again.
 
 ### `@readonly` and `@source`
 
@@ -382,7 +387,7 @@ PRs 1 to 4 are open. PRs 12 to 16 need only PRs 3 and 6, so they can be built at
 11. The generator writes only the provided fields that the project uses.
 12. `LineIndex` moves to the crate `line_index`, and `FileOffset` moves to `common_lang_types` (#2234). `LineIndex::utf16_len` no longer adds up the characters outside ASCII each time (#2244). Only PR 13 needs both.
 13. The crate `graphql_plugin` provides the structs, `Root.query` and the fields without arguments, with their functions.
-14. The crate provides enums, unions, and fields with arguments and input objects, in one PR each.
+14. The crate provides enums, unions, fields with arguments and input objects, and interfaces (#2252), in one PR each.
 15. The package `@isograph/graphql` has the four functions, which throw.
 16. `demos/pets` has its schema and a local GraphQL server, which answers every query of the schema.
 17. `demos/pets` has its pages. CI compiles them with the binary `isograph-graphql`, compares the generated files with the checked-in ones, and checks the types. The pages throw when they run. The GraphQL example in `mental-model.md` gets the types of its fields. The sentences there that a provided entity or field is not a declaration change in PRs 7 and 10.
@@ -400,10 +405,12 @@ The PRs build the recommendation.
 ## What was tested
 
 - The compiler of `i2` compiled the example of section 1 and a second project with lists that can be null, a nested list, a union and a type with an `id` but without `Node`. The provided fields were written as the author's fields, with the functions of the section "The library". `tsc` accepted an exact assertion of each type, with and without a selection set.
-- The crate of #2235 to #2238 gave the numbers for GitHub. `isograph format --check` accepted the file.
-- The crate read eight public schemas, of GitLab, WordPress, The Graph and five Hasura servers, without an error. Every field, argument, member and enum value is in the text, except interfaces, fields whose type is an interface, and what the query type does not reach without them. The compiler of #2226 accepted each text, after a script removed `@provided` and the `@readonly` of each `field` and declared the custom scalars. It reported only that a `field` in a `.iso` file has no function.
+- The crate of #2235 to #2238 and #2252 gave the numbers for GitHub. `isograph format --check` accepted the file.
+- The crate read eight public schemas, of GitLab, WordPress, The Graph and five Hasura servers, without an error. Every field, argument, member, enum value and variant of the types that the query type reaches is in the text.
+- A local merge of these PRs with the PRs of the plugin interface, `@source` and `@isograph/graphql` compiled the pets demo, GitHub and the eight schemas without an error, with the plugin in the config and a declaration of each custom scalar. `tsc` accepted the generated types.
+- With the same merge, an interface and a union with the same types and the same selection gave the same type, except for the name in `kind`. `tsc` accepted exact assertions of the types, also for an interface in a list, for one that can be null, and for one without variants. It accepted a page that selects two variants of GitHub's `Node`. The compiler rejected a variant that does not exist.
 - A page of the Presidents demo selected the fields `_service`, `_` and `_meta`, and `tsc` accepted it.
-- Not tested: `@provided` on a `field`, the provided text and its file, the generator, and the time that the plugin and the checks need for the GitHub schema.
+- Not tested: a page that runs, and the time that the plugin and the checks need for the GitHub schema.
 
 ## Not decided
 
