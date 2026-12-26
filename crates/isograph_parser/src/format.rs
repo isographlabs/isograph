@@ -1,7 +1,8 @@
 use intern::Lookup;
 use prelude::Postfix;
+use span::Span;
 
-use crate::layout::Layout;
+use crate::layout::{Group, Layout};
 use crate::{
     DeclarationKeyword, EntityDeclaration, LineEnding, ParsedIsoLiteral, RecordedToken,
     SelectableDeclaration, TypeAnnotation, TypeParameterList, VariableDeclarationList,
@@ -128,6 +129,25 @@ pub fn format_standalone_declaration(
     crate::layout::render(instructions(text, tokens), 80, line_ending, "", 0)
 }
 
+/// The tokens in `span` without the comments, formatted on one line.
+pub fn format_on_one_line(text: &str, tokens: &[RecordedToken], span: Span) -> String {
+    let is_inside = |token: &RecordedToken| {
+        token
+            .location
+            .is_some_and(|location| span.contains(location))
+    };
+    let first = tokens.iter().position(is_inside);
+    let last = tokens.iter().rposition(is_inside);
+    let tokens = first
+        .zip(last)
+        .map_or([].as_slice(), |(first, last)| &tokens[first..=last]);
+    let instructions = std::iter::once((Layout::Open(Group::Inline), ""))
+        .chain(instructions(text, tokens))
+        .chain(std::iter::once((Layout::Close, "")))
+        .filter(|(layout, _)| !matches!(layout, Layout::Comment(_)));
+    crate::layout::render(instructions, usize::MAX, LineEnding::Lf, "", 0)
+}
+
 fn instructions<'a>(
     text: &'a str,
     tokens: &'a [RecordedToken],
@@ -142,9 +162,10 @@ fn instructions<'a>(
 
 #[cfg(test)]
 mod tests {
-    use super::format_recorded;
+    use super::{format_on_one_line, format_recorded};
     use crate::{LineEnding, parse_iso_literal};
     use prelude::Postfix;
+    use span::Span;
 
     fn formatted(text: &str) -> String {
         let parsed = parse_iso_literal(text);
@@ -157,6 +178,21 @@ mod tests {
         assert_eq!(
             format_recorded("", parse_iso_literal("").reference(), LineEnding::Lf, "", 0),
             "\n"
+        );
+    }
+
+    #[test]
+    fn a_part_of_a_literal_is_formatted_on_one_line() {
+        let part = "fn(\n  // The user.\n  id: UserId\n  size: Option<Size>, // Pixels.\n)";
+        let text = format!("// A comment.\n{part} => Page(id, size) {{ name }}");
+        let start = text.find(part).expect("the text contains the part");
+        assert_eq!(
+            format_on_one_line(
+                text.as_str(),
+                parse_iso_literal(text.as_str()).tokens.as_slice(),
+                Span::from_usize(start, start + part.len()),
+            ),
+            "fn(id: UserId, size: Option<Size>)"
         );
     }
 
