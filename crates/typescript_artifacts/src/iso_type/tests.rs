@@ -2,9 +2,7 @@ use std::collections::BTreeMap;
 
 use indexmap::IndexSet;
 use intern::{Lookup, string_key::Intern};
-use iso_types::{
-    BuiltIn, EntityHead, IsoType, NamedEntity, Parameter, Payload, Shape, built_in, unit_type,
-};
+use iso_types::{EntityHead, IsoType, NamedEntity, Parameter, Payload, Shape, unit_type};
 use prelude::Postfix;
 
 use super::{iso_type_alias, typescript_parameters};
@@ -31,10 +29,6 @@ fn alias(name: &str, entity: &NamedEntity) -> String {
     let item = iso_type_alias(name.intern().to(), entity, &mut ModuleImports::default())
         .expect("the fixture uses valid member and type names");
     printed(item)
-}
-
-fn entry(name: &str) -> &'static BuiltIn {
-    built_in(name.intern().to()).expect("the fixture names a built-in entity")
 }
 
 fn primitive(name: &str) -> IsoType {
@@ -192,16 +186,27 @@ fn a_variant_refers_to_the_alias_of_its_payload() {
 
 #[test]
 fn option_brands_the_union_and_sorts_none_before_some() {
+    let variants = BTreeMap::from([
+        ("Some".intern().to(), IsoType::Parameter("T".intern().to())),
+        ("None".intern().to(), unit_type()),
+    ]);
     assert_eq!(
-        alias("Option", entry("Option").entity.reference()),
+        alias("Option", generic(Shape::Enum(variants)).reference()),
         r#"export type Option<T> = ({ readonly kind: "Option.None"; readonly value: null; } | { readonly kind: "Option.Some"; readonly value: T; }) & { readonly [nominal]: readonly ["Option", (value: T) => T]; };"#
     );
 }
 
 #[test]
 fn result_keeps_type_parameter_order_and_sorts_variants_by_name() {
+    let result = NamedEntity {
+        type_parameters: IndexSet::from(["T".intern().to(), "E".intern().to()]).into_boxed_slice(),
+        shape: Shape::Enum(BTreeMap::from([
+            ("Ok".intern().to(), IsoType::Parameter("T".intern().to())),
+            ("Err".intern().to(), IsoType::Parameter("E".intern().to())),
+        ])),
+    };
     assert_eq!(
-        alias("Result", entry("Result").entity.reference()),
+        alias("Result", result.reference()),
         r#"export type Result<T, E> = ({ readonly kind: "Result.Err"; readonly value: E; } | { readonly kind: "Result.Ok"; readonly value: T; }) & { readonly [nominal]: readonly ["Result", (value: T) => T, (value: E) => E]; };"#
     );
 }
@@ -218,7 +223,7 @@ fn a_single_variant_needs_no_union() {
 #[test]
 fn empty_enums_have_distinct_kinds_and_an_impossible_payload() {
     assert_eq!(
-        alias("Never", entry("Never").entity.reference()),
+        alias("Never", plain(Shape::Enum(BTreeMap::new())).reference()),
         r#"export type Never = { readonly kind: "Never"; readonly value: never; };"#
     );
     assert_eq!(
