@@ -7,7 +7,7 @@ import {
   createReferenceCountedPointer,
   type ReferenceCountedPointer,
 } from '@isograph/reference-counted-pointer';
-import { createConstantCell, type ReadonlyCell } from './cell';
+import { createConstantCell, type DataCell, type ReadonlyCell } from './cell';
 import type { Equal } from './isoTypes';
 
 /**
@@ -209,7 +209,7 @@ type FieldInput = {
    * The object of the selection set that the field's declaration reads, in a
    * cell. The objects of nested selection sets are not in cells.
    */
-  readonly data: ReadonlyCell<SelectionData> | null;
+  readonly data: DataCell<SelectionData> | null;
   readonly parameters: ReadonlyArray<unknown>;
   readonly self: unknown;
 };
@@ -265,6 +265,17 @@ export const applyDirectly = <R>(
   mergedSelectionSet: (constructRecord) => constructRecord(record),
   readerSelectionSet: (constructed, read) => read(constructed),
 });
+
+/**
+ * The `ConstructedField` of a field whose record is computed from `data`.
+ * `recordOf` returns the record for an object of `data`. It must be pure,
+ * because a store can call it again for a later object.
+ */
+export const applyCell = <T, R>(
+  data: DataCell<T>,
+  recordOf: (value: T) => R,
+): ReturnType<typeof applyDirectly<R>> =>
+  applyDirectly(recordOf(data.getUnsafe()));
 
 const noCleanup: CleanupFn = () => {};
 
@@ -565,7 +576,9 @@ function constructField(
     data:
       step.data == null
         ? null
-        : createConstantCell(selectionData(step.data, values)),
+        : (createConstantCell(
+            selectionData(step.data, values),
+          ) as DataCell<SelectionData>),
     parameters,
     self,
   });

@@ -1,4 +1,4 @@
-import type { ReadonlyCell } from '@isograph/runtime';
+import type { DataCell } from '@isograph/runtime';
 import type { President__RevealFunFact__output_type } from '../../../../entities/President/fields/RevealFunFact/output_type';
 import type { President__ZoomablePortrait__output_type } from '../../../../entities/President/fields/ZoomablePortrait/output_type';
 import type { President__tabTitle__output_type } from '../../../../entities/President/fields/tabTitle/output_type';
@@ -15,7 +15,7 @@ type Type0__Term = {
   } | null;
 };
 export type Root__GalleryPage__param = {
-  readonly data: ReadonlyCell<{
+  readonly data: DataCell<{
     readonly Stepper: Root__Stepper__output_type;
     readonly predecessor: ReturnType<typeof Root__neighbor__read<Type0__Term>>;
     readonly successor: ReturnType<typeof Root__neighbor__read<Type0__Term>>;

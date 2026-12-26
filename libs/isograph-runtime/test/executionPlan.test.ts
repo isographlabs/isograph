@@ -1,6 +1,7 @@
 import { joinCleanups, type ItemCleanupPair } from '@isograph/disposable-types';
 import { beforeEach, describe, expect, expectTypeOf, test } from 'vitest';
 import {
+  applyCell,
   applyDirectly,
   createNoopStore,
   execute as executeInStore,
@@ -15,6 +16,7 @@ import {
   transpose,
   wholeRecord,
   wrapPromise,
+  type DataCell,
   type NestedPlan,
   type PromiseWrapper,
   type ReadonlyCell,
@@ -37,7 +39,7 @@ beforeEach(() => {
 });
 
 type Input = {
-  readonly data: ReadonlyCell<{ readonly [alias: string]: unknown }> | null;
+  readonly data: DataCell<{ readonly [alias: string]: unknown }> | null;
   readonly parameters: ReadonlyArray<unknown>;
   readonly self: unknown;
 };
@@ -247,6 +249,36 @@ test('a `fn` whose plan has no value throws', () => {
   expect(() => execute([], [], null)).toThrow(
     'The plan of a `fn` has no value to return.',
   );
+});
+
+test('a field with `applyCell` points to the record computed from `data`', () => {
+  const plan: ExecutionPlan = [
+    {
+      kind: 'ConstructOpaqueField',
+      field: () => 1909,
+      identity: null,
+      selfKey: null,
+      args: [],
+      data: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: ({ data }: Input) => applyCell(data!, ({ start }) => start),
+      identity: null,
+      selfKey: null,
+      args: [],
+      data: [select('start', 0)],
+      nested: wholeRecord,
+    },
+  ];
+  expect(execute(plan, [], null)[0]).toBe(1909);
+});
+
+test('`applyCell` accepts only `data`', () => {
+  const apply = (own: ReadonlyCell<string>) =>
+    // @ts-expect-error A store does not follow a cell of the author.
+    applyCell(own, (value) => value);
+  expectTypeOf(apply).returns.not.toBeAny();
 });
 
 test('the runtime asks the store of the page for each field with an identity', () => {

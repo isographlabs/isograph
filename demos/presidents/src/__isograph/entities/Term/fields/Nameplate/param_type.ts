@@ -1,4 +1,4 @@
-import type { ReadonlyCell } from '@isograph/runtime';
+import type { DataCell } from '@isograph/runtime';
 import type { Name__asString__read } from '../../../../entities/Name/fields/asString/output_type';
 import type { President__NameplateControls__output_type } from '../../../../entities/President/fields/NameplateControls/output_type';
 import type { String__uppercase__read } from '../../../../entities/String/fields/uppercase/output_type';
@@ -6,7 +6,7 @@ import type { Term__yearsInOffice__read } from '../../../../entities/Term/fields
 import type { Name, TermNumber } from '../../../../types';
 
 export type Term__Nameplate__param = {
-  readonly data: ReadonlyCell<{
+  readonly data: DataCell<{
     readonly number: TermNumber;
     readonly president: {
       readonly NameplateControls: President__NameplateControls__output_type;

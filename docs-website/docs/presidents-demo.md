@@ -52,7 +52,7 @@ The Stepper uses `when Some { number }` because it needs only a neighbor’s num
 
 ## How components share a cell
 
-The function of a field receives the object of its selection set in a cell, `data`. A component starts with `useCell(data)`, which returns the object. A function that needs a value only while it constructs the field calls `data.getUnsafe()`, as `Term.predecessor` does for the number in its URL. [`tabTitle`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/tabTitle.ts) is not a component and sets the title of the tab, so it calls `data.subscribe`. The value of these cells never changes yet.
+The function of a field receives the object of its selection set in a cell, `data`. A component starts with `useCell(data)`, which returns the object. A function that needs a value only while it constructs the field calls `data.getUnsafe()`, as `President.Portrait` does for the name in its line of the log. `Term.yearsInOffice` computes its text from `data`, so it returns `applyCell(data, ({ start, end }) => …)`. [`tabTitle`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/tabTitle.ts) is not a component and sets the title of the tab, so it calls `data.subscribe`. The value of these cells never changes yet.
 
 Each mutable field returns a cell that components read with `useCell` from `@isograph/react`. Calling `set` updates every component subscribed to that cell.
 
