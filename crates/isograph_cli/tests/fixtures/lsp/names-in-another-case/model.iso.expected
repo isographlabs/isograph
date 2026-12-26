@@ -1,0 +1,7 @@
+struct User {
+  name: String
+}
+
+struct USER {
+  a: Number
+}

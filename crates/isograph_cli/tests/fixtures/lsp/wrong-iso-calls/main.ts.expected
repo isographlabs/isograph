@@ -1,0 +1,24 @@
+const name = 'x';
+iso(`
+  struct Name(String)
+`)<string>();
+iso(`
+  enum Kind {
+    A
+    B
+  }
+`)();
+iso(`field Root.a`, 1)(f);
+iso()(f);
+iso(`field Root.${name}`)(f);
+iso(``)(f);
+iso('field Root.b')(f);
+iso(`nothing`)(f);
+export const then = iso(`
+  field Root.then
+`)(f);
+export const c = iso(`
+  field Root.c {
+    then
+  }
+`)(f);

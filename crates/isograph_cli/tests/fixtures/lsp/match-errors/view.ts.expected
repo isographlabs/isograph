@@ -1,0 +1,105 @@
+export const Tag = iso(`
+  entity Tag
+`)<string>();
+export const c0 = iso(`
+  field Root.event to Option<String>
+`)(f);
+export const c1 = iso(`
+  field Root.names to Array<String>
+`)(f);
+export const c2 = iso(`
+  field Root.tag to Tag
+`)(f);
+export const c3 = iso(`
+  field Root.point to Point
+`)(f);
+export const c4 = iso(`
+  field<T> Array<T>.first to T
+`)(f);
+export const c5 = iso(`
+  field Root.plain
+`)(f);
+export const c6 = iso(`
+  field Root.missing {
+    match event {
+      Some => {}
+    }
+  }
+`)(f);
+export const c7 = iso(`
+  field Root.again {
+    match event {
+      Some => {}
+      Some => {}
+      None => {}
+    }
+  }
+`)(f);
+export const c8 = iso(`
+  field Root.last {
+    match event {
+      _ => {}
+      None => {}
+    }
+  }
+`)(f);
+export const c9 = iso(`
+  field Root.unknown {
+    match event {
+      Nope => {}
+      _ => {}
+    }
+  }
+`)(f);
+export const c10 = iso(`
+  field Root.onList {
+    match names {
+      A => {}
+    }
+  }
+`)(f);
+export const c11 = iso(`
+  field Root.onTag {
+    match tag {
+      A => {}
+    }
+  }
+`)(f);
+export const c12 = iso(`
+  field Root.onPoint {
+    match point {
+      A => {}
+    }
+  }
+`)(f);
+export const c13 = iso(`
+  field<T> Array<T>.onParameter {
+    match first {
+      A => {}
+    }
+  }
+`)(f);
+export const c14 = iso(`
+  field Root.onPlain {
+    match plain {
+      A => {}
+    }
+  }
+`)(f);
+export const c15 = iso(`
+  field Root.payload {
+    match event {
+      Some => match {
+        A => {}
+      }
+      None => {}
+    }
+  }
+`)(f);
+export const c16 = iso(`
+  field Root.variant {
+    event {
+      when Nope {}
+    }
+  }
+`)(f);

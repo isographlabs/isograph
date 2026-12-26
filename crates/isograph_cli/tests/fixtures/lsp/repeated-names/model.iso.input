@@ -1,0 +1,9 @@
+struct Keys { a: Number, a: String }
+struct Ids { a: String @id, b: String @id }
+enum Variants { A, B, A }
+struct Payload(String, Number)
+enum Payloads { A(String, Number), B() }
+struct Tuple<t>(t)
+struct Hides<Keys>(Keys)
+struct Applied<T>(T<Number>)
+struct Twice<T, T>(T)

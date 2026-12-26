@@ -1,0 +1,28 @@
+export const c0 = iso(`
+  field Root.a(b: Number, b: Number)
+`)(f);
+export const c1 = iso(`
+  field Root.c(true: Number)
+`)(f);
+export const c2 = iso(`
+  field Root.d<t>(a: t)
+`)(f);
+export const c3 = iso(`
+  field Root.e<Keys>(a: Keys)
+`)(f);
+export const c4 = iso(`
+  field Root.f<T>(a: T<Number>)
+`)(f);
+export const c5 = iso(`
+  field Root.k
+`)(f);
+export const c6 = iso(`
+  field Root.j {
+    k
+    k
+  }
+`)(f);
+export const c7 = iso(`fn(a: Number, a: Number) => m(a)`)(f);
+export const c8 = iso(`
+  field Root.m(a: Number)
+`)(f);

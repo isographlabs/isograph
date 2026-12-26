@@ -1,0 +1,8 @@
+export const H = iso(`entity H @`)<string>();
+export const I = iso(`entity I @disposable`)<string>();
+export const c0 = iso(`field Root.a @disposable @disposable`)(f);
+export const c1 = iso(`field Root.b @disposable(1)`)(f);
+export const c2 = iso(`field Root.c(a: Number @id)`)(f);
+export const c3 = iso(`fn() => a @disposable`)(f);
+export const c4 = iso(`fn() => a @description("x")`)(f);
+export const c5 = iso(`field Root.d { a @description("x") }`)(f);

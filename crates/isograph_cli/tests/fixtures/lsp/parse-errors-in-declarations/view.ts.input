@@ -1,0 +1,15 @@
+iso(`entity`)<string>();
+export const name = iso(`field Root.name`)(f);
+export const withoutType = iso(`field`)(f);
+export const withoutPeriod = iso(`field Root`)(f);
+export const withoutName = iso(`field Root.`)(f);
+export const unclosedParameters = iso(`field Root.unclosedParameters(`)(f);
+export const parameterWithoutName = iso(`field Root.parameterWithoutName(: Number)`)(f);
+export const parameterWithoutType = iso(`field Root.parameterWithoutType(a)`)(f);
+export const numberAsTypeParameter = iso(`field Root.numberAsTypeParameter<5>(a: Number)`)(f);
+export const withoutResultType = iso(`field Root.withoutResultType to`)(f);
+export const withExtraName = iso(`field Root.withExtraName extra`)(f);
+export const withExtraString = iso(`field Root.withExtraString "text"`)(f);
+export const fnWithoutAnything = iso(`fn`)(f);
+export const fnWithoutParameters = iso(`fn => name`)(f);
+export const fnWithoutArrow = iso(`fn() name`)(f);

@@ -1,0 +1,15 @@
+export const c0 = iso(`
+  field Root.a<T>(value: T) {
+    a<Array<T>>([value])
+  }
+`)(f);
+export const c1 = iso(`
+  field Root.b<T>(value: T) {
+    c<T>(value)
+  }
+`)(f);
+export const c2 = iso(`
+  field Root.c<T>(value: T) {
+    b<Array<T>>([value])
+  }
+`)(f);

@@ -1,0 +1,4 @@
+export const c0 = iso(`field Root.name`)(f);
+export const c1 = iso(`field Root.Name`)(f);
+export const c2 = iso(`field<T> Array<T>.x`)(f);
+export const c3 = iso(`field<T> Array<T>.X`)(f);

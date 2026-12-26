@@ -1,0 +1,11 @@
+enum { Compact }
+enum WithoutVariants
+enum WithNumber { 5 }
+enum WithUnclosedPayload { Custom(String }
+struct
+struct WithoutPayload
+struct WithoutKey { : }
+struct KeyWithoutColon { name }
+struct KeyWithoutType { name: }
+struct UnknownEscape(String) @description("\q")
+struct HalfOfACharacter(String) @description("\ud800")

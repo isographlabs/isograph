@@ -1,0 +1,7 @@
+struct Range {
+  from: Number
+}
+
+enum Size {
+  Compact
+}

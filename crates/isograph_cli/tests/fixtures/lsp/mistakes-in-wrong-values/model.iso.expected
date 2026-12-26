@@ -1,0 +1,11 @@
+struct Range {
+  from: Number
+  until: Number
+}
+
+enum Size {
+  Compact
+  Custom(Number)
+}
+
+struct Id(Number)

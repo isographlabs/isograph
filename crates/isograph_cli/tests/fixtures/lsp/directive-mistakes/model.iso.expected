@@ -1,0 +1,17 @@
+struct A @description("a") @description("b") {
+  a: Number @id(1)
+}
+
+struct B @description {
+  a: Number @nope
+}
+
+struct C(String) @description(["a"])
+
+struct D(String) @description(b)
+
+struct E(String) @description(Missing(1))
+
+struct F(String) @description(1)
+
+struct G(String) @description(: 1)

@@ -1,0 +1,7 @@
+enum Choice<A, B> { A(A), B(B) }
+struct S {
+  a: Choice<Number>
+  b: Option
+  c: Tag<Number>
+  d: Option<Missing, Number>
+}

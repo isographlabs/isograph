@@ -1,0 +1,31 @@
+export const c0 = iso(`
+  field Root.x to User
+`)(f);
+export const c1 = iso(`
+  field Root.page {
+    load: fn() => {
+      a: x
+      a: x
+    }
+  }
+`)(f);
+export const c2 = iso(`
+  field Root.page2 {
+    load: fn() => x @nope
+  }
+`)(f);
+export const c3 = iso(`
+  field Root.page3 {
+    load: fn() => {
+      b: x @disposable
+    }
+  }
+`)(f);
+export const c4 = iso(`
+  field Root.page4 {
+    y: fn() => fn() => {
+      a: x
+      a: x
+    }
+  }
+`)(f);

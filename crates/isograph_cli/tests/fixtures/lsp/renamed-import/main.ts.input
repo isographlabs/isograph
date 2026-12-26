@@ -1,0 +1,4 @@
+import { iso as graph } from './__isograph/iso';
+export const a = graph(`field Root.a`)(f);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"}}}

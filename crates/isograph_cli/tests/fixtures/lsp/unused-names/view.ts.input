@@ -1,0 +1,7 @@
+export const c0 = iso(`field Root.page`)(f);
+export const c1 = iso(`fn(n: Number) => page`)(f);
+export const c2 = iso(`fn<T>() => page`)(f);
+export const c3 = iso(`field<T> Root.a`)(f);
+export const c4 = iso(`field Root.b<T>`)(f);
+export const c5 = iso(`field Root.c { load: fn(n: Number) => page }`)(f);
+export const c6 = iso(`field Root.d { load: fn<T>() => page }`)(f);

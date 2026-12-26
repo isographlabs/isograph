@@ -1,0 +1,13 @@
+export const c0 = iso(`
+  field Root.take<T>(v: Option<T>)
+`)(f);
+export const c1 = iso(`
+  field Root.page<T>(x: T) {
+    take<T>(Option<T>.Some(x))
+  }
+`)(f);
+export const c2 = iso(`
+  field Root.wrap<T>(x: T) {
+    take<T>(Option<T> { a: x })
+  }
+`)(f);

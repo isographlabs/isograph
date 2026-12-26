@@ -25,7 +25,7 @@ A release build at `e382889db` measured the daemon after `isograph errors` on th
 - At depth 18 it used 70 MB.
 - At depth 20 it used 247 MB, and the generated `param_type.ts` was 3,684 bytes.
 
-The owner deferred the fix because only a deep chain of fields that repeat their type parameter reaches these sizes. The [hover fixture](../../../crates/isograph_cli/tests/fixtures/lsp/type-growth/main.ts.input) shows the type doubling over three levels.
+The owner deferred the fix because only a deep chain of fields that repeat their type parameter reaches these sizes. The [hover fixture](../../../crates/isograph_cli/tests/fixtures/lsp/generic-selection/main.ts.input) shows the type doubling over three levels.
 
 ## What needs to change, in order
 

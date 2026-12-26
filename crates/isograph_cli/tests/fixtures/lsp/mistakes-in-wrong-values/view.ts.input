@@ -1,0 +1,12 @@
+export const c0 = iso(`field Root.n(v: Number)`)(f);
+export const c1 = iso(`field Root.z(v: Size)`)(f);
+export const c2 = iso(`field Root.i(v: Id)`)(f);
+export const c3 = iso(`field Root.r(v: Range)`)(f);
+export const c4 = iso(`field Root.p1 { n(Missing(Lost.A)) }`)(f);
+export const c5 = iso(`field Root.p2 { n(Missing { a: Lost.A }) }`)(f);
+export const c6 = iso(`field Root.p3 { z(Size.Nope(Lost.A)) }`)(f);
+export const c7 = iso(`field Root.p4 { z(Missing.A(Lost.A)) }`)(f);
+export const c8 = iso(`field Root.p5 { i(Id { a: Lost.A }) }`)(f);
+export const c9 = iso(`field Root.p6 { r(Range(Lost.A)) }`)(f);
+export const c10 = iso(`field Root.p7 { r(Range { from: Lost.A, until: 1, nope: Lost.B }) }`)(f);
+export const c11 = iso(`field Root.p8 { n(Missing(unknown)) }`)(f);

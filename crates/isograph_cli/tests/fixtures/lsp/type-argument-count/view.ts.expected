@@ -1,0 +1,27 @@
+export const Tag = iso(`
+  entity Tag
+`)<string>();
+export const c0 = iso(`
+  field Root.a to Choice<Number>
+`)(f);
+export const c1 = iso(`
+  field Root.g<T>(v: T) to T
+`)(f);
+export const c2 = iso(`
+  field Root.b {
+    g<Number, String>(1)
+  }
+`)(f);
+export const c3 = iso(`
+  field Root.c {
+    g(1)
+  }
+`)(f);
+export const c4 = iso(`
+  field Root.d {
+    g<Missing>(1)
+  }
+`)(f);
+export const c5 = iso(`
+  field Option.e
+`)(f);
