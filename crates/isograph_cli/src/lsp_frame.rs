@@ -3,6 +3,8 @@ use std::io::{self, BufRead, Read};
 use lsp_server::Message;
 use prelude::Postfix;
 
+const CONTENT_LENGTH: &str = "Content-Length";
+
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum ReadMessageError {
     #[error("{0}")]
@@ -34,7 +36,7 @@ impl Frame {
             return None.wrap_ok();
         };
         let message = parse(body.as_slice())?;
-        let mut bytes = format!("Content-Length: {}\r\n\r\n", body.len()).into_bytes();
+        let mut bytes = format!("{CONTENT_LENGTH}: {}\r\n\r\n", body.len()).into_bytes();
         bytes.extend(body);
         Frame { bytes, message }.wrap_some().wrap_ok()
     }
@@ -84,7 +86,7 @@ fn read_content_length(reader: &mut impl BufRead) -> Result<Option<u64>, ReadMes
         let Some((name, value)) = header.split_once(": ") else {
             return ReadMessageError::MalformedHeader(header.to_owned()).wrap_err();
         };
-        if name.eq_ignore_ascii_case("Content-Length") {
+        if name.eq_ignore_ascii_case(CONTENT_LENGTH) {
             size = value
                 .parse::<u64>()
                 .map_err(ReadMessageError::ContentLength)?
