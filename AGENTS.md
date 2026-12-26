@@ -68,7 +68,8 @@ For features, parser, type system and code generation changes, an independent su
 - For every change, identify its consumer, justify the shape against simpler alternatives and cite the upstream or i2 pattern at `path:line`. Report conflicts with the mental model even when the PR follows the refactor doc.
 - A PR that breaks a rule of "Validate on demand" or of `pico.md` does not land, even when the code around it breaks the same rule. A fix that adds one more check for a broken part is a sign that a function asks for the wrong thing. Report that cause.
 - A Clippy lint with only uncontroversial fixes merges after green CI. Bring design decisions to the owner.
-- A PR that only removes something that nothing uses, such as a dependency or a derive, merges after green CI without the owner’s approval.
+- A trivial change that is not controversial needs no approval of the owner, and it can land without a PR once the tests of CI pass. Examples are moved code, a new type or function that prepares a later change, a removal of something that nothing uses, and a refactor that changes no behavior. A change of behavior, of the iso syntax, of the execution plan or of an API for authors always gets a PR.
+- A PR that only adds an invariant, such as a panic or a thrown error in a state that cannot occur, lands after its review and green CI without the owner’s approval.
 
 ## Choose the narrowest reader
 
