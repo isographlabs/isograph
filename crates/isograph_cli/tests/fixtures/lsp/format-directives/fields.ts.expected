@@ -1,0 +1,32 @@
+export const Image = iso(`
+  entity Image @description("A picture.")
+`)<string>();
+export const short = iso(`
+  field Root.short(id: Number @description("The key.")) @disposable
+`)(read);
+export const both = iso(`
+  field Root.both to Number @disposable @description("Two directives.")
+`)(read);
+export const long = iso(`
+  field Root.long to Number @description(
+    "A text that is too long for the line of the header."
+  )
+`)(read);
+export const body = iso(`
+  field Root.body @description(
+    "A text that is too long for the line of the header."
+  ) {
+    short(1)
+  }
+`)(read);
+export const everything = iso(`
+  field Root.everything(
+    first: Number @description(
+      "A text that is too long for a line with another parameter."
+    )
+    second: Number
+  ) to Number @disposable @description("Short.") {
+    short(1)
+  }
+`)(read);
+iso(`fn(id: Number @description("The key.")) => short(id)`);

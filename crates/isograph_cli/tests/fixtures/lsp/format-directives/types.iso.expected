@@ -1,0 +1,28 @@
+/* Before a struct with a directive. */
+struct UserId(String) @description("The key.")
+
+struct LongText(String) @description(
+  "This description does not fit on the line of the declaration."
+)
+
+struct Account<T> @description("Somebody.") {
+  id: UserId @id @description("Never changes.")
+  name: String @description(
+    "The name that every other user reads, so it has to be polite."
+  )
+
+  item: T
+} // On the line of the closing brace.
+enum Size @description("How large.") {
+  Compact @description("Small.")
+  Custom(Number) @description(
+    "The width in pixels, which has to be a positive number."
+  )
+  Full
+}
+
+// Between an enum and an empty one.
+
+enum Nothing @description("No values.") {}
+
+struct Empty {}

@@ -1,0 +1,140 @@
+iso(`
+  struct Point {
+    x: Number
+    y: Number
+  }
+`);
+iso(`
+  struct Line {
+    from: Point
+    to: Point
+    label: Option<String>
+  }
+`);
+iso(`
+  struct Nothing {}
+`);
+iso(`
+  struct Id(String)
+`);
+iso(`
+  enum Shape {
+    Dot
+    Circle(Point)
+    Polygon(Array<Point>)
+  }
+`);
+export const move = iso(`
+  field Root.move(point: Point)
+`)(read);
+export const draw = iso(`
+  field Root.draw(line: Line)
+`)(read);
+export const show = iso(`
+  field Root.show(shape: Shape)
+`)(read);
+export const find = iso(`
+  field Root.find(id: Id)
+`)(read);
+export const clear = iso(`
+  field Root.clear(nothing: Nothing)
+`)(read);
+export const add = iso(`
+  field Root.add(rows: Array<Array<Number>>)
+`)(read);
+export const log = iso(`
+  field Root.log(text: String, count: Number, urgent: Boolean)
+`)(read);
+export const records = iso(`
+  field Root.records {
+    move(Point { x: 1, y: -2.5e3 })
+    clear(Nothing {})
+  }
+`)(read);
+export const wrapped = iso(`
+  field Root.wrapped {
+    find(Id("a, b { c }"))
+    log("(", 0, true)
+  }
+`)(read);
+export const variants = iso(`
+  field Root.variants {
+    show(Shape.Dot)
+    show2: show(Shape.Circle(Point { x: 1, y: 2 }))
+  }
+`)(read);
+export const arrays = iso(`
+  field Root.arrays {
+    add([])
+    rows: add([[1, 2], [], [3]])
+  }
+`)(read);
+export const lines = iso(`
+  field Root.lines {
+    move(Point { x: 1, y: 2 })
+    add([[1], [2]])
+  }
+`)(read);
+export const longArguments = iso(`
+  field Root.longArguments {
+    log(
+      "This text and the arguments after it do not fit on one line."
+      1000
+      false
+    )
+  }
+`)(read);
+export const longRecord = iso(`
+  field Root.longRecord {
+    draw(
+      Line {
+        from: Point { x: 1000, y: 2000 }
+        to: Point { x: 3000, y: 4000 }
+        label: Option<String>.None
+      }
+    )
+  }
+`)(read);
+export const longNestedRecord = iso(`
+  field Root.longNestedRecord {
+    draw(
+      Line {
+        from: Point {
+          x: 1000000000000000000
+          y: 2000000000000000000000000000000000000000000000
+        }
+        to: Point { x: 3000, y: 4000 }
+        label: Option<String>.Some("A label that is long.")
+      }
+    )
+  }
+`)(read);
+export const longArray = iso(`
+  field Root.longArray {
+    add(
+      [
+        [1000000, 2000000, 3000000]
+        [4000000, 5000000, 6000000]
+        [7000000, 8000000, 9000000]
+      ]
+    )
+  }
+`)(read);
+export const longVariant = iso(`
+  field Root.longVariant {
+    show(
+      Shape.Polygon(
+        [
+          Point { x: 1000, y: 2000 }
+          Point { x: 3000, y: 4000 }
+          Point { x: 5000, y: 6000 }
+        ]
+      )
+    )
+  }
+`)(read);
+export const variables = iso(`
+  field Root.variables(point: Point, shapes: Array<Shape>) {
+    move(point)
+  }
+`)(read);

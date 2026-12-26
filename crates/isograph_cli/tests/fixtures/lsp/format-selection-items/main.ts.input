@@ -1,0 +1,16 @@
+iso(`struct User { id: Number, name: String }`);
+export const user = iso(`field Root.user(id: Number) to User`)(read);
+export const friend = iso(`field Root.friend to Option<User>`)(read);
+export const search = iso(`field Root.search<T>(first: T, second: Number, third: Number) to Option<User>`)(read);
+export const aliases = iso(`field Root.aliases{one:friend,two:user(1){userId:id,name}}`)(read);
+export const sets = iso(`field Root.sets{header:{friend},footer:{inner:{friend}},empty:{}}`)(read);
+export const variants = iso(`field Root.variants{friend{when Some{name,id},none:when None{}}}`)(read);
+export const functions = iso(`field Root.functions{load:fn()=>friend,fn(id:Number)=>user(id){name},set:fn()=>{friend,user(1)},nested:fn(id:Number)=>fn()=>user(id),typed:fn<T>(first:T)=>search<T>(first,1,2)}`)(read);
+export const functionsOfMatch = iso(`field Root.functionsOfMatch{open:fn()=>match friend{Some=>{name},None=>{}}}`)(read);
+export const longFunction = iso(`field Root.longFunction{open:fn(firstParameterWithALongName:Number,secondParameterWithALongName:Number)=>search<Number>(firstParameterWithALongName,secondParameterWithALongName,1){when Some{name}}}`)(read);
+export const matches = iso(`field Root.matches{match search<Number>(1,2,3){Some=>{name},_=>{}},other:match friend{None=>{},Some=>{id,nested:{name}}}}`)(read);
+export const longMatch = iso(`field Root.longMatch{match search<Number>(100000000000000000000,200000000000000000000,300000000000000000000){Some=>{name},_=>{}}}`)(read);
+export const fn = iso(`field Root.fn`)(read);
+export const when = iso(`field Root.when to User`)(read);
+export const match = iso(`field Root.match`)(read);
+export const keywords = iso(`field Root.keywords{fn,when{name},match,field:fn}`)(read);
