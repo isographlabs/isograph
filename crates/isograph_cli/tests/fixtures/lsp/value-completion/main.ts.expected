@@ -1,0 +1,23 @@
+export const Term = iso(`
+  entity Term
+`)<number>();
+iso(`
+  struct Range {
+    from: Number
+    until: Option<Number>
+  }
+`);
+iso(`
+  struct Years(Number)
+`);
+export const between = iso(`
+  field Term.between(ranges: Array<Range>)
+`)(list);
+export const during = iso(`
+  field Term.during(years: Years)
+`)(list);
+export const Row = iso(`
+  field Term.Row(limit: Number, name: String) {
+    during(Years(
+  }
+`)(row);

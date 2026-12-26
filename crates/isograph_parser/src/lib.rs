@@ -44,7 +44,7 @@ pub use chunk::{
     ChunkedGroup, ChunkedGroupPath, ChunkedLevel, ChunkedLevelPath, ChunkedRoot, ChunkedRootPath,
     CloseBracketPath, NonBracketTokenPath, OpenBracketPath, SeparatorToken, Slot, SlotEnd,
     UnclosedAngle, UnclosedAnglePath, UnparsedChunkItems, UnparsedChunkItemsParent,
-    UnparsedChunkItemsPath, every_item, items_that_parsed, positioned_items,
+    UnparsedChunkItemsPath, every_item, items_that_parsed, positioned_items, slot_index,
 };
 pub use comment::{Comment, Spacing, UNCLOSED_COMMENT};
 pub use directives::{

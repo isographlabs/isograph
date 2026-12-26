@@ -1,0 +1,24 @@
+export const Term = iso(`entity Term`)<number>();
+iso(`struct Range { from: Number, until: Option<Number> }`);
+iso(`struct Years(Number)`);
+export const between = iso(`field Term.between(ranges: Array<Range>)`)(list);
+export const during = iso(`field Term.during(years: Years)`)(list);
+export const Row = iso(`
+  field Term.Row(limit: Number, name: String) {
+    between()
+  }
+`)(row);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":12}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":2},"contentChanges":[{"text":"export const Term = iso(`entity Term`)<number>();\niso(`struct Range { from: Number, until: Option<Number> }`);\niso(`struct Years(Number)`);\nexport const between = iso(`field Term.between(ranges: Array<Range>)`)(list);\nexport const during = iso(`field Term.during(years: Years)`)(list);\nexport const Row = iso(`\n  field Term.Row(limit: Number, name: String) {\n    between([\n  }\n`)(row);\n"}]}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":13}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":3},"contentChanges":[{"text":"export const Term = iso(`entity Term`)<number>();\niso(`struct Range { from: Number, until: Option<Number> }`);\niso(`struct Years(Number)`);\nexport const between = iso(`field Term.between(ranges: Array<Range>)`)(list);\nexport const during = iso(`field Term.during(years: Years)`)(list);\nexport const Row = iso(`\n  field Term.Row(limit: Number, name: String) {\n    between([Range { from:  }])\n  }\n`)(row);\n"}]}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":27}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":4},"contentChanges":[{"text":"export const Term = iso(`entity Term`)<number>();\niso(`struct Range { from: Number, until: Option<Number> }`);\niso(`struct Years(Number)`);\nexport const between = iso(`field Term.between(ranges: Array<Range>)`)(list);\nexport const during = iso(`field Term.during(years: Years)`)(list);\nexport const Row = iso(`\n  field Term.Row(limit: Number, name: String) {\n    between([Range { from: 1, until: \n  }\n`)(row);\n"}]}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":37}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":5},"contentChanges":[{"text":"export const Term = iso(`entity Term`)<number>();\niso(`struct Range { from: Number, until: Option<Number> }`);\niso(`struct Years(Number)`);\nexport const between = iso(`field Term.between(ranges: Array<Range>)`)(list);\nexport const during = iso(`field Term.during(years: Years)`)(list);\nexport const Row = iso(`\n  field Term.Row(limit: Number, name: String) {\n    between([Range { from: 1, until: Option.Some() }])\n  }\n`)(row);\n"}]}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":49}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":6},"contentChanges":[{"text":"export const Term = iso(`entity Term`)<number>();\niso(`struct Range { from: Number, until: Option<Number> }`);\niso(`struct Years(Number)`);\nexport const between = iso(`field Term.between(ranges: Array<Range>)`)(list);\nexport const during = iso(`field Term.during(years: Years)`)(list);\nexport const Row = iso(`\n  field Term.Row(limit: Number, name: String) {\n    during()\n  }\n`)(row);\n"}]}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":11}}}
+{"jsonrpc":"2.0","method":"textDocument/didChange","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts","version":7},"contentChanges":[{"text":"export const Term = iso(`entity Term`)<number>();\niso(`struct Range { from: Number, until: Option<Number> }`);\niso(`struct Years(Number)`);\nexport const between = iso(`field Term.between(ranges: Array<Range>)`)(list);\nexport const during = iso(`field Term.during(years: Years)`)(list);\nexport const Row = iso(`\n  field Term.Row(limit: Number, name: String) {\n    during(Years(\n  }\n`)(row);\n"}]}}
+{"jsonrpc":"2.0","id":7,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":7,"character":17}}}

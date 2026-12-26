@@ -8,6 +8,7 @@ mod declaration_index;
 mod directive_set;
 mod entity_definition;
 mod execution_plan;
+mod expected_type;
 mod field_declaration;
 mod field_key;
 mod file_span;
@@ -62,6 +63,7 @@ pub use execution_plan::{
     PlanReader, PlanSelectionSet, PlanStep, ValueIndex, VariantStep, composed_selection_set,
     loadable_record_plan_key, nested_record_plan, record_plan_keys,
 };
+pub use expected_type::{entities_for_value, expected_type, variables_for_value};
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, CapturedVariable, FieldSelf, FieldTypeParameters,
     NestedSelectionSet, ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable, ReaderMatch,
@@ -110,7 +112,7 @@ pub use selectable_for_path::{
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use type_parameter_for_path::{
     annotation_that_can_name_a_type_parameter, type_parameter_for_path,
-    type_parameters_for_annotation, variable_for_path, variables_in_scope,
+    type_parameters_for_annotation, variable_for_path,
 };
 pub use validation::{
     SelectableKey, directives_to_add, entities_ignoring_case, fields_ignoring_case,

@@ -1,22 +1,25 @@
 use std::collections::HashMap;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, SelectableName, VariantName};
-use iso_types::{IsoType, root_type};
+use indexmap::set::Slice;
+use iso_types::{IsoType, TypeParameterName, root_type};
 use isograph_parser::{
     ArgumentListParent, ArgumentPath, ArmPattern, IsographResolutionNode, MatchArmPath,
     MatchArmsPath, ParsedIsoLiteral, SelectableNameWrapperPath, SelectionBodyParent,
     SelectionItemParent, SelectionPath, SelectionSet, SelectionSetParent, SelectionSetPath,
-    VariableDeclaration, VariantValuePath, positioned_items,
+    VariableDeclaration, VariantValuePath, positioned_items, slot_index,
 };
 use prelude::Postfix;
 use span::WithSpan;
 
 use crate::declaration::resolve_type_with;
 use crate::entity_definition::declared_type;
-use crate::field_declaration::{field_declaration_diagnostic, field_literal, selected_target};
+use crate::field_declaration::{
+    field_declaration_diagnostic, field_literal, field_parameters, selected_target,
+};
 use crate::resolve_selection::{
-    SelectedField, SelectionDetails, bind_written_arguments, field_key, resolve_variant,
-    selected_field, selection_details, wildcard_payload,
+    SelectedField, SelectionDetails, bind_written_arguments, field_key, record_type,
+    resolve_variant, selected_field, selection_details, wildcard_payload,
 };
 use crate::selectable_definition::SelectableDefinition;
 use crate::type_parameter_for_path::{type_parameters_around_value, type_parameters_in_scope};
@@ -348,9 +351,52 @@ pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
     let name = selection.inner.name.item.0.unchecked_conversion();
     let field = selected_field(db, client, parent.reference(), name)?.field;
     let definition = field_literal(db, client, field)?.item;
+    let parameter = parameter_at(definition, index)?;
+    (field, definition, parameter).wrap_some()
+}
+
+fn parameter_at(
+    definition: SelectableDefinition<'_>,
+    index: usize,
+) -> Option<&VariableDeclaration> {
     let parameters = definition.variable_definitions()?;
     let parameter = positioned_items(parameters.item.0.as_slice()).nth(index)?;
-    (field, definition, parameter.item.reference()).wrap_some()
+    parameter.item.reference().wrap_some()
+}
+
+/// The type of the parameter for `argument`, with the type arguments of the
+/// record and of the selection. `None` when it names a type parameter whose
+/// type is not known. `type_parameters` are those that the selection can name.
+pub(crate) fn argument_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
+    argument: &ArgumentPath<'_>,
+) -> Option<IsoType> {
+    let list = argument.parent.parent.reference();
+    let ArgumentListParent::Selection(selection) = list.parent.reference() else {
+        return None;
+    };
+    // The check of the arguments pairs them with the parameters by slot too.
+    let index = slot_index(list.inner.0.as_slice(), argument.parent.inner)?;
+    let name = selection.inner.name.item.0.unchecked_conversion();
+    let parent = item_context(db, client, selection.parent.reference()).ok()?;
+    let selected = selected_field(db, client, parent.reference(), name)?;
+    let definition = field_literal(db, client, selected.field)?.item;
+    let declared = record_type(
+        db,
+        client,
+        field_parameters(definition).as_slice(),
+        parameter_at(definition, index)?.type_.reference(),
+    );
+    let selected = bind_written_arguments(
+        db,
+        client,
+        type_parameters,
+        selected,
+        selection.inner.type_arguments.as_ref(),
+    );
+    selected.substitute(declared.reference()).ok()
 }
 
 pub fn selectable_for_selectable_name_path<TProfile: CompilationProfile>(

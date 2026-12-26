@@ -301,6 +301,20 @@ pub fn positioned_items<T, E>(
     items_that_parsed(known.into_iter().flatten())
 }
 
+/// The number of slots in front of `slot`. Text that did not parse counts as
+/// one slot, whatever it holds.
+pub fn slot_index<T, E>(
+    slots: &[WithSpan<Result<Slot<T, E>, E>>],
+    slot: &Slot<T, E>,
+) -> Option<usize> {
+    slots.iter().position(|other| {
+        other
+            .item
+            .as_ref()
+            .is_ok_and(|other| std::ptr::eq(other, slot))
+    })
+}
+
 fn record_leftover_item(tokens: &mut Vec<RecordedToken>, item: &WithSpan<ChunkContentItem>) {
     match item.item.reference() {
         ChunkContentItem::NonBracket(token) => {

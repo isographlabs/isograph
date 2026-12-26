@@ -54,23 +54,44 @@ fn declaration_of_used_variable<'a>(
     nearest
 }
 
-/// The variables that a value at `parent` can use. `None` in the arguments of a
-/// directive, which accept no variable.
-pub fn variables_in_scope<'a>(
+/// The variables that a value at `parent` can use, each with the type
+/// parameters that its type can name. `None` in the arguments of a directive,
+/// which accept no variable.
+pub(crate) fn variables_in_scope<'a>(
     parent: &NonConstantValueParent<'a>,
-) -> Option<impl Iterator<Item = &'a VariableDeclaration>> {
+) -> Option<impl Iterator<Item = (&'a VariableDeclaration, IndexSet<TypeParameterName>)>> {
     if let ArgumentListParent::IsographFieldDirective(_) =
         enclosing_argument(parent).parent.parent.parent
     {
         return None;
     }
+    let mut declarations = Vec::new();
+    declarations_around_value(parent, &mut |declaration| declarations.push(declaration));
     let mut variables = IndexMap::new();
-    variables_around_value(parent, &mut |_, variable| {
-        variables.entry(variable.name.item.0).or_insert(variable);
-    });
+    declarations
+        .iter()
+        .enumerate()
+        .flat_map(|(depth, declaration)| {
+            declaration
+                .variables()
+                .map(move |variable| (depth, variable))
+        })
+        .for_each(|(depth, variable)| {
+            variables
+                .entry(variable.name.item.0)
+                .or_insert((depth, variable));
+        });
     variables
         .into_values()
-        .filter(|variable| variable_name_error(variable.name.item.0).is_none())
+        .filter(|(_, variable)| variable_name_error(variable.name.item.0).is_none())
+        .map(move |(depth, variable)| {
+            let type_parameters = declarations[depth..]
+                .iter()
+                .flat_map(|declaration| declaration.declared_type_parameters())
+                .map(|parameter| parameter.item.0)
+                .collect();
+            (variable, type_parameters)
+        })
         .wrap_some()
 }
 
@@ -83,10 +104,8 @@ fn variables_around_value<'a>(
 ) {
     declarations_around_value(parent, &mut |declaration| {
         declaration
-            .variable_definitions()
-            .into_iter()
-            .flat_map(|list| items_that_parsed(list.item.0.reference()))
-            .for_each(|variable| visit(declaration, variable.item.reference()));
+            .variables()
+            .for_each(|variable| visit(declaration, variable));
     });
 }
 
@@ -127,6 +146,13 @@ impl<'a> SelectingDeclaration<'a> {
             Self::Selectable(field) => field.variable_definitions.as_ref(),
             Self::Loadable(loadable) => loadable.variable_definitions.as_ref().ok(),
         }
+    }
+
+    fn variables(self) -> impl Iterator<Item = &'a VariableDeclaration> {
+        self.variable_definitions()
+            .into_iter()
+            .flat_map(|list| items_that_parsed(list.item.0.reference()))
+            .map(|variable| variable.item.reference())
     }
 
     /// `None` when a parameter did not parse.

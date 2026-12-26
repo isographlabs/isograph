@@ -1,18 +1,19 @@
 use std::collections::BTreeSet;
 
-use common_lang_types::{RelativePathToSourceFile, SelectionName, TypeParameterName};
+use common_lang_types::{EntityName, RelativePathToSourceFile, SelectionName, TypeParameterName};
+use intern::string_key::Intern;
 use isograph_compiler::{
     BOOLEAN, ClientId, CompilationProfile, CompletionCandidate, EntityKeyword, IsoType, IsographDb,
-    annotation_that_can_name_a_type_parameter, directives_to_add, entity_definition,
-    entity_description, entity_for_match_arms_path, entity_names, item_context, keys_for_entity,
-    selectables_for_record, type_parameters_for_annotation, variables_in_scope,
-    variants_for_entity, variants_for_record, written_description,
+    annotation_that_can_name_a_type_parameter, directives_to_add, entities_for_value,
+    entity_definition, entity_description, entity_for_match_arms_path, entity_names, expected_type,
+    item_context, keys_for_entity, selectables_for_record, type_parameters_for_annotation,
+    variables_for_value, variants_for_entity, variants_for_record, written_description,
 };
 use isograph_parser::{
-    ArmPattern, Boolean, IsographResolutionNode, MatchArmsPath, ObjectLiteralPath,
-    SelectionItemParent, SelectionNameWrapperParent, TypeAnnotationPath, ValueKeyNameWrapperParent,
-    VariableDeclaration, VariableNameWrapperParent, VariantNameWrapperParent, canonical_type,
-    items_that_parsed, parse_iso_literal, resolve_offset,
+    ArmPattern, Boolean, IsographResolutionNode, MatchArmsPath, NonConstantValueParent,
+    ObjectLiteralPath, SelectionItemParent, SelectionNameWrapperParent, TypeAnnotationPath,
+    ValueKeyNameWrapperParent, VariableDeclaration, VariableNameWrapperParent,
+    VariantNameWrapperParent, canonical_type, items_that_parsed, parse_iso_literal, resolve_offset,
 };
 use prelude::Postfix;
 use span::Span;
@@ -77,13 +78,7 @@ fn completion_items<TProfile: CompilationProfile>(
             VariantNameWrapperParent::Declaration(_) => None,
         },
         IsographResolutionNode::VariableNameWrapper(name) => match name.parent.reference() {
-            // The only argument that a directive takes is a text.
-            VariableNameWrapperParent::Usage(value) => variables_in_scope(value).map(|variables| {
-                variables
-                    .map(variable_item)
-                    .chain(constant_items(db, client))
-                    .collect()
-            }),
+            VariableNameWrapperParent::Usage(value) => value_items(db, client, value),
             VariableNameWrapperParent::Declaration(_) => None,
         },
         IsographResolutionNode::EntityNameWrapper(name) => {
@@ -251,34 +246,62 @@ fn variant_items<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
+/// The values that fit at `parent`, or every value when the type that is needed
+/// there is not known.
+fn value_items<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parent: &NonConstantValueParent<'_>,
+) -> Option<Vec<lsp_types::CompletionItem>> {
+    let expected = expected_type(db, client, parent);
+    // The only argument that a directive takes is a text.
+    variables_for_value(db, client, parent, expected.as_ref())?
+        .map(variable_item)
+        .chain(constant_items(db, client, expected.as_ref()))
+        .collect::<Vec<_>>()
+        .wrap_some()
+}
+
 fn variable_item(variable: &VariableDeclaration) -> lsp_types::CompletionItem {
-    completion_item(
-        &CompletionCandidate {
-            name: variable.name.item.0,
-            description: written_description(variable.directive_set.as_ref()),
-            detail: canonical_type(variable.type_.item.reference()).wrap_some(),
-        },
-        lsp_types::CompletionItemKind::VARIABLE,
-    )
+    let name = variable.name.item.0;
+    lsp_types::CompletionItem {
+        // An editor sorts by the label otherwise. No name starts with a digit.
+        sort_text: format!("0{name}").wrap_some(),
+        ..completion_item(
+            &CompletionCandidate {
+                name,
+                description: written_description(variable.directive_set.as_ref()),
+                detail: canonical_type(variable.type_.item.reference()).wrap_some(),
+            },
+            lsp_types::CompletionItemKind::VARIABLE,
+        )
+    }
 }
 
 /// `true`, `false`, and each variant behind the name of its enum.
 fn constant_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    expected: Option<&IsoType>,
 ) -> impl Iterator<Item = lsp_types::CompletionItem> {
-    let booleans = [Boolean::False, Boolean::True].into_iter().map(|boolean| {
-        completion_item(
-            &CompletionCandidate {
-                name: boolean.into_str(),
-                description: None,
-                detail: BOOLEAN.to_owned().wrap_some(),
-            },
-            lsp_types::CompletionItemKind::KEYWORD,
-        )
-    });
-    let variants = entity_names(db, client).iter().flat_map(move |entity| {
-        variants_for_entity(db, client, entity.dereference())
+    let boolean = BOOLEAN.intern().to::<EntityName>();
+    entities_for_value(db, client, expected).flat_map(move |entity| {
+        let booleans = if entity == boolean {
+            [Boolean::False, Boolean::True].as_slice()
+        } else {
+            &[]
+        };
+        let booleans = booleans.iter().map(move |boolean| {
+            completion_item(
+                &CompletionCandidate {
+                    name: boolean.into_str(),
+                    description: None,
+                    detail: entity.to_string().wrap_some(),
+                },
+                lsp_types::CompletionItemKind::KEYWORD,
+            )
+        });
+        let variants = variants_for_entity(db, client, entity)
             .iter()
             .map(move |variant| {
                 completion_item(
@@ -289,9 +312,9 @@ fn constant_items<TProfile: CompilationProfile>(
                     },
                     lsp_types::CompletionItemKind::ENUM_MEMBER,
                 )
-            })
-    });
-    booleans.chain(variants)
+            });
+        booleans.chain(variants)
+    })
 }
 
 fn key_items<TProfile: CompilationProfile>(
@@ -709,6 +732,151 @@ mod tests {
                 "{arguments:?}"
             );
         }
+    }
+
+    /// The labels at the `|` in `selections`, which are in a field whose
+    /// parameters have different types.
+    fn labels_by_type(selections: &str) -> Option<Vec<String>> {
+        labels_at(
+            [
+                "iso(`struct Range { from: Number, until: Option<Number> }`)",
+                "iso(`struct Meters(Number)`)",
+                "iso(`struct Pair<A> { count: Number, item: A }`)",
+                "iso(`field Pet.number(value: Number)`)",
+                "iso(`field Pet.flag(value: Boolean)`)",
+                "iso(`field Pet.option(value: Option<Number>)`)",
+                "iso(`field Pet.nested(value: Option<Option<Number>>)`)",
+                "iso(`field Pet.list(value: Array<Option<Number>>)`)",
+                "iso(`field Pet.range(value: Range)`)",
+                "iso(`field Pet.meters(value: Meters)`)",
+                "iso(`field Pet.pair(value: Pair<String>)`)",
+                "iso(`field Pet.same<A>(left: A, right: Option<A>)`)",
+                "iso(`field Pet.mixed<A>(count: Number, item: A)`)",
+                "iso(`field Pet.broken(value: Missing, other: Number)`)",
+                "iso(`field Pet.maybe to Option<Pet>`)",
+                "iso(`field<A> Option<A>.or(other: A)`)",
+                format!("iso(`field Pet.card<T>(n: Number, o: Option<Number>, s: String, t: T, u: Missing) {{ {selections} }}`)").as_str(),
+            ]
+            .join(" ")
+            .as_str(),
+        )
+    }
+
+    #[test]
+    fn a_value_offers_what_fits_the_type_that_is_needed_there() {
+        for (selections, expected) in [
+            ("number(|)", ["n", "u"].as_slice()),
+            ("flag(|)", &["false", "true", "u"]),
+            ("option(|)", &["Option.None", "Option.Some", "o", "u"]),
+            ("option(Option.Some(|))", &["n", "u"]),
+            ("option(Option<Number>.Some(|))", &["n", "u"]),
+            (
+                "nested(Option.Some(|))",
+                &["Option.None", "Option.Some", "o", "u"],
+            ),
+            ("nested(Option.Some(Option.Some(|)))", &["n", "u"]),
+            ("list([|])", &["Option.None", "Option.Some", "o", "u"]),
+            ("list([o, Option.Some(|)])", &["n", "u"]),
+            ("range(Range { from: | })", &["n", "u"]),
+            (
+                "range(Range { from: 1, until: | })",
+                &["Option.None", "Option.Some", "o", "u"],
+            ),
+            ("meters(Meters(|))", &["n", "u"]),
+            ("pair(Pair { item: | })", &["s", "u"]),
+            ("same<String>(|)", &["s", "u"]),
+            ("same<T>(|)", &["t", "u"]),
+            ("same<T>(t, Option.Some(|))", &["t", "u"]),
+            ("maybe { or(|) }", &["u"]),
+            ("fn(n: String) => same<String>(|)", &["n", "s", "u"]),
+        ] {
+            assert_eq!(labels_by_type(selections), labels(expected), "{selections}");
+        }
+    }
+
+    #[test]
+    fn a_value_whose_brackets_are_open_offers_what_fits() {
+        for selections in [
+            "option(Option.Some(|",
+            "list([Option.Some(|",
+            "list([o, Option.Some(|)",
+            "range(Range { from: |",
+            "range(Range { from: |, until: Option.None })",
+            "range(Range { from: |\n until: Option.None })",
+        ] {
+            assert_eq!(
+                labels_by_type(selections),
+                labels(&["n", "u"]),
+                "{selections}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_value_offers_everything_when_the_type_that_is_needed_is_not_known() {
+        for selections in [
+            "missing(|)",
+            "number(1, |)",
+            "broken(|)",
+            "same(|)",
+            "same<Missing>(|)",
+            "mixed(1, |)",
+            "mixed<Missing>(1, |)",
+            "missing(Option.Some(|))",
+            "option(Option.None(|))",
+            "option(Option.Some(1, |))",
+            "option(Missing(|))",
+            "number(Option.Some(|))",
+        ] {
+            assert_eq!(
+                labels_by_type(selections),
+                values(&["n", "o", "s", "t", "u"]),
+                "{selections}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_payload_of_type_unit_offers_only_a_unit() {
+        let marked = "iso(`enum Mode { Off, On(Unit) }`) iso(`field Pet.mode(value: Mode)`) iso(`field Pet.card(n: Number, u: Unit) { mode(Mode.On(|)) }`)";
+        assert_eq!(labels_at(marked), labels(&["u"]));
+    }
+
+    #[test]
+    fn a_mistake_around_a_value_leaves_its_type_known() {
+        for selections in [
+            "missing(Range { from: | })",
+            "number(Range { from: | })",
+            "missing(Option<Number>.Some(|))",
+            "missing(Pair { count: | })",
+            "broken(1, |)",
+            "broken(1 2, |)",
+            "mixed(|, s)",
+            "mixed<Missing>(|, s)",
+            "mixed<Number, Number>(|, s)",
+        ] {
+            assert_eq!(
+                labels_by_type(selections),
+                labels(&["n", "u"]),
+                "{selections}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_parameter_that_did_not_parse_leaves_the_types_of_the_others_known() {
+        let marked = "iso(`field Pet.number(value: Number)`) iso(`field Pet.card(5, n: Number, s: String) { number(|) }`)";
+        assert_eq!(labels_at(marked), labels(&["n"]));
+    }
+
+    #[test]
+    fn an_editor_shows_the_parameters_before_the_other_values() {
+        let items = items_at("iso(`field Pet.card(zone: Number) { set(|) }`)")
+            .expect("the caret is in a literal");
+        let first = items
+            .iter()
+            .min_by_key(|item| item.sort_text.as_ref().unwrap_or(item.label.reference()));
+        assert_eq!(first.map(|item| item.label.as_str()), "zone".wrap_some());
     }
 
     #[test]

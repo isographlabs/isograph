@@ -114,7 +114,7 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
     )
 }
 
-fn resolve_constructor<'db, TProfile: CompilationProfile>(
+pub(crate) fn resolve_constructor<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
