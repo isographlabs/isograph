@@ -1,6 +1,8 @@
 use std::fmt;
 
-use common_lang_types::{DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName};
+use common_lang_types::{
+    DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, VariantName,
+};
 use graphql_schema_parser::{NullableTypeAnnotation, TypeAnnotation};
 use intern::Lookup;
 use isograph_parser::{LineEnding, format_standalone_declaration, parse_iso_literal};
@@ -20,6 +22,21 @@ pub(crate) struct StructDeclaration {
     pub name: EntityName,
     pub origin: Origin,
     pub members: Vec<Member>,
+}
+
+#[derive(derive_more::Display)]
+#[display("enum {name} @readonly {origin} {{ {} }}", comma_separated(variants))]
+pub(crate) struct EnumDeclaration {
+    pub name: EntityName,
+    pub origin: Origin,
+    pub variants: Vec<Variant>,
+}
+
+#[derive(derive_more::Display)]
+#[display("{name} {origin}")]
+pub(crate) struct Variant {
+    pub name: VariantName,
+    pub origin: Origin,
 }
 
 #[derive(derive_more::Display)]

@@ -3,10 +3,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{Diagnostic, EntityName};
 use graphql_schema_parser::{
-    DefinitionError, DefinitionName, EntityNameWrapper, FieldDefinition, NullableTypeAnnotation,
-    ObjectTypeDefinition, OperationType, ParsedSchema, RootOperationTypeDefinition, TypeAnnotation,
-    TypeDefinition, TypeExtension, TypeSystemDefinition, TypeSystemDefinitionOrExtension,
-    TypeSystemExtension, parse_schema,
+    DefinitionError, DefinitionName, EntityNameWrapper, EnumTypeDefinition, FieldDefinition,
+    NullableTypeAnnotation, ObjectTypeDefinition, OperationType, ParsedSchema,
+    RootOperationTypeDefinition, TypeAnnotation, TypeDefinition, TypeExtension,
+    TypeSystemDefinition, TypeSystemDefinitionOrExtension, TypeSystemExtension, parse_schema,
 };
 use intern::string_key::Intern;
 use prelude::{DuplicateKey, Postfix, vacant_entry_if_unique};
@@ -156,7 +156,6 @@ impl Schema {
                 Some(
                     TypeDefinition::Interface(_)
                         | TypeDefinition::Union(_)
-                        | TypeDefinition::Enum(_)
                         | TypeDefinition::InputObject(_)
                 )
             )
@@ -171,10 +170,14 @@ impl Schema {
                     object.fields.extend(extension.fields);
                 }
             }
+            TypeExtension::Enum(extension) => {
+                if let Some(enum_) = self.enum_type(entity_name(extension.name), errors) {
+                    enum_.values.extend(extension.values);
+                }
+            }
             TypeExtension::Scalar(_)
             | TypeExtension::Interface(_)
             | TypeExtension::Union(_)
-            | TypeExtension::Enum(_)
             | TypeExtension::InputObject(_) => {}
         }
     }
@@ -185,21 +188,40 @@ impl Schema {
         name: WithSpan<EntityName>,
         errors: &mut Vec<Diagnostic<Span>>,
     ) -> Option<&mut ObjectTypeDefinition> {
-        self.type_named(name, errors)?;
-        match self.types.get_mut(name.item.reference())? {
+        self.type_of_kind("an object type", name, errors, |type_| match type_ {
             TypeDefinition::Object(object) => object.wrap_some(),
-            TypeDefinition::Scalar(_)
-            | TypeDefinition::Interface(_)
-            | TypeDefinition::Union(_)
-            | TypeDefinition::Enum(_)
-            | TypeDefinition::InputObject(_) => {
-                errors.push(Diagnostic::new(
-                    format!("Type `{}` is not an object type.", name.item),
-                    name.location,
-                ));
-                None
-            }
+            _ => None,
+        })
+    }
+
+    /// Returns `None` after it reports that `name` is not an enum.
+    fn enum_type(
+        &mut self,
+        name: WithSpan<EntityName>,
+        errors: &mut Vec<Diagnostic<Span>>,
+    ) -> Option<&mut EnumTypeDefinition> {
+        self.type_of_kind("an enum", name, errors, |type_| match type_ {
+            TypeDefinition::Enum(enum_) => enum_.wrap_some(),
+            _ => None,
+        })
+    }
+
+    fn type_of_kind<T>(
+        &mut self,
+        kind: &'static str,
+        name: WithSpan<EntityName>,
+        errors: &mut Vec<Diagnostic<Span>>,
+        select: impl FnOnce(&mut TypeDefinition) -> Option<&mut T>,
+    ) -> Option<&mut T> {
+        self.type_named(name, errors)?;
+        let selected = select(self.types.get_mut(name.item.reference())?);
+        if selected.is_none() {
+            errors.push(Diagnostic::new(
+                format!("Type `{}` is not {kind}.", name.item),
+                name.location,
+            ));
         }
+        selected
     }
 
     /// `written` has the types that `schema { query: … }` and its extensions
