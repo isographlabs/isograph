@@ -354,7 +354,8 @@ fn compose_loadable<V: Copy + Ord, A, R>(
             let value = replace_variables(received, &mut |outside| {
                 let (index, _) = captured.insert_full(outside.dereference());
                 ArgumentValue::Variable(PlanVariable(index)).wrap_some()
-            })?;
+            })
+            .expect("the closure has a value for every variable");
             (variable.inside, value).wrap_some()
         })
         .collect::<Option<Vec<_>>>()?;
@@ -373,9 +374,11 @@ fn compose_loadable<V: Copy + Ord, A, R>(
         .iter()
         .map(|(variable, value)| (variable.dereference(), value))
         .collect::<BTreeMap<_, _>>();
+    let selection = compose_item(inside.reference(), loadable.selection.reference())
+        .expect("`captured` has every variable of the selection that is not a parameter");
     ReaderLoadable {
         type_parameters: Vec::new(),
-        selection: compose_item(inside.reference(), loadable.selection.reference())?.boxed(),
+        selection: selection.boxed(),
         parameters,
         parameter_types: (),
         captured: captured
@@ -873,11 +876,18 @@ struct ValuePositions<'db>(BTreeMap<ReaderItem<'db>, ValueIndex>);
 
 impl<'db> ValuePositions<'db> {
     fn push(&mut self, item: ReaderItem<'db>) {
-        self.0.insert(item, ValueIndex(self.0.len()));
+        let previous = self.0.insert(item, ValueIndex(self.0.len()));
+        assert!(
+            previous.is_none(),
+            "each step is in the order once, and none constructs a received value"
+        );
     }
 
     fn position(&self, item: &ReaderItem<'db>) -> ValueIndex {
-        self.0[item]
+        self.0
+            .get(item)
+            .copied()
+            .expect("a selection set is planned after the steps of everything that it selects")
     }
 
     fn match_projection(&self, matched: &'db ReaderMatch<PlanVariable, (), ()>) -> MatchProjection {
