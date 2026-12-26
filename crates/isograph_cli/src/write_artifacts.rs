@@ -147,38 +147,42 @@ impl ArtifactWriter {
         result
     }
 
-    /// Writes one file if it differs on disk, and leaves the rest of the folder
+    /// Writes the files that differ on disk, and leaves the rest of the folder
     /// as it is. Stops like `write` if another program made the same change to
-    /// the file after each of the last writes. Does nothing if the folder is a
-    /// link, because the next `write` replaces the link.
+    /// one of the files after each of the last writes. Does nothing if the
+    /// folder is a link, because the next `write` replaces the link.
     pub(crate) fn write_beside_others(
         &mut self,
         folder: ArtifactFolder,
-        (path, text): (ArtifactPath, String),
+        files: ArtifactFiles,
         version: ProjectVersion,
     ) -> Result<(), WriteArtifactsError> {
-        DeletableFolder::new(folder.clone()).map_err(WriteArtifactsError::NotDeletable)?;
+        let deletable =
+            DeletableFolder::new(folder.clone()).map_err(WriteArtifactsError::NotDeletable)?;
         if folder.as_path().is_symlink() {
             return ().wrap_ok();
         }
-        let file = folder.join(path);
-        let on_disk = read_artifact(folder.reference(), path);
-        let files = ArtifactFiles(BTreeMap::from([(path, text.clone())]));
+        let on_disk = files.0.keys().flat_map(|path| {
+            let on_disk = read_artifact(folder.reference(), path.dereference());
+            on_disk.0
+        });
+        let on_disk = ArtifactFiles(on_disk.collect());
         if on_disk != files {
             let previous = self.reaction.take();
-            self.reaction = self
+            let reaction = self
                 .last_write
                 .take()
                 .filter(|last_write| last_write.version == version)
-                .and_then(|_| Reaction::next(previous, on_disk, files.reference()));
-            if self
-                .reaction
-                .take_if(|reaction| reaction.repeated_change().is_some())
-                .is_some()
-            {
-                return WriteArtifactsError::ChangedAfterEachWrite(file).wrap_err();
+                .and_then(|_| Reaction::next(previous, on_disk.clone(), files.reference()));
+            if let Some(path) = reaction.as_ref().and_then(Reaction::repeated_change) {
+                return WriteArtifactsError::ChangedAfterEachWrite(folder.join(path)).wrap_err();
             }
-            write_artifact(file.reference(), text.as_str())?;
+            self.reaction = reaction;
+            write_artifacts(
+                deletable.reference(),
+                on_disk.reference(),
+                files.reference(),
+            )?;
             self.last_write = LastWrite {
                 ended: Instant::now(),
                 version,
@@ -564,9 +568,8 @@ mod tests {
         writer: &mut ArtifactWriter,
         folder: &ArtifactFolder,
     ) -> Result<(), WriteArtifactsError> {
-        let path = ArtifactPath::try_from("built_ins.iso".to_owned())
-            .expect("a file name is an artifact path");
-        writer.write_beside_others(folder.clone(), (path, "built-ins".to_owned()), VERSION)
+        let built_ins = files([("built_ins.iso", "built-ins")]);
+        writer.write_beside_others(folder.clone(), built_ins, VERSION)
     }
 
     #[test]
@@ -630,7 +633,7 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn one_file_is_not_written_through_a_link() {
+    fn no_file_is_written_beside_others_through_a_link() {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
         let target = tempfile::tempdir().expect("a test can create a temp directory");
@@ -658,26 +661,36 @@ mod tests {
 
     /// The daemon also compiles after its own write to a changed folder.
     #[test]
-    fn the_same_change_after_three_writes_of_one_file_stops_the_next_write() {
+    fn the_same_change_after_three_writes_beside_others_stops_the_next_write() {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
         let mut writer = ArtifactWriter::default();
+        let write_both = |writer: &mut ArtifactWriter| {
+            let both = files([
+                ("built_ins.iso", "built-ins"),
+                ("built_ins.ts", "built-ins"),
+            ]);
+            writer.write_beside_others(folder.clone(), both, VERSION)
+        };
         for _ in 0..3 {
             for _ in 0..2 {
-                write_built_ins(&mut writer, folder.reference())
-                    .expect("the test folder is writable");
+                write_both(&mut writer).expect("the test folder is writable");
                 writer.compare_whole_folder(folder.reference());
             }
             write(folder.as_path(), "built_ins.iso", "formatted");
+            write(folder.as_path(), "built_ins.ts", "formatted");
             writer.compare_whole_folder(folder.reference());
         }
         assert!(matches!(
-            write_built_ins(&mut writer, folder.reference()),
+            write_both(&mut writer),
             Err(WriteArtifactsError::ChangedAfterEachWrite(_))
         ));
         assert_eq!(
             read_artifact_folder(folder.reference()),
-            files([("built_ins.iso", "formatted")])
+            files([
+                ("built_ins.iso", "formatted"),
+                ("built_ins.ts", "formatted")
+            ])
         );
     }
 

@@ -1,14 +1,7 @@
 use std::path::Path;
 
-use common_lang_types::{
-    ArtifactPath, CurrentWorkingDirectory, RelativePathToSourceFile,
-    relative_path_from_absolute_and_working_directory,
-};
-use isograph_config::{ISOGRAPH_FOLDER, RelativePathToArtifactFolder};
-use pico_macros::memo;
-use prelude::Postfix;
-
-use crate::{CompilationProfile, IsographDb, artifact_folder};
+use common_lang_types::ArtifactPath;
+use isograph_config::ISOGRAPH_FOLDER;
 
 const FILE_NAME: &str = "built_ins.iso";
 
@@ -35,24 +28,6 @@ fn path_in_artifact_folder() -> ArtifactPath {
         .expect("the name of a file in a folder is the path of an artifact")
 }
 
-/// The path of the generated file, which does not have to exist. The default
-/// artifact folder is used if the config is not valid. `None` if the database
-/// has no config directory.
-#[memo]
-pub(crate) fn built_ins_path<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-) -> Option<RelativePathToSourceFile> {
-    let config_directory = db.get_singleton::<CurrentWorkingDirectory>()?.dereference();
-    let folder = artifact_folder(db).clone().unwrap_or_else(|_| {
-        config_directory.join_artifact_folder(RelativePathToArtifactFolder::default().reference())
-    });
-    relative_path_from_absolute_and_working_directory(
-        config_directory,
-        folder.join(path_in_artifact_folder()).reference(),
-    )
-    .ok()
-}
-
 /// Whether `path` is in the sources folder of an artifact folder, also of an
 /// earlier config or of another project.
 pub(crate) fn is_in_sources_folder(path: &Path) -> bool {
@@ -71,15 +46,12 @@ mod tests {
         LineEnding, ParsedIsoLiteral, StandaloneItem, format_standalone_declaration,
         parse_iso_literal, standalone_items,
     };
-    use pico::Database;
     use prelude::Postfix;
 
-    use super::{TEXT, built_ins_path};
+    use super::TEXT;
     use crate::directive_set::read_only_declaration;
     use crate::test_profile::{CLIENT, db_with, source_path};
-    use crate::{
-        ConfigFile, ConfigText, compiler_errors_in_file, file_contents, named_type_parameters,
-    };
+    use crate::{compiler_errors_in_file, file_contents, named_type_parameters};
 
     fn declarations() -> impl Iterator<Item = (&'static str, ParsedIsoLiteral)> {
         standalone_items(TEXT).filter_map(|item| match item {
@@ -113,30 +85,6 @@ mod tests {
             assert_eq!(parameter_count(name), 0.wrap_some(), "{name}");
         }
         assert_eq!(parameter_count(*ARRAY), 1.wrap_some());
-    }
-
-    #[test]
-    fn the_path_is_in_the_artifact_folder_or_in_the_default_one() {
-        let mut db = db_with(&[]);
-        for (config, path) in [
-            (r#"{"source_files":[]}"#, "__isograph/sources/built_ins.iso"),
-            (
-                r#"{"source_files":[],"output_directory":"../proj/src"}"#,
-                "src/__isograph/sources/built_ins.iso",
-            ),
-            (
-                r#"{"source_files":[],"output_directory":"../other"}"#,
-                "../other/__isograph/sources/built_ins.iso",
-            ),
-            ("{}", "__isograph/sources/built_ins.iso"),
-        ] {
-            db.set(ConfigFile::Readable(ConfigText::Json(config.to_owned())));
-            assert_eq!(
-                built_ins_path(db.reference()).dereference(),
-                source_path(path).wrap_some(),
-                "{config}"
-            );
-        }
     }
 
     #[test]
