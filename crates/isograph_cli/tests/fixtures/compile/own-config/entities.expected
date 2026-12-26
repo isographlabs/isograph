@@ -5,6 +5,8 @@ Number generated/__isograph/sources/built_ins.iso:15:8
 Option generated/__isograph/sources/built_ins.iso:19:6
 Result generated/__isograph/sources/built_ins.iso:26:6
 Root generated/__isograph/sources/built_ins.iso:33:8
-String generated/__isograph/sources/built_ins.iso:37:8
-Unit generated/__isograph/sources/built_ins.iso:39:8
+SourcePosition generated/__isograph/sources/built_ins.iso:37:8
+SourceRange generated/__isograph/sources/built_ins.iso:44:8
+String generated/__isograph/sources/built_ins.iso:51:8
+Unit generated/__isograph/sources/built_ins.iso:53:8
 User app/model.iso:1:8

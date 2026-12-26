@@ -17,6 +17,8 @@ pub static UNIT: LazyLock<EntityName> =
 pub const STRING: &str = OpaqueBuiltIn::String.into_str();
 pub const NUMBER: &str = OpaqueBuiltIn::Number.into_str();
 pub const BOOLEAN: &str = OpaqueBuiltIn::Boolean.into_str();
+pub const OPTION: &str = "Option";
+pub const SOURCE_RANGE: &str = "SourceRange";
 
 /// A built-in entity without a body. Every host language has a type for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::IntoStaticStr)]

@@ -66,7 +66,7 @@ pub(crate) fn is_in_sources_folder(path: &Path) -> bool {
 mod tests {
     use indexmap::set::Slice;
     use intern::string_key::Intern;
-    use iso_types::{ARRAY, BOOLEAN, NUMBER, ROOT, STRING, UNIT};
+    use iso_types::{ARRAY, BOOLEAN, NUMBER, OPTION, ROOT, SOURCE_RANGE, STRING, UNIT};
     use isograph_parser::{
         LineEnding, ParsedIsoLiteral, StandaloneItem, format_standalone_declaration,
         parse_iso_literal, standalone_items,
@@ -108,11 +108,12 @@ mod tests {
         let db = db_with(&[]);
         let parameter_count =
             |name| named_type_parameters(db.reference(), CLIENT, name).map(Slice::len);
-        let names = [STRING, NUMBER, BOOLEAN].map(|name| name.intern().to());
+        let names = [STRING, NUMBER, BOOLEAN, SOURCE_RANGE].map(|name| name.intern().to());
         for name in names.into_iter().chain([*ROOT, *UNIT]) {
             assert_eq!(parameter_count(name), 0.wrap_some(), "{name}");
         }
         assert_eq!(parameter_count(*ARRAY), 1.wrap_some());
+        assert_eq!(parameter_count(OPTION.intern().to()), 1.wrap_some());
     }
 
     #[test]

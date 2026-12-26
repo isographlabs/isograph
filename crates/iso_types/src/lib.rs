@@ -9,9 +9,12 @@ pub use names::{
     TypeParameterName, ValueKeyName, VariableName, VariantName,
 };
 
-pub use built_in::{ARRAY, BOOLEAN, NUMBER, OpaqueBuiltIn, ROOT, STRING, UNIT};
+pub use built_in::{
+    ARRAY, BOOLEAN, NUMBER, OPTION, OpaqueBuiltIn, ROOT, SOURCE_RANGE, STRING, UNIT,
+};
 pub use iso_type::{
-    EntityHead, EntityType, IsoType, TypeArgumentCountError, root_type, string_type, unit_type,
+    EntityHead, EntityType, IsoType, TypeArgumentCountError, option_type, root_type,
+    source_range_type, string_type, unit_type,
 };
 pub use matching::{
     CommonRecord, ExactRecord, ParentKey, ParentKeyEntity, ParentKeyId, ParentKeyKind,

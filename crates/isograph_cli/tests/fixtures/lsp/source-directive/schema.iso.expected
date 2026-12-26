@@ -1,0 +1,33 @@
+struct User @source(
+  "schema.txt"
+  Option.Some(
+    SourceRange {
+      start: SourcePosition { line: 2, column: 6 }
+      end: SourcePosition { line: 2, column: 10 }
+    }
+  )
+) {
+  id: String @id @source(
+    "schema.txt"
+    Option.Some(
+      SourceRange {
+        start: SourcePosition { line: 3, column: 3 }
+        end: SourcePosition { line: 3, column: 5 }
+      }
+    )
+  )
+  size: Size
+}
+
+enum Size @source("schema.txt", Option.None) {
+  Large @source(
+    "schema.txt"
+    Option.Some(
+      SourceRange {
+        start: SourcePosition { line: 7, column: 3 }
+        end: SourcePosition { line: 7, column: 8 }
+      }
+    )
+  )
+  Small
+}

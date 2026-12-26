@@ -16,7 +16,7 @@ The test compiles the project with the state, the reader of the disk and the wri
 
 - `compile.expected` is the text that `isograph compile` prints in the folder of the project, without the colors.
 - `generated-files.expected` lists the files that the command wrote. A project with errors gets only `built_ins.iso`. If the config does not parse, the output directory is not known, and the command writes no file.
-- `entities.expected` lists every entity of the project, including the built-in ones, with the location of each definition that go to definition finds. For example, `String __isograph/sources/built_ins.iso:33:8` says that line 33 of `built_ins.iso` defines `String`. An entity that is defined twice has two lines, and the first one is the definition that the compiler uses.
+- `entities.expected` lists every entity of the project, including the built-in ones, with the location of each definition that go to definition finds. For example, `String __isograph/sources/built_ins.iso:51:8` says that line 51 of `built_ins.iso` defines `String`. An entity that is defined twice has two lines, and the first one is the definition that the compiler uses.
 
 For example, this is the `compile.expected` of a project whose file `src/b.iso` defines an entity again:
 
