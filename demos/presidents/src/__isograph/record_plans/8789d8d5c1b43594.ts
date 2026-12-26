@@ -16,6 +16,9 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructDisposableField',
       field: Root__presidentsConnection__resolver,
+      identity: {
+        name: 'Root.presidentsConnection',
+      },
       selfKey: null,
       args: [
         {
@@ -56,6 +59,9 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: Root__TimelinePage__resolver,
+      identity: {
+        name: 'Root.TimelinePage',
+      },
       selfKey: null,
       args: [
         {

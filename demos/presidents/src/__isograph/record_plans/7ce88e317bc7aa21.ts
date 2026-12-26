@@ -9,6 +9,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: selectListMember('edges'),
+      identity: null,
       selfKey: null,
       args: [],
       data: null,
@@ -17,6 +18,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: selectMember('pageInfo'),
+      identity: null,
       selfKey: null,
       args: [],
       data: null,

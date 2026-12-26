@@ -14,6 +14,9 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructDisposableField',
       field: Root__presidentsConnection__resolver,
+      identity: {
+        name: 'Root.presidentsConnection',
+      },
       selfKey: null,
       args: [
         {

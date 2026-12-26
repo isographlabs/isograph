@@ -15,11 +15,14 @@ use crate::field_declaration::{
     ArgumentValue, CapturedVariable, FieldSelf, ObjectArgumentValue, PlanVariable, ReaderBody,
     ReaderLoadable, ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
     ReaderVariant, SelectedTarget, VariantArgumentValue, WrapperArgumentValue,
-    field_argument_names, field_self, loaded_alias, selectable_reader_selection_set,
+    field_argument_names, field_function, field_self, field_type_parameters, loaded_alias,
+    selectable_reader_selection_set,
 };
+use crate::field_key::{WrittenFieldName, written_field_name};
 use crate::loadable_step::{LoadablePlanKey, LoadableStep};
 use crate::record_plan_key::{Reader, RecordPlanKey, RecordPlanReader};
 use crate::schema::loadable_literals;
+use crate::selectable_definition::SelectableFunction;
 use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, IsographDb, NestedSelectionSet, SelectableDeclarationDirectiveSet,
@@ -47,6 +50,8 @@ pub struct VariantStep {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExecutionPlanStep {
     pub field: SelectableKey,
+    /// The name under which a store can find the value of `field` again.
+    pub identity: Option<WrittenFieldName>,
     /// The key of the record that the function of `field` receives as `self`.
     /// `None` when it receives the record.
     pub self_key: Option<SelectableName>,
@@ -184,7 +189,7 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
         return Diagnostic::new(
             format!(
                 "Wrong number of arguments for `{}`. Expected {}, got {}.",
-                crate::written_field_name(db, client, field),
+                written_field_name(db, client, field),
                 names.len(),
                 arguments.len()
             ),
@@ -397,6 +402,29 @@ fn compose_loadable<V: Copy + Ord, A, R>(
     .wrap_some()
 }
 
+/// `None` for a member, whose value belongs to its record, and for a field
+/// with a type parameter, whose name does not state the type of the record or
+/// of an argument.
+fn field_identity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<Option<WrittenFieldName>> {
+    match field_function(db, client, field).clone_err()? {
+        SelectableFunction::SelectMember | SelectableFunction::SelectListMember => {
+            return None.wrap_ok();
+        }
+        SelectableFunction::Attached => {}
+    }
+    let parameters = field_type_parameters(db, client, field).clone_err()?;
+    if parameters.parent.is_empty() && parameters.own.is_empty() {
+        written_field_name(db, client, field).wrap_some()
+    } else {
+        None
+    }
+    .wrap_ok()
+}
+
 /// Inserts the field of `selection` into `step_order` after the fields that its
 /// declaration selection set selects, so that their steps run first. When
 /// `step_order` already has the field with these arguments, adds this selection
@@ -429,6 +457,7 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
     let directive_set = field_directive_set(db, client, selection.name)
         .clone_err()?
         .dereference();
+    let identity = field_identity(db, client, selection.name)?;
     let self_key = match field_self(db, client, selection.name)? {
         FieldSelf::Id(id) => id.member.selectable.wrap_some(),
         FieldSelf::Record(_) | FieldSelf::UnknownRecord => None,
@@ -442,6 +471,7 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
     }
     let field = StepField {
         key,
+        identity,
         self_key,
         directive_set,
         declaration_selection_set,
@@ -834,6 +864,7 @@ impl ExecutionPlan {
 
 struct StepField<'db> {
     key: FieldKey<'db>,
+    identity: Option<WrittenFieldName>,
     self_key: Option<SelectableName>,
     directive_set: SelectableDeclarationDirectiveSet,
     declaration_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, (), ()>>,
@@ -848,6 +879,7 @@ impl StepField<'_> {
         let (field, arguments) = self.key;
         ExecutionPlanStep {
             field,
+            identity: self.identity.clone(),
             self_key: self.self_key,
             arguments: arguments.to_vec(),
             directive_set: self.directive_set,
@@ -965,7 +997,7 @@ mod tests {
     use crate::validation::SelectableKey;
     use crate::{
         ClientId, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
-        IsographDb, SelectableDeclarationDirectiveSet,
+        IsographDb, SelectableDeclarationDirectiveSet, WrittenFieldName, written_field_name,
     };
 
     const CLIENT: ClientId = ClientId(1);
@@ -1029,6 +1061,11 @@ mod tests {
         PlanReader::Fields(selections(fields))
     }
 
+    fn identity_of(field: SelectableKey) -> Option<WrittenFieldName> {
+        let db = IsographDb::<TestProfile>::default();
+        written_field_name(db.reference(), CLIENT, field).wrap_some()
+    }
+
     fn opaque(
         field: SelectableKey,
         directive_set: SelectableDeclarationDirectiveSet,
@@ -1036,6 +1073,7 @@ mod tests {
     ) -> ExecutionPlanStep {
         ExecutionPlanStep {
             field,
+            identity: identity_of(field),
             self_key: None,
             arguments: Vec::new(),
             directive_set,
@@ -1052,6 +1090,7 @@ mod tests {
     ) -> ExecutionPlanStep {
         ExecutionPlanStep {
             field,
+            identity: identity_of(field),
             self_key: None,
             arguments: Vec::new(),
             directive_set,
