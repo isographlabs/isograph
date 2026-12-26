@@ -88,6 +88,10 @@ Write for someone who has not read the chat or the stack.
 - Fix or split out questionable choices before requesting review. Flag only unresolved tradeoffs that require owner judgment and explain the consequences.
 - Check the final diff against the actual base. Update the description after revisions and reordering.
 
+## New features in the demo
+
+A feature that an author of an app can use, such as new iso syntax or a new function of the runtime, is also used in `demos/presidents`. The use is in the PR of the feature or in a PR directly above it that lands with it.
+
 ## Owner review for demo and test changes
 
 Small changes confined to demos or tests have standing approval. Verify and land them once any dependencies land. Production changes follow the usual review process.
