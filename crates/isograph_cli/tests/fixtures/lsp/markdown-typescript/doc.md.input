@@ -1,0 +1,11 @@
+```tsx
+const b = <p>{iso(`field   Root.b`)(f)}</p>;
+```
+
+```js
+const c = iso(`field   Root.c`)(f);
+```
+
+```jsx
+const d = <p>{iso(`field   Root.d`)(f)}</p>;
+```

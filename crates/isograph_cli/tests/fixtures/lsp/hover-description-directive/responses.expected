@@ -1,0 +1,1 @@
+{"id":1,"jsonrpc":"2.0","result":{"contents":{"kind":"markdown","value":"A `field`, `entity`, `struct` or `enum` declaration, a record key, an enum variant and a parameter accept `@description`. It takes one string. The editor shows the string on hover."},"range":{"end":{"character":14,"line":0},"start":{"character":13,"line":0}}}}

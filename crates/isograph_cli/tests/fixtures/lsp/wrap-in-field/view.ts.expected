@@ -1,0 +1,27 @@
+export const c0 = iso(`
+  field Root.user to User
+`)(f);
+export const c1 = iso(`
+  field Root.option to Option<User>
+`)(f);
+export const c2 = iso(`
+  field Root.users to Array<User>
+`)(f);
+export const c3 = iso(`
+  field User.name
+`)(f);
+export const c4 = iso(`
+  field Root.page {
+    name
+  }
+`)(f);
+export const c5 = iso(`
+  field Root.other {
+    alias: name
+  }
+`)(f);
+export const c6 = iso(`
+  field Root.args {
+    name(1)
+  }
+`)(f);

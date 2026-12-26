@@ -1,0 +1,3 @@
+struct User @description("A user.") { name: String }
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":0,"character":13}}}

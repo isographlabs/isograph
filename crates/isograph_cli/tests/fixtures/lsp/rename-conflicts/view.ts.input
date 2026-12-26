@@ -1,0 +1,18 @@
+export const c0 = iso(`field Root.a(s: Size)`)(f);
+export const c1 = iso(`field Root.b { a(Size.Huge) }`)(f);
+export const c2 = iso(`field Root.c(u: User)`)(f);
+export const c3 = iso(`field Root.d { c(User { name: "", nick: "", age: "" }) }`)(f);
+export const c4 = iso(`field Root.e(x: Missing)`)(f);
+export const c5 = iso(`field<T> Option<T>.f(v: T)`)(f);
+export const c6 = iso(`field Root.g(a: Number, b: Number)`)(f);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":0,"character":7},"newName":"Size"}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":0,"character":7},"newName":"Missing"}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":0,"character":7},"newName":"T"}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":0,"character":14},"newName":"nick"}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":0,"character":14},"newName":"age"}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":1,"character":12},"newName":"Full"}}
+{"jsonrpc":"2.0","id":7,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":1,"character":12},"newName":"Huge"}}
+{"jsonrpc":"2.0","id":8,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":0,"character":34},"newName":"c"}}
+{"jsonrpc":"2.0","id":9,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":5,"character":39},"newName":"Size"}}
+{"jsonrpc":"2.0","id":10,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":6,"character":36},"newName":"b"}}

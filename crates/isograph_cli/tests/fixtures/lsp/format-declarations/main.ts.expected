@@ -76,3 +76,15 @@ export const long = iso(`
     until: Number
   )
 `)(read);
+export const wide = iso(`
+  field Pet.wide<FirstTypeWithALongName, SecondTypeWithALongName, ThirdTypeWithALongName>(
+    first: FirstTypeWithALongName
+    second: SecondTypeWithALongName
+    third: ThirdTypeWithALongName
+  )
+`)(read);
+iso(`
+  struct WithLongTypeArguments {
+    value: Result<Result<Array<Number>, Array<String>>, Result<Array<Boolean>, Array<Cursor>>>
+  }
+`);

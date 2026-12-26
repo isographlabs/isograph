@@ -1,0 +1,23 @@
+export const c0 = iso(`
+  field User.card to String
+`)(f);
+export const c1 = iso(`
+  field User.x {
+    nick
+  }
+`)(f);
+export const c2 = iso(`
+  field User.twice
+`)(f);
+export const c3 = iso(`
+  field User.twice
+`)(f);
+export const c4 = iso(`
+  field Root.v(e: E)
+`)(f);
+export const c5 = iso(`
+  field E.label
+`)(f);
+export const c6 = iso(`
+  field Array<E>.all
+`)(f);

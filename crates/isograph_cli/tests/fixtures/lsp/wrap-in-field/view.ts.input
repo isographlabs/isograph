@@ -1,0 +1,11 @@
+export const c0 = iso(`field Root.user to User`)(f);
+export const c1 = iso(`field Root.option to Option<User>`)(f);
+export const c2 = iso(`field Root.users to Array<User>`)(f);
+export const c3 = iso(`field User.name`)(f);
+export const c4 = iso(`field Root.page { name }`)(f);
+export const c5 = iso(`field Root.other { alias: name }`)(f);
+export const c6 = iso(`field Root.args { name(1) }`)(f);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/codeAction","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"range":{"start":{"line":4,"character":41},"end":{"line":4,"character":41}},"context":{"diagnostics":[],"only":["quickfix"]}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/codeAction","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"range":{"start":{"line":5,"character":49},"end":{"line":5,"character":49}},"context":{"diagnostics":[],"only":["quickfix"]}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/codeAction","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"range":{"start":{"line":6,"character":41},"end":{"line":6,"character":41}},"context":{"diagnostics":[],"only":["quickfix"]}}}

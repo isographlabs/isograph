@@ -1,8 +1,0 @@
-export const label = iso(`
-  field String.label
-`)(asText);
-export const view = iso(`
-  field String.view {
-    label
-  }
-`)(render);

@@ -1,0 +1,9 @@
+export const c0 = iso(`
+  field Root.a(
+    b: Boolean
+    n: Number
+    o: Option<Never>
+    r: Result<Unit, String>
+    l: Array<Number>
+  )
+`)(f);

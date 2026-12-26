@@ -1,0 +1,12 @@
+struct User {
+  name: String
+}
+
+enum E {
+  A
+  B
+}
+
+enum E {
+  A
+}

@@ -27,3 +27,5 @@ const wrong = iso(`not a declaration`);
 export const last = iso(`field Root.last{id}`)(() => 1);
 iso(`struct Cafe(String) @description("Café ü 日本")`); const s = "日本😀"; iso(`struct Tea{name: String}`);
 export default last;
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/formatting","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"options":{"tabSize":2,"insertSpaces":true}}}

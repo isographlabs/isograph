@@ -1,0 +1,16 @@
+export const c0 = iso(`field User.card to String`)(f);
+export const c1 = iso(`field User.x { nick }`)(f);
+export const c2 = iso(`field User.twice`)(f);
+export const c3 = iso(`field User.twice`)(f);
+export const c4 = iso(`field Root.v(e: E)`)(f);
+export const c5 = iso(`field E.label`)(f);
+export const c6 = iso(`field Array<E>.all`)(f);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":0,"character":34},"newName":"nick"}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":0,"character":34},"newName":"bad.name"}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":0,"character":42},"newName":"Text"}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":2,"character":34},"newName":"once"}}
+{"jsonrpc":"2.0","id":5,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":4,"character":39},"newName":"F"}}
+{"jsonrpc":"2.0","id":6,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":5,"character":31},"newName":"title"}}
+{"jsonrpc":"2.0","id":7,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":6,"character":38},"newName":"every"}}
+{"jsonrpc":"2.0","id":8,"method":"textDocument/rename","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":1,"character":9},"newName":"Z"}}
