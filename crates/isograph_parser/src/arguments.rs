@@ -60,9 +60,9 @@ pub struct ObjectEntry {
     #[resolve_field]
     #[parent_variant(ObjectEntry)]
     pub name: WithSpan<ValueKeyNameWrapper>,
-    #[resolve_field]
+    #[resolve_field(ok)]
     #[parent_variant(ObjectEntry, recursive)]
-    pub value: WithSpan<NonConstantValue>,
+    pub value: Result<WithSpan<NonConstantValue>, ()>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -253,17 +253,16 @@ fn parse_argument(cursor: &mut ItemCursor<'_>) -> Result<Argument, Diagnostic<Li
 }
 
 fn parse_object_entry(cursor: &mut ItemCursor<'_>) -> Result<ObjectEntry, Diagnostic<LiteralSpan>> {
-    let (name, value) = parse_name_colon(
+    let name = require_interned_identifier(
         cursor,
-        |cursor| {
-            require_interned_identifier(
-                cursor,
-                IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
-                Expectation::ObjectEntry,
-            )
-        },
-        parse_non_constant_value,
+        IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
+        Expectation::ObjectEntry,
     )?;
+    let value = cursor
+        .require_token(NonBracketTokenKind::Colon, IsographSemanticToken::Colon)
+        .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Colon)))
+        .and_then(|_| parse_non_constant_value(cursor))
+        .map_err(|error| cursor.report_error(error));
     ObjectEntry {
         name: name.map(ValueKeyNameWrapper),
         value,
@@ -880,6 +879,57 @@ mod tests {
         assert_eq!(comma_errors.len(), 1);
         assert_eq!(items.len(), 2);
         assert_eq!(errors, vec![]);
+    }
+
+    #[test]
+    fn an_entry_of_a_record_without_a_value_keeps_its_key() {
+        let text = "Range { from, until: }";
+        let (items, errors) = parsed_values(
+            text,
+            &[
+                (
+                    IsographSemanticToken::Type(DeclarationOrReference::Reference),
+                    "Range",
+                ),
+                (IsographSemanticToken::Brace, "{"),
+                (
+                    IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
+                    "from",
+                ),
+                (
+                    IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
+                    "until",
+                ),
+                (IsographSemanticToken::Colon, ":"),
+                (IsographSemanticToken::Brace, "}"),
+            ],
+        );
+        assert_eq!(errors.len(), 2);
+        let NonConstantValue::Entity(entity) =
+            as_argument(items[0].item.reference()).0.item.reference()
+        else {
+            panic!("the fixture is a value of a struct");
+        };
+        let Ok(ConstructorPayload::Record(record)) = entity
+            .payload
+            .as_ref()
+            .map(|payload| payload.item.reference())
+        else {
+            panic!("the fixture has braces");
+        };
+        let entries = record
+            .0
+            .iter()
+            .map(|slot| as_parsed(slot.item.reference()).item.item.reference())
+            .map(|entry| (entry.name.item, entry.value.as_ref().err().copied()))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            entries,
+            [
+                (ValueKeyNameWrapper("from".intern().to()), ().wrap_some()),
+                (ValueKeyNameWrapper("until".intern().to()), ().wrap_some()),
+            ]
+        );
     }
 
     #[test]

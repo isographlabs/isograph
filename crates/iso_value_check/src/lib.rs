@@ -232,7 +232,9 @@ fn check_value<'db, TReport, M: Fn(MemberName) -> Option<&'db IsoType>>(
                         ConstructorPayload::Wrapped(wrapped) => visit_wrapped(wrapped, report),
                         ConstructorPayload::Record(record) => {
                             items_that_parsed(record.0.reference()).for_each(|slot| {
-                                check(slot.item.value.reference(), None, report);
+                                if let Ok(value) = slot.item.value.as_ref() {
+                                    check(value, None, report);
+                                }
                             });
                         }
                     }
@@ -606,7 +608,7 @@ fn check_record<TReport>(
                 }
                 Err(()) => None,
             };
-            let value = check(entry.item.value.reference(), known, report)?;
+            let value = check(entry.item.value.as_ref().ok()?, known, report)?;
             unique.ok()?;
             known?;
             let mut entries = entries?;

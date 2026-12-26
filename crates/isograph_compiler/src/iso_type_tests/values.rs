@@ -134,6 +134,21 @@ fn a_broken_record_member_type_leaves_the_key_list_and_other_types_known() {
 }
 
 #[test]
+fn a_key_without_a_value_is_written() {
+    let errors = selection_errors(
+        "iso(`struct Range { start: Number, end: Number }`) iso(`field String.use(value: Range)`)",
+        "use(Range { start: })",
+    );
+    assert_eq!(
+        errors,
+        [error(
+            "Range { start: }",
+            "This record does not write the key `end`."
+        )]
+    );
+}
+
+#[test]
 fn an_incomplete_record_checks_known_values_without_guessing_missing_or_unknown_keys() {
     assert_mismatch_in_invalid_field(
         "iso(`struct Range { start: Number, bad, end: Number }`) iso(`field String.use(value: Range)`)",
