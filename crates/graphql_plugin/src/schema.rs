@@ -1,0 +1,259 @@
+use std::collections::btree_map::VacantEntry;
+use std::collections::{BTreeMap, BTreeSet};
+
+use common_lang_types::{Diagnostic, EntityName};
+use graphql_schema_parser::{
+    DefinitionError, DefinitionName, EntityNameWrapper, FieldDefinition, NullableTypeAnnotation,
+    ObjectTypeDefinition, OperationType, ParsedSchema, RootOperationTypeDefinition, TypeAnnotation,
+    TypeDefinition, TypeExtension, TypeSystemDefinition, TypeSystemDefinitionOrExtension,
+    TypeSystemExtension, parse_schema,
+};
+use intern::string_key::Intern;
+use prelude::{DuplicateKey, Postfix, vacant_entry_if_unique};
+use span::{Span, WithSpan, WithSpanPostfix};
+
+const DEFAULT_QUERY_TYPE: &str = "Query";
+
+/// The types of a schema, each with its extensions.
+pub(crate) struct Schema {
+    pub types: BTreeMap<EntityName, TypeDefinition>,
+    /// The names of the types with a definition that did not parse.
+    pub unparsed_types: BTreeSet<EntityName>,
+    pub query_type: Option<EntityName>,
+}
+
+pub(crate) fn read_schema(text: &str, errors: &mut Vec<Diagnostic<Span>>) -> Schema {
+    let ParsedSchema(definitions) = parse_schema(text);
+    let mut types = BTreeMap::new();
+    let mut unparsed_types = BTreeSet::new();
+    let mut extensions = Vec::new();
+    let mut query_types = Vec::new();
+    for definition in definitions {
+        match definition {
+            Ok(definition) => match definition.item {
+                TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(type_)) => {
+                    add_type(&mut types, type_, errors);
+                }
+                TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Schema(
+                    schema,
+                )) => query_types.extend(names_of_query_types(schema.root_operation_types)),
+                TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Directive(_)) => {
+                }
+                TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Type(type_)) => {
+                    extensions.push(type_);
+                }
+                TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Schema(schema)) => {
+                    query_types.extend(names_of_query_types(schema.root_operation_types));
+                }
+            },
+            Err(error) => {
+                let DefinitionError { name, error } = error.item;
+                errors.push(Diagnostic::new(error.item.to_string(), error.location));
+                match name {
+                    Some(DefinitionName::Entity(name)) => {
+                        unparsed_types.insert(name);
+                    }
+                    Some(DefinitionName::Schema) => query_types.push(None),
+                    Some(DefinitionName::Directive(_)) | None => {}
+                }
+            }
+        }
+    }
+    let mut schema = Schema {
+        types,
+        unparsed_types,
+        query_type: None,
+    };
+    for extension in extensions {
+        schema.extend(extension, errors);
+    }
+    schema.query_type = schema.find_query_type(query_types, errors);
+    schema
+}
+
+fn add_type(
+    types: &mut BTreeMap<EntityName, TypeDefinition>,
+    type_: TypeDefinition,
+    errors: &mut Vec<Diagnostic<Span>>,
+) {
+    let name = name_of_type(type_.reference());
+    match vacant_entry_if_unique(types, name.item).map(|entry| VacantEntry::insert(entry, type_)) {
+        Ok(_) => {}
+        Err(DuplicateKey(duplicate)) => errors.push(Diagnostic::new(
+            format!("Type `{duplicate}` is defined more than once."),
+            name.location,
+        )),
+    }
+}
+
+fn names_of_query_types(
+    operations: Vec<WithSpan<RootOperationTypeDefinition>>,
+) -> impl Iterator<Item = Option<WithSpan<EntityName>>> {
+    operations
+        .into_iter()
+        .filter(|operation| operation.item.operation_type.item.0 == OperationType::Query)
+        .map(|operation| entity_name(operation.item.type_name).wrap_some())
+}
+
+impl Schema {
+    /// Returns `None` after it reports that the type does not exist.
+    pub fn type_named(
+        &self,
+        name: WithSpan<EntityName>,
+        errors: &mut Vec<Diagnostic<Span>>,
+    ) -> Option<&TypeDefinition> {
+        let type_ = self.types.get(name.item.reference());
+        if type_.is_none() && !self.unparsed_types.contains(name.item.reference()) {
+            errors.push(Diagnostic::new(
+                format!("Type `{}` is not defined.", name.item),
+                name.location,
+            ));
+        }
+        type_
+    }
+
+    /// The query type, and each type that it reaches through the fields that
+    /// the iso text declares. They are in the order of the schema.
+    pub fn reachable_types(&self) -> Vec<&TypeDefinition> {
+        let mut reached = BTreeMap::new();
+        let mut pending = self.query_type.into_iter().collect::<Vec<_>>();
+        while let Some(name) = pending.pop() {
+            if let Some(type_) = self.types.get(name.reference())
+                && let Ok(entry) = vacant_entry_if_unique(&mut reached, name)
+            {
+                entry.insert(type_);
+                pending.extend(self.types_named_by(type_));
+            }
+        }
+        let mut types = reached.into_values().collect::<Vec<_>>();
+        types.sort_unstable_by_key(|type_| name_of_type(type_).location);
+        types
+    }
+
+    fn types_named_by(&self, type_: &TypeDefinition) -> Vec<EntityName> {
+        match type_ {
+            TypeDefinition::Object(object) => object
+                .fields
+                .iter()
+                .map(|field| field.item.reference())
+                .filter(|field| self.is_declared(field))
+                .map(|field| innermost_type(field.type_.reference()).item)
+                .collect(),
+            TypeDefinition::Scalar(_)
+            | TypeDefinition::Interface(_)
+            | TypeDefinition::Union(_)
+            | TypeDefinition::Enum(_)
+            | TypeDefinition::InputObject(_) => Vec::new(),
+        }
+    }
+
+    /// Whether the iso text has a declaration for `field`.
+    pub fn is_declared(&self, field: &FieldDefinition) -> bool {
+        let type_ = innermost_type(field.type_.reference()).item;
+        field.arguments.is_empty()
+            && !matches!(
+                self.types.get(type_.reference()),
+                Some(
+                    TypeDefinition::Interface(_)
+                        | TypeDefinition::Union(_)
+                        | TypeDefinition::Enum(_)
+                        | TypeDefinition::InputObject(_)
+                )
+            )
+    }
+
+    fn extend(&mut self, extension: TypeExtension, errors: &mut Vec<Diagnostic<Span>>) {
+        match extension {
+            TypeExtension::Object(extension) => {
+                let name = entity_name(extension.name);
+                if let Some(object) = self.object_type(name, errors) {
+                    object.interfaces.extend(extension.interfaces);
+                    object.fields.extend(extension.fields);
+                }
+            }
+            TypeExtension::Scalar(_)
+            | TypeExtension::Interface(_)
+            | TypeExtension::Union(_)
+            | TypeExtension::Enum(_)
+            | TypeExtension::InputObject(_) => {}
+        }
+    }
+
+    /// Returns `None` after it reports that `name` is not an object type.
+    fn object_type(
+        &mut self,
+        name: WithSpan<EntityName>,
+        errors: &mut Vec<Diagnostic<Span>>,
+    ) -> Option<&mut ObjectTypeDefinition> {
+        self.type_named(name, errors)?;
+        match self.types.get_mut(name.item.reference())? {
+            TypeDefinition::Object(object) => object.wrap_some(),
+            TypeDefinition::Scalar(_)
+            | TypeDefinition::Interface(_)
+            | TypeDefinition::Union(_)
+            | TypeDefinition::Enum(_)
+            | TypeDefinition::InputObject(_) => {
+                errors.push(Diagnostic::new(
+                    format!("Type `{}` is not an object type.", name.item),
+                    name.location,
+                ));
+                None
+            }
+        }
+    }
+
+    /// `written` has the types that `schema { query: … }` and its extensions
+    /// name, and `None` for a `schema` that did not parse. Without a name, the
+    /// query type is `Query`.
+    fn find_query_type(
+        &mut self,
+        written: Vec<Option<WithSpan<EntityName>>>,
+        errors: &mut Vec<Diagnostic<Span>>,
+    ) -> Option<EntityName> {
+        let mut names = written.iter().flatten().copied();
+        let Some(first) = names.next() else {
+            let default = DEFAULT_QUERY_TYPE.intern().to::<EntityName>();
+            if let Some(TypeDefinition::Object(_)) = self.types.get(default.reference()) {
+                return default.wrap_some();
+            }
+            if written.is_empty() && !self.unparsed_types.contains(default.reference()) {
+                errors.push(Diagnostic::new(
+                    "The schema has no query type.",
+                    Span::new(0, 0),
+                ));
+            }
+            return None;
+        };
+        errors.extend(names.map(|later| {
+            Diagnostic::new("The schema has more than one query type.", later.location)
+        }));
+        self.object_type(first, errors).map(|_| first.item)
+    }
+}
+
+pub(crate) fn name_of_type(type_: &TypeDefinition) -> WithSpan<EntityName> {
+    entity_name(match type_ {
+        TypeDefinition::Scalar(scalar) => scalar.name,
+        TypeDefinition::Object(object) => object.name,
+        TypeDefinition::Interface(interface) => interface.name,
+        TypeDefinition::Union(union) => union.name,
+        TypeDefinition::Enum(enum_) => enum_.name,
+        TypeDefinition::InputObject(input) => input.name,
+    })
+}
+
+fn entity_name(name: WithSpan<EntityNameWrapper>) -> WithSpan<EntityName> {
+    name.map(|EntityNameWrapper(name)| name)
+}
+
+/// The type in `annotation` without its lists and exclamation marks.
+pub(crate) fn innermost_type(annotation: &WithSpan<TypeAnnotation>) -> WithSpan<EntityName> {
+    match annotation.item.reference() {
+        TypeAnnotation::Named(named) => named.0.0.with_span(annotation.location),
+        TypeAnnotation::List(list) => innermost_type(list.0.reference()),
+        TypeAnnotation::NonNull(non_null) => match non_null.0.item.reference() {
+            NullableTypeAnnotation::Named(named) => named.0.0.with_span(non_null.0.location),
+            NullableTypeAnnotation::List(list) => innermost_type(list.0.reference()),
+        },
+    }
+}
