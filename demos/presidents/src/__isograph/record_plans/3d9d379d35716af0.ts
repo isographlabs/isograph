@@ -2,8 +2,8 @@ import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields, selectMember, wholeRecord } from '@isograph/runtime';
 import { Nameplate as Term__Nameplate__resolver } from '../../application/components/Nameplate.tsx';
 import { yearsInOffice as Term__yearsInOffice__resolver } from '../../data-layer/fields.ts';
-import record_plan__9a7a49af237d044f from './9a7a49af237d044f';
-import record_plan__dcb9882f43529122 from './dcb9882f43529122';
+import record_plan__b41ec06d15127e7b from './b41ec06d15127e7b';
+import record_plan__bd3274924c615231 from './bd3274924c615231';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -22,7 +22,7 @@ export default (): NestedPlan => (recordPlan ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: record_plan__dcb9882f43529122,
+      nested: record_plan__bd3274924c615231,
     },
     {
       kind: 'ConstructField',
@@ -30,7 +30,7 @@ export default (): NestedPlan => (recordPlan ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: record_plan__9a7a49af237d044f,
+      nested: record_plan__b41ec06d15127e7b,
     },
     {
       kind: 'ConstructField',

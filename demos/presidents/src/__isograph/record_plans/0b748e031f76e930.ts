@@ -6,7 +6,7 @@ import type {
 } from '@isograph/runtime';
 import { readFields } from '@isograph/runtime';
 import { presidentsConnection as Root__presidentsConnection__resolver } from '../../data-layer/fields.ts';
-import record_plan__b98a459fdf7d97b8 from './b98a459fdf7d97b8';
+import record_plan__4503bca697824b16 from './4503bca697824b16';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -26,7 +26,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
       ],
       data: null,
-      nested: record_plan__b98a459fdf7d97b8,
+      nested: record_plan__4503bca697824b16,
     },
   ],
   selectionSets: [

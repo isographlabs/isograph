@@ -236,8 +236,7 @@ pub(crate) fn record_plan_hash<TProfile: CompilationProfile>(
 }
 
 /// Each reader and each captured value of `key` on its own line. Two keys of
-/// one project that are not equal have different texts. The text does not say
-/// whether a field has a target, because all selections of it agree on that.
+/// one project that are not equal have different texts.
 fn text_for_hash<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     key: &LoadablePlanKey,
@@ -251,12 +250,10 @@ fn text_for_hash<TProfile: CompilationProfile>(
         text.push_str("captured ");
         push_field_text(&mut text, value.field, value.arguments.as_slice());
         match value.reader.as_ref() {
-            None | Some(RecordPlanReader::WholeRecord) => {}
-            Some(RecordPlanReader::Fields(fields)) => {
-                push_selection_set_text(&mut text, fields.lookup(db));
-            }
-            Some(RecordPlanReader::Match(matched)) => {
-                push_match_text(&mut text, matched.lookup(db));
+            None => {}
+            Some(reader) => {
+                text.push(' ');
+                push_reader_text(db, &mut text, reader);
             }
         }
         text.push('\n');
@@ -363,7 +360,8 @@ fn push_field_text(
 fn push_selection_text(text: &mut String, selection: &ReaderSelection<PlanVariable, (), ()>) {
     push_field_text(text, selection.name, selection.arguments.as_slice());
     match selection.target.reference() {
-        SelectedTarget::Opaque | SelectedTarget::WholeRecord(()) => {}
+        SelectedTarget::Opaque => {}
+        SelectedTarget::WholeRecord(()) => text.push_str(" whole record"),
         SelectedTarget::Body(body) => push_nested_text(text, body),
     }
 }

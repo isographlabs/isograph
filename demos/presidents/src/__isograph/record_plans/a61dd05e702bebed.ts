@@ -1,12 +1,11 @@
 import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields, selectMember, wholeRecord } from '@isograph/runtime';
 import { Card as Term__Card__resolver } from '../../application/components/Card.tsx';
-import { TimelineRow as Term__TimelineRow__resolver } from '../../application/components/TimelineRow.tsx';
 import {
   yearsInOffice as Term__yearsInOffice__resolver,
   luckyNumber as every_type__luckyNumber__resolver,
 } from '../../data-layer/fields.ts';
-import record_plan__a427845e7addecbf from './a427845e7addecbf';
+import record_plan__bea0f2eb3f29eba2 from './bea0f2eb3f29eba2';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -32,7 +31,7 @@ export default (): NestedPlan => (recordPlan ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: record_plan__a427845e7addecbf,
+      nested: record_plan__bea0f2eb3f29eba2,
     },
     {
       kind: 'ConstructField',
@@ -62,22 +61,6 @@ export default (): NestedPlan => (recordPlan ??= {
         },
         {
           alias: 'yearsInOffice' as SelectionName,
-          valueIndex: 4 as ValueIndex,
-        },
-      ],
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: Term__TimelineRow__resolver,
-      selfKey: null,
-      args: [],
-      data: [
-        {
-          alias: 'Card' as SelectionName,
-          valueIndex: 5 as ValueIndex,
-        },
-        {
-          alias: 'president' as SelectionName,
           valueIndex: 3 as ValueIndex,
         },
       ],
@@ -86,8 +69,8 @@ export default (): NestedPlan => (recordPlan ??= {
   selectionSets: [
     readFields([
       {
-        alias: 'TimelineRow' as SelectionName,
-        valueIndex: 6 as ValueIndex,
+        alias: 'Card' as SelectionName,
+        valueIndex: 4 as ValueIndex,
       },
       {
         alias: 'number' as SelectionName,

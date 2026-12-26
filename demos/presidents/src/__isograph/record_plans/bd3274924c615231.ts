@@ -17,8 +17,8 @@ import {
   isFavorite as President__isFavorite__resolver,
   zoom as President__zoom__resolver,
 } from '../../data-layer/fields.ts';
-import record_plan__2bd69ad8cacc840d from './2bd69ad8cacc840d';
-import record_plan__b637e785c084ef6b from './b637e785c084ef6b';
+import record_plan__7ceb4b5046400def from './7ceb4b5046400def';
+import record_plan__9a680a735e704902 from './9a680a735e704902';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -48,7 +48,7 @@ export default (): NestedPlan => (recordPlan ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: record_plan__2bd69ad8cacc840d,
+      nested: record_plan__7ceb4b5046400def,
     },
     {
       kind: 'ConstructField',
@@ -155,7 +155,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'Loadable',
-      plan: record_plan__b637e785c084ef6b,
+      plan: record_plan__9a680a735e704902,
       capturedVariables: [],
       capturedValues: [
         2 as ValueIndex,

@@ -633,6 +633,35 @@ fn fns_with_equal_selections_have_different_files_if_they_capture_different_valu
 }
 
 #[test]
+fn the_name_of_a_plan_file_depends_on_whether_a_selected_field_has_a_target() {
+    let plan_paths = |name: &str| {
+        let page = "
+            export const user = iso(`field Root.user to User`)(get);
+            export const Page = iso(`field Root.Page { user { name } }`)(read);
+            iso(`fn() => Page`);
+        ";
+        generated(&[(
+            HOME_PAGE,
+            [
+                "export const User = iso(`entity User`)<null>();",
+                name,
+                page,
+            ]
+            .concat()
+            .as_str(),
+        )])
+        .into_iter()
+        .map(|(path, _)| path.as_str().to_owned())
+        .filter(|path| path.starts_with("record_plans/"))
+        .collect::<BTreeSet<_>>()
+    };
+    assert_ne!(
+        plan_paths("export const name = iso(`field User.name`)(get);"),
+        plan_paths("export const name = iso(`field User.name to String`)(get);")
+    );
+}
+
+#[test]
 fn the_order_of_declarations_and_selections_does_not_change_what_a_fn_captures() {
     let declarations = [
         "export const name = iso(`field Root.name`)(get);",
