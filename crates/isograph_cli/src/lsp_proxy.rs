@@ -1,28 +1,35 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 use std::process::ExitCode;
+use std::time::{Duration, Instant};
 
 use lsp_server::{ErrorCode, Message, Notification, Request, RequestId, Response, ResponseError};
 use lsp_types::notification::{
     DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Exit, Initialized,
     Notification as _, PublishDiagnostics,
 };
-use lsp_types::request::{Initialize, Request as _, SemanticTokensRefresh};
+use lsp_types::request::{Initialize, Request as _, SemanticTokensRefresh, Shutdown};
 use prelude::Postfix;
 use serde::Deserialize;
 
-use crate::lsp_client::{DaemonExit, LspError};
+use crate::lsp_client::{ConnectError, DaemonExit, DaemonNotRunning};
 use crate::lsp_frame::{Frame, ReadMessageError};
 use crate::lsp_without_daemon::NoDaemon;
 
 const PROXY_INITIALIZE_ID: &str = "isograph-lsp/initialize";
+
+/// The number of crashes within one `CRASH_PERIOD` after which the proxy still
+/// starts a new daemon. An open document can crash every new daemon. A failed
+/// start counts too.
+pub(crate) const MAX_RESTARTS: usize = 4;
+pub(crate) const CRASH_PERIOD: Duration = Duration::from_mins(3);
 
 #[derive(Debug)]
 pub(crate) enum ProxyEvent {
     Editor(StreamEvent),
     DaemonMessage(Frame),
     DaemonClosed(DaemonClosedEvent),
-    ReconnectFailed(LspError),
+    ReconnectFailed(ReconnectFailedEvent),
 }
 
 #[derive(Debug)]
@@ -30,6 +37,12 @@ pub(crate) struct DaemonClosedEvent {
     pub exit: DaemonExit,
     /// `None` when the stream ended after a whole message.
     pub error: Option<ReadMessageError>,
+}
+
+#[derive(Debug)]
+pub(crate) struct ReconnectFailedEvent {
+    pub at: Instant,
+    pub error: ConnectError,
 }
 
 #[derive(Debug)]
@@ -60,6 +73,10 @@ pub(crate) enum ProxyError {
     Editor(ReadMessageError),
     #[error("reading from the daemon: {0}")]
     Daemon(ReadMessageError),
+    #[error("the isograph daemon crashed and is started again; `isograph logs` shows its log")]
+    DaemonCrashed,
+    #[error("{0}")]
+    ReconnectFailed(DaemonNotRunning),
     #[error("{0}")]
     NoDaemon(NoDaemon),
 }
@@ -74,6 +91,11 @@ pub(crate) struct ProxyState {
     /// The documents whose last diagnostics from the daemon were not empty.
     diagnosed: BTreeSet<lsp_types::Uri>,
     connection: Connection,
+    /// The crashes and failed starts of the daemon within the last
+    /// `CRASH_PERIOD`.
+    recent_crashes: Vec<Instant>,
+    /// The `shutdown` request of the editor. No new daemon is needed after it.
+    shutdown: Option<RequestId>,
     /// Requests from the proxy to the editor that the editor has not answered.
     proxy_requests: BTreeSet<RequestId>,
     next_proxy_request: u64,
@@ -128,17 +150,15 @@ pub(crate) fn handle(state: &mut ProxyState, event: ProxyEvent) -> Vec<ProxyEffe
             ProxyEffect::Exit(ExitCode::FAILURE),
         ],
         ProxyEvent::DaemonMessage(frame) => from_daemon(state, frame),
+        ProxyEvent::DaemonClosed(_) | ProxyEvent::ReconnectFailed(_)
+            if state.shutdown.is_some() =>
+        {
+            without_daemon_after_shutdown(state)
+        }
         ProxyEvent::DaemonClosed(DaemonClosedEvent { exit, error }) => {
             let effects = match exit {
                 DaemonExit::Stopped => daemon_closed(state),
-                // An open document can crash every new daemon, so the editor
-                // decides whether to start the proxy again. VS Code keeps the
-                // diagnostics when it does.
-                DaemonExit::Crashed => {
-                    let mut effects = clear_diagnostics(state).collect::<Vec<_>>();
-                    effects.extend(give_up(state, NoDaemon::Crashed));
-                    effects
-                }
+                DaemonExit::Crashed(at) => daemon_crashed(state, at),
             };
             error
                 .map(|error| ProxyEffect::Report(ProxyError::Daemon(error)))
@@ -146,30 +166,99 @@ pub(crate) fn handle(state: &mut ProxyState, event: ProxyEvent) -> Vec<ProxyEffe
                 .chain(effects)
                 .collect::<Vec<_>>()
         }
-        ProxyEvent::ReconnectFailed(error) => give_up(state, NoDaemon::NotConnected(error)),
+        ProxyEvent::ReconnectFailed(ReconnectFailedEvent { at, error }) => match error {
+            ConnectError::NotRunning(error) => daemon_not_running(state, at, error),
+            ConnectError::NotConnected(error) => give_up(state, NoDaemon::NotConnected(error)),
+        },
     }
 }
 
-/// Shows `reason` in the editor and ends the proxy, once the editor has sent
-/// `initialize`.
+/// Answers the requests that no daemon will answer. The editor sends only
+/// `exit` after them.
+fn without_daemon_after_shutdown(state: &mut ProxyState) -> Vec<ProxyEffect> {
+    match mem::take(&mut state.connection) {
+        Connection::Open | Connection::Lost(_) => {}
+        Connection::Replaying(queue) => queue
+            .iter()
+            .for_each(|frame| record(state, frame.message.reference())),
+    }
+    discard_session(state)
+}
+
+enum NextStep {
+    Reconnect,
+    GiveUp,
+}
+
+/// Counts a crash or a failed start.
+fn next_step(state: &mut ProxyState, at: Instant) -> NextStep {
+    state
+        .recent_crashes
+        .retain(|crash| at.duration_since(*crash) <= CRASH_PERIOD);
+    state.recent_crashes.push(at);
+    if state.recent_crashes.len() > MAX_RESTARTS {
+        NextStep::GiveUp
+    } else {
+        NextStep::Reconnect
+    }
+}
+
+fn daemon_crashed(state: &mut ProxyState, at: Instant) -> Vec<ProxyEffect> {
+    match next_step(state, at) {
+        NextStep::Reconnect => report_and_reconnect(state, ProxyError::DaemonCrashed),
+        NextStep::GiveUp => give_up(state, NoDaemon::CrashedRepeatedly),
+    }
+}
+
+fn daemon_not_running(
+    state: &mut ProxyState,
+    at: Instant,
+    error: DaemonNotRunning,
+) -> Vec<ProxyEffect> {
+    match next_step(state, at) {
+        NextStep::Reconnect => report_and_reconnect(state, ProxyError::ReconnectFailed(error)),
+        NextStep::GiveUp => give_up(
+            state,
+            match error {
+                DaemonNotRunning::Start(_) => NoDaemon::NotRunning(error),
+                // The daemon was ready and is gone again.
+                DaemonNotRunning::Connect(_) => NoDaemon::CrashedRepeatedly,
+            },
+        ),
+    }
+}
+
+fn report_and_reconnect(state: &mut ProxyState, error: ProxyError) -> Vec<ProxyEffect> {
+    let mut effects = ProxyEffect::Report(error).wrap_vec();
+    effects.extend(daemon_closed(state));
+    effects
+}
+
+/// Clears the diagnostics, shows `reason` in the editor and ends the proxy,
+/// once the editor has sent `initialize`.
 fn give_up(state: &mut ProxyState, reason: NoDaemon) -> Vec<ProxyEffect> {
+    // VS Code keeps the diagnostics when it starts the proxy again.
+    let mut effects = clear_diagnostics(state).collect::<Vec<_>>();
     match state.handshake {
-        Handshake::NotStarted => {
-            state.connection = Connection::Lost(reason);
-            Vec::new()
-        }
+        Handshake::NotStarted => state.connection = Connection::Lost(reason),
         Handshake::Requested(_) | Handshake::Answered(_) | Handshake::Initialized(_) => {
             let code = reason.exit_code();
-            vec![
+            effects.extend([
                 ProxyEffect::WriteEditor(Outgoing::Composed(reason.show_message())),
                 ProxyEffect::Report(ProxyError::NoDaemon(reason)),
                 ProxyEffect::Exit(code),
-            ]
+            ]);
         }
     }
+    effects
 }
 
 fn from_editor(state: &mut ProxyState, frame: Frame) -> Vec<ProxyEffect> {
+    if let Message::Request(request) = frame.message.reference()
+        && request.method == Shutdown::METHOD
+    {
+        state.shutdown = request.id.clone().wrap_some();
+    }
     match frame.message.reference() {
         Message::Notification(notification) if notification.method == Exit::METHOD => {
             match state.connection {
@@ -336,13 +425,15 @@ fn from_daemon(state: &mut ProxyState, frame: Frame) -> Vec<ProxyEffect> {
     }
 }
 
-/// Answers every pending request, clears the diagnostics the old daemon
-/// published, reconnects, and starts the replay.
-fn daemon_closed(state: &mut ProxyState) -> Vec<ProxyEffect> {
+/// Answers every pending request and clears the diagnostics the old daemon
+/// published.
+fn discard_session(state: &mut ProxyState) -> Vec<ProxyEffect> {
     let mut effects = mem::take(&mut state.pending)
         .into_iter()
         .map(|id| {
-            ProxyEffect::WriteEditor(Outgoing::Composed(
+            let response = if state.shutdown.as_ref() == id.reference().wrap_some() {
+                Response::new_ok(id, ())
+            } else {
                 Response {
                     id,
                     result: None,
@@ -353,11 +444,17 @@ fn daemon_closed(state: &mut ProxyState) -> Vec<ProxyEffect> {
                     }
                     .wrap_some(),
                 }
-                .to(),
-            ))
+            };
+            ProxyEffect::WriteEditor(Outgoing::Composed(response.to()))
         })
-        .chain(clear_diagnostics(state))
         .collect::<Vec<_>>();
+    effects.extend(clear_diagnostics(state));
+    effects
+}
+
+/// Discards the session with the old daemon, reconnects, and starts the replay.
+fn daemon_closed(state: &mut ProxyState) -> Vec<ProxyEffect> {
+    let mut effects = discard_session(state);
     effects.push(ProxyEffect::Reconnect);
     let queue = match mem::take(&mut state.connection) {
         Connection::Open | Connection::Lost(_) => Vec::new(),
@@ -463,40 +560,62 @@ fn proxy_initialize_id() -> RequestId {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
     use lsp_server::{Message, Notification, Request, RequestId};
     use lsp_types::notification::{Notification as _, PublishDiagnostics, ShowMessage};
-    use lsp_types::request::{Initialize, Request as _};
+    use lsp_types::request::{Initialize, Request as _, Shutdown};
     use prelude::Postfix;
 
     use super::{
-        DaemonClosedEvent, Outgoing, ProxyEffect, ProxyEvent, ProxyState, StreamEvent, handle,
+        CRASH_PERIOD, DaemonClosedEvent, MAX_RESTARTS, Outgoing, ProxyEffect, ProxyEvent,
+        ProxyState, ReconnectFailedEvent, StreamEvent, handle,
     };
-    use crate::lsp_client::DaemonExit;
+    use crate::discover::PortError;
+    use crate::lsp_client::{ConnectError, DaemonExit};
     use crate::lsp_frame::Frame;
 
-    fn initialize() -> ProxyEvent {
-        let request = Request {
-            id: RequestId::from(1),
-            method: Initialize::METHOD.to_owned(),
-            params: serde_json::json!({ "capabilities": {} }),
-        };
+    fn from_editor(request: Request) -> ProxyEvent {
         ProxyEvent::Editor(StreamEvent::Message(Frame {
             bytes: Vec::new(),
             message: request.to(),
         }))
     }
 
-    fn crash() -> ProxyEvent {
-        ProxyEvent::DaemonClosed(DaemonClosedEvent {
-            exit: DaemonExit::Crashed,
-            error: None,
+    fn initialize() -> ProxyEvent {
+        from_editor(Request {
+            id: RequestId::from(1),
+            method: Initialize::METHOD.to_owned(),
+            params: serde_json::json!({ "capabilities": {} }),
         })
     }
 
+    fn crash(state: &mut ProxyState, at: Instant) -> Vec<ProxyEffect> {
+        let closed = DaemonClosedEvent {
+            exit: DaemonExit::Crashed(at),
+            error: None,
+        };
+        handle(state, ProxyEvent::DaemonClosed(closed))
+    }
+
+    /// Asserts that a new daemon is started after each of `MAX_RESTARTS`
+    /// crashes.
+    fn crash_until_the_limit(state: &mut ProxyState, at: Instant) {
+        for _ in 0..MAX_RESTARTS {
+            assert!(
+                crash(state, at)
+                    .iter()
+                    .any(|effect| matches!(effect, ProxyEffect::Reconnect))
+            );
+        }
+    }
+
     #[test]
-    fn a_crash_of_the_daemon_clears_its_diagnostics_before_the_exit() {
+    fn the_crash_after_the_last_restart_clears_the_diagnostics_and_ends_the_proxy() {
         let mut state = ProxyState::default();
+        let start = Instant::now();
         handle(&mut state, initialize());
+        crash_until_the_limit(&mut state, start);
         let uri = "file:///tmp/proj/src/x.ts";
         let range = lsp_types::Range::default();
         let published = Frame {
@@ -512,7 +631,7 @@ mod tests {
         };
         handle(&mut state, ProxyEvent::DaemonMessage(published));
 
-        let effects = handle(&mut state, crash());
+        let effects = crash(&mut state, start + CRASH_PERIOD);
         let [
             ProxyEffect::WriteEditor(Outgoing::Composed(Message::Notification(cleared))),
             ProxyEffect::WriteEditor(Outgoing::Composed(Message::Notification(shown))),
@@ -531,9 +650,69 @@ mod tests {
     }
 
     #[test]
-    fn the_message_about_a_crash_waits_for_the_editor_to_send_initialize() {
+    fn a_crash_before_the_crash_period_does_not_count() {
         let mut state = ProxyState::default();
-        assert!(handle(&mut state, crash()).is_empty());
+        let start = Instant::now();
+        crash(&mut state, start);
+        crash_until_the_limit(&mut state, start + CRASH_PERIOD + Duration::from_secs(1));
+    }
+
+    #[test]
+    fn a_daemon_that_dies_before_the_connection_opens_counts_as_a_crash() {
+        let mut state = ProxyState::default();
+        let at = Instant::now();
+        handle(&mut state, initialize());
+        crash(&mut state, at);
+        let mut dies_early = || {
+            let failed = ReconnectFailedEvent {
+                at,
+                error: ConnectError::from(PortError::NoPort),
+            };
+            handle(&mut state, ProxyEvent::ReconnectFailed(failed))
+        };
+        for _ in 1..MAX_RESTARTS {
+            assert!(
+                dies_early()
+                    .iter()
+                    .any(|effect| matches!(effect, ProxyEffect::Reconnect))
+            );
+        }
+        assert!(matches!(
+            dies_early().as_slice(),
+            [
+                ProxyEffect::WriteEditor(_),
+                ProxyEffect::Report(_),
+                ProxyEffect::Exit(_),
+            ]
+        ));
+    }
+
+    #[test]
+    fn a_crash_after_shutdown_answers_it_and_starts_no_daemon() {
+        let mut state = ProxyState::default();
+        handle(&mut state, initialize());
+        let shutdown = Request {
+            id: RequestId::from(2),
+            method: Shutdown::METHOD.to_owned(),
+            params: serde_json::Value::Null,
+        };
+        handle(&mut state, from_editor(shutdown));
+        let effects = crash(&mut state, Instant::now());
+        let [ProxyEffect::WriteEditor(Outgoing::Composed(Message::Response(answer)))] =
+            effects.as_slice()
+        else {
+            panic!("the proxy only answers the request");
+        };
+        assert_eq!(answer.id, RequestId::from(2));
+        assert_eq!(answer.result, serde_json::Value::Null.wrap_some());
+    }
+
+    #[test]
+    fn the_message_about_the_crashes_waits_for_the_editor_to_send_initialize() {
+        let mut state = ProxyState::default();
+        let start = Instant::now();
+        crash_until_the_limit(&mut state, start);
+        assert!(crash(&mut state, start).is_empty());
         assert!(matches!(
             handle(&mut state, initialize()).as_slice(),
             [

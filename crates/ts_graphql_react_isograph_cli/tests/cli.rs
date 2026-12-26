@@ -1506,19 +1506,11 @@ fn install_isograph(path: &Path) {
     std::fs::copy(isograph_bin(), path).expect("a test can copy the executable");
 }
 
-#[test]
-fn lsp_survives_a_rebuild_and_a_daemon_restart() {
-    let daemon = daemon_with_empty_source_files();
-    let executable = daemon
-        .0
-        .path()
-        .join(format!("isograph{}", std::env::consts::EXE_SUFFIX));
-    install_isograph(executable.as_path());
-    let mut child = daemon.spawn_at(executable.as_path(), ["lsp"].reference());
-    let mut stdin = child.stdin.take().expect("the child has stdin");
-    let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
+/// Initializes the session with an editor that supports a refresh of the
+/// semantic tokens, and opens one document.
+fn open_document(stdin: &mut impl Write, stdout: &mut impl BufRead, uri: &str) {
     write_message(
-        &mut stdin,
+        stdin,
         Message::Request(Request {
             id: RequestId::from(1),
             method: Initialize::METHOD.to_owned(),
@@ -1527,17 +1519,16 @@ fn lsp_survives_a_rebuild_and_a_daemon_restart() {
             }),
         }),
     );
-    read_initialize_result(&mut stdout);
+    read_initialize_result(stdout);
     write_message(
-        &mut stdin,
+        stdin,
         Message::Notification(lsp_server::Notification {
             method: Initialized::METHOD.to_owned(),
             params: serde_json::json!({}),
         }),
     );
-    let uri = file_uri(source_path(daemon.reference(), "src/Home.ts").reference());
     write_message(
-        &mut stdin,
+        stdin,
         Message::Notification(lsp_server::Notification {
             method: DidOpenTextDocument::METHOD.to_owned(),
             params: serde_json::json!({
@@ -1550,22 +1541,61 @@ fn lsp_survives_a_rebuild_and_a_daemon_restart() {
             }),
         }),
     );
-    let semantic_tokens = |stdin: &mut std::process::ChildStdin,
-                           stdout: &mut BufReader<std::process::ChildStdout>,
-                           id: i32| {
-        let id = RequestId::from(id);
-        write_message(
-            stdin,
-            Message::Request(Request {
-                id: id.clone(),
-                method: SemanticTokensFullRequest::METHOD.to_owned(),
-                params: serde_json::json!({ "textDocument": { "uri": uri } }),
-            }),
-        );
-        tokens_from_response(read_response(stdout, id.reference()))
-            .expect("the test opened this document")
+}
+
+fn semantic_tokens(
+    stdin: &mut impl Write,
+    stdout: &mut impl BufRead,
+    uri: &str,
+    id: i32,
+) -> Vec<lsp_types::SemanticToken> {
+    let id = RequestId::from(id);
+    write_message(
+        stdin,
+        Message::Request(Request {
+            id: id.clone(),
+            method: SemanticTokensFullRequest::METHOD.to_owned(),
+            params: serde_json::json!({ "textDocument": { "uri": uri } }),
+        }),
+    );
+    tokens_from_response(read_response(stdout, id.reference()))
+        .expect("the test opened this document")
+}
+
+/// Waits for the refresh that the proxy requests after a reconnect, and answers
+/// it.
+fn answer_refresh(stdin: &mut impl Write, stdout: &mut impl BufRead) {
+    let refresh = loop {
+        if let Message::Request(request) = read_message(stdout)
+            && request.method == SemanticTokensRefresh::METHOD
+        {
+            break request;
+        }
     };
-    let before = semantic_tokens(&mut stdin, &mut stdout, 2);
+    write_message(
+        stdin,
+        Message::Response(lsp_server::Response {
+            id: refresh.id,
+            result: serde_json::Value::Null.wrap_some(),
+            error: None,
+        }),
+    );
+}
+
+#[test]
+fn lsp_survives_a_rebuild_and_a_daemon_restart() {
+    let daemon = daemon_with_empty_source_files();
+    let executable = daemon
+        .0
+        .path()
+        .join(format!("isograph{}", std::env::consts::EXE_SUFFIX));
+    install_isograph(executable.as_path());
+    let mut child = daemon.spawn_at(executable.as_path(), ["lsp"].reference());
+    let mut stdin = child.stdin.take().expect("the child has stdin");
+    let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
+    let uri = file_uri(source_path(daemon.reference(), "src/Home.ts").reference());
+    open_document(&mut stdin, &mut stdout, uri.as_str());
+    let before = semantic_tokens(&mut stdin, &mut stdout, uri.as_str(), 2);
     assert_eq!(before[0].token_type, KEYWORD);
 
     install_isograph(executable.as_path());
@@ -1575,23 +1605,9 @@ fn lsp_survives_a_rebuild_and_a_daemon_restart() {
         "stderr: {}",
         stderr(restarted.reference())
     );
-    let refresh = loop {
-        if let Message::Request(request) = read_message(&mut stdout)
-            && request.method == SemanticTokensRefresh::METHOD
-        {
-            break request;
-        }
-    };
-    write_message(
-        &mut stdin,
-        Message::Response(lsp_server::Response {
-            id: refresh.id,
-            result: serde_json::Value::Null.wrap_some(),
-            error: None,
-        }),
-    );
+    answer_refresh(&mut stdin, &mut stdout);
 
-    let after = semantic_tokens(&mut stdin, &mut stdout, 3);
+    let after = semantic_tokens(&mut stdin, &mut stdout, uri.as_str(), 3);
     assert_eq!(after, before);
     drop(stdin);
     let status = child.wait().expect("the proxy exits");
@@ -1620,8 +1636,44 @@ fn the_editor_shows_why_a_stopped_daemon_does_not_start_again() {
 }
 
 #[cfg(unix)]
+fn crash(daemon: &Daemon) {
+    let port_file =
+        std::fs::read_to_string(port_file_path(daemon)).expect("the daemon wrote its port file");
+    let port_file = serde_json::from_str::<serde_json::Value>(port_file.reference())
+        .expect("the port file is JSON");
+    let killed = Command::new("kill")
+        .args(["-ABRT", port_file["pid"].to_string().as_str()].reference())
+        .status()
+        .expect("unix has kill");
+    assert!(killed.success());
+}
+
+/// Replaces the lock file of a daemon with a folder, which no process can lock.
+fn break_lock(port_file: &Path) {
+    let lock = port_file.with_extension("lock");
+    std::fs::remove_file(lock.as_path()).expect("the daemon created its lock file");
+    std::fs::create_dir(lock).expect("a test can create a folder");
+}
+
+/// `isograph lsp` starts the daemon again after this code, and not after 2.
 #[test]
-fn the_editor_shows_that_the_daemon_crashed() {
+fn start_exits_1_when_the_daemon_cannot_take_its_lock() {
+    let daemon = Daemon::start();
+    let port_file = port_file_path(daemon.reference());
+    assert!(daemon.isograph(STOP).status.success());
+    break_lock(port_file.as_path());
+    let output = daemon.isograph(["start"].reference());
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "{}",
+        stderr(output.reference())
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn the_editor_shows_why_a_crashed_daemon_does_not_start_again() {
     let daemon = daemon_with_empty_source_files();
     let mut child = daemon.spawn(["lsp"].reference());
     // The open stream shows that the proxy does not end because of the editor.
@@ -1630,18 +1682,40 @@ fn the_editor_shows_that_the_daemon_crashed() {
     write_initialize(&mut stdin);
     read_initialize_result(&mut stdout);
 
-    let port_file = std::fs::read_to_string(port_file_path(daemon.reference()))
-        .expect("the daemon wrote its port file");
-    let port_file = serde_json::from_str::<serde_json::Value>(port_file.reference())
-        .expect("the port file is JSON");
-    let killed = Command::new("kill")
-        .args(["-ABRT", port_file["pid"].to_string().as_str()].reference())
-        .status()
-        .expect("unix has kill");
-    assert!(killed.success());
+    break_lock(port_file_path(daemon.reference()).as_path());
+    crash(daemon.reference());
 
     let message = read_shown_message(&mut stdout);
-    assert!(message.contains("crashed"), "{message}");
+    assert!(
+        message.contains("could not take the single-instance lock"),
+        "{message}"
+    );
+    assert!(!child.wait().expect("the proxy exits").success());
+}
+
+#[cfg(unix)]
+#[test]
+fn the_proxy_starts_a_crashed_daemon_4_times_and_then_shows_a_message() {
+    let daemon = daemon_with_empty_source_files();
+    let mut child = daemon.spawn(["lsp"].reference());
+    // The open stream shows that the proxy does not end because of the editor.
+    let mut stdin = child.stdin.take().expect("the child has stdin");
+    let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
+    let uri = file_uri(source_path(daemon.reference(), "src/Home.ts").reference());
+    open_document(&mut stdin, &mut stdout, uri.as_str());
+    for id in 2..6 {
+        assert!(!semantic_tokens(&mut stdin, &mut stdout, uri.as_str(), id).is_empty());
+        crash(daemon.reference());
+        answer_refresh(&mut stdin, &mut stdout);
+    }
+    assert!(!semantic_tokens(&mut stdin, &mut stdout, uri.as_str(), 6).is_empty());
+    crash(daemon.reference());
+
+    let message = read_shown_message(&mut stdout);
+    assert!(
+        message.contains("crashed or did not start 5 times in 3 minutes"),
+        "{message}"
+    );
     let status = poll(|| child.try_wait().expect("the proxy is a child"));
     assert!(!status.success());
     // The connections of a dying process can close before its lock is free.

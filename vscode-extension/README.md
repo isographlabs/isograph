@@ -48,6 +48,8 @@ The alternative is F5 in the i2 repo: the `Isograph VS Code extension` configura
 
 Run `pnpm watch-rs` and `pnpm watch-extension` at the repo root. After each successful build, the `watch-rs` job (`scripts/watch-rs-build.sh`) runs `isograph restart --config demos/presidents/isograph.config.json` if `isograph status` reports that daemon running. A failed build does not restart it, and the job never starts a daemon that is not running. Only the presidents demo daemon is restarted; a daemon for another config keeps running the old binary, and commands from the new binary fail for that config until you run `isograph restart --config <that config>`.
 
-Then "Developer: Reload Window" in the Extension Development Host picks up both the new `out/extension.js` (rebuilt by `watch-extension`) and the new daemon. The old `isograph lsp` process exits when the old daemon closes its connection. The reloaded window starts a new `isograph lsp`, which connects to the restarted daemon.
+Then "Developer: Reload Window" in the Extension Development Host picks up both the new `out/extension.js` (rebuilt by `watch-extension`) and the new daemon. The old `isograph lsp` process ends with the old window. The reloaded window starts a new `isograph lsp`, which connects to the restarted daemon.
+
+Without a reload, `isograph lsp` connects to the restarted daemon by itself. If the daemon crashes, `isograph lsp` starts a new one, at most 4 times in 3 minutes. After the next crash it shows an error and exits. VS Code then starts `isograph lsp` once more, because `connectionOptions.maxRestartCount` in `src/languageClient.ts` is 1. If that process exits too within 3 minutes, VS Code shows that the server will not be restarted.
 
 `pnpm open-presidents-demo` also restarts a running presidents demo daemon after its cargo build.

@@ -4,15 +4,17 @@ use std::ops::ControlFlow;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::thread;
+use std::time::Instant;
 
 use crossbeam::channel::{Receiver, Sender};
 use prelude::Postfix;
 
 use crate::LspArgs;
-use crate::lsp_client::{DaemonConnection, DaemonProcess, connect, current_exe};
+use crate::lsp_client::{ConnectError, DaemonConnection, DaemonProcess, connect, current_exe};
 use crate::lsp_frame::Frame;
 use crate::lsp_proxy::{
-    DaemonClosedEvent, Outgoing, ProxyEffect, ProxyEvent, ProxyState, StreamEvent, handle,
+    DaemonClosedEvent, Outgoing, ProxyEffect, ProxyEvent, ProxyState, ReconnectFailedEvent,
+    StreamEvent, handle,
 };
 use crate::lsp_without_daemon::{self, NoDaemon};
 
@@ -29,14 +31,19 @@ struct ProxyIo<'a> {
 
 #[expect(clippy::print_stderr)]
 pub fn run(args: &LspArgs) -> ExitCode {
-    let connected = current_exe().and_then(|executable| {
-        let connection = connect(executable.as_path(), args.id.config.as_deref())?;
-        (executable, connection).wrap_ok()
-    });
+    let connected = current_exe()
+        .map_err(ConnectError::NotConnected)
+        .and_then(|executable| {
+            let connection = connect(executable.as_path(), args.id.config.as_deref())?;
+            (executable, connection).wrap_ok()
+        });
     let (executable, connection) = match connected {
         Ok(connected) => connected,
         Err(error) => {
-            let reason = NoDaemon::NotConnected(error);
+            let reason = match error {
+                ConnectError::NotRunning(error) => NoDaemon::NotRunning(error),
+                ConnectError::NotConnected(error) => NoDaemon::NotConnected(error),
+            };
             eprintln!("{reason}");
             if let Err(error) = lsp_without_daemon::serve(
                 reason.reference(),
@@ -149,7 +156,11 @@ fn perform(io: &mut ProxyIo<'_>, effect: ProxyEffect) -> ControlFlow<ExitCode> {
                     io.daemon = to_daemon;
                 }
                 Err(error) => {
-                    let _ = io.events.send(ProxyEvent::ReconnectFailed(error));
+                    let failed = ReconnectFailedEvent {
+                        at: Instant::now(),
+                        error,
+                    };
+                    let _ = io.events.send(ProxyEvent::ReconnectFailed(failed));
                 }
             }
             ControlFlow::Continue(())

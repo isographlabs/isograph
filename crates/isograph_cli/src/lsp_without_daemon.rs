@@ -7,7 +7,8 @@ use lsp_types::request::{Initialize, Request as _, Shutdown};
 use lsp_types::{InitializeResult, MessageType, ShowMessageParams};
 use prelude::Postfix;
 
-use crate::lsp_client::LspError;
+use crate::lsp_client::{DaemonNotRunning, LspError};
+use crate::lsp_proxy::{CRASH_PERIOD, MAX_RESTARTS};
 
 /// Why the editor has no daemon, in the words that the editor shows.
 #[derive(Debug, thiserror::Error)]
@@ -15,11 +16,21 @@ pub(crate) enum NoDaemon {
     #[error("{}", not_connected(.0))]
     NotConnected(LspError),
     #[error(
-        "The isograph daemon crashed, so the editor features of Isograph do not work.\n\
+        "Isograph could not start its daemon, so its editor features do not work.\n\
+         {0}\n\
          `isograph logs`, run in the project folder, shows its log.\n\
          To start it again, {RESTART}."
     )]
-    Crashed,
+    NotRunning(DaemonNotRunning),
+    #[error(
+        "The isograph daemon crashed or did not start {} times in {} minutes, so Isograph does not \
+         start it again and its editor features do not work.\n\
+         `isograph logs`, run in the project folder, shows its log.\n\
+         To start it again, {RESTART}.",
+        MAX_RESTARTS + 1,
+        CRASH_PERIOD.as_secs() / 60
+    )]
+    CrashedRepeatedly,
 }
 
 const RESTART: &str = "restart the language server (in VS Code, reload the window)";
@@ -45,7 +56,7 @@ impl NoDaemon {
     pub(crate) fn exit_code(&self) -> ExitCode {
         match self {
             NoDaemon::NotConnected(error) => error.exit_code(),
-            NoDaemon::Crashed => ExitCode::FAILURE,
+            NoDaemon::NotRunning(_) | NoDaemon::CrashedRepeatedly => ExitCode::FAILURE,
         }
     }
 

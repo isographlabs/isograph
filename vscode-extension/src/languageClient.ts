@@ -43,6 +43,9 @@ export async function createAndStartLanguageClient(
     ],
     outputChannel: context.lspOutputChannel,
     revealOutputChannelOn: RevealOutputChannelOn.Never,
+    // `isograph lsp` already starts a crashed daemon again several times
+    // before it exits. Each restart here repeats all of those attempts.
+    connectionOptions: { maxRestartCount: 1 },
     middleware: config.autoformatIsoLiterals
       ? undefined
       : {
