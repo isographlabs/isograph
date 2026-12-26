@@ -5,7 +5,7 @@ import {
   yearsInOffice as Term__yearsInOffice__resolver,
   luckyNumber as every_type__luckyNumber__resolver,
 } from '../../data-layer/fields.ts';
-import record_plan__bea0f2eb3f29eba2 from './bea0f2eb3f29eba2';
+import record_plan__969ef7e29808bbd0 from './969ef7e29808bbd0';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -31,7 +31,7 @@ export default (): NestedPlan => (recordPlan ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: record_plan__bea0f2eb3f29eba2,
+      nested: record_plan__969ef7e29808bbd0,
     },
     {
       kind: 'ConstructField',
@@ -97,8 +97,6 @@ export default (): NestedPlan => (recordPlan ??= {
         alias: 'Card' as SelectionName,
         valueIndex: 6 as ValueIndex,
       },
-    ]),
-    readFields([
       {
         alias: 'number' as SelectionName,
         valueIndex: 1 as ValueIndex,

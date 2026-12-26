@@ -1,7 +1,7 @@
 import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields, selectListMember, selectMember } from '@isograph/runtime';
-import record_plan__6ae3272f94656d3f from './6ae3272f94656d3f';
-import record_plan__f6a3fedd3295ae90 from './f6a3fedd3295ae90';
+import record_plan__c3281e781c18343c from './c3281e781c18343c';
+import record_plan__ebfe63faa1317ad2 from './ebfe63faa1317ad2';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -12,7 +12,7 @@ export default (): NestedPlan => (recordPlan ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: record_plan__6ae3272f94656d3f,
+      nested: record_plan__c3281e781c18343c,
     },
     {
       kind: 'ConstructField',
@@ -20,7 +20,7 @@ export default (): NestedPlan => (recordPlan ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: record_plan__f6a3fedd3295ae90,
+      nested: record_plan__ebfe63faa1317ad2,
     },
   ],
   selectionSets: [

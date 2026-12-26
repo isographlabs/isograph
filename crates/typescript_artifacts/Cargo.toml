@@ -16,6 +16,7 @@ isograph_parser = { path = "../isograph_parser" }
 pico = { path = "../pico" }
 pico_macros = { path = "../pico_macros" }
 prelude = { path = "../prelude" }
+serde_json = { workspace = true }
 sha2 = { workspace = true }
 strum = { workspace = true }
 swc_common = { version = "=27.0.0", default-features = false }
@@ -29,7 +30,6 @@ tracing = { workspace = true }
 iso_value_check = { path = "../iso_value_check" }
 indexmap = { workspace = true }
 isograph_extract_typescript = { path = "../isograph_extract_typescript" }
-serde_json = { workspace = true }
 
 [lints]
 workspace = true

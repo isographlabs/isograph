@@ -1029,7 +1029,7 @@ mod generation_tests {
         "entities/Root/fields/id/param_type.ts",
         "iso.ts",
         "loadables/ec89c1d503b6a7b9/loadable.ts",
-        "record_plans/a2f292911f200508.ts",
+        "record_plans/d8a2f7577a778b60.ts",
         "tsconfig.json",
         "types.ts",
     ];

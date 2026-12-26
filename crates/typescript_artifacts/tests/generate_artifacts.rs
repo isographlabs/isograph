@@ -194,7 +194,7 @@ fn each_folder_has_only_fixed_names_or_only_the_keys_of_a_map() {
             "every_type/fields/foo/param_type.ts",
             "iso.ts",
             in_loadable("fn() => foo", "loadable.ts").as_str(),
-            "record_plans/0b0666df1709b62f.ts",
+            "record_plans/813c17ec2631bb11.ts",
             "tsconfig.json",
             "types.ts",
         ]
@@ -743,6 +743,24 @@ fn the_name_of_a_plan_file_depends_on_whether_a_selected_field_has_a_target() {
     assert_ne!(
         plan_paths("export const name = iso(`field User.name`)(get);"),
         plan_paths("export const name = iso(`field User.name to String`)(get);")
+    );
+}
+
+#[test]
+fn a_rename_of_a_type_parameter_does_not_change_a_plan_file() {
+    let plans = |wrapper: &str| {
+        let open = "
+            export const open = iso(`field Root.open(box: Box<Number>)`)(get);
+            iso(`fn() => open(Box(1))`);
+        ";
+        generated(&[(HOME_PAGE, [wrapper, open].concat().as_str())])
+            .into_iter()
+            .filter(|(path, _)| path.as_str().starts_with("record_plans/"))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        plans("iso(`struct Box<T>(T)`);"),
+        plans("iso(`struct Box<U>(U)`);")
     );
 }
 

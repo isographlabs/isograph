@@ -2,7 +2,7 @@ import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields } from '@isograph/runtime';
 import { MountRushmorePage as Root__MountRushmorePage__resolver } from '../../application/pages/MountRushmorePage.tsx';
 import { term as Root__term__resolver } from '../../data-layer/fields.ts';
-import record_plan__40c9bc88a6073140 from './40c9bc88a6073140';
+import record_plan__4c7af8e9933121ad from './4c7af8e9933121ad';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -18,7 +18,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
       ],
       data: null,
-      nested: record_plan__40c9bc88a6073140,
+      nested: record_plan__4c7af8e9933121ad,
     },
     {
       kind: 'ConstructDisposableField',
@@ -31,7 +31,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
       ],
       data: null,
-      nested: record_plan__40c9bc88a6073140,
+      nested: record_plan__4c7af8e9933121ad,
     },
     {
       kind: 'ConstructDisposableField',
@@ -44,7 +44,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
       ],
       data: null,
-      nested: record_plan__40c9bc88a6073140,
+      nested: record_plan__4c7af8e9933121ad,
     },
     {
       kind: 'ConstructDisposableField',
@@ -57,7 +57,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
       ],
       data: null,
-      nested: record_plan__40c9bc88a6073140,
+      nested: record_plan__4c7af8e9933121ad,
     },
     {
       kind: 'ConstructOpaqueField',

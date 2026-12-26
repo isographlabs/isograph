@@ -8,9 +8,7 @@ use intern::Lookup;
 use iso_calls::{ISO_FILE, LoadableHash};
 use iso_types::{ParentKey, ParentKeyKind};
 use isograph_compiler::{
-    ArgumentValue, ArtifactPath, CompilationProfile, FieldOwner, IsographDb, LoadablePlanKey,
-    PlanVariable, ReaderBody, ReaderMatch, ReaderSelection, ReaderSelectionItem,
-    ReaderSelectionSet, RecordPlanReader, SelectableKey, SelectedTarget,
+    ArtifactPath, CompilationProfile, FieldOwner, IsographDb, LoadablePlanKey, SelectableKey,
 };
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
@@ -219,214 +217,23 @@ pub(crate) fn entity_alias(name: EntityName) -> String {
     format!("{name}__entity")
 }
 
-/// The hash of the text of a record plan's key.
+/// The hash of the JSON text of a record plan's key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct RecordPlanHash(u64);
 
+/// Two keys that are not equal have different JSON texts.
 pub(crate) fn record_plan_hash<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     key: &LoadablePlanKey,
 ) -> RecordPlanHash {
+    let json = serde_json::to_vec(key.serializable(db).reference())
+        .expect("a plan key has a JSON form, because the keys of its maps are names");
     // The first 8 bytes, most significant byte first.
-    let hash = Sha256::digest(text_for_hash(db, key))
+    let hash = Sha256::digest(json)
         .iter()
         .take(8)
         .fold(0, |hash, byte| (hash << 8) | byte.dereference().to::<u64>());
     RecordPlanHash(hash)
-}
-
-/// Each reader and each captured value of `key` on its own line. Two keys of
-/// one project that are not equal have different texts.
-fn text_for_hash<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    key: &LoadablePlanKey,
-) -> String {
-    let mut text = String::new();
-    key.selection.readers().iter().for_each(|reader| {
-        push_reader_text(db, &mut text, reader);
-        text.push('\n');
-    });
-    key.captured_values().iter().for_each(|value| {
-        text.push_str("captured ");
-        push_field_text(&mut text, value.field, value.arguments.as_slice());
-        match value.reader.as_ref() {
-            None => {}
-            Some(reader) => {
-                text.push(' ');
-                push_reader_text(db, &mut text, reader);
-            }
-        }
-        text.push('\n');
-    });
-    text
-}
-
-fn push_reader_text<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    text: &mut String,
-    reader: &RecordPlanReader,
-) {
-    match reader {
-        RecordPlanReader::WholeRecord => text.push_str("whole record"),
-        RecordPlanReader::Fields(fields) => push_selection_set_text(text, fields.lookup(db)),
-        RecordPlanReader::Match(matched) => push_match_text(text, matched.lookup(db)),
-    }
-}
-
-fn push_nested_text(
-    text: &mut String,
-    nested: &isograph_compiler::NestedSelectionSet<PlanVariable, (), ()>,
-) {
-    match nested {
-        ReaderBody::Fields(fields) => push_selection_set_text(text, fields),
-        ReaderBody::Match(matched) => push_match_text(text, matched),
-    }
-}
-
-fn push_match_text(text: &mut String, matched: &ReaderMatch<PlanVariable, (), ()>) {
-    text.push_str("match ");
-    text.push_str(matched.entity.lookup());
-    text.push('{');
-    push_separated(text, matched.arms.iter(), |text, (variant, body)| {
-        text.push_str(variant.lookup());
-        text.push(':');
-        push_nested_text(text, body);
-    });
-    text.push('}');
-}
-
-fn push_selection_set_text(
-    text: &mut String,
-    selection_set: &ReaderSelectionSet<PlanVariable, (), ()>,
-) {
-    text.push('{');
-    push_separated(text, selection_set.0.iter(), |text, (alias, item)| {
-        match item {
-            ReaderSelectionItem::Field(selection)
-                if alias.lookup() == selection.name.selectable.lookup() => {}
-            _ => {
-                text.push_str(alias.lookup());
-                text.push(':');
-            }
-        }
-        push_item_text(text, item);
-    });
-    text.push('}');
-}
-
-fn push_item_text(text: &mut String, item: &ReaderSelectionItem<PlanVariable, (), ()>) {
-    match item {
-        ReaderSelectionItem::Variant(variant) => {
-            text.push_str("as ");
-            text.push_str(variant_tag(variant.entity, variant.variant).as_str());
-            push_selection_set_text(text, variant.selection_set.reference());
-        }
-        ReaderSelectionItem::SelectionSet(set) => push_selection_set_text(text, set),
-        ReaderSelectionItem::Loadable(loadable) => {
-            text.push_str("loadable ");
-            text.push_str(loadable.parameters.len().to_string().as_str());
-            text.push('(');
-            push_separated(
-                text,
-                loadable.captured.iter().map(|variable| variable.outside),
-                push_variable_text,
-            );
-            text.push_str(") ");
-            push_item_text(text, loadable.selection.reference());
-        }
-        ReaderSelectionItem::Field(selection) => push_selection_text(text, selection),
-    }
-}
-
-fn push_field_text(
-    text: &mut String,
-    key: SelectableKey,
-    arguments: &[ArgumentValue<PlanVariable>],
-) {
-    let name = format!(
-        "{}.{}{}",
-        key.entity(),
-        key.selectable,
-        arguments_suffix(specialized_arguments(key))
-    );
-    text.push_str(name.as_str());
-    if !arguments.is_empty() {
-        text.push('(');
-        push_separated(text, arguments.iter(), push_argument_value_text);
-        text.push(')');
-    }
-}
-
-fn push_selection_text(text: &mut String, selection: &ReaderSelection<PlanVariable, (), ()>) {
-    push_field_text(text, selection.name, selection.arguments.as_slice());
-    match selection.target.reference() {
-        SelectedTarget::Opaque => {}
-        SelectedTarget::WholeRecord(()) => text.push_str(" whole record"),
-        SelectedTarget::Body(body) => push_nested_text(text, body),
-    }
-}
-
-/// Calls `push` for each item, with one space between two items.
-fn push_separated<T>(
-    text: &mut String,
-    items: impl Iterator<Item = T>,
-    push: impl Fn(&mut String, T),
-) {
-    items.enumerate().for_each(|(index, item)| {
-        if index > 0 {
-            text.push(' ');
-        }
-        push(text, item);
-    });
-}
-
-fn push_variable_text(text: &mut String, variable: PlanVariable) {
-    text.push('$');
-    text.push_str(variable.0.to_string().as_str());
-}
-
-fn push_argument_value_text(text: &mut String, value: &ArgumentValue<PlanVariable>) {
-    match value {
-        ArgumentValue::Variable(variable) => push_variable_text(text, variable.dereference()),
-        ArgumentValue::String(string) => {
-            text.push('"');
-            text.extend(string.lookup().escape_debug());
-            text.push('"');
-        }
-        ArgumentValue::Number(number) => text.push_str(number.text().lookup()),
-        ArgumentValue::Boolean(boolean) => text.push_str(boolean.into_str()),
-        ArgumentValue::Object(record) => {
-            text.push_str(record.entity.lookup());
-            text.push('{');
-            push_separated(text, record.entries.iter(), |text, (key, entry)| {
-                text.push_str(key.lookup());
-                text.push(':');
-                push_argument_value_text(text, entry);
-            });
-            text.push('}');
-        }
-        ArgumentValue::List(items) => {
-            text.push('[');
-            push_separated(text, items.iter(), push_argument_value_text);
-            text.push(']');
-        }
-        ArgumentValue::Wrapper(wrapper) => {
-            text.push_str(wrapper.entity.lookup());
-            text.push('(');
-            push_argument_value_text(text, wrapper.payload.reference());
-            text.push(')');
-        }
-        ArgumentValue::Variant(variant) => {
-            text.push_str(variant.entity.lookup());
-            text.push('.');
-            text.push_str(variant.variant.lookup());
-            if let Some(payload) = variant.payload.as_ref() {
-                text.push('(');
-                push_argument_value_text(text, payload);
-                text.push(')');
-            }
-        }
-    }
 }
 
 pub(crate) fn record_plan_alias(hash: RecordPlanHash) -> String {

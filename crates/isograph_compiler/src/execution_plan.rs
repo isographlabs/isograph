@@ -104,7 +104,7 @@ pub(crate) type FieldKey<'db> = (SelectableKey, &'db [ArgumentValue<PlanVariable
 /// The value that a selection of a field reads.
 pub(crate) type FieldValue<'db> = (FieldKey<'db>, ValueTarget<'db>);
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 pub(crate) enum ValueTarget<'db> {
     /// The field is declared without `to`.
     Opaque,

@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use prelude::Postfix;
+use serde::Serialize;
 
 use crate::execution_plan::{FieldValue, ValueIndex, ValueTarget};
 use crate::field_declaration::{ArgumentValue, PlanVariable};
@@ -25,10 +26,10 @@ pub struct LoadableStep {
 /// captures it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CapturedValue {
-    pub field: SelectableKey,
-    pub arguments: Vec<ArgumentValue<PlanVariable>>,
+    pub(crate) field: SelectableKey,
+    pub(crate) arguments: Vec<ArgumentValue<PlanVariable>>,
     /// `None` when the field is declared without `to`.
-    pub reader: Option<RecordPlanReader>,
+    pub(crate) reader: Option<RecordPlanReader>,
 }
 
 /// The key of one plan. Only the plan of a `fn` in a selection set can have
@@ -36,7 +37,7 @@ pub struct CapturedValue {
 /// capture the same values, whatever the positions of these values are.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct LoadablePlanKey {
-    pub selection: RecordPlanKey,
+    pub(crate) selection: RecordPlanKey,
     /// In the order of the `LoadableStep` that has this key.
     captured_values: Vec<CapturedValue>,
 }
@@ -93,17 +94,44 @@ impl CapturedValue {
         &'a self,
         db: &'a IsographDb<TProfile>,
     ) -> FieldValue<'a> {
-        let target = match self.reader.as_ref() {
+        let Self {
+            field,
+            arguments,
+            reader,
+        } = self;
+        let target = match reader {
             None => ValueTarget::Opaque,
             Some(reader) => ValueTarget::To(reader.lookup(db)),
         };
-        ((self.field, self.arguments.as_slice()), target)
+        ((field.dereference(), arguments.as_slice()), target)
     }
 }
 
 impl LoadablePlanKey {
-    pub fn captured_values(&self) -> &[CapturedValue] {
+    pub(crate) fn captured_values(&self) -> &[CapturedValue] {
         self.captured_values.as_slice()
+    }
+
+    /// The key with the values that its `MemoRef`s refer to.
+    pub fn serializable<'a, TProfile: CompilationProfile>(
+        &'a self,
+        db: &'a IsographDb<TProfile>,
+    ) -> impl Serialize + use<'a, TProfile> {
+        let Self {
+            selection,
+            captured_values,
+        } = self;
+        (
+            selection
+                .readers()
+                .iter()
+                .map(|reader| reader.lookup(db))
+                .collect::<Vec<_>>(),
+            captured_values
+                .iter()
+                .map(|value| value.lookup(db))
+                .collect::<Vec<_>>(),
+        )
     }
 }
 
