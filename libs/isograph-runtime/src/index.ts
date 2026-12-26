@@ -35,6 +35,8 @@ export {
   type ConstructedOnRecord,
   type DisposableIdentityWithInput,
   type Entity,
+  type Equal,
+  type GenericEntity,
   type IdentityWithInput,
   type MatchesExactString,
   type MatchesWhitespaceAndString,

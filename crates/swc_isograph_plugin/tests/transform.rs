@@ -429,6 +429,18 @@ fn a_called_entity_literal_with_a_backing_type_becomes_undefined() {
 }
 
 #[test]
+fn an_entity_literal_called_with_a_comparison_becomes_the_comparison() {
+    assert_transform_with_syntax(
+        Syntax::Typescript(TsSyntax::default()),
+        no_output_directory().reference(),
+        "/project/src/components/HomeRoute.ts",
+        SourceType::Module,
+        "export const Draft = iso(`entity Draft`)<DraftValue>((a, b) => a.id === b.id);",
+        "export const Draft = (a, b) => a.id === b.id;",
+    );
+}
+
+#[test]
 fn a_called_entity_literal_in_a_script_becomes_undefined() {
     assert_transform(
         no_output_directory().reference(),

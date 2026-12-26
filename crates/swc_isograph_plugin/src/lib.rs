@@ -262,7 +262,8 @@ impl IsoLiteralCompilerVisitor<'_> {
         value: IsoValue<'_>,
     ) -> Result<Expr, ArtifactPathUnavailable> {
         match value {
-            IsoValue::Entity => *Expr::undefined(DUMMY_SP),
+            IsoValue::Entity(None) => *Expr::undefined(DUMMY_SP),
+            IsoValue::Entity(Some(equal)) => equal.clone(),
             IsoValue::Field(function) if function.spread.is_none() => {
                 function.expr.as_ref().clone()
             }

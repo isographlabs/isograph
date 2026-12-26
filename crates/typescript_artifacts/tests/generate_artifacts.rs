@@ -1522,6 +1522,24 @@ fn an_import_has_the_name_with_which_the_file_exports_the_literal() {
 }
 
 #[test]
+fn the_comparison_of_a_generic_entity_has_a_parameter_for_each_type_parameter() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Clock = iso(`entity Clock`)<Date>();
+            export const Pair = iso(`entity Pair<First, Second>`)<Backing>();
+        ",
+    )]);
+    let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));
+    for overload in [
+        "'entityClock',T>,):Entity;",
+        "'entityPair',T>,):GenericEntity<readonly[equalFirst:Equal<unknown>,equalSecond:Equal<unknown>]>;",
+    ] {
+        assert!(iso.contains(overload), "{overload}: {iso}");
+    }
+}
+
+#[test]
 fn an_entity_literal_that_is_not_exported_is_an_error() {
     let db = project(&[(
         HOME_PAGE,

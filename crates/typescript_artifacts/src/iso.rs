@@ -4,20 +4,20 @@ use std::collections::BTreeMap;
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, LoadableText};
 use intern::Lookup;
 use iso_calls::ISO;
-use iso_types::{EntityType, IsoType};
+use iso_types::{EntityType, IsoType, TypeParameterName};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, EntityKeyword, HostLanguage, IsographDb,
     SelectableDeclarationDirectiveSet, SelectableKey, declared_field_keys, embedded_entity_names,
-    field_directive_set, field_header, field_target, loadable_literals,
+    field_directive_set, field_header, field_target, loadable_literals, named_type_parameters,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-use crate::identifier::IdentifierError;
+use crate::identifier::{Identifier, IdentifierError};
 use crate::imports::{LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
 use crate::module::{
-    ConditionalType, FunctionSignature, FunctionType, ThrowingFunction, TypeParam, TypeScriptItem,
-    TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
+    ConditionalType, FunctionSignature, FunctionType, ThrowingFunction, TupleMember, TypeParam,
+    TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{GeneratedModule, loadable_hash};
 use crate::{TypeScriptLiteralContext, printed};
@@ -74,13 +74,28 @@ where
             DeclarationOverload { header, returns }.wrap_ok()
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
-    entities
-        .iter()
-        .try_for_each(|(name, keyword)| {
-            entity_overload(name.dereference(), keyword.dereference(), &mut imports)
-                .map(|overload| declarations.push(overload))
-        })
-        .map_err(Diagnostic::from)?;
+    entities.iter().try_for_each(|(name, keyword)| {
+        let name = name.dereference();
+        let returns = match keyword {
+            EntityKeyword::Entity => {
+                let parameters = named_type_parameters(db, client, name).ok_or_else(|| {
+                    Diagnostic::new(
+                        format!("The type parameters of `{name}` have an error."),
+                        None,
+                    )
+                })?;
+                opaque_entity_type(parameters.iter().copied(), &mut imports)?
+            }
+            EntityKeyword::Struct | EntityKeyword::Enum => {
+                TypeScriptType::Keyword(TypeScriptKeyword::Void)
+            }
+        };
+        declarations.push(DeclarationOverload {
+            header: format!("{keyword} {name}"),
+            returns,
+        });
+        ().wrap_ok::<Diagnostic>()
+    })?;
     declarations.sort_by(|a, b| overload_order(a.header.as_str(), b.header.as_str()));
     let loadables = loadable_literals(db, client)
         .iter()
@@ -294,21 +309,30 @@ fn opaque_application(
         })
 }
 
-fn entity_overload(
-    name: EntityName,
-    keyword: EntityKeyword,
+/// `Entity`, or `GenericEntity<readonly [equalT: Equal<unknown>]>` for an
+/// entity with the type parameter `T`.
+fn opaque_entity_type(
+    parameters: impl ExactSizeIterator<Item = TypeParameterName>,
     imports: &mut ModuleImports,
-) -> Result<DeclarationOverload, IdentifierError> {
-    DeclarationOverload {
-        header: format!("{keyword} {name}"),
-        returns: match keyword {
-            EntityKeyword::Entity => imports.runtime_type(RuntimeTypeName::Entity)?,
-            EntityKeyword::Struct | EntityKeyword::Enum => {
-                TypeScriptType::Keyword(TypeScriptKeyword::Void)
-            }
-        },
+) -> Result<TypeScriptType, IdentifierError> {
+    if parameters.len() == 0 {
+        return imports.runtime_type(RuntimeTypeName::Entity);
     }
-    .wrap_ok()
+    let unknown = TypeScriptType::Keyword(TypeScriptKeyword::Unknown);
+    let equal = imports.generic_runtime_type(RuntimeTypeName::Equal, unknown.wrap_vec())?;
+    let equals = parameters
+        .map(|parameter| {
+            TupleMember {
+                label: Identifier::try_from(format!("equal{parameter}"))?,
+                type_: equal.clone(),
+            }
+            .wrap_ok()
+        })
+        .collect::<Result<_, IdentifierError>>()?;
+    imports.generic_runtime_type(
+        RuntimeTypeName::GenericEntity,
+        TypeScriptType::Tuple(equals).wrap_vec(),
+    )
 }
 
 /// `MatchesWhitespaceAndString<'field User.bestFriend', T>` accepts any literal

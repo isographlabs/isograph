@@ -268,6 +268,15 @@ describe('Babel plugin Isograph', () => {
     );
   });
 
+  test('should replace an entity literal called with a comparison with the comparison', () => {
+    const code =
+      'export const Draft = iso(`entity Draft`)<DraftValue>((a, b) => a.id === b.id);';
+
+    expect(transformIn(code, project)).toBe(
+      'export const Draft = (a, b) => a.id === b.id;',
+    );
+  });
+
   test('should replace a called entity literal in a script with undefined', () => {
     const code = 'const A = iso(`entity Owner`)<{ readonly id: string }>();';
 

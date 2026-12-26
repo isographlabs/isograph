@@ -113,7 +113,7 @@
     ],
     "ignored": [],
     "mistakes": [
-      "Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>()."
+      "Invalid iso tag usage. An entity literal must be called with no argument or with a function that compares two values: iso(`entity Name`)<BackingType>()."
     ]
   },
   {
@@ -122,8 +122,26 @@
       "entity X"
     ],
     "ignored": [],
+    "mistakes": []
+  },
+  {
+    "source": "export const X = iso(`entity X`)(...f);",
+    "literals": [
+      "entity X"
+    ],
+    "ignored": [],
     "mistakes": [
-      "Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>()."
+      "Invalid iso tag usage. An entity literal must be called with no argument or with a function that compares two values: iso(`entity Name`)<BackingType>()."
+    ]
+  },
+  {
+    "source": "export const X = iso(`entity X`)(f, g);",
+    "literals": [
+      "entity X"
+    ],
+    "ignored": [],
+    "mistakes": [
+      "Invalid iso tag usage. An entity literal must be called with no argument or with a function that compares two values: iso(`entity Name`)<BackingType>()."
     ]
   },
   {

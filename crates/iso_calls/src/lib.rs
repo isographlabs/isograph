@@ -51,7 +51,8 @@ pub struct IsoExpression<'a> {
 
 /// What a correct call of `iso` gives at run time.
 pub enum IsoValue<'a> {
-    Entity,
+    /// The function that compares two values of the entity.
+    Entity(Option<&'a Expr>),
     /// The function of the field.
     Field(&'a ExprOrSpread),
     /// The call of the function that `iso` returns.
@@ -319,8 +320,11 @@ impl<'a> IsoLiteral<'a> {
         let arguments = self.outer_call.map(|call| call.args.as_slice());
         match Keyword::of(self.text.raw.as_str())? {
             Keyword::Entity => match arguments {
-                Some([]) => IsoValue::Entity.wrap_ok(),
-                None | Some(_) => "Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>().".wrap_err(),
+                Some([]) => IsoValue::Entity(None).wrap_ok(),
+                Some([equal]) if equal.spread.is_none() => {
+                    IsoValue::Entity(equal.expr.as_ref().wrap_some()).wrap_ok()
+                }
+                None | Some(_) => "Invalid iso tag usage. An entity literal must be called with no argument or with a function that compares two values: iso(`entity Name`)<BackingType>().".wrap_err(),
             },
             Keyword::Struct => "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);".wrap_err(),
             Keyword::Enum => "Invalid iso tag usage. An enum literal must be a statement like iso(`enum Name { A, B }`);".wrap_err(),
