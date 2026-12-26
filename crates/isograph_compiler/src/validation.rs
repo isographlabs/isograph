@@ -28,7 +28,7 @@ use intern::string_key::{Intern, StringKey};
 use iso_types::{BUILT_INS, TypeParameterName, built_in, root_type};
 use iso_value_check::MemberNames;
 use isograph_parser::{
-    AliasedSelection, ArmPattern, EntityNameWrapper, IsoLiteralItem,
+    AliasedSelection, ArmPattern, Boolean, EntityNameWrapper, IsoLiteralItem,
     IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParsedIsoLiteral,
     SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, Slot,
     TypeAnnotation, UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent,
@@ -747,9 +747,10 @@ fn check_parameter_directives<TProfile: CompilationProfile>(
 }
 
 pub fn variable_name_error(name: VariableName) -> Option<&'static str> {
-    matches!(name.lookup(), "true" | "false")
-        .to_option()
-        .map(|()| "Naming variables `true` or `false` is not allowed.")
+    name.lookup()
+        .parse::<Boolean>()
+        .ok()
+        .map(|_| "Naming variables `true` or `false` is not allowed.")
 }
 
 fn repeated_name_errors(

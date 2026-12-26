@@ -9,10 +9,10 @@ use isograph_compiler::{
     variants_for_entity, written_description,
 };
 use isograph_parser::{
-    ArmPattern, IsographResolutionNode, MatchArmsPath, ObjectLiteralPath, SelectionItemParent,
-    SelectionNameWrapperParent, TypeAnnotationPath, ValueKeyNameWrapperParent, VariableDeclaration,
-    VariableNameWrapperParent, VariantNameWrapperParent, canonical_type, items_that_parsed,
-    parse_iso_literal, resolve_offset,
+    ArmPattern, Boolean, IsographResolutionNode, MatchArmsPath, ObjectLiteralPath,
+    SelectionItemParent, SelectionNameWrapperParent, TypeAnnotationPath, ValueKeyNameWrapperParent,
+    VariableDeclaration, VariableNameWrapperParent, VariantNameWrapperParent, canonical_type,
+    items_that_parsed, parse_iso_literal, resolve_offset,
 };
 use prelude::Postfix;
 use span::Span;
@@ -265,10 +265,10 @@ fn constant_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> impl Iterator<Item = lsp_types::CompletionItem> {
-    let booleans = ["false", "true"].into_iter().map(|name| {
+    let booleans = [Boolean::False, Boolean::True].into_iter().map(|boolean| {
         completion_item(
             &CompletionCandidate {
-                name,
+                name: boolean.into_str(),
                 description: None,
                 detail: BOOLEAN.to_owned().wrap_some(),
             },

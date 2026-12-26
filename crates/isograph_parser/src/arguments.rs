@@ -166,7 +166,19 @@ pub struct NumberValue(pub common_lang_types::NumberLiteralText);
 #[resolve_position(parent_type = NonConstantValueParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct BooleanValue(pub Boolean);
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(
+    Copy,
+    Clone,
+    Debug,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    strum::EnumString,
+    strum::IntoStaticStr,
+)]
+#[strum(serialize_all = "lowercase", const_into_str)]
 pub enum Boolean {
     True,
     False,
@@ -284,13 +296,13 @@ fn parse_identifier_value(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<NonConstantValue, Diagnostic<LiteralSpan>> {
     if cursor
-        .consume_keyword("true", IsographSemanticToken::Boolean)
+        .consume_keyword(Boolean::True.into_str(), IsographSemanticToken::Boolean)
         .is_some()
     {
         return NonConstantValue::Boolean(BooleanValue(Boolean::True)).wrap_ok();
     }
     if cursor
-        .consume_keyword("false", IsographSemanticToken::Boolean)
+        .consume_keyword(Boolean::False.into_str(), IsographSemanticToken::Boolean)
         .is_some()
     {
         return NonConstantValue::Boolean(BooleanValue(Boolean::False)).wrap_ok();

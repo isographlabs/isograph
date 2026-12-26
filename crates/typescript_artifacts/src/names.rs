@@ -11,7 +11,6 @@ use isograph_compiler::{
     PlanVariable, ReaderBody, ReaderMatch, ReaderSelection, ReaderSelectionItem,
     ReaderSelectionSet, RecordPlanReader, SelectableKey, SelectedTarget,
 };
-use isograph_parser::Boolean;
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
@@ -386,8 +385,7 @@ fn push_argument_value_text(text: &mut String, value: &ArgumentValue<PlanVariabl
             text.push('"');
         }
         ArgumentValue::Number(number) => text.push_str(number.text().lookup()),
-        ArgumentValue::Boolean(Boolean::True) => text.push_str("true"),
-        ArgumentValue::Boolean(Boolean::False) => text.push_str("false"),
+        ArgumentValue::Boolean(boolean) => text.push_str(boolean.into_str()),
         ArgumentValue::Object(record) => {
             text.push_str(record.entity.lookup());
             text.push('{');
