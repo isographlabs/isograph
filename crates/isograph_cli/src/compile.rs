@@ -5,9 +5,9 @@ use common_lang_types::{AbsolutePath, Diagnostic, DiagnosticResult, RelativePath
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactFolder, ClientId, CompilationProfile, ConfigFile, ConfigText, DefinitionLocation,
-    FileSpan, HostLanguage, IsographDb, RelatedInformation, artifact_folder, built_ins_file,
-    compiler_errors_in_file, configured_plugins, name_location, project_globs, source_file_paths,
-    unreadable_plugin_files,
+    FileSpan, HostLanguage, IsographDb, RelatedInformation, artifact_folder,
+    compiler_errors_in_file, configured_plugins, name_location, project_globs, provided_files,
+    source_file_paths, unreadable_plugin_files,
 };
 use isograph_lsp::LineIndex;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
@@ -20,7 +20,7 @@ use crate::adapter::MissingWorkingDirectory;
 use crate::discover::ConfigPath;
 use crate::effect::{
     CompareArtifactsEffect, IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect,
-    WriteBuiltInsEffect, no_effects,
+    WriteProvidedFilesEffect, no_effects,
 };
 use crate::event::{
     AfterCompute, ArtifactCycleEvent, ArtifactsReplacedEvent, LiveSessions, ProjectRequest,
@@ -232,7 +232,7 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
                 None
             };
             write
-                .or_else(|| write_built_ins(state))
+                .or_else(|| write_provided_files(state))
                 .into_iter()
                 .chain(notify_subscribers(state, reports.as_slice()))
                 .collect()
@@ -332,7 +332,7 @@ pub(crate) fn compile_for_request<TProfile: CompilationProfile>(
             }));
         }
         ControlFlow::Break(body) => {
-            effects.extend(write_built_ins(state));
+            effects.extend(write_provided_files(state));
             effects.extend(send_lsp_response(
                 state.live_sessions.reference(),
                 request,
@@ -406,18 +406,18 @@ fn generate_artifacts<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The file of the built-in entities does not depend on the errors of the
-/// project. Returns `None` if the config is not valid or if the writer stopped.
-fn write_built_ins<TProfile: CompilationProfile>(
+/// The files of `provided_files` do not depend on the errors of the project.
+/// Returns `None` if the config is not valid or if the writer stopped.
+fn write_provided_files<TProfile: CompilationProfile>(
     state: &IsographState<TProfile>,
 ) -> Option<IsographEffect> {
     let input = state.compile_input();
     if input.artifact_cycle.is_some() {
         return None;
     }
-    IsographEffect::WriteBuiltIns(WriteBuiltInsEffect {
+    IsographEffect::WriteProvidedFiles(WriteProvidedFilesEffect {
         folder: artifact_folder(input.db).as_ref().ok()?.clone(),
-        file: built_ins_file(),
+        files: ArtifactFiles(provided_files()),
         version: state.version,
     })
     .wrap_some()
@@ -431,7 +431,7 @@ fn generated_files<TProfile: CompilationProfile>(
     let files = TProfile::HostLanguage::generate_artifacts(input.db, input.client)?
         .into_iter()
         .cloned()
-        .chain(std::iter::once(built_ins_file()));
+        .chain(provided_files());
     (folder, ArtifactFiles(files.collect())).wrap_ok()
 }
 
@@ -1127,11 +1127,14 @@ mod generation_tests {
     }
 
     fn assert_writes_only_the_built_ins(effects: &[IsographEffect]) {
-        let [IsographEffect::WriteBuiltIns(write)] = effects else {
+        let [IsographEffect::WriteProvidedFiles(write)] = effects else {
             panic!("expected one write of the built-ins, found {effects:?}");
         };
         assert_eq!(write.folder, folder());
-        assert_eq!(write.file, isograph_compiler::built_ins_file());
+        assert_eq!(
+            write.files,
+            ArtifactFiles(isograph_compiler::provided_files())
+        );
     }
 
     #[test]
@@ -1370,7 +1373,7 @@ mod generation_tests {
             .filter(|effect| {
                 matches!(
                     effect,
-                    IsographEffect::WriteBuiltIns(_)
+                    IsographEffect::WriteProvidedFiles(_)
                         | IsographEffect::WriteArtifacts(_)
                         | IsographEffect::SendLspResponse(_)
                 )
@@ -1379,7 +1382,7 @@ mod generation_tests {
         assert!(matches!(
             writes_and_response.as_slice(),
             [
-                IsographEffect::WriteBuiltIns(_),
+                IsographEffect::WriteProvidedFiles(_),
                 IsographEffect::SendLspResponse(_)
             ]
         ));

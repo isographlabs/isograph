@@ -8,7 +8,7 @@ use tokio::sync::oneshot::error::TryRecvError;
 
 use crate::discover::{ConfigPath, PortFilePath, ProjectFiles};
 use crate::effect::{
-    IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, WriteBuiltInsEffect,
+    IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, WriteProvidedFilesEffect,
 };
 use crate::event::{
     ArtifactCycleEvent, ArtifactsReplacedEvent, IsographEvent, ProjectReadEvent, ProjectRequest,
@@ -370,14 +370,14 @@ pub(crate) fn perform(
             }
             ControlFlow::Continue(())
         }
-        IsographEffect::WriteBuiltIns(write) => {
-            let WriteBuiltInsEffect {
+        IsographEffect::WriteProvidedFiles(write) => {
+            let WriteProvidedFilesEffect {
                 folder,
-                file,
+                files,
                 version,
             } = write;
             let result = writer
-                .write_beside_others(folder, file, version)
+                .write_beside_others(folder, files, version)
                 .inspect_err(|error| report_artifact_cycle(error, version, event_tx));
             log_write_error(result);
             ControlFlow::Continue(())
