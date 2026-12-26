@@ -1,6 +1,10 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { mapPromiseWrapper, type PromiseWrapper } from '@isograph/runtime';
-import { useCallback, useMemo } from 'react';
+import {
+  mapPromiseWrapper,
+  type PromiseWrapper,
+  type ReadonlyCell,
+} from '@isograph/runtime';
+import { useMemo } from 'react';
 import type { UsePaginationReturnValue } from './useConnectionSpecPagination';
 import { useOneRequestInFlight } from './useOneRequestInFlight';
 
@@ -13,25 +17,14 @@ export function useSkipLimitPagination<TItem>(
   load: (
     skip: number,
     limit: number,
-  ) => ItemCleanupPair<PromiseWrapper<ReadonlyArray<TItem>>>,
+  ) => ItemCleanupPair<ReadonlyCell<PromiseWrapper<ReadonlyArray<TItem>>>>,
   firstPage: ReadonlyArray<TItem>,
 ): UsePaginationReturnValue<TItem> {
-  const loadPage = useCallback(
-    (skip: number, limit: number) => {
-      const [wrapper, cleanup] = load(skip, limit);
-      const page = mapPromiseWrapper(wrapper, (items) => ({
-        items,
-        end: skip + items.length,
-      }));
-      return [page, cleanup] as const;
-    },
-    [load],
-  );
-  const requests = useOneRequestInFlight(loadPage);
+  const requests = useOneRequestInFlight(load);
   return useMemo(() => {
     const { values, requestId, latest } = requests;
     const results = [...firstPage];
-    for (const { items } of values) {
+    for (const items of values) {
       for (const item of items) {
         results.push(item);
       }
@@ -39,12 +32,17 @@ export function useSkipLimitPagination<TItem>(
     return {
       results,
       requestId,
-      latest: mapPromiseWrapper(latest, ({ value, fetchMore }) => ({
-        fetchMore:
-          value?.items.length === 0
-            ? null
-            : (count) => fetchMore(value?.end ?? firstPage.length, count),
-      })),
+      latest: mapPromiseWrapper(latest, ({ value, fetchMore }) => {
+        // A page that was pending when `results` was joined is not part of it.
+        const end =
+          value == null || value === values.at(-1)
+            ? results.length
+            : results.length + value.length;
+        return {
+          fetchMore:
+            value?.length === 0 ? null : (count) => fetchMore(end, count),
+        };
+      }),
     };
   }, [requests, firstPage]);
 }

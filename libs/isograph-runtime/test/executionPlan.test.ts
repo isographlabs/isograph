@@ -27,11 +27,16 @@ import {
 } from '../src/index';
 import type { ExecutionPlan } from '../src/executionPlan';
 
+/** Reads the cell that a call of a `fn` returns. */
+const readCell = ([cell, cleanup]: ItemCleanupPair<
+  ReadonlyCell<unknown>
+>): ItemCleanupPair<unknown> => [cell.getUnsafe(), cleanup];
+
 const execute = (
   plan: ExecutionPlan,
   variables: Parameters<typeof executeInStore>[2],
   record: unknown,
-) => executeInStore(createNoopStore(), plan, variables, record);
+) => readCell(executeInStore(createNoopStore(), plan, variables, record));
 
 let log: Array<string> = [];
 beforeEach(() => {
@@ -322,8 +327,12 @@ test('the runtime asks the store of the page for each field with an identity', (
       capturedValues: [],
     },
   ];
-  const [load, dispose] = executeInStore(store, plan, ['large'], { id: 7 });
-  const [details] = (load as () => ItemCleanupPair<unknown>)();
+  const [load, dispose] = readCell(
+    executeInStore(store, plan, ['large'], { id: 7 }),
+  );
+  const [details] = readCell(
+    (load as () => ItemCleanupPair<ReadonlyCell<unknown>>)(),
+  );
   dispose();
   expect(details).toBe('User.Details');
   expect(uses).toEqual([
@@ -2311,7 +2320,7 @@ describe('createNoopStore', () => {
   describe('a loadable in a field', () => {
     type Later = (
       ...parameters: ReadonlyArray<unknown>
-    ) => ItemCleanupPair<unknown>;
+    ) => ItemCleanupPair<ReadonlyCell<unknown>>;
 
     /** The plan of a `fn` in front of `field`. */
     const planOf = (
@@ -2412,8 +2421,8 @@ describe('createNoopStore', () => {
         readonly two: { readonly later: Later };
       };
       expect(log).toEqual(['construct Page']);
-      const [first, disposeFirst] = one.foo();
-      const [second, disposeSecond] = two.later();
+      const [first, disposeFirst] = readCell(one.foo());
+      const [second, disposeSecond] = readCell(two.later());
       expect(first).toEqual({ self: 'user record' });
       expect(second).toEqual({ self: 'user record' });
       expect(second).not.toBe(first);
@@ -2523,7 +2532,7 @@ describe('createNoopStore', () => {
         },
       ];
       const [later] = execute(plan, [], { id: 'washington', name: 'George' });
-      expect((later as Later)()[0]).toBe('washington');
+      expect(readCell((later as Later)())[0]).toBe('washington');
     });
 
     test('a call after the cleanup of the plan that constructed the function throws', () => {
@@ -2558,7 +2567,7 @@ describe('createNoopStore', () => {
         },
       ];
       const [firstPage] = execute(plan, ['other', 20], null);
-      expect((firstPage as Later)('cursor', 'event')[0]).toEqual([
+      expect(readCell((firstPage as Later)('cursor', 'event'))[0]).toEqual([
         'cursor',
         20,
       ]);
@@ -2578,7 +2587,7 @@ describe('createNoopStore', () => {
         [],
         null,
       );
-      expect((later as Later)()[0]).toEqual({
+      expect(readCell((later as Later)())[0]).toEqual({
         funFact: 'funFact',
         name: 'name',
         party: 'party',
@@ -2591,8 +2600,8 @@ describe('createNoopStore', () => {
         [],
         null,
       );
-      const [inner] = (outer as Later)();
-      expect((inner as Later)()[0]).toBe('name');
+      const [inner] = readCell((outer as Later)());
+      expect(readCell((inner as Later)())[0]).toBe('name');
     });
 
     test('a field that receives the function can call it while the plan still runs', () => {
@@ -2602,7 +2611,8 @@ describe('createNoopStore', () => {
           capturing([], [0]),
           {
             kind: 'ConstructOpaqueField',
-            field: (input: Input) => (selected(input)['later'] as Later)()[0],
+            field: (input: Input) =>
+              readCell((selected(input)['later'] as Later)())[0],
             identity: null,
             selfKey: null,
             args: [],
@@ -2631,7 +2641,7 @@ describe('createNoopStore', () => {
         [],
         null,
       );
-      const [value, disposeCall] = (later as Later)();
+      const [value, disposeCall] = readCell((later as Later)());
       expect(value).toBe('name');
       disposeCall();
       expect(log).toEqual(['construct name']);
@@ -2682,8 +2692,8 @@ describe('createNoopStore', () => {
         [],
         null,
       );
-      const [first, disposeFirst] = (later as Later)();
-      const [second] = (later as Later)();
+      const [first, disposeFirst] = readCell((later as Later)());
+      const [second] = readCell((later as Later)());
       expect(await (first as PromiseWrapper<unknown>).promise).toEqual({
         name: 'record 1',
       });
@@ -2722,12 +2732,14 @@ describe('createNoopStore', () => {
       };
       type Results = {
         readonly page: number;
-        readonly nextPage: (next: number) => ItemCleanupPair<Results>;
+        readonly nextPage: (
+          next: number,
+        ) => ItemCleanupPair<ReadonlyCell<Results>>;
       };
       const [value] = execute(results.steps, [1], null);
-      const [second] = (value as Results).nextPage(2);
-      const [third] = second.nextPage(3);
-      const [fourth] = third.nextPage(4);
+      const second = (value as Results).nextPage(2)[0].getUnsafe();
+      const third = second.nextPage(3)[0].getUnsafe();
+      const fourth = third.nextPage(4)[0].getUnsafe();
       expect([second.page, third.page, fourth.page]).toEqual([2, 3, 4]);
     });
   });

@@ -1,8 +1,10 @@
 import { Suspense } from 'react';
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { Environment } from '@isograph/runtime';
+import { useCell } from '@isograph/react';
+import type { Environment, ReadonlyCell } from '@isograph/runtime';
 import { iso } from '../../__isograph/iso';
 import type { PresidentIds } from '../../__isograph/types';
+import { createCell } from '../../data-layer/cell';
 import { log } from '../../log';
 import type { Component, SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
@@ -21,15 +23,16 @@ const loadFavorites = iso(`
 export function loadFavoritesPage(
   environment: Environment,
   ids: PresidentIds,
-): ItemCleanupPair<Component<SelectProps>> {
+): ItemCleanupPair<ReadonlyCell<Component<SelectProps>>> {
   const [data, cleanup] = loadFavorites(environment, ids);
   log('constructing', `the favorites page with [${[...ids].join(', ')}]`);
   function FavoritesPageComponent({ onSelect }: SelectProps) {
+    const favorites = useCell(data);
     return (
       <main>
         <h2 className="headline">Favorites</h2>
         <Suspense fallback={<p className="blank">Loading…</p>}>
-          <ReadPromiseWrapper wrapper={data.terms}>
+          <ReadPromiseWrapper wrapper={favorites.terms}>
             {(terms) =>
               terms.length === 0 ? (
                 <p className="blank">
@@ -51,5 +54,5 @@ export function loadFavoritesPage(
       </main>
     );
   }
-  return [FavoritesPageComponent, cleanup];
+  return [createCell(FavoritesPageComponent), cleanup];
 }

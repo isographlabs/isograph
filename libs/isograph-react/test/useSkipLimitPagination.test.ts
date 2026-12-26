@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { readPromise, wrapPromise } from '@isograph/runtime';
+import { type ReadonlyCell, readPromise, wrapPromise } from '@isograph/runtime';
 import { act, renderHook } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { useSkipLimitPagination } from '../src/index';
@@ -7,9 +7,16 @@ import { useSkipLimitPagination } from '../src/index';
 const letters = ['a', 'b', 'c', 'd', 'e'];
 const firstPage = ['a'];
 
+const constantCell = <T>(value: T): ReadonlyCell<T> => ({
+  subscribe: () => [value, () => {}],
+  getUnsafe: () => value,
+});
+
 const load = (skip: number, limit: number) =>
   [
-    wrapPromise(Promise.resolve(letters.slice(skip, skip + limit))),
+    constantCell(
+      wrapPromise(Promise.resolve(letters.slice(skip, skip + limit))),
+    ),
     () => {},
   ] as const;
 

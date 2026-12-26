@@ -1,8 +1,10 @@
 // An edit of this file mounts the page again. Fast Refresh would otherwise run
 // the cleanup of the page and keep showing it.
 // @refresh reset
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import { useCell } from '@isograph/react';
+import { brand, type ReadonlyCell } from '@isograph/runtime';
 import { Suspense, useEffect, useState } from 'react';
-import { brand } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type { TermNumber } from '../__isograph/types';
 import {
@@ -12,6 +14,7 @@ import {
 } from '../environment';
 import { log } from '../log';
 import { disposeStorage, favoriteIds } from '../storage';
+import type { Component, SelectProps } from './component';
 import { Log } from './Log';
 import { loadFavoritesPage } from './pages/FavoritesPage';
 
@@ -33,7 +36,9 @@ const tabs: ReadonlyArray<{
   { kind: 'Timeline', label: 'Timeline' },
 ];
 
-function load(route: Route) {
+function load(
+  route: Route,
+): ItemCleanupPair<ReadonlyCell<Component<SelectProps>>> {
   const current = environment.getUnsafe();
   switch (route.kind) {
     case 'Gallery':
@@ -151,8 +156,8 @@ function tabRoute(kind: Route['kind'], current: Route): Route {
 function loadAddress() {
   const route = routeOf(window.location.hash);
   log('navigating', describe(route));
-  const [Page, cleanup] = load(route);
-  return { route, Page, cleanup };
+  const [page, cleanup] = load(route);
+  return { route, page, cleanup };
 }
 
 const initiallyLoaded = loadAddress();
@@ -165,7 +170,8 @@ import.meta.hot?.dispose(() => {
 });
 
 export function App() {
-  const [{ route, Page, cleanup }, setLoaded] = useState(initiallyLoaded);
+  const [{ route, page, cleanup }, setLoaded] = useState(initiallyLoaded);
+  const Page = useCell(page);
 
   useEffect(() => disposeStorage, []);
 
