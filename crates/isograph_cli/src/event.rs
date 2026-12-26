@@ -180,7 +180,10 @@ pub enum IsographEvent {
 #[derive(Clone, Debug)]
 pub struct ConfigChangedEvent {
     pub config: isograph_compiler::ConfigFile,
-    /// Has no source files if the config or one of its globs is invalid.
+    /// The text of the last config without an error. `None` if every version
+    /// had one.
+    pub last_valid: Option<isograph_compiler::ConfigText>,
+    /// The files of `last_valid`, or those of the valid parts of `config`.
     pub scan: DiskScanEvent,
 }
 

@@ -2,7 +2,8 @@ use std::collections::BTreeMap;
 use std::ops::ControlFlow;
 
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, DiskFile, PluginOf, artifact_folder,
+    ArtifactPath, ClientId, CompilationProfile, DiskFile, LastValidConfig, PluginOf,
+    artifact_folder,
 };
 use pico::Database;
 use prelude::Postfix;
@@ -490,10 +491,17 @@ fn handle_config_changed<TProfile: CompilationProfile>(
 
 fn apply_project<TProfile: CompilationProfile>(
     db: &mut IsographDb<TProfile>,
-    ConfigChangedEvent { config, scan }: ConfigChangedEvent,
+    ConfigChangedEvent {
+        config,
+        last_valid,
+        scan,
+    }: ConfigChangedEvent,
 ) -> DiskScanResult {
     let is_same_config = db.get_singleton() == config.reference().wrap_some();
     db.set(config);
+    if let Some(config) = last_valid {
+        db.set(LastValidConfig(config));
+    }
     let scanned = apply_disk_scan(db, scan);
     if is_same_config {
         scanned
@@ -3851,8 +3859,7 @@ mod tests {
         use super::*;
         use crate::compile::{CompilerErrorReport, ErrorLocation, compile, project_errors};
         use crate::discover::absolute_path_for_test;
-        use crate::event::ConfigChangedEvent;
-        use crate::test_profile::written;
+        use crate::test_profile::{first_config, written};
 
         const CLEAN: &str = "export const x = iso(`field Root.x`)(() => null)";
 
@@ -3866,15 +3873,12 @@ mod tests {
             scan: DiskScanEvent,
         ) -> IsographEvent {
             let config = crate::discover::config_for_test(source_files, output_directory);
-            ConfigChangedEvent { config, scan }.to()
+            first_config(config, scan).to()
         }
 
         fn invalid() -> IsographEvent {
-            ConfigChangedEvent {
-                config: ConfigFile::Readable(ConfigText::Json("{}".to_owned())),
-                scan: DiskScanEvent::default(),
-            }
-            .to()
+            let config = ConfigFile::Readable(ConfigText::Json("{}".to_owned()));
+            first_config(config, DiskScanEvent::default()).to()
         }
 
         #[test]

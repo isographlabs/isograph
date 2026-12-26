@@ -6,8 +6,8 @@ use intern::Lookup;
 use isograph_compiler::{
     ArtifactFolder, ClientId, CompilationProfile, ConfigFile, ConfigText, DefinitionLocation,
     FileSpan, HostLanguage, IsographDb, RelatedInformation, artifact_folder,
-    compiler_errors_in_file, configured_plugins, name_location, plugin_file_errors, project_globs,
-    provided_files, source_file_paths, unreadable_plugin_files,
+    compiler_errors_in_file, config_errors, name_location, plugin_file_errors, provided_files,
+    source_file_paths, unreadable_plugin_files,
 };
 use isograph_lsp::LineIndex;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
@@ -407,8 +407,9 @@ fn generate_artifacts<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// Also for a project with errors. Returns `None` if the config is not valid or
-/// if the writer stopped.
+/// Also for a project with errors. Returns `None` if `artifact_folder` fails,
+/// if the writer stopped or if the config is not readable. In the last case the
+/// folder of the project can be deleted, and a write would create it again.
 fn write_provided_files<TProfile: CompilationProfile>(
     state: &IsographState<TProfile>,
 ) -> Option<IsographEffect> {
@@ -416,6 +417,9 @@ fn write_provided_files<TProfile: CompilationProfile>(
     if input.artifact_cycle.is_some() {
         return None;
     }
+    let ConfigFile::Readable(_) = input.db.get_singleton()? else {
+        return None;
+    };
     IsographEffect::WriteProvidedFiles(WriteProvidedFilesEffect {
         folder: artifact_folder(input.db).as_ref().ok()?.clone(),
         files: ArtifactFiles(provided_files(input.db, input.client)),
@@ -482,12 +486,8 @@ pub(crate) fn config_reports<TProfile: CompilationProfile>(
     client: ClientId,
     config_path: &ConfigPath,
 ) -> Vec<CompilerErrorReport> {
-    let (_, plugin_errors) = configured_plugins(db);
-    project_globs(db)
-        .as_ref()
-        .err()
-        .into_iter()
-        .chain(plugin_errors)
+    config_errors(db)
+        .iter()
         .chain(unreadable_plugin_files(db, client))
         .map(|error| CompilerErrorReport {
             path: config_path.path().clone(),
@@ -1094,16 +1094,16 @@ mod generation_tests {
     use pico::Database;
     use prelude::Postfix;
 
-    use crate::discover::{absolute_path_for_test, artifact_folder_for_test};
+    use crate::discover::{absolute_path_for_test, artifact_folder_for_test, config_for_test};
     use crate::effect::IsographEffect;
     use crate::event::{
-        ArtifactCycleEvent, ArtifactsReplacedEvent, ConfigChangedEvent, DiskScanEvent,
-        IsographEvent, LspEvent, LspRequest, ProjectReadEvent,
+        ArtifactCycleEvent, ArtifactsReplacedEvent, DiskScanEvent, IsographEvent, LspEvent,
+        LspRequest, ProjectReadEvent,
     };
     use crate::state::{ArtifactFiles, IsographState, ProjectVersion, handle};
     use crate::test_profile::{
-        TestProfile, armed_timer, assert_diagnostics_timers, file_saved, fire_timer, source_path,
-        start_session, state_with_shapes, written,
+        TestProfile, armed_timer, assert_diagnostics_timers, file_saved, fire_timer, first_config,
+        source_path, start_session, state_with_shapes, written,
     };
     use crate::timer::TimerPayload;
     use crate::write_artifacts::{PathError, WriteArtifactsError};
@@ -1363,13 +1363,13 @@ mod generation_tests {
         else {
             panic!("the request reads the project");
         };
-        let read = ConfigChangedEvent {
-            config: crate::discover::config_for_test(&["src/**"], output_directory),
-            scan: DiskScanEvent {
+        let read = first_config(
+            config_for_test(&["src/**"], output_directory),
+            DiskScanEvent {
                 complete_subtrees: BTreeSet::from([RelativePathToSourceFile::config_directory()]),
                 files: (source_path("src/Home.ts"), text.to_owned().wrap_ok()).wrap_vec(),
             },
-        }
+        )
         .wrap_ok();
         let effects = handle(state, ProjectReadEvent { request, read }.to());
         (effects, sender)
@@ -1516,10 +1516,10 @@ mod generation_tests {
     }
 
     fn config_changed(output_directory: &str) -> IsographEvent {
-        ConfigChangedEvent {
-            config: crate::discover::config_for_test(&["src/**"], output_directory),
-            scan: DiskScanEvent::default(),
-        }
+        first_config(
+            config_for_test(&["src/**"], output_directory),
+            DiskScanEvent::default(),
+        )
         .to()
     }
 

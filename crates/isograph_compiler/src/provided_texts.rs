@@ -24,8 +24,8 @@ pub(crate) enum TextProvider {
 }
 
 /// `built_ins.iso`, and `<name>.iso` for each plugin that the config names. The
-/// files do not have to exist. The default artifact folder is used if the
-/// config is not valid. Empty if the database has no config directory.
+/// files do not have to exist. The default artifact folder is used if
+/// `artifact_folder` fails. Empty if the database has no config directory.
 #[memo]
 pub(crate) fn provided_texts<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -37,10 +37,9 @@ pub(crate) fn provided_texts<TProfile: CompilationProfile>(
     let folder = artifact_folder(db).clone().unwrap_or_else(|_| {
         config_directory.join_artifact_folder(RelativePathToArtifactFolder::default().reference())
     });
-    let (plugins, _) = configured_plugins(db);
     std::iter::once((BUILT_INS, TextProvider::Compiler))
         .chain(
-            plugins
+            configured_plugins(db)
                 .iter()
                 .map(|configured| (configured.plugin.0, TextProvider::Plugin(configured.plugin))),
         )
@@ -116,8 +115,7 @@ pub fn provided_files<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeMap<ArtifactPath, String> {
-    let (configured, _) = configured_plugins(db);
-    let of_plugins = configured.iter().filter_map(|configured| {
+    let of_plugins = configured_plugins(db).iter().filter_map(|configured| {
         let provided = declarations_of_plugin(db, client, configured.plugin).as_ref()?;
         if !provided.errors.is_empty() {
             return None;
@@ -136,8 +134,7 @@ pub fn plugin_file_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeMap<RelativePathToSourceFile, Vec<Diagnostic<FileSpan>>> {
-    let (configured, _) = configured_plugins(db);
-    configured
+    configured_plugins(db)
         .iter()
         .filter_map(|configured| declarations_of_plugin(db, client, configured.plugin).as_ref())
         .flat_map(|provided| provided.errors.as_slice())

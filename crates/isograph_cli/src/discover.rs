@@ -11,8 +11,11 @@ use common_lang_types::{
     RelativePathToSourceFile,
 };
 use freddie_cli::Instance;
-use isograph_compiler::{ConfigFile, ConfigResult, ConfigText, ProjectGlobs, read_plugin_sections};
-use prelude::Postfix;
+use isograph_compiler::{
+    ConfigFile, ConfigResult, ConfigText, ProjectGlobs, config_globs, errors_in_config,
+    read_plugin_sections,
+};
+use prelude::{ErrClone, Postfix};
 use sha2::{Digest, Sha256};
 
 use crate::PROGRAM_NAME;
@@ -213,21 +216,9 @@ pub(crate) fn check_config<TLibrary>(
     plugins: &[Plugin<TLibrary>],
 ) -> Result<(), LoadError> {
     let file = checked_config(config_path, config_json(config_path)?);
-    let invalid =
-        |error: Diagnostic<_>| invalid_config(config_path, file.reference(), error.reference());
-    config_globs(file.reference()).map_err(invalid)?;
-    let config = file.parse().map_err(invalid)?;
-    let folder = config_path
-        .directory()
-        .join_artifact_folder(config.artifact_folder.reference());
-    let (_, errors) = read_plugin_sections(
-        file.reference(),
-        config.reference(),
-        folder.reference(),
-        plugins,
-    );
-    match errors.into_iter().next() {
-        Some(error) => invalid(error).wrap_err(),
+    let errors = errors_in_config(file.reference(), config_path.directory(), plugins);
+    match errors.first() {
+        Some(error) => invalid_config(config_path, file.reference(), error).wrap_err(),
         None => ().wrap_ok(),
     }
 }
@@ -246,39 +237,52 @@ fn invalid_config(
     })
 }
 
-pub(crate) fn config_globs(config: &ConfigFile) -> ConfigResult<ProjectGlobs> {
-    config.parse().and_then(|settings| {
-        ProjectGlobs::new(settings.reference())
-            .map_err(|error| error.map_location(|pattern| config.pattern_span(pattern)))
-    })
-}
-
-/// The files that the compiler loads. A mistake in the patterns of
-/// `source_files` does not affect the files of the plugins.
+/// The files that the compiler loads. They come from the last config without an
+/// error. If there was none, they come from the last config, and a mistake in
+/// the patterns of `source_files` does not affect the files of the plugins.
 pub(crate) struct ProjectFiles {
+    /// The last config without an error.
+    pub last_valid: Option<ConfigText>,
     pub globs: ConfigResult<ProjectGlobs>,
     pub plugin_files: ConfigResult<BTreeSet<RelativePathToSourceFile>>,
 }
 
 impl ProjectFiles {
-    /// A plugin with an error in its section has no files.
+    /// `config` is newer than `last_valid`. A plugin with an error in its
+    /// section has no files.
     pub(crate) fn new<TLibrary>(
-        file: &ConfigFile,
+        config: &ConfigFile,
+        last_valid: Option<ConfigText>,
         config_directory: CurrentWorkingDirectory,
         plugins: &[Plugin<TLibrary>],
     ) -> Self {
-        let plugin_files = file.parse().map(|config| {
-            let folder = config_directory.join_artifact_folder(config.artifact_folder.reference());
-            let (configured, _) =
-                read_plugin_sections(file, config.reference(), folder.reference(), plugins);
-            configured
-                .into_iter()
+        let last_valid = match config {
+            ConfigFile::Readable(text)
+                if errors_in_config(config, config_directory, plugins).is_empty() =>
+            {
+                text.clone().wrap_some()
+            }
+            ConfigFile::Readable(_) | ConfigFile::Unreadable(_) => last_valid,
+        };
+        let settings = match last_valid.as_ref() {
+            Some(text) => text.parse(),
+            None => config.parse(),
+        };
+        let plugin_files = settings.clone_err().map(|settings| {
+            let folder =
+                config_directory.join_artifact_folder(settings.artifact_folder.reference());
+            read_plugin_sections(settings, folder.reference(), plugins)
+                .filter_map(Result::ok)
                 .flat_map(|configured| configured.files)
                 .collect::<BTreeSet<_>>()
         });
+        let globs = settings.and_then(|settings| {
+            ProjectGlobs::new(settings.reference()).map_err(|error| error.map_location(|_| None))
+        });
         Self {
-            globs: config_globs(file),
+            globs,
             plugin_files,
+            last_valid,
         }
     }
 
@@ -287,14 +291,7 @@ impl ProjectFiles {
         Self {
             globs: globs.wrap_ok(),
             plugin_files: BTreeSet::new().wrap_ok(),
-        }
-    }
-
-    /// Takes each part that has an error from `previous`.
-    pub(crate) fn or(self, previous: Self) -> Self {
-        Self {
-            globs: self.globs.or(previous.globs),
-            plugin_files: self.plugin_files.or(previous.plugin_files),
+            last_valid: None,
         }
     }
 }

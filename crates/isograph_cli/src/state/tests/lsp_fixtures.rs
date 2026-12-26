@@ -19,7 +19,7 @@ use crate::discover::config_for_test;
 use crate::effect::IsographEffect;
 use crate::event::{ConfigChangedEvent, DiskScanEvent, IsographEvent};
 use crate::state::IsographState;
-use crate::test_profile::{TestProfile, armed_timer, fire_timer, source_path};
+use crate::test_profile::{TestProfile, armed_timer, fire_timer, first_config, source_path};
 use crate::timer::TimerPayload;
 
 #[test]
@@ -179,16 +179,16 @@ fn project_on_disk(case: &Path) -> ConfigChangedEvent {
     let unreadable = files(case, ".unreadable")
         .into_iter()
         .map(|(name, error)| (name, Diagnostic::new(error.trim_end(), None).wrap_err()));
-    ConfigChangedEvent {
+    first_config(
         config,
-        scan: DiskScanEvent {
+        DiskScanEvent {
             complete_subtrees: BTreeSet::new(),
             files: readable
                 .chain(unreadable)
                 .map(|(name, contents)| (source_path(format!("src/{name}").as_str()), contents))
                 .collect(),
         },
-    }
+    )
 }
 
 fn open(client: ClientId, name: &str, source: &str) -> IsographEvent {

@@ -12,10 +12,11 @@ use pico::Database;
 use prelude::Postfix;
 use span::Span;
 
-use crate::discover::{absolute_path_for_test, config_path_for_test};
+use crate::discover::{ProjectFiles, absolute_path_for_test, config_path_for_test};
 use crate::effect::{IsographEffect, WriteArtifactsEffect};
 use crate::event::{
-    ClientConnectionEvent, ClientStartedEvent, DiskScanEvent, IsographEvent, LiveSession,
+    ClientConnectionEvent, ClientStartedEvent, ConfigChangedEvent, DiskScanEvent, IsographEvent,
+    LiveSession,
 };
 use crate::state::{IsographState, handle};
 use crate::timer::TimerPayload;
@@ -58,6 +59,17 @@ pub(crate) fn state_with_shapes(shapes: &str) -> IsographState<TestProfile> {
         .db
         .insert_disk_file(source_path("shapes.ts"), shapes.to_owned());
     state
+}
+
+/// The event for the first config of the project `/tmp/proj`, without plugins.
+pub(crate) fn first_config(config: ConfigFile, scan: DiskScanEvent) -> ConfigChangedEvent {
+    let directory = config_path_for_test(Path::new("/tmp/proj")).directory();
+    let files = ProjectFiles::new::<()>(config.reference(), None, directory, &[]);
+    ConfigChangedEvent {
+        config,
+        last_valid: files.last_valid,
+        scan,
+    }
 }
 
 /// Returns the timer that `guard` belongs to.

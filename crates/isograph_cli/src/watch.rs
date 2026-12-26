@@ -8,7 +8,8 @@ use common_lang_types::{
     relative_path_from_absolute_and_working_directory,
 };
 use isograph_compiler::{
-    ArtifactFolder, CompilationProfile, DirectoryWalk, IncludeFile, PluginOf, ProjectGlobs,
+    ArtifactFolder, CompilationProfile, ConfigText, DirectoryWalk, IncludeFile, PluginOf,
+    ProjectGlobs,
 };
 use notify::event::{EventAttributes, MetadataKind, ModifyKind};
 use notify::{Event, EventHandler, EventKind, RecommendedWatcher, RecursiveMode, WatcherKind};
@@ -241,16 +242,17 @@ fn is_replaced(events: &[DebouncedEvent], folder: &Path) -> bool {
     })
 }
 
-/// Reads the config, every source file that its globs match and the files of
-/// its plugins.
+/// Reads the config and every file of the project. `last_valid` is the last
+/// config without an error, whose files are read if the new one has an error.
 pub(crate) fn read_project<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
+    last_valid: Option<ConfigText>,
     plugins: &[PluginOf<TProfile>],
     on_unreadable: impl FnMut(UnreadableFileError),
 ) -> (ConfigChangedEvent, ProjectFiles) {
     let config = crate::discover::read_config(config_path);
     let directory = config_path.directory();
-    let files = ProjectFiles::new(config.reference(), directory, plugins);
+    let files = ProjectFiles::new(config.reference(), last_valid, directory, plugins);
     let mut scan = files
         .globs
         .as_ref()
@@ -261,7 +263,12 @@ pub(crate) fn read_project<TProfile: CompilationProfile>(
         .flatten()
         .copied()
         .for_each(|file| read_plugin_file(&mut scan, directory, file));
-    (ConfigChangedEvent { config, scan }, files)
+    let change = ConfigChangedEvent {
+        config,
+        last_valid: files.last_valid.clone(),
+        scan,
+    };
+    (change, files)
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -276,10 +283,11 @@ pub(crate) enum ReadProjectError {
 /// path of a source file is not UTF-8. An invalid config is not a failure.
 pub(crate) fn try_read_project<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
+    last_valid: Option<ConfigText>,
     plugins: &[PluginOf<TProfile>],
 ) -> Result<(ConfigChangedEvent, ProjectFiles), ReadProjectError> {
     let mut first_error = None;
-    let project = read_project::<TProfile>(config_path, plugins, |error| {
+    let project = read_project::<TProfile>(config_path, last_valid, plugins, |error| {
         first_error.get_or_insert(error);
     });
     match first_error {
@@ -823,12 +831,16 @@ mod tests {
     use std::time::Instant;
 
     use common_lang_types::{
-        AbsolutePath, Plugin, PluginName, PluginPath, RelativePathToSourceFile,
+        AbsolutePath, LibraryFunction, Plugin, PluginConfigError, PluginName, PluginPath,
+        ProvidedDeclarations, RelativePathToSourceFile,
     };
+    use intern::string_key::Intern;
     use isograph_compiler::{
         CompilationProfile, ExtractedIsoLiterals, HostLanguage, IncludeFile, ProjectGlobs,
+        source_file_paths,
     };
     use isograph_config::ISOGRAPH_FOLDER;
+    use isograph_extract_typescript::NpmPackage;
     use notify::{
         Event, EventKind,
         event::{CreateKind, DataChange, MetadataKind, ModifyKind, RemoveKind, RenameMode},
@@ -841,10 +853,13 @@ mod tests {
         DiskRequest, SourceFileEvent, categorize_and_filter_events, changed_artifacts,
         read_project, scan, scan_changes, scan_project, start, warn_unreadable,
     };
+    use crate::compile::{compile, project_errors};
+    use crate::daemon::perform;
     use crate::discover::{ConfigPath, ProjectFiles, absolute_path_for_test, config_path_for_test};
     use crate::event::DiskScanEvent;
     use crate::state::{IsographState, handle};
-    use crate::test_profile::source_path;
+    use crate::test_profile::{TestProfile, source_path};
+    use crate::write_artifacts::ArtifactWriter;
 
     struct InHost;
 
@@ -1068,6 +1083,7 @@ mod tests {
     fn ingest_with_plugin(h: &mut Harness, kind: EventKind, path: &str) {
         let event = Event::new(kind).add_path(h.abs(path));
         let files = ProjectFiles {
+            last_valid: None,
             globs: h.globs.clone().wrap_ok(),
             plugin_files: BTreeSet::from([interned("api/schema.txt")]).wrap_ok(),
         };
@@ -1140,8 +1156,12 @@ mod tests {
             isograph_compiler::ClientId(0),
             &[SCHEMA],
         );
-        let (change, _) =
-            read_project::<InHostProfile>(h.config_path.reference(), &[SCHEMA], warn_unreadable);
+        let (change, _) = read_project::<InHostProfile>(
+            h.config_path.reference(),
+            None,
+            &[SCHEMA],
+            warn_unreadable,
+        );
         handle(&mut state, change.to());
         let db = state.db.reference();
         let client = isograph_compiler::ClientId(1);
@@ -1154,6 +1174,123 @@ mod tests {
             !isograph_compiler::source_file_paths(db, client)
                 .contains(interned("schema.txt").reference())
         );
+    }
+
+    /// Reads the file that its section names.
+    const SHAPES: Plugin<NpmPackage> = Plugin {
+        name: PluginName("shapes"),
+        library: NpmPackage("shapes"),
+        files: |section| match section.as_str() {
+            Some(path) => PluginPath(path.to_owned()).wrap_vec().wrap_ok(),
+            None => PluginConfigError("not a path".to_owned()).wrap_err(),
+        },
+        declarations: |_, files, _| ProvidedDeclarations {
+            iso_text: files.iter().map(|file| file.contents).collect(),
+            functions: BTreeMap::from([(
+                ("Shape".intern().to(), "area".intern().to()),
+                LibraryFunction("area"),
+            )]),
+            ..Default::default()
+        },
+    };
+
+    #[test]
+    fn a_config_with_an_error_changes_nothing_but_its_error() {
+        const SHAPES_FILE: &str = "gen/__isograph/sources/shapes.iso";
+        let h = Harness::new(&[]);
+        h.write(SHAPES_FILE, "struct Shape {}\nfield Shape.area @provided");
+        h.write(
+            "src/a.ts",
+            "export const Card = iso(`field Shape.Card { area }`)(() => null)",
+        );
+        let mut state = IsographState::<TestProfile>::new(
+            h.config_path.clone(),
+            isograph_compiler::ClientId(0),
+            &[SHAPES],
+        );
+        let mut read = |last_valid, config: &str| {
+            h.write("isograph.config.json", config);
+            let (change, files) = read_project::<TestProfile>(
+                h.config_path.reference(),
+                last_valid,
+                &[SHAPES],
+                warn_unreadable,
+            );
+            handle(&mut state, change.to());
+            let input = state.compile_input();
+            let paths = source_file_paths(input.db, input.client).clone();
+            let errors = project_errors(input.reference())
+                .expect("each source file has a text")
+                .into_iter()
+                .map(|error| error.message)
+                .collect::<Vec<_>>();
+            (files.last_valid, paths, errors)
+        };
+        let config = |output_directory: &str, plugins: &str| {
+            format!(
+                r#"{{ "source_files": ["src/**"], "output_directory": "{output_directory}", "plugins": {plugins} }}"#
+            )
+        };
+        let valid = format!(r#"{{ "shapes": "{SHAPES_FILE}" }}"#);
+        let (last_valid, valid_paths, errors) = read(None, config("src", valid.as_str()).as_str());
+        assert_eq!(errors, Vec::<String>::new());
+        for (invalid, error) in [
+            (
+                "{".to_owned(),
+                "The config is not valid: EOF while parsing an object at line 1 column 1",
+            ),
+            (
+                config("src", r#"{ "shapes": 1 }"#),
+                "The config of the plugin `shapes` is not valid: not a path",
+            ),
+            (
+                config("src", r#"{ "shape": 1 }"#),
+                "This compiler has no plugin `shape`. It has `shapes`.",
+            ),
+            (
+                config("gen", valid.as_str()),
+                "The plugin `shapes` cannot read `gen/__isograph/sources/shapes.iso`, because it \
+                 is in the folder of the generated files.",
+            ),
+        ] {
+            let (_, paths, errors) = read(last_valid.clone(), invalid.as_str());
+            assert_eq!(errors, [error]);
+            assert_eq!(paths, valid_paths, "{invalid}");
+        }
+    }
+
+    #[test]
+    fn a_deleted_project_folder_is_not_created_again() {
+        let mut h = Harness::new(&[]);
+        h.write("isograph.config.json", r#"{ "source_files": [] }"#);
+        let folder = h.config_path.directory().as_path().to_owned();
+        let mut writer = ArtifactWriter::default();
+        let (event_tx, _event_rx) = unbounded_channel();
+        let (disk_tx, _disk_rx) = unbounded_channel();
+        let mut last_valid = None;
+        let mut read_and_compile = || {
+            let (change, files) = read_project::<InHostProfile>(
+                h.config_path.reference(),
+                last_valid.take(),
+                &[],
+                warn_unreadable,
+            );
+            last_valid = files.last_valid;
+            handle(&mut h.state, change.to());
+            for effect in compile(&mut h.state) {
+                let _ = perform(
+                    effect,
+                    &mut writer,
+                    event_tx.reference(),
+                    disk_tx.reference(),
+                );
+            }
+        };
+        read_and_compile();
+        assert!(folder.join("__isograph/sources/built_ins.iso").exists());
+        std::fs::remove_dir_all(folder.reference()).expect("the test owns the folder");
+        read_and_compile();
+        assert!(!folder.exists());
     }
 
     #[test]
