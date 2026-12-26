@@ -293,8 +293,7 @@ fn variant_places<TProfile: CompilationProfile>(
     entity: EntityName,
     name: VariantName,
 ) -> LSPRuntimeResult<RangesByFile> {
-    unique(entity_definition_locations(db, client, entity))
-        .ok_or(LSPRuntimeError::ExpectedError)?;
+    check_parent_entity(db, client, entity).clone()?;
     let definition = unique(variant_definitions(db, client, entity, name))
         .flatten()
         .ok_or(LSPRuntimeError::ExpectedError)?;
@@ -342,14 +341,14 @@ fn editable_places<TProfile: CompilationProfile>(
     uses_and_definition(db, client, uses, definition)
 }
 
+/// The definition, or the reason why a rename cannot change it.
 fn editable_definition<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     definition: DefinitionLocation,
 ) -> LSPRuntimeResult<DefinitionLocation> {
-    editable(db, client, definition.path, definition.span)
-        .map(|()| definition)
-        .ok_or(LSPRuntimeError::ExpectedError)
+    check_edit(db, client, definition.path, definition.span)?;
+    definition.wrap_ok()
 }
 
 fn uses_and_definition<TProfile: CompilationProfile>(
@@ -746,11 +745,14 @@ fn check_parent_entity<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> LSPRuntimeResult<()> {
-    let definition = unique(entity_definition_locations(db, client, name)).ok_or_else(|| {
-        LSPRuntimeError::RequestFailed(format!(
+    let mut definitions = entity_definition_locations(db, client, name);
+    let definition = definitions.next().ok_or(LSPRuntimeError::ExpectedError)?;
+    if definitions.next().is_some() {
+        return LSPRuntimeError::RequestFailed(format!(
             "Cannot rename through `{name}` without a unique type definition."
         ))
-    })?;
+        .wrap_err();
+    }
     if let Some(definition) = definition {
         check_edit(db, client, definition.path, definition.span)?;
     }

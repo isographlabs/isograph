@@ -2,4 +2,4 @@
 {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"The file could not be read: Permission denied (os error 13)","range":{"end":{"character":0,"line":0},"start":{"character":0,"line":0}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/locked.ts"}}
 {"error":{"code":-32803,"message":"Cannot rename while `src/locked.ts` cannot be read, because it may use the name."},"id":1,"jsonrpc":"2.0"}
 {"error":{"code":-32803,"message":"Cannot rename while `src/locked.ts` cannot be read, because it may use the name."},"id":2,"jsonrpc":"2.0"}
-{"id":3,"jsonrpc":"2.0","result":null}
+{"error":{"code":-32803,"message":"Cannot rename through `Size` without a unique type definition."},"id":3,"jsonrpc":"2.0"}

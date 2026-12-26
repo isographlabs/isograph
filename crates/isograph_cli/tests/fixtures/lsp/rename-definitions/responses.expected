@@ -4,5 +4,5 @@
 {"error":{"code":-32803,"message":"Cannot rename through `Range` without a unique type definition."},"id":1,"jsonrpc":"2.0"}
 {"id":2,"jsonrpc":"2.0","result":null}
 {"error":{"code":-32803,"message":"Cannot rename across files. Check the iso import and syntax in `src/work.ts` before renaming."},"id":3,"jsonrpc":"2.0"}
-{"id":4,"jsonrpc":"2.0","result":null}
+{"error":{"code":-32803,"message":"Cannot rename across files. Check the iso import and syntax in `src/work.ts` before renaming."},"id":4,"jsonrpc":"2.0"}
 {"error":{"code":-32803,"message":"Cannot rename through `Root.twice` without a unique field definition."},"id":5,"jsonrpc":"2.0"}

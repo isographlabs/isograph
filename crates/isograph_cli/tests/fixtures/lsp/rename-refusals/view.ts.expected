@@ -21,3 +21,8 @@ export const c5 = iso(`
 export const c6 = iso(`
   field Array<E>.all
 `)(f);
+export const c7 = iso(`
+  field Root.w {
+    v(Missing.X)
+  }
+`)(f);
