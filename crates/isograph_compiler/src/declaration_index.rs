@@ -236,11 +236,12 @@ fn declarations_in_file<TProfile: CompilationProfile>(
             match item {
                 IsoLiteralItem::Entity(declaration) => {
                     let entity = declaration.name.item.0;
-                    let entities = if readonly_directive_of(declaration).is_some() {
-                        &mut declarations.read_only_entities
-                    } else {
-                        &mut declarations.other_entities
-                    };
+                    let entities =
+                        if readonly_directive_of(declaration.directive_set.as_ref()).is_some() {
+                            &mut declarations.read_only_entities
+                        } else {
+                            &mut declarations.other_entities
+                        };
                     entities.push((entity, id));
                     let members = definitions_in_item(item);
                     declarations

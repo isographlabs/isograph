@@ -1362,7 +1362,8 @@ mod tests {
     #[test]
     fn a_directive_that_the_place_accepts_is_offered() {
         let of_entity = ["description", "readonly"].as_slice();
-        let of_field = ["description", "disposable"].as_slice();
+        let of_field = ["description", "disposable", "readonly"].as_slice();
+        let of_disposable_field = ["description", "readonly"].as_slice();
         let of_key = ["description", "id"].as_slice();
         let description = ["description"].as_slice();
         for (marked, names) in [
@@ -1378,8 +1379,8 @@ mod tests {
             ("iso(`enum Item { Some @| }`)", description),
             ("iso(`field Pet.card(size: Number @|)`)", description),
             ("iso(`fn(size: Number @|) => name`)", description),
-            ("iso(`field Pet.card @disposable @|`)", description),
-            ("iso(`field Pet.card @| @disposable`)", description),
+            ("iso(`field Pet.card @disposable @|`)", of_disposable_field),
+            ("iso(`field Pet.card @| @disposable`)", of_disposable_field),
         ] {
             assert_eq!(labels_at(marked), labels(names), "{marked}");
         }

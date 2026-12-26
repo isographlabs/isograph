@@ -73,7 +73,7 @@ mod tests {
     use prelude::Postfix;
 
     use super::TEXT;
-    use crate::directive_set::read_only_declaration;
+    use crate::directive_set::read_only_entity;
     use crate::test_profile::{CLIENT, db_with, source_path};
     use crate::{compiler_errors_in_file, file_contents, named_type_parameters};
 
@@ -91,7 +91,7 @@ mod tests {
     fn the_file_declares_the_built_in_entities_in_the_order_of_their_names() {
         let names = declarations()
             .map(|(text, parsed)| {
-                let declaration = read_only_declaration(parsed.reference())
+                let declaration = read_only_entity(parsed.reference())
                     .unwrap_or_else(|| panic!("the file declares only entities, and not {text}"));
                 declaration.name.item.0
             })

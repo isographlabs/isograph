@@ -1,2 +1,2 @@
 {"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"Expected identifier (e.g. 'x' or 'Foo'), found nothing more.","range":{"end":{"character":42,"line":0},"start":{"character":42,"line":0}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/main.ts"}}
-{"id":1,"jsonrpc":"2.0","result":[{"kind":14,"label":"description"},{"kind":14,"label":"disposable"}]}
+{"id":1,"jsonrpc":"2.0","result":[{"kind":14,"label":"description"},{"kind":14,"label":"disposable"},{"kind":14,"label":"readonly"}]}

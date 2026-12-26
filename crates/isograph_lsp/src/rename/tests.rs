@@ -455,6 +455,36 @@ fn rename_refuses_a_name_that_a_declaration_with_the_readonly_directive_uses() {
 }
 
 #[test]
+fn rename_refuses_a_field_with_the_readonly_directive_and_the_names_that_it_uses() {
+    let item = "struct Item(String)";
+    let field = "iso(`field Item.pair<T>(first: T) to T @readonly`)";
+    let page = "iso(`field Item.page { pair(\"a\") }`)";
+    let db = db_with(&[
+        ("src/item.iso", item),
+        ("src/pair.ts", field),
+        (FIELD, page),
+    ]);
+    for (file, text, name) in [
+        ("src/item.iso", item, "Item"),
+        ("src/pair.ts", field, "pair"),
+        ("src/pair.ts", field, "first"),
+        (FIELD, page, "pair"),
+    ] {
+        assert_eq!(
+            rename(
+                db.reference(),
+                CLIENT,
+                path(file),
+                occurrence(text, name, 0).start,
+                "other"
+            ),
+            readonly_error("Item.pair").wrap_err(),
+            "{file} {name}"
+        );
+    }
+}
+
+#[test]
 fn an_entity_can_get_the_name_of_a_type_parameter_of_a_built_in_entity() {
     let text = "struct Item(String)";
     let db = db_with(&[("src/types.iso", text)]);

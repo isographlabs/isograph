@@ -19,7 +19,11 @@ use crate::{ClientId, CompilationProfile, EntityKeyword, IsographDb, LiteralSpan
 impl DirectiveTarget {
     fn accepted_directives(self) -> Vec<DirectiveDefinition> {
         match self {
-            Self::Field => vec![description_directive(), disposable_directive()],
+            Self::Field => vec![
+                description_directive(),
+                disposable_directive(),
+                readonly_directive(),
+            ],
             Self::RecordKey => vec![description_directive(), id_directive()],
             Self::Entity(EntityKeyword::Entity) => vec![
                 description_directive(),
