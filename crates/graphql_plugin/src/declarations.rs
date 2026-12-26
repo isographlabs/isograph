@@ -1,24 +1,24 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     Diagnostic, EntityName, FileSpan, RelativePathToSourceFile, SelectableName, VariantName,
 };
 use graphql_schema_parser::{
     Description, EnumTypeDefinition, FieldDefinition, NullableTypeAnnotation, ObjectTypeDefinition,
-    TypeAnnotation, TypeDefinition,
+    TypeAnnotation, TypeDefinition, UnionTypeDefinition,
 };
 use intern::string_key::Intern;
 use line_index::LineIndex;
-use prelude::Postfix;
+use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan};
 
 use crate::LibraryFunction;
 use crate::iso_text::{
-    EnumDeclaration, FieldDeclaration, IsoType, Member, Origin, StructDeclaration, Variant,
-    formatted,
+    EnumDeclaration, FieldDeclaration, IsoType, Member, Origin, PayloadVariant, StructDeclaration,
+    UnitVariant, formatted,
 };
 use crate::names::{EntityNames, NameKind, by_iso_name};
-use crate::schema::{Schema, innermost_type};
+use crate::schema::{Schema, entity_name, innermost_type};
 
 const REQUEST: LibraryFunction = LibraryFunction("request");
 const READ_RECORD: LibraryFunction = LibraryFunction("readRecord");
@@ -51,10 +51,10 @@ impl DeclarationReader<'_> {
             match type_ {
                 TypeDefinition::Object(object) => self.add_object(object),
                 TypeDefinition::Enum(enum_) => self.add_enum(enum_),
+                TypeDefinition::Union(union) => self.add_union(union),
                 // The author declares a custom scalar.
                 TypeDefinition::Scalar(_)
                 | TypeDefinition::Interface(_)
-                | TypeDefinition::Union(_)
                 | TypeDefinition::InputObject(_) => {}
             }
         }
@@ -166,9 +166,44 @@ impl DeclarationReader<'_> {
             origin: self.origin(enum_.name.location, enum_.description),
             variants: variants
                 .into_iter()
-                .map(|(name, value)| Variant {
+                .map(|(name, value)| UnitVariant {
                     name,
                     origin: self.origin(value.value.location, value.description),
+                })
+                .collect(),
+        };
+        self.declarations
+            .texts
+            .insert((name, None), formatted(declaration.reference()));
+    }
+
+    fn add_union(&mut self, union: &UnionTypeDefinition) {
+        let type_ = union.name.item.0;
+        let Some(name) = self.names.get(type_) else {
+            return;
+        };
+        let mut seen = BTreeSet::new();
+        let mut variants = BTreeMap::new();
+        for member in union.member_types.iter().copied().map(entity_name) {
+            if let Err(DuplicateKey(member_type)) =
+                insert_into_set_if_unique(&mut seen, member.item)
+            {
+                self.errors.push(Diagnostic::new(
+                    format!("Union `{type_}` has the type `{member_type}` more than once."),
+                    member.location,
+                ));
+            } else if let Some(entity) = self.names.entity(self.schema, member, self.errors) {
+                variants.insert(entity, member.location);
+            }
+        }
+        let declaration = EnumDeclaration {
+            name,
+            origin: self.origin(union.name.location, union.description),
+            variants: variants
+                .into_iter()
+                .map(|(entity, location)| PayloadVariant {
+                    entity,
+                    origin: self.origin(location, None),
                 })
                 .collect(),
         };

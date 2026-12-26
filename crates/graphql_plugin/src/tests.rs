@@ -325,6 +325,55 @@ fn a_repeated_enum_value_and_an_extension_of_another_type_are_errors() {
 }
 
 #[test]
+fn a_union_has_a_variant_for_each_type() {
+    let schema = "
+        type Query { a: search! }
+        union search = users | _Post
+        extend union search = Ad
+        type users { b: Int! }
+        type _Post { c: Int! }
+        type Ad { d: Int! }
+    ";
+    let expected = "\
+struct Ad @readonly {}
+field Ad.d to Number @readonly @provided
+struct Query @readonly {}
+field Query.a to Search @readonly @provided
+field Root.query to Query @readonly @provided @disposable
+enum Search @readonly {
+  Ad(Ad)
+  Users(Users)
+  V_Post(V_Post)
+}
+struct Users @readonly {}
+field Users.b to Number @readonly @provided
+struct V_Post @readonly {}
+field V_Post.c to Number @readonly @provided
+";
+    assert_eq!(declarations(schema), expected);
+}
+
+#[test]
+fn a_union_with_a_type_that_has_no_variant_is_an_error() {
+    let schema = "
+        type Query { a: A! }
+        union A = Query | Query | Missing | Node
+        interface Node { id: ID! }
+        extend union Query = A
+    ";
+    assert_eq!(
+        errors(schema),
+        [
+            ("Query", "Union `A` has the type `Query` more than once."),
+            ("Missing", "Type `Missing` is not defined."),
+            ("Node", "`Node` is an interface, which has no entity."),
+            ("Query", "Type `Query` is not a union."),
+        ]
+        .map(|(text, message)| (text, message.to_owned()))
+    );
+}
+
+#[test]
 fn a_schema_names_its_query_type() {
     let schema = "
         schema { query: Start mutation: Query }
