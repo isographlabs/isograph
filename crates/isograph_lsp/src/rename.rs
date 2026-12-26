@@ -260,9 +260,11 @@ fn entity_places<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> LSPRuntimeResult<RangesByFile> {
-    let definition = unique(entity_definition_locations(db, client, name)).flatten();
+    let definition = unique(entity_definition_locations(db, client, name))
+        .flatten()
+        .ok_or(LSPRuntimeError::ExpectedError)?;
+    let definition = editable_definition(db, client, definition)?;
     check_sources_readable(db, client)?;
-    let definition = definition.ok_or(LSPRuntimeError::ExpectedError)?;
     editable_places(db, client, definition, entity_uses(db, client, name))
 }
 
@@ -272,18 +274,19 @@ fn selectable_places<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> LSPRuntimeResult<RangesByFile> {
+    let parent = field_parent(db, client, field)
+        .as_ref()
+        .map_err(|_| LSPRuntimeError::ExpectedError)?;
+    check_parent_type(db, client, parent)?;
     let definition = unique_field_definition(db, client, field)
         .dereference()
         .ok_or(LSPRuntimeError::ExpectedError)?;
     let definition = editable_definition(db, client, definition)?;
     check_sources_readable(db, client)?;
-    let parent = field_parent(db, client, field)
-        .as_ref()
-        .map_err(|_| LSPRuntimeError::ExpectedError)?;
-    check_parent_type(db, client, parent)?;
     let uses = selectable_uses(db, client, field);
+    let places = editable_places(db, client, definition, uses)?;
     check_selections(db, client, uses)?;
-    uses_and_definition(db, client, uses, definition)
+    places.wrap_ok()
 }
 
 #[memo]
@@ -300,8 +303,9 @@ fn variant_places<TProfile: CompilationProfile>(
     let definition = editable_definition(db, client, definition)?;
     check_sources_readable(db, client)?;
     let uses = variant_uses(db, client, entity, name);
+    let places = editable_places(db, client, definition, uses)?;
     check_selections(db, client, uses)?;
-    uses_and_definition(db, client, uses, definition)
+    places.wrap_ok()
 }
 
 fn type_parameter_places<TProfile: CompilationProfile>(
@@ -313,7 +317,7 @@ fn type_parameter_places<TProfile: CompilationProfile>(
     check_one_parameter(type_parameter_scopes(parsed).as_slice(), parameter)?;
     let definition = definition_in_literal(db, literal, parameter);
     let uses = type_parameter_uses(db, literal, parameter);
-    editable_places(db, literal.client, definition, uses.as_slice())
+    uses_and_definition(db, literal.client, uses.as_slice(), definition)
 }
 
 fn variable_places<TProfile: CompilationProfile>(
@@ -325,16 +329,16 @@ fn variable_places<TProfile: CompilationProfile>(
     check_one_parameter(variable_scopes(parsed).as_slice(), variable)?;
     let definition = definition_in_literal(db, literal, variable);
     let uses = variable_uses(db, literal, variable);
-    editable_places(db, literal.client, definition, uses.as_slice())
+    uses_and_definition(db, literal.client, uses.as_slice(), definition)
 }
 
+/// The ranges of `uses` and of `definition`, which a rename can change.
 fn editable_places<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     definition: DefinitionLocation,
     uses: &[Place],
 ) -> LSPRuntimeResult<RangesByFile> {
-    let definition = editable_definition(db, client, definition)?;
     uses.iter().try_for_each(|(path, span)| {
         check_edit(db, client, path.dereference(), span.dereference())
     })?;
@@ -765,7 +769,6 @@ fn check_selections<TProfile: CompilationProfile>(
     uses: &[Place],
 ) -> LSPRuntimeResult<()> {
     uses.iter().try_for_each(|(path, span)| {
-        check_edit(db, client, path.dereference(), span.dereference())?;
         check_selection(db, client, path.dereference(), span.dereference())
     })
 }
