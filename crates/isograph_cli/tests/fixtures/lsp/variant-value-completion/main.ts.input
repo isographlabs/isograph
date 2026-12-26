@@ -1,0 +1,5 @@
+iso(`enum Size { Compact @description("Fits in a list."), Custom(Number) }`);
+export const page = iso(`field Root.page(size: Size)`)(page);
+export const load = iso(`fn() => page(Size.)`);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":2,"character":43}}}

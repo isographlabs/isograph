@@ -62,7 +62,17 @@ fn completion_items<TProfile: CompilationProfile>(
             VariantNameWrapperParent::Selection(variant) => {
                 variant_items(db, client, variant.parent.reference())
             }
-            VariantNameWrapperParent::Declaration(_) | VariantNameWrapperParent::Value(_) => None,
+            VariantNameWrapperParent::Value(value) => {
+                let entity = value.inner.entity.item.name.item.0;
+                variants_for_entity(db, client, entity)
+                    .iter()
+                    .map(|candidate| {
+                        completion_item(candidate, lsp_types::CompletionItemKind::ENUM_MEMBER)
+                    })
+                    .collect::<Vec<_>>()
+                    .wrap_some()
+            }
+            VariantNameWrapperParent::Declaration(_) => None,
         },
         IsographResolutionNode::VariableNameWrapper(name) => match name.parent.reference() {
             VariableNameWrapperParent::Usage(value) => variable_items(value).wrap_some(),
@@ -630,6 +640,38 @@ mod tests {
                     format!("iso(`field Pet.card(first: Number) {{ owner {{ {selections}{end}`)");
                 assert_eq!(labels_at(marked.as_str()), labels(&["first"]), "{marked}");
             }
+        }
+    }
+
+    #[test]
+    fn a_value_offers_the_variants_after_the_name_of_an_enum() {
+        for arguments in [
+            "(Option.|)",
+            "(Option.No|)",
+            "(Option.|(1))",
+            "(Option<Pet>.|)",
+            "([Option.|])",
+            "(Range { from: Option.| })",
+            "(Option.Some(Option.|))",
+            "(Option.|",
+            "(Option.|, 1)",
+        ] {
+            assert_eq!(
+                labels_in_arguments("(first: Number)", arguments),
+                labels(&["None", "Some"]),
+                "{arguments:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_name_that_is_not_an_enum_has_no_variants() {
+        for arguments in ["(Pet.|)", "(Missing.|)", "(first.|)", "(Never.|)"] {
+            assert_eq!(
+                labels_in_arguments("(first: Number)", arguments),
+                labels(&[]),
+                "{arguments:?}"
+            );
         }
     }
 

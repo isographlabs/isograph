@@ -1,0 +1,2 @@
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"Expected a variant, like 'Compact', found nothing more.","range":{"end":{"character":43,"line":2},"start":{"character":43,"line":2}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/main.ts"}}
+{"id":1,"jsonrpc":"2.0","result":[{"documentation":"Fits in a list.","kind":20,"label":"Compact"},{"detail":"Number","kind":20,"label":"Custom"}]}
