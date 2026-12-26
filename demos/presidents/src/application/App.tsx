@@ -44,7 +44,7 @@ function load(route: Route) {
     case 'MountRushmore':
       return iso(`fn() => MountRushmorePage`)(environment);
     case 'Favorites':
-      return loadFavoritesPage(favoriteIds());
+      return loadFavoritesPage(environment, favoriteIds());
     case 'Timeline':
       return iso(`fn(pageSize: Number) => TimelinePage(pageSize)`)(
         environment,

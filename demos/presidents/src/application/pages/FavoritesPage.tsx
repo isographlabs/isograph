@@ -1,8 +1,8 @@
 import { Suspense } from 'react';
 import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type { Environment } from '@isograph/runtime';
 import { iso } from '../../__isograph/iso';
 import type { PresidentId } from '../../__isograph/types';
-import { environment } from '../../environment';
 import { log } from '../../log';
 import type { Component, SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
@@ -19,6 +19,7 @@ const loadFavorites = iso(`
 
 /** Each favorite appears once, under the number of their first term. */
 export function loadFavoritesPage(
+  environment: Environment,
   ids: ReadonlyArray<PresidentId>,
 ): ItemCleanupPair<Component<SelectProps>> {
   const [data, cleanup] = loadFavorites(environment, ids);
