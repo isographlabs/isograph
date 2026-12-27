@@ -17,10 +17,7 @@ pub(crate) fn extra_argument_removal<TProfile: CompilationProfile>(
 ) -> Option<QuickFix> {
     let list = selection.arguments.as_ref()?;
     complete(list.item.0.reference())?;
-    let source = unique_declaration(db, client, field)?;
-    if let Some(parameters) = source.item.variable_definitions() {
-        complete(parameters.item.0.reference())?;
-    }
+    unique_declaration(db, client, field)?;
     let arguments = list.item.0.as_slice();
     let span = match arguments.get(..declared)?.last() {
         Some(kept) => Span::new(kept.location.end, arguments.last()?.location.end),

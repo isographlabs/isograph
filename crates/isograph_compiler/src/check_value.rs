@@ -5,13 +5,13 @@ use crate::entity_definition::{
 use crate::validation::extra_argument_removal;
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb, LiteralSpan,
-    SelectableDefinition, SelectableKey, written_field_name,
+    SelectableDefinition, SelectableKey, field_value_parameters, written_field_name,
 };
 use common_lang_types::{Diagnostic, IsographDirectiveName, VariableName};
 use indexmap::set::Slice;
 use iso_types::{EntityType, Parameter, TypeParameterName};
 use iso_value_check::{Constructor, ConstructorShape, ValueError, WrittenValueType};
-use isograph_parser::{ArgumentList, CloseBracket, Selection, ValueType};
+use isograph_parser::{ArgumentList, CloseBracket, Selection, ValueType, complete};
 use prelude::Postfix;
 use span::{Span, WithSpan};
 
@@ -149,8 +149,9 @@ pub(crate) fn resolve_constructor<'db, TProfile: CompilationProfile>(
     (declared, shape, found).wrap_some()
 }
 
-/// `None` for an undeclared variable in an argument of a field. That mistake
-/// does not depend on the field.
+/// `None` for an undeclared variable in an argument of a field, because that
+/// mistake does not depend on the field. `None` also for an argument that can
+/// belong to a parameter that did not parse.
 fn value_diagnostic<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -185,6 +186,9 @@ fn value_diagnostic<TProfile: CompilationProfile>(
             format!("Missing argument `{parameter}` for `@{directive}`.")
         }
         (ValueError::TooManyFieldArguments((declared, passed)), Callee::Field(callee)) => {
+            if let Some(parameters) = field_value_parameters(db, client, callee.field) {
+                complete(parameters.0.reference())?;
+            }
             let message = format!(
                 "Too many arguments for `{}`. Expected {declared}, got {passed}.",
                 written_field_name(db, client, callee.field)

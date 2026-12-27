@@ -112,6 +112,16 @@ fn a_name_that_can_be_in_text_that_did_not_parse_is_not_reported_as_missing() {
 }
 
 #[test]
+fn an_argument_for_a_parameter_that_did_not_parse_is_not_one_too_many() {
+    assert_eq!(
+        mistakes(
+            "iso(`field Root.take(n: Number m: Number)`) iso(`field Root.page { take(1, 2) }`)"
+        ),
+        ["m"]
+    );
+}
+
+#[test]
 fn a_second_definition_of_an_entity_is_checked_and_a_use_of_the_entity_has_no_error() {
     let db = db_with_fixture(
         "iso(`struct User { a: Number }`) iso(`struct User { b: Missing }`) \
