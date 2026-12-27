@@ -196,6 +196,24 @@ fn a_type_argument_that_can_be_in_text_that_did_not_parse_is_not_counted() {
 }
 
 #[test]
+fn a_type_parameter_that_can_be_in_text_that_did_not_parse_is_not_reported_as_unused() {
+    for (field, mistake) in [
+        ("field Root.a<T>(x T)", "T"),
+        ("field Root.a<T>(x: Number y: T)", "y"),
+        ("field Root.a<T>(x: Array<: T>)", ":"),
+        ("field Root.a<T> to : T", ":"),
+        ("field Root.a<T> to Array<: T>", ":"),
+        ("field<T> Array<: T>.a", ":"),
+    ] {
+        assert_eq!(
+            mistakes(format!("iso(`{field}`)").as_str()),
+            [mistake],
+            "{field}"
+        );
+    }
+}
+
+#[test]
 fn a_second_definition_of_an_entity_is_checked_and_a_use_of_the_entity_has_no_error() {
     let db = db_with_fixture(
         "iso(`struct User { a: Number }`) iso(`struct User { b: Missing }`) \

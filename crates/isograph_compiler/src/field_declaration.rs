@@ -402,6 +402,33 @@ pub(crate) fn mentions(ty: &TypeAnnotation, parameter: TypeParameterName) -> boo
             .any(|item| mentions(item.item.reference(), parameter))
 }
 
+/// `None` when `ty` names `parameter`, or when text of `ty` that did not parse
+/// can name it.
+fn leaves_out(ty: &TypeAnnotation, parameter: TypeParameterName) -> Option<()> {
+    if ty.name.item.0 == parameter.unchecked_conversion::<EntityName>() {
+        return None;
+    }
+    let Some(arguments) = ty.arguments.as_ref() else {
+        return ().wrap_some();
+    };
+    let arguments = arguments.as_ref().ok()?.item.0.reference();
+    complete(arguments)?;
+    items_that_parsed(arguments).try_for_each(|item| leaves_out(item.item.reference(), parameter))
+}
+
+/// `leaves_out` for the types of the parameters and the type after `to`.
+fn header_leaves_out(
+    declaration: &SelectableDeclaration,
+    parameter: TypeParameterName,
+) -> Option<()> {
+    let list = declaration.variable_definitions.iter();
+    complete(list.flat_map(|list| list.item.0.iter()))?;
+    if let Some(Err(())) = declaration.target_type {
+        return None;
+    }
+    header_types(declaration).try_for_each(|ty| leaves_out(ty.item.reference(), parameter))
+}
+
 fn header_types(
     declaration: &SelectableDeclaration,
 ) -> impl Iterator<Item = &WithSpan<TypeAnnotation>> {
@@ -425,7 +452,7 @@ fn check_parent_type_parameters<TProfile: CompilationProfile>(
     let annotation = declaration.parent_type.reference();
     parameters(declaration.parent_type_parameters.as_ref()).for_each(|parameter| {
         check_type_parameter(db, client, scope, parameter, report);
-        if !mentions(annotation.item.reference(), parameter.item.0) {
+        if leaves_out(annotation.item.reference(), parameter.item.0).is_some() {
             report(Diagnostic::new(
                 format!(
                     "The type parameter `{}` is declared after `field` and is not in the parent.",
@@ -446,7 +473,7 @@ fn check_own_type_parameters<TProfile: CompilationProfile>(
 ) {
     parameters(declaration.type_parameters.as_ref()).for_each(|parameter| {
         check_type_parameter(db, client, scope, parameter, report);
-        if !header_types(declaration).any(|ty| mentions(ty.item.reference(), parameter.item.0)) {
+        if header_leaves_out(declaration, parameter.item.0).is_some() {
             report(Diagnostic::new(
                 format!(
                     "The type parameter `{}` is declared after the name and is in no parameter type and not after `to`.",
