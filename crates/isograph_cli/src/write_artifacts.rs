@@ -189,13 +189,16 @@ impl ArtifactWriter {
             }
             .wrap_some();
         }
-        if self
-            .on_disk
-            .as_ref()
-            .is_none_or(|(known, _)| *known != folder)
-        {
-            let on_disk = read_artifact_folder(folder.reference());
-            self.on_disk = (folder, on_disk).wrap_some();
+        match self.on_disk.as_mut() {
+            Some((known, on_disk)) if *known == folder => {
+                if let Some(on_disk) = on_disk {
+                    on_disk.0.extend(files.0);
+                }
+            }
+            Some(_) | None => {
+                let on_disk = read_artifact_folder(folder.reference());
+                self.on_disk = (folder, on_disk).wrap_some();
+            }
         }
         ().wrap_ok()
     }
@@ -581,6 +584,21 @@ mod tests {
         write_built_ins(&mut writer, folder.reference()).expect("the test folder is writable");
         let both = files([("built_ins.iso", "built-ins"), ("iso.ts", "iso")]);
         assert_eq!(read_artifact_folder(folder.reference()), both);
+        assert!(matches!(
+            writer.compare_whole_folder(folder.reference()),
+            ComparedArtifacts::AsWritten
+        ));
+    }
+
+    #[test]
+    fn a_new_text_written_beside_others_does_not_differ() {
+        let dir = tempfile::tempdir().expect("a test can create a temp directory");
+        let folder = folder_in(dir.path());
+        let mut writer = ArtifactWriter::default();
+        writer
+            .write(folder.clone(), files([("built_ins.iso", "old")]), VERSION)
+            .expect("the test folder is writable");
+        write_built_ins(&mut writer, folder.reference()).expect("the test folder is writable");
         assert!(matches!(
             writer.compare_whole_folder(folder.reference()),
             ComparedArtifacts::AsWritten

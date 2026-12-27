@@ -1,13 +1,13 @@
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::ops::ControlFlow;
 
 use common_lang_types::{AbsolutePath, Diagnostic, DiagnosticResult, RelativePathToSourceFile};
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactFolder, ClientId, CompilationProfile, ConfigFile, ConfigText, DefinitionLocation,
-    FileSpan, HostLanguage, IsographDb, RelatedInformation, artifact_folder, built_ins_file,
-    compiler_errors_in_file, config_errors, name_location, plugin_file_errors, source_file_paths,
-    unreadable_plugin_files,
+    FileSpan, HostLanguage, IsographDb, RelatedInformation, artifact_folder,
+    compiler_errors_in_file, config_errors, name_location, plugin_file_errors, provided_files,
+    source_file_paths, unreadable_plugin_files,
 };
 use isograph_lsp::LineIndex;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
@@ -406,8 +406,8 @@ fn generate_artifacts<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The file of the built-in entities does not depend on the errors of the
-/// project. Returns `None` if the config is not valid or if the writer stopped.
+/// Also for a project with errors. Returns `None` if the config is not valid or
+/// if the writer stopped.
 fn write_provided_files<TProfile: CompilationProfile>(
     state: &IsographState<TProfile>,
 ) -> Option<IsographEffect> {
@@ -417,7 +417,7 @@ fn write_provided_files<TProfile: CompilationProfile>(
     }
     IsographEffect::WriteProvidedFiles(WriteProvidedFilesEffect {
         folder: artifact_folder(input.db).as_ref().ok()?.clone(),
-        files: ArtifactFiles(BTreeMap::from([built_ins_file()])),
+        files: ArtifactFiles(provided_files(input.db, input.client)),
         version: state.version,
     })
     .wrap_some()
@@ -431,7 +431,7 @@ fn generated_files<TProfile: CompilationProfile>(
     let files = TProfile::HostLanguage::generate_artifacts(input.db, input.client)?
         .into_iter()
         .cloned()
-        .chain(std::iter::once(built_ins_file()));
+        .chain(provided_files(input.db, input.client));
     (folder, ArtifactFiles(files.collect())).wrap_ok()
 }
 
@@ -1088,7 +1088,7 @@ mod generation_tests {
     use crate::state::{ArtifactFiles, IsographState, ProjectVersion, handle};
     use crate::test_profile::{
         TestProfile, armed_timer, assert_diagnostics_timers, file_saved, fire_timer, source_path,
-        start_session, written,
+        start_session, state_with_shapes, written,
     };
     use crate::timer::TimerPayload;
     use crate::write_artifacts::{PathError, WriteArtifactsError};
@@ -1186,6 +1186,52 @@ mod generation_tests {
         assert_eq!(
             written(fire(&mut state)).folder,
             artifact_folder_for_test(Path::new("/tmp/proj"), ".")
+        );
+    }
+
+    /// The files that a compile of a project with errors writes.
+    fn provided_files_written(shapes: &str) -> Vec<&'static str> {
+        let mut state = state_with_shapes(shapes);
+        present(&mut state, "/tmp/proj/src/Home.ts", BROKEN);
+        let effects = fire(&mut state);
+        let [IsographEffect::WriteProvidedFiles(write)] = effects.as_slice() else {
+            panic!("expected one write of the provided files, found {effects:?}");
+        };
+        write.files.0.keys().map(ArtifactPath::as_str).collect()
+    }
+
+    #[test]
+    fn an_error_of_the_author_does_not_stop_the_file_of_a_plugin() {
+        assert_eq!(
+            provided_files_written(""),
+            ["sources/built_ins.iso", "sources/shapes.iso"]
+        );
+    }
+
+    #[test]
+    fn an_error_of_a_plugin_stops_its_file() {
+        assert_eq!(provided_files_written("?"), ["sources/built_ins.iso"]);
+    }
+
+    #[test]
+    fn a_compile_writes_the_text_of_a_plugin() {
+        let mut state = state_with_shapes("");
+        present(&mut state, "/tmp/proj/src/Home.ts", HOME_ROUTE);
+        let files = written(fire(&mut state)).files.0;
+        let shapes = files
+            .iter()
+            .find(|(path, _)| path.as_str() == "sources/shapes.iso")
+            .map(|(_, text)| text.as_str());
+        assert_eq!(
+            shapes,
+            "\
+// The Isograph compiler generated this file. Do not edit it.
+// The compiler replaces it.
+// It declares what the plugin `shapes` provides.
+
+struct Shape @readonly {}
+"
+            .wrap_some()
         );
     }
 

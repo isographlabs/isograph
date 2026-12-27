@@ -100,7 +100,7 @@ pub use project_graph::{
     EntryPoint, EntryPointField, EntryPointSelection, GraphSelection, GraphSelectionItem,
     ProjectGraph, RootField, project_graph,
 };
-pub use provided_texts::plugin_file_errors;
+pub use provided_texts::{plugin_file_errors, provided_files};
 pub use record_plan_key::{RecordPlanKey, RecordPlanReader};
 pub use resolve_selection::{SelectionDetails, overlapping_field_definitions};
 pub use schema::{

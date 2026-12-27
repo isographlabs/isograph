@@ -1,8 +1,9 @@
 use std::collections::BTreeMap;
 
 use common_lang_types::{
-    CurrentWorkingDirectory, Diagnostic, FileSpan, PluginFile, PluginName, ProvidedDeclarations,
-    RelativePathToSourceFile, relative_path_from_absolute_and_working_directory,
+    ArtifactPath, CurrentWorkingDirectory, Diagnostic, FileSpan, PluginFile, PluginName,
+    ProvidedDeclarations, RelativePathToSourceFile,
+    relative_path_from_absolute_and_working_directory,
 };
 use isograph_config::RelativePathToArtifactFolder;
 use pico_macros::memo;
@@ -12,7 +13,8 @@ use crate::built_ins_file::{BUILT_INS, TEXT, built_in_entity_names, path_in_arti
 use crate::configured_plugins::configured_plugin;
 use crate::provided_iso_text::provided_iso_text;
 use crate::{
-    ClientId, CompilationProfile, IsographDb, artifact_folder, configured_plugins, file_contents,
+    ClientId, CompilationProfile, IsographDb, artifact_folder, built_ins_file, configured_plugins,
+    file_contents,
 };
 
 /// Who has the text of an iso file that the author does not write.
@@ -110,6 +112,28 @@ fn declarations_of_plugin<TProfile: CompilationProfile>(
         built_in_entity_names(db),
     )
     .wrap_some()
+}
+
+/// Each file of `provided_texts`, without a plugin that reports an error. The
+/// errors of the literals of a project do not change these files.
+pub fn provided_files<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeMap<ArtifactPath, String> {
+    let of_plugins = provided_texts(db).iter().filter_map(|(path, provider)| {
+        let TextProvider::Plugin(plugin) = provider else {
+            return None;
+        };
+        let provided = declarations_of_plugin(db, client, plugin.dereference()).as_ref()?;
+        if !provided.errors.is_empty() {
+            return None;
+        }
+        let text = file_contents(db, client, path.dereference()).clone()?;
+        (path_in_artifact_folder(plugin.0), text).wrap_some()
+    });
+    std::iter::once(built_ins_file())
+        .chain(of_plugins)
+        .collect()
 }
 
 /// The errors that the plugins found in their files.
