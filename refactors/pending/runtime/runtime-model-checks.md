@@ -25,6 +25,7 @@ Every version of [runtime-model.md](runtime-model.md) passes every check in this
 - Whether the value of a field can change does not depend on whether the field leads to records.
 - Data that is partly there is expressed in the type of a member, as a logical `MaybeFetched<T>`. It is not expressed as a member that is missing.
 - The `MaybeFetched` is on the member and not on the reference. A record can be fetched from several places and read without a fetch, so the type of a member does not depend on the place that a reader came from or on which fetch ran. `MaybeFetched` has one meaning: no write has given this member a value.
+- A member is a plain `T` if and only if every write that refers to its record carries the member. Every other member is a `MaybeFetched<T>`.
 - A function receives one cell that combines its whole selection set, and the model says how each kind of field takes part in it.
 
 ## Completeness
@@ -123,3 +124,25 @@ A scenario passes when the statements give one definite answer and an app author
 - I4. `Root.search("mon")` returns `[{label:"A"},{label:"B"}]`, later `[{label:"Z"},{label:"A"},{label:"B"}]`, without IDs. No store reads `A, B, B`.
 - I5. Cleveland is nested in terms 22 and 24 of one response, and in two responses. The model says how many `zoom` values exist under each store.
 - I6. Page A gets `{id:5,name:"Monroe"}`, then page B gets `{id:5,name:"J. Monroe",birthYear:1758}`, under each store.
+
+## Scenarios from the second round of subagents
+
+- S1. Store without sharing. `Root.term(27)` writes `{number:27,start:1909}`, and a retry writes `{number:27,start:1910}`. The second payload of `@defer` is `{id:5,email:"a@x"}`. `GET /presidents/5/bio` returns `{bio:"..."}`.
+- S2. `GET /parties` returns `[{id:"R",name:"Republican"}]` and `GET /presidents/5` returns `{id:5,name:"Taft",party:"R"}`, in either order.
+- S3. Get-or-create store. `Query.me` is user 5, and after a login it is user 6. `email` is fetched with an error, and a retry succeeds.
+- S4. `{"id":"c1","author":7}` where `author` is an `Actor`, which is a `User` or a `Bot`.
+- S5. A response has `president: 5` where another has an object. An opaque `metadata: {"a":1}`. `bio: null` against an absent `bio`.
+- S6. Order 9 has `items:[{line:1},{line:2}]`, and a refetch inserts `line:0` in front.
+- S7. Store without sharing. A `PATCH` response changes what the page shows for president 5.
+- S8. `Root.favorite` returns president 9 from an ID in local storage, and `name` is a `String`.
+- S9. `{user:{id:5,bestFriend:{name:"B"}}}` in one query, and `bestFriend { id name }` in another.
+- S10. `more("c2")` is called while the first page is not fetched. The page arrives after the call returned.
+- S11. A reads `Root.query { me { name } }` and B reads `Root.query { me { email } }`. One `Query` record exists.
+- S12. A page is loaded before React renders. The requests start at the load. A render that React discards cancels nothing. `tabTitle`, whose value nobody uses, runs.
+- S13. On one page, term 22 comes from `/terms/23/predecessor` and term 24 from `/terms/23/successor`, and both refer to Cleveland. The model says how many Cleveland records exist under each store.
+- S14. A page shows term 4 fully written as a neighbor. A click reads `Root.term(4)`. The model says whether a request is sent, under each store.
+- S15. Page 2 fails. The retry calls the same deferred selection set with the same cursor before the failed call ends.
+- S16. The function of `zoom` also selects `name`. A write changes `name`, and the zoom stays 1.5.
+- S17. Two readers hold `tabTitle`, and `name` changes.
+- S18. A `DELETE` succeeds while the deleted record is in a list that another function holds.
+- S19. Under the stores that share, a zoom level and a navigation: the model says when the zoom survives.
