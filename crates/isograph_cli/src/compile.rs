@@ -6,7 +6,7 @@ use intern::Lookup;
 use isograph_compiler::{
     ArtifactFolder, ClientId, CompilationProfile, ConfigFile, ConfigText, DefinitionLocation,
     FileSpan, HostLanguage, IsographDb, RelatedInformation, artifact_folder, built_ins_file,
-    compiler_errors_in_file, config_errors, name_location, source_file_paths,
+    compiler_errors_in_file, config_errors, name_location, plugin_file_errors, source_file_paths,
     unreadable_plugin_files,
 };
 use isograph_lsp::LineIndex;
@@ -436,7 +436,8 @@ fn generated_files<TProfile: CompilationProfile>(
 }
 
 /// The errors of the config are first, then the error of a generated file. The
-/// errors of the source files are sorted by path, then by start position.
+/// errors of the source files and of the files of the plugins are sorted by
+/// path, then by start position.
 pub(crate) fn project_errors<TProfile: CompilationProfile>(
     input: &CompileInput<'_, TProfile>,
 ) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
@@ -447,6 +448,7 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
             reports.extend_from_slice(file.try_lookup_tracked(input.db)?);
             ().wrap_ok()
         })?;
+    reports.extend_from_slice(plugin_reports(input.db, input.client).clone_err()?);
     let start = |report: &CompilerErrorReport| {
         report
             .location
@@ -526,19 +528,43 @@ fn file_reports<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
-    let absolute = crate::adapter::absolute_path(db, path)
-        .map_err(ProjectErrorsError::MissingWorkingDirectory)?;
-    let errors = match compiler_errors_in_file(db, client, path)
+    match compiler_errors_in_file(db, client, path)
         .as_ref()
         .ok_or(ProjectErrorsError::ListedPathWithoutText(path))?
     {
-        Ok(errors) => errors,
+        Ok(errors) => reports_in_text(db, client, path, errors),
         Err(error) => {
-            return CompilerErrorReport::without_location(absolute, error)
+            let absolute = crate::adapter::absolute_path(db, path)
+                .map_err(ProjectErrorsError::MissingWorkingDirectory)?;
+            CompilerErrorReport::without_location(absolute, error)
                 .wrap_vec()
-                .wrap_ok();
+                .wrap_ok()
         }
-    };
+    }
+}
+
+/// The errors that the plugins found in their files.
+#[memo]
+fn plugin_reports<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
+    plugin_file_errors(db, client)
+        .iter()
+        .map(|(path, errors)| reports_in_text(db, client, path.dereference(), errors))
+        .collect::<Result<Vec<_>, _>>()
+        .map(|reports| reports.concat())
+}
+
+/// `errors` are errors in the text of `path`.
+fn reports_in_text<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+    errors: &[Diagnostic<FileSpan>],
+) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
+    let absolute = crate::adapter::absolute_path(db, path)
+        .map_err(ProjectErrorsError::MissingWorkingDirectory)?;
     let text = isograph_compiler::file_contents(db, client, path)
         .as_deref()
         .ok_or(ProjectErrorsError::ListedPathWithoutText(path))?;
@@ -598,7 +624,9 @@ mod tests {
     use crate::effect::IsographEffect;
     use crate::event::ClientConnectionEvent;
     use crate::state::{IsographState, handle};
-    use crate::test_profile::{TestProfile, file_saved, path_deleted, source_path, start_session};
+    use crate::test_profile::{
+        TestProfile, file_saved, path_deleted, source_path, start_session, state_with_shapes,
+    };
     use pico::Database;
 
     const BROKEN: &str = "iso(`fn`)";
@@ -949,6 +977,49 @@ mod tests {
         let error = serde_json::from_value::<CompilerErrorReport>(report)
             .expect_err("the path is relative");
         assert_eq!(error.to_string(), "src/a.ts is not an absolute path");
+    }
+
+    #[test]
+    fn an_error_of_a_plugin_is_an_error_of_the_project_in_the_file_of_the_plugin() {
+        let state = state_with_shapes("?");
+        let reports =
+            project_errors(state.compile_input().reference()).expect("the directory is set");
+        let range =
+            |report: &CompilerErrorReport| report.location.as_ref().map(|location| location.range);
+        assert_eq!(
+            reports
+                .iter()
+                .map(|report| (
+                    report.path.as_path(),
+                    report.message.as_str(),
+                    range(report)
+                ))
+                .collect::<Vec<_>>(),
+            [(
+                Path::new("/tmp/proj/shapes.ts"),
+                "This is not a shape.",
+                lsp_types::Range::new(
+                    lsp_types::Position::new(0, 0),
+                    lsp_types::Position::new(0, 1)
+                )
+                .wrap_some()
+            )]
+        );
+    }
+
+    #[test]
+    fn a_plugin_without_its_file_has_only_the_error_of_the_config() {
+        let mut state = state_with_shapes("");
+        state.db.remove_disk_file(source_path("shapes.ts"));
+        let reports =
+            project_errors(state.compile_input().reference()).expect("the directory is set");
+        assert_eq!(
+            reports
+                .iter()
+                .map(|report| report.message.as_str())
+                .collect::<Vec<_>>(),
+            ["The plugin `shapes` needs the file `shapes.ts`, which does not exist."]
+        );
     }
 
     #[test]

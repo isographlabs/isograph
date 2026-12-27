@@ -12,8 +12,8 @@ use pico::{Database, SourceId, Storage};
 use pico_macros::{Db, Source, memo};
 use prelude::Postfix;
 
-use crate::built_ins_file::{self, built_ins_path};
 use crate::project_globs::can_hold_literals;
+use crate::provided_texts::{provided_text, provided_text_paths, provided_texts};
 use crate::{CompilationProfile, IncludeFile, project_globs};
 
 #[derive(Debug, Db)]
@@ -94,15 +94,12 @@ pub struct EditorBufferLanguage {
 }
 
 /// Returns `client`'s editor buffer of `path` when there is one, and otherwise
-/// the file on disk. The text of the built-in entities is part of the compiler.
+/// the file on disk.
 fn read_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<Result<&str, &Diagnostic>> {
-    if built_ins_path(db).dereference() == path.wrap_some() {
-        return built_ins_file::TEXT.wrap_ok().wrap_some();
-    }
     match db.try_get(EditorBuffer::id_for_key(
         EditorBufferKey { client, path }.reference(),
     )) {
@@ -113,14 +110,18 @@ fn read_file<TProfile: CompilationProfile>(
     }
 }
 
-/// Returns the text of `path` as `client` reads it.
+/// Returns the text of `path` as `client` reads it. A path of `provided_texts`
+/// has the text of its provider.
 #[memo]
 pub fn file_contents<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<String> {
-    read_file(db, client, path)?.ok().map(str::to_owned)
+    match provided_texts(db).get(path.reference()) {
+        Some(provider) => provided_text(db, client, provider.dereference()),
+        None => read_file(db, client, path)?.ok().map(str::to_owned),
+    }
 }
 
 /// Returns why `client` cannot read `path`.
@@ -130,6 +131,9 @@ pub fn file_read_error<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<Diagnostic> {
+    if provided_texts(db).contains_key(path.reference()) {
+        return None;
+    }
     read_file(db, client, path)?.err().cloned()
 }
 
@@ -150,7 +154,7 @@ pub fn document_language<TProfile: CompilationProfile>(
 }
 
 /// Returns the source file paths on disk, the paths of `client`'s editor
-/// buffers and the path of the built-in entities.
+/// buffers and the paths of `provided_text_paths`.
 #[memo]
 pub fn source_file_paths<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -185,7 +189,7 @@ pub fn source_file_paths<TProfile: CompilationProfile>(
             })
             .collect(),
     };
-    paths.extend(built_ins_path(db));
+    paths.extend(provided_text_paths(db, client));
     paths
 }
 
@@ -344,19 +348,17 @@ mod tests {
     use prelude::Postfix;
 
     use super::{ClientId, IsographDb, file_contents, source_file_paths};
-    use crate::built_ins_file::built_ins_path;
+    use crate::provided_texts::provided_texts;
     use crate::test_profile::{TestProfile, config_directory, source_path};
     use crate::{ConfigFile, ConfigText};
 
-    /// The source files without the one of the built-in entities.
+    /// The source files without those of `provided_texts`.
     fn project_file_paths(
         db: &IsographDb<TestProfile>,
         client: ClientId,
     ) -> BTreeSet<RelativePathToSourceFile> {
         let mut paths = source_file_paths(db, client).clone();
-        if let Some(built_ins) = built_ins_path(db) {
-            paths.remove(built_ins);
-        }
+        paths.retain(|path| !provided_texts(db).contains_key(path));
         paths
     }
 

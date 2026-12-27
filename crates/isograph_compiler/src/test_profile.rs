@@ -2,8 +2,9 @@ use std::path::{Path, PathBuf};
 
 use common_lang_types::{
     AbsolutePath, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, EntityName, LibraryName,
-    LoadableText, Plugin, PluginName, PluginPath, ProvidedDeclarations, RelativePathToSourceFile,
-    SelectableName, relative_path_from_absolute_and_working_directory,
+    LoadableText, Plugin, PluginName, PluginPath, ProvidedDeclarations, ProvidedEntity,
+    ProvidedEntityBody, ProvidedStruct, RelativePathToSourceFile, SelectableName,
+    relative_path_from_absolute_and_working_directory,
 };
 use intern::string_key::Intern;
 use iso_value_check::{ArgumentValue, finite_number};
@@ -101,7 +102,8 @@ impl CompilationProfile for TestProfile {
     type HostLanguage = TestHostLanguage;
 }
 
-/// The value under its key is the list of its files.
+/// The value under its key is the list of its files. It provides an empty
+/// struct for each name in these files.
 pub(crate) const FILES: Plugin = Plugin {
     name: PluginName("files"),
     library: LibraryName("files"),
@@ -114,8 +116,23 @@ pub(crate) const FILES: Plugin = Plugin {
             .collect::<Vec<_>>()
             .wrap_ok()
     },
-    declarations: |_, _, _| ProvidedDeclarations::default(),
+    declarations: |_, files, _| ProvidedDeclarations {
+        entities: files
+            .iter()
+            .flat_map(|file| file.contents.split_whitespace())
+            .map(empty_struct)
+            .collect(),
+        ..Default::default()
+    },
 };
+
+pub(crate) fn empty_struct(name: &str) -> ProvidedEntity {
+    ProvidedEntity {
+        name: name.intern().to(),
+        body: ProvidedEntityBody::Struct(ProvidedStruct::default()),
+        description: None,
+    }
+}
 
 /// The iso literals of a project about presidents. `HomePage` and `Header`
 /// both select `featuredPresident`, each with a selection set of its own.

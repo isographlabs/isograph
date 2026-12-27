@@ -80,6 +80,17 @@ pub fn errors_in_config(
         .collect()
 }
 
+#[memo]
+pub(crate) fn configured_plugin<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    name: PluginName,
+) -> Option<ConfiguredPlugin> {
+    configured_plugins(db)
+        .iter()
+        .find(|configured| configured.plugin == name)
+        .cloned()
+}
+
 /// An error for each file that a plugin needs and that `client` cannot read.
 #[memo]
 pub fn unreadable_plugin_files<TProfile: CompilationProfile>(

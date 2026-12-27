@@ -1,8 +1,10 @@
-use common_lang_types::RelativePathToSourceFile;
+use std::collections::BTreeMap;
+
+use common_lang_types::{Diagnostic, FileSpan, RelativePathToSourceFile};
 use intern::string_key::StringKey;
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, compiler_errors_in_file,
-    file_contents, name_location, parsed_iso_literal,
+    file_contents, name_location, parsed_iso_literal, plugin_file_errors,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -76,6 +78,31 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
     if errors.is_empty() {
         return Vec::new().wrap_some();
     }
+    diagnostics_in_text(db, client, path, errors)
+}
+
+/// Returns the errors that the plugins found in their files.
+#[memo]
+pub fn lsp_diagnostics_for_plugin_files<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeMap<RelativePathToSourceFile, Vec<FileDiagnostic>> {
+    plugin_file_errors(db, client)
+        .iter()
+        .filter_map(|(path, errors)| {
+            let path = path.dereference();
+            (path, diagnostics_in_text(db, client, path, errors)?).wrap_some()
+        })
+        .collect()
+}
+
+/// `errors` are errors in the text of `path`. `None` if the file has no text.
+fn diagnostics_in_text<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+    errors: &[Diagnostic<FileSpan>],
+) -> Option<Vec<FileDiagnostic>> {
     // An error can be after the last literal, where `iso_literal_line_index`
     // ends.
     let line_index = LineIndex::new(file_contents(db, client, path).as_ref()?);

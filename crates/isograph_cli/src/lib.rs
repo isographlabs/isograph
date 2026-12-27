@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::marker::PhantomData;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -6,7 +7,7 @@ use clap::{CommandFactory, FromArgMatches, Parser};
 use common_lang_types::Plugin;
 use freddie_cli::{App, Instance};
 use freddie_single_instance::Pid;
-use isograph_compiler::CompilationProfile;
+use isograph_compiler::{BUILT_INS, CompilationProfile};
 use prelude::Postfix;
 
 mod adapter;
@@ -46,9 +47,11 @@ mod watch;
 mod write_artifacts;
 mod write_file;
 
-/// Runs the command line of a compiler with these plugins.
+/// Runs the command line of a compiler with these plugins. Panics if two of
+/// them have one name, or if one is called `built_ins`.
 #[expect(clippy::print_stderr)]
 pub fn run<TProfile: CompilationProfile>(plugins: &'static [Plugin]) -> ExitCode {
+    assert_valid_names(plugins);
     // The arguments are parsed first, so `--help` prints and a bad flag exits
     // before the lock is taken. The matches are kept next to the parsed `Cli`
     // because `run_lifecycle_verb` reads the arguments as written from the
@@ -77,6 +80,18 @@ pub fn run<TProfile: CompilationProfile>(plugins: &'static [Plugin]) -> ExitCode
         CliVerb::Format(args) => format::run::<TProfile>(args),
         CliVerb::ConfigPath(id) => config_path::run(id.reference()),
         CliVerb::Lsp(args) => lsp_stdio::run(args.reference()),
+    }
+}
+
+/// Each name is the name of a generated file.
+fn assert_valid_names(plugins: &[Plugin]) {
+    let mut names = BTreeSet::from([BUILT_INS]);
+    for plugin in plugins {
+        assert!(
+            names.insert(plugin.name.0),
+            "The name `{}` of a plugin is already in use.",
+            plugin.name
+        );
     }
 }
 
@@ -225,4 +240,33 @@ fn post_quit(instance: &Instance) -> Result<(), Box<dyn std::error::Error + Send
     stream.set_write_timeout(std::time::Duration::from_secs(5).wrap_some())?;
     lsp_client::notify(stream, event::InternalEvent::Quit)?;
     ().wrap_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use common_lang_types::{LibraryName, Plugin, PluginName};
+    use prelude::Postfix;
+
+    use super::assert_valid_names;
+
+    #[test]
+    #[should_panic(expected = "The name `graphql` of a plugin is already in use.")]
+    fn two_plugins_with_one_name_are_a_panic() {
+        assert_valid_names(&[plugin("graphql"), plugin("graphql")]);
+    }
+
+    #[test]
+    #[should_panic(expected = "The name `built_ins` of a plugin is already in use.")]
+    fn a_plugin_with_the_name_of_the_built_ins_is_a_panic() {
+        assert_valid_names(&[plugin("built_ins")]);
+    }
+
+    fn plugin(name: &'static str) -> Plugin {
+        Plugin {
+            name: PluginName(name),
+            library: LibraryName(name),
+            files: |_| Vec::new().wrap_ok(),
+            declarations: |_, _, _| Default::default(),
+        }
+    }
 }
