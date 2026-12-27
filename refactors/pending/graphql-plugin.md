@@ -349,8 +349,8 @@ pub struct ConfiguredPlugin { pub plugin: PluginName, pub config: serde_json::Va
 /// An error for each file that a plugin needs and that `client` cannot read.
 #[memo] pub fn unreadable_plugin_files<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId) -> Vec<Diagnostic<Option<FileSpan>>>;
 // from crates/isograph_cli/src/discover.rs
-/// A mistake in the patterns of `source_files` does not affect the files of the plugins.
-pub(crate) struct ProjectFiles { pub globs: ConfigResult<ProjectGlobs>, pub plugin_files: ConfigResult<BTreeSet<RelativePathToSourceFile>> }
+/// A mistake in the patterns of `source_files` does not affect the files of the plugins. A part that is not valid is `None`.
+pub(crate) struct ProjectFiles { pub globs: Option<ProjectGlobs>, pub plugin_files: Option<BTreeSet<RelativePathToSourceFile>> }
 ```
 
 - A mistake in the section is an error at the whole value under the key, because `serde_json::Value` has no positions.
