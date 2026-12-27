@@ -134,7 +134,7 @@ Executing `fn() => HomePage` for `field Root.HomePage { currentUser { name } oth
 
 The runtime never waits. A field whose record exists already calls `constructRecord` during step 2, and its reader gets `{ name }` without a wrapper. The plan is the same in both cases.
 
-A reader without a selection set, such as `field Root.Header { currentUser }`, also gets its value from `readerSelectionSet`. That value has the same structure, with the user record itself in place of `{ name }`.
+A reader without a selection set, such as `field Root.Header { currentUser }`, also gets its value from `readerSelectionSet`. That value has the same structure, with the `self` of the user in place of `{ name }`: the ID of the user if its type has a key with `@id`, and otherwise the user record itself.
 
 ### Hoisting
 
@@ -285,7 +285,7 @@ struct Term {
 
 Each literal defines a named entity. A selectable declaration can point at one with `to Friend` or `to Page<Number>`. Anonymous entities are not produced by an entity declaration; they are produced by a selectable declaration with no `to`.
 
-The directive `@id` after the type of a key states that the key is the ID of the record. A struct has at most one key with `@id`. For an ID with several parts, the type of that key is a struct. The function of a field on the struct receives the ID as `self`. See “Arguments”.
+The directive `@id` after the type of a key states that the key is the ID of the record. A struct has at most one key with `@id`. For an ID with several parts, the type of that key is a struct. The function of a field on the struct receives the ID as `self`. A selection of the record without a selection set gives the ID too. See “Arguments” and “Selection”.
 
 ### Comments
 
@@ -344,9 +344,9 @@ field Term.Card {
 
 The parent of a member is the struct with its own type parameters: `node` of `struct Edge<T> { node: T }` is on `Edge<T>`, and on an `Edge<Term>` its value is a `Term`. A member has no type parameters of its own and no parameters. It has the same step in the plan as a `field` with `to`, and the runtime provides the function of this step. The target of a member is its type.
 
-- Without a selection set, the reader receives the value of the member as it is in the record.
+- Without a selection set, the reader receives the `self` of the value: `president` in `field Term.Card { president }` is the `PresidentId`, and `number` is the number.
 - With a selection set, the reader receives the object of the selected fields, constructed on the value of the member.
-- When the member is declared with the type `Array<X>`, its target is `X`, and each item is a record. With a selection set, the reader receives a `ReadonlyArray` with the object for each record, in the order of the items. Only one level of `Array` is taken off this way. A member that is declared with a type parameter, as `node: T` is, is never taken for a list, also when `T` stands for an `Array`.
+- When the member is declared with the type `Array<X>`, its target is `X`, and each item is a record. The reader receives a `ReadonlyArray` with the object for each record, or without a selection set with the `self` of each record, in the order of the items. Only one level of `Array` is taken off this way. A member that is declared with a type parameter, as `node: T` is, is never taken for a list, also when `T` stands for an `Array`.
 
 The two definitions of a name can have different parents. With the struct above, `field<T> T.number` is a second definition of `Term.number`, because a `Term` also matches `T`.
 
@@ -480,6 +480,8 @@ struct Selection {
 ```
 
 `name` in `{ name }` is a selection of `User.name` with no arguments. `friends { name }` is a selection of `User.friends` with a nested selection set on `User`. `user(id)` is a selection of `Root.user` with one argument, the variable `id`. `printId<User>(id)` is a selection of `Root.printId` whose own type parameter is `User`.
+
+A selection of a member or of a field with `to` leads to a record. Without a selection set, it gives the reader the `self` of this record, which the type of the record decides as “Arguments” describes. With `struct President { id: PresidentId @id, name: Name }`, the selection `president` gives the `PresidentId`, and a list of presidents gives a list of IDs. A reader that needs another member selects it: `president { name }`. A record without an ID is its own `self`, so the reader receives the record. This includes a record whose type is a type parameter: in `field<T> Edge<T>.Label { node }`, `node` is the whole record of the type `T`, also on an `Edge<President>`.
 
 ### Variant selections
 

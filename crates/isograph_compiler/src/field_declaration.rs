@@ -7,8 +7,8 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile, SelectionName,
-    VariableName, VariantName,
+    Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile, SelectableName,
+    SelectionName, VariableName, VariantName,
 };
 use indexmap::{IndexSet, set::Slice};
 use intern::string_key::Intern;
@@ -218,10 +218,18 @@ pub struct ReaderSelection<TVariable, TTypeArguments = Vec<IsoType>, TRecord = I
 pub enum SelectedTarget<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
     /// The field is declared without `to`.
     Opaque,
-    /// The selection has no selection set. Holds the type of the record, in the
-    /// type parameters of the enclosing declaration.
-    WholeRecord(TRecord),
+    /// The selection has no selection set. It reads the `self` of the record.
+    RecordSelf(SelectedSelf<TRecord>),
     Body(NestedSelectionSet<TVariable, TTypeArguments, TRecord>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
+pub struct SelectedSelf<TType = IsoType> {
+    /// The key with `@id`. `None` when the record is its own `self`.
+    pub key: Option<SelectableName>,
+    /// The type of the `self`, in the type parameters of the enclosing
+    /// declaration. A plan has `()` here.
+    pub type_: TType,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
@@ -342,15 +350,27 @@ pub fn field_self<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> DiagnosticResult<FieldSelf<'_>> {
-    let IsoType::Entity(record) = field_parent(db, client, field).clone_err()? else {
+    let parent = field_parent(db, client, field).clone_err()?;
+    if let IsoType::Entity(record) = parent {
+        match field_function(db, client, field).clone_err()? {
+            SelectableFunction::SelectMember | SelectableFunction::SelectListMember => {
+                return FieldSelf::Record(record).wrap_ok();
+            }
+            SelectableFunction::Attached => {}
+        }
+    }
+    type_self(db, client, parent)
+}
+
+/// The `self` of a record of the type `type_`.
+fn type_self<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    type_: &'db IsoType,
+) -> DiagnosticResult<FieldSelf<'db>> {
+    let IsoType::Entity(record) = type_ else {
         return FieldSelf::UnknownRecord.wrap_ok();
     };
-    match field_function(db, client, field).clone_err()? {
-        SelectableFunction::SelectMember | SelectableFunction::SelectListMember => {
-            return FieldSelf::Record(record).wrap_ok();
-        }
-        SelectableFunction::Attached => {}
-    }
     match id_member(db, client, record.name())
         .clone_err()?
         .dereference()
@@ -979,7 +999,16 @@ fn reader_selection<TProfile: CompilationProfile>(
             let field = written_field_name(db, client, field);
             return Diagnostic::new(no_target_message(field.reference()), None).wrap_err();
         }
-        (Some(record), None) => SelectedTarget::WholeRecord(record),
+        (Some(record), None) => {
+            let (key, type_) = match type_self(db, client, record.reference())? {
+                FieldSelf::Record(_) | FieldSelf::UnknownRecord => (None, record),
+                FieldSelf::Id(id) => (
+                    id.member.selectable.wrap_some(),
+                    record_id_type(db, client, id)?,
+                ),
+            };
+            SelectedTarget::RecordSelf(SelectedSelf { key, type_ })
+        }
         (Some(record), Some(nested)) => {
             let nested = nested.as_ref().map_err(|()| unchecked())?;
             let target = ParentType {
@@ -1016,7 +1045,7 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        ArgumentDefinition, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
+        ArgumentDefinition, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, SelectedSelf,
         SelectedTarget, field_argument_definitions, selectable_reader_selection_set,
     };
     use crate::test_profile::{DEMO, TestProfile, db_with, key, number};
@@ -1164,7 +1193,10 @@ mod tests {
                     name: key("Root", "at"),
                     type_arguments: primitive("Number").wrap_vec(),
                     arguments: Vec::new(),
-                    target: SelectedTarget::WholeRecord(primitive("Number")),
+                    target: SelectedTarget::RecordSelf(SelectedSelf {
+                        key: None,
+                        type_: primitive("Number")
+                    }),
                 }),
             )]))
             .wrap_some()

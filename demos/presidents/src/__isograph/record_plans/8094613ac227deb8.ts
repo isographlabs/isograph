@@ -11,8 +11,8 @@ import {
   neighbor as Root__neighbor__resolver,
   term as Root__term__resolver,
 } from '../../data-layer/fields.ts';
-import record_plan__1b13e6c358b0f8fd from './1b13e6c358b0f8fd';
 import record_plan__aa815cb390f01077 from './aa815cb390f01077';
+import record_plan__dc5c2fa587bdb28c from './dc5c2fa587bdb28c';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -47,7 +47,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
       ],
       data: null,
-      nested: record_plan__1b13e6c358b0f8fd,
+      nested: record_plan__dc5c2fa587bdb28c,
     },
     {
       kind: 'ConstructDisposableField',
@@ -79,7 +79,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
       ],
       data: null,
-      nested: record_plan__1b13e6c358b0f8fd,
+      nested: record_plan__dc5c2fa587bdb28c,
     },
     {
       kind: 'ConstructOpaqueField',

@@ -212,10 +212,10 @@ fn selected_type<TProfile: CompilationProfile>(
                 .output_type(selection.name, args)
                 .map_err(Diagnostic::from)
         }
-        SelectedTarget::WholeRecord(record) => {
+        SelectedTarget::RecordSelf(selected) => {
             let on_record = |imports: &mut ModuleImports| {
-                let record = imports.iso_type(owner, record)?;
-                record.wrap_ok()
+                let record_self = imports.iso_type(owner, selected.type_.reference())?;
+                record_self.wrap_ok()
             };
             read_type(db, client, owner, selection, on_record, imports)
         }

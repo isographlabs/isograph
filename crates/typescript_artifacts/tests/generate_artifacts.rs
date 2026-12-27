@@ -945,7 +945,7 @@ fn the_record_plan_file_of_a_field_that_selects_itself_imports_its_own_default_e
 }
 
 #[test]
-fn a_selection_without_a_selection_set_has_no_record_plan_file() {
+fn a_selection_that_reads_the_whole_record_has_no_record_plan_file() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     assert_eq!(
         artifacts
@@ -1987,6 +1987,65 @@ fn the_type_of_self_is_the_type_of_the_id() {
     ] {
         let param = param_type(artifacts.as_slice(), field);
         assert!(param.contains(self_type), "{field}\n{param}");
+    }
+}
+
+const LINKS_TO_AN_ID: &str = "
+    iso(`struct PresidentId(String)`);
+    iso(`struct President { id: PresidentId @id, name: String }`);
+    iso(`struct Edge<T> { node: T }`);
+    iso(`struct Term { president: President, former: Array<President>, edge: Edge<President> }`);
+    export const successor = iso(`field Term.successor to President`)(() => null);
+    export const Links = iso(`field Term.Links { president, former, successor, edge }`)(() => null);
+    export const Named = iso(`field Term.Named { id: president, president { name } }`)(() => null);
+    export const Label = iso(`field<T> Edge<T>.Label { node }`)(() => null);
+    export const term = iso(`field Root.term to Term`)(() => null);
+    export const Page = iso(`field Root.Page { term { Links, edge { Label } } }`)(() => null);
+    export const Other = iso(`field Root.Other { term { Named } }`)(() => null);
+    iso(`fn() => Page`);
+    iso(`fn() => Other`);
+";
+
+#[test]
+fn the_type_of_a_selection_without_a_selection_set_is_the_type_of_the_id_of_its_record() {
+    let artifacts = generated(&[(HOME_PAGE, LINKS_TO_AN_ID)]);
+    for (field, expected) in [
+        ("Links", "readonlypresident:PresidentId;"),
+        ("Links", "readonlyformer:ReadonlyArray<PresidentId>;"),
+        (
+            "Links",
+            "readonlysuccessor:ReturnType<typeofTerm__successor__read<PresidentId>>;",
+        ),
+        ("Links", "readonlyedge:Edge<President>;"),
+        (
+            "Named",
+            "readonlyid:PresidentId;readonlypresident:{readonlyname:string;};",
+        ),
+        ("Label", "readonlynode:T;"),
+    ] {
+        let param = param_type(artifacts.as_slice(), field);
+        assert!(param.contains(expected), "{field}\n{param}");
+    }
+}
+
+#[test]
+fn a_selection_without_a_selection_set_reads_the_id_of_its_record_in_a_plan() {
+    let artifacts = generated(&[(HOME_PAGE, LINKS_TO_AN_ID)]);
+    let plans = artifacts
+        .iter()
+        .filter(|(path, _)| path.as_str().contains("record_plans/"))
+        .map(|(_, text)| without_whitespace(text))
+        .collect::<Vec<_>>();
+    for expected in [
+        "steps:[],selectionSets:[readKey('id'),]",
+        "selectionSets:[readKey('id'),readFields(",
+        "field:selectMember('node'),selfKey:null,args:[],data:null,nested:wholeRecord,",
+    ] {
+        assert_eq!(
+            plans.iter().filter(|plan| plan.contains(expected)).count(),
+            1,
+            "{expected}\n{plans:#?}"
+        );
     }
 }
 

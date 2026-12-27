@@ -2,7 +2,7 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type { Environment } from '@isograph/runtime';
 import type { Root__terms__read } from '../../entities/Root/fields/terms/output_type';
 import type { Term__Card__output_type } from '../../entities/Term/fields/Card/output_type';
-import record_plan__58b2562c01f4059a from '../../record_plans/58b2562c01f4059a';
+import record_plan__0b42722e95205961 from '../../record_plans/0b42722e95205961';
 import type { PresidentId, TermNumber } from '../../types';
 
 export default (
@@ -10,7 +10,7 @@ export default (
   ...parameters: readonly [ids: ReadonlyArray<PresidentId>]
 ) =>
   environment.store.execute(
-    record_plan__58b2562c01f4059a().steps,
+    record_plan__0b42722e95205961().steps,
     parameters,
     null,
   ) as ItemCleanupPair<{

@@ -133,7 +133,7 @@ export const HomePage = iso(`
 ```
 
 - `data.query` is one promise wrapper, and everything below it is a plain value. `nicknames` is a `ReadonlyArray<string>`. `weightHistory` is a `ReadonlyArray<Option<number>> | null`, because a list that can be null gives `null`.
-- A selection without a selection set receives the record itself. For a scalar or an enum, this is the value. `pets` is a `ReadonlyArray<Pet>`, and the type `Pet` has only `id`. A `PetStats` without a selection set is an object without members.
+- A selection without a selection set receives the `self` of the record: the ID if the type has one, and else the record itself. `Pet` has the ID `id: String @id`, so `pets` is a `ReadonlyArray<string>`. For a scalar or an enum, the record is the value. A `PetStats` without a selection set is an object without members.
 - The function of an author's field receives the ID as `self` if the type has one, and else the record without members. It selects what it needs, as `PetCard` does.
 
 ## 2. The architecture
@@ -404,7 +404,7 @@ The PRs build the recommendation.
 
 ## What was tested
 
-- The compiler of `i2` compiled the example of section 1 and a second project with lists that can be null, a nested list, a union and a type with an `id` but without `Node`. The provided fields were written as the author's fields, with the functions of the section "The library". `tsc` accepted an exact assertion of each type, with and without a selection set.
+- The compiler of `i2` compiled the example of section 1 and a second project with lists that can be null, a nested list, a union and a type with an `id` but without `Node`. The provided fields were written as the author's fields, with the functions of the section "The library". `tsc` accepted an exact assertion of each type, with and without a selection set. This was before #2267, so a selection of a type with an ID and without a selection set had the type of the record. It now has the type of the ID, and these assertions were not checked again.
 - The crate of #2235 to #2238 and #2252 gave the numbers for GitHub. `isograph format --check` accepted the file.
 - The crate read eight public schemas, of GitLab, WordPress, The Graph and five Hasura servers, without an error. Every field, argument, member, enum value and variant of the types that the query type reaches is in the text.
 - A local merge of these PRs with the PRs of the plugin interface, `@source` and `@isograph/graphql` compiled the pets demo, GitHub and the eight schemas without an error, with the plugin in the config and a declaration of each custom scalar. `tsc` accepted the generated types.

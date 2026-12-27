@@ -101,7 +101,9 @@ type LoadableStep = {
  * `steps` runs on each record that a field declared with `to` points to.
  * `selectionSets` has one entry for each distinct reader of the field. The
  * entry of a reader with a selection set reads the values of `steps`. The entry
- * of a reader without one is `readRecord`, which comes first.
+ * of a reader without one is `readRecord` if the reader receives the record
+ * itself, and `readKey` if it receives the ID of the record. These entries come
+ * first.
  *
  * A `fn` runs only `steps`. Its value is the last value of `steps`.
  *
@@ -195,8 +197,9 @@ type FieldInput = {
  * with the result of `mergedSelectionSet` as `constructed`. `read` returns what
  * the reader receives for one record. For a reader with a selection set, that
  * is an object of the selected fields. For a reader without one, it is the
- * record itself. `readerSelectionSet` returns `constructed` with the result of
- * `constructRecord` for each record replaced by the result of `read`.
+ * record itself or the ID of the record. `readerSelectionSet` returns
+ * `constructed` with the result of `constructRecord` for each record replaced
+ * by the result of `read`.
  *
  * `TConstructed` is the return type of `mergedSelectionSet`. When a field's
  * function is checked against this type, `TConstructed` is `never`, so a
@@ -214,8 +217,7 @@ export type ConstructedField<R, TConstructed = never> = {
 
 /**
  * The `ConstructedField` of a field whose record exists when the field is
- * constructed. A reader without a selection set receives `record`, and a reader
- * with a selection set receives its object for `record`.
+ * constructed.
  */
 export const applyDirectly = <R>(
   record: R,
@@ -262,8 +264,8 @@ export const selectMember =
 
 /**
  * The function of the step of the member `name` of a struct when the member is
- * a list. Each item is a record. A reader without a selection set receives the
- * list itself.
+ * a list. Each item is a record. A reader that receives each record itself
+ * receives the list itself.
  */
 export const selectListMember =
   <Name extends string>(name: Name) =>
@@ -542,12 +544,12 @@ function constructLoadable(
   };
 }
 
-/** The reader of a selection without a selection set. */
+/** The reader that receives the record itself. */
 export const readRecord: Reader = ({ record }) => record;
 
 const wholeRecordPlan: NestedPlan = { steps: [], selectionSets: [readRecord] };
 
-/** The plan of a record that is read only without a selection set. */
+/** The plan of a record whose only reader is `readRecord`. */
 export const wholeRecord = (): NestedPlan => wholeRecordPlan;
 
 /** The reader that receives the value of the key `name` of the record. */

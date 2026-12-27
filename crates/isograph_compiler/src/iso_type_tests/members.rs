@@ -1,7 +1,10 @@
 use super::{db_with_fixture, error, fixture_errors};
 use crate::schema::id_member;
 use crate::test_profile::{CLIENT, file, key};
-use crate::{FieldSelf, declared_field_keys, field_self, written_field_name};
+use crate::{
+    FieldSelf, ReaderSelectionItem, SelectedSelf, SelectedTarget, declared_field_keys, field_self,
+    selectable_reader_selection_set, written_field_name,
+};
 use intern::string_key::Intern;
 use prelude::Postfix;
 
@@ -325,6 +328,66 @@ fn the_parent_of_a_field_decides_what_its_function_receives_as_self() {
             }
         };
         assert_eq!(received, expected, "{field}");
+    }
+}
+
+#[test]
+fn a_selection_without_a_selection_set_reads_the_self_of_its_record() {
+    for (literal, expected) in [
+        ("field Term.Card { user }", "the ID `id: Number`"),
+        ("field Term.Card { users }", "the ID `id: Number`"),
+        ("field Term.Card { successor }", "the ID `id: Number`"),
+        ("field Edge<User>.Card { node }", "the ID `id: Number`"),
+        ("field<T> Edge<Row<T>>.Card { node }", "the ID `key: T`"),
+        ("field Edge<Row<User>>.Card { node }", "the ID `key: User`"),
+        ("field<T> Edge<T>.Card { node }", "the record `T`"),
+        ("field Term.Card { edge }", "the record `Edge<User>`"),
+        ("field Term.Card { maybe }", "the record `Option<User>`"),
+        ("field Term.Card { name }", "the record `Name`"),
+        ("field Term.Card { root }", "the record `Root`"),
+    ] {
+        let db = db_with_fixture(
+            file(&[
+                "struct Name(String)",
+                "struct User { id: Number @id, name: Name }",
+                "struct Row<T> { key: T @id, value: String }",
+                "struct Edge<T> { node: T }",
+                "struct Term { user: User, users: Array<User>, edge: Edge<User>, maybe: Option<User>, name: Name, root: Root }",
+                "field Term.successor to User",
+                literal,
+            ])
+            .as_str(),
+        );
+        let card = declared_field_keys(db.reference(), CLIENT)
+            .iter()
+            .find(|declared| **declared != key("Term", "successor"))
+            .expect("the fixture declares `Card`")
+            .dereference();
+        let selection_set = selectable_reader_selection_set(db.reference(), CLIENT, card)
+            .as_ref()
+            .expect("the selection set of `Card` has no error")
+            .as_ref()
+            .expect("`Card` has a selection set");
+        let received = selection_set
+            .0
+            .values()
+            .map(|item| match item {
+                ReaderSelectionItem::Field(selection) => match selection.target.reference() {
+                    SelectedTarget::RecordSelf(SelectedSelf { key: None, type_ }) => {
+                        format!("the record `{type_}`")
+                    }
+                    SelectedTarget::RecordSelf(SelectedSelf {
+                        key: Some(key),
+                        type_,
+                    }) => format!("the ID `{key}: {type_}`"),
+                    target @ (SelectedTarget::Opaque | SelectedTarget::Body(_)) => {
+                        panic!("the fixture writes no such target: {target:?}")
+                    }
+                },
+                item => panic!("the fixture selects one field: {item:?}"),
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(received, [expected], "{literal}");
     }
 }
 

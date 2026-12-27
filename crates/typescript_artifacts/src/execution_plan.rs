@@ -429,7 +429,7 @@ fn nested_plan_expression<TProfile: CompilationProfile>(
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
     match key.readers() {
-        [RecordPlanReader::WholeRecord] => {
+        [RecordPlanReader::RecordSelf(None)] => {
             imports.runtime_function(RuntimeFunctionName::WholeRecord)
         }
         _ => {
@@ -486,9 +486,17 @@ fn nested_expression<TProfile: CompilationProfile>(
                     .selection_sets
                     .iter()
                     .map(|reader| match reader {
-                        PlanReader::WholeRecord => {
+                        PlanReader::RecordSelf(None) => {
                             imports.runtime_function(RuntimeFunctionName::ReadRecord)
                         }
+                        PlanReader::RecordSelf(Some(key)) => Expression::Call(
+                            CallExpression {
+                                callee: imports.runtime_function(RuntimeFunctionName::ReadKey)?,
+                                args: Expression::String(key.lookup().to_owned()).wrap_vec(),
+                            }
+                            .boxed(),
+                        )
+                        .wrap_ok(),
                         PlanReader::Fields(set) => read_fields_expression(set, imports),
                         PlanReader::Match(projection) => match_expression(projection, imports),
                     })

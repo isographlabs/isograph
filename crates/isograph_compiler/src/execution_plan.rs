@@ -14,7 +14,7 @@ use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
     ArgumentValue, CapturedVariable, FieldSelf, ObjectArgumentValue, PlanVariable, ReaderBody,
     ReaderLoadable, ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
-    ReaderVariant, SelectedTarget, VariantArgumentValue, WrapperArgumentValue,
+    ReaderVariant, SelectedSelf, SelectedTarget, VariantArgumentValue, WrapperArgumentValue,
     field_argument_names, field_self, loaded_alias, selectable_reader_selection_set,
 };
 use crate::loadable_step::{LoadablePlanKey, LoadableStep};
@@ -114,7 +114,9 @@ impl ReaderSelection<PlanVariable, (), ()> {
     fn value(&self) -> FieldValue<'_> {
         let target = match self.target.reference() {
             SelectedTarget::Opaque => ValueTarget::Opaque,
-            SelectedTarget::WholeRecord(()) => ValueTarget::To(TargetReader::WholeRecord),
+            SelectedTarget::RecordSelf(selected) => {
+                ValueTarget::To(TargetReader::RecordSelf(selected.key))
+            }
             SelectedTarget::Body(body) => ValueTarget::To(TargetReader::Body(body.as_ref())),
         };
         ((self.name, self.arguments.as_slice()), target)
@@ -135,7 +137,9 @@ pub struct NestedPlan {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum PlanReader {
-    WholeRecord,
+    /// Receives the value of this key of the record, or the record itself if
+    /// there is no key.
+    RecordSelf(Option<SelectableName>),
     Fields(PlanSelectionSet),
     Match(MatchProjection),
 }
@@ -278,7 +282,10 @@ fn compose_selection<V: Copy + Ord, A, R>(
             .collect::<Option<_>>()?,
         target: match selection.target.reference() {
             SelectedTarget::Opaque => SelectedTarget::Opaque,
-            SelectedTarget::WholeRecord(_) => SelectedTarget::WholeRecord(()),
+            SelectedTarget::RecordSelf(selected) => SelectedTarget::RecordSelf(SelectedSelf {
+                key: selected.key,
+                type_: (),
+            }),
             SelectedTarget::Body(body) => SelectedTarget::Body(compose_nested(received, body)?),
         },
     }
@@ -750,7 +757,7 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
         ..StepOrder::default()
     };
     readers.iter().try_for_each(|&reader| match reader {
-        TargetReader::WholeRecord => ().wrap_ok(),
+        TargetReader::RecordSelf(_) => ().wrap_ok(),
         TargetReader::Body(ReaderBody::Fields(fields)) => {
             insert_selection_set(db, client, &mut step_order, fields)
         }
@@ -770,7 +777,7 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
     let selection_sets = readers
         .into_iter()
         .map(|reader| match reader {
-            TargetReader::WholeRecord => PlanReader::WholeRecord,
+            TargetReader::RecordSelf(key) => PlanReader::RecordSelf(key),
             TargetReader::Body(ReaderBody::Fields(fields)) => {
                 PlanReader::Fields(positions.plan_selection_set(fields, &mut steps.0))
             }
@@ -828,7 +835,7 @@ impl ExecutionPlan {
                     }
                 },
             })
-            .filter(|key| key.selection.readers() != [RecordPlanReader::WholeRecord])
+            .filter(|key| key.selection.readers() != [RecordPlanReader::RecordSelf(None)])
     }
 }
 
@@ -946,7 +953,7 @@ impl<'db> ValuePositions<'db> {
 mod tests {
     use std::collections::BTreeSet;
 
-    use common_lang_types::SelectionName;
+    use common_lang_types::{SelectableName, SelectionName};
     use intern::string_key::Intern;
     use prelude::{ErrClone, Postfix};
 
@@ -1069,7 +1076,10 @@ mod tests {
 
     fn whole_record() -> RecordPlanKey {
         let db = test_profile::db_with(&[]);
-        RecordPlanKey::new(db.reference(), BTreeSet::from([TargetReader::WholeRecord]))
+        RecordPlanKey::new(
+            db.reference(),
+            BTreeSet::from([TargetReader::RecordSelf(None)]),
+        )
     }
 
     fn field_step(step: &PlanStep) -> Option<(SelectableKey, &ExecutionPlanStep)> {
@@ -1246,7 +1256,7 @@ mod tests {
         assert_eq!(
             name_record.selection_sets,
             [
-                PlanReader::WholeRecord,
+                PlanReader::RecordSelf(None),
                 field_reader(vec![select("asString", 0)])
             ]
         );
@@ -1539,13 +1549,56 @@ mod tests {
         assert_eq!(
             nested_under(db.reference(), user).selection_sets,
             [
-                PlanReader::WholeRecord,
+                PlanReader::RecordSelf(None),
                 field_reader(vec![select("name", 0)])
             ]
         );
         assert_eq!(
             step(plan.reference(), key("Root", "Page")).data,
             selections(vec![select("me", 1), select("user", 0)]).wrap_some()
+        );
+    }
+
+    #[test]
+    fn a_step_has_one_reader_for_each_way_in_which_its_field_is_selected() {
+        let db = page_db(
+            "iso(`struct President { id: String @id, name: String }`)
+            iso(`struct Edge<T> { node: T }`)
+            iso(`field<T> Edge<T>.Label { node }`)
+            iso(`field Edge<President>.Card { Label, id: node, node { name } }`)
+            iso(`field Root.edge to Edge<President>`)
+            iso(`field Root.Page { edge { Card } }`)",
+        );
+        let plan = page_plan_in(db.reference());
+        let edge = nested_under(db.reference(), step(plan.reference(), key("Root", "edge")));
+        assert_eq!(edge.steps.0.len(), 3);
+        let node = edge
+            .steps
+            .0
+            .iter()
+            .filter_map(field_step)
+            .find(|(field, _)| field.selectable == "node".intern().to::<SelectableName>())
+            .expect("the fixture selects `node`")
+            .1;
+        assert_eq!(
+            nested_under(db.reference(), node).selection_sets,
+            [
+                PlanReader::RecordSelf(None),
+                PlanReader::RecordSelf("id".intern().to::<SelectableName>().wrap_some()),
+                field_reader(vec![select("name", 0)]),
+            ]
+        );
+        assert_eq!(
+            edge.steps
+                .0
+                .iter()
+                .filter_map(field_step)
+                .filter_map(|(_, step)| step.data.clone())
+                .collect::<Vec<_>>(),
+            [
+                selections(vec![select("node", 0)]),
+                selections(vec![select("Label", 3), select("id", 1), select("node", 2)]),
+            ]
         );
     }
 
@@ -1993,7 +2046,10 @@ mod tests {
         let inside = plan_of_fn(db.reference(), load);
         assert_eq!(
             nested_under(db.reference(), step(inside, user)).selection_sets,
-            [PlanReader::WholeRecord, field_reader(vec![select("at", 0)])]
+            [
+                PlanReader::RecordSelf(None),
+                field_reader(vec![select("at", 0)])
+            ]
         );
         assert_eq!(
             inside.0.last(),
@@ -2432,7 +2488,7 @@ mod tests {
                         None,
                         RecordPlanKey::new(
                             IsographDb::<TestProfile>::default().reference(),
-                            BTreeSet::from([TargetReader::WholeRecord]),
+                            BTreeSet::from([TargetReader::RecordSelf(None)]),
                         ),
                     ),
                     opaque(

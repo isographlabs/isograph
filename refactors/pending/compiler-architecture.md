@@ -180,14 +180,21 @@ pub struct ReaderSelection<TVariable, TType = IsoType> {
 pub enum SelectedTarget<TVariable, TType = IsoType> {
     /// The field has no `to`.
     Opaque,
-    /// The field has a `to`, and the selection has no selection set. Holds the
-    /// type of the record.
-    WholeRecord(TType),
+    /// The field has a `to`, and the selection has no selection set. It reads
+    /// the `self` of the record.
+    RecordSelf(SelectedSelf<TType>),
     Body(ReaderBody<ReaderSelectionSet<TVariable, TType>, ReaderMatch<TVariable, TType>>),
+}
+
+pub struct SelectedSelf<TType = IsoType> {
+    /// The key with `@id`. `None` when the record is its own `self`.
+    pub key: Option<SelectableName>,
+    /// The type of the `self`.
+    pub type_: TType,
 }
 ```
 
-`WholeRecord` holds the type because the generated parameter type of the field contains it. Without it, `param_type.rs` looks up the target of the field a second time.
+`RecordSelf` holds the type of the `self` because the generated parameter type of the field contains it. Without it, `param_type.rs` looks up the target of the field a second time.
 
 A selection set on a field without `to` cannot be written in this type. The pass reports that mistake, and nothing after the pass asks about it again. That was the subject of #1855.
 

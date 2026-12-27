@@ -7,8 +7,8 @@ import type {
 import { readFields } from '@isograph/runtime';
 import { TimelinePage as Root__TimelinePage__resolver } from '../../application/pages/TimelinePage.tsx';
 import { presidentsConnection as Root__presidentsConnection__resolver } from '../../data-layer/fields.ts';
-import record_plan__044ec8fc0ac616b3 from './044ec8fc0ac616b3';
-import record_plan__36f5516e1f6d4088 from './36f5516e1f6d4088';
+import record_plan__52151457e08359bc from './52151457e08359bc';
+import record_plan__ace45424da8dceb3 from './ace45424da8dceb3';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -43,11 +43,11 @@ export default (): NestedPlan => (recordPlan ??= {
         },
       ],
       data: null,
-      nested: record_plan__044ec8fc0ac616b3,
+      nested: record_plan__ace45424da8dceb3,
     },
     {
       kind: 'Loadable',
-      plan: record_plan__36f5516e1f6d4088,
+      plan: record_plan__52151457e08359bc,
       capturedVariables: [
         0 as VariableIndex,
       ],

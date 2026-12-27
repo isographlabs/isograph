@@ -6,7 +6,7 @@ import type {
 } from '@isograph/runtime';
 import { readFields, returnData } from '@isograph/runtime';
 import { terms as Root__terms__resolver } from '../../data-layer/fields.ts';
-import record_plan__2372dde4ece435dc from './2372dde4ece435dc';
+import record_plan__2b069ec7b747cb0d from './2b069ec7b747cb0d';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -22,7 +22,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
       ],
       data: null,
-      nested: record_plan__2372dde4ece435dc,
+      nested: record_plan__2b069ec7b747cb0d,
     },
     {
       kind: 'ConstructOpaqueField',
