@@ -262,7 +262,7 @@ pub enum UnparsedIsoLiteral {
 
 pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
     let (brackets, bracket_errors) = match_brackets(tokenize(text), text.len() as u32);
-    let (tree, comma_errors) = chunk(brackets.reference());
+    let tree = chunk(brackets.reference());
     let mut ast_errors = Vec::new();
     let mut tokens = Vec::new();
     let location = tree.location;
@@ -308,11 +308,7 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
         };
         Diagnostic::new(error.to_string(), LiteralSpan(location))
     });
-    let comma_errors = comma_errors
-        .into_iter()
-        .map(|error| Diagnostic::new(error.to_string(), LiteralSpan(error.0)));
     let mut errors = bracket_errors
-        .chain(comma_errors)
         .chain(comment_errors)
         .chain(ast_errors)
         .collect::<Vec<_>>();
@@ -711,9 +707,7 @@ mod tests {
     fn chunked(text: &str) -> WithSpan<ChunkedRoot> {
         let (brackets, bracket_errors) = match_brackets(tokenize(text), text.len() as u32);
         assert!(bracket_errors.is_empty(), "for literal {text:?}");
-        let (tree, comma_errors) = chunk(brackets.reference());
-        assert_eq!(comma_errors, vec![], "for literal {text:?}");
-        tree
+        chunk(brackets.reference())
     }
 
     fn first_slot(parse: &WithSpan<IsoLiteralParse>) -> &Slot<IsoLiteralItem, UnparsedChunkItems> {

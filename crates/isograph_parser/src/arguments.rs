@@ -428,7 +428,7 @@ fn parse_non_constant_value(
 mod tests {
     use intern::string_key::Intern;
     use prelude::Postfix;
-    use span::{WithSpan, WithSpanPostfix};
+    use span::{Span, WithSpan, WithSpanPostfix};
 
     use super::*;
     use crate::{
@@ -452,13 +452,12 @@ mod tests {
         text: &str,
         expected_tokens: &[(IsographSemanticToken, &str)],
     ) -> ParsedValues {
-        let (items, errors, comma_errors) = parsed_items(
+        let (items, errors) = parsed_items(
             text,
             Expectation::Separator(BracketKind::Parenthesis),
             parse_argument,
             expected_tokens,
         );
-        assert_eq!(comma_errors, vec![], "for literal {text:?}");
         (items, errors)
     }
 
@@ -468,8 +467,7 @@ mod tests {
     ) -> ParsedArgumentList {
         let (brackets, bracket_errors) = match_brackets(tokenize(text), text.len() as u32);
         assert!(bracket_errors.is_empty(), "for literal {text:?}");
-        let (tree, comma_errors) = chunk(brackets.reference());
-        assert_eq!(comma_errors, vec![], "for literal {text:?}");
+        let tree = chunk(brackets.reference());
         let mut errors = Vec::new();
         let mut tokens = Vec::new();
         let mut stream = ChunkStream::new(tree.item.0.as_slice(), text, &mut tokens, &mut errors);
@@ -553,20 +551,27 @@ mod tests {
     }
 
     #[test]
-    fn a_comma_before_the_first_value_is_chunkings_error() {
+    fn a_comma_before_the_first_value_is_an_error() {
         let text = ", 1";
-        let (items, errors, comma_errors) = parsed_items(
+        let (items, errors) = parsed_items(
             text,
             Expectation::Separator(BracketKind::Parenthesis),
             parse_argument,
-            &[(IsographSemanticToken::Number, "1")],
+            &[
+                (IsographSemanticToken::Content, ","),
+                (IsographSemanticToken::Number, "1"),
+            ],
         );
-        assert_eq!(comma_errors.len(), 1);
         assert_eq!(
-            as_argument(items[0].item.reference()).0.location,
+            as_argument(items[1].item.reference()).0.location,
             span_of(text, "1")
         );
-        assert_eq!(errors, vec![]);
+        assert_eq!(
+            errors,
+            expected(Expectation::Value, Found::Token(NonBracketTokenKind::Comma))
+                .with_span(span_of(text, ","))
+                .wrap_vec()
+        );
     }
 
     #[test]
@@ -681,28 +686,33 @@ mod tests {
     }
 
     #[test]
-    fn a_doubled_comma_between_values_is_chunkings_error() {
+    fn a_doubled_comma_between_values_is_an_error() {
         let text = "1,, 2";
-        let (items, errors, comma_errors) = parsed_items(
+        let (items, errors) = parsed_items(
             text,
             Expectation::Separator(BracketKind::Parenthesis),
             parse_argument,
             &[
                 (IsographSemanticToken::Number, "1"),
+                (IsographSemanticToken::Content, ","),
                 (IsographSemanticToken::Number, "2"),
             ],
         );
-        assert_eq!(comma_errors.len(), 1);
-        assert_eq!(items.len(), 2);
+        assert_eq!(items.len(), 3);
         assert_eq!(
             as_argument(items[0].item.reference()).0.location,
             span_of(text, "1")
         );
         assert_eq!(
-            as_argument(items[1].item.reference()).0.location,
+            as_argument(items[2].item.reference()).0.location,
             span_of(text, "2")
         );
-        assert_eq!(errors, vec![]);
+        assert_eq!(
+            errors,
+            expected(Expectation::Value, Found::Token(NonBracketTokenKind::Comma))
+                .with_span(Span::new(2, 3))
+                .wrap_vec()
+        );
     }
 
     #[test]
@@ -747,7 +757,7 @@ mod tests {
     #[test]
     fn a_list_interior_holds_three_values() {
         let text = "1, x, true";
-        let (items, errors, comma_errors) = parsed_items(
+        let (items, errors) = parsed_items(
             text,
             Expectation::Separator(BracketKind::Bracket),
             parse_list_literal_value,
@@ -760,7 +770,6 @@ mod tests {
                 (IsographSemanticToken::Boolean, "true"),
             ],
         );
-        assert_eq!(comma_errors, vec![]);
         assert_eq!(errors, vec![]);
         assert_eq!(items.len(), 3);
         assert_eq!(
@@ -780,7 +789,7 @@ mod tests {
     #[test]
     fn a_list_value_parses_nested_lists() {
         let text = "[[1], 2]";
-        let (items, errors, comma_errors) = parsed_items(
+        let (items, errors) = parsed_items(
             text,
             Expectation::Value,
             |cursor| parse_non_constant_value(cursor).map(|wrapped| wrapped.item),
@@ -793,7 +802,6 @@ mod tests {
                 (IsographSemanticToken::Bracket, "]"),
             ],
         );
-        assert_eq!(comma_errors, vec![]);
         assert_eq!(errors, vec![]);
         assert_eq!(items.len(), 1);
         let list = match as_parsed(items[0].item.reference()).item.item.reference() {
@@ -814,7 +822,7 @@ mod tests {
     #[test]
     fn empty_and_whitespace_list_interiors_are_empty() {
         for text in ["[]", "[ ]", "[\n]"] {
-            let (items, errors, comma_errors) = parsed_items(
+            let (items, errors) = parsed_items(
                 text,
                 Expectation::Value,
                 |cursor| parse_non_constant_value(cursor).map(|wrapped| wrapped.item),
@@ -823,7 +831,6 @@ mod tests {
                     (IsographSemanticToken::Bracket, "]"),
                 ],
             );
-            assert_eq!(comma_errors, vec![], "for literal {text:?}");
             assert_eq!(errors, vec![], "for literal {text:?}");
             match as_parsed(items[0].item.reference()).item.item.reference() {
                 NonConstantValue::List(list) => {
@@ -837,13 +844,12 @@ mod tests {
     #[test]
     fn a_trailing_comma_in_a_list_is_not_a_parse_error() {
         let text = "1,";
-        let (items, errors, comma_errors) = parsed_items(
+        let (items, errors) = parsed_items(
             text,
             Expectation::Separator(BracketKind::Bracket),
             parse_list_literal_value,
             &[(IsographSemanticToken::Number, "1")],
         );
-        assert_eq!(comma_errors, vec![]);
         assert_eq!(items.len(), 1);
         assert_eq!(errors, vec![]);
     }
@@ -851,7 +857,7 @@ mod tests {
     #[test]
     fn leftover_after_a_list_value_keeps_the_item() {
         let text = "1 junk";
-        let (items, errors, comma_errors) = parsed_items(
+        let (items, errors) = parsed_items(
             text,
             Expectation::Separator(BracketKind::Bracket),
             parse_list_literal_value,
@@ -860,7 +866,6 @@ mod tests {
                 (IsographSemanticToken::Content, "junk"),
             ],
         );
-        assert_eq!(comma_errors, vec![]);
         assert_eq!(items.len(), 1);
         assert_eq!(
             as_list_value(items[0].item.reference()).value.item,
@@ -878,20 +883,25 @@ mod tests {
     }
 
     #[test]
-    fn a_doubled_comma_in_a_list_is_chunkings_error() {
+    fn a_doubled_comma_in_a_list_is_an_error() {
         let text = "1,, 2";
-        let (items, errors, comma_errors) = parsed_items(
+        let (items, errors) = parsed_items(
             text,
             Expectation::Separator(BracketKind::Bracket),
             parse_list_literal_value,
             &[
                 (IsographSemanticToken::Number, "1"),
+                (IsographSemanticToken::Content, ","),
                 (IsographSemanticToken::Number, "2"),
             ],
         );
-        assert_eq!(comma_errors.len(), 1);
-        assert_eq!(items.len(), 2);
-        assert_eq!(errors, vec![]);
+        assert_eq!(items.len(), 3);
+        assert_eq!(
+            errors,
+            expected(Expectation::Value, Found::Token(NonBracketTokenKind::Comma))
+                .with_span(Span::new(2, 3))
+                .wrap_vec()
+        );
     }
 
     #[test]

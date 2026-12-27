@@ -654,7 +654,7 @@ fn a_doubled_comma_in_a_record_declaration_is_an_error() {
     let comma = Span::new(second, second + 1);
     assert_eq!(
         errors_of(literal),
-        "A comma with no item before it."
+        "Expected a record key, like 'name: String', found comma (',')."
             .to_owned()
             .with_span(comma)
             .wrap_vec()
@@ -667,7 +667,7 @@ fn a_comma_before_the_first_record_key_is_an_error() {
     let comma = span_of(literal, ",");
     assert_eq!(
         errors_of(literal),
-        "A comma with no item before it."
+        "Expected a record key, like 'name: String', found comma (',')."
             .to_owned()
             .with_span(comma)
             .wrap_vec()
@@ -1165,7 +1165,7 @@ fn a_doubled_comma_in_type_arguments_is_an_error() {
     let comma = Span::new(second, second + 1);
     assert_eq!(
         errors_of(literal),
-        "A comma with no item before it."
+        "Expected a type, like 'Number' or 'Option<Cursor>', found comma (',')."
             .to_owned()
             .with_span(comma)
             .wrap_vec()

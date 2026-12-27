@@ -433,9 +433,7 @@ mod tests {
     fn chunked(text: &str) -> WithSpan<ChunkedRoot> {
         let (brackets, bracket_errors) = match_brackets(tokenize(text), text.len() as u32);
         assert!(bracket_errors.is_empty(), "for literal {text:?}");
-        let (tree, comma_errors) = chunk(brackets.reference());
-        assert_eq!(comma_errors, vec![], "for literal {text:?}");
-        tree
+        chunk(brackets.reference())
     }
 
     fn token_text<'a>(text: &'a str, pattern: &str) -> TokenText<'a> {

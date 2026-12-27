@@ -214,6 +214,18 @@ fn a_type_parameter_that_can_be_in_text_that_did_not_parse_is_not_reported_as_un
 }
 
 #[test]
+fn a_parameter_or_an_argument_after_a_stray_comma_has_no_known_position() {
+    for (parameters, arguments) in [
+        ("(, b: Number)", "(\"a\", 1)"),
+        ("(a: String, b: Number)", "(\"a\",, \"b\", 1)"),
+    ] {
+        let text =
+            format!("iso(`field Root.f{parameters}`) iso(`field Root.page {{ f{arguments} }}`)");
+        assert_eq!(mistakes(text.as_str()), [","], "{parameters} {arguments}");
+    }
+}
+
+#[test]
 fn a_second_definition_of_an_entity_is_checked_and_a_use_of_the_entity_has_no_error() {
     let db = db_with_fixture(
         "iso(`struct User { a: Number }`) iso(`struct User { b: Missing }`) \

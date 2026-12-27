@@ -5,7 +5,6 @@ use resolve_position::{PathLink, PositionResolutionPath};
 use resolve_position_macros::ResolvePosition;
 use safe_peekable::{IntoSafePeekable, SafePeekable};
 use span::{Span, WithSpan, WithSpanPostfix};
-use thiserror::Error;
 
 use crate::{
     AliasedSelection, Argument, ArgumentListPath, ArgumentSlotPath, BracketItem, BracketToken,
@@ -38,8 +37,7 @@ pub struct ChunkedRoot(
 );
 
 /// The chunks of a group's interior, in order. Line breaks at the start of the
-/// interior are dropped. A comma with no item before it is reported as a
-/// `CommaWithoutItem` error and is not part of the level.
+/// interior are dropped. A comma with no item before it is a chunk of its own.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ChunkedGroupPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct ChunkedLevel(#[resolve_field] pub Vec<WithSpan<Chunk>>);
@@ -100,10 +98,6 @@ pub enum SeparatorToken {
     Comma,
     LineBreak,
 }
-
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Error)]
-#[error("A comma with no item before it.")]
-pub(crate) struct CommaWithoutItem(pub Span);
 
 #[derive(Debug)]
 pub enum ChunkContentItemParent<'a> {
@@ -426,34 +420,19 @@ pub(crate) fn parse_stream<P>(
     }
 }
 
-pub(crate) fn chunk(
-    tree: &WithSpan<MatchedBrackets>,
-) -> (WithSpan<ChunkedRoot>, Vec<CommaWithoutItem>) {
-    let mut errors = Vec::new();
+pub(crate) fn chunk(tree: &WithSpan<MatchedBrackets>) -> WithSpan<ChunkedRoot> {
     let contents = tree
         .item
         .0
         .iter()
-        .filter_map(|item| {
-            to_content(item, &mut errors).map(|content| content.with_span(item.location))
-        })
+        .filter_map(|item| to_content(item).map(|content| content.with_span(item.location)))
         .collect();
-    (ChunkedRoot(contents).with_span(tree.location), errors)
+    ChunkedRoot(contents).with_span(tree.location)
 }
 
-pub(crate) fn chunk_level(
-    level: &MatchedBrackets,
-    errors: &mut Vec<CommaWithoutItem>,
-) -> ChunkedLevel {
+pub(crate) fn chunk_level(level: &MatchedBrackets) -> ChunkedLevel {
     let mut items = level.0.iter().safe_peekable();
-    let mut out = Vec::new();
-    while let Some(absorbed) = absorb_chunk(&mut items, errors) {
-        match absorbed {
-            Absorbed::Chunk(chunk) => out.push(chunk),
-            Absorbed::CommaWithoutItem(comma) => errors.push(CommaWithoutItem(comma)),
-        }
-    }
-    ChunkedLevel(out)
+    ChunkedLevel(std::iter::from_fn(|| absorb_chunk(&mut items)).collect())
 }
 
 fn separator_token(kind: NonBracketTokenKind) -> Option<SeparatorToken> {
@@ -473,31 +452,30 @@ fn separator_of(item: &WithSpan<BracketItem>) -> Option<SeparatorToken> {
     }
 }
 
-enum Absorbed {
-    Chunk(WithSpan<Chunk>),
-    CommaWithoutItem(Span),
-}
-
 /// Returns `None` at the end of the level. A chunk's separator ends before a
-/// second comma, so that comma becomes the next `CommaWithoutItem`.
-fn absorb_chunk(
-    items: &mut LevelItems<'_>,
-    errors: &mut Vec<CommaWithoutItem>,
-) -> Option<Absorbed> {
+/// second comma, so that comma becomes the next chunk.
+fn absorb_chunk(items: &mut LevelItems<'_>) -> Option<WithSpan<Chunk>> {
     let first = loop {
         let peek = items.peek()?;
         match separator_of(peek.view()) {
             Some(SeparatorToken::Comma) => {
-                let comma = peek.commit().location;
-                drain_dropped_boundary(items);
-                return Absorbed::CommaWithoutItem(comma).wrap_some();
+                let location = peek.commit().location;
+                let comma = NonBracketToken(NonBracketTokenKind::Comma);
+                return Chunk {
+                    contents: NonEmpty::new(
+                        ChunkContentItem::NonBracket(comma).with_span(location),
+                    ),
+                    trailing_separator: None,
+                }
+                .with_span(location)
+                .wrap_some();
             }
             Some(SeparatorToken::LineBreak) => {
                 peek.commit();
             }
             None => {
                 let item = peek.commit();
-                if let Some(content) = to_content(item, errors) {
+                if let Some(content) = to_content(item) {
                     break content.with_span(item.location);
                 }
             }
@@ -506,7 +484,7 @@ fn absorb_chunk(
     let mut span = first.location;
     let mut contents = NonEmpty::new(first);
     while let Some(peek) = items.peek() {
-        let Some(content_item) = as_content(peek.view(), errors) else {
+        let Some(content_item) = as_content(peek.view()) else {
             break;
         };
         let item = peek.commit();
@@ -548,57 +526,37 @@ fn absorb_chunk(
         Some(separator) => Span::join(span, separator.location),
         None => span,
     };
-    Absorbed::Chunk(
-        Chunk {
-            contents,
-            trailing_separator,
-        }
-        .with_span(span),
-    )
+    Chunk {
+        contents,
+        trailing_separator,
+    }
+    .with_span(span)
     .wrap_some()
 }
 
-fn to_content(
-    item: &WithSpan<BracketItem>,
-    errors: &mut Vec<CommaWithoutItem>,
-) -> Option<ChunkContentItem> {
+fn to_content(item: &WithSpan<BracketItem>) -> Option<ChunkContentItem> {
     match item.item.reference() {
         BracketItem::Raw(token) => ChunkContentItem::NonBracket(token.dereference()),
         BracketItem::UnclosedAngle(opening) => {
             ChunkContentItem::UnclosedAngle(UnclosedAngle(opening.dereference()))
         }
-        BracketItem::Bracketed(group) => ChunkContentItem::Group(chunk_group(group, errors)),
+        BracketItem::Bracketed(group) => ChunkContentItem::Group(chunk_group(group)),
         BracketItem::UnmatchedClose => return None,
     }
     .wrap_some()
 }
 
-fn as_content(
-    item: &WithSpan<BracketItem>,
-    errors: &mut Vec<CommaWithoutItem>,
-) -> Option<ChunkContentItem> {
+fn as_content(item: &WithSpan<BracketItem>) -> Option<ChunkContentItem> {
     match separator_of(item) {
         Some(_) => None,
-        None => to_content(item, errors),
+        None => to_content(item),
     }
 }
 
-/// Drops the line breaks after a comma that has no item before it. A further
-/// comma is left for the next `CommaWithoutItem`.
-fn drain_dropped_boundary(items: &mut LevelItems<'_>) {
-    while let Some(peek) = items.peek() {
-        if separator_of(peek.view()) != SeparatorToken::LineBreak.wrap_some() {
-            break;
-        }
-        peek.commit();
-    }
-}
-
-fn chunk_group(group: &Bracketed, errors: &mut Vec<CommaWithoutItem>) -> ChunkedGroup {
+fn chunk_group(group: &Bracketed) -> ChunkedGroup {
     ChunkedGroup {
         opening: group.opening,
-        children: chunk_level(group.children.item.reference(), errors)
-            .with_span(group.children.location),
+        children: chunk_level(group.children.item.reference()).with_span(group.children.location),
         closing: group.closing,
     }
 }
@@ -626,14 +584,6 @@ mod tests {
     }
 
     fn chunked(literal: &str) -> WithSpan<ChunkedRoot> {
-        let (brackets, bracket_errors) = tree(literal);
-        assert_eq!(bracket_errors, vec![]);
-        let (chunked, comma_errors) = chunk(brackets.reference());
-        assert_eq!(comma_errors, vec![]);
-        chunked
-    }
-
-    fn chunked_with_commas(literal: &str) -> (WithSpan<ChunkedRoot>, Vec<CommaWithoutItem>) {
         let (brackets, bracket_errors) = tree(literal);
         assert_eq!(bracket_errors, vec![]);
         chunk(brackets.reference())
@@ -690,14 +640,6 @@ mod tests {
             ChunkContentItem::NonBracket(token) => *token,
             other => panic!("expected a non-bracket token, got {other:?}"),
         }
-    }
-
-    #[test]
-    fn comma_without_item_displays() {
-        assert_eq!(
-            CommaWithoutItem(Span::new(0, 1)).to_string(),
-            "A comma with no item before it.",
-        );
     }
 
     #[test]
@@ -794,8 +736,7 @@ mod tests {
     #[test]
     fn a_comma_before_the_first_item_is_an_error() {
         let text = "\n, a";
-        let (chunked, errors) = chunked_with_commas(text);
-        assert_eq!(errors, vec![]);
+        let chunked = chunked(text);
         assert_eq!(chunked.item.0.len(), 3);
         assert_eq!(
             as_non_bracket(&chunked.item.0[0].item).0,
@@ -811,8 +752,7 @@ mod tests {
     #[test]
     fn a_second_comma_after_line_breaks_is_an_error() {
         let text = "a,\n\n,b";
-        let (chunked, errors) = chunked_with_commas(text);
-        assert_eq!(errors, vec![]);
+        let chunked = chunked(text);
         assert_eq!(
             root_kinds(chunked.reference()),
             vec![Identifier, Comma, LineBreak, LineBreak, Comma, Identifier]
@@ -822,8 +762,7 @@ mod tests {
     #[test]
     fn a_dropped_boundarys_line_break_goes_with_its_comma() {
         let text = "a,,\nb";
-        let (chunked, errors) = chunked_with_commas(text);
-        assert_eq!(errors, vec![]);
+        let chunked = chunked(text);
         assert_eq!(
             root_kinds(chunked.reference()),
             vec![Identifier, Comma, Comma, LineBreak, Identifier]
@@ -843,8 +782,7 @@ mod tests {
     #[test]
     fn doubled_leading_commas_are_two_errors_in_order() {
         let text = ",,a";
-        let (chunked, errors) = chunked_with_commas(text);
-        assert_eq!(errors, vec![]);
+        let chunked = chunked(text);
         assert_eq!(
             root_kinds(chunked.reference()),
             vec![Comma, Comma, Identifier]
@@ -854,8 +792,7 @@ mod tests {
     #[test]
     fn a_trailing_doubled_comma_keeps_the_item() {
         let text = "a, ,";
-        let (chunked, errors) = chunked_with_commas(text);
-        assert_eq!(errors, vec![]);
+        let chunked = chunked(text);
         assert_eq!(
             root_kinds(chunked.reference()),
             vec![Identifier, Comma, Comma]
@@ -863,33 +800,18 @@ mod tests {
     }
 
     #[test]
-    fn an_interior_comma_without_item_resolves_to_its_level() {
-        let text = "foo {,}";
-        let (chunked, errors) = chunked_with_commas(text);
-        assert_eq!(errors, CommaWithoutItem(span_of(text, ",")).wrap_vec());
-        assert_eq!(chunked.item.0.len(), 2);
-        let brace = as_group(&chunked.item.0[1].item);
-        assert_eq!(brace.children.item.0.len(), 0);
-        match chunked.resolve((), span_of(text, ",")) {
-            IsographResolutionNode::ChunkedLevel(level) => {
-                assert_eq!(level.parent.inner.opening.item.0, Brace);
-            }
-            node => panic!("expected the interior level, got {node:?}"),
+    fn an_interior_comma_with_no_item_before_it_is_a_chunk() {
+        for (text, chunks) in [
+            ("{,}", [","].as_slice()),
+            ("{, a }", &[",", "a"]),
+            ("{,,a }", &[",", ",", "a"]),
+            ("{ a,,\nb }", &["a,", ",", "b"]),
+            ("{ a, , }", &["a,", ","]),
+        ] {
+            let chunked = chunked(text);
+            let brace = as_group(&chunked.item.0[0].item);
+            assert_eq!(rendered_chunks(text, brace), chunks, "for literal {text:?}");
         }
-    }
-
-    #[test]
-    fn an_interior_comma_then_an_item_keeps_the_item() {
-        let text = "{, a }";
-        let (chunked, errors) = chunked_with_commas(text);
-        assert_eq!(errors, CommaWithoutItem(span_of(text, ",")).wrap_vec());
-        assert_eq!(chunked.item.0.len(), 1);
-        let brace = as_group(&chunked.item.0[0].item);
-        assert_eq!(brace.children.item.0.len(), 1);
-        assert_eq!(
-            render_chunk(text, brace.children.item.0[0].item.reference()),
-            "a"
-        );
     }
 
     #[test]
@@ -935,64 +857,6 @@ mod tests {
     }
 
     #[test]
-    fn an_interior_dropped_boundarys_line_break_goes_with_its_comma() {
-        let text = "{ a,,\nb }";
-        let (chunked, errors) = chunked_with_commas(text);
-        let commas = span_of(text, ",,");
-        assert_eq!(
-            errors,
-            CommaWithoutItem(Span::new(commas.start + 1, commas.end)).wrap_vec()
-        );
-        let brace = as_group(&chunked.item.0[0].item);
-        assert_eq!(brace.children.item.0.len(), 2);
-        assert_eq!(
-            render_chunk(text, brace.children.item.0[0].item.reference()),
-            "a,"
-        );
-        assert_eq!(
-            render_chunk(text, brace.children.item.0[1].item.reference()),
-            "b"
-        );
-    }
-
-    #[test]
-    fn an_interior_trailing_doubled_comma_keeps_the_item() {
-        let text = "{ a, , }";
-        let (chunked, errors) = chunked_with_commas(text);
-        let anchor = span_of(text, ", ,");
-        assert_eq!(
-            errors,
-            CommaWithoutItem(Span::new(anchor.end - 1, anchor.end)).wrap_vec()
-        );
-        let brace = as_group(&chunked.item.0[0].item);
-        assert_eq!(brace.children.item.0.len(), 1);
-        assert_eq!(
-            render_chunk(text, brace.children.item.0[0].item.reference()),
-            "a,"
-        );
-    }
-
-    #[test]
-    fn an_interior_doubled_leading_commas_are_two_errors_in_order() {
-        let text = "{,,a }";
-        let (chunked, errors) = chunked_with_commas(text);
-        let commas = span_of(text, ",,");
-        assert_eq!(
-            errors,
-            vec![
-                CommaWithoutItem(Span::new(commas.start, commas.start + 1)),
-                CommaWithoutItem(Span::new(commas.start + 1, commas.end)),
-            ]
-        );
-        let brace = as_group(&chunked.item.0[0].item);
-        assert_eq!(brace.children.item.0.len(), 1);
-        assert_eq!(
-            render_chunk(text, brace.children.item.0[0].item.reference()),
-            "a"
-        );
-    }
-
-    #[test]
     fn a_captured_line_break_resolves_to_its_level() {
         let text = "\nfoo {\n bar }";
         let tree = chunked(text);
@@ -1032,8 +896,7 @@ mod tests {
             }
             errors => panic!("expected exactly the unmatched close, got {errors:?}"),
         }
-        let (tree, comma_errors) = chunk(brackets.reference());
-        assert_eq!(comma_errors, vec![]);
+        let tree = chunk(brackets.reference());
         assert_eq!(tree.item.0.len(), 2);
         assert_eq!(tree.item.0[1].location, span_of(text, "b"));
         assert_eq!(
@@ -1054,8 +917,7 @@ mod tests {
             }
             errors => panic!("expected exactly the unmatched open, got {errors:?}"),
         }
-        let (tree, comma_errors) = chunk(brackets.reference());
-        assert_eq!(comma_errors, vec![]);
+        let tree = chunk(brackets.reference());
         assert_eq!(tree.item.0.len(), 2);
         let brace = as_group(tree.item.0[1].item.reference());
         assert_eq!(brace.closing, None);
@@ -1276,8 +1138,7 @@ mod tests {
             }
             errors => panic!("expected exactly the unmatched close, got {errors:?}"),
         }
-        let (tree, comma_errors) = chunk(brackets.reference());
-        assert_eq!(comma_errors, vec![]);
+        let tree = chunk(brackets.reference());
         match tree.resolve((), span_of(text, ")")) {
             IsographResolutionNode::ChunkedRoot(_) => {}
             node => panic!("expected ChunkedRoot, got {node:?}"),
@@ -1298,8 +1159,7 @@ mod tests {
             }
             errors => panic!("expected exactly the unmatched open, got {errors:?}"),
         }
-        let (tree, comma_errors) = chunk(brackets.reference());
-        assert_eq!(comma_errors, vec![]);
+        let tree = chunk(brackets.reference());
         match tree.resolve((), span_of(text, "(")) {
             IsographResolutionNode::OpenBracket(open) => {
                 assert_eq!(open.inner.0, BracketKind::Parenthesis);
@@ -1334,17 +1194,16 @@ mod tests {
     #[test]
     fn parse_each_chunk_on_an_empty_level_is_no_slots_and_no_errors() {
         for text in ["", "   ", "\n\n"] {
-            let (items, errors, comma_errors) = parsed_each(text, &[]);
+            let (items, errors) = parsed_each(text, &[]);
             assert_eq!(items, vec![], "for literal {text:?}");
             assert_eq!(errors, vec![], "for literal {text:?}");
-            assert_eq!(comma_errors, vec![], "for literal {text:?}");
         }
     }
 
     #[test]
     fn parse_each_chunk_parses_one_identifier_per_chunk() {
         let text = "foo, bar";
-        let (items, errors, comma_errors) = parsed_each(
+        let (items, errors) = parsed_each(
             text,
             &[
                 (
@@ -1357,7 +1216,6 @@ mod tests {
                 ),
             ],
         );
-        assert_eq!(comma_errors, vec![]);
         assert_eq!(errors, vec![]);
         assert_eq!(items.len(), 2);
         assert_eq!(
@@ -1375,14 +1233,13 @@ mod tests {
     #[test]
     fn a_list_trailing_comma_is_not_a_parse_each_chunk_diagnostic() {
         let text = "foo,";
-        let (items, errors, comma_errors) = parsed_each(
+        let (items, errors) = parsed_each(
             text,
             &[(
                 IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                 "foo",
             )],
         );
-        assert_eq!(comma_errors, vec![]);
         assert_eq!(errors, vec![]);
         assert_eq!(items.len(), 1);
         assert_eq!(
@@ -1395,7 +1252,7 @@ mod tests {
     #[test]
     fn leftover_after_a_list_item_keeps_the_item() {
         let text = "foo bar";
-        let (items, errors, comma_errors) = parsed_each(
+        let (items, errors) = parsed_each(
             text,
             &[
                 (
@@ -1405,7 +1262,6 @@ mod tests {
                 (IsographSemanticToken::Content, "bar"),
             ],
         );
-        assert_eq!(comma_errors, vec![]);
         assert_eq!(items.len(), 1);
         assert_eq!(
             items[0].item.as_ref().map(|parsed| parsed.item.item),
@@ -1426,7 +1282,7 @@ mod tests {
     #[test]
     fn a_failed_list_chunk_is_err_and_the_next_chunk_still_parses() {
         let text = ".\nfoo";
-        let (items, errors, comma_errors) = parsed_each(
+        let (items, errors) = parsed_each(
             text,
             &[
                 (IsographSemanticToken::Content, "."),
@@ -1436,7 +1292,6 @@ mod tests {
                 ),
             ],
         );
-        assert_eq!(comma_errors, vec![]);
         assert_eq!(items.len(), 2);
         assert!(items[0].item.is_err());
         assert_eq!(
@@ -1452,7 +1307,7 @@ mod tests {
     #[test]
     fn a_line_break_is_a_list_separator() {
         let text = "foo\nbar";
-        let (items, errors, comma_errors) = parsed_each(
+        let (items, errors) = parsed_each(
             text,
             &[
                 (
@@ -1465,7 +1320,6 @@ mod tests {
                 ),
             ],
         );
-        assert_eq!(comma_errors, vec![]);
         assert_eq!(errors, vec![]);
         assert_eq!(items.len(), 2);
         assert_eq!(
@@ -1479,33 +1333,41 @@ mod tests {
     }
 
     #[test]
-    fn a_comma_without_item_is_chunkings_error_and_the_item_parses() {
+    fn a_comma_without_item_is_a_slot_that_did_not_parse_and_the_item_parses() {
         let text = ",foo";
-        let (items, errors, comma_errors) = parsed_each(
+        let (items, errors) = parsed_each(
             text,
-            &[(
-                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                "foo",
-            )],
+            &[
+                (IsographSemanticToken::Content, ","),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "foo",
+                ),
+            ],
         );
-        assert_eq!(comma_errors.len(), 1);
-        assert_eq!(errors, vec![]);
-        assert_eq!(items.len(), 1);
         assert_eq!(
-            items[0].item.as_ref().map(|parsed| parsed.item.item),
+            errors,
+            expected(Expectation::Token(Identifier), Found::Token(Comma))
+                .with_span(span_of(text, ","))
+                .wrap_vec()
+        );
+        assert_eq!(items.len(), 2);
+        assert!(items[0].item.is_err());
+        assert_eq!(
+            items[1].item.as_ref().map(|parsed| parsed.item.item),
             span_of(text, "foo").wrap_ok(),
         );
     }
 
     #[test]
     fn items_that_parsed_of_an_empty_list_is_empty() {
-        let (items, _, _) = parsed_each("", &[]);
+        let (items, _) = parsed_each("", &[]);
         assert_eq!(items_that_parsed(items.reference()).count(), 0);
     }
 
     #[test]
     fn items_that_parsed_of_a_list_whose_only_slot_failed_is_empty() {
-        let (items, _, _) = parsed_each(".", &[(IsographSemanticToken::Content, ".")]);
+        let (items, _) = parsed_each(".", &[(IsographSemanticToken::Content, ".")]);
         assert_eq!(items.len(), 1);
         assert_eq!(items_that_parsed(items.reference()).count(), 0);
     }
@@ -1513,7 +1375,7 @@ mod tests {
     #[test]
     fn items_that_parsed_skips_a_failed_slot_and_keeps_source_order() {
         let text = "foo\n.\nbar baz";
-        let (items, _, _) = parsed_each(
+        let (items, _) = parsed_each(
             text,
             &[
                 (
@@ -1539,20 +1401,20 @@ mod tests {
 
     #[test]
     fn every_item_of_an_empty_list_is_an_empty_list() {
-        let (items, _, _) = parsed_each("", &[]);
+        let (items, _) = parsed_each("", &[]);
         assert_eq!(every_item(items.reference()), vec![].wrap_some());
     }
 
     #[test]
     fn every_item_of_a_list_whose_only_slot_failed_is_none() {
-        let (items, _, _) = parsed_each(".", &[(IsographSemanticToken::Content, ".")]);
+        let (items, _) = parsed_each(".", &[(IsographSemanticToken::Content, ".")]);
         assert_eq!(every_item(items.reference()), None);
     }
 
     #[test]
     fn every_item_of_a_list_that_parsed_is_every_item_in_source_order() {
         let text = "foo\nbar baz";
-        let (items, _, _) = parsed_each(
+        let (items, _) = parsed_each(
             text,
             &[
                 (
@@ -1576,7 +1438,7 @@ mod tests {
     #[test]
     fn every_item_of_a_list_with_failed_slots_is_none() {
         let text = "foo\n.\nbar\n$";
-        let (items, _, _) = parsed_each(
+        let (items, _) = parsed_each(
             text,
             &[
                 (

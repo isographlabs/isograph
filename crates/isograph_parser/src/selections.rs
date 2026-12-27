@@ -473,13 +473,12 @@ mod tests {
         text: &str,
         expected_tokens: &[(IsographSemanticToken, &str)],
     ) -> ParsedSelections {
-        let (items, errors, comma_errors) = parsed_items(
+        let (items, errors) = parsed_items(
             text,
             Expectation::Separator(BracketKind::Brace),
             parse_selection,
             expected_tokens,
         );
-        assert_eq!(comma_errors, vec![], "for literal {text:?}");
         (items, errors)
     }
 
@@ -850,35 +849,52 @@ mod tests {
     }
 
     #[test]
-    fn a_comma_before_the_first_selection_is_chunkings_error() {
+    fn a_comma_before_the_first_selection_is_an_error() {
         let text = ", bar";
-        let (items, errors, comma_errors) = parsed_items(
+        let (items, errors) = parsed_items(
             text,
             Expectation::Separator(BracketKind::Brace),
             parse_selection,
-            &[(
-                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                "bar",
-            )],
+            &[
+                (IsographSemanticToken::Content, ","),
+                (
+                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+                    "bar",
+                ),
+            ],
         );
-        assert_eq!(comma_errors.len(), 1);
-        assert_eq!(items.len(), 1);
+        assert_eq!(items.len(), 2);
         assert_eq!(
-            as_selection(items[0].item.reference()).name.location,
+            as_selection(items[1].item.reference()).name.location,
             span_of(text, "bar")
         );
-        assert_eq!(errors, vec![]);
+        assert_eq!(
+            errors,
+            expected(
+                Expectation::Selection,
+                Found::Token(NonBracketTokenKind::Comma)
+            )
+            .with_span(span_of(text, ","))
+            .wrap_vec()
+        );
 
         let lone = ",";
-        let (items, errors, comma_errors) = parsed_items(
+        let (items, errors) = parsed_items(
             lone,
             Expectation::Separator(BracketKind::Brace),
             parse_selection,
-            &[],
+            &[(IsographSemanticToken::Content, ",")],
         );
-        assert_eq!(comma_errors.len(), 1);
-        assert_eq!(items.len(), 0);
-        assert_eq!(errors, vec![]);
+        assert_eq!(items.len(), 1);
+        assert_eq!(
+            errors,
+            expected(
+                Expectation::Selection,
+                Found::Token(NonBracketTokenKind::Comma)
+            )
+            .with_span(Span::new(0, 1))
+            .wrap_vec()
+        );
     }
 
     #[test]
@@ -1063,9 +1079,9 @@ mod tests {
     }
 
     #[test]
-    fn a_doubled_comma_between_selections_is_chunkings_error() {
+    fn a_doubled_comma_between_selections_is_an_error() {
         let text = "a,, b";
-        let (items, errors, comma_errors) = parsed_items(
+        let (items, errors) = parsed_items(
             text,
             Expectation::Separator(BracketKind::Brace),
             parse_selection,
@@ -1074,23 +1090,31 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "a",
                 ),
+                (IsographSemanticToken::Content, ","),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
                     "b",
                 ),
             ],
         );
-        assert_eq!(comma_errors.len(), 1);
-        assert_eq!(items.len(), 2);
+        assert_eq!(items.len(), 3);
         assert_eq!(
             as_selection(items[0].item.reference()).name.location,
             span_of(text, "a")
         );
         assert_eq!(
-            as_selection(items[1].item.reference()).name.location,
+            as_selection(items[2].item.reference()).name.location,
             span_of(text, "b")
         );
-        assert_eq!(errors, vec![]);
+        assert_eq!(
+            errors,
+            expected(
+                Expectation::Selection,
+                Found::Token(NonBracketTokenKind::Comma)
+            )
+            .with_span(Span::new(2, 3))
+            .wrap_vec()
+        );
     }
 
     #[test]
