@@ -342,15 +342,27 @@ pub fn field_self<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> DiagnosticResult<FieldSelf<'_>> {
-    let IsoType::Entity(record) = field_parent(db, client, field).clone_err()? else {
+    let parent = field_parent(db, client, field).clone_err()?;
+    if let IsoType::Entity(record) = parent {
+        match field_function(db, client, field).clone_err()? {
+            SelectableFunction::SelectMember | SelectableFunction::SelectListMember => {
+                return FieldSelf::Record(record).wrap_ok();
+            }
+            SelectableFunction::Attached => {}
+        }
+    }
+    type_self(db, client, parent)
+}
+
+/// The `self` of a record of the type `type_`.
+fn type_self<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    type_: &'db IsoType,
+) -> DiagnosticResult<FieldSelf<'db>> {
+    let IsoType::Entity(record) = type_ else {
         return FieldSelf::UnknownRecord.wrap_ok();
     };
-    match field_function(db, client, field).clone_err()? {
-        SelectableFunction::SelectMember | SelectableFunction::SelectListMember => {
-            return FieldSelf::Record(record).wrap_ok();
-        }
-        SelectableFunction::Attached => {}
-    }
     match id_member(db, client, record.name())
         .clone_err()?
         .dereference()
