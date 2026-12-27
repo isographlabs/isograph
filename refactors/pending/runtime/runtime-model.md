@@ -1,40 +1,40 @@
 # The runtime model
 
-This doc states how records, cells, selections, selection sets, the functions of fields, identity and stores work together at runtime. It is a mental model, and it names no mechanism. It is not approved, and [store.md](store.md) predates it.
+This doc states how records, fields, selection sets, the functions of fields, identity and stores work together at runtime. It is a mental model. It says nothing about syntax, and nothing about how a value is stored. It is not approved, and [store.md](store.md) predates it.
 
-## The graph
+## Records and fields
 
-- The state of the runtime is a graph. A record is a node of it.
-- A selectable with its arguments, on one record, is a cell. A cell has a current value and can get another value later. `name` on president 5 is a cell that holds a `String`.
-- A value is immutable host data of an iso type, such as an argument, a literal or a response.
-- A cell that leads to records holds references to them. The records are nodes of their own.
+- A record has fields. A field is a member or a computed field.
+- A member is always present. A value of a struct type has every member of the struct, so a record of that type has all of them for as long as it exists.
+- A record of an opaque type, such as a `String`, has no members. It has its value, which is always present in the same way.
+- A computed field has a function. It exists on a record, for a list of arguments, when something selects it there.
+- `@id` marks the member that identifies the record. It says nothing else about that member. A function reads the ID as it reads any other member.
 
-## How a selection set becomes one cell
+## Every field is a cell
 
-Four rules build every cell that a function reads.
+- A cell is the value of something over time. It has a value now, and its readers learn when it has another value.
+- Each field on each record is a cell.
+- The word says nothing about how the value is stored. "What the model leaves open" lists the choices.
+- A cell that never gets another value is the same as a plain value. The model does not know which members can change, and it has no rule for a member that cannot.
+- A member whose type has no ID is a record inside its parent. `name` on president 5 is a cell of president 5, and it is also the `String` record that a field on `String` reads.
+- A member whose type has an ID holds a reference to a record of its own.
 
-- A selection without braces, such as `name`, is the cell of that selectable on the current record. This is the same for a member, a field without `to` and a field with `to`.
-- A selection with braces, such as `president { name }`, starts from a cell that holds references to records. For each record that the cell holds now, the braces are a selection set on that record. The selection is a cell that holds the same container, with the object of each record in place of its reference. The container is one record, an optional record, a list or a promise.
-- A selection set on a record is one cell. Its value is an object that has the current value of each selection under its alias. It gets a new object exactly when one of its selections gets a new value.
-- The function of a field receives the cell of its selection set as `data`, and it returns the cell of the field.
+## Selection sets
 
-The rules refer to each other. The cell of a field comes from its function, the function reads the cell of its selection set, and that cell comes from the cells of other fields. The recursion ends at stored cells and at fields without a selection set. In libraries for reactive programming, the rule for a selection set is `combineLatest`, and the rule for a selection with braces is `switchMap`.
+- A selection set on a record is one cell. Its value is an object with the current value of each selected field. It gets a new object when one of the selected fields gets a new value.
+- A selected field that leads to a record can have a selection set of its own. Its value in the object is then the object of that selection set, on the record that the field leads to now. A field that leads to several records, or to none, has one object for each record.
+- A member, a computed field and a field that leads to records are selected in the same way. A selection does not depend on where a cell comes from.
 
-- Each field is a cell, and the selection set is the one cell that combines them.
-- A function receives only the combined cell. A reader that should depend on less moves those selections into a field of its own, so the unit of dependency is a field with its selection set.
-- `when`, a list and a promise are the selection with braces. The cell holds no record, one record, several records, or one that arrives later.
-- A `fn` is a selection whose value is a function, and that value never changes. A call of the function builds the cell of a selection set on the same record at a later time.
+## Computed fields
 
-## What a function returns
+The function of a computed field receives the cell of its selection set, as `data`, and returns the cell of the field. It runs once for a record and its arguments.
 
-The function of a field runs once for a record and its arguments. What it returns is the cell of the field.
+- A function reads its record only through its selection set. This includes the ID.
+- A function that returns a plain value has a cell that never changes. A component is this case. It reads `data` inside React, so a new object renders the component again and does not change the cell of the field.
+- A function that derives a cell from `data` has a cell that gets a new value when `data` does.
+- A function can return values of a record type, for example from a response. The store writes them as records, and the field leads to them.
 
-- A plain value is a cell that never changes. A component is this case. It subscribes to `data` inside React, so a change of `data` renders the component again and does not change the cell of the field.
-- A cell that the function derives from `data` gets a new value when `data` does.
-- A cell of the app holds state of the app, such as whether a president is a favorite.
-- The function of a field with `to` returns values of the target type or references that it read. The store writes each value into the graph, and the cell of the field holds the references.
-
-These cases are the same with and without `to`. A function that reads `data` once and returns a plain value keeps the old value. JavaScript cannot prevent that.
+The rules refer to each other. The cell of a computed field comes from its function, the function reads the cell of its selection set, and that cell comes from the cells of other fields. The recursion ends at members.
 
 ## Example
 
@@ -63,72 +63,58 @@ field President.Portrait {
 }
 ```
 
-The cells are these:
-
-- `name` on president 5 is a stored cell that holds a `String`.
-- The function of `initials` returns a cell that it derives from `data`, so the cell of `initials` gets a new value when `name` does.
-- The function of `Portrait` returns a component, so the cell of `Portrait` never changes.
+- `name` is a member of president 5.
+- The function of `initials` derives a cell from `data`, so `initials` gets a new value when `name` does.
+- The function of `Portrait` returns a component, so `Portrait` never changes.
 - `{ name, initials, Portrait }` on president 5 is one cell that holds an object.
-- `president` on term 26 is a stored cell that holds a reference to president 5. `president { ... }` is a cell that holds the object of president 5.
-- `term(26) { ... }` is built in the same way, and the selection set of `Page` is the `data` of `Page`.
+- `president` is a member of term 26 and leads to president 5, so `president { ... }` is that object.
 
 A rename of president 5 does this:
 
-- The cell of `name` gets the new name, and the cell of `initials` gets new initials.
-- The `data` of `Portrait` gets a new object, and the component renders again. The cell of `Portrait` does not change.
+- `name` and `initials` get new values.
+- The `data` of `Portrait` gets a new object, and the component renders again. `Portrait` itself does not change.
 - The object of president 5 has a new `name` and new `initials`, so the `data` of `Page` gets a new object.
 
 If `Page` selected only `president { Portrait }`, the rename would change nothing above `Portrait`.
 
-If term 26 gets another president, the cell of `president` holds a reference to another record. The selection set on president 6 is constructed, the object is replaced, and the selection set on president 5 is released.
+If term 26 gets another president, `president` leads to another record. The selection set on president 6 is constructed, the object is replaced, and the selection set on president 5 is released.
 
-- A change starts at a stored cell or at a cell of the app.
-- It passes through selection sets, and through functions that return a cell derived from `data`.
-- It stops at a function that returned a plain value.
-- The subscribers at the end are a component, a field with `@disposable` and the caller of a top-level `fn`.
+## Identity
 
-## Identity and `self`
-
-`self` is the part of a record that cannot change while it is still that record.
-
-- For a record of a type with an `@id` key, `self` is the ID.
-- For an opaque value, such as a `String`, `self` is the value.
-- For a struct or an enum without `@id`, and for `Root`, `self` is `null`.
-
-The identity of a record is its ID where IDs are global. Otherwise it is its path: the identity of its parent, the selectable, the arguments, the position in a list, and its `self`. Another `self` at the same path is another record. Every other change is a new value in a cell of the same record. `Root` has no parent. Where IDs are global, an environment has one `Root`. Otherwise each call of a top-level `fn` has its own `Root`.
-
-Identity is used in one place, the selection with braces. When the cell holds a record with the same identity as before, nothing is constructed. When it holds a record with another identity, the selection set on the new record is constructed, and the one on the old record is released.
-
-- The fields selected on an opaque value are constructed again when the value changes. A component with state therefore belongs on the parent, with the value in its `data`.
-- The identity of a record without an ID is not its value. Two equal structs at two paths are not one record, and they do not share a component.
-
-## Stored and computed cells
-
-A cell is stored or computed. The store writes a stored cell when it writes a value into the graph, under the ID of the value if IDs are global, and otherwise at the path of the field that returned it. This is normalization. The function of a field writes a computed cell. No selection depends on which of the two it reads.
-
-- A member of a struct is a stored cell. "Always present" is a property of a value of the struct type, which has every member by its type. It is not a property of `self`.
-- A field of a GraphQL type is a stored cell too. A response is a partial value, which has the fields that the query selected.
-- No reader is constructed on a record before the stored cells that it selects have a value. A struct satisfies this by its type. A GraphQL plugin satisfies it with the hoisted query, or with a fetch by ID for a record that a field returned by reference. The core therefore has no `MaybeFetched<T>`.
-- A selection of a record without braces gives a reference. The author can return a reference from a field with `to`, and cannot read members from it. A selection of an opaque value without braces gives the value.
+- A record with an ID is identified by its ID.
+- A record without an ID is identified by its path: the identity of its parent, and the field that leads to it.
+- Identity answers one question, which is whether a field leads to the same record as before. If it does, nothing is constructed, and every computed field on the record keeps its cell. If it does not, the selection set on the new record is constructed, and the one on the old record is released.
+- A new value of a member is never another record. After a rename, `name` on president 5 is the same `String` record with another value.
+- Two equal values at two paths are two records.
 
 ## Stores
 
+A write puts a value of a record type into the graph. The value has every member, so no record is partly present. A value with an ID inside another value becomes a record of its own, and the outer record holds a reference to it.
+
 A store has or lacks each of two properties, and the two are independent.
 
-- An ID is global. Every path to president 5 then reaches one record.
-- A cell can get a second value.
+- An ID is global. Every path to president 5 then reaches one record. Without this property, each call of a top-level `fn` builds a graph of its own, and an ID is compared only with the record that was at the same path before.
+- A record can be written again, so a member can get a second value.
 
-The no-op store has neither property. The record store has the first. The Pico store has both. The fourth combination is coherent as well: a field fetches again and writes its own path again, and no ID is compared across paths.
+The no-op store has neither property. The record store has the first. The Pico store has both. The fourth combination is coherent as well: a field fetches again and writes the same path again.
 
-Sharing computed fields and sharing stored values are one property, because both are cells of one record. A store cannot share the one and not the other.
+Sharing computed fields and sharing members are one property, because both are fields of one record. A store cannot share the one and not the other.
 
-How long a store keeps a record that nothing uses is a policy of that store. It is not part of the model.
+## REST and GraphQL
+
+- A `struct` describes what a REST endpoint returns. The function of a field fetches and returns values of the struct, and every member is present.
+- A GraphQL response has only the fields that the query selected, so a field of a GraphQL type is not a member. It is a computed field that the plugin provides, and its function reads what the plugin fetched.
+- The core knows members and computed fields. It has no notion of a field that is not fetched yet.
+
+## What the model leaves open
+
+- How a value is stored. A member that never changes can be stored as a raw value. A member that changes can be stored as a cell. A store can also keep a record as one value, and tell the readers of each member that changed when the record is written.
+- Whether a function can receive a selected value that never changes as a plain value, outside `data`. This is syntax.
+- How long a store keeps a record that nothing uses.
 
 ## Not agreed yet
 
-- An opaque value is its own `self`. In the alternative, the value is state of the path. A field on a `String` then needs a way to read a changing value that is neither `self` nor a selection.
-- A cell that a function returns is the cell of the field. The reader then gets the current value in `data`, and a writer selects a second field that returns the setter.
-- A selection of a record without braces gives a reference.
-- The function of a field on a struct without `@id` gets `self: null` and reads everything from `data`.
-- An environment has one `Root` where IDs are global. Otherwise each call of a top-level `fn` has its own `Root`.
-- The function of a field with `to` returns values of the target type or references. The store writes each value into the graph, and the cell of the field holds the references.
+- A function has no `self`. It reads the ID by selecting it.
+- The value of an opaque record is a cell of that record. A field on a `String` is not constructed again when the value changes. How its function reads the value is syntax.
+- A field of a GraphQL type is a computed field and not a member.
+- A cell that a function returns is the cell of the field, so a reader gets its current value in `data`.
