@@ -6,7 +6,7 @@ use iso_types::{EntityHead, EntityType, IsoType, TypeParameterName, unit_type};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, MissingBody, Slot, TypeAnnotation, UnparsedChunkItems,
-    WrappedType, canonical_type, every_item, items_that_parsed,
+    WrappedType, canonical_type, complete, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -172,7 +172,7 @@ fn member_names<'a, T, K: Ord, V>(
         let (name, value) = member(item.item.reference());
         members.entry(name).or_insert(value);
     });
-    if every_item(slots).is_some() {
+    if complete(slots).is_some() {
         MemberNames::Complete(members)
     } else {
         MemberNames::Incomplete(members)

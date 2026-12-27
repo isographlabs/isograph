@@ -16,7 +16,7 @@ use iso_types::{EntityType, IsoType, TypeParameterName};
 use isograph_parser::{
     ArmPattern, LoadableDeclaration, SelectableDeclaration, Selection, SelectionBody,
     SelectionItem, SelectionSet, TypeAnnotation, TypeParameterList, VariableDeclarationList,
-    every_item, items_that_parsed,
+    complete, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -752,9 +752,9 @@ fn reader_body<TProfile: CompilationProfile>(
             named.entry(name.0).or_insert(arm);
         }
     });
-    // An arm before `_` that did not parse can be the arm of any variant.
+    // Text before `_` that did not parse can be the arm of any variant.
     let arm_of_wildcard = || {
-        if every_item(before_wildcard).is_some() {
+        if complete(before_wildcard).is_some() {
             items_that_parsed(from_wildcard).next().ok_or_else(invalid)
         } else {
             unparsed_selection(scope.owner).wrap_err()
@@ -1280,7 +1280,11 @@ mod tests {
 
     #[test]
     fn a_match_without_the_arm_of_a_variant_is_an_error() {
-        for arms in ["Some => {}", "5 => { a }, _ => { b }"] {
+        for arms in [
+            "Some => {}",
+            "5 => { a }, _ => { b }",
+            "None => {} 5, _ => { a }",
+        ] {
             assert!(reader_of_match(arms).is_err(), "{arms}");
         }
     }
@@ -1289,9 +1293,7 @@ mod tests {
     fn unparsed_text_next_to_the_arms_of_every_variant_is_not_an_error() {
         let expected = reader_of_match("None => {}, Some => { a }");
         assert!(expected.is_ok());
-        for arms in ["None => {}, Some => { a } 5", "None => {} 5, _ => { a }"] {
-            assert_eq!(reader_of_match(arms), expected, "{arms}");
-        }
+        assert_eq!(reader_of_match("None => {}, Some => { a } 5"), expected);
     }
 
     #[test]

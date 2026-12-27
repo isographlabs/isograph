@@ -8,7 +8,7 @@ use isograph_parser::{
     TypeArgumentListParent, TypeParameterList, TypeParameterNameWrapper, VariableDeclaration,
     VariableDeclarationList, VariableDeclarationListParent, VariableDeclarationPath,
     VariableNameWrapperParent, VariableNameWrapperPath, WrappedTypeParent, WrappedValueParent,
-    every_item, items_that_parsed,
+    complete, items_that_parsed,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -110,8 +110,8 @@ fn variables_around_value<'a>(
 }
 
 /// The variable that `path` uses in an argument of a selection, when no
-/// declaration around the selection has a parameter with that name or a
-/// parameter that did not parse.
+/// declaration around the selection has a parameter with that name or text in
+/// its parameters that did not parse.
 pub(crate) fn undeclared_variable(path: &VariableNameWrapperPath<'_>) -> Option<VariableName> {
     let VariableNameWrapperParent::Usage(value) = path.parent.reference() else {
         return None;
@@ -123,10 +123,8 @@ pub(crate) fn undeclared_variable(path: &VariableNameWrapperPath<'_>) -> Option<
     let mut undeclared = path.inner.0.wrap_some();
     declarations_around_item(selection.parent.reference(), &mut |declaration| {
         undeclared = undeclared.filter(|name| {
-            declaration.every_variable().is_some_and(|variables| {
-                variables
-                    .iter()
-                    .all(|variable| variable.item.name.item.0 != name.dereference())
+            declaration.every_variable().is_some_and(|mut variables| {
+                variables.all(|variable| variable.name.item.0 != name.dereference())
             })
         });
     });
@@ -155,13 +153,14 @@ impl<'a> SelectingDeclaration<'a> {
             .map(|variable| variable.item.reference())
     }
 
-    /// `None` when a parameter did not parse.
-    fn every_variable(self) -> Option<Vec<&'a WithSpan<VariableDeclaration>>> {
+    /// `None` when text of the parameters did not parse.
+    fn every_variable(self) -> Option<impl Iterator<Item = &'a VariableDeclaration>> {
         let list = match self {
             Self::Selectable(field) => field.variable_definitions.as_ref(),
             Self::Loadable(loadable) => loadable.variable_definitions.as_ref().ok()?.wrap_some(),
         };
-        every_item(list.into_iter().flat_map(|list| list.item.0.iter()))
+        complete(list.into_iter().flat_map(|list| list.item.0.iter()))?;
+        self.variables().wrap_some()
     }
 
     pub(crate) fn type_parameters(self) -> IndexSet<TypeParameterName> {

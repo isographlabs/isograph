@@ -31,7 +31,7 @@ use isograph_parser::{
     AliasedSelection, ArmPattern, Boolean, EntityDeclaration, EntityNameWrapper, IsoLiteralItem,
     IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParsedIsoLiteral,
     SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, TypeAnnotation,
-    UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent, every_item,
+    UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent, complete,
     items_that_parsed,
 };
 use pico_macros::memo;
@@ -1265,7 +1265,7 @@ fn arm_errors(
 }
 
 /// Reports each variant without an arm. Reports nothing if the match has a
-/// wildcard, or if some arm or some variant did not parse.
+/// wildcard, or if text of the arms or of the variants did not parse.
 fn check_coverage(
     arms: WithSpan<&MatchArms>,
     variants: &MemberNames<VariantName, Option<()>>,
@@ -1275,12 +1275,9 @@ fn check_coverage(
     let MemberNames::Complete(names) = variants else {
         return;
     };
-    let Some(parsed) = every_item(arms.item.0.as_slice()) else {
-        return;
-    };
-    if parsed
-        .iter()
-        .any(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)))
+    if complete(arms.item.0.as_slice()).is_none()
+        || items_that_parsed(arms.item.0.as_slice())
+            .any(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)))
     {
         return;
     }

@@ -75,6 +75,43 @@ fn a_key_after_an_unclosed_bracket_is_not_reported_as_undeclared() {
 }
 
 #[test]
+fn a_name_that_can_be_in_text_that_did_not_parse_is_not_reported_as_missing() {
+    for (text, mistake) in [
+        (
+            "iso(`struct P { a: Number b: Number }`) iso(`field Root.set(p: P)`) \
+             iso(`field Root.page { set(P { a: 1, b: 2 }) }`)",
+            "b",
+        ),
+        (
+            "iso(`struct P { a: Number, b: Number }`) iso(`field Root.set(p: P)`) \
+             iso(`field Root.page { set(P { a: 1 b: 2 }) }`)",
+            "b",
+        ),
+        (
+            "iso(`enum E { A B }`) iso(`field Root.set(e: E)`) \
+             iso(`field Root.page { set(E.B) }`)",
+            "B",
+        ),
+        (
+            "iso(`enum E { A, B }`) iso(`field Root.e to E`) \
+             iso(`field Root.page { match e { A => {} B => {} } }`)",
+            "B",
+        ),
+        (
+            "iso(`field Root.take(n: Number, m: Number)`) iso(`field Root.page { take(1 2) }`)",
+            "2",
+        ),
+        (
+            "iso(`field Root.take(n: Number)`) \
+             iso(`field Root.page(n: Number m: Number) { take(n), other: take(m) }`)",
+            "m",
+        ),
+    ] {
+        assert_eq!(mistakes(text), [mistake], "{text}");
+    }
+}
+
+#[test]
 fn a_second_definition_of_an_entity_is_checked_and_a_use_of_the_entity_has_no_error() {
     let db = db_with_fixture(
         "iso(`struct User { a: Number }`) iso(`struct User { b: Missing }`) \

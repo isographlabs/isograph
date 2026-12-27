@@ -9,7 +9,7 @@ use iso_types::{EntityType, IsoType};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
-    VariantDeclaration, WrappedType, canonical_entity_name, canonical_type, every_item,
+    VariantDeclaration, WrappedType, canonical_entity_name, canonical_type, complete,
     items_that_parsed,
 };
 use pico_macros::memo;
@@ -288,9 +288,8 @@ fn id_key(declaration: &EntityDeclaration) -> DiagnosticResult<Option<&RecordKey
     if id.is_some() {
         return id.wrap_ok();
     }
-    every_item(record.0.reference())
-        .ok_or_else(unparsed)?
-        .into_iter()
+    complete(record.0.reference()).ok_or_else(unparsed)?;
+    items_that_parsed(record.0.reference())
         .try_for_each(|key| record_key_directive_set(key.item.reference()).map(|_| ()))?;
     None.wrap_ok()
 }

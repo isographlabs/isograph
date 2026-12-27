@@ -351,6 +351,10 @@ fn the_id_of_a_struct_is_unknown_when_a_part_that_could_declare_it_did_not_parse
             "struct A { a: Number, 5 }",
             Err("A key of `A` did not parse."),
         ),
+        (
+            "struct A { a: Number id: Number @id }",
+            Err("A key of `A` did not parse."),
+        ),
         ("struct A", Err("A key of `A` did not parse.")),
     ] {
         let db = db_with_fixture(file(&[declaration]).as_str());

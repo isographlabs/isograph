@@ -13,7 +13,7 @@ use iso_types::{
 };
 use isograph_parser::{
     ArgumentList, ConstructorPayload, NonConstantValue, ObjectLiteral, ValueType, VariantValue,
-    WrappedValue, every_item, items_that_parsed,
+    WrappedValue, complete, every_item, items_that_parsed,
 };
 pub use number::{FiniteNumber, finite_number};
 use prelude::{Postfix, insert_into_set_if_unique};
@@ -121,17 +121,16 @@ where
         });
         return None;
     };
+    if complete(passed).is_some() {
+        declared.iter().skip(passed.len()).for_each(|definition| {
+            emit(
+                report,
+                ValueError::MissingFieldArgument(definition.name).with_span(name),
+            );
+        });
+    }
     let arguments = every_item(passed);
     if let Some(arguments) = arguments.as_ref() {
-        declared
-            .iter()
-            .skip(arguments.len())
-            .for_each(|definition| {
-                emit(
-                    report,
-                    ValueError::MissingFieldArgument(definition.name).with_span(name),
-                );
-            });
         arguments.iter().skip(declared.len()).for_each(|argument| {
             emit(
                 report,
@@ -674,7 +673,7 @@ fn check_record<TReport>(
     let MemberNames::Complete(keys) = keys else {
         return None;
     };
-    every_item(record.0.reference())?;
+    complete(record.0.reference())?;
     keys.keys()
         .filter(|key| !seen.contains(key.dereference()))
         .for_each(|key| {
