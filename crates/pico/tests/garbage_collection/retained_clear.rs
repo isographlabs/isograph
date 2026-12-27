@@ -32,7 +32,7 @@ fn clear_retained() {
     memoized_b(&db);
     assert_eq!(B_COUNTER.load(Ordering::SeqCst), 1);
 
-    let retain_a = retain(&db, memo_ref_a);
+    let retain_a = retain(&db, memo_ref_a).expect("the result is stored");
 
     // Run GC. both are retained — b, because of the LRU cache, and a, because of
     // the temporary retain.
@@ -44,7 +44,7 @@ fn clear_retained() {
 
     let memo_ref_b = memoized_b(&db);
     assert_eq!(B_COUNTER.load(Ordering::SeqCst), 1);
-    let retain_b = retain(&db, memo_ref_b);
+    let retain_b = retain(&db, memo_ref_b).expect("the result is stored");
     clear_retain(&db, retain_b);
 
     memoized_a(&db);
@@ -59,7 +59,7 @@ fn clear_retained() {
 
     let memo_ref_b = memoized_b(&db);
     assert_eq!(B_COUNTER.load(Ordering::SeqCst), 2);
-    let retain_b = retain(&db, memo_ref_b);
+    let retain_b = retain(&db, memo_ref_b).expect("the result is stored");
     clear_retain(&db, retain_b);
 
     // Run GC. only b is retained — because of the LRU cache

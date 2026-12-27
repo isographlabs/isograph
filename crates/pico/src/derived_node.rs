@@ -72,3 +72,10 @@ pub struct DerivedNodeRevision {
     pub node_index: Index<DerivedNodeId>,
     pub dependency_index: Index<Dependency>,
 }
+
+#[derive(Debug)]
+pub(crate) struct RevisionEntry {
+    pub(crate) revision: DerivedNodeRevision,
+    /// Garbage collection keeps the node while this is not zero.
+    pub(crate) retain_count: usize,
+}
