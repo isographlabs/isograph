@@ -62,11 +62,25 @@ The owner works on the same computer, often on battery.
 
 ## Review of a PR
 
-For features, parser, type system and code generation changes, an independent subagent reviews the exact commit before it lands. A second review covers only changes of behavior, and not comments, descriptions, tests or clean rebases. Simple renames, mechanical sweeps and one-line fixes are exempt.
+An independent subagent reviews the exact commit of every PR, and starts when the PR is opened. The only exception is a PR that is obviously trivial, such as a simple rename, a mechanical sweep, moved code or a one-line fix. A PR lands after its findings are fixed. A second review covers changes of behavior and new types, cases or functions, and not comments, descriptions, tests or clean rebases.
 
-- Check the PR’s scope and code against the refactor doc, both AGENTS files and `~/code/pico/plan-iso/i2/review-standards.md`. Fix findings before landing, and send the owner the difference if the PR was already sent.
-- For every change, identify its consumer, justify the shape against simpler alternatives and cite the upstream or i2 pattern at `path:line`. Report conflicts with the mental model even when the PR follows the refactor doc.
-- A PR that breaks a rule of "Validate on demand" or of `pico.md` does not land, even when the code around it breaks the same rule. A fix that adds one more check for a broken part is a sign that a function asks for the wrong thing. Report that cause.
+The reviewer checks the PR’s scope and code against the refactor doc, both AGENTS files and `~/code/pico/plan-iso/i2/review-standards.md`, and answers each of these points in the report, with `path:line`:
+
+- Unnecessary complexity. List every struct, enum, variant, field, parameter, type parameter, function, memo and check that the diff adds. For each one, name its consumer and the fact that the code could not express before. If an existing type or case can hold that fact, the new one goes. Then describe the smallest design with the same result, and what the diff could remove. For example, #2267 first added the variant `Id` next to `WholeRecord`. Its rule has one case, "a selection without braces gives `self`", and only the name of the key was missing.
+- Unrequested rules and special cases. Name each error, restriction or branch that the owner did not ask for, or that the type check or another function already covers.
+- Pico. Compare each new or changed memo and each read of a source with `pico.md`: the key is the narrowest input that decides the result, an unrelated edit does not invalidate it, a missing key is a dependency, and there is no memo per cursor position.
+- Errors. Apply "Validate on demand". A fix that adds one more check for a broken part is a sign that a function asks for the wrong thing. Report that cause.
+- One answer in one place. Name each question that the diff answers a second time, and each new case that several readers have to match on.
+- Types. Name each impossible state that a type allows, each distinction that is thrown away, and each `bool`.
+- Layers. Report knowledge of GraphQL or of the network in the core, an unapproved addition to the execution plan or the syntax, and a use of `useEffect`.
+- Fit. Cite the upstream or i2 pattern at `path:line`. Report conflicts with the mental model even when the PR follows the refactor doc.
+- The description. Each claim in it is true, and it says what the PR does not achieve of what the owner asked for.
+
+A finding on one of these points is a defect and not a preference, even when the brief, the refactor doc or the code around it has the same problem. The main chat does not overrule a finding. It has the finding fixed, or brings it to the owner with both designs.
+
+These rules decide how a PR lands:
+
+- If the PR was already sent to the owner, send the owner the difference after the fixes.
 - A Clippy lint with only uncontroversial fixes merges after green CI. Bring design decisions to the owner.
 - A trivial change that is not controversial needs no approval of the owner, and it can land without a PR once the tests of CI pass. Examples are moved code, a new type or function that prepares a later change, a removal of something that nothing or only a test uses, such as a hidden command or an event, and a refactor that changes no behavior. A change of behavior, of the iso syntax, of the execution plan or of an API for authors always gets a PR.
 - A PR that only adds an invariant, such as a panic or a thrown error in a state that cannot occur, lands after its review and green CI without the owner’s approval.
