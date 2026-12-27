@@ -16,9 +16,21 @@ Every version of [runtime-model.md](runtime-model.md) is checked against this fi
 - "one member as id is weirdly detailed"
 - "it's fine fwiw to have a logical maybe fetched whose implementation is actually a missing field i dont care about impl"
 
+### What the first message said is being conflated
+
+- "what is part of self? is it just the id? the whole struct?"
+- "what is the meaning of a field on a struct? is it 'always present on self'? is it 'an auto generated field'? etc does this work for graphql, where every field need not be fetched? (maybe graphql fields are just MaybeFetched<T> universally)"
+- "what is the storage for fields"
+- "the record store (i.e. not recreating a field when it already has been constructed)"
+- "the field store (i.e. data is a cell (aka stream), do we support changes to self/other fields and thus re-render)"
+- "does it make sense to think about no store + only record store + field store (aka normalized store)"
+- "overall architecture vs implementation decisions"
+
 ### Records
 
 - "a record is a tuple id + always present members we have never deviated from that"
+- "members of structs are always present"
+- "i think we need to start supporting members that contain params, but we can ignore that"
 - "we re probably just missing normalization. no field contains anything else"
 - "wtf does it mean for a struct to have other structs in it that doesn't make fucking sense. term can refer to president and president can refer to ters. terms cannot both be materialized"
 - "rest conceivably could return a term + president denormalized tho. a president culd have array<termId>. user could transform that. term gets a president id"
@@ -45,6 +57,13 @@ Every version of [runtime-model.md](runtime-model.md) is checked against this fi
 - "it shoud be the case that from a selection sets perspective, a mutable source (in pico parlance) is indistinguishable from a derived field, i.e. all we care about is the return type T or Cell<T>. perhaps an unchanging source can be directly T idk"
 - "if we have members (that are stored as cells?) and exposed as fields, then combining cells into a single one for a selection set makes sense"
 - "Ideally, we get a stream of the combined selection set."
+- "It is also important to understand, or have a clear understanding of, how individual fields (which may be fields with a to, a linked field, or opaque fields) work in a selection set, and how that gets transformed into a stream of all the values or whatever. Maybe it doesn't. Maybe each individual thing is a stream."
+- On a function that returns something that never updates: "yes, you should be able to do that, but it's a silly foot gun ... Probably there's nothing stopping you because it's just JavaScript from returning something that never updates."
+- "i think that unchanging is not worth encoding, i.e. its simply a cell that never updates"
+- "fundamentally, something that is unchanging and always present can be stored as its raw value; something changing can be stored as a cell (?) or we can have some other way to produce a cell from it. Such as whenever the object is written we update any derived cells."
+- "having not digested your response fully i realize i missed another variant, which is id is unchanging + mutable members are stored in one cell, which is definitely an impl detail but is consistent"
+- "each member is immutable, yeah? so interior mutability hides in cells?" This is a question.
+- "does the framework understand Cell? (does it understand Array? i think most of the other types it does not... maybe?)" This is a question.
 - "Array<Cell<T>> and Option<Cell<T>> implies we need to know how to traverse into these"
 - "idk if we need the cells! what are the cells for that can't be handled by fields and pico sources/derived nodes?" This is a question and not a requirement.
 
