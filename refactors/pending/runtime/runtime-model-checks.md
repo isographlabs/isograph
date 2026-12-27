@@ -24,6 +24,7 @@ Every version of [runtime-model.md](runtime-model.md) passes every check in this
 - A reader of a field cannot tell a stored field from a computed one. It can tell only a `T` from a `Cell<T>`.
 - Whether the value of a field can change does not depend on whether the field leads to records.
 - Data that is partly there is expressed in the type of a member, as a logical `MaybeFetched<T>`. It is not expressed as a member that is missing.
+- The `MaybeFetched` is on the member and not on the reference. A record can be fetched from several places and read without a fetch, so the type of a member does not depend on the place that a reader came from or on which fetch ran. `MaybeFetched` has one meaning: no write has given this member a value.
 - A function receives one cell that combines its whole selection set, and the model says how each kind of field takes part in it.
 
 ## Completeness
