@@ -550,6 +550,11 @@ const wholeRecordPlan: NestedPlan = { steps: [], selectionSets: [readRecord] };
 /** The plan of a record that is read only without a selection set. */
 export const wholeRecord = (): NestedPlan => wholeRecordPlan;
 
+/** The reader that receives the value of the key `name` of the record. */
+export function readKey(name: string): Reader {
+  return ({ record }) => (record as { readonly [key: string]: unknown })[name];
+}
+
 export function readFields(selectionSet: SelectionSet): Reader {
   return ({ values }) => selectionData(selectionSet, values);
 }

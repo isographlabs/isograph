@@ -5,6 +5,7 @@ export {
   type Environment,
   type NestedPlan,
   readFields,
+  readKey,
   readMatch,
   readRecord,
   returnData,

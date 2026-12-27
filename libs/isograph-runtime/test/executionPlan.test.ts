@@ -5,6 +5,7 @@ import {
   createNoopStore,
   getPromiseState,
   readFields,
+  readKey,
   readMatch,
   readRecord,
   returnData,
@@ -560,6 +561,37 @@ describe('createNoopStore', () => {
       expect(items).toEqual(terms);
       expect(disposed).toBe(200_000);
     });
+  });
+
+  describe('a reader of one key of the record', () => {
+    const washington = { id: 'washington' };
+    const adams = { id: 'adams' };
+    const ids = () => ({ steps: [], selectionSets: [readKey('id')] });
+
+    test.each([
+      ['member', selectMember('record'), washington, 'washington'],
+      [
+        'list member',
+        selectListMember('record'),
+        [washington, adams],
+        ['washington', 'adams'],
+      ],
+    ])(
+      'the reader of a %s receives the value of the key',
+      (_, field, record, expected) => {
+        const plan: ExecutionPlan = [
+          {
+            kind: 'ConstructField',
+            field,
+            selfKey: null,
+            args: [],
+            data: null,
+            nested: ids,
+          },
+        ];
+        expect(execute(plan, [], { record })[0]).toEqual(expected);
+      },
+    );
   });
 
   describe('variant selections', () => {
