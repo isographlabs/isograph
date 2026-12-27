@@ -93,7 +93,7 @@ pub(crate) fn check_directives<TProfile: CompilationProfile>(
             db,
             client,
             Callee::Directive(name),
-            definition.parameters.as_slice().wrap_some(),
+            definition.parameters.as_slice(),
             directive.item.name.location,
             directive.item.arguments.as_ref(),
             report,
@@ -275,7 +275,7 @@ mod tests {
                 db.reference(),
                 CLIENT,
                 Callee::Directive(directive.item.name.item.0),
-                parameters.as_slice().wrap_some(),
+                parameters.as_slice(),
                 directive.item.name.location,
                 directive.item.arguments.as_ref(),
                 &mut |error| {

@@ -47,9 +47,7 @@ use crate::declaration_index::{
 };
 use crate::directive_set::{is_global, provided_directive_of, readonly_directive_of};
 use crate::entity_definition::declared_body;
-use crate::field_declaration::{
-    argument_definitions, field_header_check, loadable_variables, mentions,
-};
+use crate::field_declaration::{argument_definitions, field_header_check, mentions};
 use crate::field_key::FieldOwner;
 use crate::growing_argument::growing_argument_errors;
 use crate::resolve_selection::{
@@ -280,7 +278,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
         Scope {
             owner: SelectionOwner::Loadable,
             type_parameters: Slice::new(),
-            variables: [].as_slice().wrap_some(),
+            variables: &[],
             enclosing_sets: EnclosingSets::EachIsClosed,
         },
         ParentType {
@@ -359,7 +357,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
                 report,
             );
         });
-    duplicate_argument_definition_errors(scope.owner, scope.variables.unwrap_or_default(), list)
+    duplicate_argument_definition_errors(scope.owner, scope.variables, list)
         .map(|(error, _)| error)
         .chain(literal_argument_name_errors(list))
         .chain(generic_global_errors(list, scope.type_parameters))
@@ -368,15 +366,20 @@ fn validate_loadable<TProfile: CompilationProfile>(
     let Ok(selection) = loadable.selection.as_ref() else {
         return;
     };
-    let variables = loadable_variables(db, client, scope, loadable);
+    let own = argument_definitions(
+        db,
+        client,
+        scope.type_parameters,
+        list.into_iter()
+            .flat_map(|list| items_that_parsed(list.item.0.reference())),
+    );
+    // The first variable with a name is that of the nearest declaration.
+    let variables = [own.as_slice(), scope.variables].concat();
     validate_item(
         db,
         literal,
         Scope {
-            variables: variables
-                .as_ref()
-                .ok()
-                .map(|(_, variables)| variables.as_slice()),
+            variables: variables.as_slice(),
             ..scope
         },
         parent,
@@ -713,10 +716,17 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     undeclared_variable_errors(owner, parsed, &mut |error| problems.push(error));
     unused_parameter_errors(parsed, &mut |error| problems.push(error));
     if let Some(parent) = parent {
-        let variables = argument_definitions(db, client, parameters.as_slice(), variables);
+        let variables = argument_definitions(
+            db,
+            client,
+            parameters.as_slice(),
+            variables
+                .into_iter()
+                .flat_map(|list| items_that_parsed(list.item.0.reference())),
+        );
         let scope = Scope {
             owner,
-            variables: variables.as_deref(),
+            variables: variables.as_slice(),
             type_parameters: parameters.as_slice(),
             enclosing_sets: EnclosingSets::EachIsClosed,
         };
@@ -1110,7 +1120,7 @@ fn validate_selection<TProfile: CompilationProfile>(
             field,
             editable: complete_selection,
         }),
-        resolved.parameters.as_deref(),
+        resolved.parameters.as_slice(),
         selection.name.location,
         selection.arguments.as_ref(),
         report,

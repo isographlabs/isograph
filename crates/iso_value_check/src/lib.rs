@@ -91,16 +91,17 @@ pub struct Constructor<'db, W, K, V> {
     pub variant_payload: V,
 }
 
-/// `declared` is `None` when the parameters are not known. Each value is then
-/// checked without an expected type. A missing argument is an error at `name`.
+/// `declared` holds the parameters whose position is known. `emit` returns
+/// `None` for an error that it does not report. A missing argument is an error
+/// at `name`.
 pub fn check_arguments<'db, TReport, W, K, V>(
-    variables: Option<&[ArgumentDefinition]>,
-    declared: Option<&[ArgumentDefinition]>,
+    variables: &[ArgumentDefinition],
+    declared: &[ArgumentDefinition],
     name: Span,
     arguments: Option<&WithSpan<ArgumentList>>,
     report: &mut TReport,
     resolve: &impl Fn(&WithSpan<ValueType>, &mut TReport) -> Option<Constructor<'db, W, K, V>>,
-    emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
+    emit: &impl Fn(&mut TReport, WithSpan<ValueError>) -> Option<()>,
 ) -> Option<Vec<ArgumentValue<VariableName>>>
 where
     W: Fn(&EntityType) -> Option<IsoType>,
@@ -108,19 +109,6 @@ where
     V: Fn(&EntityType, VariantName) -> Option<IsoType>,
 {
     let passed = arguments.map_or_else(Default::default, |list| list.item.0.as_slice());
-    let Some(declared) = declared else {
-        items_that_parsed(passed).for_each(|argument| {
-            check_value(
-                variables,
-                argument.item.0.reference(),
-                None,
-                resolve,
-                emit,
-                report,
-            );
-        });
-        return None;
-    };
     if complete(passed).is_some() {
         declared.iter().skip(passed.len()).for_each(|definition| {
             emit(
@@ -132,11 +120,15 @@ where
     let arguments = every_item(passed);
     if let Some(arguments) = arguments.as_ref() {
         arguments.iter().skip(declared.len()).for_each(|argument| {
-            emit(
+            let too_many = emit(
                 report,
                 ValueError::TooManyFieldArguments((declared.len(), arguments.len()))
                     .with_span(argument.location),
             );
+            if too_many.is_none() {
+                let value = argument.item.0.reference();
+                check_value(variables, value, None, resolve, emit, report);
+            }
         });
     }
     let checked = arguments
@@ -164,11 +156,11 @@ where
 }
 
 fn check_value<'db, TReport, W, K, V>(
-    variables: Option<&[ArgumentDefinition]>,
+    variables: &[ArgumentDefinition],
     value: &WithSpan<NonConstantValue>,
     expected: Option<&IsoType>,
     resolve: &impl Fn(&WithSpan<ValueType>, &mut TReport) -> Option<Constructor<'db, W, K, V>>,
-    emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
+    emit: &impl Fn(&mut TReport, WithSpan<ValueError>) -> Option<()>,
     report: &mut TReport,
 ) -> Option<ArgumentValue<VariableName>>
 where
@@ -198,7 +190,7 @@ where
     };
     match value.item.reference() {
         NonConstantValue::Variable(variable) => {
-            let Some(definition) = variables?
+            let Some(definition) = variables
                 .iter()
                 .find(|definition| definition.name == variable.0)
             else {
@@ -485,7 +477,7 @@ fn check_entity<'ty, TReport>(
     expected: Option<&'ty IsoType>,
     declared: &'ty EntityType,
     found: &'ty WrittenValueType,
-    emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
+    emit: &impl Fn(&mut TReport, WithSpan<ValueError>) -> Option<()>,
     report: &mut TReport,
 ) -> Option<&'ty EntityType> {
     let ty = constructed_type(expected, declared, found);
@@ -510,7 +502,7 @@ fn check_variant<TReport>(
     variant: WithSpan<&VariantValue>,
     shape: &ConstructorShape,
     written: &WrittenValueType,
-    emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
+    emit: &impl Fn(&mut TReport, WithSpan<ValueError>) -> Option<()>,
     report: &mut TReport,
 ) -> Option<VariantName> {
     let WithSpan {
@@ -589,7 +581,7 @@ fn check_wrapped<TReport>(
     wrapped: &WrappedValue,
     location: Span,
     expected: Option<&IsoType>,
-    emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
+    emit: &impl Fn(&mut TReport, WithSpan<ValueError>) -> Option<()>,
     report: &mut TReport,
     check: impl Fn(
         &WithSpan<NonConstantValue>,
@@ -623,7 +615,7 @@ fn check_record<TReport>(
     record: &ObjectLiteral,
     keys: &MemberNames<ValueKeyName, ()>,
     location: Span,
-    emit: &impl Fn(&mut TReport, WithSpan<ValueError>),
+    emit: &impl Fn(&mut TReport, WithSpan<ValueError>) -> Option<()>,
     report: &mut TReport,
     mut check: impl FnMut(
         &WithSpan<NonConstantValue>,

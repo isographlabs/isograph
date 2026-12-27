@@ -19,7 +19,7 @@ use span::{Span, WithSpan};
 pub(crate) struct Scope<'a> {
     pub(crate) owner: SelectionOwner<'a>,
     pub(crate) type_parameters: &'a Slice<TypeParameterName>,
-    pub(crate) variables: Option<&'a [ArgumentDefinition]>,
+    pub(crate) variables: &'a [ArgumentDefinition],
     pub(crate) enclosing_sets: EnclosingSets,
 }
 
@@ -72,14 +72,14 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     callee: Callee<'_>,
-    declared: Option<&[ArgumentDefinition]>,
+    declared: &[ArgumentDefinition],
     name: Span,
     arguments: Option<&WithSpan<ArgumentList>>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> Option<Vec<ArgumentValue<VariableName>>> {
     let (type_parameters, variables) = match callee {
         Callee::Field(callee) => (callee.scope.type_parameters, callee.scope.variables),
-        Callee::Directive(_) => (Slice::new(), [].as_slice().wrap_some()),
+        Callee::Directive(_) => (Slice::new(), [].as_slice()),
     };
     iso_value_check::check_arguments(
         variables,
@@ -106,11 +106,7 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
             }
             .wrap_some()
         },
-        &|report, error| {
-            if let Some(error) = value_diagnostic(db, client, error, callee) {
-                report(error);
-            }
-        },
+        &|report, error| value_diagnostic(db, client, error, callee).map(report),
     )
 }
 

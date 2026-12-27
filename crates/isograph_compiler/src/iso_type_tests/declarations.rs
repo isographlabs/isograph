@@ -133,6 +133,30 @@ fn the_number_of_arguments_in_an_unclosed_bracket_is_not_reported_as_wrong() {
 }
 
 #[test]
+fn a_parameter_that_did_not_parse_does_not_hide_the_others() {
+    for (text, expected) in [
+        (
+            "iso(`field Root.f(a: String, 5, c: String)`) iso(`field Root.page { f }`)",
+            ["5", "f"],
+        ),
+        (
+            "iso(`field Root.f(a: String, 5, c: String)`) iso(`field Root.page { f(1, 2, 3) }`)",
+            ["5", "1"],
+        ),
+        (
+            "iso(`field Root.f(s: String)`) iso(`field Root.page(5, a: Number) { f(a) }`)",
+            ["5", "a"],
+        ),
+        (
+            "iso(`field Root.f(5)`) iso(`field Root.page { f(Missing { }) }`)",
+            ["5", "Missing"],
+        ),
+    ] {
+        assert_eq!(mistakes(text), expected, "{text}");
+    }
+}
+
+#[test]
 fn a_second_definition_of_an_entity_is_checked_and_a_use_of_the_entity_has_no_error() {
     let db = db_with_fixture(
         "iso(`struct User { a: Number }`) iso(`struct User { b: Missing }`) \

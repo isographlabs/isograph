@@ -27,7 +27,7 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
     let scope = Scope {
         owner,
         type_parameters: Slice::new(),
-        variables: [].as_slice().wrap_some(),
+        variables: &[],
         enclosing_sets: EnclosingSets::EachIsClosed,
     };
     let root = root_type();

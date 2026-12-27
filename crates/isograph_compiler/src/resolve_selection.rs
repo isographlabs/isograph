@@ -503,8 +503,8 @@ fn resolve_on_record<TProfile: CompilationProfile>(
 /// What a field is where it is selected with type arguments.
 pub(crate) struct ResolvedSelection {
     pub type_arguments: Vec<IsoType>,
-    /// `None` when an argument definition of the field did not parse.
-    pub parameters: Option<Vec<ArgumentDefinition>>,
+    /// The parameters whose position is known.
+    pub parameters: Vec<ArgumentDefinition>,
     pub record: DiagnosticResult<Option<IsoType>>,
 }
 
@@ -529,7 +529,7 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
             report(Diagnostic::new(message, LiteralSpan(name.location)));
         })
     });
-    let resolved = applied.map(|applied| resolved_selection(db, client, applied));
+    let resolved = applied.and_then(|applied| resolved_selection(db, client, applied));
     (field, resolved).wrap_some()
 }
 
@@ -537,26 +537,24 @@ fn resolved_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     applied: Instantiation,
-) -> ResolvedSelection {
+) -> Option<ResolvedSelection> {
     let field = applied.selected.field;
     let parameters = field_argument_definitions(db, client, field)
         .as_ref()
-        .ok()
-        .map(|definitions| {
-            definitions
-                .iter()
-                .map(|definition| ArgumentDefinition {
-                    name: definition.name,
-                    type_: applied.selected.substitute(definition.type_.reference()),
-                })
-                .collect()
-        });
+        .ok()?
+        .iter()
+        .map(|definition| ArgumentDefinition {
+            name: definition.name,
+            type_: applied.selected.substitute(definition.type_.reference()),
+        })
+        .collect();
     let record = selected_target(db, client, applied.selected.reference()).transpose();
     ResolvedSelection {
         type_arguments: applied.type_arguments,
         parameters,
         record,
     }
+    .wrap_some()
 }
 
 #[cfg(test)]

@@ -8,7 +8,7 @@ use common_lang_types::DiagnosticResult;
 use intern::Lookup;
 use isograph_compiler::{
     ArgumentDefinition, ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb,
-    SelectableKey, field_argument_definitions,
+    SelectableKey, field_argument_definitions, field_argument_names,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -23,10 +23,13 @@ pub(crate) fn parameters_type_artifact<TProfile: CompilationProfile>(
 where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
-    let definitions = field_argument_definitions(db, client, field).clone_err()?;
-    if definitions.is_empty() {
+    if field_argument_names(db, client, field)
+        .clone_err()?
+        .is_empty()
+    {
         return None.wrap_ok();
     }
+    let definitions = field_argument_definitions(db, client, field).clone_err()?;
     printed(parameters_type_module(
         db,
         client,
