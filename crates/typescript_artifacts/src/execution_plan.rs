@@ -185,7 +185,9 @@ fn function_expression<TProfile: CompilationProfile>(
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
     let name = match field_function(db, client, field).clone_err()? {
-        SelectableFunction::Attached => return imports.resolver(field)?.wrap_ok(),
+        SelectableFunction::Attached | SelectableFunction::Provided => {
+            return imports.resolver(field)?.wrap_ok();
+        }
         SelectableFunction::SelectMember => RuntimeFunctionName::SelectMember,
         SelectableFunction::SelectListMember => RuntimeFunctionName::SelectListMember,
     };
