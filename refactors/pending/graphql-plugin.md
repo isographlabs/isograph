@@ -77,7 +77,7 @@ field PetStats.cuteness to Number                                               
 - A field of an interface is a `field` on the enum, such as `field Actor.login to String`. A selection can use it beside a variant: `actor { login, when User { name } }`. The function of such a field, and the function of an author's field on an interface, receive the value of the enum as `self`, such as `{ kind: 'Actor.User', value: … }`, and not an ID. This also holds for `Node`, whose `id` is a `field`.
 - The `@source` of a variant is the name of the interface after `implements` in the object type. For a union, it is the name of the type in the union.
 - The text declares every type of the schema except scalars, also a type that only a mutation uses or that nothing uses.
-- The author declares the type of a custom scalar: ``export const DateTime = iso(`entity DateTime`)<string>();``. Without the declaration, each provided declaration that names `DateTime` has the error "Entity `DateTime` is not defined.", also if nothing selects the field (open question 2).
+- The author declares the type of a custom scalar: ``export const DateTime = iso(`entity DateTime`)<string>();``. Without the declaration, each provided declaration that names `DateTime` has the error "Entity `DateTime` is not defined.", also if nothing selects the field (open question 1).
 - `Mutation` and `Subscription` are structs with fields like every other object type. At first, `Root` has no field for them, so a page cannot select them.
 - The member `id` has no parameters. If the field `id` of a type that implements `Node` has arguments in the schema, the text does not have them.
 
@@ -160,20 +160,20 @@ core --plan, types--> typescript_artifacts --> src/__isograph/*.ts, which import
 
 ```rust
 // from crates/common_lang_types/src/plugin.rs
-pub struct Plugin<TLibrary> {
+pub struct Plugin {
     /// The key of the plugin in the section `plugins` of the config.
     pub name: PluginName,
-    /// What the generator of the host language needs to import the library.
-    pub library: TLibrary,
-    /// Reads the value under the key, and returns the files that the compiler loads and watches.
-    pub files: fn(&serde_json::Value) -> Result<Vec<PluginPath>, PluginConfigError>,
+    pub library: LibraryName,
+    /// Reads the value under the key, and returns the files that the compiler loads and watches. The error has no location, because the value has no positions.
+    pub files: fn(&serde_json::Value) -> Result<Vec<PluginPath>, Diagnostic<()>>,
     /// Returns what the plugin declares when it reads these files. The set has the names of the built-in entities, which no provided entity can have.
     pub declarations: fn(&serde_json::Value, &[PluginFile<'_>], &BTreeSet<EntityName>) -> ProvidedDeclarations,
 }
 pub struct PluginName(pub &'static str);
+/// The name under which generated code imports the library of a plugin, such as the name of an npm package.
+pub struct LibraryName(pub &'static str);
 /// The path of a file, relative to the folder of the config file.
 pub struct PluginPath(pub String);
-pub struct PluginConfigError(pub String);
 pub struct PluginFile<'a> { pub path: RelativePathToSourceFile, pub contents: &'a str }
 /// What a plugin provides, and the errors of its files.
 pub struct ProvidedDeclarations {
@@ -185,14 +185,12 @@ pub struct ProvidedDeclarations {
 }
 /// The name of a function that the library exports.
 pub struct LibraryFunction(pub &'static str);
-// from crates/typescript_artifacts/src/lib.rs
-pub struct NpmPackage(pub &'static str);
 // from crates/isograph_graphql_cli/src/main.rs
-const GRAPHQL: Plugin<NpmPackage> = graphql_plugin::plugin(NpmPackage("@isograph/graphql"));
+const GRAPHQL: Plugin = graphql_plugin::plugin(LibraryName("@isograph/graphql"));
 fn main() -> ExitCode { isograph_cli::run::<TypeScript>(&[GRAPHQL]) }
 // from crates/isograph_cli/src/lib.rs
 /// Panics if two plugins have one name, or if one is called `built_ins`.
-pub fn run<TProfile: CompilationProfile>(plugins: &'static [PluginOf<TProfile>]) -> ExitCode;
+pub fn run<TProfile: CompilationProfile>(plugins: &'static [Plugin]) -> ExitCode;
 ```
 
 Core calls `files` when the config changes, and `declarations` when the config or a file of that plugin changes. The files have the order of `files`, and the unsaved text of the editor if there is one.
@@ -209,25 +207,21 @@ Core calls `files` when the config changes, and `declarations` when the config o
 ### Inside core
 
 ```rust
-// from crates/isograph_compiler/src/host_language.rs
-/// In the trait `HostLanguage`: what the generator needs to import the library of a plugin.
-type PluginLibrary: Copy + Debug + Sync + 'static;
-pub type PluginOf<TProfile> = Plugin<<<TProfile as CompilationProfile>::HostLanguage as HostLanguage>::PluginLibrary>;
 // from crates/isograph_compiler/src/database.rs, in `impl IsographDb<TProfile>`
-pub fn new(plugins: &'static [PluginOf<TProfile>]) -> Self;
-pub fn plugins(&self) -> &'static [PluginOf<TProfile>];
+pub fn new(plugins: &'static [Plugin]) -> Self;
+pub fn plugins(&self) -> &'static [Plugin];
 // from crates/isograph_compiler/src/selectable_definition.rs
 /// `Provided` is the function of a `field` with `@provided`.
 pub enum SelectableFunction { Attached, SelectMember, SelectListMember, Provided }
 // from crates/isograph_compiler/src/provided_function.rs
-#[memo] pub fn provided_function<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, field: SelectableKey) -> DiagnosticResult<(PluginName, LibraryFunction)>;
+#[memo] pub fn provided_function<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, field: SelectableKey) -> DiagnosticResult<(LibraryName, LibraryFunction)>;
 /// The provided fields that the author's literals select.
 #[memo] pub fn used_provided_fields<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId) -> BTreeSet<SelectableKey>;
 // from crates/isograph_compiler/src/provided_texts.rs
 pub enum TextProvider { Compiler, Plugin(PluginName) }
 /// `built_ins.iso`, and `<name>.iso` for each plugin that the config names. Replaces `built_ins_path`.
 #[memo] pub fn provided_texts<TProfile: CompilationProfile>(db: &IsographDb<TProfile>) -> BTreeMap<RelativePathToSourceFile, TextProvider>;
-/// `None` when an error of the config or of a file prevents the call.
+/// `None` if the config does not name the plugin, or if an error of the config or of a file prevents the call.
 #[memo] fn declarations_of_plugin<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, plugin: PluginName) -> Option<ProvidedDeclarations>;
 fn provided_text<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, provider: TextProvider) -> Option<&str>;
 // from crates/isograph_compiler/src/database.rs, in `read_file`. Today it compares `path` with `built_ins_path`.
@@ -253,7 +247,7 @@ pub(crate) fn write_beside_others(&mut self, folder: ArtifactFolder, files: Arti
 ```
 
 - As for `built_ins.iso` today, each compile writes the file if it differs on disk. The daemon compiles after a change of a source file, and after an edit or a deletion in the artifact folder. A saved change of the schema also starts a compile (#2206).
-- An error in the author's files does not stop the write, because the text does not depend on them and an error can point to the file. An error in the schema stops it, because the type with the error would disappear from the file until the next save. While the config has an error, the compiler writes the files that the last config without an error gives. It writes nothing if the config cannot be read, for example because the project was deleted.
+- An error in the author's files does not stop the write, because the text does not depend on them and an error can point to the file. An error in the schema stops it, because the type with the error would disappear from the file until the next save. An error in the value of the plugin in the config stops it too, and the file on disk stays as it was. If the config as a whole is not valid, the compiler writes nothing.
 - One write contains all files. The writer stops after another program made the same change three times. A write of one file would reset the count of the others.
 - When the config no longer names the plugin, its declarations are gone, and nothing reads the file. The next compile without errors deletes it, because it deletes every file that it did not generate.
 - No glob matches a file in a folder `__isograph/sources`, so an old copy after a change of `output_directory` is not read. The file of a plugin called `built_ins` would have the path of `built_ins.iso`, so `run` panics.
@@ -296,7 +290,7 @@ impl LineIndex { pub fn range(&self, span: FileSpan) -> lsp_types::Range; }
 
 ### What the generator needs
 
-For `SelectableFunction::Provided`, the TypeScript generator calls `provided_function` and finds the package of that plugin in `db.plugins()`. It does four things that differ from an author's field:
+For `SelectableFunction::Provided`, the TypeScript generator calls `provided_function`, which returns the package and the name of the function. It does four things that differ from an author's field:
 
 - In a plan, it imports the function by its name from the package. The step is otherwise the step of an author's field.
 - In `output_type.ts`, it writes `import type { readRecords as resolver } from '@isograph/graphql';`.
@@ -347,20 +341,22 @@ struct GraphQLConfig { schema: String }
 // from crates/isograph_compiler/src/configured_plugins.rs
 /// A plugin that the config names, with the value under its key.
 pub struct ConfiguredPlugin { pub plugin: PluginName, pub config: serde_json::Value, pub files: Vec<RelativePathToSourceFile> }
-/// The plugins of the last config without an error. If there was none, a plugin with an error in its value is not in the list.
+/// A plugin with an error in its value is not in the list. The result has no locations, so an edit of white space in the config does not change it.
 #[memo] pub fn configured_plugins<TProfile: CompilationProfile>(db: &IsographDb<TProfile>) -> Vec<ConfiguredPlugin>;
-/// The errors of the current config, also those of the section.
+/// The error of the config as a whole or of `source_files`, and then those of the section `plugins`.
 #[memo] pub fn config_errors<TProfile: CompilationProfile>(db: &IsographDb<TProfile>) -> Vec<Diagnostic<Option<FileSpan>>>;
 /// An error for each file that a plugin needs and that `client` cannot read.
 #[memo] pub fn unreadable_plugin_files<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId) -> Vec<Diagnostic<Option<FileSpan>>>;
 // from crates/isograph_cli/src/discover.rs
-/// `last_valid` is the last config without an error.
-pub(crate) struct ProjectFiles { pub last_valid: Option<ConfigText>, pub globs: ConfigResult<ProjectGlobs>, pub plugin_files: ConfigResult<BTreeSet<RelativePathToSourceFile>> }
+/// A mistake in the patterns of `source_files` does not affect the files of the plugins.
+pub(crate) struct ProjectFiles { pub globs: ConfigResult<ProjectGlobs>, pub plugin_files: ConfigResult<BTreeSet<RelativePathToSourceFile>> }
 ```
 
 - A mistake in the section is an error at the whole value under the key, because `serde_json::Value` has no positions.
 - A file of a plugin that does not exist, that is outside of the folder of the config or that is in the artifact folder is an error at the same place.
-- While the config has an error, such as a mistake in the value of one plugin, everything uses the last config without an error (open question 1). The compiler then writes only the provided files and `built_ins.iso`. The Babel plugin and the SWC plugin accept the key and do not use it.
+- Each part of the config is valid by itself. A plugin with a mistake in its value provides nothing until the mistake is corrected, so each use of its declarations is an error too. The source files, the output directory and the other plugins do not change. A mistake in `source_files` does not affect the plugins. If the text of the config is not valid, no plugin provides anything.
+- The task that reads the disk reads the files of all plugins again after each batch of file events that are not all reads. A file with the same text changes nothing.
+- The Babel plugin and the SWC plugin accept the key and do not use it.
 - A project cannot use the same plugin twice, for example for two servers.
 
 ### What the editor shows
@@ -380,9 +376,9 @@ PRs 1 to 4 are open. PRs 12 to 16 need only PRs 3 and 6, so they can be built at
 2. The compiler can read every constant value in the arguments of a directive (#2225).
 3. `built_ins.iso` declares `SourcePosition` and `SourceRange`, and declarations, keys and variants accept `@source` (#2226).
 4. Go to definition on the name in a declaration opens the place of its `@source` (#2227). #2164 is closed.
-5. `provided_texts` replaces `built_ins_path`, and `WriteProvidedFilesEffect` replaces `WriteBuiltInsEffect`, still with one file. It is `d0a9540d3` with other names.
+5. `WriteProvidedFilesEffect` replaces `WriteBuiltInsEffect`, still with one file.
 6. #2204 changes: `ProvidedDeclarations` has the text and the functions, and `LibraryFunction` has only the name. #2205 (the config), #2206 (the files) and #2207 (the release job) stay as they are.
-7. The compiler reads the text of each plugin. This PR replaces #2162.
+7. The compiler reads the text of each plugin. `provided_texts` replaces `built_ins_path`. This PR replaces #2162.
 8. The compiler writes the file of each plugin. `AGENTS.md` and `pico.md` name it as a file that is written also when the project has errors.
 9. Rename refuses a `field` with `@readonly` and a use inside a declaration with `@readonly`. This PR replaces #2163.
 10. A `field` accepts `@provided`, with `provided_function` and its errors. The TypeScript generator prints the function.
@@ -399,8 +395,7 @@ PRs 1 to 4 are open. PRs 12 to 16 need only PRs 3 and 6, so they can be built at
 
 The PRs build the recommendation.
 
-1. What happens to the provided declarations while the config has an error? The last config without any error is the one that everything uses: the source files, the output directory, and the plugins with their files. The current config gives only its errors. So a mistake in the config does not cause an error at every use of the schema. The singleton `LastValidConfig` has that config, next to `ConfigFile`, and `ProjectFiles` keeps it for the task that reads the disk. The compiler continues to write the provided files, because go to definition opens them. A mistake in one section holds back a valid change in another until it is corrected. If the daemon starts with an invalid config, it uses the valid parts of that config. This is a PR of its own after PR 11.
-2. Does a project have to declare a custom scalar that it does not use? The declarations of the GitHub schema name 12 custom scalars, in about 1,200 places. Only mutations use one of them.
+1. Does a project have to declare a custom scalar that it does not use? The declarations of the GitHub schema name 12 custom scalars, in about 1,200 places. Only mutations use one of them.
    - Yes. Core has no special case, and each type in `types.ts` is defined. This is the recommendation.
    - No. Core reports only the errors of the provided declarations that the project uses. `types.ts` then needs the same filter, and a mistake of the plugin stays hidden.
 
