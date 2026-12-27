@@ -6,7 +6,7 @@ use intern::string_key::Intern;
 use iso_types::{option_type, source_position_type, string_type};
 use iso_value_check::ParameterSource;
 use isograph_parser::{
-    Boolean, ConstructorPayload, EntityDeclaration, IsographFieldDirective,
+    Boolean, ConstructorPayload, EntityDeclaration, IsoLiteralItem, IsographFieldDirective,
     IsographFieldDirectiveList, NonConstantValue, ParsedIsoLiteral, RecordKeyDeclaration,
     VariableDeclaration, WrappedValue, items_that_parsed, positioned_items,
 };
@@ -20,7 +20,7 @@ use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
 use span::WithSpan;
 
 use crate::field_declaration::field_definition;
-use crate::{ArgumentDefinition, ClientId, CompilationProfile, IsographDb};
+use crate::{ArgumentDefinition, ClientId, CompilationProfile, IsographDb, SelectableDefinition};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::IntoStaticStr)]
 #[strum(serialize_all = "lowercase", const_into_str)]
@@ -224,10 +224,9 @@ pub(crate) fn directive_named(
 }
 
 pub(crate) fn readonly_directive_of(
-    declaration: &EntityDeclaration,
+    directives: Option<&WithSpan<IsographFieldDirectiveList>>,
 ) -> Option<&WithSpan<IsographFieldDirective>> {
-    let list = declaration.directive_set.as_ref()?;
-    directive_named(list.item.reference(), Directive::Readonly.name())
+    directive_named(directives?.item.reference(), Directive::Readonly.name())
 }
 
 /// The directive `@provided` says that the host language has the type of the
@@ -242,10 +241,27 @@ pub(crate) fn provided_directive_of(
 }
 
 /// The declaration of an entity with the directive `@readonly`.
-pub fn read_only_declaration(parsed: &ParsedIsoLiteral) -> Option<&EntityDeclaration> {
+pub fn read_only_entity(parsed: &ParsedIsoLiteral) -> Option<&EntityDeclaration> {
     parsed
         .entity()
-        .filter(|declaration| readonly_directive_of(declaration).is_some())
+        .filter(|declaration| readonly_directive_of(declaration.directive_set.as_ref()).is_some())
+}
+
+/// The name of a declaration with the directive `@readonly`, like `User` or
+/// `User.name`.
+pub fn read_only_name(parsed: &ParsedIsoLiteral) -> Option<String> {
+    let (directives, name) = match parsed.declaration()? {
+        IsoLiteralItem::Entity(entity) => (
+            entity.directive_set.as_ref(),
+            entity.name.item.0.to_string(),
+        ),
+        IsoLiteralItem::Selectable(field) => (
+            field.directive_set.as_ref(),
+            SelectableDefinition::Field(field).to_string(),
+        ),
+        IsoLiteralItem::Loadable(_) => return None,
+    };
+    readonly_directive_of(directives).map(|_| name)
 }
 
 /// `Err` when no directive has the name and a directive did not parse.

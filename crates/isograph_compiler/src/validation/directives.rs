@@ -19,6 +19,7 @@ impl DirectiveTarget {
             Self::Field => &[
                 Directive::Description,
                 Directive::Disposable,
+                Directive::Readonly,
                 Directive::Source,
             ],
             Self::RecordKey => &[Directive::Description, Directive::Id, Directive::Source],
