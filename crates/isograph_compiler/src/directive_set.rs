@@ -57,7 +57,9 @@ impl Directive {
             Self::Id => {
                 "Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. The function of a field on the struct receives the ID as `self`. A struct has at most one key with `@id`."
             }
-            Self::Provided => "The host language provides the type of this entity.",
+            Self::Provided => {
+                "The host language provides the type of this entity, or a plugin provides the function of this field."
+            }
             Self::Readonly => "A rename that would change this declaration is refused.",
             Self::Source => {
                 "Says where this declaration comes from. The first argument is the path of a file, relative to the folder of the config. The second one is the position in the file, if it is known. Go to definition on the name in the declaration opens this place."
@@ -229,12 +231,13 @@ pub(crate) fn readonly_directive_of(
     directive_named(directives?.item.reference(), Directive::Readonly.name())
 }
 
-/// The directive `@provided` says that the host language has the type of the
-/// entity. `Err` when no directive has the name and a directive did not parse.
+/// The directive `@provided` says that the host language has the type of an
+/// entity, or that a plugin has the function of a field. `Err` when no
+/// directive has the name and a directive did not parse.
 pub(crate) fn provided_directive_of(
-    declaration: &EntityDeclaration,
+    directives: Option<&WithSpan<IsographFieldDirectiveList>>,
 ) -> DiagnosticResult<Option<&WithSpan<IsographFieldDirective>>> {
-    let Some(list) = declaration.directive_set.as_ref() else {
+    let Some(list) = directives else {
         return None.wrap_ok();
     };
     find_directive(list.item.reference(), Directive::Provided.name())

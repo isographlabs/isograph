@@ -23,6 +23,7 @@ mod loadable_step;
 mod project_config;
 mod project_globs;
 mod project_graph;
+mod provided_function;
 mod provided_iso_text;
 mod provided_texts;
 mod record_plan_key;
@@ -100,6 +101,7 @@ pub use project_graph::{
     EntryPoint, EntryPointField, EntryPointSelection, GraphSelection, GraphSelectionItem,
     ProjectGraph, RootField, project_graph,
 };
+pub use provided_function::provided_function;
 pub use provided_texts::{plugin_file_errors, provided_files};
 pub use record_plan_key::{RecordPlanKey, RecordPlanReader};
 pub use resolve_selection::{SelectionDetails, overlapping_field_definitions};

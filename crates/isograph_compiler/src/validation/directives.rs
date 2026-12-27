@@ -19,6 +19,7 @@ impl DirectiveTarget {
             Self::Field => &[
                 Directive::Description,
                 Directive::Disposable,
+                Directive::Provided,
                 Directive::Readonly,
                 Directive::Source,
             ],
@@ -42,7 +43,7 @@ impl DirectiveTarget {
 }
 
 /// The names of the directives that `list` accepts and does not contain yet.
-/// `@provided` is left out, because each use in a project is an error.
+/// `@provided` is left out, because an author rarely needs it.
 pub fn directives_to_add(
     list: &IsographFieldDirectiveListPath<'_>,
 ) -> impl Iterator<Item = IsographDirectiveName> {
