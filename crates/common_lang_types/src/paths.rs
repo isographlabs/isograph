@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::fs::DirEntry;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::{fmt, io};
 
 use intern::Lookup;
@@ -215,6 +215,19 @@ impl RelativePathToSourceFile {
         RelativePathToSourceFile("".intern())
     }
 
+    /// `path` is relative to the config directory. The result is `None` if
+    /// `path` does not name a file or a folder in the config directory.
+    pub fn in_config_directory(path: &str) -> Option<Self> {
+        let path = normalize_lexically(Path::new(path));
+        match path.components().next()? {
+            Component::Normal(_) => interned(path.as_path()).map(RelativePathToSourceFile),
+            Component::Prefix(_)
+            | Component::RootDir
+            | Component::CurDir
+            | Component::ParentDir => None,
+        }
+    }
+
     /// This path, then the path without its last segment, and so on until the
     /// empty path. For `../x` these are `../x`, `..` and the empty path, although
     /// the config directory is not above `../x`.
@@ -278,13 +291,34 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        AbsolutePath, ArtifactPath, CurrentWorkingDirectory,
+        AbsolutePath, ArtifactPath, CurrentWorkingDirectory, RelativePathToSourceFile,
         relative_path_from_absolute_and_working_directory,
     };
     use crate::Diagnostic;
 
     fn absolute(path: &str) -> AbsolutePath {
         AbsolutePath::try_from(PathBuf::from(path)).expect("the test path is absolute")
+    }
+
+    #[test]
+    fn a_path_that_leaves_the_config_directory_is_not_in_it() {
+        for (path, expected) in [
+            ("schema.graphql", "schema.graphql".wrap_some()),
+            ("./a/../b/schema.graphql", "b/schema.graphql".wrap_some()),
+            ("../schema.graphql", None),
+            ("a/../../schema.graphql", None),
+            ("/schema.graphql", None),
+            (".", None),
+            ("", None),
+        ] {
+            let expected = expected.map(PathBuf::from);
+            assert_eq!(
+                RelativePathToSourceFile::in_config_directory(path)
+                    .map(|path| PathBuf::from(path.lookup())),
+                expected,
+                "{path}"
+            );
+        }
     }
 
     fn cwd(path: &str) -> CurrentWorkingDirectory {

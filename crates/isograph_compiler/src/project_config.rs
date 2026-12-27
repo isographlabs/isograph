@@ -2,6 +2,7 @@ use common_lang_types::{
     ArtifactFolder, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, FileSpan,
 };
 use isograph_config::IsographProjectConfig;
+use pico::Database;
 use pico_macros::{Singleton, memo};
 use prelude::{ErrClone, Postfix};
 use serde::Deserialize;
@@ -95,22 +96,32 @@ fn error_span(text: &str, error: &serde_json::Error) -> FileSpan {
     ))
 }
 
+fn config_file<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+) -> ConfigResult<&ConfigFile> {
+    db.get_singleton::<ConfigFile>()
+        .ok_or_else(|| Diagnostic::new("The database has no config.", None))
+}
+
 #[memo]
-fn compiler_config<TProfile: CompilationProfile>(
+pub(crate) fn compiler_config<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
 ) -> ConfigResult<IsographProjectConfig> {
-    db.get_singleton::<ConfigFile>()
-        .ok_or_else(|| Diagnostic::new("The database has no config.", None))?
-        .parse()
+    config_file(db)?.parse()
+}
+
+pub fn config_globs(config: &ConfigFile) -> ConfigResult<ProjectGlobs> {
+    config.parse().and_then(|settings| {
+        ProjectGlobs::new(settings.reference())
+            .map_err(|error| error.map_location(|pattern| config.pattern_span(pattern)))
+    })
 }
 
 #[memo]
 pub fn project_globs<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
 ) -> ConfigResult<ProjectGlobs> {
-    ProjectGlobs::new(compiler_config(db).clone_err()?).map_err(|error| {
-        error.map_location(|pattern| db.get_singleton::<ConfigFile>()?.pattern_span(pattern))
-    })
+    config_globs(config_file(db)?)
 }
 
 /// Fails if the config is not valid.

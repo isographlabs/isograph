@@ -57,3 +57,29 @@ fn the_error_of_another_build_names_this_executable() {
         "{message}"
     );
 }
+
+#[test]
+fn the_daemon_knows_the_graphql_plugin() {
+    let directory = tempfile::tempdir().expect("a test can create a temp directory");
+    let directory = directory.path();
+    std::fs::write(
+        directory.join("isograph.config.json"),
+        r#"{ "source_files": [], "plugins": { "graphql": { "schema": "schema.graphql" } } }"#,
+    )
+    .expect("a test can write a config file");
+    std::fs::write(
+        directory.join("schema.graphql"),
+        "type Query { name: String }",
+    )
+    .expect("a test can write a schema");
+    let errors = isograph_graphql(directory, &["errors"]);
+    isograph_graphql(directory, &["stop", "--force"]);
+    assert_eq!(
+        (
+            String::from_utf8_lossy(errors.stdout.as_slice()).as_ref(),
+            String::from_utf8_lossy(errors.stderr.as_slice()).as_ref(),
+            errors.status.success(),
+        ),
+        ("0 errors\n", "", true)
+    );
+}

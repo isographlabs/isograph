@@ -247,7 +247,7 @@ pub(crate) fn read_project<TProfile: CompilationProfile>(
     on_unreadable: impl FnMut(UnreadableFileError),
 ) -> (ConfigChangedEvent, ConfigResult<ProjectGlobs>) {
     let config = crate::discover::read_config(config_path);
-    let globs = crate::discover::config_globs(config.reference());
+    let globs = isograph_compiler::config_globs(config.reference());
     let scan = match globs.as_ref() {
         Ok(globs) => scan_project::<TProfile>(config_path, globs, on_unreadable),
         Err(_) => DiskScanEvent::default(),
