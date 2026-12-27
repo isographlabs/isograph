@@ -5,7 +5,7 @@ use iso_value_check::{
     ConstructorShape, WrittenValueType, constructed_type, fitting_type, is_known, variable_fits,
 };
 use isograph_parser::{
-    NonConstantValueParent, ValueType, VariableDeclaration, WrappedValueParent, slot_index,
+    NonConstantValueParent, ValueType, VariableDeclaration, WrappedValueParent, positioned_items,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -62,9 +62,10 @@ fn expected_type_with<TProfile: CompilationProfile>(
         NonConstantValueParent::Payload(item) => {
             let wrapped = item.parent.parent.reference();
             // A constructor takes one value, so later values need no type.
-            let 0 = slot_index(wrapped.inner.0.as_slice(), item.parent.inner)? else {
+            let first = positioned_items(wrapped.inner.0.as_slice()).next()?;
+            if first.location != item.parent.inner.item.location {
                 return None;
-            };
+            }
             match wrapped.parent.reference() {
                 WrappedValueParent::Entity(value) => constructed_member_type(
                     db,

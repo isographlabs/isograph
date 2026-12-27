@@ -13,7 +13,7 @@ use iso_types::{
 };
 use isograph_parser::{
     ArgumentList, ConstructorPayload, NonConstantValue, ObjectLiteral, ValueType, VariantValue,
-    WrappedValue, complete, every_item, items_that_parsed,
+    WrappedValue, complete, every_item, items_that_parsed, positioned_items,
 };
 pub use number::{FiniteNumber, finite_number};
 use prelude::{Postfix, insert_into_set_if_unique};
@@ -134,12 +134,16 @@ where
     let checked = arguments
         .filter(|arguments| arguments.len() == declared.len())
         .map(|arguments| Vec::with_capacity(arguments.len()));
-    passed
-        .iter()
-        .zip(declared)
-        .fold(checked, |values, (argument, definition)| {
+    let positioned = positioned_items(passed).count();
+    passed.iter().zip(declared).enumerate().fold(
+        checked,
+        |values, (index, (argument, definition))| {
             let slot = argument.item.as_ref().ok()?;
-            let type_ = definition.type_.as_ref().ok();
+            let type_ = definition
+                .type_
+                .as_ref()
+                .ok()
+                .filter(|_| index < positioned);
             let value = check_value(
                 variables,
                 slot.item.item.0.reference(),
@@ -152,7 +156,8 @@ where
             let mut values = values?;
             values.push(value);
             values.wrap_some()
-        })
+        },
+    )
 }
 
 fn check_value<'db, TReport, W, K, V>(

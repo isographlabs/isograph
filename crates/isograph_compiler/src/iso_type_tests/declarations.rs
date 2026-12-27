@@ -157,6 +157,17 @@ fn a_parameter_that_did_not_parse_does_not_hide_the_others() {
 }
 
 #[test]
+fn an_argument_after_text_that_did_not_parse_is_not_compared_with_a_parameter() {
+    assert_eq!(
+        mistakes(
+            "iso(`field Root.f(a: String, b: Number, c: String)`) \
+             iso(`field Root.page { f(\"a\" 1, \"x\") }`)"
+        ),
+        ["1"]
+    );
+}
+
+#[test]
 fn a_second_definition_of_an_entity_is_checked_and_a_use_of_the_entity_has_no_error() {
     let db = db_with_fixture(
         "iso(`struct User { a: Number }`) iso(`struct User { b: Missing }`) \

@@ -7,7 +7,7 @@ use isograph_parser::{
     ArgumentListParent, ArgumentPath, ArmPattern, IsographResolutionNode, MatchArmPath,
     MatchArmsPath, ParsedIsoLiteral, SelectableNameWrapperPath, SelectionBodyParent,
     SelectionItemParent, SelectionPath, SelectionSet, SelectionSetParent, SelectionSetPath,
-    VariableDeclaration, VariantValuePath, positioned_items, slot_index,
+    VariableDeclaration, VariantValuePath, positioned_items,
 };
 use prelude::Postfix;
 use span::WithSpan;
@@ -373,21 +373,18 @@ pub(crate) fn argument_type<TProfile: CompilationProfile>(
     type_parameters: &Slice<TypeParameterName>,
     argument: &ArgumentPath<'_>,
 ) -> Option<IsoType> {
-    let list = argument.parent.parent.reference();
-    let ArgumentListParent::Selection(selection) = list.parent.reference() else {
+    let ArgumentListParent::Selection(selection) = argument.parent.parent.parent.reference() else {
         return None;
     };
-    // The check of the arguments pairs them with the parameters by slot too.
-    let index = slot_index(list.inner.0.as_slice(), argument.parent.inner)?;
+    let (_, definition, parameter) = parameter_for_argument(db, client, argument)?;
     let name = selection.inner.name.item.0.unchecked_conversion();
     let parent = item_context(db, client, selection.parent.reference()).ok()?;
     let selected = selected_field(db, client, parent.reference(), name)?;
-    let definition = field_literal(db, client, selected.field)?.item;
     let declared = record_type(
         db,
         client,
         field_parameters(definition).as_slice(),
-        parameter_at(definition, index)?.type_.reference(),
+        parameter.type_.reference(),
     );
     let selected = bind_written_arguments(
         db,
