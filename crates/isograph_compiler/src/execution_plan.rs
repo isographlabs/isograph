@@ -18,7 +18,7 @@ use crate::field_declaration::{
     field_argument_names, field_self, loaded_alias, selectable_reader_selection_set,
 };
 use crate::loadable_step::{LoadablePlanKey, LoadableStep};
-use crate::record_plan_key::{Reader, RecordPlanKey, RecordPlanReader};
+use crate::record_plan_key::{Reader, RecordPlanKey, RecordPlanReader, TargetReader};
 use crate::schema::loadable_literals;
 use crate::validation::SelectableKey;
 use crate::{
@@ -95,8 +95,7 @@ type Captured<'db> = BTreeMap<FieldValue<'db>, &'db ReaderSelection<PlanVariable
 
 struct StepTo<'db> {
     field: StepField<'db>,
-    /// `None` is the reader of the whole record.
-    readers: BTreeSet<Option<Reader<'db>>>,
+    readers: BTreeSet<TargetReader<'db>>,
 }
 
 pub(crate) type FieldKey<'db> = (SelectableKey, &'db [ArgumentValue<PlanVariable>]);
@@ -108,16 +107,15 @@ pub(crate) type FieldValue<'db> = (FieldKey<'db>, ValueTarget<'db>);
 pub(crate) enum ValueTarget<'db> {
     /// The field is declared without `to`.
     Opaque,
-    /// `None` is the reader of the whole record.
-    To(Option<Reader<'db>>),
+    To(TargetReader<'db>),
 }
 
 impl ReaderSelection<PlanVariable, (), ()> {
     fn value(&self) -> FieldValue<'_> {
         let target = match self.target.reference() {
             SelectedTarget::Opaque => ValueTarget::Opaque,
-            SelectedTarget::WholeRecord(()) => ValueTarget::To(None),
-            SelectedTarget::Body(body) => ValueTarget::To(body.as_ref().wrap_some()),
+            SelectedTarget::WholeRecord(()) => ValueTarget::To(TargetReader::WholeRecord),
+            SelectedTarget::Body(body) => ValueTarget::To(TargetReader::Body(body.as_ref())),
         };
         ((self.name, self.arguments.as_slice()), target)
     }
@@ -658,7 +656,7 @@ fn steps<'db, TProfile: CompilationProfile>(
         PlanStep::Variant(VariantStep {
             entity,
             variant,
-            nested: RecordPlanKey::new(db, sets.into_iter().map(Some).collect()),
+            nested: RecordPlanKey::new(db, sets.into_iter().map(TargetReader::Body).collect()),
         })
     }));
     let (opaque, to, loadables) = (step_order.opaque, step_order.to, step_order.loadables);
@@ -723,7 +721,9 @@ fn loadable_plan<TProfile: CompilationProfile>(
     )]));
     RecordPlanKey::new(
         db,
-        BTreeSet::from([ReaderBody::Fields(selection_set.reference()).wrap_some()]),
+        BTreeSet::from([TargetReader::Body(ReaderBody::Fields(
+            selection_set.reference(),
+        ))]),
     )
 }
 
@@ -749,32 +749,32 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
             .collect(),
         ..StepOrder::default()
     };
-    readers
-        .iter()
-        .flatten()
-        .try_for_each(|&reader| match reader {
-            ReaderBody::Fields(fields) => insert_selection_set(db, client, &mut step_order, fields),
-            ReaderBody::Match(matched) => {
-                matched.arms.iter().for_each(|(variant, body)| {
-                    step_order
-                        .variants
-                        .entry((matched.entity, variant.dereference()))
-                        .or_default()
-                        .insert(body.as_ref());
-                });
-                ().wrap_ok()
-            }
-        })?;
+    readers.iter().try_for_each(|&reader| match reader {
+        TargetReader::WholeRecord => ().wrap_ok(),
+        TargetReader::Body(ReaderBody::Fields(fields)) => {
+            insert_selection_set(db, client, &mut step_order, fields)
+        }
+        TargetReader::Body(ReaderBody::Match(matched)) => {
+            matched.arms.iter().for_each(|(variant, body)| {
+                step_order
+                    .variants
+                    .entry((matched.entity, variant.dereference()))
+                    .or_default()
+                    .insert(body.as_ref());
+            });
+            ().wrap_ok()
+        }
+    })?;
     capture_values(&mut step_order);
     let (mut steps, mut positions) = steps(db, step_order);
     let selection_sets = readers
         .into_iter()
         .map(|reader| match reader {
-            None => PlanReader::WholeRecord,
-            Some(ReaderBody::Fields(fields)) => {
+            TargetReader::WholeRecord => PlanReader::WholeRecord,
+            TargetReader::Body(ReaderBody::Fields(fields)) => {
                 PlanReader::Fields(positions.plan_selection_set(fields, &mut steps.0))
             }
-            Some(ReaderBody::Match(matched)) => {
+            TargetReader::Body(ReaderBody::Match(matched)) => {
                 PlanReader::Match(positions.match_projection(matched))
             }
         })
@@ -959,7 +959,7 @@ mod tests {
         ArgumentValue, PlanVariable, ReaderBody, ReaderMatch, ReaderSelectionSet,
     };
     use crate::loadable_step::{LoadablePlanKey, LoadableStep};
-    use crate::record_plan_key::RecordPlanKey;
+    use crate::record_plan_key::{RecordPlanKey, TargetReader};
     use crate::schema::loadable_text;
     use crate::test_profile::{self, DEMO, DEMO_LOADABLE, TestProfile, key, number, source_path};
     use crate::validation::SelectableKey;
@@ -1069,7 +1069,7 @@ mod tests {
 
     fn whole_record() -> RecordPlanKey {
         let db = test_profile::db_with(&[]);
-        RecordPlanKey::new(db.reference(), BTreeSet::from([None]))
+        RecordPlanKey::new(db.reference(), BTreeSet::from([TargetReader::WholeRecord]))
     }
 
     fn field_step(step: &PlanStep) -> Option<(SelectableKey, &ExecutionPlanStep)> {
@@ -1119,7 +1119,7 @@ mod tests {
             nested_selection_sets
                 .iter()
                 .copied()
-                .map(|set| ReaderBody::Fields(set).wrap_some())
+                .map(|set| TargetReader::Body(ReaderBody::Fields(set)))
                 .collect(),
         )
     }
@@ -1140,8 +1140,8 @@ mod tests {
         let key = RecordPlanKey::new(
             db.reference(),
             BTreeSet::from([
-                ReaderBody::Fields(fields).wrap_some(),
-                ReaderBody::Match(matched.reference()).wrap_some(),
+                TargetReader::Body(ReaderBody::Fields(fields)),
+                TargetReader::Body(ReaderBody::Match(matched.reference())),
             ]),
         );
         let plan = nested_record_plan(db.reference(), CLIENT, key.to())
@@ -2432,7 +2432,7 @@ mod tests {
                         None,
                         RecordPlanKey::new(
                             IsographDb::<TestProfile>::default().reference(),
-                            BTreeSet::from([None]),
+                            BTreeSet::from([TargetReader::WholeRecord]),
                         ),
                     ),
                     opaque(

@@ -1,13 +1,22 @@
 import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields, selectMember, wholeRecord } from '@isograph/runtime';
-import { Nameplate as Term__Nameplate__resolver } from '../../application/components/Nameplate.tsx';
-import { yearsInOffice as Term__yearsInOffice__resolver } from '../../data-layer/fields.ts';
-import record_plan__32a834d605229be1 from './32a834d605229be1';
-import record_plan__d7503e7f4d6be030 from './d7503e7f4d6be030';
+import { Card as Term__Card__resolver } from '../../application/components/Card.tsx';
+import {
+  yearsInOffice as Term__yearsInOffice__resolver,
+  luckyNumber as every_type__luckyNumber__resolver,
+} from '../../data-layer/fields.ts';
+import record_plan__af61fc98562e68bb from './af61fc98562e68bb';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
+    {
+      kind: 'ConstructOpaqueField',
+      field: every_type__luckyNumber__resolver,
+      selfKey: null,
+      args: [],
+      data: null,
+    },
     {
       kind: 'ConstructField',
       field: selectMember('number'),
@@ -22,15 +31,7 @@ export default (): NestedPlan => (recordPlan ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: record_plan__32a834d605229be1,
-    },
-    {
-      kind: 'ConstructField',
-      field: selectMember('termEnd'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: record_plan__d7503e7f4d6be030,
+      nested: record_plan__af61fc98562e68bb,
     },
     {
       kind: 'ConstructField',
@@ -56,36 +57,36 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'end' as SelectionName,
-          valueIndex: 4 as ValueIndex,
+          valueIndex: 3 as ValueIndex,
         },
         {
           alias: 'start' as SelectionName,
-          valueIndex: 5 as ValueIndex,
+          valueIndex: 4 as ValueIndex,
         },
       ],
       nested: wholeRecord,
     },
     {
       kind: 'ConstructOpaqueField',
-      field: Term__Nameplate__resolver,
+      field: Term__Card__resolver,
       selfKey: 'number',
       args: [],
       data: [
         {
-          alias: 'number' as SelectionName,
+          alias: 'luckyNumber' as SelectionName,
           valueIndex: 0 as ValueIndex,
         },
         {
-          alias: 'president' as SelectionName,
+          alias: 'number' as SelectionName,
           valueIndex: 1 as ValueIndex,
         },
         {
-          alias: 'termEnd' as SelectionName,
-          valueIndex: 3 as ValueIndex,
+          alias: 'president' as SelectionName,
+          valueIndex: 2 as ValueIndex,
         },
         {
           alias: 'yearsInOffice' as SelectionName,
-          valueIndex: 6 as ValueIndex,
+          valueIndex: 5 as ValueIndex,
         },
       ],
     },
@@ -93,12 +94,14 @@ export default (): NestedPlan => (recordPlan ??= {
   selectionSets: [
     readFields([
       {
-        alias: 'Nameplate' as SelectionName,
-        valueIndex: 7 as ValueIndex,
+        alias: 'Card' as SelectionName,
+        valueIndex: 6 as ValueIndex,
       },
+    ]),
+    readFields([
       {
-        alias: 'president' as SelectionName,
-        valueIndex: 2 as ValueIndex,
+        alias: 'number' as SelectionName,
+        valueIndex: 1 as ValueIndex,
       },
     ]),
   ],

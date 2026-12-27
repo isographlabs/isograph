@@ -194,7 +194,7 @@ fn each_folder_has_only_fixed_names_or_only_the_keys_of_a_map() {
             "every_type/fields/foo/param_type.ts",
             "iso.ts",
             in_loadable("fn() => foo", "loadable.ts").as_str(),
-            "record_plans/813c17ec2631bb11.ts",
+            "record_plans/e6d87adf540b8f09.ts",
             "tsconfig.json",
             "types.ts",
         ]

@@ -1,14 +1,11 @@
 import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields, selectMember, wholeRecord } from '@isograph/runtime';
 import { Card as Term__Card__resolver } from '../../application/components/Card.tsx';
-import { Lineage as Term__Lineage__resolver } from '../../application/components/Lineage.tsx';
 import {
-  predecessor as Term__predecessor__resolver,
   yearsInOffice as Term__yearsInOffice__resolver,
   luckyNumber as every_type__luckyNumber__resolver,
 } from '../../data-layer/fields.ts';
-import record_plan__2237a77db7bc7420 from './2237a77db7bc7420';
-import record_plan__711de49424620742 from './711de49424620742';
+import record_plan__af61fc98562e68bb from './af61fc98562e68bb';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -34,7 +31,7 @@ export default (): NestedPlan => (recordPlan ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: record_plan__2237a77db7bc7420,
+      nested: record_plan__af61fc98562e68bb,
     },
     {
       kind: 'ConstructField',
@@ -60,11 +57,11 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'end' as SelectionName,
-          valueIndex: 4 as ValueIndex,
+          valueIndex: 3 as ValueIndex,
         },
         {
           alias: 'start' as SelectionName,
-          valueIndex: 5 as ValueIndex,
+          valueIndex: 4 as ValueIndex,
         },
       ],
       nested: wholeRecord,
@@ -89,31 +86,7 @@ export default (): NestedPlan => (recordPlan ??= {
         },
         {
           alias: 'yearsInOffice' as SelectionName,
-          valueIndex: 6 as ValueIndex,
-        },
-      ],
-    },
-    {
-      kind: 'ConstructDisposableField',
-      field: Term__predecessor__resolver,
-      selfKey: 'number',
-      args: [],
-      data: null,
-      nested: record_plan__711de49424620742,
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: Term__Lineage__resolver,
-      selfKey: 'number',
-      args: [],
-      data: [
-        {
-          alias: 'Card' as SelectionName,
-          valueIndex: 7 as ValueIndex,
-        },
-        {
-          alias: 'predecessor' as SelectionName,
-          valueIndex: 8 as ValueIndex,
+          valueIndex: 5 as ValueIndex,
         },
       ],
     },
@@ -121,12 +94,8 @@ export default (): NestedPlan => (recordPlan ??= {
   selectionSets: [
     readFields([
       {
-        alias: 'Lineage' as SelectionName,
-        valueIndex: 9 as ValueIndex,
-      },
-      {
-        alias: 'president' as SelectionName,
-        valueIndex: 3 as ValueIndex,
+        alias: 'Card' as SelectionName,
+        valueIndex: 6 as ValueIndex,
       },
     ]),
   ],
