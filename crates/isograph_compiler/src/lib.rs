@@ -99,7 +99,7 @@ pub use project_config::{ConfigFile, ConfigText, artifact_folder, config_globs, 
 pub use project_globs::{DirectoryWalk, PatternIndex, ProjectGlobs};
 pub use project_graph::{
     EntryPoint, EntryPointField, EntryPointSelection, GraphSelection, GraphSelectionItem,
-    ProjectGraph, RootField, project_graph,
+    ProjectGraph, RootField, project_graph, used_provided_fields,
 };
 pub use provided_function::provided_function;
 pub use provided_texts::{plugin_file_errors, provided_files};

@@ -5,7 +5,8 @@ use intern::Lookup;
 use iso_calls::LoadableHash;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, SelectableKey,
+    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, SelectableFunction,
+    SelectableKey, field_declaration_diagnostic, field_function, provided_function,
 };
 use prelude::{ErrClone, Postfix};
 
@@ -531,19 +532,16 @@ where
             ImportSpecifier::renamed(ITEM_CLEANUP_PAIR, local),
         ),
         ImportedName::Resolver(key) => {
-            let export = field_export(db, client, key).clone_err()?;
+            let (from, export) = function_export(db, client, importer, key)?;
             ImportedBinding {
-                from: source_module(db, importer, export.path)?,
+                from,
                 kind: ImportKind::Value,
-                binding: Binding::Named(ImportSpecifier::renamed(export.name.lookup(), local)),
+                binding: Binding::Named(ImportSpecifier::renamed(export, local)),
             }
         }
         ImportedName::ResolverType(key) => {
-            let export = field_export(db, client, key).clone_err()?;
-            named_type(
-                source_module(db, importer, export.path)?,
-                ImportSpecifier::renamed(export.name.lookup(), local),
-            )
+            let (from, export) = function_export(db, client, importer, key)?;
+            named_type(from, ImportSpecifier::renamed(export, local))
         }
         ImportedName::EntityType(entity) => {
             let export = entity_export(db, client, entity).clone_err()?;
@@ -576,6 +574,35 @@ where
         },
     }
     .wrap_ok()
+}
+
+/// The module that exports the function of `field`, and the name of the export.
+fn function_export<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    importer: GeneratedModule,
+    field: SelectableKey,
+) -> DiagnosticResult<(ImportedModule, &'static str)>
+where
+    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+{
+    match field_function(db, client, field).clone_err()? {
+        SelectableFunction::Attached => {
+            let export = field_export(db, client, field).clone_err()?;
+            (
+                source_module(db, importer, export.path)?,
+                export.name.lookup(),
+            )
+                .wrap_ok()
+        }
+        SelectableFunction::Provided => {
+            let (library, function) = provided_function(db, client, field).clone_err()?;
+            (ImportedModule::Package(library.0), function.0).wrap_ok()
+        }
+        SelectableFunction::SelectMember | SelectableFunction::SelectListMember => {
+            field_declaration_diagnostic(field).wrap_err()
+        }
+    }
 }
 
 fn relative_module(importer: GeneratedModule, target: GeneratedModule) -> ImportedModule {

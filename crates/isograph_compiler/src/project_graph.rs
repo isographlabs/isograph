@@ -19,8 +19,9 @@ use crate::iso_literals::iso_literal;
 use crate::resolve_selection::{enum_variants, selected_field};
 use crate::validation::{EnumSelection, ParentType};
 use crate::{
-    ClientId, CompilationProfile, EntityDefinition, IsographDb, SelectableKey, entity_definition,
-    for_each_path_with_records, parsed_iso_literal,
+    ClientId, CompilationProfile, EntityDefinition, IsographDb, SelectableFunction, SelectableKey,
+    declared_field_keys, entity_definition, field_function, for_each_path_with_records,
+    parsed_iso_literal,
 };
 
 /// The top-level `fn`s of a project and the fields that they reach.
@@ -88,27 +89,11 @@ pub fn project_graph<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> ProjectGraph<'_> {
-    let entry_points = declaration_index(db, client)
-        .loadables
-        .iter()
-        .filter_map(|literal| {
-            let literal = iso_literal(db, literal.dereference()).as_ref()?;
-            entry_point(db, client, literal.iso_literal_text.clone()).as_ref()
-        })
-        .collect::<BTreeSet<_>>();
+    let entry_points = entry_points(db, client).collect::<BTreeSet<_>>();
     let mut waiting = Vec::new();
-    entry_points
-        .iter()
-        .map(|entry_point| entry_point.selection.reference())
-        .for_each(|selection| match selection {
-            EntryPointSelection::Field(selected) => match selected.field {
-                RootField::Resolved(key) => waiting.push(key),
-                RootField::Unresolved(_) => {}
-            },
-            EntryPointSelection::Selections(selections) => {
-                add_selected_fields(selections, &mut waiting);
-            }
-        });
+    for entry_point in entry_points.reference() {
+        add_fields_of_entry_point(entry_point, &mut waiting);
+    }
     let mut fields = BTreeMap::new();
     while let Some(key) = waiting.pop() {
         if let Entry::Vacant(vacant) = fields.entry(key)
@@ -135,6 +120,52 @@ pub(crate) fn selected_fields<TProfile: CompilationProfile>(
     let selections = graph_selections(db, client, iso_literal_text.as_str());
     add_selected_fields(selections.as_slice(), &mut fields);
     fields.into_iter().collect()
+}
+
+/// The fields with a function of a plugin that a top-level `fn` or a `field` of
+/// the project selects. It does not matter whether a `fn` reaches the `field`.
+#[memo]
+pub fn used_provided_fields<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeSet<SelectableKey> {
+    let mut selected = Vec::new();
+    entry_points(db, client)
+        .for_each(|entry_point| add_fields_of_entry_point(entry_point, &mut selected));
+    declared_field_keys(db, client)
+        .iter()
+        .filter_map(|field| field_selections(db, client, field.dereference()).as_ref())
+        .for_each(|selections| add_selected_fields(selections, &mut selected));
+    selected.retain(|field| {
+        field_function(db, client, field.dereference())
+            .as_ref()
+            .is_ok_and(|function| *function == SelectableFunction::Provided)
+    });
+    selected.into_iter().collect()
+}
+
+fn entry_points<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> impl Iterator<Item = &EntryPoint> {
+    declaration_index(db, client)
+        .loadables
+        .iter()
+        .filter_map(move |literal| {
+            let literal = iso_literal(db, literal.dereference()).as_ref()?;
+            entry_point(db, client, literal.iso_literal_text.clone()).as_ref()
+        })
+}
+
+/// Adds the fields that the `fn` names at any depth.
+fn add_fields_of_entry_point(entry_point: &EntryPoint, fields: &mut Vec<SelectableKey>) {
+    match entry_point.selection.reference() {
+        EntryPointSelection::Field(selected) => match selected.field {
+            RootField::Resolved(key) => fields.push(key),
+            RootField::Unresolved(_) => {}
+        },
+        EntryPointSelection::Selections(selections) => add_selected_fields(selections, fields),
+    }
 }
 
 /// Adds the fields that `selections` name at any depth.
@@ -363,17 +394,49 @@ fn selections_in(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use prelude::Postfix;
 
     use super::{
         EntryPointSelection, GraphSelection, GraphSelectionItem, ProjectGraph, RootField,
-        project_graph,
+        project_graph, used_provided_fields,
     };
     use crate::IsographDb;
-    use crate::test_profile::{CLIENT, TestProfile, db_with, file};
+    use crate::test_profile::{CLIENT, TestProfile, db_with, file, key};
 
     fn project(literals: &[&str]) -> IsographDb<TestProfile> {
         db_with(&[("src/a.ts", file(literals).as_str())])
+    }
+
+    #[test]
+    fn a_provided_field_is_used_if_a_literal_of_the_project_selects_it() {
+        let provided = "
+            struct User { id: String }
+            field Root.start @provided
+            field Root.user to User @provided
+            field User.name @provided
+            field User.email @provided
+            field User.unused @provided
+        ";
+        let literals = file(&[
+            "fn() => start",
+            "field Root.NothingSelectsThis { user { id, load: fn() => { name } } }",
+            "field User.Card { email }",
+        ]);
+        let db = db_with(&[
+            ("src/provided.iso", provided),
+            ("src/a.ts", literals.as_str()),
+        ]);
+        assert_eq!(
+            used_provided_fields(db.reference(), CLIENT),
+            &BTreeSet::from([
+                key("Root", "start"),
+                key("Root", "user"),
+                key("User", "email"),
+                key("User", "name"),
+            ])
+        );
     }
 
     /// Each selection with the ones in it in braces.

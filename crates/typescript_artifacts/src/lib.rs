@@ -18,7 +18,7 @@ mod types;
 use common_lang_types::{ConstExportName, DiagnosticResult};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, declared_field_keys,
-    loadable_literals, record_plan_keys,
+    loadable_literals, record_plan_keys, used_provided_fields,
 };
 use pico::MemoRef;
 use pico_macros::memo;
@@ -90,6 +90,9 @@ where
             Artifact::File(output_type::output_type_artifact(db, client, key)),
         ]
     });
+    let provided_fields = used_provided_fields(db, client)
+        .iter()
+        .map(|key| output_type::output_type_artifact(db, client, key.dereference()));
     let loadables = loadable_literals(db, client)
         .iter()
         .copied()
@@ -104,7 +107,12 @@ where
     ]
     .into_iter()
     .chain(fields)
-    .chain(loadables.chain(record_plans).map(Artifact::File))
+    .chain(
+        provided_fields
+            .chain(loadables)
+            .chain(record_plans)
+            .map(Artifact::File),
+    )
     .chain(std::iter::once(Artifact::File(tsconfig_artifact(db))))
     .collect::<Vec<_>>()
     .wrap_ok()

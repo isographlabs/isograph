@@ -348,8 +348,7 @@ pub fn loadable_text(iso_literal_text: &str) -> LoadableText {
         .to()
 }
 
-/// The fields whose function the project writes. Only these have generated
-/// files.
+/// The fields whose function the project writes.
 #[memo]
 pub fn declared_field_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
