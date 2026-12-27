@@ -8,7 +8,7 @@ This doc states how records, fields, selection sets, the functions of fields, id
 - A member is always present. A value of a struct type has every member of the struct, so a record of that type has all of them for as long as it exists.
 - A record of an opaque type, such as a `String`, has no members. It has its value, which is always present in the same way.
 - A computed field has a function. It exists on a record, for a list of arguments, when something selects it there.
-- `@id` marks the member that identifies the record. It says nothing else about that member. A function reads the ID as it reads any other member.
+- A struct can name one member as its ID. The ID identifies the record, and being the ID says nothing else about that member. A function reads the ID as it reads any other member.
 
 ## Every field is a cell
 
@@ -37,6 +37,8 @@ The function of a computed field receives the cell of its selection set, as `dat
 The rules refer to each other. The cell of a computed field comes from its function, the function reads the cell of its selection set, and that cell comes from the cells of other fields. The recursion ends at members.
 
 ## Example
+
+The example is written in the iso syntax of today. The model does not depend on that syntax.
 
 ```iso
 field Root.Page {
