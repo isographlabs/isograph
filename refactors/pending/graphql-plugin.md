@@ -111,6 +111,7 @@ The way back uses the same map, read from its values to its keys. It depends onl
 - A type, a field, an argument, a member or an enum value that is defined twice, and a type that is not defined, are errors at their place. GraphQL does not allow such a schema.
 - An extension of a type that does not exist or that is of another kind is an error at the name of the type, because the text lacks what the extension adds.
 - A definition that does not parse is one error. Its type is not declared, and a field with that type stays in the text.
+- A field with a type that is not defined also stays in the text, with the name from the schema. Of two definitions with the same name, the text has the last one.
 - The plugin reports no other mistake in a schema, because its text does not depend on it. For example, an interface as the type of an argument is `Option<Node>`, as for every other type.
 
 ### What the author writes
