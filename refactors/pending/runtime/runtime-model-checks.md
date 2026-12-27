@@ -1,59 +1,71 @@
 # Checks for the runtime model
 
-Every version of [runtime-model.md](runtime-model.md) passes every check in this file before the owner gets it. Each check comes from a correction that the owner made. A new correction of a kind that could have been predicted adds a check here.
+Every version of [runtime-model.md](runtime-model.md) is checked against this file before the owner gets it. The first section has only what the owner said, in the owner's words. Nothing is added to it that the owner did not say. The scenario lists come from the owner and from subagents, and each list says which.
 
-## The goal
+## What the owner said
 
-- The model is the simplest one that covers every case below. A simpler model that leaves a case without an answer fails. A model with a statement that no case needs fails as well.
+### The goal
 
-## Level of abstraction
+- "goal is to have a good shared understanding of the isograph mental model here, not to have a concrete impl. It should work without weird exceptions for all 3 cases of store; graphql and rest; etc"
+- "goal is unchanged, it's to settle on a mental model that is the simplest but no simper"
+- "i feel like there is a massive simplification waiting to happen here"
+- "think holistically and dont be tied to any decisions previously made or how the code or upstream works"
+- "i am also not committed to any specific syntax; we can figure that out later; clear mental model is only important deliverable"
+- "That's too concretely specific. We shouldn't be thinking on that level."
+- "i dont think this doc sohuld talk about aliases, that is mixing levels of abstraction and not relevant"
+- "one member as id is weirdly detailed"
+- "it's fine fwiw to have a logical maybe fetched whose implementation is actually a missing field i dont care about impl"
 
-- No statement is justified by the code of today, by an earlier doc or by upstream.
-- No statement depends on syntax. Aliases, directives and keywords are not in the model.
-- No statement says how a value is stored. One cell for a record, one cell for each member and a missing key for "not fetched" are all implementations, and the model is true for each of them.
-- No statement is about one concrete case. A case is in an example and not in a statement.
-- No statement has a detail that the model does not need, such as how a type declares which member is the ID.
+### Records
 
-## What the owner has fixed
+- "a record is a tuple id + always present members we have never deviated from that"
+- "we re probably just missing normalization. no field contains anything else"
+- "wtf does it mean for a struct to have other structs in it that doesn't make fucking sense. term can refer to president and president can refer to ters. terms cannot both be materialized"
+- "rest conceivably could return a term + president denormalized tho. a president culd have array<termId>. user could transform that. term gets a president id"
+- "so perhaps the id is just (entity name, id) or just id if entity name is implied by location (e.g. terms)"
+- "The ID, identity, or something without an ID is presumably a path from the parent, which does have an ID, to the child. This is the relay and upstream way."
+- "@id defines the unchanging aspects; this is weird! we probably need a syntax that more clearly distinguishes ... id-ness from unchanging-ness - but i think that unchanging is not worth encoding"
 
-- Each field can be read as a cell of its results. A component is stable while its data changes, and it renders again inside React.
-- A record is an ID plus members that are always present.
-- The ID means identity and nothing else. It is not "the part that cannot change", and the model has no concept of "cannot change".
-- A record without an ID of its own is identified by the path from a parent that has one.
-- Records and members are immutable. Every change is inside a cell.
-- A reader of a field cannot tell a stored field from a computed one. It can tell only a `T` from a `Cell<T>`.
-- Whether the value of a field can change does not depend on whether the field leads to records.
-- Data that is partly there is expressed in the type of a member, as a logical `MaybeFetched<T>`. It is not expressed as a member that is missing.
-- The `MaybeFetched` is on the member and not on the reference. A record can be fetched from several places and read without a fetch, so the type of a member does not depend on the place that a reader came from or on which fetch ran. `MaybeFetched` has one meaning: no write has given this member a value.
-- A member is a plain `T` if and only if every write that refers to its record carries the member. Every other member is a `MaybeFetched<T>`.
-- A function receives one cell that combines its whole selection set, and the model says how each kind of field takes part in it.
+### MaybeFetched
 
-## Completeness
+- "'always present' could be MaybeFetched<T> tho?"
+- "Root.term(27) can be fetched from multiple places; we can read without fetching etc; MaybeFetched is the correct modeling there"
+- "iff we require that name is fetched every time, or not fetched iff we know the name already, then we may avoid it but otehrwise seems correct interms of modeling"
 
-- Every word and every type in an example is defined by a statement of the model. For each one, the question "what is this in the terms of the model?" has one answer. The members `president` on a term and `friends` on a user failed this check.
-- Two records that refer to each other can be represented. Nothing in the model requires a record and everything it refers to as one value.
-- For each type that the model names, such as `Cell`, `Option`, `Array` and `MaybeFetched`, the model says whether the framework looks inside it. Wherever one of them can stand inside another, the model says who goes through it.
-- Each example is written out for REST and for GraphQL, with the same kinds of declarations on both sides.
-- Each statement holds under each of the three stores, without an exception for one of them.
-- The store is chosen at run time. The declared types and the code of every function are the same under all three stores.
-- Data is normalized. No field contains a record. A field that relates to a record holds the entity name and the ID of that record, or the ID alone where the type of the field names the entity.
-- A response can be denormalized, with one record nested in another. The model says who turns it into records.
-- The model has a concept only if a case needs it.
-- The store never decides whether a type names a cell. A member is not a `T` under one store and a `Cell<T>` under another.
-- Every operation that an example performs has a statement that says who performs it and what it needs to know.
+### Stores
 
-## Simplicity
+- "in no store version, the president is immediately ready to be the backing record"
+- "in get or create store, likewise no problem"
+- "in normalized store, the parts which are mutable are wrapped in cells"
+- "obviously i dont want to change the types based on what store we use; that's a runtime decision! so one thing should work for all three (which is presumably the cells thing)"
 
-- When two forms hold the same information, the model has one statement that both forms satisfy.
-- A difference that follows from a choice of implementation is not presented as a property of the model, and not as a contradiction.
-- Each statement is needed by at least one case. A statement that follows from the others is removed.
+### Cells and fields
 
-## Process
+- "this is certain: each field should be thought of as a stream of results. components 'swallow' the stream, i.e. they're stable but move the re-rendering to react-land. something else like president.name is a stream<string> (here i am using stream but you should say cell)"
+- "it shoud be the case that from a selection sets perspective, a mutable source (in pico parlance) is indistinguishable from a derived field, i.e. all we care about is the return type T or Cell<T>. perhaps an unchanging source can be directly T idk"
+- "if we have members (that are stored as cells?) and exposed as fields, then combining cells into a single one for a selection set makes sense"
+- "Ideally, we get a stream of the combined selection set."
+- "Array<Cell<T>> and Option<Cell<T>> implies we need to know how to traverse into these"
+- "idk if we need the cells! what are the cells for that can't be handled by fields and pico sources/derived nodes?" This is a question and not a requirement.
 
-- Independent subagents try to break a version before the owner gets it. They get the candidate text, these checks, and every scenario that broke an earlier version.
-- When a case breaks the model, the model is fixed and printed again in full. A remark next to the old model is not a fix.
-- A position changes only for a stated reason or a new fact. A new message from the owner is not by itself a reason.
-- An answer says which of its claims were traced and which were not.
+### Process
+
+- "before you propose a fucking model to me, please use subagents to test it"
+- "if at any time you see me correcting you in ways that are predictble then you should extract the principle and make sure that each future version of your model is tested against that"
+- "this isn't an oopsie, you should fix the model and reprint"
+- "you should not add requirements"
+- "i think i was clear as to what i wanted and some other shit you talked yourself into designing is not necessarily that"
+
+## Principles extracted from the owner's corrections
+
+Each line names the correction that it comes from. A line without one does not belong here.
+
+- Every word and every type in an example is defined by a statement of the model. From "wtf is the president field on Term?" and "likewise friends? wtf?".
+- Each example is written for REST and for GraphQL. From "examples of structs and fields in both RESt/GraphQL" and "poelase write out the equivalent structs etc on the graphql side".
+- For each container that the model names, the model says whether the framework goes through it. From "does the framework understand Cell? (does it understand Array?)" and the line on `Array<Cell<T>>` above.
+- Two forms that hold the same information get one statement. From "i really would like there to be some synthesis of these two in a way that is clearly simpler".
+- A choice of implementation is not presented as a property of the model. From "your inability to separate incidental from fundamental complexity".
+- A candidate has no requirement and no design that the owner did not state. Where the owner's description gives no answer for a case, the case goes to the owner as a question. From "you should not add requirements" and the line after it.
 
 ## Scenarios that broke an earlier version
 
