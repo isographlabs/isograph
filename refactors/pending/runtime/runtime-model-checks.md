@@ -38,7 +38,8 @@ Every version of [runtime-model.md](runtime-model.md) passes every check in this
 - The store is chosen at run time. The declared types and the code of every function are the same under all three stores.
 - Data is normalized. No field contains a record. A field that relates to a record holds the entity name and the ID of that record, or the ID alone where the type of the field names the entity.
 - A response can be denormalized, with one record nested in another. The model says who turns it into records.
-- The model has a concept only if a case needs it. A `Cell` type is in the model only if a case exists that a field as a source or a derived node cannot express.
+- The model has a concept only if a case needs it.
+- The store never decides whether a type names a cell. A member is not a `T` under one store and a `Cell<T>` under another.
 - Every operation that an example performs has a statement that says who performs it and what it needs to know.
 
 ## Simplicity
