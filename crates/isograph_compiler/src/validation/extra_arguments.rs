@@ -1,9 +1,9 @@
 use intern::string_key::Intern;
-use isograph_parser::Selection;
+use isograph_parser::{Selection, complete};
 use prelude::Postfix;
 use span::Span;
 
-use super::{complete, removal, unique_declaration};
+use super::{removal, unique_declaration};
 use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey};
 
 /// The edit that removes the arguments of `selection` after the first

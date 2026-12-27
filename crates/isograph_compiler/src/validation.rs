@@ -30,9 +30,9 @@ use iso_value_check::MemberNames;
 use isograph_parser::{
     AliasedSelection, ArmPattern, Boolean, EntityDeclaration, EntityNameWrapper, IsoLiteralItem,
     IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParsedIsoLiteral,
-    SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, Slot,
-    TypeAnnotation, UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent,
-    every_item, items_that_parsed,
+    SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, TypeAnnotation,
+    UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent, every_item,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -144,16 +144,6 @@ fn removal(span: Span, title: StringKey) -> QuickFix {
         span: LiteralSpan(span),
         replacement: "".intern(),
     })
-}
-
-/// `None` when a part of a slot did not parse.
-fn complete<'a, T: 'a, E: 'a>(
-    slots: impl IntoIterator<Item = &'a WithSpan<Result<Slot<T, E>, E>>>,
-) -> Option<()> {
-    slots
-        .into_iter()
-        .all(|slot| slot.item.as_ref().is_ok_and(|item| item.extra.is_none()))
-        .to_option()
 }
 
 /// `None` when several literals declare `field`, or when text after its

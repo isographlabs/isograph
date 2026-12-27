@@ -254,6 +254,26 @@ pub enum SlotEnd {
     UnclosedBracket,
 }
 
+/// `None` when text of the list did not parse. That text can hold an item, so
+/// an item that no slot has can still be in the list.
+pub fn complete<'a, T: 'a, E: 'a>(
+    slots: impl IntoIterator<Item = &'a WithSpan<Result<Slot<T, E>, E>>>,
+) -> Option<()> {
+    slots
+        .into_iter()
+        .all(|slot| {
+            matches!(
+                slot.item,
+                Ok(Slot {
+                    extra: None,
+                    end: SlotEnd::Separator,
+                    ..
+                })
+            )
+        })
+        .to_option()
+}
+
 /// Returns the item of every slot in source order. `None` when a slot did not
 /// parse, or when an unclosed bracket can hold more items of the list.
 pub fn every_item<'a, T: 'a, E: 'a>(
