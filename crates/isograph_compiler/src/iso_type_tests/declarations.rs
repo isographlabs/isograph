@@ -168,6 +168,34 @@ fn an_argument_after_text_that_did_not_parse_is_not_compared_with_a_parameter() 
 }
 
 #[test]
+fn a_type_argument_that_can_be_in_text_that_did_not_parse_is_not_counted() {
+    for (text, expected) in [
+        (
+            "iso(`struct Pair<A 5>(A)`) iso(`field Root.p to Pair<String, Number>`)",
+            ["5"].as_slice(),
+        ),
+        (
+            "iso(`struct Pair<A, B>(A)`) iso(`field Root.p to Pair<String 5>`)",
+            &["5"],
+        ),
+        (
+            "iso(`struct Pair<A, B 5>(A)`) iso(`field Root.p to Pair<String>`)",
+            &["5", "Pair<String>"],
+        ),
+        (
+            "iso(`field Root.f<A 5>(a: A)`) iso(`field Root.p { f<String, Number>(\"a\") }`)",
+            &["5"],
+        ),
+        (
+            "iso(`field Root.f<A, B>(a: A, b: B)`) iso(`field Root.p { f<String 5>(\"a\", 1) }`)",
+            &["5"],
+        ),
+    ] {
+        assert_eq!(mistakes(text), expected, "{text}");
+    }
+}
+
+#[test]
 fn a_second_definition_of_an_entity_is_checked_and_a_use_of_the_entity_has_no_error() {
     let db = db_with_fixture(
         "iso(`struct User { a: Number }`) iso(`struct User { b: Missing }`) \

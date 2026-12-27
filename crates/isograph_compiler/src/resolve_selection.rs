@@ -10,10 +10,12 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::WithSpan;
 
-use crate::declaration::{invalid_type, resolve_type_arguments, resolve_type_with};
+use crate::declaration::{
+    invalid_type, resolve_type_arguments, resolve_type_with, shorter_list_is_complete,
+};
 use crate::declaration_index::{literals_defining, owners_defining};
 use crate::entity_definition::{entity_definition, variant_payload};
-use crate::field_declaration::{selected_target, selected_type};
+use crate::field_declaration::{field_definition, selected_target, selected_type};
 use crate::schema::{literal_item, selectable_name_locations};
 use crate::validation::{
     EnumSelection, NonEnumType, ParentType, ReplaceableSelection, expected_enum_message,
@@ -415,6 +417,7 @@ fn instantiate<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     selected: SelectedField,
+    written: Option<&TypeArguments>,
     own: Vec<IsoType>,
     report: &mut impl FnMut(String),
 ) -> Option<Instantiation> {
@@ -424,6 +427,9 @@ fn instantiate<TProfile: CompilationProfile>(
     } = selected;
     let types = field_type_parameters(db, client, field).as_ref().ok()?;
     if types.own.len() != own.len() {
+        let definition = field_definition(db, client, field).ok()?;
+        let parameters = definition.type_parameters().and_then(Result::ok);
+        shorter_list_is_complete(own.len(), written, types.own.len(), parameters)?;
         report(format!(
             "Wrong number of type arguments: `{}` takes {}, and this selection passes {}.",
             field.selectable,
@@ -463,7 +469,7 @@ pub(crate) fn selection_details<TProfile: CompilationProfile>(
     type_arguments: Option<&TypeArguments>,
 ) -> Option<SelectionDetails> {
     let own = written_arguments(db, client, scope, type_arguments, &mut |_| {})?;
-    let applied = instantiate(db, client, selected, own, &mut |_| {})?;
+    let applied = instantiate(db, client, selected, type_arguments, own, &mut |_| {})?;
     SelectionDetails {
         type_: selected_type(db, client, applied.selected.reference()).and_then(Result::ok),
         type_arguments: applied.type_arguments,
@@ -520,12 +526,13 @@ pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
     replaceable: Option<ReplaceableSelection<'_>>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) -> Option<(SelectableKey, Option<ResolvedSelection>)> {
-    let own = written_arguments(db, client, scope, selection.type_arguments.as_ref(), report);
+    let written = selection.type_arguments.as_ref();
+    let own = written_arguments(db, client, scope, written, report);
     let name = selection.name.map(|name| name.0.unchecked_conversion());
     let selected = resolve_on_record(db, client, record, name, replaceable, report)?;
     let field = selected.field;
     let applied = own.and_then(|own| {
-        instantiate(db, client, selected, own, &mut |message| {
+        instantiate(db, client, selected, written, own, &mut |message| {
             report(Diagnostic::new(message, LiteralSpan(name.location)));
         })
     });

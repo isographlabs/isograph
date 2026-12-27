@@ -7,15 +7,17 @@ use iso_types::{EntityType, IsoType, NamedEntity, Payload, Shape, TypeParameterN
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, TypeAnnotation, TypeArgumentList, TypeParameterList,
-    TypeParameterNameWrapper, WrappedType, every_item, items_that_parsed,
+    TypeParameterNameWrapper, WrappedType, complete, every_item, items_that_parsed,
 };
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use span::{Span, WithSpan};
 
 use crate::directive_set::{directive_named, id_directive, readonly_directive_of};
 use crate::entity_definition::{
-    entity_definition, named_type_head, record_key_type, variant_payload, wrapper_payload,
+    entity_definition, entity_definitions, named_type_head, record_key_type, variant_payload,
+    wrapper_payload,
 };
+use crate::resolve_selection::TypeArguments;
 use crate::schema::unknown_entity_diagnostic;
 use crate::validation::{DirectiveTarget, check_directives};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
@@ -371,12 +373,37 @@ pub(crate) fn resolve_entity_type_with<TProfile: CompilationProfile>(
         .ok_or_else(invalid_type)?
         .apply(arguments?)
         .map_err(|error| {
-            report(Diagnostic::new(
-                error.to_string(),
-                LiteralSpan(annotation.location),
-            ));
+            let arguments = annotation.item.arguments.as_ref();
+            let parameters = entity_definitions(db, client, name)
+                .next()
+                .and_then(|definition| definition.literal.item.type_parameters.as_ref())
+                .and_then(|list| list.as_ref().ok())
+                .map(|list| list.item.reference());
+            if shorter_list_is_complete(error.passed, arguments, error.declared, parameters)
+                .is_some()
+            {
+                report(Diagnostic::new(
+                    error.to_string(),
+                    LiteralSpan(annotation.location),
+                ));
+            }
             invalid_type()
         })?
+}
+
+/// `None` when the shorter of both lists can hold more than its number says.
+pub(crate) fn shorter_list_is_complete(
+    passed: usize,
+    arguments: Option<&TypeArguments>,
+    declared: usize,
+    parameters: Option<&TypeParameterList>,
+) -> Option<()> {
+    if passed < declared {
+        let arguments = arguments.into_iter().flatten();
+        complete(arguments.flat_map(|list| list.item.0.iter()))
+    } else {
+        complete(parameters.into_iter().flat_map(|list| list.0.iter()))
+    }
 }
 
 /// `resolve` is called for each argument that parsed. `Err` when an argument
