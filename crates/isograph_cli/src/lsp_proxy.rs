@@ -73,7 +73,10 @@ pub(crate) enum ProxyError {
     Editor(ReadMessageError),
     #[error("reading from the daemon: {0}")]
     Daemon(ReadMessageError),
-    #[error("the isograph daemon crashed and is started again; `isograph logs` shows its log")]
+    #[error(
+        "the isograph daemon crashed and is started again; `{} logs` shows its log",
+        crate::executable_name()
+    )]
     DaemonCrashed,
     #[error("{0}")]
     ReconnectFailed(DaemonNotRunning),

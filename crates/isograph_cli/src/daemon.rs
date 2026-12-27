@@ -1,5 +1,6 @@
 use std::ops::ControlFlow;
 
+use common_lang_types::Plugin;
 use freddie_timer::TimerEffect;
 use isograph_compiler::{CompilationProfile, ProjectGlobs};
 use prelude::Postfix;
@@ -19,7 +20,11 @@ use crate::timer::TimerPayload;
 use crate::watch::{DiskRequest, ReadProjectError, Watcher};
 use crate::write_artifacts::{ArtifactWriter, ComparedArtifacts, WriteArtifactsError};
 
-pub fn run<TProfile: CompilationProfile>(config_path: ConfigPath, port_path: PortFilePath) {
+pub fn run<TProfile: CompilationProfile>(
+    config_path: ConfigPath,
+    port_path: PortFilePath,
+    plugins: &'static [Plugin],
+) {
     unwind_panics_on_this_thread();
     let runtime = match tokio::runtime::Builder::new_current_thread()
         .enable_all()
@@ -31,7 +36,7 @@ pub fn run<TProfile: CompilationProfile>(config_path: ConfigPath, port_path: Por
             return;
         }
     };
-    runtime.block_on(serve::<TProfile>(config_path, port_path));
+    runtime.block_on(serve::<TProfile>(config_path, port_path, plugins));
     // Dropping the runtime would wait for a config script that never ends.
     runtime.shutdown_background();
 }
@@ -56,7 +61,11 @@ fn unwind_panics_on_this_thread() {
     std::panic::set_hook(hook.boxed());
 }
 
-async fn serve<TProfile: CompilationProfile>(config_path: ConfigPath, port_path: PortFilePath) {
+async fn serve<TProfile: CompilationProfile>(
+    config_path: ConfigPath,
+    port_path: PortFilePath,
+    plugins: &'static [Plugin],
+) {
     let (event_tx, event_rx) = unbounded_channel::<IsographEvent>();
     let (effect_tx, effect_rx) = unbounded_channel::<IsographEffect>();
     let (disk_tx, disk_rx) = unbounded_channel::<DiskRequest>();
@@ -84,7 +93,7 @@ async fn serve<TProfile: CompilationProfile>(config_path: ConfigPath, port_path:
         return;
     };
     let (compiler_client, client_ids) = ClientIdSource::new();
-    let mut state = IsographState::<TProfile>::new(config_path.clone(), compiler_client);
+    let mut state = IsographState::<TProfile>::new(config_path.clone(), compiler_client, plugins);
 
     let mut watcher = match crate::watch::start(disk_tx.clone(), config_path.directory()) {
         Ok(watcher) => watcher,
@@ -473,6 +482,7 @@ mod tests {
         super::serve::<TestProfile>(
             config_path_for_test(project.path().join("missing").reference()),
             port_path.clone(),
+            &[],
         )
         .await;
         assert_eq!(
@@ -496,6 +506,7 @@ mod tests {
             super::serve::<TestProfile>(
                 config_path,
                 port_file(project.path().join("isograph.lock").as_path()),
+                &[],
             ),
         )
         .await

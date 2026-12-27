@@ -3,7 +3,8 @@ use std::hash::Hash;
 use std::marker::PhantomData;
 
 use common_lang_types::{
-    ClientId, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, RelativePathToSourceFile,
+    ClientId, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, Plugin,
+    RelativePathToSourceFile,
 };
 use pico::{Database, SourceId, Storage};
 use pico_macros::{Db, Source, memo};
@@ -19,17 +20,32 @@ pub struct IsographDb<TProfile: CompilationProfile> {
     disk_file_map: DiskFileMap,
     #[tracked]
     editor_buffer_map: EditorBufferMap,
+    /// A memo can read this field, although Pico does not track it, because
+    /// its value never changes after the database is created.
+    plugins: &'static [Plugin],
     phantom_data: PhantomData<TProfile>,
 }
 
+/// A database without plugins.
 impl<TProfile: CompilationProfile> Default for IsographDb<TProfile> {
     fn default() -> Self {
+        Self::new(&[])
+    }
+}
+
+impl<TProfile: CompilationProfile> IsographDb<TProfile> {
+    pub fn new(plugins: &'static [Plugin]) -> Self {
         Self {
             storage: Storage::default(),
             disk_file_map: DiskFileMap::default(),
             editor_buffer_map: EditorBufferMap::default(),
+            plugins,
             phantom_data: PhantomData,
         }
+    }
+
+    pub fn plugins(&self) -> &'static [Plugin] {
+        self.plugins
     }
 }
 

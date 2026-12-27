@@ -161,7 +161,7 @@ fn entities(state: &IsographState<TestProfile>) -> String {
 /// Answers the request of `isograph compile` with the state, the reader and the
 /// writer of the daemon.
 fn compile(config_path: &ConfigPath) -> (IsographState<TestProfile>, Vec<CompilerErrorReport>) {
-    let mut state = IsographState::<TestProfile>::new(config_path.clone(), ClientId(0));
+    let mut state = IsographState::<TestProfile>::new(config_path.clone(), ClientId(0), &[]);
     let (sender, responses) = crossbeam::channel::unbounded();
     let client = start_client(&mut state, sender);
     let (event_tx, mut event_rx) = unbounded_channel();
