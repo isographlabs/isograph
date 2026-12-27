@@ -4,11 +4,11 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, Diagnostic, RelativePathToSourceFile,
+    AbsolutePath, CurrentWorkingDirectory, Diagnostic, Plugin, RelativePathToSourceFile,
     relative_path_from_absolute_and_working_directory,
 };
 use isograph_compiler::{
-    ArtifactFolder, CompilationProfile, ConfigResult, DirectoryWalk, IncludeFile, ProjectGlobs,
+    ArtifactFolder, CompilationProfile, DirectoryWalk, IncludeFile, ProjectGlobs,
 };
 use notify::event::{EventAttributes, MetadataKind, ModifyKind};
 use notify::{Event, EventHandler, EventKind, RecommendedWatcher, RecursiveMode, WatcherKind};
@@ -20,7 +20,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tracing::{debug, error, info, warn};
 
 use crate::deletable_folder::{FolderId, folder_id};
-use crate::discover::ConfigPath;
+use crate::discover::{ConfigPath, ProjectFiles};
 use crate::event::{ArtifactsChangedEvent, ConfigChangedEvent, DiskScanEvent, ProjectRequest};
 
 const DEBOUNCE: Duration = Duration::from_millis(100);
@@ -241,18 +241,22 @@ fn is_replaced(events: &[DebouncedEvent], folder: &Path) -> bool {
     })
 }
 
-/// Reads the config and every source file that its globs match.
+/// Reads the config, every source file that its globs match and the files of
+/// its plugins.
 pub(crate) fn read_project<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
+    plugins: &[Plugin],
     on_unreadable: impl FnMut(UnreadableFileError),
-) -> (ConfigChangedEvent, ConfigResult<ProjectGlobs>) {
+) -> (ConfigChangedEvent, ProjectFiles) {
     let config = crate::discover::read_config(config_path);
-    let globs = isograph_compiler::config_globs(config.reference());
-    let scan = match globs.as_ref() {
-        Ok(globs) => scan_project::<TProfile>(config_path, globs, on_unreadable),
-        Err(_) => DiskScanEvent::default(),
-    };
-    (ConfigChangedEvent { config, scan }, globs)
+    let directory = config_path.directory();
+    let files = ProjectFiles::new(config.reference(), directory, plugins);
+    let mut scan = files
+        .globs
+        .as_ref()
+        .map_or_default(|globs| scan_project::<TProfile>(config_path, globs, on_unreadable));
+    read_plugin_files(&mut scan, files.reference(), directory);
+    (ConfigChangedEvent { config, scan }, files)
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -267,9 +271,10 @@ pub(crate) enum ReadProjectError {
 /// path of a source file is not UTF-8. An invalid config is not a failure.
 pub(crate) fn try_read_project<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
-) -> Result<(ConfigChangedEvent, ConfigResult<ProjectGlobs>), ReadProjectError> {
+    plugins: &[Plugin],
+) -> Result<(ConfigChangedEvent, ProjectFiles), ReadProjectError> {
     let mut first_error = None;
-    let project = read_project::<TProfile>(config_path, |error| {
+    let project = read_project::<TProfile>(config_path, plugins, |error| {
         first_error.get_or_insert(error);
     });
     match first_error {
@@ -296,8 +301,55 @@ fn whole_project() -> BTreeMap<RelativePathToSourceFile, SourceFileEvent> {
     )])
 }
 
+/// Reads the source files that `events` can have changed, and every file of a
+/// plugin if one of `events` is a change.
+pub(crate) fn scan_changes<TProfile: CompilationProfile>(
+    events: &[DebouncedEvent],
+    files: &ProjectFiles,
+    config_path: &ConfigPath,
+) -> DiskScanEvent {
+    let mut result = files
+        .globs
+        .as_ref()
+        .and_then(|globs| {
+            let changes = categorize_and_filter_events(events, globs, config_path)?;
+            scan::<TProfile>(config_path, globs, changes, warn_unreadable).wrap_some()
+        })
+        .unwrap_or_default();
+    if events.iter().any(|event| change_of(event).is_some()) {
+        read_plugin_files(&mut result, files, config_path.directory());
+    }
+    result
+}
+
+/// A link is read under its own path, because the config names that path.
+fn read_plugin_files(
+    scan: &mut DiskScanEvent,
+    files: &ProjectFiles,
+    config_directory: CurrentWorkingDirectory,
+) {
+    files
+        .plugin_files
+        .iter()
+        .flatten()
+        .copied()
+        .for_each(|file| {
+            let path = config_directory.join(file);
+            match std::fs::read_to_string(path.as_path()) {
+                Ok(text) => scan.files.push((file, text.wrap_ok())),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                    scan.complete_subtrees.insert(file);
+                }
+                Err(error) => {
+                    let error = UnreadableFileError { path, error };
+                    scan.files.push((file, error.diagnostic().wrap_err()));
+                }
+            }
+        });
+}
+
 /// Reads what changed at the paths of `changes`.
-pub(crate) fn scan<TProfile: CompilationProfile>(
+fn scan<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
     globs: &ProjectGlobs,
     changes: BTreeMap<RelativePathToSourceFile, SourceFileEvent>,
@@ -325,7 +377,44 @@ pub(crate) fn scan<TProfile: CompilationProfile>(
     scan
 }
 
-pub(crate) fn categorize_and_filter_events(
+/// `None` if the event changes no text and no path. Reading a file causes such
+/// events.
+fn change_of(event: &DebouncedEvent) -> Option<SourceFileEvent> {
+    if event.need_rescan() {
+        return SourceFileEvent::Rescan.wrap_some();
+    }
+    match event.kind {
+        EventKind::Access(_)
+        | EventKind::Other
+        | EventKind::Modify(
+            ModifyKind::Metadata(
+                MetadataKind::AccessTime
+                | MetadataKind::WriteTime
+                | MetadataKind::Extended
+                | MetadataKind::Other,
+            )
+            | ModifyKind::Other,
+        ) => None,
+        // A replacement can change a directory into a file even when the new
+        // file does not match a source glob.
+        EventKind::Any
+        | EventKind::Create(_)
+        | EventKind::Remove(_)
+        | EventKind::Modify(ModifyKind::Name(_) | ModifyKind::Any) => {
+            SourceFileEvent::Rescan.wrap_some()
+        }
+        // `Any` is what macOS and Linux report for new permissions, which can
+        // make a file readable.
+        EventKind::Modify(
+            ModifyKind::Data(_)
+            | ModifyKind::Metadata(
+                MetadataKind::Any | MetadataKind::Permissions | MetadataKind::Ownership,
+            ),
+        ) => SourceFileEvent::ReadFile.wrap_some(),
+    }
+}
+
+fn categorize_and_filter_events(
     events: &[DebouncedEvent],
     globs: &ProjectGlobs,
     config_path: &ConfigPath,
@@ -336,6 +425,9 @@ pub(crate) fn categorize_and_filter_events(
     }
     let mut changes = BTreeMap::new();
     for event in events {
+        let Some(change) = change_of(event) else {
+            continue;
+        };
         for path in &event.paths {
             let Ok(path) = AbsolutePath::try_from(path.clone()) else {
                 continue;
@@ -351,38 +443,14 @@ pub(crate) fn categorize_and_filter_events(
             else {
                 continue;
             };
-            match event.kind {
-                EventKind::Access(_)
-                | EventKind::Other
-                | EventKind::Modify(
-                    ModifyKind::Metadata(
-                        MetadataKind::AccessTime
-                        | MetadataKind::WriteTime
-                        | MetadataKind::Extended
-                        | MetadataKind::Other,
-                    )
-                    | ModifyKind::Other,
-                ) => continue,
-                // A replacement can change a directory into a file even
-                // when the new file does not match a source glob.
-                EventKind::Any
-                | EventKind::Create(_)
-                | EventKind::Remove(_)
-                | EventKind::Modify(ModifyKind::Name(_) | ModifyKind::Any) => {
+            match change {
+                SourceFileEvent::Rescan => {
                     changes.insert(relative, SourceFileEvent::Rescan);
                 }
-                // `Any` is what macOS and Linux report for new permissions,
-                // which can make a file readable.
-                EventKind::Modify(
-                    ModifyKind::Data(_)
-                    | ModifyKind::Metadata(
-                        MetadataKind::Any | MetadataKind::Permissions | MetadataKind::Ownership,
-                    ),
-                ) => {
-                    if !globs.matches_source_files(path.reference(), directory) {
-                        continue;
+                SourceFileEvent::ReadFile => {
+                    if globs.matches_source_files(path.reference(), directory) {
+                        changes.entry(relative).or_insert(SourceFileEvent::ReadFile);
                     }
-                    changes.entry(relative).or_insert(SourceFileEvent::ReadFile);
                 }
             }
         }
@@ -739,7 +807,9 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Instant;
 
-    use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
+    use common_lang_types::{
+        AbsolutePath, LibraryName, Plugin, PluginName, PluginPath, RelativePathToSourceFile,
+    };
     use isograph_compiler::{
         CompilationProfile, ExtractedIsoLiterals, HostLanguage, IncludeFile, ProjectGlobs,
     };
@@ -753,10 +823,10 @@ mod tests {
     use tokio::sync::mpsc::{UnboundedReceiver, unbounded_channel};
 
     use super::{
-        DiskRequest, SourceFileEvent, categorize_and_filter_events, changed_artifacts, scan,
-        scan_project, start, warn_unreadable,
+        DiskRequest, SourceFileEvent, categorize_and_filter_events, changed_artifacts,
+        read_project, scan, scan_changes, scan_project, start, warn_unreadable,
     };
-    use crate::discover::{ConfigPath, absolute_path_for_test};
+    use crate::discover::{ConfigPath, ProjectFiles, absolute_path_for_test};
     use crate::event::DiskScanEvent;
     use crate::state::{IsographState, handle};
     use crate::test_profile::source_path;
@@ -956,6 +1026,83 @@ mod tests {
             "a".wrap_some()
         );
         assert!(contents(h.state.reference(), "src/b.rs").is_none());
+    }
+
+    /// Ingests an event of a project whose plugin needs `api/schema.txt`.
+    fn ingest_with_plugin(h: &mut Harness, kind: EventKind, path: &str) {
+        let event = Event::new(kind).add_path(h.abs(path));
+        let files = ProjectFiles {
+            globs: h.globs.clone().wrap_some(),
+            plugin_files: BTreeSet::from([interned("api/schema.txt")]).wrap_some(),
+        };
+        let scan = scan_changes::<InHostProfile>(
+            &[DebouncedEvent::new(event, Instant::now())],
+            files.reference(),
+            h.config_path.reference(),
+        );
+        handle(&mut h.state, scan.to());
+    }
+
+    const SAVED: EventKind = EventKind::Modify(ModifyKind::Data(DataChange::Any));
+
+    #[test]
+    fn each_change_in_the_project_reads_the_files_of_the_plugins() {
+        let mut h = Harness::new(&["src/**/*.in"]);
+        h.write("api/schema.txt", "1");
+        h.write("api/other.txt", "");
+        ingest_with_plugin(&mut h, EventKind::Any, "api");
+        assert_eq!(
+            contents(h.state.reference(), "api/schema.txt").as_deref(),
+            "1".wrap_some()
+        );
+        assert!(contents(h.state.reference(), "api/other.txt").is_none());
+
+        h.write("api/schema.txt", "2");
+        ingest_with_plugin(&mut h, SAVED, "docs/readme.txt");
+        assert_eq!(
+            contents(h.state.reference(), "api/schema.txt").as_deref(),
+            "2".wrap_some()
+        );
+
+        std::fs::remove_file(h.abs("api/schema.txt")).expect("the test wrote the file");
+        ingest_with_plugin(&mut h, SAVED, "api/schema.txt");
+        assert!(contents(h.state.reference(), "api/schema.txt").is_none());
+    }
+
+    const SCHEMA: Plugin = Plugin {
+        name: PluginName("schema"),
+        library: LibraryName("schema"),
+        files: |_| PluginPath("schema.txt".to_owned()).wrap_vec().wrap_ok(),
+        declarations: |_, _, _| Default::default(),
+    };
+
+    #[test]
+    fn a_wrong_glob_does_not_affect_the_files_of_plugins() {
+        let h = Harness::new(&[]);
+        h.write(
+            "isograph.config.json",
+            r#"{ "source_files": ["a**"], "plugins": { "schema": {} } }"#,
+        );
+        h.write("schema.txt", "");
+        let mut state = IsographState::<InHostProfile>::new(
+            h.config_path.clone(),
+            isograph_compiler::ClientId(0),
+            &[SCHEMA],
+        );
+        let (change, _) =
+            read_project::<InHostProfile>(h.config_path.reference(), &[SCHEMA], warn_unreadable);
+        handle(&mut state, change.to());
+        let db = state.db.reference();
+        let client = isograph_compiler::ClientId(1);
+        assert!(isograph_compiler::project_globs(db).is_err());
+        assert_eq!(
+            isograph_compiler::unreadable_plugin_files(db, client).as_slice(),
+            []
+        );
+        assert!(
+            !isograph_compiler::source_file_paths(db, client)
+                .contains(interned("schema.txt").reference())
+        );
     }
 
     #[test]

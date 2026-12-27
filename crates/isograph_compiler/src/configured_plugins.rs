@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use common_lang_types::{
-    Diagnostic, FileSpan, Plugin, PluginName, PluginPath, RelativePathToSourceFile,
+    ArtifactFolder, CurrentWorkingDirectory, Diagnostic, FileSpan, Plugin, PluginName, PluginPath,
+    RelativePathToSourceFile,
 };
 use isograph_config::IsographProjectConfig;
 use pico_macros::memo;
@@ -10,8 +11,9 @@ use serde::Deserialize;
 use serde_json::value::RawValue;
 use span::Span;
 
+use crate::database::file_read_error;
 use crate::project_config::{compiler_config, config_globs};
-use crate::{CompilationProfile, ConfigFile, ConfigText, IsographDb};
+use crate::{ClientId, CompilationProfile, ConfigFile, ConfigText, IsographDb, file_contents};
 
 /// A plugin that the config names.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -28,20 +30,33 @@ pub struct ConfiguredPlugin {
 pub fn configured_plugins<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
 ) -> Vec<ConfiguredPlugin> {
-    compiler_config(db).as_ref().map_or_default(|config| {
-        read_plugin_sections(config, db.plugins())
-            .filter_map(Result::ok)
-            .collect()
-    })
+    match (
+        compiler_config(db),
+        db.get_singleton::<CurrentWorkingDirectory>(),
+    ) {
+        (Ok(config), Some(directory)) => {
+            read_plugin_sections(config, directory.dereference(), db.plugins())
+                .filter_map(Result::ok)
+                .collect()
+        }
+        (Err(_), _) | (_, None) => Vec::new(),
+    }
 }
 
 #[memo]
 pub fn config_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
 ) -> Vec<Diagnostic<Option<FileSpan>>> {
-    match db.get_singleton::<ConfigFile>() {
-        Some(file) => errors_in_config(file, db.plugins()),
-        None => Diagnostic::new("The database has no config.", None).wrap_vec(),
+    match (
+        db.get_singleton::<ConfigFile>(),
+        db.get_singleton::<CurrentWorkingDirectory>(),
+    ) {
+        (Some(file), Some(directory)) => {
+            errors_in_config(file, directory.dereference(), db.plugins())
+        }
+        (None, _) | (_, None) => {
+            Diagnostic::new("The database has no config or no config directory.", None).wrap_vec()
+        }
     }
 }
 
@@ -49,10 +64,11 @@ pub fn config_errors<TProfile: CompilationProfile>(
 /// the section `plugins`.
 pub fn errors_in_config(
     file: &ConfigFile,
+    config_directory: CurrentWorkingDirectory,
     plugins: &[Plugin],
 ) -> Vec<Diagnostic<Option<FileSpan>>> {
     let of_plugins = file.parse().map_or_default(|config| {
-        read_plugin_sections(config.reference(), plugins)
+        read_plugin_sections(config.reference(), config_directory, plugins)
             .filter_map(Result::err)
             .map(|error| error.map_location(|key| section_span(file, key)))
             .collect::<Vec<_>>()
@@ -64,19 +80,56 @@ pub fn errors_in_config(
         .collect()
 }
 
+/// An error for each file that a plugin needs and that `client` cannot read.
+#[memo]
+pub fn unreadable_plugin_files<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> Vec<Diagnostic<Option<FileSpan>>> {
+    configured_plugins(db)
+        .iter()
+        .flat_map(|configured| {
+            configured
+                .files
+                .iter()
+                .map(|file| (configured.plugin, file.dereference()))
+        })
+        .filter_map(|(name, file)| {
+            if file_contents(db, client, file).is_some() {
+                return None;
+            }
+            let message = match file_read_error(db, client, file) {
+                Some(error) => {
+                    format!(
+                        "The plugin `{name}` cannot read `{file}`. {}",
+                        error.message
+                    )
+                }
+                None => {
+                    format!("The plugin `{name}` needs the file `{file}`, which does not exist.")
+                }
+            };
+            let span = section_span(db.get_singleton::<ConfigFile>()?, name.0);
+            Diagnostic::new(message, span).wrap_some()
+        })
+        .collect()
+}
+
 /// The plugin of each key of the section `plugins`. The location of an error is
 /// the key.
-fn read_plugin_sections<'a>(
+pub fn read_plugin_sections<'a>(
     config: &'a IsographProjectConfig,
+    config_directory: CurrentWorkingDirectory,
     plugins: &'a [Plugin],
 ) -> impl Iterator<Item = Result<ConfiguredPlugin, Diagnostic<&'a str>>> {
+    let artifact_folder = config_directory.join_artifact_folder(config.artifact_folder.reference());
     config.plugins.iter().map(move |(key, section)| {
         let plugin = plugins
             .iter()
             .find(|plugin| plugin.name.0 == key)
             .ok_or_else(|| Diagnostic::new(unknown_plugin(key, plugins), key.as_str()))?;
-        let files =
-            plugin_files(plugin, section).map_err(|error| error.map_location(|()| key.as_str()))?;
+        let files = plugin_files(plugin, section, artifact_folder.reference())
+            .map_err(|error| error.map_location(|()| key.as_str()))?;
         ConfiguredPlugin {
             plugin: plugin.name,
             config: section.clone(),
@@ -104,6 +157,7 @@ fn unknown_plugin(name: &str, plugins: &[Plugin]) -> String {
 fn plugin_files(
     plugin: &Plugin,
     section: &serde_json::Value,
+    artifact_folder: &ArtifactFolder,
 ) -> Result<Vec<RelativePathToSourceFile>, Diagnostic<()>> {
     let name = plugin.name;
     (plugin.files)(section)
@@ -116,15 +170,28 @@ fn plugin_files(
         })?
         .into_iter()
         .map(|PluginPath(path)| {
-            RelativePathToSourceFile::in_config_directory(path.as_str()).ok_or_else(|| {
-                Diagnostic::new(
+            let file =
+                RelativePathToSourceFile::in_config_directory(path.as_str()).ok_or_else(|| {
+                    Diagnostic::new(
+                        format!(
+                            "The plugin `{name}` cannot read `{path}`, because it is not in the \
+                             folder of the config file."
+                        ),
+                        (),
+                    )
+                })?;
+            let absolute = artifact_folder.config_directory().join(file);
+            if absolute.as_path().starts_with(artifact_folder.as_path()) {
+                return Diagnostic::new(
                     format!(
-                        "The plugin `{name}` cannot read `{path}`, because it is not in the \
-                         folder of the config file."
+                        "The plugin `{name}` cannot read `{path}`, because it is in the folder of \
+                         the generated files."
                     ),
                     (),
                 )
-            })
+                .wrap_err();
+            }
+            file.wrap_ok()
         })
         .collect()
 }
@@ -146,14 +213,17 @@ fn section_span(file: &ConfigFile, name: &str) -> Option<FileSpan> {
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::{Plugin, RelativePathToSourceFile};
+    use common_lang_types::{Diagnostic, Plugin, RelativePathToSourceFile};
     use intern::Lookup;
     use pico::Database;
     use prelude::Postfix;
     use serde_json::json;
 
-    use super::{ConfiguredPlugin, config_errors, configured_plugins, errors_in_config};
-    use crate::test_profile::{FILES, TestProfile};
+    use super::{
+        ConfiguredPlugin, config_errors, configured_plugins, errors_in_config,
+        unreadable_plugin_files,
+    };
+    use crate::test_profile::{CLIENT, FILES, TestProfile, config_directory};
     use crate::{ConfigFile, ConfigText, IsographDb, project_globs};
 
     fn path(path: &str) -> RelativePathToSourceFile {
@@ -163,7 +233,7 @@ mod tests {
     /// The message of each error, and the text at its location.
     fn errors(text: &str, plugins: &[Plugin]) -> Vec<(String, String)> {
         let file = ConfigFile::Readable(ConfigText::Json(text.to_owned()));
-        errors_in_config(file.reference(), plugins)
+        errors_in_config(file.reference(), config_directory(), plugins)
             .into_iter()
             .map(|error| {
                 let span = error.location.expect("the text is the file").0;
@@ -189,6 +259,11 @@ mod tests {
                 "The plugin `files` cannot read `../b.txt`, because it is not in the folder of the \
                  config file.",
             ),
+            (
+                "[\"__isograph/a.txt\"]",
+                "The plugin `files` cannot read `__isograph/a.txt`, because it is in the folder of \
+                 the generated files.",
+            ),
         ] {
             let text = format!(
                 "{{\n  \"source_files\": [],\n  \"plugins\": {{ \"files\": {section} }}\n}}"
@@ -213,6 +288,7 @@ mod tests {
     #[test]
     fn an_error_of_one_plugin_does_not_affect_the_rest_of_the_project() {
         let mut db = IsographDb::<TestProfile>::new(&[FILES]);
+        db.set(config_directory());
         db.set(ConfigFile::Readable(ConfigText::Json(
             json!({ "source_files": [], "plugins": { "files": ["a.txt"], "other": {} } })
                 .to_string(),
@@ -230,8 +306,35 @@ mod tests {
     }
 
     #[test]
+    fn a_file_that_a_plugin_cannot_read_is_an_error_of_the_config() {
+        let mut db = IsographDb::<TestProfile>::new(&[FILES]);
+        db.set(config_directory());
+        db.set(ConfigFile::Readable(ConfigText::Json(
+            r#"{ "source_files": [], "plugins": { "files": ["a.txt", "b.txt", "c.txt"] } }"#
+                .to_owned(),
+        )));
+        db.insert_disk_file(path("a.txt"), "A".to_owned());
+        db.set_disk_file(
+            path("b.txt"),
+            Diagnostic::new("The file could not be read: denied", None).wrap_err(),
+        );
+        let errors = unreadable_plugin_files(db.reference(), CLIENT);
+        assert_eq!(
+            errors
+                .iter()
+                .map(|error| error.message.lookup())
+                .collect::<Vec<_>>(),
+            [
+                "The plugin `files` cannot read `b.txt`. The file could not be read: denied",
+                "The plugin `files` needs the file `c.txt`, which does not exist.",
+            ]
+        );
+    }
+
+    #[test]
     fn a_plugin_that_the_config_does_not_name_is_not_configured() {
         let mut db = IsographDb::<TestProfile>::new(&[FILES]);
+        db.set(config_directory());
         db.set(ConfigFile::Readable(ConfigText::Json(
             r#"{ "source_files": [] }"#.to_owned(),
         )));

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use isograph_compiler::{ClientId, ProjectGlobs};
+use isograph_compiler::ClientId;
 use notify::event::{DataChange, ModifyKind};
 use notify::{Event, EventKind};
 use notify_debouncer_full::DebouncedEvent;
@@ -14,37 +14,33 @@ use tokio::sync::mpsc::unbounded_channel;
 
 use crate::compile::{CompilerErrorReport, project_errors};
 use crate::daemon::perform;
-use crate::discover::{ConfigPath, config_path};
+use crate::discover::{ConfigPath, ProjectFiles, config_path};
 use crate::effect::IsographEffect;
 use crate::event::IsographEvent;
 use crate::state::{IsographState, handle};
 use crate::test_profile::TestProfile;
-use crate::watch::{
-    categorize_and_filter_events, changed_artifacts, config_edit, read_project, scan,
-    warn_unreadable,
-};
+use crate::watch::{changed_artifacts, config_edit, read_project, scan_changes, warn_unreadable};
 use crate::write_artifacts::ArtifactWriter;
 
 const CONFIG: &str = "isograph.config.json";
 
-/// The state, the globs and the writer of a daemon, without its watcher and its
+/// The state, the files and the writer of a daemon, without its watcher and its
 /// timers.
 struct Daemon {
     state: IsographState<TestProfile>,
-    globs: Option<ProjectGlobs>,
+    files: ProjectFiles,
     writer: ArtifactWriter,
 }
 
 impl Daemon {
     fn start(config_path: ConfigPath) -> Self {
+        let (change, files) =
+            read_project::<TestProfile>(config_path.reference(), &[], warn_unreadable);
         let mut daemon = Self {
             state: IsographState::new(config_path, ClientId(0), &[]),
-            globs: None,
+            files,
             writer: ArtifactWriter::default(),
         };
-        let (change, globs) =
-            read_project::<TestProfile>(daemon.state.config_path.reference(), warn_unreadable);
-        daemon.globs = globs.ok();
         daemon.handle(change.to());
         daemon
     }
@@ -53,30 +49,23 @@ impl Daemon {
     fn paths_changed(&mut self, events: &[DebouncedEvent]) {
         let config_path = self.state.config_path.clone();
         if config_edit(events, config_path.reference()) {
-            let (change, globs) =
-                read_project::<TestProfile>(config_path.reference(), warn_unreadable);
+            let (change, files) =
+                read_project::<TestProfile>(config_path.reference(), &[], warn_unreadable);
             self.handle(change.to());
-            if let Ok(globs) = globs {
-                self.globs = globs.wrap_some();
+            if files.globs.is_some() {
+                self.files = files;
                 return;
             }
         }
-        let Some(globs) = self.globs.clone() else {
-            return;
-        };
-        if let Some(changes) =
-            categorize_and_filter_events(events, globs.reference(), config_path.reference())
-        {
-            let scan = scan::<TestProfile>(
-                config_path.reference(),
-                globs.reference(),
-                changes,
-                warn_unreadable,
-            );
+        let scan =
+            scan_changes::<TestProfile>(events, self.files.reference(), config_path.reference());
+        if !scan.complete_subtrees.is_empty() || !scan.files.is_empty() {
             self.handle(scan.to());
         }
-        if let Some(changed) = changed_artifacts(events, globs.reference(), config_path.reference())
-        {
+        let Some(globs) = self.files.globs.as_ref() else {
+            return;
+        };
+        if let Some(changed) = changed_artifacts(events, globs, config_path.reference()) {
             self.handle(changed.to());
         }
     }
@@ -170,7 +159,7 @@ impl Project {
         let files = files(self.folder.path());
         let restarted = Daemon::start(config_path);
         // Without a valid config, only the running daemon knows source files.
-        if restarted.globs.is_some() {
+        if restarted.files.globs.is_some() {
             assert_eq!(self.daemon.errors(), restarted.errors(), "{changes:?}");
         }
         assert_eq!(files, self::files(self.folder.path()), "{changes:?}");

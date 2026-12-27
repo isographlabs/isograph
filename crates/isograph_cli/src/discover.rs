@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::net::{Ipv4Addr, TcpStream};
@@ -7,9 +8,12 @@ use std::process::Command;
 
 use common_lang_types::{
     AbsolutePath, ConfigDirectoryNotUtf8, CurrentWorkingDirectory, Diagnostic, FileSpan, Plugin,
+    RelativePathToSourceFile,
 };
 use freddie_cli::Instance;
-use isograph_compiler::{ConfigFile, ConfigText, ProjectGlobs, config_globs, errors_in_config};
+use isograph_compiler::{
+    ConfigFile, ConfigText, ProjectGlobs, config_globs, errors_in_config, read_plugin_sections,
+};
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
@@ -208,7 +212,7 @@ pub(crate) fn load_project(config_path: &ConfigPath) -> Result<ProjectGlobs, Loa
 /// Fails with the first error of the config.
 pub(crate) fn check_config(config_path: &ConfigPath, plugins: &[Plugin]) -> Result<(), LoadError> {
     let file = checked_config(config_path, config_json(config_path)?);
-    match errors_in_config(file.reference(), plugins).first() {
+    match errors_in_config(file.reference(), config_path.directory(), plugins).first() {
         Some(error) => invalid_config(config_path, file.reference(), error).wrap_err(),
         None => ().wrap_ok(),
     }
@@ -226,6 +230,51 @@ fn invalid_config(
             .map(|span| config_location(file, span).range.start),
         message: error.message.to_string(),
     })
+}
+
+/// The files that the compiler loads. A mistake in the patterns of
+/// `source_files` does not affect the files of the plugins.
+pub(crate) struct ProjectFiles {
+    /// `None` if the config or a pattern is not valid.
+    pub globs: Option<ProjectGlobs>,
+    /// `None` if the config as a whole is not valid.
+    pub plugin_files: Option<BTreeSet<RelativePathToSourceFile>>,
+}
+
+impl ProjectFiles {
+    /// A plugin with an error in its section has no files.
+    pub(crate) fn new(
+        file: &ConfigFile,
+        config_directory: CurrentWorkingDirectory,
+        plugins: &[Plugin],
+    ) -> Self {
+        let plugin_files = file.parse().ok().map(|config| {
+            read_plugin_sections(config.reference(), config_directory, plugins)
+                .filter_map(Result::ok)
+                .flat_map(|configured| configured.files)
+                .collect::<BTreeSet<_>>()
+        });
+        Self {
+            globs: config_globs(file).ok(),
+            plugin_files,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn without_plugins(globs: ProjectGlobs) -> Self {
+        Self {
+            globs: globs.wrap_some(),
+            plugin_files: BTreeSet::new().wrap_some(),
+        }
+    }
+
+    /// Takes each part that is `None` from `previous`.
+    pub(crate) fn or(self, previous: Self) -> Self {
+        Self {
+            globs: self.globs.or(previous.globs),
+            plugin_files: self.plugin_files.or(previous.plugin_files),
+        }
+    }
 }
 
 /// Reads the config file, or runs it if it is a script.

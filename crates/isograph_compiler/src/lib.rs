@@ -46,7 +46,8 @@ pub use compiler_errors::{
     compiler_errors_in_file, editable_literal_start, unreadable_source_files,
 };
 pub use configured_plugins::{
-    ConfiguredPlugin, config_errors, configured_plugins, errors_in_config,
+    ConfiguredPlugin, config_errors, configured_plugins, errors_in_config, read_plugin_sections,
+    unreadable_plugin_files,
 };
 pub use database::{
     DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, IsographDb, document_language,
@@ -91,9 +92,7 @@ use iso_literals::{errors_around_iso_literals_in_file, iso_literal, iso_literal_
 pub use iso_types::{ARRAY, BOOLEAN, IsoType, NUMBER, ParentKey, ParentKeyKind, STRING, root_type};
 pub use iso_value_check::ConstructorShape;
 pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
-pub use project_config::{
-    ConfigFile, ConfigResult, ConfigText, artifact_folder, config_globs, project_globs,
-};
+pub use project_config::{ConfigFile, ConfigText, artifact_folder, config_globs, project_globs};
 pub use project_globs::{DirectoryWalk, PatternIndex, ProjectGlobs};
 pub use project_graph::{
     EntryPoint, EntryPointField, EntryPointSelection, GraphSelection, GraphSelectionItem,
