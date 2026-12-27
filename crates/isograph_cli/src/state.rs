@@ -3032,7 +3032,7 @@ mod tests {
         .event;
         assert!(matches!(
             fire_timer(&mut state, timer).as_slice(),
-            [IsographEffect::WriteBuiltIns(_)]
+            [IsographEffect::WriteProvidedFiles(_)]
         ));
         assert!(state.timers.guard(TimerPayload::CompileDebounce).is_none());
     }

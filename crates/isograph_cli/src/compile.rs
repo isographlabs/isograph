@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::ControlFlow;
 
 use common_lang_types::{AbsolutePath, Diagnostic, DiagnosticResult, RelativePathToSourceFile};
@@ -20,7 +20,7 @@ use crate::adapter::MissingWorkingDirectory;
 use crate::discover::ConfigPath;
 use crate::effect::{
     CompareArtifactsEffect, IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect,
-    WriteBuiltInsEffect, no_effects,
+    WriteProvidedFilesEffect, no_effects,
 };
 use crate::event::{
     AfterCompute, ArtifactCycleEvent, ArtifactsReplacedEvent, LiveSessions, ProjectRequest,
@@ -232,7 +232,7 @@ pub(crate) fn compile<TProfile: CompilationProfile>(
                 None
             };
             write
-                .or_else(|| write_built_ins(state))
+                .or_else(|| write_provided_files(state))
                 .into_iter()
                 .chain(notify_subscribers(state, reports.as_slice()))
                 .collect()
@@ -332,7 +332,7 @@ pub(crate) fn compile_for_request<TProfile: CompilationProfile>(
             }));
         }
         ControlFlow::Break(body) => {
-            effects.extend(write_built_ins(state));
+            effects.extend(write_provided_files(state));
             effects.extend(send_lsp_response(
                 state.live_sessions.reference(),
                 request,
@@ -408,16 +408,16 @@ fn generate_artifacts<TProfile: CompilationProfile>(
 
 /// The file of the built-in entities does not depend on the errors of the
 /// project. Returns `None` if the config is not valid or if the writer stopped.
-fn write_built_ins<TProfile: CompilationProfile>(
+fn write_provided_files<TProfile: CompilationProfile>(
     state: &IsographState<TProfile>,
 ) -> Option<IsographEffect> {
     let input = state.compile_input();
     if input.artifact_cycle.is_some() {
         return None;
     }
-    IsographEffect::WriteBuiltIns(WriteBuiltInsEffect {
+    IsographEffect::WriteProvidedFiles(WriteProvidedFilesEffect {
         folder: artifact_folder(input.db).as_ref().ok()?.clone(),
-        file: built_ins_file(),
+        files: ArtifactFiles(BTreeMap::from([built_ins_file()])),
         version: state.version,
     })
     .wrap_some()
@@ -997,7 +997,7 @@ mod tests {
 
 #[cfg(test)]
 mod generation_tests {
-    use std::collections::BTreeSet;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::Path;
 
     use common_lang_types::RelativePathToSourceFile;
@@ -1119,11 +1119,14 @@ mod generation_tests {
     }
 
     fn assert_writes_only_the_built_ins(effects: &[IsographEffect]) {
-        let [IsographEffect::WriteBuiltIns(write)] = effects else {
+        let [IsographEffect::WriteProvidedFiles(write)] = effects else {
             panic!("expected one write of the built-ins, found {effects:?}");
         };
         assert_eq!(write.folder, folder());
-        assert_eq!(write.file, isograph_compiler::built_ins_file());
+        assert_eq!(
+            write.files,
+            ArtifactFiles(BTreeMap::from([isograph_compiler::built_ins_file()]))
+        );
     }
 
     #[test]
@@ -1362,7 +1365,7 @@ mod generation_tests {
             .filter(|effect| {
                 matches!(
                     effect,
-                    IsographEffect::WriteBuiltIns(_)
+                    IsographEffect::WriteProvidedFiles(_)
                         | IsographEffect::WriteArtifacts(_)
                         | IsographEffect::SendLspResponse(_)
                 )
@@ -1371,7 +1374,7 @@ mod generation_tests {
         assert!(matches!(
             writes_and_response.as_slice(),
             [
-                IsographEffect::WriteBuiltIns(_),
+                IsographEffect::WriteProvidedFiles(_),
                 IsographEffect::SendLspResponse(_)
             ]
         ));
