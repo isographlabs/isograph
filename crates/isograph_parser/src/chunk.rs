@@ -160,6 +160,11 @@ impl ChunkedLevel {
             }
             slots.push(slot);
         }
+        if let Some(Ok(last)) = slots.last_mut().map(|slot| slot.item.as_mut())
+            && let SlotEnd::UnclosedBracket = parent.slot_end()
+        {
+            last.end = SlotEnd::UnclosedBracket;
+        }
         slots
     }
 }
@@ -250,7 +255,8 @@ pub struct Slot<T, E> {
 pub enum SlotEnd {
     /// A separator, or the end of the list.
     Separator,
-    /// An unclosed bracket, which holds the items after it.
+    /// An unclosed bracket in the slot, which holds the items after it, or the
+    /// end of a list whose own bracket is not closed.
     UnclosedBracket,
 }
 

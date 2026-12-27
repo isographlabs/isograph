@@ -122,6 +122,17 @@ fn an_argument_for_a_parameter_that_did_not_parse_is_not_one_too_many() {
 }
 
 #[test]
+fn the_number_of_arguments_in_an_unclosed_bracket_is_not_reported_as_wrong() {
+    for arguments in ["(1", "(1\n 2\n 3"] {
+        let text = format!(
+            "iso(`field Root.take(n: Number, m: Number)`) \
+             iso(`field Root.page {{ take{arguments} }}`)"
+        );
+        assert_eq!(mistakes(text.as_str()), ["("], "{arguments}");
+    }
+}
+
+#[test]
 fn a_second_definition_of_an_entity_is_checked_and_a_use_of_the_entity_has_no_error() {
     let db = db_with_fixture(
         "iso(`struct User { a: Number }`) iso(`struct User { b: Missing }`) \
