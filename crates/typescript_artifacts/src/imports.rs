@@ -11,7 +11,7 @@ use prelude::{ErrClone, Postfix};
 
 use crate::TypeScriptLiteralContext;
 use crate::identifier::{Identifier, IdentifierError, PropertyName};
-use crate::iso_type::typescript_type;
+use crate::iso_type::typescript_entity_type;
 use crate::module::TypeParam;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
@@ -319,7 +319,12 @@ impl ModuleImports {
         owner: TypeOwner,
         target: &IsoType,
     ) -> Result<TypeScriptType, IdentifierError> {
-        typescript_type(target, owner, self)
+        match target {
+            IsoType::Parameter(name) => self
+                .identifier(LocalName::TypeParameter((owner, name.dereference())))
+                .map(TypeScriptType::reference),
+            IsoType::Entity(entity) => typescript_entity_type(entity, owner, self),
+        }
     }
 
     pub(crate) fn type_arguments(

@@ -17,19 +17,6 @@ use crate::module::{
 use crate::names::{READONLY_ARRAY, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE, variant_tag};
 use crate::param_type::return_type;
 
-pub(crate) fn typescript_type(
-    ty: &IsoType,
-    owner: TypeOwner,
-    imports: &mut ModuleImports,
-) -> Result<TypeScriptType, IdentifierError> {
-    match ty {
-        IsoType::Parameter(name) => imports
-            .identifier(LocalName::TypeParameter((owner, name.dereference())))
-            .map(TypeScriptType::reference),
-        IsoType::Entity(entity) => typescript_entity_type(entity, owner, imports),
-    }
-}
-
 pub(crate) fn typescript_entity_type(
     entity: &EntityType,
     owner: TypeOwner,
@@ -57,7 +44,7 @@ pub(crate) fn typescript_entity_type(
     let arguments = entity
         .arguments()
         .iter()
-        .map(|argument| typescript_type(argument, owner, imports))
+        .map(|argument| imports.iso_type(owner, argument))
         .collect::<Result<_, _>>()?;
     TypeScriptType::generic(name, arguments).wrap_ok()
 }
@@ -108,10 +95,10 @@ pub(crate) fn iso_type_alias(
         Shape::Struct(payload) => {
             let body = match payload {
                 Payload::Wrapper(ty) => match wrapper_form(ty.entity_name()) {
-                    WrapperForm::BrandedPrimitive => typescript_type(ty, owner, imports)?,
+                    WrapperForm::BrandedPrimitive => imports.iso_type(owner, ty)?,
                     WrapperForm::Object => TypeScriptType::Object(BTreeMap::from([(
                         MemberKey::Named(WRAPPER_VALUE.parse::<PropertyName>()?),
-                        typescript_type(ty, owner, imports)?,
+                        imports.iso_type(owner, ty)?,
                     )])),
                 },
                 Payload::Record(fields) => record(fields, owner, imports)?,
@@ -169,7 +156,7 @@ fn record(
         .iter()
         .map(|(key, ty)| {
             let key = MemberKey::Named(key.lookup().parse::<PropertyName>()?);
-            (key, typescript_type(ty, owner, imports)?).wrap_ok()
+            (key, imports.iso_type(owner, ty)?).wrap_ok()
         })
         .collect::<Result<_, _>>()
         .map(TypeScriptType::Object)
@@ -188,7 +175,7 @@ fn enum_type(
         )
         .map_err(IdentifierError::from);
     }
-    tagged_union(name, variants, |ty| typescript_type(ty, owner, imports))
+    tagged_union(name, variants, |ty| imports.iso_type(owner, ty))
 }
 
 pub(crate) fn tagged_union<V, E: From<NotIdentifierNameError>>(
