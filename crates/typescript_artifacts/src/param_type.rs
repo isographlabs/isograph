@@ -70,8 +70,8 @@ where
         )
     } else {
         let type_params = imports.field_parameters(db, client, field)?;
-        let parameters =
-            imports.parameters_type(field, TypeParam::arguments(type_params.as_slice()))?;
+        let args = TypeParam::arguments(type_params.as_slice());
+        let parameters = imports.field_type(field, FieldArtifact::ParametersType, args)?;
         (type_params, parameters)
     };
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
@@ -210,7 +210,7 @@ fn selected_type<TProfile: CompilationProfile>(
         SelectedTarget::Opaque => {
             let args = imports.type_arguments(owner, selection.type_arguments.as_slice())?;
             imports
-                .output_type(selection.name, args)
+                .field_type(selection.name, FieldArtifact::OutputType, args)
                 .map_err(Diagnostic::from)
         }
         SelectedTarget::WholeRecord(record) => {

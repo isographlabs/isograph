@@ -123,7 +123,7 @@ impl GeneratedModule {
 }
 
 /// One of the files in the folder of a field.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[expect(
     clippy::enum_variant_names,
     reason = "each variant is named after the artifact file that it stands for"
@@ -177,16 +177,13 @@ fn field_name(key: SelectableKey, suffix: &str) -> String {
     )
 }
 
-pub(crate) fn param_type_name(key: SelectableKey) -> String {
-    field_name(key, "param")
-}
-
-pub(crate) fn parameters_type_name(key: SelectableKey) -> String {
-    field_name(key, "parameters")
-}
-
-pub(crate) fn output_type_name(key: SelectableKey) -> String {
-    field_name(key, "output_type")
+pub(crate) fn field_type_name(key: SelectableKey, artifact: FieldArtifact) -> String {
+    let suffix = match artifact {
+        FieldArtifact::ParamType => "param",
+        FieldArtifact::ParametersType => "parameters",
+        FieldArtifact::OutputType => "output_type",
+    };
+    field_name(key, suffix)
 }
 
 pub(crate) fn constructed_field_name(key: SelectableKey) -> String {

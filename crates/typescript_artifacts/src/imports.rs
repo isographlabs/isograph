@@ -17,8 +17,8 @@ use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType
 use crate::names::{
     DISPOSABLE_TYPES, FieldArtifact, GeneratedModule, ITEM_CLEANUP_PAIR, PROPERTY_KEY,
     READONLY_ARRAY, RECORD, RESOLVER, RETURN_TYPE, RUNTIME, RecordPlanHash, constructed_field_name,
-    entity_alias, loadable_import_name, output_type_name, param_type_name, parameters_type_name,
-    read_name, record_plan_alias, resolver_alias,
+    entity_alias, field_type_name, loadable_import_name, read_name, record_plan_alias,
+    resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 
@@ -68,10 +68,9 @@ pub(crate) enum ImportedName {
     ResolverType(SelectableKey),
     EntityType(EntityName),
     IsoTypeAlias(EntityName),
-    OutputType(SelectableKey),
+    /// The type that a file of a field exports.
+    FieldType((SelectableKey, FieldArtifact)),
     Read(SelectableKey),
-    ParamType(SelectableKey),
-    ParametersType(SelectableKey),
     Loadable(LoadableHash),
     /// `import record_plan__<hash> from '<path to record_plans/hash>'`
     RecordPlan(RecordPlanHash),
@@ -123,14 +122,17 @@ impl LocalName {
             }
             Self::TypeParameter((_, name)) => type_identifier(name.lookup()),
             Self::UnusedParameter((_, name)) => Identifier::try_from(format!("_{name}")),
-            Self::ParamType(key) | Self::Import(ImportedName::ParamType(key)) => {
-                Identifier::try_from(param_type_name(key))
+            Self::ParamType(key) => {
+                Identifier::try_from(field_type_name(key, FieldArtifact::ParamType))
             }
-            Self::ParametersType(key) | Self::Import(ImportedName::ParametersType(key)) => {
-                Identifier::try_from(parameters_type_name(key))
+            Self::ParametersType(key) => {
+                Identifier::try_from(field_type_name(key, FieldArtifact::ParametersType))
             }
-            Self::OutputType(key) | Self::Import(ImportedName::OutputType(key)) => {
-                Identifier::try_from(output_type_name(key))
+            Self::OutputType(key) => {
+                Identifier::try_from(field_type_name(key, FieldArtifact::OutputType))
+            }
+            Self::Import(ImportedName::FieldType((key, artifact))) => {
+                Identifier::try_from(field_type_name(key, artifact))
             }
             Self::Read(key) | Self::Import(ImportedName::Read(key)) => {
                 Identifier::try_from(read_name(key))
@@ -209,10 +211,7 @@ impl ModuleImports {
                     ImportedName::EntityType(entity) | ImportedName::IsoTypeAlias(entity),
                 ) => entity,
                 LocalName::Import(
-                    ImportedName::Read(field)
-                    | ImportedName::OutputType(field)
-                    | ImportedName::ParamType(field)
-                    | ImportedName::ParametersType(field),
+                    ImportedName::Read(field) | ImportedName::FieldType((field, _)),
                 ) => match field.entity() {
                     FieldOwner::Entity(entity) => entity,
                     FieldOwner::EveryType => return None,
@@ -280,24 +279,15 @@ impl ModuleImports {
         TypeScriptType::generic(name, item.wrap_vec()).wrap_ok()
     }
 
-    /// The type that the `param_type.ts` of `field` exports.
-    pub(crate) fn param_type(
+    /// The type that the file `artifact` of `field` exports.
+    pub(crate) fn field_type(
         &mut self,
         field: SelectableKey,
+        artifact: FieldArtifact,
         args: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
-        self.identifier(LocalName::Import(ImportedName::ParamType(field)))
-            .map(|name| TypeScriptType::generic(name, args))
-    }
-
-    /// The type that the `parameters_type.ts` of `field` exports.
-    pub(crate) fn parameters_type(
-        &mut self,
-        field: SelectableKey,
-        args: Vec<TypeScriptType>,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.identifier(LocalName::Import(ImportedName::ParametersType(field)))
-            .map(|name| TypeScriptType::generic(name, args))
+        let name = LocalName::Import(ImportedName::FieldType((field, artifact)));
+        TypeScriptType::generic(self.identifier(name)?, args).wrap_ok()
     }
 
     /// `typeof <name>`, where `<name>` is the default export of the
@@ -389,16 +379,6 @@ impl ModuleImports {
     ) -> Result<TypeScriptType, IdentifierError> {
         let name = self.identifier(LocalName::Import(ImportedName::EntityType(entity)))?;
         TypeScriptType::typeof_query(name, Vec::new(), args).wrap_ok()
-    }
-
-    /// The type that the `output_type.ts` of `field` exports.
-    pub(crate) fn output_type(
-        &mut self,
-        field: SelectableKey,
-        args: Vec<TypeScriptType>,
-    ) -> Result<TypeScriptType, IdentifierError> {
-        self.identifier(LocalName::Import(ImportedName::OutputType(field)))
-            .map(|name| TypeScriptType::generic(name, args))
     }
 
     /// `typeof resolver`, where `resolver` is the function of `field`, imported
@@ -585,21 +565,13 @@ where
             relative_module(importer, GeneratedModule::Types),
             ImportSpecifier::renamed(entity.lookup(), local),
         ),
-        ImportedName::OutputType(key) => named_type(
-            artifact(key, FieldArtifact::OutputType),
-            ImportSpecifier::renamed(output_type_name(key).as_str(), local),
+        ImportedName::FieldType((key, file)) => named_type(
+            artifact(key, file),
+            ImportSpecifier::renamed(field_type_name(key, file).as_str(), local),
         ),
         ImportedName::Read(key) => named_type(
             artifact(key, FieldArtifact::OutputType),
             ImportSpecifier::renamed(read_name(key).as_str(), local),
-        ),
-        ImportedName::ParamType(key) => named_type(
-            artifact(key, FieldArtifact::ParamType),
-            ImportSpecifier::renamed(param_type_name(key).as_str(), local),
-        ),
-        ImportedName::ParametersType(key) => named_type(
-            artifact(key, FieldArtifact::ParametersType),
-            ImportSpecifier::renamed(parameters_type_name(key).as_str(), local),
         ),
         ImportedName::Loadable(key) => ImportedBinding {
             from: relative_module(importer, GeneratedModule::Loadables(key)),

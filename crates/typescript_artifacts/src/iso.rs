@@ -19,7 +19,7 @@ use crate::module::{
     ConditionalType, FunctionSignature, FunctionType, ThrowingFunction, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
-use crate::names::{GeneratedModule, loadable_hash};
+use crate::names::{FieldArtifact, GeneratedModule, loadable_hash};
 use crate::{TypeScriptLiteralContext, printed};
 
 const LITERAL_TYPE_PARAM: &str = "T";
@@ -61,7 +61,8 @@ where
             let target = target.map(ErrClone::clone_err).transpose()?;
             let directives = field_directive_set(db, client, key).clone_err()?;
             let type_params = imports.field_parameters(db, client, key)?;
-            let param = imports.param_type(key, TypeParam::arguments(type_params.as_slice()))?;
+            let args = TypeParam::arguments(type_params.as_slice());
+            let param = imports.field_type(key, FieldArtifact::ParamType, args)?;
             let returns = field_overload(
                 key,
                 param,
