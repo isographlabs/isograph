@@ -1,4 +1,4 @@
-use crate::type_parameter_for_path::{SelectingDeclaration, parameters};
+use crate::type_parameter_for_path::parameters;
 pub use iso_value_check::{
     ArgumentDefinition, ArgumentValue, ObjectArgumentValue, ParameterSource, VariantArgumentValue,
     WrapperArgumentValue,
@@ -825,7 +825,9 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
         .selection
         .as_ref()
         .map_err(|()| unparsed_selection(scope.owner))?;
-    let own_type_parameters = SelectingDeclaration::Loadable(loadable).type_parameters();
+    let own_type_parameters = parameters(loadable.type_parameters.as_ref())
+        .map(|parameter| parameter.item.0)
+        .collect::<IndexSet<_>>();
     let type_parameters = scope
         .type_parameters
         .iter()
