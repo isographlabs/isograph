@@ -39,7 +39,7 @@ One rule gives the value of each selection:
 - The value of a set is an object with one property for each item.
 - The value of `when V S` is the value of `S` on the payload, or null.
 - The value of `match S { arms }` is a tagged union with the value of the arm.
-- The value of `fn<T>(p) => S` is `<T>(p) => ItemCleanupPair<the value of S>`.
+- The value of `fn<T>(p) => S` inside a selection set is `<T>(p) => ItemCleanupPair<the value of S>`. For a `fn` that is a literal of its own it is `<T>(globals, p) => ItemCleanupPair<the value of S>`, where `globals` is the object of the globals of the page.
 
 A selection has a default name if it starts with a field or a variant: a field gives its own name, `when Some` gives `Some`, and `match foo` and `fn() => foo` give `foo`. A set and `match { ... }` have none, so they need an alias inside a selection set.
 
