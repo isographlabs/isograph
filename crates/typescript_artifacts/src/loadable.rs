@@ -14,7 +14,7 @@ use crate::identifier::{Identifier, PropertyName};
 use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, TypeOwner};
 use crate::module::{
     ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, MemberExpression,
-    MemberKey, TupleMember, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
+    MemberKey, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{GeneratedFile, GeneratedModule, STEPS, loadable_hash, record_plan_hash};
 use crate::param_type::item_type;
@@ -62,18 +62,10 @@ where
         (None, Expression::Array(Vec::new()))
     } else {
         let parameters = imports.identifier(LocalName::Generated(PARAMETERS))?;
-        let members = function
-            .params
-            .into_iter()
-            .map(|parameter| TupleMember {
-                label: parameter.name,
-                type_: parameter.type_,
-            })
-            .collect();
         (
             TypedName {
                 name: parameters,
-                type_: TypeScriptType::Tuple(members),
+                type_: TypeScriptType::Tuple(function.params),
             }
             .wrap_some(),
             Expression::Identifier(parameters),

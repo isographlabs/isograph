@@ -388,7 +388,7 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                     .map(|member| TsTupleElement {
                         span: DUMMY_SP,
                         label: Pat::Ident(BindingIdent {
-                            id: ident(member.label),
+                            id: ident(member.name),
                             type_ann: None,
                         })
                         .wrap_some(),

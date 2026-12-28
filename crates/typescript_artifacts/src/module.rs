@@ -134,9 +134,9 @@ pub(crate) enum TypeScriptType {
     TypeofQuery(TypeofQuery),
     /// `<object>[<index>]`
     IndexedAccess(Box<IndexedAccess>),
-    /// `readonly [<label>: <type>, ...]`. The members are in the order of
+    /// `readonly [<name>: <type>, ...]`. The members are in the order of
     /// the argument definitions, which is data.
-    Tuple(Vec<TupleMember>),
+    Tuple(Vec<TypedName>),
     /// `readonly [<type>, ...]`
     UnlabelledTuple(Vec<TypeScriptType>),
     Function(Box<FunctionType>),
@@ -162,12 +162,6 @@ pub(crate) struct FunctionType {
 pub(crate) enum MemberKey {
     Named(PropertyName),
     Computed(Identifier),
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct TupleMember {
-    pub label: Identifier,
-    pub type_: TypeScriptType,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
