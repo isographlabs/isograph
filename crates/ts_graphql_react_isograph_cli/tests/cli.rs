@@ -53,7 +53,9 @@ impl Daemon {
             .current_dir(self.0.path())
             .env("HOME", home.reference())
             .env("XDG_STATE_HOME", home.join("state"))
-            .env("LOCALAPPDATA", home.join("appdata"));
+            .env("LOCALAPPDATA", home.join("appdata"))
+            // `CLICOLOR_FORCE` in the shell would color the piped output.
+            .env("NO_COLOR", "1");
         command
     }
 
