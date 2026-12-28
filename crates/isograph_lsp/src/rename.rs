@@ -67,7 +67,9 @@ pub fn rename<TProfile: CompilationProfile>(
     let (literal, node, _) = resolved_position_at_lsp_position(db, client, path, position)
         .ok_or(LSPRuntimeError::ExpectedError)?;
     check_literal(db, literal).ok_or(LSPRuntimeError::ExpectedError)?;
-    let places = rename_name(db, literal, node.reference(), new_name)
+    let places =
+        places_of_name(db, literal, node.reference()).ok_or(LSPRuntimeError::ExpectedError)??;
+    check_new_name(db, literal, node.reference(), new_identifier(new_name)?)
         .ok_or(LSPRuntimeError::ExpectedError)??;
     check_cursor(path, position, places.reference()).ok_or(LSPRuntimeError::ExpectedError)?;
     places.wrap_ok()
@@ -145,110 +147,54 @@ fn places_of_name<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The places that get `new_name`. `None` when the name at `node` cannot be
-/// renamed.
-fn rename_name<TProfile: CompilationProfile>(
+/// Checks that the name at `node` can become `new_name`. `None` when the name
+/// cannot be renamed.
+fn check_new_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     node: &Node<'_>,
-    new_name: &str,
-) -> Option<LSPRuntimeResult<RangesByFile>> {
+    new_name: StringKey,
+) -> Option<LSPRuntimeResult<()>> {
     let client = literal.client;
     let references = || literal_references_by_id(db, literal);
     match node {
         Node::EntityNameWrapper(name) => match type_parameter_for_path(name) {
             Some(parameter) => {
                 let parameter = LiteralSpan(parameter.location);
-                rename_type_parameter(db, literal, parameter, new_name)
+                check_type_parameter_name(db, literal, parameter, new_name.to())
             }
-            None => rename_entity(db, client, name.inner.0, new_name),
+            None => check_entity_name(db, client, name.inner.0, new_name.to()).clone(),
         },
         Node::TypeParameterNameWrapper(name) => {
             let parameter = LiteralSpan(name.parent.inner.item.location);
-            rename_type_parameter(db, literal, parameter, new_name)
+            check_type_parameter_name(db, literal, parameter, new_name.to())
         }
         Node::VariableNameWrapper(name) => {
             let variable = LiteralSpan(variable_for_path(name)?.name.location);
-            rename_variable(db, literal, variable, new_name)
+            check_variable_name(db, literal, variable, new_name.to())
         }
         Node::SelectableNameWrapper(name) => {
             let field = selectable_for_selectable_name_path(db, client, name).ok()?;
-            rename_selectable(db, client, field, new_name)
+            check_selectable_name(db, client, field, new_name.to()).clone()
         }
         Node::ValueKeyNameWrapper(name) => {
             let member = member_of_value_key(db, client, name);
-            rename_selectable(db, client, member, new_name)
+            check_selectable_name(db, client, member, new_name.to()).clone()
         }
         Node::SelectionNameWrapper(name) => match name.parent.reference() {
             SelectionNameWrapperParent::Selection(selection) => {
                 let field = references()?.selected_field(selection.inner)?;
-                rename_selectable(db, client, field, new_name)
+                check_selectable_name(db, client, field, new_name.to()).clone()
             }
             SelectionNameWrapperParent::AliasedSelection(_) => return None,
         },
         Node::VariantNameWrapper(name) => {
             let (entity, name) = references()?.variant(name)?;
-            rename_variant(db, client, entity, name, new_name)
+            check_variant_name(db, client, entity, name, new_name.to()).clone()
         }
         _ => return None,
     }
     .wrap_some()
-}
-
-fn rename_entity<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: EntityName,
-    new_name: &str,
-) -> LSPRuntimeResult<RangesByFile> {
-    let places = entity_places(db, client, name).clone()?;
-    check_entity_name(db, client, name, new_identifier(new_name)?.to()).clone()?;
-    places.wrap_ok()
-}
-
-fn rename_selectable<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-    new_name: &str,
-) -> LSPRuntimeResult<RangesByFile> {
-    let places = selectable_places(db, client, field).clone()?;
-    check_selectable_name(db, client, field, new_identifier(new_name)?.to()).clone()?;
-    places.wrap_ok()
-}
-
-fn rename_variant<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    name: VariantName,
-    new_name: &str,
-) -> LSPRuntimeResult<RangesByFile> {
-    let places = variant_places(db, client, entity, name).clone()?;
-    check_variant_name(db, client, entity, name, new_identifier(new_name)?.to()).clone()?;
-    places.wrap_ok()
-}
-
-fn rename_type_parameter<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    literal: LiteralId,
-    parameter: LiteralSpan,
-    new_name: &str,
-) -> LSPRuntimeResult<RangesByFile> {
-    let places = type_parameter_places(db, literal, parameter)?;
-    check_type_parameter_name(db, literal, parameter, new_identifier(new_name)?.to())?;
-    places.wrap_ok()
-}
-
-fn rename_variable<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    literal: LiteralId,
-    variable: LiteralSpan,
-    new_name: &str,
-) -> LSPRuntimeResult<RangesByFile> {
-    let places = variable_places(db, literal, variable)?;
-    check_variable_name(db, literal, variable, new_identifier(new_name)?.to())?;
-    places.wrap_ok()
 }
 
 fn new_identifier(new_name: &str) -> LSPRuntimeResult<StringKey> {
