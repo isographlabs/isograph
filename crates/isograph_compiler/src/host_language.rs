@@ -1,12 +1,12 @@
 use std::fmt::{self, Debug};
 use std::path::Path;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText};
 use isograph_parser::ParsedIsoLiteral;
 
 use crate::{
     ArtifactPath, ClientId, EntityNameAndSelectableName, FileSpan, IsoLiteralStartIndex,
-    IsographDb, LiteralSpan, ReaderLoadable,
+    IsographDb, LiteralSpan,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,11 +120,12 @@ pub trait HostLanguage: Send + Sync + Sized + 'static {
         client: ClientId,
     ) -> DiagnosticResult<Vec<&(ArtifactPath, String)>>;
 
-    /// The type of the function in the syntax of the host language.
+    /// The type of the function of a top-level literal in the syntax of the
+    /// host language.
     fn loadable_function_type<TProfile: CompilationProfile<HostLanguage = Self>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
-        loadable: &ReaderLoadable<VariableName>,
+        text: LoadableText,
     ) -> DiagnosticResult<String>;
 
     /// The generated file of a top-level literal.

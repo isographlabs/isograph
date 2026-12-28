@@ -1212,6 +1212,31 @@ fn negative_zero_is_printed_as_negative_zero() {
 }
 
 #[test]
+fn the_first_argument_of_a_loadable_has_the_globals_of_its_page() {
+    let literal = "fn(own: Array<Int> @global) => { keep(own), b }";
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        format!(
+            "
+            export const Int = iso(`entity Int`)<number>();
+            export const keep = iso(`field Root.keep(value: Array<Int>)`)(() => null);
+            export const a = iso(`field Root.a(cache: Number @global)`)(() => null);
+            export const b = iso(`field Root.b {{ a(1) }}`)(() => null);
+            iso(`{literal}`);
+        "
+        )
+        .as_str(),
+    )]);
+    let loadable = text_at(
+        artifacts.as_slice(),
+        in_loadable(literal, "loadable.ts").as_str(),
+    );
+    let loadable = without_whitespace(loadable);
+    let expected = "(globals:{readonlycache:number;readonlyown:ReadonlyArray<Int>;},";
+    assert!(loadable.contains(expected), "{loadable}");
+}
+
+#[test]
 fn a_parameter_of_a_loadable_does_not_shadow_the_globals() {
     let literal = "fn(globals: Int) => a(globals)";
     let artifacts = generated(&[(

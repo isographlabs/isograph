@@ -575,7 +575,7 @@ A comment is a part of the text of the literal, as spaces are. The overload of `
 
 A `fn` can declare type parameters, as in `fn<T>(record: T) => at<T>(record) { describe }`. The caller of the function supplies them.
 
-A `fn` literal gives the application a function. Its first argument is the object of globals, which is `{}` for now, and one argument for each parameter follows. A call constructs the selection on the one value of `Root`, which the generated code supplies, and returns the value and a cleanup. Each call constructs everything. Every argument of the selection is written, and every parameter is used.
+A `fn` literal gives the application a function. Its first argument is the object of globals, and one argument for each parameter follows. The object has one property for each global of the page, with the name and the type of the parameter. It is `{}` for a page without a global. A call constructs the selection on the one value of `Root`, which the generated code supplies, and returns the value and a cleanup. Each call constructs everything. Every argument of the selection is written, and every parameter is used.
 
 A record of another type is reached through a selectable on `Root`, such as `field Root.user(id: UserId) to User`. The function of that selectable supplies the record. An application that already holds a record passes it as an argument.
 

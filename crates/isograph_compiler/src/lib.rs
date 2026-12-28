@@ -78,6 +78,7 @@ pub use field_declaration::{
 };
 pub use field_key::{FieldOwner, WrittenFieldName, written_field_name};
 pub use file_span::{FileOffset, LiteralOffset, WithFileSpan};
+pub use globals::reachable_globals;
 pub use host_language::*;
 pub use iso_literals::{
     editable_calls, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,

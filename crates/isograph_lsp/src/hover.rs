@@ -174,7 +174,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
             ID_DIRECTIVE => "Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. The function of a field on the struct receives the ID as `self`. A struct has at most one key with `@id`."
                 .to_owned()
                 .wrap_some(),
-            GLOBAL_DIRECTIVE => "Only parameters accept `@global`. It takes no arguments. The type cannot contain a type parameter. If a field or a `fn` reaches two such parameters with one name, they must have one type. A selection still passes the value."
+            GLOBAL_DIRECTIVE => "Only parameters accept `@global`. It takes no arguments. The type cannot contain a type parameter. If a field or a `fn` reaches two such parameters with one name, they must have one type. The app passes the value of the parameter in the object that is the first argument of a top-level `fn`. For now, a selection also passes it, and the function receives the value from the selection."
                 .to_owned()
                 .wrap_some(),
             DESCRIPTION_DIRECTIVE => "A `field`, `entity`, `struct` or `enum` declaration, a record key, an enum variant and a parameter accept `@description`. It takes one string. The editor shows the string on hover."
@@ -285,13 +285,13 @@ fn loadable_hover_markdown<TProfile: CompilationProfile>(
         .as_ref()
         .expect("a `LiteralId` is the index of a literal in its document");
     let text = loadable_text(literal.iso_literal_text.as_str());
-    let Ok(field) = anonymous_field(db, client, text) else {
+    if anonymous_field(db, client, text).is_err() {
         return format!(
             "{header}\n\nThis literal or a field that it selects has an error, so it has no generated file."
         )
         .wrap_some();
-    };
-    let function_type = TProfile::HostLanguage::loadable_function_type(db, client, field)
+    }
+    let function_type = TProfile::HostLanguage::loadable_function_type(db, client, text)
         .ok()
         .map_or_else(String::new, |function_type| {
             let language = TProfile::HostLanguage::MARKDOWN_LANGUAGE;

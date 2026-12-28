@@ -2,8 +2,7 @@ use std::path::{Path, PathBuf};
 
 use common_lang_types::{
     AbsolutePath, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, EntityName, LoadableText,
-    RelativePathToSourceFile, SelectableName, VariableName,
-    relative_path_from_absolute_and_working_directory,
+    RelativePathToSourceFile, SelectableName, relative_path_from_absolute_and_working_directory,
 };
 use intern::string_key::Intern;
 use iso_value_check::{ArgumentValue, finite_number};
@@ -17,9 +16,7 @@ use crate::host_language::{
     IsoLiteralExtraction,
 };
 use crate::validation::SelectableKey;
-use crate::{
-    ArtifactPath, ClientId, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralSpan, ReaderLoadable,
-};
+use crate::{ArtifactPath, ClientId, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralSpan};
 
 pub(crate) struct TestHostLanguage;
 
@@ -86,7 +83,7 @@ impl HostLanguage for TestHostLanguage {
     fn loadable_function_type<TProfile: CompilationProfile<HostLanguage = Self>>(
         _db: &IsographDb<TProfile>,
         _client: ClientId,
-        _loadable: &ReaderLoadable<VariableName>,
+        _text: LoadableText,
     ) -> DiagnosticResult<String> {
         String::new().wrap_ok()
     }

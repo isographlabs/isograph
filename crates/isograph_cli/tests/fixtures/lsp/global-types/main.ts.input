@@ -8,3 +8,6 @@ export const second = iso(`field Root.second { text("a"), next { first } }`)(f);
 export const own = iso(`field Root.own { load: fn(size: Number @global) => show(size) }`)(f);
 iso(`fn(size: String @global) => { text(size), own }`);
 iso(`fn(size: Number @global) => { count(size), own }`);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":8,"character":5}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":9,"character":5}}}

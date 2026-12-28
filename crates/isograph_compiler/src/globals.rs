@@ -111,7 +111,7 @@ fn reachable_globals_by_field<TProfile: CompilationProfile>(
 /// selection or a type that does not resolve is an error elsewhere, and is left
 /// out.
 #[memo]
-pub(crate) fn reachable_globals<TProfile: CompilationProfile>(
+pub fn reachable_globals<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     iso_literal_text: String,

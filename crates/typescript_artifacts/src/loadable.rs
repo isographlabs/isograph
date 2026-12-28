@@ -1,10 +1,10 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{DiagnosticResult, LoadableText, VariableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, ReaderLoadable,
-    anonymous_field, loadable_record_plan_key,
+    anonymous_field, loadable_record_plan_key, reachable_globals,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -14,7 +14,7 @@ use crate::identifier::{Identifier, PropertyName};
 use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, TypeOwner};
 use crate::module::{
     ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, MemberExpression,
-    TupleMember, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
+    MemberKey, TupleMember, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{GeneratedFile, GeneratedModule, STEPS, loadable_hash, record_plan_hash};
 use crate::param_type::item_type;
@@ -56,7 +56,7 @@ where
         }
         .boxed(),
     );
-    let globals = globals_parameter(&mut imports)?;
+    let globals = globals_parameter(db, client, text, &mut imports)?;
     let function = literal_function_type(db, client, loadable, &mut imports)?;
     let (rest, arguments) = if function.params.is_empty() {
         (None, Expression::Array(Vec::new()))
@@ -130,10 +130,11 @@ pub fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {
 pub fn loadable_function_type_text<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    loadable: &ReaderLoadable<VariableName>,
+    text: LoadableText,
 ) -> DiagnosticResult<String> {
+    let loadable = anonymous_field(db, client, text).clone_err()?;
     let mut imports = ModuleImports::default();
-    let globals = globals_parameter(&mut imports)?;
+    let globals = globals_parameter(db, client, text, &mut imports)?;
     let function = literal_function_type(db, client, loadable, &mut imports)?;
     let function = FunctionType {
         params: std::iter::once(globals).chain(function.params).collect(),
@@ -142,11 +143,35 @@ pub fn loadable_function_type_text<TProfile: CompilationProfile>(
     swc::type_text(TypeScriptType::Function(function.boxed()).reference())
 }
 
-/// `globals: {}`
-fn globals_parameter(imports: &mut ModuleImports) -> DiagnosticResult<TypedName> {
+/// `globals: { readonly <name>: <type> }`, with one property for each global of
+/// the page
+fn globals_parameter<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    text: LoadableText,
+    imports: &mut ModuleImports,
+) -> DiagnosticResult<TypedName> {
+    let properties = reachable_globals(db, client, text.lookup().to_owned())
+        .iter()
+        .map(|(name, types)| {
+            let mut types = types.keys();
+            let (Some(type_), None) = (types.next(), types.next()) else {
+                return Diagnostic::new(
+                    format!("The global `{name}` has more than one type in this page."),
+                    None,
+                )
+                .wrap_err();
+            };
+            (
+                MemberKey::Named(name.lookup().parse::<PropertyName>()?),
+                imports.iso_type(TypeOwner::Loadable, type_)?,
+            )
+                .wrap_ok()
+        })
+        .collect::<DiagnosticResult<BTreeMap<_, _>>>()?;
     TypedName {
         name: imports.identifier(LocalName::Generated(GLOBALS))?,
-        type_: TypeScriptType::Object(BTreeMap::new()),
+        type_: TypeScriptType::Object(properties),
     }
     .wrap_ok()
 }
