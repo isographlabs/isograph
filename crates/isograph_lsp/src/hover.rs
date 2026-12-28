@@ -38,8 +38,7 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
     position: lsp_types::Position,
     artifact_uri: impl Fn(ArtifactPath) -> Option<lsp_types::Uri>,
 ) -> Option<lsp_types::Hover> {
-    let (literal_id, parsed, cursor) = ast_at_lsp_position(db, client, path, position)?;
-    let node = resolve_offset(parsed, cursor.0)?;
+    let (literal_id, node, cursor) = resolved_position_at_lsp_position(db, client, path, position)?;
     let value = hover_markdown(db, literal_id, node, artifact_uri)?;
     let span = file_span_of_literal_span(db, literal_id, cursor);
     lsp_types::Hover {
@@ -583,13 +582,16 @@ pub(crate) fn resolved_position_at_lsp_position<TProfile: CompilationProfile>(
     (literal_id, resolve_offset(parsed, cursor.0)?, cursor).wrap_some()
 }
 
+/// Returns the literal whose interior contains `position`, its parse, and the
+/// span of the char under `position`.
 pub(crate) fn ast_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
 ) -> Option<(LiteralId, &ParsedIsoLiteral, LiteralSpan)> {
-    let (literal_id, cursor) = iso_literal_at_lsp_position(db, client, path, position)?;
+    let offset = byte_offset_at_lsp_position(db, client, path, position)?;
+    let (literal_id, cursor) = iso_literal_at_file_offset(db, client, path, offset)?;
     (literal_id, parsed_iso_literal_by_id(db, literal_id), cursor).wrap_some()
 }
 
@@ -602,18 +604,6 @@ pub(crate) fn file_span_of_literal_span<TProfile: CompilationProfile>(
         .as_ref()
         .expect("a `LiteralId` is the index of a literal in its document");
     span.in_file(literal.iso_literal_start_index)
-}
-
-/// Returns the literal whose interior contains `position`, and the span of the
-/// char under `position`.
-pub(crate) fn iso_literal_at_lsp_position<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    path: RelativePathToSourceFile,
-    position: lsp_types::Position,
-) -> Option<(LiteralId, LiteralSpan)> {
-    let offset = byte_offset_at_lsp_position(db, client, path, position)?;
-    iso_literal_at_file_offset(db, client, path, offset)
 }
 
 pub(crate) fn iso_literal_at_file_offset<TProfile: CompilationProfile>(
@@ -648,7 +638,7 @@ mod tests {
     use prelude::Postfix;
     use span::Span;
 
-    use super::{ast_at_lsp_position, hover_for_position, iso_literal_at_lsp_position};
+    use super::{ast_at_lsp_position, hover_for_position};
 
     fn db_with(contents: &str) -> (IsographDb<TestProfile>, RelativePathToSourceFile) {
         let mut db = test_profile::db_with(&[]);
@@ -666,8 +656,8 @@ mod tests {
         path: RelativePathToSourceFile,
         position: Position,
     ) -> Option<(LiteralId, Span)> {
-        iso_literal_at_lsp_position(db, client(), path, position)
-            .map(|(literal_id, LiteralSpan(span))| (literal_id, span))
+        ast_at_lsp_position(db, client(), path, position)
+            .map(|(literal_id, _, LiteralSpan(span))| (literal_id, span))
     }
 
     fn index(path: RelativePathToSourceFile, index: usize) -> LiteralId {
@@ -713,7 +703,6 @@ mod tests {
         let db = test_profile::db_with(&[]);
         let path = source_path("src/a.ts");
         assert_eq!(literal_at(&db, path, at(0, 0)), None);
-        assert_eq!(ast_at_lsp_position(&db, client(), path, at(0, 0)), None);
     }
 
     #[test]
@@ -744,10 +733,6 @@ mod tests {
         assert_eq!(literal_at(&db, path, at(0, 0)), None);
         assert_eq!(literal_at(&db, path, at(0, opening)), None);
         assert_eq!(literal_at(&db, path, at(0, closing)), None);
-        assert_eq!(
-            ast_at_lsp_position(&db, client(), path, at(0, closing)),
-            None
-        );
     }
 
     #[test]
@@ -838,7 +823,7 @@ mod tests {
         db.set_editor_buffer(client(), path, "iso(`fn() => Buffer`)".to_owned());
         let position = at(0, "iso(`".len() as u32);
         let text_for = |client: ClientId| {
-            let (literal_id, _) = iso_literal_at_lsp_position(&db, client, path, position)
+            let (literal_id, _, _) = ast_at_lsp_position(&db, client, path, position)
                 .expect("the position is inside that client's literal");
             crate::markdown::document_iso_literal(&db, literal_id)
                 .as_ref()
