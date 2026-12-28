@@ -384,36 +384,32 @@ pub(crate) fn parse_stream<P>(
 ) -> WithSpan<Result<Slot<P, UnparsedChunkItems>, UnparsedChunkItems>> {
     match stream.cursor().spanning(parse) {
         Ok(item) => {
-            let extra = match stream.remaining_contents() {
-                None => None,
+            let (location, extra, end) = match stream.remaining_contents() {
+                None => (item.location, None, stream.cursor().slot_end()),
                 Some(remaining) => {
                     stream.cursor().report_leftover(leftover, remaining.first());
+                    record_leftover_items(stream.tokens(), remaining.reference());
+                    let end = SlotEnd::after(remaining.last().item.reference());
                     let extra = UnparsedChunkItems(remaining);
-                    let leftover_span = extra.span();
-                    record_leftover_items(stream.tokens(), extra.0.reference());
-                    extra.with_span(leftover_span).wrap_some()
+                    let span = extra.span();
+                    (
+                        Span::join(item.location, span),
+                        extra.with_span(span).wrap_some(),
+                        end,
+                    )
                 }
-            };
-            let location = match extra.as_ref() {
-                None => item.location,
-                Some(extra) => Span::join(item.location, extra.location),
-            };
-            let end = match extra.as_ref() {
-                None => stream.cursor().slot_end(),
-                Some(extra) => SlotEnd::after(extra.item.0.last().item.reference()),
             };
             Slot { item, extra, end }.wrap_ok().with_span(location)
         }
         Err(reason) => {
             stream.cursor().report_error(reason);
-            let unparsed = match stream.remaining_contents() {
+            let unparsed = UnparsedChunkItems(match stream.remaining_contents() {
                 Some(remaining) => {
-                    let extra = UnparsedChunkItems(remaining);
-                    record_leftover_items(stream.tokens(), extra.0.reference());
-                    extra
+                    record_leftover_items(stream.tokens(), remaining.reference());
+                    remaining
                 }
-                None => UnparsedChunkItems(failed_extra()),
-            };
+                None => failed_extra(),
+            });
             let location = unparsed.span();
             unparsed.wrap_err().with_span(location)
         }
