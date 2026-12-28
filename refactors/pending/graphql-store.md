@@ -62,18 +62,15 @@ export default (globals: { readonly graphqlStore: GraphQLStore; readonly graphql
 
 ## What a view shows
 
-- The value of the step is the view of its `fn`. A view holds its own copy of the values of its last complete read of the store. The functions of the fields read the view and never the store.
+- The value of the step is the view of its `fn`. The functions of the fields read the view and never the store.
 - When the `fn` starts, the view reads the store. If the store has a value for each field of the request, the view is complete, and no request is sent. Otherwise the view sends its request, which is the only one that it ever sends, and the library writes `data` of the answer into the store in one write.
-- After each write, a view of which a record was written takes all new values at once if the store has a value for each field of its request, and otherwise keeps what it has. A shared store therefore makes a view newer than it would be alone, or leaves it as it would be alone, and never makes it incomplete.
 - The function of a field on `Root` supplies its value when the view is complete, so its reader gets a `PromiseWrapper`. Every value below is plain. A function finds its value by the key of the record, the iso name of its field and the values of its arguments. The generator passes the name, as in `readRecord('name')`. A record whose type has `id: String @id` is `{ id }`, and the ID is its key. Any other record is `{ key }`, and the library makes `key` from the key of the parent, the iso name of the field, its arguments and the position in a list.
 - If the network rejects or the answer has no `data`, the view has the error, each `PromiseWrapper` of the `fn` has it, and the store does not change. `errors` beside `data` are not kept.
 
 ```text
 PageA selects pet("1") { when Some { name } }, and PageB also selects species. The server has the name "Rex" when PageA asks and "Rex2" when PageB asks.
 With one store, PageA shows "Rex". After the answer of PageB, a PageA that starts shows "Rex2" and sends no request.
-With a store each, PageA shows "Rex", and PageB shows "Rex2".
-PageD selects viewer { name }. PageC selects viewer and gets another person, without a name. The view of PageD keeps what it has.
-```
+With a store each, PageA shows "Rex", and PageB shows "Rex2".```
 
 ## Values that change
 
@@ -85,7 +82,7 @@ With the runtime as it is, the function of a field is called once, when its `fn`
 - A selection without an end, as in `field Pet.Chain { owners { pets { Chain } } }`: "A request has no end, because `Pet.Chain` selects itself below `Person.pets`."
 - A `fn` with a step in a selection set on a record other than `Root`: "A request starts at `Root`, and a `fn` that this `fn` reaches is on a `Pet`." The first two are errors of `plan_selections`, and this one is an error of `arguments`.
 - Needs approval: today only the generator reads plans, a plan exists only in a project without errors, and the key of the plan of a `fn` has no location. Core therefore adds a memo with the errors of `plugin_step` for the top-level `fn`s of a file. `compiler_errors_in_file` reads it, and it reports nothing while another check reports an error in any file. It reports each error at the literal of the top-level `fn` whose plan reaches the `fn` of the error.
-- The author loads a record again with `invalidate(graphqlStore, id)`, in a function that declares `graphqlStore: GraphQLStore @global`, followed by a `fn` that starts. `invalidate` removes the values of the record from the store. That `fn` finds the store incomplete and sends its request, and its answer completes the open views.
+- The author loads a record again with `invalidate(graphqlStore, id)`, in a function that declares `graphqlStore: GraphQLStore @global`, followed by a `fn` that starts. `invalidate` removes the values of the record from the store. That `fn` finds the store incomplete and sends its request.
 
 ## Pull requests
 
@@ -103,15 +100,14 @@ With the runtime as it is, the function of a field is called once, when its `fn`
 ## Decisions for the owner (the doc builds the first option of each)
 
 1. The view reaches the functions of the fields as a global that the step provides. The other option is a new input of the function of a provided field, which the runtime passes to every nested plan beside `globals`.
-2. No type says "missing", so an open page can show older values than the store has until a later answer completes its view. The other option makes each field an `Option`, and each component checks each read.
-3. Each field of the plugin on `Root` gives its own `PromiseWrapper`. One wrapper for all of them needs a field above them that the author selects, which is the `query` field.
-4. An author's field on `Root` with the name of a field of the query type is an error. The other option renames the field of the schema, as in `viewer_`, which needs the names of the author's fields in the plugin.
-5. A record without an ID is `{ key }`, and its struct stays empty. The other option declares `key: String @id` on these structs, so `self` is the key for every record, and a field `key` of the schema becomes `key_`.
-6. A `fn` with a step on a record other than `Root` is an error, so no field of the plugin below a record loads later, and no list below a record has pages. The other option asks for `node(id: $id)` when the type implements `Node` and the query type has `node`.
-7. A field of the plugin on a record that an author's field supplied is an error. The other option reads what the view has for that record, which needs a type that says "missing".
-8. A request without an end is an error. The other option ends the text where a field selects itself a second time, and the values below that place need a type that says "missing".
-9. An answer without `data` is an error of the view and is not in the store, so the next `fn` with the same request sends it again. The owner's rule "if it fetches an error, then it caches the error" was stated for a cache of responses. A store of records finds no requests, so the error has a place in it only if the store also keeps requests, which is the other option.
-10. The author loads a record again with `invalidate` and a `fn` that starts. The other option is a parameter of the `fn` that says "send the request also if the store has the values", which needs a parameter that the plugin adds to a `fn`.
+2. Each field of the plugin on `Root` gives its own `PromiseWrapper`. One wrapper for all of them needs a field above them that the author selects, which is the `query` field.
+3. An author's field on `Root` with the name of a field of the query type is an error. The other option renames the field of the schema, as in `viewer_`, which needs the names of the author's fields in the plugin.
+4. A record without an ID is `{ key }`, and its struct stays empty. The other option declares `key: String @id` on these structs, so `self` is the key for every record, and a field `key` of the schema becomes `key_`.
+5. A `fn` with a step on a record other than `Root` is an error, so no field of the plugin below a record loads later, and no list below a record has pages. The other option asks for `node(id: $id)` when the type implements `Node` and the query type has `node`.
+6. A field of the plugin on a record that an author's field supplied is an error. The other option reads what the view has for that record, which needs a type that says "missing".
+7. A request without an end is an error. The other option ends the text where a field selects itself a second time, and the values below that place need a type that says "missing".
+8. An answer without `data` is an error of the view and is not in the store, so the next `fn` with the same request sends it again. The owner's rule "if it fetches an error, then it caches the error" was stated for a cache of responses. A store of records finds no requests, so the error has a place in it only if the store also keeps requests, which is the other option.
+9. The author loads a record again with `invalidate` and a `fn` that starts. The other option is a parameter of the `fn` that says "send the request also if the store has the values", which needs a parameter that the plugin adds to a `fn`.
 
 ## Open
 
