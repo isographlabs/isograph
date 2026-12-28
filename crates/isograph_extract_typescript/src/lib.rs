@@ -344,13 +344,7 @@ mod tests {
             let literals = extract(source.as_str());
             assert_eq!(literals.len(), 1);
             assert_eq!(literals[0].literal.iso_literal_text, "field Pet.page");
-            assert!(
-                TypeScriptHostLanguage::extract_iso_literals_for_formatting(
-                    Path::new("source.ts"),
-                    source.as_str()
-                )
-                .is_err()
-            );
+            assert!(!parses("source.ts", source.as_str()));
         }
     }
 
@@ -416,13 +410,7 @@ mod tests {
         let literals = extract(source);
         assert_eq!(literals.len(), 1);
         assert_eq!(literals[0].literal.iso_literal_text, "entity Visible");
-        assert!(
-            TypeScriptHostLanguage::extract_iso_literals_for_formatting(
-                Path::new("source.ts"),
-                source
-            )
-            .is_err()
-        );
+        assert!(!parses("source.ts", source));
     }
 
     #[test]
@@ -456,13 +444,7 @@ mod tests {
         assert_eq!(literals.len(), 2);
         assert_eq!(literals[0].literal.iso_literal_text, "entity Before");
         assert_eq!(literals[1].literal.iso_literal_text, "entity After");
-        assert!(
-            TypeScriptHostLanguage::extract_iso_literals_for_formatting(
-                Path::new("source.ts"),
-                source
-            )
-            .is_err()
-        );
+        assert!(!parses("source.ts", source));
     }
 
     /// Extraction recovers from a syntax error, and formatting does not.

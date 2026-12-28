@@ -93,15 +93,11 @@ fn assert_transform_with_syntax(
 }
 
 fn transform_errors(input: &str) -> Vec<String> {
-    transform_errors_in(FILE, input)
+    transform_errors_in_project(ROOT_DIR, FILE, input)
 }
 
 /// Transforms `input` as the module `file` and returns the messages of the errors it emits.
 /// Asserts that the transform left the program unchanged.
-fn transform_errors_in(file: &str, input: &str) -> Vec<String> {
-    transform_errors_in_project(ROOT_DIR, file, input)
-}
-
 fn transform_errors_in_project(root_dir: &str, file: &str, input: &str) -> Vec<String> {
     let (program, transformed, errors) = transform(syntax(), root_dir, file, input);
     assert_eq!(transformed, program);
@@ -612,7 +608,11 @@ fn a_relative_windows_file_name_cannot_reach_the_artifact() {
 
 #[test]
 fn a_relative_file_name_cannot_reach_the_artifact() {
-    let errors = transform_errors_in("src/File.tsx", "const a = iso(`fn() => HomeRoute`);");
+    let errors = transform_errors_in_project(
+        ROOT_DIR,
+        "src/File.tsx",
+        "const a = iso(`fn() => HomeRoute`);",
+    );
     assert_eq!(
         errors,
         [
