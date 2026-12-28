@@ -21,7 +21,7 @@ The author can already select `title` beside `cover` and `language` beside `albu
 
 ## How can a reader select on a value?
 
-[Upstream](https://github.com/isographlabs/isograph/blob/262ee53df/crates/isograph_lang_parser/src/parse_iso_literal.rs#L445-L454) and [i2](../../../crates/isograph_parser/src/selections.rs#L79-L121) already parse `User(self) { Card }` as a call to a field named `User`. A [parameter named `self`](../../../crates/isograph_compiler/src/validation.rs#L402-L410) is legal. Trying the field first and then the type would let adding a field change an existing program.
+[Upstream](https://github.com/isographlabs/isograph/blob/262ee53df/crates/isograph_lang_parser/src/parse_iso_literal.rs#L445-L454) and [i2](../../../crates/isograph_parser/src/selections.rs#L504-L526) already parse `User(self) { Card }` as a call to a field named `User`. A [parameter named `self`](../../../crates/isograph_compiler/src/validation.rs#L898-L903) is legal. Trying the field first and then the type would let adding a field change an existing program.
 
 I propose `on User($self) { Card }`. The word `on` puts `User` in the type namespace. The dollar sign distinguishes the declaring field’s record from a parameter.
 
@@ -42,11 +42,11 @@ field User.Page(self: User) {
 
 Like [`match`](../../past/language/match.md#which-matches-compile), `on` has special meaning only before another identifier in the same selection. A field named `on` still works. The alias occupies the normal result namespace. Without an alias the result key is `User`, so the two `on` selections above would collide. The shorter `$User(self)` would compete with `$root` and `$super` for names.
 
-The planner knows where to place `owner` because `$self` identifies a record in this declaration. For `guest`, an arbitrary parameter supplies a value without a path back to a record plan. The type alone cannot justify sharing a construction or merging a [GraphQL read](../graphql-plugin.md#can-an-upward-selection-cause-a-network-waterfall). Supporting arbitrary values would require settling who constructs and releases their fields. The namespace proposal leaves that runtime decision open.
+The planner knows where to place `owner` because `$self` identifies a record in this declaration. For `guest`, an arbitrary parameter supplies a value without a path back to a record plan. The type alone cannot justify sharing a construction or merging a [GraphQL read](../graphql-store.md). Supporting arbitrary values would require settling who constructs and releases their fields. The namespace proposal leaves that runtime decision open.
 
 ## Which names can collide?
 
-[Upstream](https://github.com/isographlabs/isograph/blob/262ee53df/crates/isograph_lang_parser/src/parse_iso_literal.rs#L484-L507) and [i2](../../../crates/isograph_parser/src/selections.rs#L43-L46) use the written alias or the field name as the result key. I would keep that rule. The [lexer](../../../crates/isograph_parser/src/token_kind.rs#L26-L43) excludes `$` from identifiers.
+[Upstream](https://github.com/isographlabs/isograph/blob/262ee53df/crates/isograph_lang_parser/src/parse_iso_literal.rs#L484-L507) and [i2](../../../crates/isograph_parser/src/selections.rs#L74-L79) use the written alias or the field name as the result key. I would keep that rule. The [lexer](../../../crates/isograph_parser/src/token_kind.rs#L46-L47) excludes `$` from identifiers.
 
 ```text
 // from src/Library.tsx, inside cover
@@ -62,7 +62,7 @@ site: $root { language }
 
 ## Where does lookup start?
 
-[Upstream passes a new record to each nested read](https://github.com/isographlabs/isograph/blob/262ee53df/libs/isograph-react/src/core/read.ts#L192-L212). In i2 the [resolution path](../../../crates/isograph_compiler/src/selectable_for_path.rs#L208-L229) already identifies the enclosing selections and the field declaration.
+[Upstream passes a new record to each nested read](https://github.com/isographlabs/isograph/blob/262ee53df/libs/isograph-react/src/core/read.ts#L192-L212). In i2 the [resolution path](../../../crates/isograph_compiler/src/selectable_for_path.rs#L254-L307) already identifies the enclosing selections and the field declaration.
 
 - `$super` goes up one record in the current declaration. Inside `cover`, it selects on the album. Inside `album`, it selects on the library. At the outermost level the compiler reports that there is no enclosing record.
 - `$root` goes to the first record in the same declaration. Inside `Library.Page` it always means the library.
@@ -98,7 +98,7 @@ A future design could generate an enum of possible parents and let authors match
 
 [Upstream reads from a store](https://github.com/isographlabs/isograph/blob/262ee53df/libs/isograph-react/src/core/read.ts#L147-L166). In i2, a field can start work during construction. I propose treating a selection on an ancestor as a dependency of the step that enters the child.
 
-The [planner](../../../crates/isograph_compiler/src/execution_plan.rs#L288-L322) schedules `Library.language` before `Library.album`, and `Album.title` before `Album.cover`. An ordinary selection of the same field with the same arguments on that record shares the construction. The compiler resolves both references before merging readers. It passes the requested results down by index, without adding properties to the outer reader. A nested plan keeps the indices, and each execution supplies its own values. The [reader](../../../libs/isograph-runtime/src/executionPlan.ts#L298-L318) keeps the enclosing field’s wrapper. The ancestor owns cleanup and releases the child first.
+The [planner](../../../crates/isograph_compiler/src/execution_plan.rs#L440-L498) schedules `Library.language` before `Library.album`, and `Album.title` before `Album.cover`. An ordinary selection of the same field with the same arguments on that record shares the construction. The compiler resolves both references before merging readers. It passes the requested results down by index, without adding properties to the outer reader. A nested plan keeps the indices, and each execution supplies its own values. The [reader](../../../libs/isograph-runtime/src/executionPlan.ts#L483-L503) keeps the enclosing field’s wrapper. The ancestor owns cleanup and releases the child first.
 
 [what-a-plan-captures.md](../../past/runtime/what-a-plan-captures.md) says that only a `fn` uses values of the plan around it. This proposal would add a second case: the plan of a child record reads values of its ancestor.
 
@@ -126,7 +126,7 @@ The compiler checks for cycles after merging selections. In `cover { $super { co
 
 ## What about conditional work?
 
-A match promises to run only the chosen arm. Suppose the page always selects `viewer { name }` and only `Some` requests `$root { viewer { history } }`. Merging both requests eagerly could load the history for `None`. Waiting until `Some` runs would require extending the viewer’s [already constructed selection set](../../../libs/isograph-runtime/src/executionPlan.ts#L125-L145).
+A match promises to run only the chosen arm. Suppose the page always selects `viewer { name }` and only `Some` requests `$root { viewer { history } }`. Merging both requests eagerly could load the history for `None`. Waiting until `Some` runs would require extending the viewer’s [already constructed selection set](../../../libs/isograph-runtime/src/executionPlan.ts#L192-L222).
 
 For v0 I would allow a reference across an arm boundary only when the same declaration already requests that exact result unconditionally on the ancestor. The field, arguments and nested selection must agree. The outer alias is irrelevant.
 
