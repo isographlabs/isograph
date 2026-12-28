@@ -703,22 +703,18 @@ fn steps<'db, TProfile: CompilationProfile>(
         let step = match id {
             StepId::Opaque(index) => {
                 let field = opaque[index].reference();
-                let data = field
-                    .declaration_selection_set
-                    .map(|set| positions.plan_selection_set(set, &mut steps));
+                let step = field.step(&mut positions, &mut steps, ExecutionPlanStepTarget::Opaque);
                 positions.push(ReaderItem::Field((field.key, ValueTarget::Opaque)));
-                PlanStep::Field(field.step(data, ExecutionPlanStepTarget::Opaque))
+                step
             }
             StepId::To(index) => {
                 let StepTo { field, readers } = to[index].reference();
-                let data = field
-                    .declaration_selection_set
-                    .map(|set| positions.plan_selection_set(set, &mut steps));
+                let nested = ExecutionPlanStepTarget::To(RecordPlanKey::new(db, readers.clone()));
+                let step = field.step(&mut positions, &mut steps, nested);
                 readers.iter().copied().for_each(|reader| {
                     positions.push(ReaderItem::Field((field.key, ValueTarget::To(reader))));
                 });
-                let nested = RecordPlanKey::new(db, readers.clone());
-                PlanStep::Field(field.step(data, ExecutionPlanStepTarget::To(nested)))
+                step
             }
             StepId::Loadable(index) => {
                 let (loadable, captured) = loadables[index].reference();
@@ -878,21 +874,24 @@ struct StepField<'db> {
     declaration_selection_set: Option<&'db ReaderSelectionSet<LocalOrGlobal, (), ()>>,
 }
 
-impl StepField<'_> {
+impl<'db> StepField<'db> {
     fn step(
         &self,
-        data: Option<PlanSelectionSet>,
+        positions: &mut ValuePositions<'db>,
+        steps: &mut Vec<PlanStep>,
         target: ExecutionPlanStepTarget,
-    ) -> ExecutionPlanStep {
+    ) -> PlanStep {
         let (field, arguments) = self.key;
-        ExecutionPlanStep {
+        PlanStep::Field(ExecutionPlanStep {
             field,
             self_key: self.self_key,
             arguments: arguments.to_vec(),
             directive_set: self.directive_set,
-            data,
+            data: self
+                .declaration_selection_set
+                .map(|set| positions.plan_selection_set(set, steps)),
             target,
-        }
+        })
     }
 }
 
