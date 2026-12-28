@@ -144,8 +144,9 @@ fn removal(span: Span, title: StringKey) -> QuickFix {
     })
 }
 
-/// `None` when several literals declare `field`, or when text after its
-/// declaration did not parse.
+/// `None` when several literals declare `field`, or when text of its header or
+/// after its declaration did not parse. That text can hold a parameter or the
+/// type after `to`.
 pub(crate) fn unique_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -153,10 +154,16 @@ pub(crate) fn unique_declaration<TProfile: CompilationProfile>(
 ) -> Option<SelectableLiteral<'_>> {
     let mut declarations = source_selectable_definitions(db, client, field);
     let source = declarations.next()?;
-    let parsed = parsed_iso_literal(db, source.text.to_owned());
-    (declarations.next().is_none() && parsed.extra().is_none())
-        .to_option()
-        .map(|()| source)
+    let header = source.item.selection_set().map_or(source.text, |set| {
+        &source.text[..set.location.as_usize_range().start]
+    });
+    (declarations.next().is_none()
+        && parsed_iso_literal(db, source.text.to_owned())
+            .extra()
+            .is_none()
+        && parsed_iso_literal(db, header.to_owned()).errors.is_empty())
+    .to_option()
+    .map(|()| source)
 }
 
 fn item_validation_errors<'a, TProfile: CompilationProfile>(

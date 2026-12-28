@@ -65,6 +65,26 @@ mod tests {
     }
 
     #[test]
+    fn a_syntax_error_in_the_declaration_prevents_the_edit() {
+        let db = db_with(&[
+            (
+                "src/take.ts",
+                "iso(`field String.take(n: Array<Number, m: Number>)`)",
+            ),
+            ("src/page.ts", "iso(`field String.page { take([1], 2) }`)"),
+        ]);
+        let literal = LiteralId {
+            client: CLIENT,
+            path: source_path("src/page.ts"),
+            index: 0,
+        };
+        let [error] = iso_literal_validation_errors(db.reference(), literal).as_slice() else {
+            panic!("the selection passes one argument more than the parameters that parsed");
+        };
+        assert!(error.code_actions.is_empty());
+    }
+
+    #[test]
     fn an_argument_too_many_for_a_directive_has_an_edit_that_removes_it() {
         let page = "iso(`field String.page @disposable(1)`)";
         let db = db_with(&[("src/page.ts", page)]);
