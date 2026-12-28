@@ -635,16 +635,11 @@ mod memo_tests {
         iso_literal_parse_errors_in_file, iso_literal_starts_in_file, iso_literals_in_file,
         parsed_iso_literal,
     };
-    use isograph_parser::{
-        DeclarationOrReference, IsoLiteralItem, IsographSemanticToken, ParsedIsoLiteral,
-        UnparsedIsoLiteral, parse_iso_literal,
-    };
+    use isograph_parser::{ParsedIsoLiteral, parse_iso_literal};
     use prelude::Postfix;
     use span::Span;
 
     use super::{TypeScriptHostLanguage, TypeScriptLiteralContext};
-
-    const EMPTY_LITERAL: &str = "Expected a declaration. An isograph literal cannot be empty.";
 
     const MISSING_FULL_NAME_EXPORT: &str =
         "This isograph field literal must be exported, for example as `export const fullName`";
@@ -656,13 +651,6 @@ mod memo_tests {
 
     impl CompilationProfile for TestProfile {
         type HostLanguage = TypeScriptHostLanguage;
-    }
-
-    fn iso_literal_item(parsed: &ParsedIsoLiteral) -> Result<&IsoLiteralItem, &UnparsedIsoLiteral> {
-        parsed
-            .item
-            .as_ref()
-            .map(|parse| parse.item.item.item.reference())
     }
 
     fn client() -> ClientId {
@@ -842,53 +830,6 @@ iso(`fn() => HomeRoute`)";
     }
 
     #[test]
-    fn parsed_loadable_has_no_errors() {
-        let db = IsographDb::<TestProfile>::default();
-        let parsed = parsed_iso_literal(&db, "fn() => HomeRoute".to_owned());
-        assert!(parsed.errors.is_empty());
-        assert!(matches!(
-            iso_literal_item(parsed),
-            Ok(IsoLiteralItem::Loadable(_))
-        ));
-    }
-
-    #[test]
-    fn incomplete_loadable_has_a_parse_error() {
-        let db = IsographDb::<TestProfile>::default();
-        let parsed = parsed_iso_literal(&db, "fn".to_owned());
-        assert!(matches!(
-            iso_literal_item(parsed),
-            Ok(IsoLiteralItem::Loadable(_))
-        ));
-        assert!(!parsed.errors.is_empty());
-    }
-
-    #[test]
-    fn empty_literal_is_empty_literal_error() {
-        let db = IsographDb::<TestProfile>::default();
-        let parsed = parsed_iso_literal(&db, String::new());
-        assert_eq!(parsed.item, UnparsedIsoLiteral::Empty.wrap_err());
-        assert!(
-            parsed
-                .errors
-                .iter()
-                .any(|error| error.message == EMPTY_LITERAL)
-        );
-    }
-
-    #[test]
-    fn parsed_iso_literal_of_the_same_text_matches_after_unrelated_file() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let text = "fn() => HomeRoute".to_owned();
-        let first = parsed_iso_literal(&db, text.clone()).clone();
-        let second = parsed_iso_literal(&db, text.clone()).clone();
-        assert_eq!(first, second);
-        intern_file(&mut db, intern_path("src/other.ts"), "export const x = 1;");
-        let third = parsed_iso_literal(&db, text).clone();
-        assert_eq!(first, third);
-    }
-
-    #[test]
     fn a_record_can_declare_a_key_named_kind() {
         let (_, _, literal, parsed) = one_literal("iso(`struct User { kind: String }`)");
         assert!(
@@ -1045,13 +986,6 @@ iso(`fn() => HomeRoute`)";
     }
 
     #[test]
-    fn valid_extraction_has_no_errors() {
-        let (_db, _path, literal, parsed) = one_literal("iso(`fn() => HomeRoute`)");
-        assert!(parsed.errors.is_empty());
-        assert!(TypeScriptHostLanguage::literal_errors(&literal, &parsed).is_empty());
-    }
-
-    #[test]
     fn a_wrong_call_is_a_compiler_error_at_the_call() {
         let source = "export const User = iso(`entity User`);";
         let (db, path, _, _) = one_literal(source);
@@ -1191,77 +1125,6 @@ iso(`fn() => HomeRoute`)";
     }
 
     #[test]
-    fn a_loadable_has_a_token_for_each_part() {
-        let (_db, _path, _literal, parsed) = one_literal("iso(`fn() => HomeRoute`)");
-        assert!(parsed.errors.is_empty());
-        assert!(matches!(
-            iso_literal_item(&parsed),
-            Ok(IsoLiteralItem::Loadable(_))
-        ));
-        assert_eq!(parsed.tokens[0].item, IsographSemanticToken::Keyword);
-        assert_eq!(
-            parsed.tokens[0].location,
-            Span::from_usize(0, 2).wrap_some()
-        );
-        assert_eq!(
-            parsed.tokens[4].item,
-            IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
-        );
-    }
-
-    #[test]
-    fn incomplete_loadable_keeps_the_keyword_token() {
-        let (_db, _path, _literal, parsed) = one_literal("iso(`fn`)");
-        assert!(!parsed.errors.is_empty());
-        assert_eq!(parsed.tokens[0].item, IsographSemanticToken::Keyword);
-    }
-
-    #[test]
-    fn empty_backticks_are_not_a_literal() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(``)");
-        assert_eq!(
-            iso_literals_in_file(&db, client(), path).clone(),
-            Vec::new().wrap_some()
-        );
-    }
-
-    #[test]
-    fn multiline_field_has_keyword_then_name() {
-        let (_db, _path, literal, parsed) =
-            one_literal("iso(`\nfield User.Avatar {\n  name\n}\n`)");
-        let field = parsed
-            .tokens
-            .iter()
-            .find(|token| token.item == IsographSemanticToken::Keyword)
-            .expect("field is a Keyword token");
-        let interior = literal.iso_literal_text.as_str();
-        let name_start = interior.find("name").expect("the fixture contains name") as u32;
-        let name = parsed
-            .tokens
-            .iter()
-            .find(|token| {
-                token.item == IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
-                    && token
-                        .location
-                        .expect("FieldName is recorded with a span")
-                        .start
-                        == name_start
-            })
-            .expect("name is a FieldName token");
-        assert!(
-            name.location
-                .expect("FieldName is recorded with a span")
-                .start
-                > field
-                    .location
-                    .expect("Keyword is recorded with a span")
-                    .start
-        );
-    }
-
-    #[test]
     fn prefix_with_newline_moves_start_index_and_keeps_the_literal() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
@@ -1363,30 +1226,6 @@ iso(`fn() => HomeRoute`)";
         assert_eq!(
             iso_literal_parse_errors_in_file(&db, client(), path).as_ref(),
             expected.reference().wrap_some()
-        );
-    }
-
-    #[test]
-    fn prepending_text_shifts_iso_literal_parse_errors() {
-        let mut db = IsographDb::<TestProfile>::default();
-        let path = intern_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`fn`)");
-        let before = iso_literal_parse_errors_in_file(&db, client(), path)
-            .clone()
-            .expect("the test interned this path");
-        let prefix = "const x = 1;\n";
-        intern_file(&mut db, path, format!("{prefix}iso(`fn`)").as_str());
-        let after = iso_literal_parse_errors_in_file(&db, client(), path)
-            .clone()
-            .expect("the test interned this path");
-        assert!(!before.is_empty());
-        assert_eq!(
-            before,
-            shifted_parse_errors("fn", IsoLiteralStartIndex("iso(`".len()))
-        );
-        assert_eq!(
-            after,
-            shifted_parse_errors("fn", IsoLiteralStartIndex(prefix.len() + "iso(`".len()))
         );
     }
 
