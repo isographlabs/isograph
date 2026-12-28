@@ -7,8 +7,7 @@ use tracing::debug;
 
 use crate::{
     Database, DerivedNode, DerivedNodeId, DerivedNodeRevision, InternalStorage, ParamId,
-    dependency::{Dependency, NodeKind},
-    index::Index,
+    dependency::NodeKind, index::Index,
 };
 
 impl<Db: Database> InternalStorage<Db> {
@@ -37,11 +36,10 @@ impl<Db: Database> InternalStorage<Db> {
         let new_param_id_to_index = DashMap::new();
         let new_derived_node_id_to_revision = DashMap::new();
 
-        'derived_node_id_queue: while let Some(derived_node_id) = derived_node_id_queue.pop() {
-            if processed_nodes.contains(&derived_node_id) {
-                continue 'derived_node_id_queue;
+        while let Some(derived_node_id) = derived_node_id_queue.pop() {
+            if !processed_nodes.insert(derived_node_id) {
+                continue;
             }
-            processed_nodes.insert(derived_node_id);
 
             let old_derived_node_revision = self
                 .derived_node_id_to_revision
@@ -62,7 +60,12 @@ impl<Db: Database> InternalStorage<Db> {
                      "Expected derived node dependencies to be present. This is indicative of a bug in Pico.",
                 );
 
-            add_dependencies_to_queue(&mut derived_node_id_queue, old_dependencies.iter());
+            derived_node_id_queue.extend(old_dependencies.iter().filter_map(|dependency| {
+                match dependency.node_to {
+                    NodeKind::Source(_) => None,
+                    NodeKind::Derived(dependency_id) => dependency_id.wrap_some(),
+                }
+            }));
 
             // We do this to avoid cloning the inner value
             let derived_node_value = std::mem::replace(&mut old_derived_node.value, ().boxed());
@@ -85,11 +88,10 @@ impl<Db: Database> InternalStorage<Db> {
                 },
             );
 
-            'param: for param_id in derived_node_id.params {
-                if processed_params.contains(&param_id) {
-                    continue 'param;
+            for param_id in derived_node_id.params {
+                if !processed_params.insert(param_id) {
+                    continue;
                 }
-                processed_params.insert(param_id);
 
                 if let Some(old_param_index) = self.param_id_to_index.get_mut(&param_id) {
                     let old_param = self.params.get_mut(old_param_index.idx).expect(
@@ -126,19 +128,5 @@ impl<Db: Database> InternalStorage<Db> {
         self.param_id_to_index = new_param_id_to_index;
         self.derived_node_id_to_revision = new_derived_node_id_to_revision;
         self.derived_node_dependencies = new_dependencies;
-    }
-}
-
-fn add_dependencies_to_queue<'a>(
-    derived_node_id_queue: &mut Vec<DerivedNodeId>,
-    dependencies: impl Iterator<Item = &'a Dependency>,
-) {
-    for dependency in dependencies {
-        match dependency.node_to {
-            NodeKind::Source(_) => {}
-            NodeKind::Derived(dependency_id) => {
-                derived_node_id_queue.push(dependency_id);
-            }
-        }
     }
 }

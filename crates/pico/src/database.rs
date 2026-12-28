@@ -52,7 +52,7 @@ pub struct Storage<Db: Database> {
     pub(crate) dependency_stack: DependencyStack,
     pub(crate) internal: InternalStorage<Db>,
     pub(crate) top_level_calls: BoxcarVec<DerivedNodeId>,
-    pub(crate) top_level_call_lru_cache: LruCache<DerivedNodeId, ()>,
+    top_level_call_lru_cache: LruCache<DerivedNodeId, ()>,
     pub(crate) retained_calls: DashMap<DerivedNodeId, usize>,
 }
 
@@ -78,7 +78,7 @@ pub(crate) struct InternalStorage<Db: Database> {
 
     pub(crate) derived_nodes: BoxcarVec<DerivedNode<Db>>,
     pub(crate) derived_node_dependencies: BoxcarVec<Vec<Dependency>>,
-    pub(crate) source_nodes: HashMap<Key, SourceNode>,
+    source_nodes: HashMap<Key, SourceNode>,
     pub(crate) params: BoxcarVec<Box<dyn Any>>,
     pub(crate) current_epoch: Epoch,
 }
@@ -92,7 +92,7 @@ impl<Db: Database> Storage<Db> {
 
     pub fn new_with_capacity(capacity: NonZeroUsize) -> Self {
         Self {
-            dependency_stack: DependencyStack::new(),
+            dependency_stack: DependencyStack::default(),
             internal: InternalStorage {
                 param_id_to_index: DashMap::new(),
                 derived_node_id_to_revision: DashMap::new(),
@@ -208,14 +208,6 @@ impl<Db: Database> InternalStorage<Db> {
             .wrap_some()
     }
 
-    pub(crate) fn get_derived_node(
-        &self,
-        derived_node_id: DerivedNodeId,
-    ) -> Option<&DerivedNode<Db>> {
-        self.get_derived_node_and_revision(derived_node_id)
-            .map(|(node, _)| node)
-    }
-
     pub(crate) fn get_derived_node_from_derived_node_revision(
         &self,
         revision: &DerivedNodeRevision,
@@ -249,28 +241,12 @@ impl<Db: Database> InternalStorage<Db> {
         Index::new(self.derived_node_dependencies.push(dependencies))
     }
 
-    pub(crate) fn node_verified_in_current_epoch(&self, derived_node_id: DerivedNodeId) -> bool {
-        self.derived_node_id_to_revision
-            .get(&derived_node_id)
-            .map(|rev| rev.time_verified == self.current_epoch)
-            .unwrap()
-    }
-
     pub(crate) fn verify_derived_node(&self, derived_node_id: DerivedNodeId) {
         let mut rev = self
             .derived_node_id_to_revision
             .get_mut(&derived_node_id)
             .unwrap();
         rev.time_verified = self.current_epoch;
-    }
-
-    pub(crate) fn get_derived_node_revision(
-        &self,
-        derived_node_id: DerivedNodeId,
-    ) -> Option<DerivedNodeRevision> {
-        self.derived_node_id_to_revision
-            .get(&derived_node_id)
-            .map(|rev| *rev)
     }
 
     pub(crate) fn insert_derived_node_revision(
@@ -329,7 +305,7 @@ impl<Db: Database> InternalStorage<Db> {
         };
     }
 
-    pub fn remove_source<T>(&mut self, id: SourceId<T>) {
+    fn remove_source<T>(&mut self, id: SourceId<T>) {
         if let Some(node) = self.source_nodes.get_mut(&id.key)
             && node.value.take().is_some()
         {

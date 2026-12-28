@@ -12,7 +12,7 @@ impl Epoch {
         Self::from(INIT)
     }
 
-    pub fn from(value: usize) -> Self {
+    fn from(value: usize) -> Self {
         Self(NonZeroUsize::new(value).unwrap())
     }
 
