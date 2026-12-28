@@ -6,11 +6,11 @@
 
 2. Isograph compiles the selection sets of a page into a plan. The plan calls the function of a field once for each selection of the field and each value that the selection reaches. A field can be marked so that its function returns a cleanup with its result, and the plan calls the cleanup when the page is gone.
 
-3. A field whose type is another entity supplies values of that entity. What its function returns says how the selection set under the field is applied: to one value at once, to each item of a list, or to a value that arrives later. A function that has its value only later returns a promise wrapper.
+3. A field whose type is another entity supplies values of that entity. What its function returns says how the selection set under the field is applied: to one value at once, to each item of a list, or to a value that arrives later.
 
 4. An enum is a closed union. A reader selects on a variant, and the selection set under a variant is applied only to a value of that variant.
 
-5. Isograph never replaces the value that a field gave. A value that arrives later is a promise wrapper, and a value that can change is a cell. A reader of such a field gets a promise wrapper or a cell too: the one that the function returned, or, where a selection set is under the field, one with the object of that selection set. The type that the reader gets says so. A component reads a cell and renders again inside React.
+5. Isograph gives the reader the value that a function returned, and never replaces it. A value that arrives later, or that can change, has a type that says so. A value that can change is a cell. Where a selection set is under such a field, the reader gets the object of the selection set in the same way: later, or in a cell. A component reads a cell and renders again inside React.
 
 6. The environment is one value that the app provides when it opens a page. Isograph passes it to every function and does not look into it. Isograph gives a call nothing from another call. What two calls share is in the environment: a cache of responses, a store.
 
@@ -39,12 +39,7 @@ field PresidentId.fetch to President
 field TermId.fetch to Term
 ```
 
-The functions return values in the shape of the declared types, so a reference is `{ kind: 'PresidentRef.Id', value: 'taft' }` or `{ kind: 'PresidentRef.Record', value: { ... } }`.
-
-```ts
-// the function of `field PresidentId.fetch to President`
-({ self }) => promisedRecord(fetchPresident(self));
-```
+The function of `fetch` receives the `PresidentId` as `self`, sends the request, and supplies the president later.
 
 A reader selects on the variant:
 
@@ -55,11 +50,11 @@ president {
 }
 ```
 
-The reader gets `name` as a plain value where the record was there, and a promise wrapper where it was not.
+The reader gets `name` at once where the record was there, and later where it was not.
 
 ### One field for both cases
 
-The author writes a field on `Term`. Its function reads `self.president`. It returns the record in a resolved promise wrapper, or the promise wrapper of the request. The reader always gets a promise wrapper.
+The author writes a field on `Term`. Its function reads `self.president`. It supplies the record that is there, or the record from a request. Its type is the same in both cases, a value that arrives later, so the reader always gets `name` as such a value.
 
 ### Always the record
 
@@ -76,7 +71,7 @@ The member has the type `President`, and the function always supplies the presid
 5. `terms` has `Id(27)`. Its `fetch` sends `GET /term/27`.
 6. `president` is `Record`.
 
-Three requests are sent. If the functions keep each request in the environment under its URL, one request is sent, and steps 3 and 5 get the promise wrapper of step 1.
+Three requests are sent. If the functions keep each request in the environment under its URL, one request is sent, and steps 3 and 5 get the request of step 1.
 
 ## GraphQL without a store
 
@@ -113,7 +108,7 @@ field Root.PageA(id: String) { user(id) { when Some { name, Avatar } } }
 field Root.PageB(id: String) { user(id) { when Some { name, email, Avatar } } }
 ```
 
-The author writes no request. The plugin adds one step to the plan of each page. The step sends one query for the plugin's fields that the plan selects, and for `id`. `user` takes its value from the result of that step, so `user` gives a promise wrapper, and nothing below it is in a promise wrapper.
+The author writes no request. The plugin adds one step to the plan of each page. The step sends one query for the plugin's fields that the plan selects, and for `id`. `user` takes its value from the result of that step, so `user` supplies its value later, and everything below it is there when `user` is.
 
 ```graphql
 # PageA
