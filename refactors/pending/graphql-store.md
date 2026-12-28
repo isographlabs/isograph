@@ -1,119 +1,117 @@
 # GraphQL requests and the store
 
-Each `fn` that reads fields of the GraphQL plugin sends at most one request, and the library keeps the answers in a store of records that the app provides. Nothing of this doc is built, and [graphql-plugin.md](graphql-plugin.md) has the declarations.
+The GraphQL fetch and the GraphQL store are globals that the app provides. The plugin adds one step to the plan of a `fn`, and the step fetches what the store lacks. Nothing of this doc is built.
 
 ## What the author and the app write
 
-```tsx
-export const HomePage = iso(`
-  field Root.HomePage(id: String) { viewer { name }, pet(id) { when Some { PetCard } } }
-`)(({ data }) => () => { /* `viewer` and `pet` are each a `PromiseWrapper` */ });
+```graphql
+type Query { currentUser: User! }
+type User implements Node { id: ID!  name: String!  email: String!  bestFriend: User }
 ```
 
 ```tsx
-// from demos/pets/src/App.tsx
-const graphqlNetwork: GraphQLNetwork = ({ text, variables }) =>
+export const Foo = iso(`
+  field Root.Foo { currentUser { name, email } }
+`)(({ data }) => () => {
+  const { name, email } = readPromise(useCell(data).currentUser);
+  return <p>{readPromise(useCell(name))} {readPromise(useCell(email))}</p>;
+});
+// the app
+const graphqlFetch: GraphQLFetch = ({ text, variables }) =>
   fetch(url, { method: 'POST', headers, body: JSON.stringify({ query: text, variables }) }).then((response) => response.json());
-const globals = { graphqlStore: createGraphQLStore(), graphqlNetwork };
-iso(`fn(id: String) => HomePage(id)`)(globals, route.id);
+iso(`fn() => Foo`)({ graphqlStore: createGraphQLStore(), graphqlFetch });
 ```
 
-- The author writes no request and passes no store. Each field of the plugin declares `graphql: GraphQLView @global` as its last parameter, and the plugin declares the entities `GraphQLStore`, `GraphQLNetwork` and `GraphQLView` with `@provided`.
-- The app provides the globals `graphqlStore` and `graphqlNetwork`, and TypeScript reports a missing one where the app starts the `fn`. The network adds the token and resolves with the answer of the server as it is.
-- `fn`s that receive one store share its records, which is the normalized cache. A `fn` with a store of its own shares nothing, which is GraphQL without a cache. The declarations, the types and the author's code are the same in both cases. The store never removes a record, and an app that wants to drop the records creates a new store.
+- The author writes no request. The fields of the query type are fields on `Root`.
+- `fn`s that receive one store share it, which is the normalized cache. A `fn` with a store of its own shares nothing.
+- `name` and `email` are each a cell, and a read suspends while the store has no value.
 
-## The step of the plugin (needs approval)
+## What the plugin declares
 
-A `fn` has a step when its plan, or a plan below it that is not the plan of another `fn`, passes the global `graphql`. An author's field that declares `graphql: GraphQLView @global` counts too, and a `fn` with only such fields has a view without values and sends nothing. The step runs before the plan, at each call of a `fn` in a selection set. Its value is the global `graphql` for that `fn` alone, so a page with a `fn` that starts later has two views.
+The plugin makes these from the schema and returns them as Rust values, not as iso text. The comment names the function of the library.
 
-```rust
-// from crates/iso_value_check/src/plugin.rs. `Plugin` gets `pub step: Option<PluginStep>`.
-pub struct PluginStep {
-    pub function: LibraryFunction,
-    pub provides: (&'static str, &'static str), // the global that the value of the step is, with its entity, which the app does not provide
-    pub globals: &'static [(&'static str, &'static str)], // the globals of the app that the function receives, with the entity of each
-    pub arguments: fn(&serde_json::Value, &[PluginFile<'_>], EntityName, &PlanRecords) -> Result<StepArguments, Diagnostic<()>>, // for one `fn` on a record of the entity
-}
-/// The fields of the plugin that the plan of a `fn` constructs on one record, from the record of the `fn` down through the records of fields of the plugin. Selections that the plan merges are one. `arguments` has no global, and a variable is a variable of the `fn`.
-pub struct PlanRecords { pub fields: Vec<PlanSelection>, pub variants: BTreeMap<(EntityName, VariantName), PlanRecords> }
-pub struct PlanSelection { pub parent: EntityName, pub field: SelectableName, pub arguments: BTreeMap<VariableName, ArgumentValue<PlanVariable>>, pub records: PlanRecords }
-pub struct StepArguments { pub variables: BTreeMap<String, PlanVariable>, pub constant: serde_json::Value } // `variables` has the variables of the `fn` that the function receives, by the names that the plugin gives them, and core passes `constant` as it is
-// from crates/isograph_compiler/src/plugin_step.rs. `None` if the `fn` of `key` has no step of `plugin`. The memo `plan_selections` has the same parameters and returns the `PlanRecords`.
-#[memo] pub fn plugin_step<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, key: LoadablePlanKey, plugin: PluginName) -> DiagnosticResult<Option<StepArguments>>;
+```iso
+struct User { id: String @id }
+field Root.currentUser(graphqlStore: GraphQLStore @global) to User          // readLink('currentUser')
+field User.name(graphqlStore: GraphQLStore @global)                         // readScalar('name')
+field User.email(graphqlStore: GraphQLStore @global)                        // readScalar('email')
+field User.bestFriend(graphqlStore: GraphQLStore @global) to Option<User>   // readOptionalLink('bestFriend')
 ```
+
+- The plugin also declares the entities `GraphQLStore` and `GraphQLFetch` and names the type that the library exports for each. The generator prints the import, so the plugin writes no TypeScript and the author declares nothing.
+- A plugin names a function of the library and gives it constant data, here the iso name of the field. The generator prints the import and the call.
+
+## The store, v0
 
 ```ts
-type LoadableStep = { /* in libs/isograph-runtime/src/executionPlan.ts, with its members of today */
-  /** Runs at each call, before the plan, with the variables of the `fn`. The plan runs with the globals that it returns, and its cleanup runs after the cleanup of the plan. `null` for a `fn` without a step. */
-  readonly globals: ((variables: Variables, globals: Globals) => ItemCleanupPair<Globals>) | null;
+// from libs/isograph-graphql/src/store.ts
+export type GraphQLStore = {
+  /** Gets or creates the cell of one field of one record. The cell is pending until the field is written. */
+  readonly cell: (record: string, field: string, args: unknown) => Cell<PromiseWrapper<unknown>>;
 };
-// generated in src/__isograph/loadables/<hash>/loadable.ts, for `fn(id: String) => HomePage(id)`
-const constant = { text: 'query($id: ID!) { viewer { id name } pet(id: $id) { id name nicknames species stats { cuteness } } }', /* … */ };
-export default (globals: { readonly graphqlStore: GraphQLStore; readonly graphqlNetwork: GraphQLNetwork }, ...parameters: readonly [id: string]) => {
-  const [graphql, cleanupView] = request(globals.graphqlStore, globals.graphqlNetwork, { id: parameters[0] }, constant);
-  const [value, cleanup] = execute(record_plan__9c41f0b2a7d3e581().steps, parameters, { ...globals, graphql }, null);
-  return [value, () => { cleanup(); cleanupView(); }] as ItemCleanupPair<Root__HomePage__output_type>;
-};
+export function createGraphQLStore(): GraphQLStore;
+export type GraphQLFetch = (request: { readonly text: string; readonly variables: { readonly [name: string]: unknown } }) => Promise<unknown>;
 ```
 
-- The generated module of a top-level `fn` calls the function of the step itself, here `request` of the library, which returns the view and its cleanup. `execute` and the other steps of a plan therefore do not change. Only `LoadableStep` gets a member, which `constructLoadable` calls for a `fn` in a selection set, where it passes the enclosing globals unchanged today.
-- The globals of the step are constant data of `Plugin` and not of `StepArguments`. `loadable_globals` of [global-variables.md](runtime/global-variables.md) walks declarations, also in a project with errors, where no plan exists. Where its walk finds `provides`, its result has `globals` of the step instead. The fields of the plugin declare only `graphql`.
-- `constant` is private between the plugin and its library. The text has `id` where the type has one and `__typename` where the type is an interface or a union, also where no reader selects them.
+- The store is get or create. It never removes a cell, and it has no garbage collection.
+- The key of a record whose type has `id: String @id` is the ID. `Root` has one fixed key. The key of any other record is made from the key of its parent, the field, its arguments and its position in a list.
+- A write sets the cell of each field that it has a value for. The store keeps what it is given and judges nothing.
 
-## What a view shows
+## The step that the plugin adds (needs approval)
 
-- The value of the step is the view of its `fn`. The functions of the fields read the view and never the store.
-- When the `fn` starts, the view reads the store. If the store has a value for each field of the request, the view is complete, and no request is sent. Otherwise the view sends its request, which is the only one that it ever sends, and the library writes `data` of the answer into the store in one write.
-- The function of a field on `Root` supplies its value when the view is complete, so its reader gets a `PromiseWrapper`. Every value below is plain. A function finds its value by the key of the record, the iso name of its field and the values of its arguments. The generator passes the name, as in `readRecord('name')`. A record whose type has `id: String @id` is `{ id }`, and the ID is its key. Any other record is `{ key }`, and the library makes `key` from the key of the parent, the iso name of the field, its arguments and the position in a list.
-- If the network rejects or the answer has no `data`, the view has the error, each `PromiseWrapper` of the `fn` has it, and the store does not change. A view that another answer completed before its own answer arrived stays complete and drops that error. `errors` beside `data` are not kept.
+For the plan of `fn() => Foo`, the plugin returns one step, and core puts it beside the steps of `currentUser`, after them. No field reads its value.
+
+```ts
+// generated in the record plan of the `fn`, with an existing kind of step
+{ kind: 'ConstructDisposableOpaqueField', field: checkOrFetch(operation), selfKey: null, data: null,
+  args: { graphqlStore: { kind: 'Global', name: 'graphqlStore' }, graphqlFetch: { kind: 'Global', name: 'graphqlFetch' } } },
+// operation = { text: 'query { currentUser { id name email } }', normalizationAst: [{ kind: 'Linked', field: 'currentUser', selections: [/* id, name, email */] }] }
+```
+
+- `checkOrFetch` walks the normalization AST from `Root` through the store, as the `DataChecker` upstream does. If the store has a value for each field, it does nothing. Otherwise it calls `graphqlFetch` and writes `data` of the answer into the store, through the same AST, in one write. Its cleanup drops an answer that has not arrived.
+- The plugin makes the text and the normalization AST. The text has `id` where the type has one and `__typename` where the type is an interface or a union.
+- The variables of the request are the variables of the `fn`, which the step receives in `args` like the globals.
+
+```rust
+// from crates/iso_value_check/src/plugin.rs. `Plugin` gets `pub steps: fn(&serde_json::Value, &[PluginFile<'_>], &PlanRecords) -> Result<Vec<AddedStep>, Diagnostic<()>>`.
+/// What the plan of one `fn` constructs on one record, as the author wrote it: the fields of the author and of every plugin, and no step that a plugin added. Selections that the plan merges are one.
+pub struct PlanRecords { pub fields: Vec<PlanSelection>, pub variants: BTreeMap<(EntityName, VariantName), PlanRecords> }
+pub struct PlanSelection { pub parent: EntityName, pub field: SelectableName, pub arguments: BTreeMap<VariableName, ArgumentValue<PlanVariable>>, pub records: PlanRecords }
+/// The generator prints `function(constant)` as the function of the step.
+pub struct AddedStep { pub function: LibraryFunction, pub globals: BTreeMap<VariableName, EntityName>, pub variables: BTreeMap<VariableName, PlanVariable>, pub constant: serde_json::Value }
+```
+
+- Each plugin receives the same `PlanRecords` and returns only steps to add. A plugin never receives the steps of another plugin, and core adds the steps in the order of the plugins in the config.
+- The globals of an added step count as globals of the `fn`, so TypeScript requires `graphqlFetch` where the app starts it.
+
+## What the functions of the fields do
+
+- `readScalar('name')` gets or creates the cell of `name` of the user in the store and returns it. `self` is the ID, as today for a struct with `@id`. A later write sets the same cell, so an open page shows the new name.
+- `readLink('currentUser')` gets or creates the cell of the link and waits for the value of that link only. When the link has its first value, the selection set under it is applied to the record `{ id }`, and the reader's `PromiseWrapper` resolves. A link that changes later is not followed in v0.
+- `readOptionalLink` resolves with `None` when the link is `null`. A link to a list resolves with its records in the same way, once.
+- A failed request: `checkOrFetch` writes the error as the value of each field of its request that the store lacks and that it reaches through the links that exist. A cell that waits then holds a rejected `PromiseWrapper`, and a link that waits rejects, so nothing below it is constructed. The store keeps the error as it keeps a value, so a later check finds the field present and sends nothing.
+- A `fn` in a selection set has a plan of its own, so it has a step of its own, which runs at each call with the variables that it captured and the arguments of the call. On `Root`, its request starts at `Root`.
 
 ```text
-PageA selects pet("1") { when Some { name } }, and PageB also selects species. The server has the name "Rex" when PageA asks and "Rex2" when PageB asks.
-With one store, PageA shows "Rex". After the answer of PageB, a PageA that starts shows "Rex2" and sends no request.
-With a store each, PageA shows "Rex", and PageB shows "Rex2".```
-
-## Values that change
-
-With the runtime as it is, the function of a field is called once, when its `fn` starts. A page therefore shows its view as it was when it became complete, and a shared store is a cache for the `fn`s that start later. The PRs of this doc reach this state. The first entry of "Open" has what an open page needs to show the new values of its view.
-
-## What no request asks for
-
-- A field of the plugin on a record that an author's field supplied, as in `favorite { name }` with the author's `field Root.favorite to Pet`: "`Pet.name` is read on a record of `Root.favorite`, which no request asks for."
-- A selection without an end, as in `field Pet.Chain { owners { pets { Chain } } }`: "A request has no end, because `Pet.Chain` selects itself below `Person.pets`."
-- A `fn` with a step in a selection set on a record other than `Root`: "A request starts at `Root`, and a `fn` that this `fn` reaches is on a `Pet`." The first two are errors of `plan_selections`, and this one is an error of `arguments`.
-- Today only the generator reads plans, a plan exists only in a project without errors, and the key of the plan of a `fn` has no location. Where core reports these three errors is an entry of "Open".
-- The author loads a record again with `invalidate(graphqlStore, id)`, in a function that declares `graphqlStore: GraphQLStore @global`, followed by a `fn` that starts. `invalidate` removes the values of the record from the store. That `fn` finds the store incomplete and sends its request.
+PageA selects currentUser { name }. PageB selects currentUser { name, email }.
+One store: PageA sends its request. The check of PageB finds no `email` and sends its request. PageB shows `name` at once, and `email` suspends until the answer. If the name is new, both pages show it.
+PageB again: the check finds every field and sends nothing.
+A store each: each page sends its request, and neither shows the other's values.
+```
 
 ## Pull requests
 
-- The PRs of global variables come first, because the `ArgumentValue` of the compiler has no `Global` yet and the type of the globals of a `fn` is `{}`.
-- A plugin cannot declare an entity with a TypeScript type today, because `crates/isograph_compiler/src/validation.rs:489` accepts `@provided` on an `entity` only for a built-in. A PR that lets a plugin give the type of an entity comes before PR 6, and it needs approval.
-
-1. `PlanVariable` and `plugin.rs` move to `iso_value_check`, because `PlanSelection` names `ArgumentValue`.
-2. Needs approval: `LoadableStep` has `globals`, and the generator prints `null`.
-3. Needs approval: `Plugin` has `step`, core has `plan_selections` and `plugin_step`, `loadable_globals` replaces the global that a step provides, and the generator prints the call of the step.
-4. Needs approval: core reports the errors of `plugin_step`.
-5. The package has the store, the view, `request`, `invalidate` and the six functions of the fields, which take the iso name of their field. The same PR has the generator that prints the name.
-6. The crate `graphql_plugin` declares the three entities and the parameter `graphql`, and returns the step. Its tests use the pets schema and the eight public schemas.
-7. The pages of `demos/pets` run against the local server, with one store for all routes or with a store for each.
-
-## Decisions for the owner (the doc builds the first option of each)
-
-1. The view reaches the functions of the fields as a global that the step provides. The other option is a new input of the function of a provided field, which the runtime passes to every nested plan beside `globals`.
-2. Each field of the plugin on `Root` gives its own `PromiseWrapper`. One wrapper for all of them needs a field above them that the author selects, which is the `query` field.
-3. An author's field on `Root` with the name of a field of the query type is an error. The other option renames the field of the schema, as in `viewer_`, which needs the names of the author's fields in the plugin.
-4. A record without an ID is `{ key }`, and its struct stays empty. The other option declares `key: String @id` on these structs, so `self` is the key for every record, and a field `key` of the schema becomes `key_`.
-5. A `fn` with a step on a record other than `Root` is an error, so no field of the plugin below a record loads later, and no list below a record has pages. The other option asks for `node(id: $id)` when the type implements `Node` and the query type has `node`.
-6. A field of the plugin on a record that an author's field supplied is an error. The other option reads what the view has for that record, which needs a type that says "missing".
-7. A request without an end is an error. The other option ends the text where a field selects itself a second time, and the values below that place need a type that says "missing".
-8. An answer without `data` is an error of the view and is not in the store, so the next `fn` with the same request sends it again. The owner's rule "if it fetches an error, then it caches the error" was stated for a cache of responses. A store of records finds no requests, so the error has a place in it only if the store also keeps requests, which is the other option.
-9. The author loads a record again with `invalidate` and a `fn` that starts. The other option is a parameter of the `fn` that says "send the request also if the store has the values", which needs a parameter that the plugin adds to a `fn`.
+1. Needs approval: `Plugin` has `steps`, core has a memo with the `PlanRecords` of the plan of a `fn`, the planner appends the added steps, and the generator prints their import and call.
+2. The package `@isograph/graphql` has the store, `checkOrFetch` and the functions of the fields.
+3. The crate `graphql_plugin` returns the declarations, the entities of the two globals and the step.
+4. The pages of `demos/pets` run, with one store for all routes or with a store for each.
 
 ## Open
 
-- An open page does not show the new values of its view. For that, the object of every selection set, at every depth, has to be a cell that is built from its selections. A record that is replaced has to be constructed before the old one is cleaned up, and the subscribers have to be called after both. One write has to be one delivery across every view and every `fn` of a page.
-- Where core reports the three errors of a request. A memo that the errors of a file read cannot ask whether another file has an error, so the check needs another form.
+- The declared type of a scalar field. Its reader gets a cell of a `PromiseWrapper` of a `String`, and no declaration says that yet.
+- A link that changes after its first value. A page keeps the record that it first got.
+- A `fn` in a selection set on a record other than `Root`. The check works from any record. The text of the request needs a field of `Root` that returns the record, such as `node(id)`.
+- Loading again, also after an error that the store keeps. `errors` beside `data` are not kept.
+- A field of the plugin on a record that an author's field supplied, and a selection that selects itself without an end. The check does not reach the first, so its field waits forever. The second has no finite text.
+- A record without an ID has one key for every answer. `latestPrice { ticker }` and `latestPrice { price }` from two requests put the ticker of one answer beside the price of another.
 - An older answer that arrives late overwrites newer values.
-- A record without an ID has its position in a list in its key, so an item that moves takes the stored fields of its new position.
-- `arguments` needs the entity of the record of its `fn`, and the key of `plugin_step` does not have it. A `fn` in the definition of `field<T> T.x` has no one entity.
-- `invalidate` takes an ID, so a field on `Root`, such as `pets(filter)`, cannot be loaded again.
