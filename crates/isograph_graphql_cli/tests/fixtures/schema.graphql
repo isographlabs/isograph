@@ -23,6 +23,7 @@ type query_root implements Node {
     x: Int
     X: Int
   ): [User!]!
+  node(id: ID!): Node
 }
 
 interface Node {
@@ -104,6 +105,24 @@ input UserFilter {
 
 extend input UserFilter {
   tags: [_text!]!
+}
+
+"Somebody who can sign in"
+interface Actor {
+  login(short: Boolean): String!
+}
+
+extend interface Actor {
+  team: Team
+}
+
+extend type User implements Actor {
+  login(short: Boolean): String!
+  team: Team
+}
+
+interface Unused {
+  a: Int
 }
 
 scalar _text

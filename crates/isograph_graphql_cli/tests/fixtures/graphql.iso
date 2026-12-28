@@ -2,6 +2,14 @@
 // The compiler replaces it.
 // It declares what the plugin `graphql` provides.
 
+enum Actor @readonly @description("Somebody who can sign in") {
+  User(User)
+}
+
+field Actor.login(short: Option<Boolean>) to String @readonly @provided
+
+field Actor.team to Option<Team> @readonly @provided
+
 struct Address @readonly {}
 
 field Address.id to String @readonly @provided
@@ -9,6 +17,14 @@ field Address.id to String @readonly @provided
 struct Mutation @readonly {}
 
 field Mutation.deleteUser to Option<User> @readonly @provided
+
+enum Node @readonly {
+  Query_root(Query_root)
+  Team(Team)
+  User(User)
+}
+
+field Node.id to String @readonly @provided
 
 struct Option_ @readonly {}
 
@@ -29,6 +45,8 @@ field Query_root.day1 to Date__ @readonly @provided
 field Query_root.day2 to Date @readonly @provided
 
 field Query_root.day3 to Date_ @readonly @provided
+
+field Query_root.node(id: String) to Option<Node> @readonly @provided
 
 field Query_root.search to Search_result @readonly @provided
 
@@ -70,6 +88,8 @@ field Root.day3 to Date_ @readonly @provided
 
 field Root.id to String @readonly @provided
 
+field Root.node(id: String) to Option<Node> @readonly @provided
+
 field Root.search to Search_result @readonly @provided
 
 field Root.url_ to Option<Url_> @readonly @provided
@@ -101,6 +121,10 @@ struct Team @readonly {
 
 field Team.name to String @readonly @provided
 
+enum Unused @readonly {}
+
+field Unused.a to Option<Number> @readonly @provided
+
 struct User @readonly @description("A \"user\" 👤.\nThis is the second line.") {
   id: String @id @description("The ID of the user")
 }
@@ -117,11 +141,15 @@ field User.height to Option<Number> @readonly @provided
 
 field User.isAdmin to Boolean @readonly @provided
 
+field User.login(short: Option<Boolean>) to String @readonly @provided
+
 field User.name to Option<String> @readonly @provided
 
 field User.role to Role @readonly @provided
 
 field User.struct to Option<Number> @readonly @provided
+
+field User.team to Option<Team> @readonly @provided
 
 field User.to to Option<Number> @readonly @provided
 

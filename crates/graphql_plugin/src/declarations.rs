@@ -7,8 +7,8 @@ use common_lang_types::{
 };
 use graphql_schema_parser::{
     Description, EnumTypeDefinition, FieldDefinition, InputObjectTypeDefinition,
-    NullableTypeAnnotation, ObjectTypeDefinition, TypeAnnotation, TypeDefinition,
-    UnionTypeDefinition,
+    InterfaceTypeDefinition, NullableTypeAnnotation, ObjectTypeDefinition, TypeAnnotation,
+    TypeDefinition, UnionTypeDefinition,
 };
 use intern::string_key::Intern;
 use iso_types::{EntityType, IsoType, array_type, option_type, root_type};
@@ -77,8 +77,9 @@ impl DeclarationReader<'_> {
                 TypeDefinition::Enum(enum_) => self.add_enum(name, enum_),
                 TypeDefinition::Union(union) => self.add_union(name, union),
                 TypeDefinition::InputObject(input) => self.add_input_object(name, input),
+                TypeDefinition::Interface(interface) => self.add_interface(name, interface),
                 // The author declares a custom scalar.
-                TypeDefinition::Scalar(_) | TypeDefinition::Interface(_) => {}
+                TypeDefinition::Scalar(_) => {}
             }
         }
     }
@@ -189,20 +190,46 @@ impl DeclarationReader<'_> {
             .member_types
             .iter()
             .map(|member| self.entity(member.map(|name| name.0)))
-            .collect::<BTreeSet<_>>();
-        let variants = types
-            .into_iter()
-            .map(|type_| ProvidedVariant {
-                name: type_.unchecked_conversion(),
-                payload: named_type(type_).wrap_some(),
-                description: None,
-            })
             .collect();
         self.entities.push(ProvidedEntity {
             name,
-            body: ProvidedEntityBody::Enum(variants),
+            body: enum_of_types(types),
             description: description_value(union.description),
         });
+    }
+
+    /// An interface is an enum of the object types that implement it. Its
+    /// fields are fields of the enum.
+    fn add_interface(&mut self, name: EntityName, interface: &InterfaceTypeDefinition) {
+        let schema = self.schema;
+        let types = schema
+            .types
+            .values()
+            .flatten()
+            .filter_map(|definition| match definition {
+                TypeDefinition::Object(object) => object.wrap_some(),
+                _ => None,
+            })
+            .filter(|object| {
+                let mut implemented = object.interfaces.iter();
+                implemented.any(|implemented| implemented.item == interface.name.item)
+            })
+            .map(|object| self.entity(object.name.map(|name| name.0)))
+            .collect();
+        self.entities.push(ProvidedEntity {
+            name,
+            body: enum_of_types(types),
+            description: description_value(interface.description),
+        });
+        let definitions = interface.fields.iter().map(|field| {
+            let field = field.item.reference();
+            (field.name.map(|name| name.0), field)
+        });
+        for (field_name, definition) in by_iso_name(definitions, NameKind::Selectable, self.errors)
+        {
+            let field = self.field(name, field_name, definition);
+            self.fields.push(field);
+        }
     }
 
     fn field(
@@ -293,6 +320,16 @@ impl DeclarationReader<'_> {
 
 fn named_type(name: EntityName) -> IsoType {
     IsoType::Entity(EntityType::declared(name, Default::default()))
+}
+
+/// An enum with a variant for each of `types`.
+fn enum_of_types(types: BTreeSet<EntityName>) -> ProvidedEntityBody {
+    let variants = types.into_iter().map(|type_| ProvidedVariant {
+        name: type_.unchecked_conversion(),
+        payload: named_type(type_).wrap_some(),
+        description: None,
+    });
+    ProvidedEntityBody::Enum(variants.collect())
 }
 
 fn description_value(description: Option<WithSpan<Description>>) -> Option<DescriptionValue> {
