@@ -22,63 +22,57 @@ use span::WithSpan;
 use crate::field_declaration::field_definition;
 use crate::{ArgumentDefinition, ClientId, CompilationProfile, IsographDb};
 
-pub const DISPOSABLE_DIRECTIVE: &str = "disposable";
-pub const ID_DIRECTIVE: &str = "id";
-pub const DESCRIPTION_DIRECTIVE: &str = "description";
-pub const GLOBAL_DIRECTIVE: &str = "global";
-const READONLY_DIRECTIVE: &str = "readonly";
-const PROVIDED_DIRECTIVE: &str = "provided";
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct DirectiveDefinition {
-    pub name: IsographDirectiveName,
-    pub parameters: Vec<ArgumentDefinition>,
+#[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::IntoStaticStr)]
+#[strum(serialize_all = "lowercase", const_into_str)]
+pub enum Directive {
+    Description,
+    Disposable,
+    Global,
+    Id,
+    Provided,
+    Readonly,
 }
 
-pub(crate) fn disposable_directive() -> DirectiveDefinition {
-    DirectiveDefinition {
-        name: DISPOSABLE_DIRECTIVE.intern().to(),
-        parameters: vec![],
+impl Directive {
+    pub fn from_name(name: IsographDirectiveName) -> Option<Self> {
+        name.lookup().parse().ok()
     }
-}
 
-pub(crate) fn id_directive() -> DirectiveDefinition {
-    DirectiveDefinition {
-        name: ID_DIRECTIVE.intern().to(),
-        parameters: vec![],
+    pub(crate) fn name(self) -> IsographDirectiveName {
+        self.into_str().intern().to()
     }
-}
 
-pub(crate) fn global_directive() -> DirectiveDefinition {
-    DirectiveDefinition {
-        name: GLOBAL_DIRECTIVE.intern().to(),
-        parameters: vec![],
-    }
-}
-
-pub(crate) fn readonly_directive() -> DirectiveDefinition {
-    DirectiveDefinition {
-        name: READONLY_DIRECTIVE.intern().to(),
-        parameters: vec![],
-    }
-}
-
-pub(crate) fn provided_directive() -> DirectiveDefinition {
-    DirectiveDefinition {
-        name: PROVIDED_DIRECTIVE.intern().to(),
-        parameters: vec![],
-    }
-}
-
-pub(crate) fn description_directive() -> DirectiveDefinition {
-    DirectiveDefinition {
-        name: DESCRIPTION_DIRECTIVE.intern().to(),
-        parameters: ArgumentDefinition {
-            name: "text".intern().to(),
-            type_: string_type().wrap_ok(),
-            source: ParameterSource::Caller.wrap_ok(),
+    pub fn hover_text(self) -> &'static str {
+        match self {
+            Self::Description => {
+                "A `field`, `entity`, `struct` or `enum` declaration, a record key, an enum variant and a parameter accept `@description`. It takes one string. The editor shows the string on hover."
+            }
+            Self::Disposable => {
+                "Only field declarations accept `@disposable`. It takes no arguments. The field returns a value and a cleanup function."
+            }
+            Self::Global => {
+                "Only parameters accept `@global`. It takes no arguments. The type cannot contain a type parameter. If a field or a `fn` reaches two such parameters with one name, they must have one type. The app passes the value of the parameter in the object that is the first argument of a top-level `fn`. A selection does not pass it, and it is not one of the other arguments of a `fn`."
+            }
+            Self::Id => {
+                "Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. The function of a field on the struct receives the ID as `self`. A struct has at most one key with `@id`."
+            }
+            Self::Provided => "The host language provides the type of this entity.",
+            Self::Readonly => "A rename that would change this declaration is refused.",
         }
-        .wrap_vec(),
+    }
+
+    pub(crate) fn parameters(self) -> Vec<ArgumentDefinition> {
+        match self {
+            Self::Description => ArgumentDefinition {
+                name: "text".intern().to(),
+                type_: string_type().wrap_ok(),
+                source: ParameterSource::Caller.wrap_ok(),
+            }
+            .wrap_vec(),
+            Self::Disposable | Self::Global | Self::Id | Self::Provided | Self::Readonly => {
+                vec![]
+            }
+        }
     }
 }
 
@@ -124,7 +118,7 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
     let Some(list) = definition.directive_set() else {
         return SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok();
     };
-    let disposable = directive_parameters(list.item.reference(), disposable_directive().name)?;
+    let disposable = directive_parameters(list.item.reference(), Directive::Disposable.name())?;
     match disposable {
         Some(disposable) => {
             SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet { disposable })
@@ -140,7 +134,7 @@ pub(crate) fn record_key_directive_set(
     let Some(list) = key.directive_set.as_ref() else {
         return RecordKeyDirectiveSet::None.wrap_ok();
     };
-    match directive_parameters(list.item.reference(), id_directive().name)? {
+    match directive_parameters(list.item.reference(), Directive::Id.name())? {
         Some(IdDirectiveParameters {}) => RecordKeyDirectiveSet::Id,
         None => RecordKeyDirectiveSet::None,
     }
@@ -152,7 +146,7 @@ pub(crate) fn is_global(parameter: &VariableDeclaration) -> DiagnosticResult<boo
     let Some(list) = parameter.directive_set.as_ref() else {
         return false.wrap_ok();
     };
-    find_directive(list.item.reference(), global_directive().name)
+    find_directive(list.item.reference(), Directive::Global.name())
         .map(|directive| directive.is_some())
 }
 
@@ -162,7 +156,7 @@ pub fn written_description(
     directives: Option<&WithSpan<IsographFieldDirectiveList>>,
 ) -> Option<DescriptionValue> {
     let list = directives?.item.reference();
-    directive_parameters::<DescriptionDirectiveParameters>(list, description_directive().name)
+    directive_parameters::<DescriptionDirectiveParameters>(list, Directive::Description.name())
         .ok()?
         .map(|parameters| parameters.text.intern().to())
 }
@@ -195,7 +189,7 @@ pub(crate) fn readonly_directive_of(
     declaration: &EntityDeclaration,
 ) -> Option<&WithSpan<IsographFieldDirective>> {
     let list = declaration.directive_set.as_ref()?;
-    directive_named(list.item.reference(), readonly_directive().name)
+    directive_named(list.item.reference(), Directive::Readonly.name())
 }
 
 /// The directive `@provided` says that the host language has the type of the
@@ -206,7 +200,7 @@ pub(crate) fn provided_directive_of(
     let Some(list) = declaration.directive_set.as_ref() else {
         return None.wrap_ok();
     };
-    find_directive(list.item.reference(), provided_directive().name)
+    find_directive(list.item.reference(), Directive::Provided.name())
 }
 
 /// The declaration of an entity with the directive `@readonly`.

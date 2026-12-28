@@ -2,18 +2,17 @@ use common_lang_types::{
     DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, TypeParameterName,
     ValueKeyName, VariantName,
 };
-use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, BOOLEAN, ClientId, CompilationProfile, DESCRIPTION_DIRECTIVE,
-    DISPOSABLE_DIRECTIVE, DocumentLanguage, EntityKeyword, FileOffset, FileSpan, GLOBAL_DIRECTIVE,
-    HostLanguage, ID_DIRECTIVE, IsoType, IsographDb, KeySignature, LiteralId, LiteralSpan, NUMBER,
-    ParentKeyKind, STRING, Selectable, SelectableDefinition, SelectionDetails, anonymous_field,
-    document_language, entity_definition, entity_description, entity_for_match_arms_path,
-    entity_for_selection_set_path, field_header, field_type, field_type_parameters,
-    field_value_parameters, item_context, key_signature, key_signature_of_declaration,
-    keyword_of_declaration, literal_context, loadable_literals, loadable_text,
-    parameter_for_argument, selection_hover, target_detail_of_declaration, type_of_variant_value,
-    variable_for_path, variant_signature, variant_signature_of_declaration, written_description,
+    ArtifactPath, BOOLEAN, ClientId, CompilationProfile, Directive, DocumentLanguage,
+    EntityKeyword, FileOffset, FileSpan, HostLanguage, IsoType, IsographDb, KeySignature,
+    LiteralId, LiteralSpan, NUMBER, ParentKeyKind, STRING, Selectable, SelectableDefinition,
+    SelectionDetails, anonymous_field, document_language, entity_definition, entity_description,
+    entity_for_match_arms_path, entity_for_selection_set_path, field_header, field_type,
+    field_type_parameters, field_value_parameters, item_context, key_signature,
+    key_signature_of_declaration, keyword_of_declaration, literal_context, loadable_literals,
+    loadable_text, parameter_for_argument, selection_hover, target_detail_of_declaration,
+    type_of_variant_value, variable_for_path, variant_signature, variant_signature_of_declaration,
+    written_description,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
@@ -80,7 +79,9 @@ fn hover_markdown<TProfile: CompilationProfile>(
                     }
                     SelectionItem::Variant(variant) => {
                         let set = selection.parent.parent.reference();
-                        let IsoType::Entity(record) = entity_for_selection_set_path(db, client, set).ok()? else {
+                        let IsoType::Entity(record) =
+                            entity_for_selection_set_path(db, client, set).ok()?
+                        else {
                             return None;
                         };
                         let name = variant.name.item.0;
@@ -94,10 +95,16 @@ fn hover_markdown<TProfile: CompilationProfile>(
             if let Some(parameter) = isograph_compiler::type_parameter_for_path(name) {
                 return type_parameter_hover_markdown(parameter.item.0).wrap_some();
             }
-            if let EntityNameWrapperParent::EntityDeclaration(declaration) = name.parent.reference() {
+            if let EntityNameWrapperParent::EntityDeclaration(declaration) = name.parent.reference()
+            {
                 let declaration = declaration.inner;
                 let description = written_description(declaration.directive_set.as_ref());
-                return entity_hover_markdown(name.inner.0, keyword_of_declaration(declaration), description).wrap_some();
+                return entity_hover_markdown(
+                    name.inner.0,
+                    keyword_of_declaration(declaration),
+                    description,
+                )
+                .wrap_some();
             }
             let entity = name.inner.0;
             let hover = entity_hover_markdown(
@@ -123,7 +130,11 @@ fn hover_markdown<TProfile: CompilationProfile>(
             };
             key_hover_markdown(name.inner.0, signature.reference()).wrap_some()
         }
-        IsographResolutionNode::Wildcard(_) => "This arm handles every variant without a named arm.".to_owned().wrap_some(),
+        IsographResolutionNode::Wildcard(_) => {
+            "This arm handles every variant without a named arm."
+                .to_owned()
+                .wrap_some()
+        }
         IsographResolutionNode::VariantNameWrapper(name) => {
             let record = match name.parent.reference() {
                 VariantNameWrapperParent::Declaration(variant) => {
@@ -159,29 +170,23 @@ fn hover_markdown<TProfile: CompilationProfile>(
             type_parameter_hover_markdown(name.inner.0).wrap_some()
         }
         IsographResolutionNode::StringLiteralValueWrapper(value) => {
-            value_hover_markdown(db, client, format!("`{STRING}`"), value.parent.reference()).wrap_some()
+            value_hover_markdown(db, client, format!("`{STRING}`"), value.parent.reference())
+                .wrap_some()
         }
         IsographResolutionNode::NumberValue(value) => {
-            value_hover_markdown(db, client, format!("`{NUMBER}`"), value.parent.reference()).wrap_some()
+            value_hover_markdown(db, client, format!("`{NUMBER}`"), value.parent.reference())
+                .wrap_some()
         }
         IsographResolutionNode::BooleanValue(value) => {
-            value_hover_markdown(db, client, format!("`{BOOLEAN}`"), value.parent.reference()).wrap_some()
+            value_hover_markdown(db, client, format!("`{BOOLEAN}`"), value.parent.reference())
+                .wrap_some()
         }
-        IsographResolutionNode::IsographDirectiveNameWrapper(name) => match name.inner.0.lookup() {
-            DISPOSABLE_DIRECTIVE => "Only field declarations accept `@disposable`. It takes no arguments. The field returns a value and a cleanup function."
+        IsographResolutionNode::IsographDirectiveNameWrapper(name) => {
+            Directive::from_name(name.inner.0)?
+                .hover_text()
                 .to_owned()
-                .wrap_some(),
-            ID_DIRECTIVE => "Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. The function of a field on the struct receives the ID as `self`. A struct has at most one key with `@id`."
-                .to_owned()
-                .wrap_some(),
-            GLOBAL_DIRECTIVE => "Only parameters accept `@global`. It takes no arguments. The type cannot contain a type parameter. If a field or a `fn` reaches two such parameters with one name, they must have one type. The app passes the value of the parameter in the object that is the first argument of a top-level `fn`. A selection does not pass it, and it is not one of the other arguments of a `fn`."
-                .to_owned()
-                .wrap_some(),
-            DESCRIPTION_DIRECTIVE => "A `field`, `entity`, `struct` or `enum` declaration, a record key, an enum variant and a parameter accept `@description`. It takes one string. The editor shows the string on hover."
-                .to_owned()
-                .wrap_some(),
-            _ => None,
-        },
+                .wrap_some()
+        }
         IsographResolutionNode::LoadableKeyword(keyword) => {
             let loadable = keyword.parent.inner;
             match keyword.parent.parent.reference() {
@@ -262,7 +267,7 @@ fn loadable_header(loadable: &LoadableDeclaration) -> String {
         .ok()
         .map(|list| list.item.reference());
     let arguments = parameters
-        .and_then(|list| canonical_parameters(list, GLOBAL_DIRECTIVE))
+        .and_then(|list| canonical_parameters(list, Directive::Global.into_str()))
         .unwrap_or_else(|| "()".to_owned());
     let keyword = DeclarationKeyword::Fn.into_str();
     let mut header = format!("```iso\n{keyword}{type_parameters}{arguments}\n```");
@@ -335,7 +340,8 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
         .variable_definitions
         .as_ref()
         .map(|list| list.item.reference());
-    let arguments = parameters.and_then(|list| canonical_parameters(list, GLOBAL_DIRECTIVE));
+    let arguments =
+        parameters.and_then(|list| canonical_parameters(list, Directive::Global.into_str()));
     if field.parent_type.item.arguments.is_some()
         || field.parent_type_parameters.is_some()
         || field.type_parameters.is_some()
@@ -470,7 +476,8 @@ fn field_hover_markdown<TProfile: CompilationProfile>(
     let parameters = field_type_parameters(db, client, key).as_ref().ok();
     let declared = || target_detail(db, client, selectable);
     let value_parameters = field_value_parameters(db, client, key);
-    let arguments = value_parameters.and_then(|list| canonical_parameters(list, GLOBAL_DIRECTIVE));
+    let arguments =
+        value_parameters.and_then(|list| canonical_parameters(list, Directive::Global.into_str()));
     let mut text = if (arguments.is_some()
         || matches!(key.parent().kind(), ParentKeyKind::Specific(_))
         || (details.is_none()
