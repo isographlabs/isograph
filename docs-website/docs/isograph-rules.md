@@ -29,14 +29,14 @@ struct Pet {
 }
 ```
 
-- `struct` and `enum` declarations go into `.iso` files or into `iso` literals. A `.iso` file cannot contain a `field`, an `entity` or a `fn`.
+- `struct` and `enum` declarations go into `.iso` files or into `iso` literals. Such a literal is a statement of its own, without `export` and without a function: ``iso(`struct PetId(String)`);``. A `.iso` file cannot contain a `field`, an `entity` or a `fn`.
 - The name of a type starts with an uppercase letter.
 - The built-in types are `String`, `Number`, `Boolean`, `Array<T>`, `Option<T>`, `Result<T, E>`, `Never`, `SourcePosition`, `Unit` and `Root`.
 - `Option<T>` is a value that can be missing. There is no `null` in `iso`.
 - `struct PetId(String)` is a string with its own type. In TypeScript, `brand<PetId>('p1')` creates one. An object literal for a struct or for an enum with type parameters also needs `brand`, such as `brand<Option<Owner>>({ kind: 'Option.None', value: null })`.
 - A value of an enum is `{ kind: 'Stay.Boarding', value }` in TypeScript. A variant without a payload has `value: null`.
 - `@id` marks the member that identifies a record. A struct has at most one.
-- A description is the directive `@description("...")`. It goes after a type, a member, a variant or a parameter, and in a declaration with braces it goes before the opening brace.
+- A description is the directive `@description("...")`. It goes at the end of a member, a variant or a parameter. In a declaration, it goes at the end too, but before the opening brace if the declaration has one.
 - `//` and `/* */` are comments. In a `.iso` file they can stand before, between and after the declarations. Do not write a comment in a declaration or in an `iso` literal.
 
 [Types and fields](./fields.md) explains the declarations.
@@ -133,7 +133,7 @@ export const Banner = iso(`
 - Write one selection on each line. Two selections on one line need a comma.
 - `small: croppedPhotoUrl(...)` gives the selection an alias. Two selections in one set must not have the same key. The keys `then` and `__proto__` are errors.
 - Arguments go by position. `pet(id)` is right. `pet(id: id)` and `pet($id)` are errors.
-- An argument is a parameter of the enclosing declaration or a constant such as `PetId("p1")` or `3`. [Parameters](./parameters.md#passing-arguments) lists all forms.
+- An argument is a parameter of the enclosing declaration or a constant such as `PetId("p1")` or `3`. A selection in a `fn` can use the parameters of that `fn` and of the field around it. [Parameters](./parameters.md#passing-arguments) lists all forms.
 - Pass every argument, except for a parameter with `@global`. There are no default values.
 - `details: { ... }` groups selections of the same record under one key. The alias is required.
 - A member, or a field with `to`, that is selected without braces gives the whole value.
@@ -142,7 +142,7 @@ export const Banner = iso(`
 ### Enums
 
 - `match stay { ... }` has one arm for each variant. The value has a `kind` and a `value`. The `value` of the arm `{}` is an empty object. `_ => {}` as the last arm covers the variants that remain.
-- `when Some { ... }` selects from one variant. The key is `null` if the record is another variant.
+- `when Some { ... }` selects from one variant. Its key is the name of the variant, `Some`. The value under the key is `null` if the record is another variant.
 
 [Enums and `match`](./match.md) has an example of each.
 
@@ -163,6 +163,7 @@ const loadPetPage = iso(`fn(id: PetId) => PetPage(id)`);
 - A `fn` literal is the only way for the app to construct a field.
 - The first argument of the call is an object with one property for each global of the page. It is `{}` if there is none. The parameters without `@global` follow: `loadPetPage({}, id)`.
 - `cache: ResponseCache @global` declares a [global](./parameters.md#globals). The app passes it where it starts the page: `loadPetPage({ cache }, id)`. The function of the field reads it from `parameters`. No selection passes it, and the function of a `fn` in a selection set does not take it.
+- In the literal that declares it, a global is a parameter like the others: a selection of that literal can pass it as an argument, as in `field Pet.Wide(width: Number @global) { Banner(width) }`.
 - All globals with one name that a page reaches must have the same type.
 - The call returns `[value, cleanup]`. Call the cleanup exactly once, when the value is no longer used.
 - Make the call outside of rendering, for example when the route changes.
