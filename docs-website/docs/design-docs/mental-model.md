@@ -457,7 +457,7 @@ The parent of the declaration decides what `self` is:
 - The parent is a type without an ID, such as `String`, `Option<Term>`, a wrapper or a struct without `@id`. `self` is the record itself. The `self` of a field on `Root` or on `Unit` is `null`.
 - The parent is a type parameter, as in `field<T> T.label`. `self` is the record itself, and its type is `unknown`, because `T` can be any type. For a record of the type `Root` or `Unit`, the value is `null`.
 
-The step of a field in the plan names the key as `selfKey: 'number'`. `selfKey: null` passes the record.
+The step of a field in the plan names the key as `selfKey: 'id'`. `selfKey: null` passes the record.
 
 `data` is a `ReadonlyCell` that holds the object of the declaration's selection set. It is `null` when the declaration has no selection set.
 
@@ -723,9 +723,9 @@ export const Avatar = iso(`
 
 ```ts
 export const HomePage = iso(`
-  field Root.HomePage(id: ID) {
-    query {
-      user(id) {
+  field Root.HomePage(id: String) {
+    user(id) {
+      when Some {
         Avatar
         friends {
           name
@@ -737,7 +737,7 @@ export const HomePage = iso(`
 ```
 
 ```ts
-const loadHomePage = iso(`fn(id: ID) => HomePage(id)`);
+const loadHomePage = iso(`fn(id: String) => HomePage(id)`);
 ```
 
 Named entities the plugin provides: `Query` and `User`. `Option`, `String` and `Root` are built-in entities, and the scalar `ID` is `String`.
