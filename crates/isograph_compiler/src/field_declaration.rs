@@ -179,8 +179,8 @@ pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<IsoType>, TRecord = Is
     pub parameters: Vec<TVariable>,
     /// The type of each parameter, in order. A plan has `()` here.
     pub parameter_types: TTypeArguments,
-    /// The variables of the enclosing field that `selection` uses, each once,
-    /// in the order of first use.
+    /// The variables that `selection` uses and that are not `parameters`, each
+    /// once, in the order of first use. In a plan, the globals are the last.
     pub captured: Vec<CapturedVariable<TVariable>>,
     pub selection: Box<ReaderSelectionItem<TVariable, TTypeArguments, TRecord>>,
 }
@@ -189,7 +189,7 @@ pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<IsoType>, TRecord = Is
 /// variables, so the two numbers can differ.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 pub struct CapturedVariable<TVariable> {
-    /// The variable of the enclosing field or plan.
+    /// The variable of the enclosing declaration or plan, or a global.
     pub outside: TVariable,
     /// The variable in the selection of the function.
     pub inside: TVariable,
@@ -253,6 +253,16 @@ pub struct ReaderMatch<V, A = Vec<IsoType>, R = IsoType> {
 /// variable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 pub struct PlanVariable(pub usize);
+
+/// What a variable of a declaration is in a plan. The names of the generated
+/// plans are hashes of the serialized form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
+#[serde(untagged)]
+pub enum LocalOrGlobal {
+    Local(PlanVariable),
+    /// The value that the app passes under this name where it starts the page.
+    Global(VariableName),
+}
 
 pub fn target_detail_of_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -551,15 +561,19 @@ pub(crate) fn argument_definitions<'a, TProfile: CompilationProfile>(
                 type_parameters,
                 definition.item.type_.reference(),
             ),
-            source: is_global(definition.item.reference()).map(|global| {
-                if global {
-                    ParameterSource::Global
-                } else {
-                    ParameterSource::Caller
-                }
-            }),
+            source: parameter_source(definition.item.reference()),
         })
         .collect()
+}
+
+fn parameter_source(parameter: &VariableDeclaration) -> DiagnosticResult<ParameterSource> {
+    is_global(parameter).map(|global| {
+        if global {
+            ParameterSource::Global
+        } else {
+            ParameterSource::Caller
+        }
+    })
 }
 
 fn unparsed_argument_definition(owner: SelectionOwner<'_>) -> Diagnostic {
@@ -574,16 +588,18 @@ pub fn field_argument_names<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> DiagnosticResult<Vec<VariableName>> {
+) -> DiagnosticResult<Vec<(VariableName, ParameterSource)>> {
     let definition = field_definition(db, client, field)?;
     let lists = definition.variable_definitions().into_iter();
     let slots = lists.flat_map(|list| list.item.0.iter());
     complete(slots.clone())
         .ok_or_else(|| unparsed_argument_definition(SelectionOwner::Field(definition)))?;
     items_that_parsed(slots)
-        .map(|definition| definition.item.name.item.0)
-        .collect::<Vec<_>>()
-        .wrap_ok()
+        .map(|definition| {
+            let definition = definition.item.reference();
+            (definition.name.item.0, parameter_source(definition)?).wrap_ok()
+        })
+        .collect()
 }
 
 #[memo]
@@ -927,10 +943,9 @@ fn variables_in_value(
 ) -> Box<dyn Iterator<Item = VariableName> + '_> {
     match value {
         ArgumentValue::Variable(variable) => std::iter::once(variable.dereference()).boxed(),
-        ArgumentValue::Global(_)
-        | ArgumentValue::String(_)
-        | ArgumentValue::Number(_)
-        | ArgumentValue::Boolean(_) => std::iter::empty().boxed(),
+        ArgumentValue::String(_) | ArgumentValue::Number(_) | ArgumentValue::Boolean(_) => {
+            std::iter::empty().boxed()
+        }
         ArgumentValue::Object(record) => {
             record.entries.values().flat_map(variables_in_value).boxed()
         }

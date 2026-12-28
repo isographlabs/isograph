@@ -27,7 +27,7 @@ pub(crate) fn global_type<TProfile: CompilationProfile>(
 }
 
 /// The globals that the parameters of a literal declare.
-fn declared_globals<TProfile: CompilationProfile>(
+pub(crate) fn declared_globals<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     iso_literal_text: &str,
@@ -41,14 +41,14 @@ fn declared_globals<TProfile: CompilationProfile>(
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct DeclarationOfField {
-    globals: BTreeSet<(VariableName, IsoType)>,
+pub(crate) struct DeclarationOfField {
+    pub(crate) globals: BTreeSet<(VariableName, IsoType)>,
     selected_fields: BTreeSet<SelectableKey>,
 }
 
 /// Equal after an edit of the literal that changes neither.
 #[memo]
-fn declaration_of_field<TProfile: CompilationProfile>(
+pub(crate) fn declaration_of_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,

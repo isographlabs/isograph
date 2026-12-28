@@ -4,7 +4,7 @@ use prelude::Postfix;
 use serde::Serialize;
 
 use crate::execution_plan::{FieldValue, ValueIndex, ValueTarget};
-use crate::field_declaration::{ArgumentValue, PlanVariable};
+use crate::field_declaration::{ArgumentValue, LocalOrGlobal, PlanVariable};
 use crate::record_plan_key::{RecordPlanKey, RecordPlanReader};
 use crate::validation::SelectableKey;
 use crate::{CompilationProfile, IsographDb};
@@ -27,7 +27,7 @@ pub struct LoadableStep {
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct CapturedValue {
     pub(crate) field: SelectableKey,
-    pub(crate) arguments: Vec<ArgumentValue<PlanVariable>>,
+    pub(crate) arguments: Vec<ArgumentValue<LocalOrGlobal>>,
     /// `None` when the field is declared without `to`.
     pub(crate) reader: Option<RecordPlanReader>,
 }

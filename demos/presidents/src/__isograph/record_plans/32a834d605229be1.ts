@@ -17,8 +17,8 @@ import {
   isFavorite as President__isFavorite__resolver,
   zoom as President__zoom__resolver,
 } from '../../data-layer/fields.ts';
-import record_plan__a860c43af0c5f778 from './a860c43af0c5f778';
 import record_plan__b4698603760800fd from './b4698603760800fd';
+import record_plan__c5d20e45f259b72d from './c5d20e45f259b72d';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -155,7 +155,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'Loadable',
-      plan: record_plan__a860c43af0c5f778,
+      plan: record_plan__c5d20e45f259b72d,
       capturedVariables: [],
       capturedValues: [
         2 as ValueIndex,

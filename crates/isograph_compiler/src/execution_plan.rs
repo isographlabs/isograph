@@ -2,21 +2,24 @@ use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 
 use common_lang_types::{
     Diagnostic, DiagnosticResult, EntityName, LoadableText, SelectableName, SelectionName,
-    VariantName,
+    VariableName, VariantName,
 };
 use indexmap::map::Entry;
 use indexmap::{IndexMap, IndexSet};
+use intern::Lookup;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::anonymous_field::anonymous_field;
 use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
-    ArgumentValue, CapturedVariable, FieldSelf, ObjectArgumentValue, PlanVariable, ReaderBody,
-    ReaderLoadable, ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
-    ReaderVariant, SelectedTarget, VariantArgumentValue, WrapperArgumentValue,
-    field_argument_names, field_self, loaded_alias, selectable_reader_selection_set,
+    ArgumentValue, CapturedVariable, FieldSelf, LocalOrGlobal, ObjectArgumentValue,
+    ParameterSource, PlanVariable, ReaderBody, ReaderLoadable, ReaderMatch, ReaderSelection,
+    ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, SelectedTarget, VariantArgumentValue,
+    WrapperArgumentValue, field_argument_names, field_self, loaded_alias,
+    selectable_reader_selection_set,
 };
+use crate::globals::{declaration_of_field, declared_globals};
 use crate::loadable_step::{LoadablePlanKey, LoadableStep};
 use crate::record_plan_key::{Reader, RecordPlanKey, RecordPlanReader};
 use crate::schema::loadable_literals;
@@ -50,8 +53,8 @@ pub struct ExecutionPlanStep {
     /// The key of the record that the function of `field` receives as `self`.
     /// `None` when it receives the record.
     pub self_key: Option<SelectableName>,
-    /// One value for each parameter of `field`, in order.
-    pub arguments: Vec<ArgumentValue<PlanVariable>>,
+    /// One value for each parameter of `field` that is not a global, in order.
+    pub arguments: Vec<ArgumentValue<LocalOrGlobal>>,
     pub directive_set: SelectableDeclarationDirectiveSet,
     pub data: Option<PlanSelectionSet>,
     pub target: ExecutionPlanStepTarget,
@@ -59,7 +62,7 @@ pub struct ExecutionPlanStep {
 
 type VariantKey = (EntityName, VariantName);
 
-impl ReaderVariant<PlanVariable, (), ()> {
+impl ReaderVariant<LocalOrGlobal, (), ()> {
     fn key(&self) -> VariantKey {
         (self.entity, self.variant)
     }
@@ -76,7 +79,7 @@ struct StepOrder<'db> {
     order: Vec<StepId>,
     opaque: IndexMap<FieldKey<'db>, StepField<'db>>,
     to: IndexMap<FieldKey<'db>, StepTo<'db>>,
-    loadables: IndexMap<&'db ReaderLoadable<PlanVariable, (), ()>, Captured<'db>>,
+    loadables: IndexMap<&'db ReaderLoadable<LocalOrGlobal, (), ()>, Captured<'db>>,
 }
 
 /// The position of a step in the map of its kind. A `RecordPlanKey` from before
@@ -91,7 +94,7 @@ enum StepId {
 
 /// The values that a `fn` captures: each one in the plan of the step, and the
 /// selection of the same value in the variables of the `fn`.
-type Captured<'db> = BTreeMap<FieldValue<'db>, &'db ReaderSelection<PlanVariable, (), ()>>;
+type Captured<'db> = BTreeMap<FieldValue<'db>, &'db ReaderSelection<LocalOrGlobal, (), ()>>;
 
 struct StepTo<'db> {
     field: StepField<'db>,
@@ -99,7 +102,7 @@ struct StepTo<'db> {
     readers: BTreeSet<Option<Reader<'db>>>,
 }
 
-pub(crate) type FieldKey<'db> = (SelectableKey, &'db [ArgumentValue<PlanVariable>]);
+pub(crate) type FieldKey<'db> = (SelectableKey, &'db [ArgumentValue<LocalOrGlobal>]);
 
 /// The value that a selection of a field reads.
 pub(crate) type FieldValue<'db> = (FieldKey<'db>, ValueTarget<'db>);
@@ -112,7 +115,7 @@ pub(crate) enum ValueTarget<'db> {
     To(Option<Reader<'db>>),
 }
 
-impl ReaderSelection<PlanVariable, (), ()> {
+impl ReaderSelection<LocalOrGlobal, (), ()> {
     fn value(&self) -> FieldValue<'_> {
         let target = match self.target.reference() {
             SelectedTarget::Opaque => ValueTarget::Opaque,
@@ -164,11 +167,18 @@ pub fn loadable_record_plan_key<TProfile: CompilationProfile>(
     text: LoadableText,
 ) -> DiagnosticResult<LoadablePlanKey> {
     let declared = anonymous_field(db, client, text).clone_err()?;
-    let loadable = compose_loadable(BTreeMap::new().reference(), declared)
-        .expect("a `fn` outside a field has no variables around it");
+    let globals = declared_globals(db, client, text.lookup())
+        .map(|(name, _)| global_value(name))
+        .collect::<BTreeMap<_, _>>();
+    let loadable = compose_loadable(globals.reference(), declared)
+        .expect("a `fn` outside a field captures only the globals that the literal declares");
     loadable_plan(db, loadable.reference())
         .to::<LoadablePlanKey>()
         .wrap_ok()
+}
+
+fn global_value(name: VariableName) -> (VariableName, ArgumentValue<LocalOrGlobal>) {
+    (name, ArgumentValue::Variable(LocalOrGlobal::Global(name)))
 }
 
 /// The selection set with each variable replaced by its received value.
@@ -177,42 +187,64 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-    arguments: Vec<ArgumentValue<PlanVariable>>,
-) -> DiagnosticResult<Option<ReaderSelectionSet<PlanVariable, (), ()>>> {
-    let names = field_argument_names(db, client, field).clone_err()?;
-    if names.len() != arguments.len() {
-        return Diagnostic::new(
-            format!(
-                "Wrong number of arguments for `{}`. Expected {}, got {}.",
-                crate::written_field_name(db, client, field),
-                names.len(),
-                arguments.len()
-            ),
-            None,
-        )
-        .wrap_err();
+    arguments: Vec<ArgumentValue<LocalOrGlobal>>,
+) -> DiagnosticResult<Option<ReaderSelectionSet<LocalOrGlobal, (), ()>>> {
+    let mut received = received_values(db, client, field, arguments.as_slice())?;
+    if let Some(declaration) = declaration_of_field(db, client, field) {
+        let globals = declaration.globals.iter();
+        received.extend(globals.map(|(name, _)| global_value(name.dereference())));
     }
     selectable_reader_selection_set(db, client, field)
         .clone_err()?
         .as_ref()
         .map(|selection_set| {
-            let received = names
-                .iter()
-                .copied()
-                .zip(arguments.iter())
-                .collect::<BTreeMap<_, _>>();
             compose_selection_set(received.reference(), selection_set)
                 .expect("check_value accepts only declared variables and each has a received value")
         })
         .wrap_ok()
 }
 
+/// The value of each parameter of `field`. `arguments` are those of a selection,
+/// which has none for a global.
+pub fn received_values<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+    arguments: &[ArgumentValue<LocalOrGlobal>],
+) -> DiagnosticResult<BTreeMap<VariableName, ArgumentValue<LocalOrGlobal>>> {
+    let parameters = field_argument_names(db, client, field).clone_err()?;
+    let expected = parameters
+        .iter()
+        .filter(|(_, source)| matches!(source, ParameterSource::Caller))
+        .count();
+    if expected != arguments.len() {
+        return Diagnostic::new(
+            format!(
+                "Wrong number of arguments for `{}`. Expected {expected}, got {}.",
+                crate::written_field_name(db, client, field),
+                arguments.len()
+            ),
+            None,
+        )
+        .wrap_err();
+    }
+    let mut arguments = arguments.iter().cloned();
+    parameters
+        .iter()
+        .filter_map(|&(name, source)| match source {
+            ParameterSource::Caller => (name, arguments.next()?).wrap_some(),
+            ParameterSource::Global => global_value(name).wrap_some(),
+        })
+        .collect::<BTreeMap<_, _>>()
+        .wrap_ok()
+}
+
 /// Replaces each variable by its value in `received`, as each `compose_*`
 /// function does. The result is `None` only if a variable has no value there.
 fn compose_selection_set<V: Copy + Ord, A, R>(
-    received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
+    received: &BTreeMap<V, ArgumentValue<LocalOrGlobal>>,
     selection_set: &ReaderSelectionSet<V, A, R>,
-) -> Option<ReaderSelectionSet<PlanVariable, (), ()>> {
+) -> Option<ReaderSelectionSet<LocalOrGlobal, (), ()>> {
     selection_set
         .0
         .iter()
@@ -222,9 +254,9 @@ fn compose_selection_set<V: Copy + Ord, A, R>(
 }
 
 fn compose_item<V: Copy + Ord, A, R>(
-    received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
+    received: &BTreeMap<V, ArgumentValue<LocalOrGlobal>>,
     item: &ReaderSelectionItem<V, A, R>,
-) -> Option<ReaderSelectionItem<PlanVariable, (), ()>> {
+) -> Option<ReaderSelectionItem<LocalOrGlobal, (), ()>> {
     match item {
         ReaderSelectionItem::Field(field) => {
             compose_selection(received, field).map(ReaderSelectionItem::Field)
@@ -245,9 +277,9 @@ fn compose_item<V: Copy + Ord, A, R>(
 }
 
 fn compose_nested<V: Copy + Ord, A, R>(
-    received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
+    received: &BTreeMap<V, ArgumentValue<LocalOrGlobal>>,
     set: &NestedSelectionSet<V, A, R>,
-) -> Option<NestedSelectionSet<PlanVariable, (), ()>> {
+) -> Option<NestedSelectionSet<LocalOrGlobal, (), ()>> {
     match set {
         ReaderBody::Fields(fields) => {
             compose_selection_set(received, fields).map(ReaderBody::Fields)
@@ -267,9 +299,9 @@ fn compose_nested<V: Copy + Ord, A, R>(
 }
 
 fn compose_selection<V: Copy + Ord, A, R>(
-    received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
+    received: &BTreeMap<V, ArgumentValue<LocalOrGlobal>>,
     selection: &ReaderSelection<V, A, R>,
-) -> Option<ReaderSelection<PlanVariable, (), ()>> {
+) -> Option<ReaderSelection<LocalOrGlobal, (), ()>> {
     ReaderSelection {
         name: selection.name,
         type_arguments: (),
@@ -288,21 +320,18 @@ fn compose_selection<V: Copy + Ord, A, R>(
 }
 
 fn compose_value<V: Ord>(
-    received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
+    received: &BTreeMap<V, ArgumentValue<LocalOrGlobal>>,
     value: &ArgumentValue<V>,
-) -> Option<ArgumentValue<PlanVariable>> {
-    replace_variables(value, &mut |variable| {
-        received.get(variable).copied().cloned()
-    })
+) -> Option<ArgumentValue<LocalOrGlobal>> {
+    replace_variables(value, &mut |variable| received.get(variable).cloned())
 }
 
 fn replace_variables<V>(
     value: &ArgumentValue<V>,
-    replace: &mut impl FnMut(&V) -> Option<ArgumentValue<PlanVariable>>,
-) -> Option<ArgumentValue<PlanVariable>> {
+    replace: &mut impl FnMut(&V) -> Option<ArgumentValue<LocalOrGlobal>>,
+) -> Option<ArgumentValue<LocalOrGlobal>> {
     match value {
         ArgumentValue::Variable(variable) => return replace(variable),
-        ArgumentValue::Global(name) => ArgumentValue::Global(name.dereference()),
         ArgumentValue::String(string) => ArgumentValue::String(string.dereference()),
         ArgumentValue::Number(number) => ArgumentValue::Number(number.dereference()),
         ArgumentValue::Boolean(boolean) => ArgumentValue::Boolean(boolean.dereference()),
@@ -345,40 +374,49 @@ fn replace_variables<V>(
     .wrap_some()
 }
 
-/// Numbers the variables of the function: `captured`, then its parameters.
+fn local(index: usize) -> LocalOrGlobal {
+    LocalOrGlobal::Local(PlanVariable(index))
+}
+
+/// Numbers the local variables of the function: those that it captures, then its
+/// parameters.
 fn compose_loadable<V: Copy + Ord, A, R>(
-    received: &BTreeMap<V, &ArgumentValue<PlanVariable>>,
+    received: &BTreeMap<V, ArgumentValue<LocalOrGlobal>>,
     loadable: &ReaderLoadable<V, A, R>,
-) -> Option<ReaderLoadable<PlanVariable, (), ()>> {
-    let mut captured = IndexSet::new();
-    let mut values = loadable
+) -> Option<ReaderLoadable<LocalOrGlobal, (), ()>> {
+    let mut locals = IndexSet::new();
+    let mut globals = BTreeSet::new();
+    let mut inside = loadable
         .captured
         .iter()
         .map(|variable| {
             let received = received.get(variable.outside.reference())?;
             let value = replace_variables(received, &mut |outside| {
-                let (index, _) = captured.insert_full(outside.dereference());
-                ArgumentValue::Variable(PlanVariable(index)).wrap_some()
+                let outside = outside.dereference();
+                let inside = match outside {
+                    LocalOrGlobal::Local(_) => local(locals.insert_full(outside).0),
+                    LocalOrGlobal::Global(_) => {
+                        globals.insert(outside);
+                        outside
+                    }
+                };
+                ArgumentValue::Variable(inside).wrap_some()
             })
             .expect("the closure has a value for every variable");
             (variable.inside, value).wrap_some()
         })
-        .collect::<Option<Vec<_>>>()?;
-    let parameters = (captured.len()..)
-        .map(PlanVariable)
+        .collect::<Option<BTreeMap<_, _>>>()?;
+    let parameters = (locals.len()..)
+        .map(local)
         .take(loadable.parameters.len())
         .collect::<Vec<_>>();
-    values.extend(
+    inside.extend(
         loadable
             .parameters
             .iter()
             .copied()
             .zip(parameters.iter().copied().map(ArgumentValue::Variable)),
     );
-    let inside = values
-        .iter()
-        .map(|(variable, value)| (variable.dereference(), value))
-        .collect::<BTreeMap<_, _>>();
     let selection = compose_item(inside.reference(), loadable.selection.reference())
         .expect("`captured` has every variable of the selection that is not a parameter");
     ReaderLoadable {
@@ -386,13 +424,12 @@ fn compose_loadable<V: Copy + Ord, A, R>(
         selection: selection.boxed(),
         parameters,
         parameter_types: (),
-        captured: captured
+        captured: locals
             .into_iter()
             .enumerate()
-            .map(|(index, outside)| CapturedVariable {
-                outside,
-                inside: PlanVariable(index),
-            })
+            .map(|(index, outside)| (outside, local(index)))
+            .chain(globals.into_iter().map(|global| (global, global)))
+            .map(|(outside, inside)| CapturedVariable { outside, inside })
             .collect(),
     }
     .wrap_some()
@@ -407,7 +444,7 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     step_order: &mut StepOrder<'db>,
-    selection: &'db ReaderSelection<PlanVariable, (), ()>,
+    selection: &'db ReaderSelection<LocalOrGlobal, (), ()>,
 ) -> DiagnosticResult<()> {
     let value = selection.value();
     if step_order.captured.contains(value.reference()) {
@@ -462,7 +499,7 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     step_order: &mut StepOrder<'db>,
-    selection_set: &'db ReaderSelectionSet<PlanVariable, (), ()>,
+    selection_set: &'db ReaderSelectionSet<LocalOrGlobal, (), ()>,
 ) -> DiagnosticResult<()> {
     selection_set.0.values().try_for_each(|item| match item {
         ReaderSelectionItem::Field(field) => insert_selection(db, client, step_order, field),
@@ -554,7 +591,7 @@ impl<'db> StepOrder<'db> {
     /// Whether `set` selects a step in `steps` on the record of `set`.
     fn selects_any(
         &self,
-        set: &ReaderSelectionSet<PlanVariable, (), ()>,
+        set: &ReaderSelectionSet<LocalOrGlobal, (), ()>,
         steps: &HashSet<StepId>,
     ) -> bool {
         set.0.values().any(|item| {
@@ -600,8 +637,8 @@ fn capture_values(step_order: &mut StepOrder<'_>) {
 fn captured_values<'db>(
     parent: &StepOrder<'db>,
     readers: &HashSet<StepId>,
-    loadable: &'db ReaderLoadable<PlanVariable, (), ()>,
-) -> BTreeMap<FieldValue<'db>, &'db ReaderSelection<PlanVariable, (), ()>> {
+    loadable: &'db ReaderLoadable<LocalOrGlobal, (), ()>,
+) -> BTreeMap<FieldValue<'db>, &'db ReaderSelection<LocalOrGlobal, (), ()>> {
     let mut captured = BTreeMap::new();
     let mut needed = VecDeque::from([loadable.selection.as_ref()]);
     while let Some(item) = needed.pop_front() {
@@ -627,16 +664,12 @@ fn captured_values<'db>(
 /// enclosing plan that it captures. `None` if `selection` uses a parameter of
 /// the `fn`.
 fn renumbered(
-    selection: &ReaderSelection<PlanVariable, (), ()>,
-    variables: &[CapturedVariable<PlanVariable>],
-) -> Option<ReaderSelection<PlanVariable, (), ()>> {
-    let values = variables
+    selection: &ReaderSelection<LocalOrGlobal, (), ()>,
+    variables: &[CapturedVariable<LocalOrGlobal>],
+) -> Option<ReaderSelection<LocalOrGlobal, (), ()>> {
+    let received = variables
         .iter()
         .map(|variable| (variable.inside, ArgumentValue::Variable(variable.outside)))
-        .collect::<BTreeMap<_, _>>();
-    let received = values
-        .iter()
-        .map(|(variable, value)| (variable.dereference(), value))
         .collect::<BTreeMap<_, _>>();
     compose_selection(received.reference(), selection)
 }
@@ -691,7 +724,10 @@ fn steps<'db, TProfile: CompilationProfile>(
                 let captured_variables = loadable
                     .captured
                     .iter()
-                    .map(|variable| variable.outside)
+                    .filter_map(|variable| match variable.outside {
+                        LocalOrGlobal::Local(outside) => outside.wrap_some(),
+                        LocalOrGlobal::Global(_) => None,
+                    })
                     .collect();
                 let captured_values = captured
                     .iter()
@@ -716,7 +752,7 @@ fn steps<'db, TProfile: CompilationProfile>(
 
 fn loadable_plan<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    loadable: &ReaderLoadable<PlanVariable, (), ()>,
+    loadable: &ReaderLoadable<LocalOrGlobal, (), ()>,
 ) -> RecordPlanKey {
     let selection_set = ReaderSelectionSet(BTreeMap::from([(
         loaded_alias(),
@@ -837,7 +873,7 @@ struct StepField<'db> {
     key: FieldKey<'db>,
     self_key: Option<SelectableName>,
     directive_set: SelectableDeclarationDirectiveSet,
-    declaration_selection_set: Option<&'db ReaderSelectionSet<PlanVariable, (), ()>>,
+    declaration_selection_set: Option<&'db ReaderSelectionSet<LocalOrGlobal, (), ()>>,
 }
 
 impl StepField<'_> {
@@ -861,13 +897,13 @@ impl StepField<'_> {
 #[derive(PartialEq, Eq, PartialOrd, Ord)]
 enum ReaderItem<'db> {
     Field(FieldValue<'db>),
-    Loadable(&'db ReaderLoadable<PlanVariable, (), ()>),
+    Loadable(&'db ReaderLoadable<LocalOrGlobal, (), ()>),
     Variant((VariantKey, Reader<'db>)),
-    SelectionSet(&'db ReaderSelectionSet<PlanVariable, (), ()>),
+    SelectionSet(&'db ReaderSelectionSet<LocalOrGlobal, (), ()>),
 }
 
 fn reader_fields(
-    set: &ReaderSelectionSet<PlanVariable, (), ()>,
+    set: &ReaderSelectionSet<LocalOrGlobal, (), ()>,
 ) -> impl Iterator<Item = (SelectionName, ReaderItem<'_>)> {
     set.0.iter().map(|(alias, item)| {
         let reader = match item {
@@ -902,7 +938,10 @@ impl<'db> ValuePositions<'db> {
             .expect("a selection set is planned after the steps of everything that it selects")
     }
 
-    fn match_projection(&self, matched: &'db ReaderMatch<PlanVariable, (), ()>) -> MatchProjection {
+    fn match_projection(
+        &self,
+        matched: &'db ReaderMatch<LocalOrGlobal, (), ()>,
+    ) -> MatchProjection {
         let arms = matched
             .arms
             .iter()
@@ -922,7 +961,7 @@ impl<'db> ValuePositions<'db> {
     /// no position yet. `steps` already holds the steps of the fields.
     fn plan_selection_set(
         &mut self,
-        selection_set: &'db ReaderSelectionSet<PlanVariable, (), ()>,
+        selection_set: &'db ReaderSelectionSet<LocalOrGlobal, (), ()>,
         steps: &mut Vec<PlanStep>,
     ) -> PlanSelectionSet {
         selection_set.0.values().for_each(|item| {
@@ -957,7 +996,7 @@ mod tests {
         nested_record_plan, record_plan_keys,
     };
     use crate::field_declaration::{
-        ArgumentValue, PlanVariable, ReaderBody, ReaderMatch, ReaderSelectionSet,
+        ArgumentValue, LocalOrGlobal, PlanVariable, ReaderBody, ReaderMatch, ReaderSelectionSet,
     };
     use crate::loadable_step::{LoadablePlanKey, LoadableStep};
     use crate::record_plan_key::RecordPlanKey;
@@ -1113,7 +1152,7 @@ mod tests {
 
     fn record_plan_key(
         db: &IsographDb<TestProfile>,
-        nested_selection_sets: &[&ReaderSelectionSet<PlanVariable, (), ()>],
+        nested_selection_sets: &[&ReaderSelectionSet<LocalOrGlobal, (), ()>],
     ) -> RecordPlanKey {
         RecordPlanKey::new(
             db,
@@ -1331,7 +1370,9 @@ mod tests {
         );
         assert_eq!(
             step(payload.steps.reference(), key("String", "at")).arguments,
-            [ArgumentValue::Variable(PlanVariable(0))]
+            [ArgumentValue::Variable(LocalOrGlobal::Local(PlanVariable(
+                0
+            )))]
         );
         assert_eq!(
             payload.selection_sets,
@@ -1376,7 +1417,9 @@ mod tests {
         assert_eq!(payload.steps.0.len(), 1);
         assert_eq!(
             step(payload.steps.reference(), key("String", "at")).arguments,
-            [ArgumentValue::Variable(PlanVariable(0))]
+            [ArgumentValue::Variable(LocalOrGlobal::Local(PlanVariable(
+                0
+            )))]
         );
         assert_eq!(
             payload.selection_sets,
@@ -1555,7 +1598,7 @@ mod tests {
     fn declaration_selection_set_of(
         db: &IsographDb<TestProfile>,
         field: SelectableKey,
-    ) -> &ReaderSelectionSet<PlanVariable, (), ()> {
+    ) -> &ReaderSelectionSet<LocalOrGlobal, (), ()> {
         composed_selection_set(db, CLIENT, field, Vec::new())
             .clone_err()
             .expect("the fixture defines the field once")
@@ -1786,7 +1829,7 @@ mod tests {
                 page,
                 PlanVariable(1).wrap_vec(),
                 PlanVariable(1),
-                ArgumentValue::Variable(PlanVariable(0)),
+                ArgumentValue::Variable(LocalOrGlobal::Local(PlanVariable(0))),
             ),
             (
                 "fn() => Constant",
@@ -1813,7 +1856,10 @@ mod tests {
                 fields_and_arguments(record_plan.steps.reference()),
                 (
                     key("Root", "termsAfter"),
-                    vec![ArgumentValue::Variable(after), page_size]
+                    vec![
+                        ArgumentValue::Variable(LocalOrGlobal::Local(after)),
+                        page_size
+                    ]
                 )
                     .wrap_vec()
             );
@@ -1846,7 +1892,7 @@ mod tests {
             (
                 key("User", "posts"),
                 [1, 0]
-                    .map(|index| ArgumentValue::Variable(PlanVariable(index)))
+                    .map(|index| ArgumentValue::Variable(LocalOrGlobal::Local(PlanVariable(index))))
                     .to_vec()
             )
                 .wrap_vec()
@@ -1968,7 +2014,10 @@ mod tests {
         assert_eq!(
             fields_and_arguments(plan_of_fn(db.reference(), load)),
             [
-                (at, ArgumentValue::Variable(PlanVariable(1)).wrap_vec()),
+                (
+                    at,
+                    ArgumentValue::Variable(LocalOrGlobal::Local(PlanVariable(1))).wrap_vec()
+                ),
                 (at, number("2").wrap_vec()),
             ]
         );
@@ -2193,7 +2242,7 @@ mod tests {
 
     fn fields_and_arguments(
         plan: &ExecutionPlan,
-    ) -> Vec<(SelectableKey, Vec<ArgumentValue<PlanVariable>>)> {
+    ) -> Vec<(SelectableKey, Vec<ArgumentValue<LocalOrGlobal>>)> {
         plan.0
             .iter()
             .filter_map(field_step)
@@ -2249,9 +2298,9 @@ mod tests {
             (
                 key("Root", "Page"),
                 vec![
-                    ArgumentValue::Variable(PlanVariable(1)),
-                    ArgumentValue::Variable(PlanVariable(0)),
-                    ArgumentValue::Variable(PlanVariable(0)),
+                    ArgumentValue::Variable(LocalOrGlobal::Local(PlanVariable(1))),
+                    ArgumentValue::Variable(LocalOrGlobal::Local(PlanVariable(0))),
+                    ArgumentValue::Variable(LocalOrGlobal::Local(PlanVariable(0))),
                     number("7"),
                 ]
             )
@@ -2311,7 +2360,7 @@ mod tests {
             fields_and_arguments(nested.steps.reference()),
             (
                 key("User", "friend"),
-                ArgumentValue::Variable(PlanVariable(0)).wrap_vec()
+                ArgumentValue::Variable(LocalOrGlobal::Local(PlanVariable(0))).wrap_vec()
             )
                 .wrap_vec()
         );

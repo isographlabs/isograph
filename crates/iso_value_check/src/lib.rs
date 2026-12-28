@@ -93,8 +93,8 @@ pub struct Constructor<'db, W, K, V> {
 
 /// `declared` holds the parameters whose position is known. `emit` returns
 /// `None` for an error that it does not report. A missing argument is an error
-/// at `name`. The result has a value for each parameter in `declared`, also for
-/// a global, which `arguments` does not pass.
+/// at `name`. The result has a value for each parameter in `declared` that is
+/// not a global.
 pub fn check_arguments<'db, TReport, W, K, V>(
     variables: &[ArgumentDefinition],
     declared: &[ArgumentDefinition],
@@ -143,7 +143,7 @@ where
         .filter(|arguments| arguments.len() == parameters.len())
         .map(|arguments| Vec::with_capacity(arguments.len()));
     let positioned = positioned_items(passed).count();
-    let checked = passed.iter().zip(parameters).enumerate().fold(
+    passed.iter().zip(parameters).enumerate().fold(
         checked,
         |values, (index, (argument, definition))| {
             let slot = argument.item.as_ref().ok()?;
@@ -165,15 +165,7 @@ where
             values.push(value);
             values.wrap_some()
         },
-    );
-    let mut checked = checked?.into_iter();
-    declared
-        .iter()
-        .map(|definition| match definition.source.as_ref().ok()? {
-            ParameterSource::Caller => checked.next(),
-            ParameterSource::Global => ArgumentValue::Global(definition.name).wrap_some(),
-        })
-        .collect()
+    )
 }
 
 fn check_value<'db, TReport, W, K, V>(
@@ -237,10 +229,7 @@ where
                 );
                 return None;
             }
-            match definition.source.as_ref().ok()? {
-                ParameterSource::Caller => ArgumentValue::Variable(variable.0),
-                ParameterSource::Global => ArgumentValue::Global(variable.0),
-            }
+            ArgumentValue::Variable(variable.0)
         }
         NonConstantValue::String(string) => {
             literal(STRING.intern().to())?;

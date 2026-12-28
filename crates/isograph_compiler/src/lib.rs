@@ -63,16 +63,16 @@ pub use entity_definition::{
 pub use execution_plan::{
     ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, MatchProjection, NestedPlan,
     PlanReader, PlanSelectionSet, PlanStep, ValueIndex, VariantStep, composed_selection_set,
-    loadable_record_plan_key, nested_record_plan, record_plan_keys,
+    loadable_record_plan_key, nested_record_plan, received_values, record_plan_keys,
 };
 pub use expected_type::{entities_for_value, expected_type, variables_for_value};
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, CapturedVariable, FieldSelf, FieldTypeParameters,
-    NestedSelectionSet, ObjectArgumentValue, PlanVariable, ReaderBody, ReaderLoadable, ReaderMatch,
-    ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, RecordId,
-    SelectedTarget, VariantArgumentValue, WrapperArgumentValue, field_argument_definitions,
-    field_argument_names, field_declaration_diagnostic, field_function, field_header,
-    field_literal_context, field_parent, field_self, field_target, field_type,
+    LocalOrGlobal, NestedSelectionSet, ObjectArgumentValue, PlanVariable, ReaderBody,
+    ReaderLoadable, ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
+    ReaderVariant, RecordId, SelectedTarget, VariantArgumentValue, WrapperArgumentValue,
+    field_argument_definitions, field_argument_names, field_declaration_diagnostic, field_function,
+    field_header, field_literal_context, field_parent, field_self, field_target, field_type,
     field_type_parameters, field_value_parameters, record_id_type, selectable_reader_selection_set,
     target_detail_of_declaration,
 };

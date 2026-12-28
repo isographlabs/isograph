@@ -1,14 +1,12 @@
-use std::collections::BTreeMap;
-
 use common_lang_types::{DiagnosticResult, SelectableName};
 use intern::Lookup;
 use isograph_compiler::{
     ArgumentValue, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan, ExecutionPlanStep,
     ExecutionPlanStepTarget, HostLanguage, IsographDb, LoadablePlanKey, LoadableStep,
-    MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, PlanVariable,
-    RecordPlanKey, RecordPlanReader, SelectableDeclarationDirectiveSet, SelectableFunction,
-    SelectableKey, ValueIndex, VariantStep, field_argument_names, field_function,
-    nested_record_plan,
+    LocalOrGlobal, MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep,
+    PlanVariable, RecordPlanKey, RecordPlanReader, SelectableDeclarationDirectiveSet,
+    SelectableFunction, SelectableKey, ValueIndex, VariantStep, field_function, nested_record_plan,
+    received_values,
 };
 use isograph_parser::Boolean;
 use pico_macros::memo;
@@ -209,12 +207,8 @@ fn step_expression<TProfile: CompilationProfile>(
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
     let field = function_expression(db, client, step.field, imports)?;
-    let args = field_argument_names(db, client, step.field)
-        .clone_err()?
+    let args = received_values(db, client, step.field, step.arguments.as_slice())?
         .iter()
-        .zip(step.arguments.iter())
-        .collect::<BTreeMap<_, _>>()
-        .into_iter()
         .map(|(name, argument)| {
             property(name.lookup(), argument_value_expression(argument, imports)?)
                 .map_err(IdentifierError::from)
@@ -264,16 +258,16 @@ fn step_object(
 }
 
 fn argument_value_expression(
-    value: &ArgumentValue<PlanVariable>,
+    value: &ArgumentValue<LocalOrGlobal>,
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
     match value {
-        ArgumentValue::Variable(variable) => tagged_argument(
+        ArgumentValue::Variable(LocalOrGlobal::Local(variable)) => tagged_argument(
             "Variable",
             "index",
             variable_index_expression(variable.dereference(), imports)?,
         ),
-        ArgumentValue::Global(name) => tagged_argument(
+        ArgumentValue::Variable(LocalOrGlobal::Global(name)) => tagged_argument(
             "Global",
             "name",
             Expression::String(name.lookup().to_owned()),
@@ -519,8 +513,8 @@ mod tests {
     use iso_types::{EntityName, STRING, root_type};
     use iso_value_check::finite_number;
     use isograph_compiler::{
-        ArgumentValue, MatchProjection, PlanVariable, ValueIndex, VariantArgumentValue,
-        WrapperArgumentValue,
+        ArgumentValue, LocalOrGlobal, MatchProjection, PlanVariable, ValueIndex,
+        VariantArgumentValue, WrapperArgumentValue,
     };
     use isograph_parser::NumberValue;
     use prelude::Postfix;
@@ -531,13 +525,13 @@ mod tests {
     use crate::names::GeneratedModule;
     use crate::swc;
 
-    fn number(text: &str) -> ArgumentValue<PlanVariable> {
+    fn number(text: &str) -> ArgumentValue<LocalOrGlobal> {
         finite_number(NumberValue(text.intern().to()))
             .map(ArgumentValue::Number)
             .expect("the test writes a finite number")
     }
 
-    fn printed(value: &ArgumentValue<PlanVariable>) -> String {
+    fn printed(value: &ArgumentValue<LocalOrGlobal>) -> String {
         let expression = argument_value_expression(value, &mut ModuleImports::default())
             .expect("the plan property names are valid identifiers");
         printed_expression(expression)
@@ -606,7 +600,7 @@ mod tests {
         let wrapper = WrapperArgumentValue {
             entity: "Boxed".intern().to(),
             declared_payload: root_type().entity_name(),
-            payload: ArgumentValue::Variable(PlanVariable(0)),
+            payload: ArgumentValue::Variable(LocalOrGlobal::Local(PlanVariable(0))),
         };
         assert!(
             printed(ArgumentValue::Wrapper(wrapper.boxed()).reference()).contains(
@@ -634,7 +628,7 @@ mod tests {
         let some = VariantArgumentValue {
             entity: "Option".intern().to(),
             variant: "Some".intern().to(),
-            payload: ArgumentValue::Variable(PlanVariable(0)).wrap_some(),
+            payload: ArgumentValue::Variable(LocalOrGlobal::Local(PlanVariable(0))).wrap_some(),
         };
         assert!(printed(ArgumentValue::Variant(some.boxed()).reference()).contains(r#"{kind:"Object",value:[["kind",{kind:"Literal",value:"Option.Some"}],["value",{kind:"Variable",index:0asVariableIndex}]]}"#));
     }

@@ -3,7 +3,7 @@ use std::collections::BTreeSet;
 use pico::MemoRef;
 use prelude::Postfix;
 
-use crate::field_declaration::{PlanVariable, ReaderBody, ReaderMatch, ReaderSelectionSet};
+use crate::field_declaration::{LocalOrGlobal, ReaderBody, ReaderMatch, ReaderSelectionSet};
 use crate::{CompilationProfile, IsographDb};
 
 /// The readers of a record, each once, in the order of `Reader`. Steps with
@@ -16,14 +16,16 @@ pub enum RecordPlanReader {
     /// The reader of a selection without a selection set. It receives the
     /// record itself.
     WholeRecord,
-    Fields(MemoRef<ReaderSelectionSet<PlanVariable, (), ()>>),
-    Match(MemoRef<ReaderMatch<PlanVariable, (), ()>>),
+    Fields(MemoRef<ReaderSelectionSet<LocalOrGlobal, (), ()>>),
+    Match(MemoRef<ReaderMatch<LocalOrGlobal, (), ()>>),
 }
 
 /// A reader of a record, borrowed from the composed selection set that holds
 /// it.
-pub(crate) type Reader<'a> =
-    ReaderBody<&'a ReaderSelectionSet<PlanVariable, (), ()>, &'a ReaderMatch<PlanVariable, (), ()>>;
+pub(crate) type Reader<'a> = ReaderBody<
+    &'a ReaderSelectionSet<LocalOrGlobal, (), ()>,
+    &'a ReaderMatch<LocalOrGlobal, (), ()>,
+>;
 
 impl RecordPlanKey {
     /// `None` is the reader of the whole record.

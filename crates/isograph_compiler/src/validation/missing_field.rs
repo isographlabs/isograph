@@ -16,7 +16,7 @@ use crate::resolve_selection::{definitions_on, selected_field};
 use crate::schema::fields_of_record;
 use crate::{
     ClientId, CompilationProfile, EntityNameAndSelectableName, IsographDb, LiteralEdit,
-    LiteralSpan, QuickFix, field_argument_definitions, field_argument_names, field_type_parameters,
+    LiteralSpan, QuickFix, field_argument_names, field_type_parameters,
 };
 
 /// A selection that a quick fix may replace.
@@ -57,15 +57,11 @@ fn fields_with_targets<TProfile: CompilationProfile>(
         .filter_map(|selected| {
             let field = selected.field;
             let target = selected_target(db, client, selected.reference())?.ok()?;
-            let names = field_argument_names(db, client, field).as_ref().ok()?;
-            let parameters = field_argument_definitions(db, client, field)
-                .as_ref()
-                .ok()?;
+            let parameters = field_argument_names(db, client, field).as_ref().ok()?;
             let types = field_type_parameters(db, client, field).as_ref().ok()?;
-            let takes_no_argument = names.len() == parameters.len()
-                && parameters
-                    .iter()
-                    .all(|parameter| matches!(parameter.source, Ok(ParameterSource::Global)));
+            let takes_no_argument = parameters
+                .iter()
+                .all(|(_, source)| matches!(source, ParameterSource::Global));
             (takes_no_argument && types.own.is_empty()).to_option()?;
             (field.selectable, target).wrap_some()
         })

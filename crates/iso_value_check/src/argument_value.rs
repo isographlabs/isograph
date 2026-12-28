@@ -9,8 +9,6 @@ use crate::number::FiniteNumber;
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
 pub enum ArgumentValue<TVariable> {
     Variable(TVariable),
-    /// The value that the app passes under this name where it starts the page.
-    Global(VariableName),
     String(StringLiteralValue),
     Number(FiniteNumber),
     Boolean(Boolean),
