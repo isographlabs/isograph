@@ -20,16 +20,20 @@ type Route =
   | { readonly kind: 'Favorites' }
   | { readonly kind: 'Timeline' };
 
-const tabs: ReadonlyArray<{
-  readonly kind: Route['kind'];
-  readonly label: string;
-}> = [
-  { kind: 'Gallery', label: 'Gallery' },
-  { kind: 'Lineage', label: 'Lineage' },
-  { kind: 'MountRushmore', label: 'Mount Rushmore' },
-  { kind: 'Favorites', label: 'Favorites' },
-  { kind: 'Timeline', label: 'Timeline' },
-];
+const tabs: {
+  readonly [Kind in Route['kind']]: {
+    readonly label: string;
+    readonly segment: string;
+  };
+} = {
+  Gallery: { label: 'Gallery', segment: 'gallery' },
+  Lineage: { label: 'Lineage', segment: 'lineage' },
+  MountRushmore: { label: 'Mount Rushmore', segment: 'mount-rushmore' },
+  Favorites: { label: 'Favorites', segment: 'favorites' },
+  Timeline: { label: 'Timeline', segment: 'timeline' },
+};
+
+const kinds = Object.keys(tabs) as ReadonlyArray<Route['kind']>;
 
 function load(route: Route, cache: ResponseCache) {
   switch (route.kind) {
@@ -52,17 +56,22 @@ function load(route: Route, cache: ResponseCache) {
   }
 }
 
-function describe(route: Route): string {
+function termIdOf(route: Route): TermId | null {
   switch (route.kind) {
     case 'Gallery':
     case 'Lineage':
-      return `${route.kind}, No. ${route.termId}`;
+      return route.termId;
     case 'MountRushmore':
-      return 'Mount Rushmore';
     case 'Favorites':
     case 'Timeline':
-      return route.kind;
+      return null;
   }
+}
+
+function describe(route: Route): string {
+  const { label } = tabs[route.kind];
+  const termId = termIdOf(route);
+  return termId == null ? label : `${label}, No. ${termId}`;
 }
 
 const initialTermId = brand<TermId>(3);
@@ -72,31 +81,14 @@ const initialRoute: Route = { kind: 'Gallery', termId: initialTermId };
 // GitHub Pages serves the page at one path only, so the route is in the
 // fragment.
 function pathOf(route: Route): string {
-  switch (route.kind) {
-    case 'Gallery':
-      return `#/gallery/${route.termId}`;
-    case 'Lineage':
-      return `#/lineage/${route.termId}`;
-    case 'MountRushmore':
-      return '#/mount-rushmore';
-    case 'Favorites':
-      return '#/favorites';
-    case 'Timeline':
-      return '#/timeline';
-  }
+  const { segment } = tabs[route.kind];
+  const termId = termIdOf(route);
+  return termId == null ? `#/${segment}` : `#/${segment}/${termId}`;
 }
 
-const kindOfSegment: ReadonlyMap<string, Route['kind']> = new Map([
-  ['gallery', 'Gallery'],
-  ['lineage', 'Lineage'],
-  ['mount-rushmore', 'MountRushmore'],
-  ['favorites', 'Favorites'],
-  ['timeline', 'Timeline'],
-]);
-
 function routeOf(hash: string): Route {
-  const [start, segment = '', termId, ...rest] = hash.split('/');
-  const kind = kindOfSegment.get(segment);
+  const [start, segment, termId, ...rest] = hash.split('/');
+  const kind = kinds.find((candidate) => tabs[candidate].segment === segment);
   if (start !== '#' || kind == null || rest.length > 0) {
     return initialRoute;
   }
@@ -118,18 +110,6 @@ function routeOf(hash: string): Route {
   }
 }
 
-function termIdOf(route: Route): TermId {
-  switch (route.kind) {
-    case 'Gallery':
-    case 'Lineage':
-      return route.termId;
-    case 'MountRushmore':
-    case 'Favorites':
-    case 'Timeline':
-      return initialTermId;
-  }
-}
-
 function tabRoute(kind: Route['kind'], current: Route): Route {
   switch (kind) {
     case 'MountRushmore':
@@ -138,10 +118,7 @@ function tabRoute(kind: Route['kind'], current: Route): Route {
       return { kind };
     case 'Gallery':
     case 'Lineage':
-      return {
-        kind,
-        termId: termIdOf(current),
-      };
+      return { kind, termId: termIdOf(current) ?? initialTermId };
   }
 }
 
@@ -200,7 +177,7 @@ export function App() {
             <h1 className="masthead-title">Presidents</h1>
           </header>
           <nav className="tabs">
-            {tabs.map(({ kind, label }) => (
+            {kinds.map((kind) => (
               <button
                 key={kind}
                 type="button"
@@ -208,7 +185,7 @@ export function App() {
                 disabled={kind === route.kind}
                 onClick={() => navigate(tabRoute(kind, route))}
               >
-                {label}
+                {tabs[kind].label}
               </button>
             ))}
           </nav>
