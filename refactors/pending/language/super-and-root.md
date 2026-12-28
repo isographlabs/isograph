@@ -100,7 +100,7 @@ A future design could generate an enum of possible parents and let authors match
 
 The [planner](../../../crates/isograph_compiler/src/execution_plan.rs#L288-L322) schedules `Library.language` before `Library.album`, and `Album.title` before `Album.cover`. An ordinary selection of the same field with the same arguments on that record shares the construction. The compiler resolves both references before merging readers. It passes the requested results down by index, without adding properties to the outer reader. A nested plan keeps the indices, and each execution supplies its own values. The [reader](../../../libs/isograph-runtime/src/executionPlan.ts#L298-L318) keeps the enclosing field’s wrapper. The ancestor owns cleanup and releases the child first.
 
-[what-a-plan-captures.md](../runtime/what-a-plan-captures.md) says that only a `fn` uses values of the plan around it. This proposal would add a second case: the plan of a child record reads values of its ancestor.
+[what-a-plan-captures.md](../../past/runtime/what-a-plan-captures.md) says that only a `fn` uses values of the plan around it. This proposal would add a second case: the plan of a child record reads values of its ancestor.
 
 The album constructs `title` even if `cover` never supplies a photo. A request that must wait for the photo belongs on the photo.
 
