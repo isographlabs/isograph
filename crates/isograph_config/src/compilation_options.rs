@@ -50,12 +50,12 @@ impl IsographProjectConfig {
 pub struct RelativePathToArtifactFolder(PathBuf);
 
 #[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-#[error("`output_directory` must be relative to the folder of the config: {0}")]
-pub struct InvalidOutputDirectoryError(pub NotRelativeError);
-
-#[derive(Clone, Debug, Eq, PartialEq, thiserror::Error)]
-#[error("`{}` has a root or a drive letter", .0.display())]
-pub struct NotRelativeError(pub PathBuf);
+#[error(
+    "`output_directory` must be relative to the folder of the config: `{}` has a root or a drive \
+     letter",
+    .0.display()
+)]
+pub struct InvalidOutputDirectoryError(pub PathBuf);
 
 impl TryFrom<PathBuf> for RelativePathToArtifactFolder {
     type Error = InvalidOutputDirectoryError;
@@ -66,7 +66,7 @@ impl TryFrom<PathBuf> for RelativePathToArtifactFolder {
             .components()
             .any(|component| matches!(component, Component::Prefix(_) | Component::RootDir))
         {
-            return InvalidOutputDirectoryError(NotRelativeError(output_directory)).wrap_err();
+            return InvalidOutputDirectoryError(output_directory).wrap_err();
         }
         RelativePathToArtifactFolder(normalize_lexically(
             output_directory.join(ISOGRAPH_FOLDER).as_path(),
@@ -119,7 +119,7 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        ISOGRAPH_FOLDER, InvalidOutputDirectoryError, IsographProjectConfig, NotRelativeError,
+        ISOGRAPH_FOLDER, InvalidOutputDirectoryError, IsographProjectConfig,
         RelativePathToArtifactFolder,
     };
 
@@ -155,7 +155,7 @@ mod tests {
             let path = PathBuf::from(directory);
             assert_eq!(
                 RelativePathToArtifactFolder::try_from(path.clone()),
-                InvalidOutputDirectoryError(NotRelativeError(path)).wrap_err()
+                InvalidOutputDirectoryError(path).wrap_err()
             );
         }
     }
