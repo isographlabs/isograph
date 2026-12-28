@@ -16,11 +16,11 @@ A page often has only an ID, for example from the favorites in `localStorage`. `
 ```text
 // from src/application/pages/FactsPage.tsx, today
 field Root.FactsPage(ids: Array<PresidentId>) {
-  terms(ids) { president { facts } }
+  presidents(ids) { facts }
 }
 ```
 
-This sends `/terms`, waits, and then sends `/facts`. With `from`, the page sends only `/facts`, at once. A component that has an ID needs no field on `Root`: `fn(id: PresidentId) => from President(id) { facts }`.
+This sends `/presidents`, waits, and then sends `/facts`. With `from`, the page sends only `/facts`, at once. A component that has an ID needs no field on `Root`: `fn(id: PresidentId) => from President(id) { facts }`.
 
 In two cases something that works today is as good or better:
 
@@ -85,7 +85,7 @@ export const selectFrom = <R>({ parameters: { record } }: { readonly parameters:
 - The argument is a record with only its ID, so the steps below it stay as they are, with `selfKey: 'id'`. For a type without an ID, the argument is the variable.
 - In the compiler, `PlanStep` gets the variant `From`, next to `Variant` and `SelectionSet`, which also use existing kinds. Two `from` with the same type and variable in one plan are one step.
 - The component gets a plain object without a promise wrapper. Each field in it has its usual type.
-- The step has `identity: null` in [store.md](../runtime/store.md), and the fields below it are found by the ID. With the get-or-create store, both `facts` above are one value and one request. With the no-op store they are two.
+- In the design of [store.md](../runtime/store.md), which is not built, the step has `identity: null`, and the fields below it are found by the ID. With its get-or-create store, both `facts` above are one value and one request. Today the runtime has no store, and they are two.
 - A cycle through `from` never ends, because no missing record stops it. `field Root.A(r: Root) { from Root(r) { A(r) } }` is an error: the check for a field that selects itself on the same record also follows `from`. The same cycle through `at<Root>(r)` compiles today and overflows the stack.
 
 ### GraphQL
@@ -96,7 +96,7 @@ export const selectFrom = <R>({ parameters: { record } }: { readonly parameters:
 ### What becomes unnecessary
 
 - `on User(self) { … }` in [super-and-root.md](super-and-root.md) is the same idea. That doc left open who constructs and releases the fields. Here the step does, as for each field with `to`.
-- No field of the demo, because `terms`, `term`, `neighbor` and `presidentsConnection` load members. Nothing of `fn` either, which decides when something is constructed.
+- No field of the demo, because `presidents`, `term`, `neighbor` and `presidentsConnection` load members. Nothing of `fn` either, which decides when something is constructed.
 
 ## Part 2, a direction: the value of a sibling
 
@@ -120,7 +120,7 @@ field Term.Lineage(rootObj: Root) {
 ## Open questions
 
 1. Is a member such as `name` an error in `from President(id)`? Recommendation: yes. Otherwise `from` has to load the president. Each type then has to say how, which [canonical-fetch.md](canonical-fetch.md) advises against, and the value becomes a promise wrapper.
-2. Does the GraphQL plugin provide the function of `from`? Recommendation: yes. Otherwise `from` is an error on GraphQL types, and the author writes `query { pet(id) { … } }`.
+2. Does the GraphQL plugin provide the function of `from`? Recommendation: yes. Otherwise `from` is an error on GraphQL types, and the author writes `pet(id) { … }`.
 3. Does `from Root` need a value, although it is always `null`? Recommendation: yes, so that all types have one rule. `from Root { … }` saves a parameter in each field on the way, and is a special case in the grammar.
 4. Does `from President(president)` also accept a whole record? Recommendation: no, because `at` does this. Otherwise the type of the variable decides whether `name` is an error.
 5. Is the name without an alias the name of the type? Recommendation: yes. A required alias, as for `details: { … }`, avoids `data.President` and makes each short `from` longer.
