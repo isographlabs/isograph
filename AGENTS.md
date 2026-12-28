@@ -1,6 +1,14 @@
 # i2
 
-Read before you touch the subject: `docs-website/docs/design-docs/mental-model.md` for the language and the types, `docs-website/docs/design-docs/pico.md` for any memo, source, check or LSP handler. Reviewers use `~/code/pico/plan-iso/i2/review-standards.md`.
+These rules hold for all work. Read the other files when the work needs them, and tell a subagent which ones to read. They are in `docs-website/docs/design-docs/`:
+
+- `rust-standards.md` before you write Rust.
+- `typescript-standards.md` before you write TypeScript.
+- `isograph-standards.md` before you design or change the compiler, the runtime or the language server.
+- `mental-model.md` for the language and the types.
+- `pico.md` for a memo, a source, a check or an LSP handler.
+
+Reviewers also use `~/code/pico/plan-iso/i2/review-standards.md`.
 
 ## Simple
 
@@ -42,38 +50,6 @@ The demo has as little logic as possible. The simulated server is a map from URL
 - A design doc says what we build, with the types and examples in full. It contains no history and no rejected options.
 - Nothing in a design doc is built before the owner approves it. If the code does not fit the doc, stop and ask.
 
-## Architecture
+## Comments
 
-- The core and the runtime know nothing about GraphQL, the network or where a declaration comes from. A field does its own fetching.
-- The runtime passes the values of users through unchanged. A field never throws.
-- No `useEffect`. A side effect is a field with `@disposable`.
-- Upstream is `~/code/isograph`. Look there before you design something, and say why when you differ.
-- `crates/pico` and `crates/pico_macros` are byte-identical on `i2` and `main`. The SWC plugin, `resolve_position` and their dependencies get shared fixes on both. An approval on i2 covers the PR on `main`. Never change `relay-crates`.
-
-### Validate on demand
-
-- A function asks for exactly the facts that its answer needs, and fails only if one of them is missing. It never asks whether something nearby is broken.
-- The parser records structure and never panics. `project_errors` finds every error of the project, and the compiler writes files only if there is none.
-- A memo has the narrowest key. An unrelated edit does not run it again.
-
-### State
-
-- `handle` is pure, and the event loop does not interpret events or effects.
-- Ask the owner before you add `Arc`, `Mutex`, `RefCell`, a `static`, an atomic or similar.
-
-### Wake on events
-
-No polling and no sleeping, also in tests. Wait for the event.
-
-## Code
-
-- Impossible states cannot be written down. Never throw away a distinction that the program already made: a value has the narrowest type that is still possible.
-- An enum in place of a `bool`. No type that merges entities, selectables, variants and parameters.
-- A broken invariant is an `UnexpectedError` or a panic, and the owner hears about each new one. Mistakes of a user are a `Diagnostic`.
-- Avoid traits. Avoid `Vec` where an iterator or a `&mut` output works. No `either`.
-- `prelude::Postfix` in place of `Ok(x)`, `Some(x)`, `Box::new(x)`, `.into()` and `&x`.
-- `#[expect]`, never `#[allow]`. No manual `ResolvePosition`.
-- Generated files are ordered by name and never by the order in the source.
-- A comment line is at most 80 columns wide.
-- TypeScript: `readonly`, no `any`, `#private` fields. A union has a `kind` in upper camel case. A parameter that is mutated starts with `mutable`.
-- Expected outputs are regenerated with `scripts/regenerate-lsp-fixtures.sh`. Read the difference. Do not test pico or another library.
+A comment line is at most 80 columns wide. A comment does not say what the code says.
