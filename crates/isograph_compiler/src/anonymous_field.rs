@@ -2,14 +2,13 @@ use common_lang_types::{DiagnosticResult, LoadableText, VariableName};
 use indexmap::set::Slice;
 use intern::Lookup;
 use iso_types::root_type;
-use isograph_parser::parse_iso_literal;
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::check_value::{EnclosingSets, Scope, SelectionOwner};
 use crate::field_declaration::{ReaderLoadable, reader_loadable, unparsed_selection};
 use crate::validation::ParentType;
-use crate::{ClientId, CompilationProfile, IsographDb};
+use crate::{ClientId, CompilationProfile, IsographDb, parsed_iso_literal};
 
 /// The `fn` of a top-level literal. `Err` when a parameter or the
 /// selection has an error.
@@ -22,7 +21,7 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
     #[cfg(test)]
     tests::count_run(text);
     let owner = SelectionOwner::Loadable;
-    let parsed = parse_iso_literal(text.lookup());
+    let parsed = parsed_iso_literal(db, text.lookup().to_owned());
     let loadable = parsed.loadable().ok_or_else(|| unparsed_selection(owner))?;
     let scope = Scope {
         owner,
