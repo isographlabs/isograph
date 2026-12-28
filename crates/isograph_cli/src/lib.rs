@@ -15,6 +15,8 @@ mod deletable_folder;
 mod diagnostics;
 mod diagram;
 mod discover;
+#[cfg(test)]
+mod disk_change_tests;
 mod effect;
 mod errors;
 mod event;
