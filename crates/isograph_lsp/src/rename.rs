@@ -467,7 +467,7 @@ fn check_type_parameter_name<TProfile: CompilationProfile>(
     let entity = new_name.unchecked_conversion::<EntityName>();
     let parsed = parsed_iso_literal_by_id(db, literal);
     let scopes = type_parameter_scopes(parsed);
-    let scope = scope_of(scopes.as_slice(), parameter);
+    let (_, scope) = scope_of(scopes.as_slice(), parameter);
     let entities = entity_definition_locations(db, literal.client, entity).map(drop);
     let parameters = parameters_in_scope(scopes.as_slice(), scope, new_name).map(drop);
     let undefined = undefined_use_in_literal(parsed, literal.path, new_name, |node| {
@@ -488,7 +488,7 @@ fn check_variable_name<TProfile: CompilationProfile>(
     valid_name(variable_name_error(new_name))?;
     let parsed = parsed_iso_literal_by_id(db, literal);
     let scopes = variable_scopes(parsed);
-    let scope = scope_of(scopes.as_slice(), variable);
+    let (_, scope) = scope_of(scopes.as_slice(), variable);
     let undefined = undefined_use_in_literal(parsed, literal.path, new_name, |node| {
         matches!(node.item, Node::VariableNameWrapper(name)
             if matches!(name.parent, VariableNameWrapperParent::Usage(_))
@@ -653,12 +653,12 @@ fn variable_scopes(parsed: &ParsedIsoLiteral) -> Vec<(VariableName, ParameterSco
     scopes
 }
 
-/// The scope of the parameter that the literal defines at `parameter`.
-fn scope_of<T>(scopes: &[(T, ParameterScope)], parameter: LiteralSpan) -> &ParameterScope {
+/// The name of the parameter that the literal defines at `parameter`, and its
+/// scope.
+fn scope_of<T>(scopes: &[(T, ParameterScope)], parameter: LiteralSpan) -> &(T, ParameterScope) {
     scopes
         .iter()
-        .map(|(_, scope)| scope)
-        .find(|scope| scope.name == parameter.0)
+        .find(|(_, scope)| scope.name == parameter.0)
         .expect("the literal defines the parameter")
 }
 
@@ -680,10 +680,7 @@ fn check_one_parameter<T: PartialEq + Copy + Display>(
     scopes: &[(T, ParameterScope)],
     parameter: LiteralSpan,
 ) -> LSPRuntimeResult<()> {
-    let (name, scope) = scopes
-        .iter()
-        .find(|(_, scope)| scope.name == parameter.0)
-        .expect("the literal defines the parameter");
+    let (name, scope) = scope_of(scopes, parameter);
     one_definition(name, parameters_in_scope(scopes, scope, name.dereference())).map(drop)
 }
 
