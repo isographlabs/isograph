@@ -8,7 +8,7 @@ use lsp_types::notification::{
     DidChangeTextDocument, DidCloseTextDocument, DidOpenTextDocument, Exit, Initialized,
     Notification as _, PublishDiagnostics,
 };
-use lsp_types::request::{Initialize, Request as _, SemanticTokensRefresh, Shutdown};
+use lsp_types::request::{Initialize, Request as _, Shutdown};
 use prelude::Postfix;
 use serde::Deserialize;
 
@@ -96,9 +96,6 @@ pub(crate) struct ProxyState {
     recent_crashes: Vec<Instant>,
     /// The `shutdown` request of the editor. No new daemon is needed after it.
     shutdown: Option<RequestId>,
-    /// Requests from the proxy to the editor that the editor has not answered.
-    proxy_requests: BTreeSet<RequestId>,
-    next_proxy_request: u64,
 }
 
 #[derive(Default)]
@@ -118,16 +115,8 @@ struct InitializeRequest {
     initialize: EditorInitialize,
 }
 
-struct EditorInitialize {
-    params: serde_json::Value,
-    semantic_tokens_refresh: SemanticTokensRefreshSupport,
-}
-
-#[derive(Clone, Copy)]
-enum SemanticTokensRefreshSupport {
-    Supported,
-    Unsupported,
-}
+/// The params of the request.
+struct EditorInitialize(serde_json::Value);
 
 #[derive(Default)]
 enum Connection {
@@ -271,9 +260,6 @@ fn from_editor(state: &mut ProxyState, frame: Frame) -> Vec<ProxyEffect> {
                 }
             }
         }
-        Message::Response(response) if state.proxy_requests.remove(response.id.reference()) => {
-            Vec::new()
-        }
         _ => match mem::take(&mut state.connection) {
             Connection::Open => to_daemon(state, frame).wrap_vec(),
             Connection::Replaying(mut queue) => {
@@ -301,7 +287,7 @@ fn record(state: &mut ProxyState, message: &Message) {
         Message::Request(request) if request.method == Initialize::METHOD => {
             state.handshake = Handshake::Requested(InitializeRequest {
                 id: request.id.clone(),
-                initialize: editor_initialize(request.params.clone()),
+                initialize: EditorInitialize(request.params.clone()),
             });
         }
         Message::Request(request) => {
@@ -309,25 +295,6 @@ fn record(state: &mut ProxyState, message: &Message) {
         }
         Message::Notification(notification) => record_notification(state, notification),
         Message::Response(_) => {}
-    }
-}
-
-fn editor_initialize(params: serde_json::Value) -> EditorInitialize {
-    let semantic_tokens_refresh = match lsp_types::InitializeParams::deserialize(params.reference())
-        .ok()
-        .and_then(|params| {
-            params
-                .capabilities
-                .workspace?
-                .semantic_tokens?
-                .refresh_support
-        }) {
-        Some(true) => SemanticTokensRefreshSupport::Supported,
-        Some(false) | None => SemanticTokensRefreshSupport::Unsupported,
-    };
-    EditorInitialize {
-        params,
-        semantic_tokens_refresh,
     }
 }
 
@@ -467,7 +434,7 @@ fn daemon_closed(state: &mut ProxyState) -> Vec<ProxyEffect> {
                 Request {
                     id: request.id.clone(),
                     method: Initialize::METHOD.to_owned(),
-                    params: request.initialize.params.clone(),
+                    params: request.initialize.0.clone(),
                 }
                 .to(),
             )));
@@ -477,7 +444,7 @@ fn daemon_closed(state: &mut ProxyState) -> Vec<ProxyEffect> {
                 Request {
                     id: proxy_initialize_id(),
                     method: Initialize::METHOD.to_owned(),
-                    params: initialize.params.clone(),
+                    params: initialize.0.clone(),
                 }
                 .to(),
             )));
@@ -502,18 +469,11 @@ fn clear_diagnostics(state: &mut ProxyState) -> impl Iterator<Item = ProxyEffect
 }
 
 /// Sends `initialized` and a `didOpen` per open document when the editor had
-/// sent `initialized`, then the queued editor messages, then a semantic tokens
-/// refresh to an editor that supports it.
+/// sent `initialized`, then the queued editor messages.
 fn finish_replay(state: &mut ProxyState) -> Vec<ProxyEffect> {
     let queue = match mem::take(&mut state.connection) {
         Connection::Open | Connection::Lost(_) => Vec::new(),
         Connection::Replaying(queue) => queue,
-    };
-    let refresh = match state.handshake.reference() {
-        Handshake::Initialized(initialize) => initialize.semantic_tokens_refresh,
-        Handshake::NotStarted | Handshake::Requested(_) | Handshake::Answered(_) => {
-            SemanticTokensRefreshSupport::Unsupported
-        }
     };
     let mut effects = match state.handshake {
         Handshake::Initialized(_) => std::iter::once(
@@ -535,22 +495,6 @@ fn finish_replay(state: &mut ProxyState) -> Vec<ProxyEffect> {
         Handshake::NotStarted | Handshake::Requested(_) | Handshake::Answered(_) => Vec::new(),
     };
     effects.extend(queue.into_iter().map(|frame| to_daemon(state, frame)));
-    match refresh {
-        SemanticTokensRefreshSupport::Supported => {
-            let id = RequestId::from(format!("isograph-lsp/refresh/{}", state.next_proxy_request));
-            state.next_proxy_request += 1;
-            state.proxy_requests.insert(id.clone());
-            effects.push(ProxyEffect::WriteEditor(Outgoing::Composed(
-                Request {
-                    id,
-                    method: SemanticTokensRefresh::METHOD.to_owned(),
-                    params: serde_json::Value::Null,
-                }
-                .to(),
-            )));
-        }
-        SemanticTokensRefreshSupport::Unsupported => {}
-    }
     effects
 }
 

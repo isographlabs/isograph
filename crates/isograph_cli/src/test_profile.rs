@@ -79,6 +79,7 @@ pub(crate) fn start_session(
             capabilities,
             errors_subscription: None,
             published_diagnostics: Default::default(),
+            next_daemon_request: 0,
         },
     });
     (client, handle(state, started.to()))

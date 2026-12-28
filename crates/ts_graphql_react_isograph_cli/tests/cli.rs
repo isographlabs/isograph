@@ -10,9 +10,7 @@ use std::time::Duration;
 
 use lsp_server::{Message, Request, RequestId};
 use lsp_types::notification::{DidOpenTextDocument, Initialized, Notification, ShowMessage};
-use lsp_types::request::{
-    Initialize, Request as LspRequest, SemanticTokensFullRequest, SemanticTokensRefresh, Shutdown,
-};
+use lsp_types::request::{Initialize, Request as LspRequest, SemanticTokensFullRequest, Shutdown};
 use prelude::Postfix;
 
 const DEADLINE: Duration = Duration::from_secs(10);
@@ -1301,20 +1299,15 @@ fn semantic_tokens(
         .expect("the test opened this document")
 }
 
-/// Waits for the refresh that the proxy requests after a reconnect, and answers
-/// it.
+/// Waits for the first refresh of a daemon, and answers it. Each daemon starts
+/// with this ID, so the one of the old daemon has to be read before a restart.
 fn answer_refresh(stdin: &mut impl Write, stdout: &mut impl BufRead) {
-    let refresh = loop {
-        if let Message::Request(request) = read_message(stdout)
-            && request.method == SemanticTokensRefresh::METHOD
-        {
-            break request;
-        }
-    };
+    let id = RequestId::from("isograph/refresh/0".to_owned());
+    while !matches!(read_message(stdout), Message::Request(request) if request.id == id) {}
     write_message(
         stdin,
         Message::Response(lsp_server::Response {
-            id: refresh.id,
+            id,
             result: serde_json::Value::Null.wrap_some(),
             error: None,
         }),
@@ -1334,6 +1327,7 @@ fn lsp_survives_a_rebuild_and_a_daemon_restart() {
     let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
     let uri = file_uri(source_path(daemon.reference(), "src/Home.ts").reference());
     open_document(&mut stdin, &mut stdout, uri.as_str());
+    answer_refresh(&mut stdin, &mut stdout);
     let before = semantic_tokens(&mut stdin, &mut stdout, uri.as_str(), 2);
     assert_eq!(before[0].token_type, KEYWORD);
 
@@ -1442,6 +1436,7 @@ fn the_proxy_starts_a_crashed_daemon_4_times_and_then_shows_a_message() {
     let mut stdout = BufReader::new(child.stdout.take().expect("the child has stdout"));
     let uri = file_uri(source_path(daemon.reference(), "src/Home.ts").reference());
     open_document(&mut stdin, &mut stdout, uri.as_str());
+    answer_refresh(&mut stdin, &mut stdout);
     for id in 2..6 {
         assert!(!semantic_tokens(&mut stdin, &mut stdout, uri.as_str(), id).is_empty());
         crash(daemon.reference());

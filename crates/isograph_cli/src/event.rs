@@ -44,6 +44,7 @@ pub struct LiveSession {
     /// Each subscriber can receive its initial report between two compiles.
     pub(crate) errors_subscription: Option<Vec<crate::compile::CompilerErrorReport>>,
     pub published_diagnostics: crate::diagnostics::PublishedDiagnostics,
+    pub next_daemon_request: u64,
 }
 
 #[derive(Debug, Default)]

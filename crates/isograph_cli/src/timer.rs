@@ -10,7 +10,8 @@ use crate::effect::{IsographEffect, no_effects};
 /// What to do when the timer fires.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TimerPayload {
-    /// Sends the errors of the open files.
+    /// Sends the errors of the open files, and asks the editors to request the
+    /// semantic tokens again.
     DiagnosticsDebounce,
     /// Sends the errors of every source file.
     ProjectDiagnosticsDebounce,

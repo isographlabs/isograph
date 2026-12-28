@@ -252,6 +252,7 @@ fn start_session(
                     capabilities: params.capabilities,
                     errors_subscription: None,
                     published_diagnostics: crate::diagnostics::PublishedDiagnostics::default(),
+                    next_daemon_request: 0,
                 },
             })
             .to(),

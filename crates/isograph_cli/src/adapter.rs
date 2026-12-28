@@ -18,7 +18,8 @@ use prelude::Postfix;
 use tracing::warn;
 
 use crate::diagnostics::arm_diagnostics;
-use crate::effect::{IsographEffect, no_effects};
+use crate::effect::{IsographEffect, RefreshSemanticTokensEffect, no_effects};
+use crate::event::LiveSessions;
 use crate::state::IsographState;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
@@ -50,6 +51,37 @@ pub(crate) fn semantic_tokens_response<TProfile: CompilationProfile>(
             })
         })
         .wrap_ok()
+}
+
+/// Asks each editor that supports it to request the semantic tokens of its open
+/// documents again. A schema change can change the tokens of a document that
+/// was not edited.
+pub(crate) fn refresh_semantic_tokens(
+    sessions: &mut LiveSessions,
+) -> impl Iterator<Item = IsographEffect> {
+    sessions.0.values_mut().filter_map(|session| {
+        let workspace = session.capabilities.workspace.as_ref()?;
+        workspace
+            .semantic_tokens
+            .as_ref()?
+            .refresh_support?
+            .to_option()?;
+        let id = format!("isograph/refresh/{}", session.next_daemon_request);
+        session.next_daemon_request += 1;
+        IsographEffect::RefreshSemanticTokens(
+            RefreshSemanticTokensEffect {
+                sender: session.sender.clone(),
+                request: lsp_server::Request {
+                    id: id.to(),
+                    method: <lsp_types::request::SemanticTokensRefresh as lsp_types::request::Request>::METHOD
+                        .to_owned(),
+                    params: serde_json::Value::Null,
+                },
+            }
+            .boxed(),
+        )
+        .wrap_some()
+    })
 }
 
 pub(crate) fn folding_range_response<TProfile: CompilationProfile>(

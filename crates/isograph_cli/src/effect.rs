@@ -9,10 +9,17 @@ pub struct SendLspResponseEffect {
 }
 
 #[derive(Debug)]
+pub struct RefreshSemanticTokensEffect {
+    pub sender: crossbeam::channel::Sender<lsp_server::Message>,
+    pub request: lsp_server::Request,
+}
+
+#[derive(Debug)]
 pub enum IsographEffect {
     Kill,
     SendLspResponse(Box<SendLspResponseEffect>),
     PublishDiagnostics(Box<PublishDiagnosticsEffect>),
+    RefreshSemanticTokens(Box<RefreshSemanticTokensEffect>),
     Timer(TimerEffect<TimerPayload>),
     CompareArtifacts(CompareArtifactsEffect),
     WriteArtifacts(WriteArtifactsEffect),

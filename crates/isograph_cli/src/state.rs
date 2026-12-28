@@ -345,7 +345,12 @@ fn handle_timer_fired<TProfile: CompilationProfile>(
     };
     let mut effects = match payload {
         TimerPayload::DiagnosticsDebounce => {
-            crate::diagnostics::publish_diagnostics(state, DiagnosticsScope::OpenFiles)
+            let mut effects =
+                crate::diagnostics::publish_diagnostics(state, DiagnosticsScope::OpenFiles);
+            effects.extend(crate::adapter::refresh_semantic_tokens(
+                &mut state.live_sessions,
+            ));
+            effects
         }
         TimerPayload::ProjectDiagnosticsDebounce => {
             crate::diagnostics::publish_diagnostics(state, DiagnosticsScope::Project)
@@ -2611,6 +2616,7 @@ mod tests {
             capabilities,
             errors_subscription: None,
             published_diagnostics: PublishedDiagnostics::default(),
+            next_daemon_request: 0,
         }
     }
 
@@ -3172,6 +3178,24 @@ mod tests {
                 })
                 .collect::<Vec<_>>()
         );
+    }
+
+    #[test]
+    fn a_saved_file_refreshes_the_semantic_tokens_of_an_editor() {
+        let mut state = with_config();
+        start_with_capabilities(
+            &mut state,
+            serde_json::from_value(serde_json::json!({
+                "workspace": { "semanticTokens": { "refreshSupport": true } }
+            }))
+            .expect("the JSON is ClientCapabilities"),
+        );
+        let armed = handle(&mut state, file_saved("/tmp/proj/src/x.ts", CLEAN));
+        let effects = fire(&mut state, armed);
+        let [IsographEffect::RefreshSemanticTokens(refresh)] = effects.as_slice() else {
+            panic!("expected one refresh, got {effects:?}");
+        };
+        assert_eq!(refresh.request.method, "workspace/semanticTokens/refresh");
     }
 
     #[test]

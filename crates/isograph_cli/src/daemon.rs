@@ -327,6 +327,10 @@ pub(crate) fn perform(
             send_notifications(*publish);
             ControlFlow::Continue(())
         }
+        IsographEffect::RefreshSemanticTokens(refresh) => {
+            let _ = refresh.sender.send(refresh.request.to());
+            ControlFlow::Continue(())
+        }
         IsographEffect::CompareArtifacts(compare) => {
             match writer.compare(compare.folder.reference(), compare.paths.reference()) {
                 ComparedArtifacts::AsWritten => {}
@@ -508,6 +512,7 @@ mod tests {
                 capabilities: lsp_types::ClientCapabilities::default(),
                 errors_subscription: None,
                 published_diagnostics: Default::default(),
+                next_daemon_request: 0,
             },
         );
         sessions
