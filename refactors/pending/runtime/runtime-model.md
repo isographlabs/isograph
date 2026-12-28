@@ -12,9 +12,9 @@
 
 5. For a field without a selection set under it, the reader gets the value that the function returned, and Isograph never replaces it. For a field with a selection set under it, the reader gets the object of that selection set, later if the value arrives later. The type that the reader gets says whether a value arrives later or can change. A value that can change is a cell.
 
-6. The environment is one value that the app provides when it opens a page. Isograph passes it to every function and does not look into it. The plan passes the value of one call to another as `self` and in the object of a selection set, and it passes the result of a plugin's step to the plugin's functions. Everything else that two calls share is in the environment: a cache of responses, a store.
+6. The environment is one value that the app provides when it opens a page. Isograph passes it to every function and does not look into it. It has the same type in every project: a function gets from it, or creates in it, a thing under a key of its own. The plan passes the value of one call to another as `self` and in the object of a selection set, and it passes the result of a plugin's step to the plugin's functions. Everything else that two calls share is in the environment: a cache of responses, a store.
 
-7. A plugin declares entities and fields and provides their functions. When the project is compiled, it reads the selection sets of each page. It can add a step to the plan of a page. The step receives the arguments of the page and the environment, and it runs before the functions of the page. The plugin's functions on that page also receive the result of the step, which can arrive later. A plugin can require something of the environment, such as a store.
+7. A plugin declares entities and fields and provides their functions. When the project is compiled, it reads the selection sets of each page. It can add a step to the plan of a page. The step receives the arguments of the page and the environment, and it runs before the functions of the page. The plugin's functions on that page also receive the result of the step, which can arrive later. What a plugin's functions share, such as a store, is in the environment under a key of the plugin.
 
 ## REST
 
@@ -135,7 +135,7 @@ field User.address to Option<Address>
 field Address.city                      // a cell of the city, or of "missing"
 ```
 
-It requires a store in the environment, and its functions read the store. Both pages have the same environment. A field whose value can change and that has a selection set under it, such as `bestFriend`, is the first open item.
+Its functions get or create one store in the environment and read it. Both pages have the same environment. A field whose value can change and that has a selection set under it, such as `bestFriend`, is the first open item.
 
 - The step of a page sends the query and writes the response into the store when it arrives. A later response sets the cells that it has a value for.
 - `user` supplies `{ id: '5' }` when the response of its page has arrived.
@@ -159,4 +159,5 @@ A store for REST is the same case. The values say only which record they are, th
 - Passing what the server fetched to the browser. Isograph does not look into the environment, so each thing in it has to do this itself.
 - A thing in the environment that two calls share has to be cleaned up when the last of them is gone.
 - A function that runs on an event of the user, after the page exists.
+- What the app has to give a plugin, such as the function that sends a query. If it is in the environment under a key, a missing one is an error when a function asks for it, and not when the project is compiled.
 - A function gives a cell for a zoom level, and a component has to set it.
