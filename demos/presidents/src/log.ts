@@ -1,3 +1,5 @@
+import { createCell } from './data-layer/cell';
+
 // Each entry is stamped with the milliseconds since this module was
 // evaluated.
 export type LogKind =
@@ -29,36 +31,11 @@ export const logKindLabels: { readonly [K in LogKind]: string } = {
 };
 
 const start = performance.now();
-let entries: ReadonlyArray<LogEntry> = [];
-const listeners = new Set<() => void>();
+
+export const logEntries = createCell<ReadonlyArray<LogEntry>>([]);
 
 export function log(kind: LogKind, subject: string): void {
   const ms = Math.round(performance.now() - start);
   console.log(`[${ms} ms] ${logKindLabels[kind]} ${subject}`);
-  // A new array on every entry: useSyncExternalStore compares snapshots by
-  // identity.
-  entries = [...entries, { ms, kind, subject }];
-  callListeners();
-}
-
-export function clearLog(): void {
-  entries = [];
-  callListeners();
-}
-
-function callListeners(): void {
-  for (const listener of listeners) {
-    listener();
-  }
-}
-
-export function subscribeToLog(listener: () => void): () => void {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
-
-export function logEntries(): ReadonlyArray<LogEntry> {
-  return entries;
+  logEntries.set([...logEntries.getUnsafe(), { ms, kind, subject }]);
 }

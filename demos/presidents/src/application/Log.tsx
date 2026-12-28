@@ -1,11 +1,12 @@
-import { useEffect, useRef, useSyncExternalStore } from 'react';
+import { useCell } from '@isograph/react';
+import { useEffect, useRef } from 'react';
 import {
   createGetOrCreateCache,
   noCache,
   type ResponseCache,
 } from '../data-layer/fetchCache';
 import { createNormalizedCache } from '../data-layer/normalizedCache';
-import { clearLog, logEntries, logKindLabels, subscribeToLog } from '../log';
+import { logEntries, logKindLabels } from '../log';
 
 const caches: ReadonlyArray<{
   readonly label: string;
@@ -21,7 +22,7 @@ export function Log({
 }: {
   readonly setNextCache: (cache: ResponseCache) => void;
 }) {
-  const entries = useSyncExternalStore(subscribeToLog, logEntries);
+  const entries = useCell(logEntries);
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
     const element = list.current;
@@ -39,7 +40,7 @@ export function Log({
             className="step log-clear"
             aria-label="Clear the log"
             disabled={entries.length === 0}
-            onClick={clearLog}
+            onClick={() => logEntries.set([])}
           >
             Clear
           </button>
