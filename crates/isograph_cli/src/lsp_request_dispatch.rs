@@ -70,30 +70,11 @@ pub(crate) fn runtime_error_body(error: LSPRuntimeError) -> ResponseBody {
 pub(crate) fn request_params<TRequest: Request>(
     params: Value,
 ) -> Result<TRequest::Params, ResponseError> {
-    serde_json::from_value(params).map_err(|error| {
-        InvalidParams {
-            method: TRequest::METHOD,
-            error,
-        }
-        .response_error()
+    serde_json::from_value(params).map_err(|error| ResponseError {
+        code: ErrorCode::InvalidParams as i32,
+        message: format!("invalid params for `{}`: {error}", TRequest::METHOD),
+        data: None,
     })
-}
-
-#[derive(Debug, thiserror::Error)]
-#[error("invalid params for `{method}`: {error}")]
-struct InvalidParams {
-    method: &'static str,
-    error: serde_json::Error,
-}
-
-impl InvalidParams {
-    fn response_error(self) -> ResponseError {
-        ResponseError {
-            code: ErrorCode::InvalidParams as i32,
-            message: self.to_string(),
-            data: None,
-        }
-    }
 }
 
 fn handler_body<TRequest: Request>(result: LSPRuntimeResult<TRequest::Result>) -> ResponseBody {
