@@ -2,14 +2,14 @@
 
 import type { ItemCleanupPair, ParentCache } from '@isograph/disposable-types';
 import { useEffect, useRef, useState } from 'react';
-import { retainPermanently } from './retainPermanently';
-import { useEffectsRerunWithoutRenderRef } from './useEffectsRerunWithoutRender';
+import { retainPermanently, type TemporaryRetain } from './retainPermanently';
 
 /**
  * useCachedResponsivePrecommitValue<T>
  * - Takes a mutable parent cache and an onCommit callback.
  * - Returns T before commit after every parent cache change, and null
- *   afterward.
+ *   afterward. If React ran the cleanup of the effect without unmounting the
+ *   component (Activity), the next render is again one before commit.
  * - Calls onCommit with the ItemCleanupPair during commit after every parent
  *   cache change.
  * - The T from the render phase is only temporarily retained. It may have been
@@ -49,23 +49,23 @@ export function useCachedResponsivePrecommitValue<T>(
   const [, rerender] = useState<{} | null>(null);
   const lastCommittedParentCache = useRef<ParentCache<T> | null>(null);
 
-  const effectsRerunWithoutRenderRef = useEffectsRerunWithoutRenderRef();
+  let temporaryRetain: TemporaryRetain<T> | null = null;
 
   useEffect(() => {
     lastCommittedParentCache.current = parentCache;
-    // When this effect runs again without a render (StrictMode's simulated
-    // remount, Fast Refresh, Activity), the render's temporary retain was
-    // already converted by the first run and released by the cleanup, so the
-    // item is re-acquired from the parent cache instead.
-    const unusedRetain = effectsRerunWithoutRenderRef.current
-      ? null
-      : temporaryRetain;
-    effectsRerunWithoutRenderRef.current = false;
+    // React can run this effect again without a render. The first run has then
+    // already used the temporary retain of the render, so the item is
+    // re-acquired from the parent cache instead.
+    const unusedRetain = temporaryRetain;
+    temporaryRetain = null;
     // TODO: Consider whether we always want to rerender if the committed item
     // was not returned during the last render, or whether some callers will
     // prefer opting out of this behavior (e.g. if every disposable item behaves
     // identically, but must be loaded.)
     onCommit(retainPermanently(parentCache, unusedRetain, () => rerender({})));
+    return () => {
+      lastCommittedParentCache.current = null;
+    };
   }, [parentCache]);
 
   if (lastCommittedParentCache.current === parentCache) {
@@ -74,7 +74,7 @@ export function useCachedResponsivePrecommitValue<T>(
 
   // Safety: item is only safe to use (i.e. guaranteed not to have been
   // disposed) during this tick.
-  const temporaryRetain = parentCache.getOrPopulateAndTemporaryRetain();
+  temporaryRetain = parentCache.getOrPopulateAndTemporaryRetain();
 
   return { state: temporaryRetain[1] };
 }
