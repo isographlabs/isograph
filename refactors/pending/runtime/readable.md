@@ -136,7 +136,7 @@ A field with `to` and `@cell` returns a cell of its `ConstructedField`:
 // from src/fields.ts, a file of an application
 export const term = iso(`
   field Root.term(termNumber: TermNumber) to Term @disposable @cell
-`)(({ parameters: [termNumber] }) => {
+`)(({ parameters: { termNumber } }) => {
   const [response, release] = termRequests.retain(termNumber);
   return [mapCell(response, promisedRecord), release];
 });

@@ -98,7 +98,7 @@ export const useAllTerms = iso(`
       }
     }
   }
-`)(({ data, parameters: [pageSize] }) =>
+`)(({ data, parameters: { pageSize } }) =>
   paginated(data.getUnsafe().loadPage, pageSize, start),
 );
 ```

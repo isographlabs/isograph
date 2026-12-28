@@ -10,14 +10,14 @@ The recommendation is to add nothing to the language. The way to fetch a preside
 // from src/fields.ts, a file of the user's project
 export const president = iso(`
   field Root.president(id: PresidentId) to Option<President> @disposable
-`)(({ parameters: [id] }) => {
+`)(({ parameters: { id } }) => {
   const [response, cancel] = fetchPresident(id);
   return [promisedRecord(response), cancel];
 });
 
 export const refetched = iso(`
   field President.refetched to Option<President> @disposable
-`)(({ self }) => president({ data: null, parameters: [self], self: null }));
+`)(({ self }) => president({ data: null, parameters: { id: self }, self: null }));
 ```
 
 `self` is the ID after step 2 of [store.md](../runtime/store.md). Until then the function passes `self.id`.

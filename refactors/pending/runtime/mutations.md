@@ -123,7 +123,7 @@ export async function renamePresident(id: PresidentId, name: Name) {
 ```ts
 export const term = iso(`
   field Root.term(termNumber: TermNumber) to Term @disposable
-`)(({ parameters: [termNumber] }) => {
+`)(({ parameters: { termNumber } }) => {
   const [response, release] = termRequests.retain(termNumber);
   return [refetchedRecord(response), release];
 });

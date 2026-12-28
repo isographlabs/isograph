@@ -414,7 +414,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: selectVariant('DeathReason.Assassination'),
-      args: [],
+      args: {},
       data: null,
       selectedWithoutSelectionSet: false,
       nested: Assassination__record_plan__…,
@@ -422,7 +422,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: matchedArm,
-      args: [],
+      args: {},
       data: [
         {
           alias: 'DeathReason.Assassination' as SelectionName,
