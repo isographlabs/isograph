@@ -13,6 +13,7 @@ Reviewers also use `~/code/pico/plan-iso/i2/review-standards.md`.
 ## Simple
 
 - Build what the owner asked for and nothing else. No extra rule, special case, option, type or helper.
+- Do not insert unnecessary restrictions that complicate the underlying model.
 - A new struct, enum, variant, field or function needs a fact that the code could not express before, and a production reader.
 - Choose the cleanest design. i2 has no users, so a small diff and compatibility do not count.
 - The execution plan, the iso syntax and the APIs for authors do not grow without the owner's approval.
