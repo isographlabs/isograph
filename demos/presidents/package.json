@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@isograph/disposable-types": "workspace:*",
+    "@isograph/json": "workspace:*",
     "@isograph/react": "workspace:*",
     "@isograph/react-disposable-state": "workspace:*",
     "@isograph/runtime": "workspace:*",

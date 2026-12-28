@@ -14,6 +14,11 @@ digraph {
     "fn$1$0$0$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     {rank=same; "fn$1$0"}
   }
+  subgraph "cluster Name.asString" {
+    graph [label=<field <B>Name.asString</B> to <B>String</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
+    "Name.asString$0" [label=<<B>T.json</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    {rank=same; "Name.asString$0"}
+  }
   subgraph "cluster President.NameplateControls" {
     graph [label=<field <B>President.NameplateControls</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
     "President.NameplateControls$0" [label=<<B>President.isFavorite</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
@@ -135,6 +140,11 @@ digraph {
     "Root.TimelinePage$1$0$1$1" [label=<<B>PageInfo.hasNextPage</B> to <B>Boolean</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "Root.TimelinePage$0"; "Root.TimelinePage$1"}
   }
+  subgraph "cluster String.uppercase" {
+    graph [label=<field <B>String.uppercase</B> to <B>String</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
+    "String.uppercase$0" [label=<<B>T.json</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    {rank=same; "String.uppercase$0"}
+  }
   subgraph "cluster Term.Card" {
     graph [label=<field <B>Term.Card</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
     "Term.Card$0" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
@@ -162,8 +172,8 @@ digraph {
     "Term.Nameplate$1$0" [label=<<B>PresidentRef.fetch</B> to <B>President</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     "Term.Nameplate$1$0$0" [label=<<B>President.NameplateControls</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     "Term.Nameplate$1$0$1" [label=<<B>President.name</B> to <B>Name</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.Nameplate$1$0$1$0" [label=<<B>Name.asString</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.Nameplate$1$0$1$0$0" [label=<<B>String.uppercase</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Nameplate$1$0$1$0" [label=<<B>Name.asString</B> to <B>String</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Term.Nameplate$1$0$1$0$0" [label=<<B>String.uppercase</B> to <B>String</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     "Term.Nameplate$1$0$2" [label=<<B>President.portraitCredit</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Term.Nameplate$2" [label=<<B>Term.termEnd</B> to <B>TermEnd</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Term.Nameplate$2$0" [label=<when <B>Completed</B>> color="#f0cf8e" fillcolor="#fff7e6"]
@@ -310,6 +320,8 @@ digraph {
   "Term.Card$2" -> "Term.yearsInOffice$0" [lhead="cluster Term.yearsInOffice" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.Lineage$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.Nameplate$1$0$0" -> "President.NameplateControls$0" [lhead="cluster President.NameplateControls" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Term.Nameplate$1$0$1$0$0" -> "String.uppercase$0" [lhead="cluster String.uppercase" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Term.Nameplate$1$0$1$0" -> "Name.asString$0" [lhead="cluster Name.asString" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.Nameplate$1$0" -> "PresidentRef.fetch$0" [lhead="cluster PresidentRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.Nameplate$3" -> "Term.yearsInOffice$0" [lhead="cluster Term.yearsInOffice" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.TimelineRow$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]

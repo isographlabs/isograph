@@ -60,6 +60,9 @@ importers:
       '@isograph/disposable-types':
         specifier: workspace:*
         version: link:../../libs/isograph-disposable-types
+      '@isograph/json':
+        specifier: workspace:*
+        version: link:../../libs/isograph-json
       '@isograph/react':
         specifier: workspace:*
         version: link:../../libs/isograph-react
@@ -186,6 +189,12 @@ importers:
       vitest:
         specifier: ^2.1.2
         version: 2.1.9(@types/node@22.17.2)(happy-dom@20.4.0)(terser@5.43.1)
+
+  libs/isograph-json:
+    devDependencies:
+      typescript:
+        specifier: 5.6.3
+        version: 5.6.3
 
   libs/isograph-react:
     dependencies:

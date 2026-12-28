@@ -1,0 +1,14 @@
+[package]
+name = "json_plugin"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+
+[dependencies]
+common_lang_types = { path = "../common_lang_types" }
+intern = { path = "../../relay-crates/intern" }
+iso_types = { path = "../iso_types" }
+prelude = { path = "../prelude" }
+
+[lints]
+workspace = true

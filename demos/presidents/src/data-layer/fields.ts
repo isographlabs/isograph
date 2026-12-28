@@ -85,18 +85,22 @@ export const facts = iso(`
 export const asString = iso(`
   field Name.asString to String @description(
     "Converting a Name to a String leaves the text unchanged."
-  )
-`)(({ self }) => {
-  log('constructing', `Name(${JSON.stringify(self)}).asString`);
+  ) {
+    json
+  }
+`)(({ data, self }) => {
+  log('constructing', `Name(${data.getUnsafe().json}).asString`);
   return applyDirectly(self);
 });
 
 export const uppercase = iso(`
   field String.uppercase to String @description(
     "The conversion ignores the browser’s language setting."
-  )
-`)(({ self }) => {
-  log('constructing', `String(${JSON.stringify(self)}).uppercase`);
+  ) {
+    json
+  }
+`)(({ data, self }) => {
+  log('constructing', `String(${data.getUnsafe().json}).uppercase`);
   const uppercased = self.toUpperCase();
   return applyDirectly(uppercased);
 });

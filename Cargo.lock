@@ -1323,6 +1323,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 
 [[package]]
+name = "json_plugin"
+version = "0.5.3"
+dependencies = [
+ "common_lang_types",
+ "intern",
+ "iso_types",
+ "prelude",
+]
+
+[[package]]
 name = "kqueue"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2842,11 +2852,13 @@ dependencies = [
 name = "ts_graphql_react_isograph_cli"
 version = "0.5.3"
 dependencies = [
+ "common_lang_types",
  "dunce",
  "freddie_single_instance",
  "isograph_cli",
  "isograph_compiler",
  "isograph_extract_typescript",
+ "json_plugin",
  "lsp-server",
  "lsp-types",
  "notify",

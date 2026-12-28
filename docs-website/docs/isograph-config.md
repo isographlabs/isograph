@@ -26,7 +26,7 @@ A command uses the nearest config in the current folder or a folder above it. `i
 
 ## Keys
 
-The config has three keys. The compiler rejects any other key.
+The config has four keys. The compiler rejects any other key.
 
 ### `source_files`
 
@@ -45,6 +45,23 @@ This key is optional. It is a path relative to the folder of the config. The com
 :::warning
 The compiler deletes every file in `__isograph` that it did not generate from this config. Do not put your own files there, and use another `output_directory` for each config.
 :::
+
+### `plugins`
+
+This key is optional. It is an object with a key for each plugin that the project uses. The plugins are part of the compiler, and the compiler rejects a name that it does not know. Each plugin decides what the value under its key can be.
+
+The command `isograph` has one plugin, `json`. It does not read its value, so the value can be `null`:
+
+```json
+{
+  "source_files": ["src/**/*.ts"],
+  "plugins": { "json": null }
+}
+```
+
+The plugin adds the field `json` to every type. The value of the field is what `JSON.stringify` returns for the record, so its type is `string | undefined`. The generated files import its function from the package `@isograph/json`, which the project has to install.
+
+A project that uses the plugin cannot declare its own member or field `json`, on any type, because the names collide.
 
 ### `$schema`
 
@@ -74,7 +91,7 @@ pnpm add --save-dev tsx
 The daemon reads the config again when the file changes. If the new config is not valid, `isograph errors` prints the reason, for example for the key `output_dir`:
 
 ```text
-isograph.config.json:1:47: The config is not valid: unknown field `output_dir`, expected one of `$schema`, `source_files`, `output_directory` at line 1 column 47
+isograph.config.json:1:47: The config is not valid: unknown field `output_dir`, expected one of `$schema`, `source_files`, `output_directory`, `plugins` at line 1 column 47
 { "source_files": ["src/**/*.ts"], "output_dir": "src" }
                                               ^
 

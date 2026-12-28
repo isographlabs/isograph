@@ -1,0 +1,7 @@
+// The Isograph compiler generated this file. Do not edit it.
+// The compiler replaces it.
+// It declares what the plugin `json` provides.
+
+field<T> T.json @readonly @provided @description(
+  "What `JSON.stringify` returns for the record."
+)
