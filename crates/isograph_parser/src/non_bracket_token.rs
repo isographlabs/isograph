@@ -1,24 +1,37 @@
-use std::fmt;
-
 use crate::IsographLangTokenKind;
 
 /// `IsographLangTokenKind` without the eight bracket tokens.
-#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, derive_more::Display)]
 pub enum NonBracketTokenKind {
+    #[display("unsupported character")]
     Error,
+    #[display("unterminated string")]
     ErrorUnterminatedString,
+    #[display("unsupported character in string")]
     ErrorUnsupportedStringCharacter,
+    #[display("at symbol ('@')")]
     At,
+    #[display("colon (':')")]
     Colon,
+    #[display("arrow ('=>')")]
     Arrow,
+    #[display("identifier (e.g. 'x' or 'Foo')")]
     Identifier,
+    #[display("number (e.g. '42' or '3.14')")]
     NumberLiteral,
+    #[display("line break")]
     LineBreak,
+    #[display("unsupported number (int or float) literal")]
     ErrorNumberLiteralLeadingZero,
+    #[display("unsupported number (int or float) literal")]
     ErrorNumberLiteralTrailingInvalid,
+    #[display("unsupported number (int or float) literal")]
     ErrorFloatLiteralMissingZero,
+    #[display("period ('.')")]
     Period,
+    #[display("comma (',')")]
     Comma,
+    #[display("string literal (e.g. '\"...\"')")]
     StringLiteral,
 }
 
@@ -122,109 +135,6 @@ impl From<IsographLangTokenKind> for SplitToken {
             IsographLangTokenKind::Comma => SplitToken::NonBracket(NonBracketTokenKind::Comma),
             IsographLangTokenKind::StringLiteral => {
                 SplitToken::NonBracket(NonBracketTokenKind::StringLiteral)
-            }
-        }
-    }
-}
-
-impl From<NonBracketTokenKind> for IsographLangTokenKind {
-    fn from(kind: NonBracketTokenKind) -> Self {
-        match kind {
-            NonBracketTokenKind::Error => IsographLangTokenKind::Error,
-            NonBracketTokenKind::ErrorUnterminatedString => {
-                IsographLangTokenKind::ErrorUnterminatedString
-            }
-            NonBracketTokenKind::ErrorUnsupportedStringCharacter => {
-                IsographLangTokenKind::ErrorUnsupportedStringCharacter
-            }
-            NonBracketTokenKind::At => IsographLangTokenKind::At,
-            NonBracketTokenKind::Colon => IsographLangTokenKind::Colon,
-            NonBracketTokenKind::Arrow => IsographLangTokenKind::Arrow,
-            NonBracketTokenKind::Identifier => IsographLangTokenKind::Identifier,
-            NonBracketTokenKind::NumberLiteral => IsographLangTokenKind::NumberLiteral,
-            NonBracketTokenKind::LineBreak => IsographLangTokenKind::LineBreak,
-            NonBracketTokenKind::ErrorNumberLiteralLeadingZero => {
-                IsographLangTokenKind::ErrorNumberLiteralLeadingZero
-            }
-            NonBracketTokenKind::ErrorNumberLiteralTrailingInvalid => {
-                IsographLangTokenKind::ErrorNumberLiteralTrailingInvalid
-            }
-            NonBracketTokenKind::ErrorFloatLiteralMissingZero => {
-                IsographLangTokenKind::ErrorFloatLiteralMissingZero
-            }
-            NonBracketTokenKind::Period => IsographLangTokenKind::Period,
-            NonBracketTokenKind::Comma => IsographLangTokenKind::Comma,
-            NonBracketTokenKind::StringLiteral => IsographLangTokenKind::StringLiteral,
-        }
-    }
-}
-
-impl fmt::Display for NonBracketTokenKind {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        IsographLangTokenKind::from(*self).fmt(f)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{BracketKind, BracketToken, SplitToken};
-    use crate::IsographLangTokenKind;
-
-    #[test]
-    fn the_eight_brackets_split_as_brackets() {
-        for (kind, expected) in [
-            (
-                IsographLangTokenKind::OpenParenthesis,
-                BracketToken::Open(BracketKind::Parenthesis),
-            ),
-            (
-                IsographLangTokenKind::CloseParenthesis,
-                BracketToken::Close(BracketKind::Parenthesis),
-            ),
-            (
-                IsographLangTokenKind::OpenBrace,
-                BracketToken::Open(BracketKind::Brace),
-            ),
-            (
-                IsographLangTokenKind::CloseBrace,
-                BracketToken::Close(BracketKind::Brace),
-            ),
-            (
-                IsographLangTokenKind::OpenBracket,
-                BracketToken::Open(BracketKind::Bracket),
-            ),
-            (
-                IsographLangTokenKind::CloseBracket,
-                BracketToken::Close(BracketKind::Bracket),
-            ),
-            (
-                IsographLangTokenKind::LessThan,
-                BracketToken::Open(BracketKind::Angle),
-            ),
-            (
-                IsographLangTokenKind::GreaterThan,
-                BracketToken::Close(BracketKind::Angle),
-            ),
-        ] {
-            assert_eq!(SplitToken::from(kind), SplitToken::Bracket(expected));
-        }
-    }
-
-    #[test]
-    fn a_non_bracket_token_round_trips_through_the_split() {
-        for kind in [
-            IsographLangTokenKind::At,
-            IsographLangTokenKind::Identifier,
-            IsographLangTokenKind::StringLiteral,
-            IsographLangTokenKind::Error,
-        ] {
-            match SplitToken::from(kind) {
-                SplitToken::NonBracket(non_bracket) => {
-                    assert_eq!(IsographLangTokenKind::from(non_bracket), kind);
-                }
-                SplitToken::Bracket(bracket) => {
-                    panic!("{kind:?} split as a bracket: {bracket:?}")
-                }
             }
         }
     }

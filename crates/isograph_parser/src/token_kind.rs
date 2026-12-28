@@ -12,27 +12,22 @@ pub(crate) struct TokenKindExtras {
     pub(crate) comments: Vec<WithSpan<Comment>>,
 }
 
-#[derive(Logos, Copy, Clone, Debug, Eq, PartialEq, derive_more::Display)]
+#[derive(Logos, Copy, Clone, Debug, Eq, PartialEq)]
 #[logos(extras = TokenKindExtras)]
 pub(crate) enum IsographLangTokenKind {
     #[regex(r"[ \t\f\ufeff]+", logos::skip)]
     #[regex(r"//[^\r\n]*", |lexer| skip_comment(lexer, Comment::Closed))]
     #[token("/*", skip_block_comment)]
     #[error]
-    #[display("unsupported character")]
     Error,
 
     #[regex(r"\r\n|\n|\r")]
-    #[display("line break")]
     LineBreak,
 
-    #[display("unterminated string")]
     ErrorUnterminatedString,
-    #[display("unsupported character in string")]
     ErrorUnsupportedStringCharacter,
 
     #[token("@")]
-    #[display("at symbol ('@')")]
     At,
     #[token("}")]
     CloseBrace,
@@ -40,35 +35,28 @@ pub(crate) enum IsographLangTokenKind {
     #[token("]")]
     CloseBracket,
     #[token("=>")]
-    #[display("arrow ('=>')")]
     Arrow,
     #[token(">")]
     GreaterThan,
     #[token(")")]
     CloseParenthesis,
     #[token(":")]
-    #[display("colon (':')")]
     Colon,
 
     #[regex("[a-zA-Z_][a-zA-Z0-9_]*")]
-    #[display("identifier (e.g. 'x' or 'Foo')")]
     Identifier,
 
     #[regex("-?(0|[1-9][0-9]*)")]
     #[regex("-?(0|[1-9][0-9]*)(\\.[0-9]+[eE][+-]?[0-9]+|\\.[0-9]+|[eE][+-]?[0-9]+)")]
-    #[display("number (e.g. '42' or '3.14')")]
     NumberLiteral,
 
     #[regex("-?0[0-9]+(\\.[0-9]+[eE][+-]?[0-9]+|\\.[0-9]+|[eE][+-]?[0-9]+)?")]
-    #[display("unsupported number (int or float) literal")]
     ErrorNumberLiteralLeadingZero,
 
     #[regex("-?(0|[1-9][0-9]*)(\\.[0-9]+[eE][+-]?[0-9]+|\\.[0-9]+|[eE][+-]?[0-9]+)?[.a-zA-Z_]")]
-    #[display("unsupported number (int or float) literal")]
     ErrorNumberLiteralTrailingInvalid,
 
     #[regex("-?(\\.[0-9]+[eE][+-]?[0-9]+|\\.[0-9]+)")]
-    #[display("unsupported number (int or float) literal")]
     ErrorFloatLiteralMissingZero,
 
     #[token("{")]
@@ -81,14 +69,11 @@ pub(crate) enum IsographLangTokenKind {
     #[token("(")]
     OpenParenthesis,
     #[token(".")]
-    #[display("period ('.')")]
     Period,
     #[token(",")]
-    #[display("comma (',')")]
     Comma,
 
     #[token("\"", lex_string)]
-    #[display("string literal (e.g. '\"...\"')")]
     StringLiteral,
 }
 
