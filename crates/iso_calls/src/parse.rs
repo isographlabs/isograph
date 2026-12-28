@@ -50,7 +50,7 @@ fn parse(path: &Path, contents: &str) -> Result<Program, SyntaxError> {
             |position: BytePos| BytePos(contents.floor_char_boundary(position.0 as usize) as u32);
         let span = error.span();
         SyntaxError {
-            message: error.kind().msg().into_owned().to(),
+            message: error.kind().msg(),
             span: Span::new(position(span.lo), position(span.hi)).wrap_some(),
         }
     };
