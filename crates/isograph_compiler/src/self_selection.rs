@@ -3,10 +3,9 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use common_lang_types::Diagnostic;
 use iso_types::IsoType;
-use isograph_parser::{SelectionItem, SelectionSet, items_that_parsed};
+use isograph_parser::{Selection, SelectionSet};
 use pico_macros::memo;
 use prelude::Postfix;
-use span::{WithSpan, WithSpanPostfix};
 
 use crate::field_declaration::field_literal;
 use crate::field_key::field_name_in_definition;
@@ -49,8 +48,10 @@ pub(crate) fn self_selection_errors<TProfile: CompilationProfile>(
     if routes.is_empty() {
         return;
     }
-    for_each_field_on_record(db, client, record, selection_set, &mut |selected| {
-        if let Some(route) = routes.get(selected.item.reference()) {
+    selection_set.fields_on_record().for_each(|selection| {
+        if let Some(selected) = field_on_record(db, client, record, selection)
+            && let Some(route) = routes.get(selected.reference())
+        {
             report(Diagnostic::new(
                 format!(
                     "`{definition}` selects itself on the same record: `{definition}`{}.",
@@ -58,7 +59,7 @@ pub(crate) fn self_selection_errors<TProfile: CompilationProfile>(
                         db, client, field, definition, selected
                     ))
                 ),
-                LiteralSpan(selected.location),
+                LiteralSpan(selection.name.location),
             ));
         }
     });
@@ -85,49 +86,28 @@ fn fields_selected_on_record<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> BTreeSet<SelectableKey> {
-    let mut selected = BTreeSet::new();
     if let Some(literal) = field_literal(db, client, field)
         && let Some(selection_set) = literal.item.selection_set()
         && let Ok(parent) = field_parent(db, client, field)
     {
-        for_each_field_on_record(
-            db,
-            client,
-            parent,
-            selection_set.item.reference(),
-            &mut |field| {
-                selected.insert(field.item);
-            },
-        );
+        selection_set
+            .item
+            .fields_on_record()
+            .filter_map(|selection| field_on_record(db, client, parent, selection))
+            .collect()
+    } else {
+        BTreeSet::new()
     }
-    selected
 }
 
-/// `visit` receives each field that `selection_set` selects on `record`
-/// itself, at the name of the selection.
-fn for_each_field_on_record<TProfile: CompilationProfile>(
+fn field_on_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     record: &IsoType,
-    selection_set: &SelectionSet,
-    visit: &mut impl FnMut(WithSpan<SelectableKey>),
-) {
-    items_that_parsed(selection_set.0.reference()).for_each(|selection| {
-        match selection.item.item.item.reference() {
-            SelectionItem::Field(selection) => {
-                let name = selection.name.item.0.unchecked_conversion();
-                if let Some(selected) = selected_field(db, client, record, name) {
-                    visit(selected.field.with_span(selection.name.location));
-                }
-            }
-            SelectionItem::SelectionSet(set) => {
-                for_each_field_on_record(db, client, record, set, visit);
-            }
-            // The payload of a variant is another record. A `fn` runs later,
-            // when somebody calls the function.
-            SelectionItem::Variant(_) | SelectionItem::Loadable(_) => {}
-        }
-    });
+    selection: &Selection,
+) -> Option<SelectableKey> {
+    let name = selection.name.item.0.unchecked_conversion();
+    selected_field(db, client, record, name).map(|selected| selected.field)
 }
 
 /// Maps each node of `next(start)` that leads back to `start` to a shortest way

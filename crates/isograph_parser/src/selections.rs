@@ -36,6 +36,21 @@ impl SelectionSet {
         items_that_parsed(self.0.reference())
             .flat_map(|selection| selection.item.item.item.with_nested_items())
     }
+
+    /// The fields that a read of the set reads on its own record.
+    pub fn fields_on_record(&self) -> Box<dyn Iterator<Item = &Selection> + '_> {
+        items_that_parsed(self.0.reference())
+            .flat_map(|selection| match selection.item.item.item.reference() {
+                SelectionItem::SelectionSet(set) => set.fields_on_record(),
+                SelectionItem::Field(field) => std::iter::once(field).boxed(),
+                // The payload of a variant is another record. A `fn` runs
+                // later, when somebody calls the function.
+                SelectionItem::Variant(_) | SelectionItem::Loadable(_) => {
+                    std::iter::empty().boxed()
+                }
+            })
+            .boxed()
+    }
 }
 
 /// A selection in a selection set, and the alias of its value there.

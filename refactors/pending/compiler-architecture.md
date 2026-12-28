@@ -246,7 +246,7 @@ The result is `Ok(None)` for a definition without a selection set, which include
 - `SelectionDetails`, `Instantiation`, `ResolvedSelection`, `DeclaredField`, `DeclaredFieldTarget`, `selectable_target`, and `Option<Result<NestedSelectionSet, ()>>`.
 - `resolved_declaration`, `constructor_shape`, `entity_named`, `member_type`, and the types `EntityMember`, `MemberName` and `MemberType`.
 - `KeyedField`, `FieldOverlap` and `UnresolvedParent`.
-- `for_each_field_on_record` in `self_selection.rs`, and the lookup of a field in `growing_argument.rs`.
+- `SelectionSet::fields_on_record`, `field_on_record` in `self_selection.rs`, and the lookup of a field in `growing_argument.rs`.
 
 ## What the user sees
 
