@@ -39,7 +39,7 @@ From the i2 repo root:
 pnpm open-presidents-demo
 ```
 
-This command runs `scripts/open-presidents-demo.sh`. The script builds `target/debug/isograph` with `cargo build -p ts_graphql_react_isograph_cli`, builds `out/extension.js` once with the same esbuild flags as `npm run esbuild`, restarts the presidents demo daemon if one is running, and opens `demos/presidents` in VS Code with `--extensionDevelopmentPath` set to `vscode-extension`. VS Code loads the extension from source; nothing is installed. The script uses `code` from PATH if present, otherwise `/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code`. It requires `npm install` in `vscode-extension` to have run once.
+This command runs `scripts/open-presidents-demo.sh`. The script builds `target/debug/isograph` with `cargo build -p ts_graphql_react_isograph_cli`, builds `out/extension.js` once with `npm run esbuild`, restarts the presidents demo daemon if one is running, and opens `demos/presidents` in VS Code with `--extensionDevelopmentPath` set to `vscode-extension`. VS Code loads the extension from source; nothing is installed. The script uses `code` from PATH if present, otherwise `/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code`. It requires `npm install` in `vscode-extension` to have run once.
 
 The extension runs the binary named by `isograph.pathToIsograph` in `demos/presidents/.vscode/settings.json`, which is `../../target/debug/isograph`.
 
