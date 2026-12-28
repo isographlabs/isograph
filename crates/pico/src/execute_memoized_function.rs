@@ -1,11 +1,10 @@
-use dashmap::Entry;
 use prelude::Postfix;
 use tracing::{Level, debug_span, event, trace_span};
 
 use crate::{
     Database, InnerFn,
     dependency::{NodeKind, TrackedDependencies},
-    derived_node::{DerivedNode, DerivedNodeId},
+    derived_node::{DerivedNode, DerivedNodeId, DerivedNodeRevision},
     dyn_eq::DynEq,
     epoch::Epoch,
     intern::Key,
@@ -82,7 +81,13 @@ pub fn execute_memoized_function<Db: Database>(
                 });
             if changed {
                 let _recalc_span = trace_span!("recalculating_due_to_dependency_change").entered();
-                update_derived_node(db, derived_node_id, derived_node.value.as_ref(), inner_fn)
+                update_derived_node(
+                    db,
+                    derived_node_id,
+                    derived_node.value.as_ref(),
+                    revision,
+                    inner_fn,
+                )
             } else {
                 event!(Level::TRACE, "dependencies up-to-date");
                 db.get_storage()
@@ -146,40 +151,41 @@ fn update_derived_node<Db: Database>(
     db: &Db,
     derived_node_id: DerivedNodeId,
     prev_value: &dyn DynEq,
+    prev_revision: DerivedNodeRevision,
     inner_fn: InnerFn<Db>,
 ) -> (DidRecalculate, Epoch) {
     match invoke_with_dependency_tracking(db, derived_node_id, inner_fn) {
         Some((value, tracked_dependencies)) => {
-            let Entry::Occupied(mut occupied) = db
-                .get_storage()
-                .internal
-                .derived_node_id_to_revision
-                .entry(derived_node_id)
-            else {
-                panic!("Expected derived_node_id_to_revision to not be empty at this time");
+            // The comparison runs code of the user, which can panic. The stored
+            // revision changes after it, in one step.
+            let (did_recalculate, time_updated, node_index) = if *prev_value == *value {
+                event!(Level::TRACE, "value up-to-date");
+                (
+                    DidRecalculate::ReusedMemoizedValue,
+                    prev_revision.time_updated,
+                    prev_revision.node_index,
+                )
+            } else {
+                event!(Level::TRACE, "value changed");
+                (
+                    DidRecalculate::Recalculated,
+                    tracked_dependencies.max_time_updated,
+                    db.get_storage()
+                        .internal
+                        .insert_derived_node(DerivedNode { inner_fn, value }),
+                )
             };
-
             let dependency_index = db
                 .get_storage()
                 .internal
                 .insert_dependencies(tracked_dependencies.dependencies);
-            let rev = occupied.get_mut();
-            rev.dependency_index = dependency_index;
-            rev.time_verified = db.get_storage().internal.current_epoch;
-
-            let did_recalculate = if *prev_value == *value {
-                event!(Level::TRACE, "value up-to-date");
-                DidRecalculate::ReusedMemoizedValue
-            } else {
-                event!(Level::TRACE, "value changed");
-                let node_index = db
-                    .get_storage()
-                    .internal
-                    .insert_derived_node(DerivedNode { inner_fn, value });
-                rev.time_updated = tracked_dependencies.max_time_updated;
-                rev.node_index = node_index;
-                DidRecalculate::Recalculated
-            };
+            db.get_storage().internal.insert_derived_node_revision(
+                derived_node_id,
+                time_updated,
+                db.get_storage().internal.current_epoch,
+                node_index,
+                dependency_index,
+            );
 
             (did_recalculate, tracked_dependencies.max_time_updated)
         }
