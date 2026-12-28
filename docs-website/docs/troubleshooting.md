@@ -14,7 +14,7 @@ The daemon was started by another version of the `isograph` program. Run `isogra
 
 ### `The config is not valid: unknown field ...`
 
-The config has a key that the compiler does not have. `schema`, `project_root`, `artifact_directory` and `options` are keys of an older version. [The config page](./isograph-config.md) lists the keys.
+The config has a key that the compiler does not accept. `schema`, `project_root`, `artifact_directory` and `options` are keys of an older version. [The config page](./isograph-config.md) lists the keys.
 
 ### `node failed on .../isograph.config.ts: ...`
 
@@ -27,7 +27,7 @@ The program that runs the config reported an error, which follows in the message
 ## The generated files are missing or old
 
 - The compiler does not update the generated files while the project has an error. Run `isograph errors`.
-- The generated files are in `output_directory`. Without this key, they are next to the config.
+- The generated files are in the folder `__isograph` inside `output_directory`. Without this key, `__isograph` is next to the config.
 - The daemon stops when nothing uses it for 60 minutes. Run `isograph status`, and `isograph start` if it is not running.
 - The patterns in `source_files` may not match the file. A `.tsx` file needs a pattern such as `src/**/*.tsx`.
 
@@ -47,7 +47,7 @@ Two selections are on one line. Write each selection on its own line, or put a c
 
 ### `Expected a selection, found unsupported character.`
 
-The literal contains a character that the language does not have, such as `$`.
+The literal contains a character that the language does not have, such as `$`. The first words of the message say what the compiler expected at that place. For `pet($id)`, the message is `Expected a value, found unsupported character.` Write `pet(id)`.
 
 ### `A comment is not allowed here.`
 
