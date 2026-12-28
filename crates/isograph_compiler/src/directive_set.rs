@@ -384,8 +384,7 @@ mod tests {
         SelectableDeclarationDirectiveSet, directive_parameters, field_directive_set,
         record_key_directive_set, written_description,
     };
-    use crate::ClientId;
-    use crate::test_profile::{db_with, source_path};
+    use crate::test_profile::{CLIENT, db_with, source_path};
 
     #[test]
     fn a_key_with_an_id_directive_has_the_directive_set_id() {
@@ -527,7 +526,7 @@ mod tests {
         let set_of = |selectable: &str| {
             field_directive_set(
                 db.reference(),
-                ClientId(1),
+                CLIENT,
                 crate::test_profile::key("Root", selectable),
             )
             .clone()
@@ -557,7 +556,7 @@ mod tests {
             );
             field_directive_set(
                 db.reference(),
-                ClientId(1),
+                CLIENT,
                 crate::test_profile::key("Root", "a"),
             )
             .clone()
