@@ -17,7 +17,7 @@ export const Card = iso(`
         luckyNumber
       }
     }
-    number
+    id
     yearsInOffice
     luckyNumber
   }
@@ -26,7 +26,7 @@ export const Card = iso(`
   return function CardComponent({ onSelect }: SelectProps) {
     const {
       president: { fetch },
-      number,
+      id,
       yearsInOffice,
       luckyNumber,
     } = useCell(data);
@@ -36,14 +36,14 @@ export const Card = iso(`
         type="button"
         className="card"
         title={`Show ${president.name}`}
-        onClick={() => onSelect(number)}
+        onClick={() => onSelect(id)}
       >
         <Frame>
           <president.Portrait width={136} />
         </Frame>
         <span className="card-name">{president.name}</span>
         <span className="card-meta">
-          {ordinal(number)} president, {yearsInOffice}
+          {ordinal(id)} president, {yearsInOffice}
           <br />
           Lucky number {president.luckyNumber}, {luckyNumber} for this term
         </span>

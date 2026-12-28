@@ -114,7 +114,7 @@ export type Result<$3$T, E> =
   };
 export type Term = {
   readonly end: Year;
-  readonly number: TermNumber;
+  readonly id: TermId;
   readonly president: PresidentRef;
   readonly start: Year;
   readonly termEnd: TermEnd;
@@ -131,12 +131,12 @@ export type TermEnd = {
   readonly kind: 'TermEnd.Resigned';
   readonly value: Resignation;
 };
-export type TermNumber = number & {
-  readonly [nominal]: readonly ['TermNumber'];
+export type TermId = number & {
+  readonly [nominal]: readonly ['TermId'];
 };
 export type TermRef = {
   readonly kind: 'TermRef.Id';
-  readonly value: TermNumber;
+  readonly value: TermId;
 } | {
   readonly kind: 'TermRef.Record';
   readonly value: Term;

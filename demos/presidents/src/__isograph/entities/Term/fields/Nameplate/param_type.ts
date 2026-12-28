@@ -4,10 +4,10 @@ import type { President__NameplateControls__output_type } from '../../../../enti
 import type { PresidentRef__fetch__read } from '../../../../entities/PresidentRef/fields/fetch/output_type';
 import type { String__uppercase__read } from '../../../../entities/String/fields/uppercase/output_type';
 import type { Term__yearsInOffice__read } from '../../../../entities/Term/fields/yearsInOffice/output_type';
-import type { Name, TermNumber } from '../../../../types';
+import type { Name, TermId } from '../../../../types';
 
-type Type0__TermNumber = ReadonlyCell<{
-  readonly number: TermNumber;
+type Type0__TermId = ReadonlyCell<{
+  readonly id: TermId;
   readonly president: {
     readonly fetch: ReturnType<
       typeof PresidentRef__fetch__read<{
@@ -55,7 +55,7 @@ type Type0__TermNumber = ReadonlyCell<{
   readonly yearsInOffice: ReturnType<typeof Term__yearsInOffice__read<string>>;
 }>;
 export type Term__Nameplate__param = {
-  readonly data: Type0__TermNumber;
+  readonly data: Type0__TermId;
   readonly parameters: readonly [];
-  readonly self: TermNumber;
+  readonly self: TermId;
 };

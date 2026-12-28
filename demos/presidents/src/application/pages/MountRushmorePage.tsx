@@ -9,22 +9,22 @@ export const MountRushmorePage = iso(`
   field Root.MountRushmorePage @description(
     "Each of the four portraits appears as soon as its request finishes."
   ) {
-    washington: term(TermNumber(1)) {
+    washington: term(TermId(1)) {
       when Some {
         Card
       }
     }
-    jefferson: term(TermNumber(3)) {
+    jefferson: term(TermId(3)) {
       when Some {
         Card
       }
     }
-    roosevelt: term(TermNumber(26)) {
+    roosevelt: term(TermId(26)) {
       when Some {
         Card
       }
     }
-    lincoln: term(TermNumber(16)) {
+    lincoln: term(TermId(16)) {
       when Some {
         Card
       }

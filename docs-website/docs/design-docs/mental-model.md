@@ -278,7 +278,7 @@ enum Size { Compact, Full }
 
 ```iso
 struct Term {
-  number: TermNumber @id
+  id: TermId @id
   president: President
 }
 ```
@@ -449,7 +449,7 @@ A field's function receives one object, `{ data, parameters, self }`. `parameter
 
 The parent of the declaration decides what `self` is:
 
-- The parent is a struct with an `@id` key. `self` is the value of that key. The function of `field Term.Card` receives a `TermNumber`. A function that needs another member of the struct selects it and reads it from `data`.
+- The parent is a struct with an `@id` key. `self` is the value of that key. The function of `field Term.Card` receives a `TermId`. A function that needs another member of the struct selects it and reads it from `data`.
 - The parent is a type without an ID, such as `String`, `Option<Term>`, a wrapper or a struct without `@id`. `self` is the record itself. The `self` of a field on `Root` or on `Unit` is `null`.
 - The parent is a type parameter, as in `field<T> T.label`. `self` is the record itself, and its type is `unknown`, because `T` can be any type. For a record of the type `Root` or `Unit`, the value is `null`.
 
@@ -568,7 +568,7 @@ Comments can stand in front of the `fn`:
 
 ```iso
 // The page of one term.
-fn(termNumber: TermNumber) => GalleryPage(termNumber)
+fn(termId: TermId) => GalleryPage(termId)
 ```
 
 A comment is a part of the text of the literal, as spaces are. The overload of `iso` for the literal has the comment, and two literals that differ only in a comment have two generated files.

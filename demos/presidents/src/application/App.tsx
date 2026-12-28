@@ -4,7 +4,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { brand } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
-import type { TermNumber } from '../__isograph/types';
+import type { TermId } from '../__isograph/types';
 import { environment } from '../environment';
 import { log } from '../log';
 import { disposeStorage, favoriteIds } from '../storage';
@@ -12,8 +12,8 @@ import { Log } from './Log';
 import { loadFavoritesPage } from './pages/FavoritesPage';
 
 type Route =
-  | { readonly kind: 'Gallery'; readonly number: TermNumber }
-  | { readonly kind: 'Lineage'; readonly number: TermNumber }
+  | { readonly kind: 'Gallery'; readonly termId: TermId }
+  | { readonly kind: 'Lineage'; readonly termId: TermId }
   | { readonly kind: 'MountRushmore' }
   | { readonly kind: 'Favorites' }
   | { readonly kind: 'Timeline' };
@@ -32,14 +32,14 @@ const tabs: ReadonlyArray<{
 function load(route: Route) {
   switch (route.kind) {
     case 'Gallery':
-      return iso(`fn(termNumber: TermNumber) => GalleryPage(termNumber)`)(
+      return iso(`fn(termId: TermId) => GalleryPage(termId)`)(
         environment,
-        route.number,
+        route.termId,
       );
     case 'Lineage':
-      return iso(`fn(termNumber: TermNumber) => LineagePage(termNumber)`)(
+      return iso(`fn(termId: TermId) => LineagePage(termId)`)(
         environment,
-        route.number,
+        route.termId,
       );
     case 'MountRushmore':
       return iso(`fn() => MountRushmorePage`)(environment);
@@ -57,7 +57,7 @@ function describe(route: Route): string {
   switch (route.kind) {
     case 'Gallery':
     case 'Lineage':
-      return `${route.kind}, No. ${route.number}`;
+      return `${route.kind}, No. ${route.termId}`;
     case 'MountRushmore':
       return 'Mount Rushmore';
     case 'Favorites':
@@ -66,18 +66,18 @@ function describe(route: Route): string {
   }
 }
 
-const initialNumber = brand<TermNumber>(3);
+const initialTermId = brand<TermId>(3);
 
-const initialRoute: Route = { kind: 'Gallery', number: initialNumber };
+const initialRoute: Route = { kind: 'Gallery', termId: initialTermId };
 
 // GitHub Pages serves the page at one path only, so the route is in the
 // fragment.
 function pathOf(route: Route): string {
   switch (route.kind) {
     case 'Gallery':
-      return `#/gallery/${route.number}`;
+      return `#/gallery/${route.termId}`;
     case 'Lineage':
-      return `#/lineage/${route.number}`;
+      return `#/lineage/${route.termId}`;
     case 'MountRushmore':
       return '#/mount-rushmore';
     case 'Favorites':
@@ -96,7 +96,7 @@ const kindOfSegment: ReadonlyMap<string, Route['kind']> = new Map([
 ]);
 
 function routeOf(hash: string): Route {
-  const [start, segment = '', number, ...rest] = hash.split('/');
+  const [start, segment = '', termId, ...rest] = hash.split('/');
   const kind = kindOfSegment.get(segment);
   if (start !== '#' || kind == null || rest.length > 0) {
     return initialRoute;
@@ -104,30 +104,30 @@ function routeOf(hash: string): Route {
   switch (kind) {
     case 'Gallery':
     case 'Lineage': {
-      if (number == null || !/^[1-9][0-9]*$/.test(number)) {
+      if (termId == null || !/^[1-9][0-9]*$/.test(termId)) {
         return initialRoute;
       }
-      const parsed = Number(number);
+      const parsed = Number(termId);
       return Number.isSafeInteger(parsed)
-        ? { kind, number: brand<TermNumber>(parsed) }
+        ? { kind, termId: brand<TermId>(parsed) }
         : initialRoute;
     }
     case 'MountRushmore':
     case 'Favorites':
     case 'Timeline':
-      return number == null ? { kind } : initialRoute;
+      return termId == null ? { kind } : initialRoute;
   }
 }
 
-function numberOf(route: Route): TermNumber {
+function termIdOf(route: Route): TermId {
   switch (route.kind) {
     case 'Gallery':
     case 'Lineage':
-      return route.number;
+      return route.termId;
     case 'MountRushmore':
     case 'Favorites':
     case 'Timeline':
-      return initialNumber;
+      return initialTermId;
   }
 }
 
@@ -141,7 +141,7 @@ function tabRoute(kind: Route['kind'], current: Route): Route {
     case 'Lineage':
       return {
         kind,
-        number: numberOf(current),
+        termId: termIdOf(current),
       };
   }
 }
@@ -221,9 +221,7 @@ export function App() {
                 boundaries of the page's own. */}
             <Suspense fallback={null}>
               <Page
-                onSelect={(termNumber) =>
-                  navigate({ kind: 'Gallery', number: termNumber })
-                }
+                onSelect={(termId) => navigate({ kind: 'Gallery', termId })}
               />
             </Suspense>
           </div>

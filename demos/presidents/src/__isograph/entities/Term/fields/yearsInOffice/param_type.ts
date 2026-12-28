@@ -1,5 +1,5 @@
 import type { ReadonlyCell } from '@isograph/runtime';
-import type { TermNumber, Year } from '../../../../types';
+import type { TermId, Year } from '../../../../types';
 
 export type Term__yearsInOffice__param = {
   readonly data: ReadonlyCell<{
@@ -7,5 +7,5 @@ export type Term__yearsInOffice__param = {
     readonly start: Year;
   }>;
   readonly parameters: readonly [];
-  readonly self: TermNumber;
+  readonly self: TermId;
 };

@@ -10,7 +10,7 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructField',
-      field: selectMember('number'),
+      field: selectMember('id'),
       selfKey: null,
       args: [],
       data: null,
@@ -51,7 +51,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: Term__yearsInOffice__resolver,
-      selfKey: 'number',
+      selfKey: 'id',
       args: [],
       data: [
         {
@@ -68,11 +68,11 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: Term__Nameplate__resolver,
-      selfKey: 'number',
+      selfKey: 'id',
       args: [],
       data: [
         {
-          alias: 'number' as SelectionName,
+          alias: 'id' as SelectionName,
           valueIndex: 0 as ValueIndex,
         },
         {

@@ -171,12 +171,12 @@ export const fetchPresident = iso(`
   );
 });
 
-export const fetchTermWithNumber = iso(`
-  field TermNumber.fetch to Term @disposable @description(
-    "The promise rejects if no term has the number, such as 38."
+export const fetchTermWithId = iso(`
+  field TermId.fetch to Term @disposable @description(
+    "The promise rejects if no term has the ID, such as 38."
   )
 `)(({ self }) => {
-  const subject = `TermNumber(${self}).fetch`;
+  const subject = `TermId(${self}).fetch`;
   log('constructing', subject);
   const [wrapper, cancel] = fetchWithCache<Option<Term>>(`/terms/${self}`);
   return [
@@ -197,7 +197,7 @@ export const fetchTermWithNumber = iso(`
 
 export const fetchTerm = iso(`
   field TermRef.fetch to Term @description(
-    "Only a number sends a request. A record is there at once."
+    "Only an ID sends a request. A record is there at once."
   ) {
     when Id {
       fetch
@@ -262,17 +262,13 @@ export const presidentsConnection = iso(`
 });
 
 export const term = iso(`
-  field Root.term(
-    termNumber: TermNumber
-  ) to Option<Term> @disposable @description(
+  field Root.term(termId: TermId) to Option<Term> @disposable @description(
     "The demo ends with Nixon (37). Looking up 38 returns None."
   )
-`)(({ parameters: [termNumber] }) => {
-  const subject = `Root.term(${termNumber})`;
+`)(({ parameters: [termId] }) => {
+  const subject = `Root.term(${termId})`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchWithCache<Option<Term>>(
-    `/terms/${termNumber}`,
-  );
+  const [wrapper, cancel] = fetchWithCache<Option<Term>>(`/terms/${termId}`);
   return [
     promisedRecord(wrapper),
     function cleanup() {
@@ -284,18 +280,18 @@ export const term = iso(`
 
 export const neighbor = iso(`
   field Root.neighbor(
-    termNumber: TermNumber @description("The term whose neighbor is returned.")
+    termId: TermId @description("The term whose neighbor is returned.")
     side: Neighbor
   ) to Option<Term> @disposable @description(
     "The demo returns None before Washington and after Nixon."
   )
-`)(({ parameters: [termNumber, side] }) => {
-  const subject = `Root.neighbor(${termNumber}, ${side.kind})`;
+`)(({ parameters: [termId, side] }) => {
+  const subject = `Root.neighbor(${termId}, ${side.kind})`;
   log('constructing', subject);
   const path =
     side.kind === 'Neighbor.Predecessor' ? 'predecessor' : 'successor';
   const [wrapper, cancel] = fetchWithCache<Option<Term>>(
-    `/terms/${termNumber}/${path}`,
+    `/terms/${termId}/${path}`,
   );
   return [
     promisedRecord(wrapper),

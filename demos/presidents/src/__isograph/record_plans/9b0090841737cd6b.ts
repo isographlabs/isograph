@@ -11,19 +11,19 @@ let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
+      kind: 'ConstructField',
+      field: selectMember('id'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
       kind: 'ConstructOpaqueField',
       field: every_type__luckyNumber__resolver,
       selfKey: null,
       args: [],
       data: null,
-    },
-    {
-      kind: 'ConstructField',
-      field: selectMember('number'),
-      selfKey: null,
-      args: [],
-      data: null,
-      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -52,7 +52,7 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructField',
       field: Term__yearsInOffice__resolver,
-      selfKey: 'number',
+      selfKey: 'id',
       args: [],
       data: [
         {
@@ -69,15 +69,15 @@ export default (): NestedPlan => (recordPlan ??= {
     {
       kind: 'ConstructOpaqueField',
       field: Term__Card__resolver,
-      selfKey: 'number',
+      selfKey: 'id',
       args: [],
       data: [
         {
-          alias: 'luckyNumber' as SelectionName,
+          alias: 'id' as SelectionName,
           valueIndex: 0 as ValueIndex,
         },
         {
-          alias: 'number' as SelectionName,
+          alias: 'luckyNumber' as SelectionName,
           valueIndex: 1 as ValueIndex,
         },
         {

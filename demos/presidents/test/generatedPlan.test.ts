@@ -26,7 +26,7 @@ test('the generated plan of the timeline loads two pages of the same size', asyn
   const load = async (connection: TimelineData['firstPage']) => {
     vi.runAllTimers();
     const { edges, pageInfo } = await connection.promise;
-    return { numbers: edges.map(({ node }) => node.number), pageInfo };
+    return { ids: edges.map(({ node }) => node.id), pageInfo };
   };
 
   const [page, disposePage] = iso(
@@ -34,11 +34,11 @@ test('the generated plan of the timeline loads two pages of the same size', asyn
   )(environment, 2) as unknown as ItemCleanupPair<TimelineData>;
   onTestFinished(disposePage);
   const first = await load(page.firstPage);
-  expect(first.numbers).toEqual([1, 2]);
+  expect(first.ids).toEqual([1, 2]);
 
   const [connection, disposeConnection] = page.loadMoreTerms(
     first.pageInfo.endCursor,
   );
   onTestFinished(disposeConnection);
-  expect((await load(connection)).numbers).toEqual([3, 4]);
+  expect((await load(connection)).ids).toEqual([3, 4]);
 });

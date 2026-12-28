@@ -6,10 +6,10 @@ import type { SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const LineagePage = iso(`
-  field Root.LineagePage(termNumber: TermNumber) @description(
+  field Root.LineagePage(termId: TermId) @description(
     "The list starts with the selected president and ends with Washington."
   ) {
-    term(termNumber) {
+    term(termId) {
       when Some {
         president {
           fetch {
@@ -20,8 +20,8 @@ export const LineagePage = iso(`
       }
     }
   }
-`)(({ data, parameters: [termNumber] }) => {
-  log('constructing', `Root.LineagePage(${termNumber})`);
+`)(({ data, parameters: [termId] }) => {
+  log('constructing', `Root.LineagePage(${termId})`);
   return function LineagePageComponent({ onSelect }: SelectProps) {
     const selected = useCell(data);
     return (

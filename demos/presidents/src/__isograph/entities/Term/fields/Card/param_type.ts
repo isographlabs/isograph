@@ -3,12 +3,12 @@ import type { President__Portrait__output_type } from '../../../../entities/Pres
 import type { PresidentRef__fetch__read } from '../../../../entities/PresidentRef/fields/fetch/output_type';
 import type { Term__yearsInOffice__read } from '../../../../entities/Term/fields/yearsInOffice/output_type';
 import type { every_type__luckyNumber__output_type } from '../../../../every_type/fields/luckyNumber/output_type';
-import type { Name, President, Term, TermNumber } from '../../../../types';
+import type { Name, President, Term, TermId } from '../../../../types';
 
 export type Term__Card__param = {
   readonly data: ReadonlyCell<{
+    readonly id: TermId;
     readonly luckyNumber: every_type__luckyNumber__output_type<Term>;
-    readonly number: TermNumber;
     readonly president: {
       readonly fetch: ReturnType<
         typeof PresidentRef__fetch__read<{
@@ -23,5 +23,5 @@ export type Term__Card__param = {
     >;
   }>;
   readonly parameters: readonly [];
-  readonly self: TermNumber;
+  readonly self: TermId;
 };

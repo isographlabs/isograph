@@ -1,7 +1,7 @@
 // `responses.ts` holds the presidents and terms, in place of a server.
 
 // Each of these types wraps a string or a number. TypeScript tells them apart,
-// so a `Year` where a `TermNumber` belongs is an error.
+// so a `Year` where a `TermId` belongs is an error.
 
 struct PresidentId(String) @description(
   "A president keeps the same ID across terms and changes to the display name."
@@ -11,7 +11,7 @@ struct Name(String) @description(
   "The name includes middle initials, as in James A. Garfield."
 )
 
-struct TermNumber(Number) @description(
+struct TermId(Number) @description(
   "Cleveland served as both the 22nd and the 24th president."
 )
 
@@ -34,16 +34,16 @@ enum PresidentRef @description(
 }
 
 enum TermRef @description(
-  "A president’s response holds his terms. Elsewhere he has only their numbers."
+  "A president’s response holds his terms. Elsewhere he has only their IDs."
 ) {
-  Id(TermNumber)
+  Id(TermId)
   Record(Term)
 }
 
 struct Term @description(
   "A term covers one continuous stretch in office, even across elections."
 ) {
-  number: TermNumber @id @description(
+  id: TermId @id @description(
     "Washington is 1. The two Cleveland presidencies are 22 and 24."
   )
   president: PresidentRef @description(

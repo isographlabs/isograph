@@ -6,22 +6,22 @@ import type { SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const Stepper = iso(`
-  field Root.Stepper(termNumber: TermNumber) @description(
+  field Root.Stepper(termId: TermId) @description(
     "The left and right arrow keys do the same thing as Previous and Next."
   ) {
-    previous: neighbor(termNumber, Neighbor.Predecessor) {
+    previous: neighbor(termId, Neighbor.Predecessor) {
       when Some {
-        number
+        id
       }
     }
-    next: neighbor(termNumber, Neighbor.Successor) {
+    next: neighbor(termId, Neighbor.Successor) {
       when Some {
-        number
+        id
       }
     }
   }
-`)(({ data, parameters: [termNumber] }) => {
-  log('constructing', `Root.Stepper(${termNumber})`);
+`)(({ data, parameters: [termId] }) => {
+  log('constructing', `Root.Stepper(${termId})`);
   return function StepperComponent({ onSelect }: SelectProps) {
     const selected = useCell(data);
     return (
@@ -31,7 +31,7 @@ export const Stepper = iso(`
             {({ Some: previous }) => (
               <StepButton
                 direction="previous"
-                step={previous == null ? null : () => onSelect(previous.number)}
+                step={previous == null ? null : () => onSelect(previous.id)}
               />
             )}
           </ReadPromiseWrapper>
@@ -42,7 +42,7 @@ export const Stepper = iso(`
             {({ Some: next }) => (
               <StepButton
                 direction="next"
-                step={next == null ? null : () => onSelect(next.number)}
+                step={next == null ? null : () => onSelect(next.id)}
               />
             )}
           </ReadPromiseWrapper>

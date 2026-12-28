@@ -1676,9 +1676,9 @@ mod generation_tests {
         let written = paths(files.reference());
         for path in [
             "iso.ts",
-            "loadables/8b0f5dd4ebeb4483/loadable.ts",
+            "loadables/108f2bd260eae3c5/loadable.ts",
             "entities/Root/fields/GalleryPage/parameters_type.ts",
-            "loadables/8d5045f10563d686/loadable.ts",
+            "loadables/08c2036814789e76/loadable.ts",
             "entities/Root/fields/term/parameters_type.ts",
             "entities/Root/fields/neighbor/parameters_type.ts",
             "entities/Root/fields/Stepper/parameters_type.ts",

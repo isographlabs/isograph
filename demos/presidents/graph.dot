@@ -4,8 +4,8 @@ digraph {
   edge [color="#8d98a8" penwidth=1.3 arrowsize=0.7]
   "fn$0" [label=<fn() =&gt; <B>MountRushmorePage</B>> color="#eeb0b0" fillcolor="#fde8e8"]
   "fn$2" [label=<fn(pageSize: Number) =&gt; <B>TimelinePage</B>(pageSize)> color="#eeb0b0" fillcolor="#fde8e8"]
-  "fn$3" [label=<fn(termNumber: TermNumber) =&gt; <B>GalleryPage</B>(termNumber)> color="#eeb0b0" fillcolor="#fde8e8"]
-  "fn$4" [label=<fn(termNumber: TermNumber) =&gt; <B>LineagePage</B>(termNumber)> color="#eeb0b0" fillcolor="#fde8e8"]
+  "fn$3" [label=<fn(termId: TermId) =&gt; <B>GalleryPage</B>(termId)> color="#eeb0b0" fillcolor="#fde8e8"]
+  "fn$4" [label=<fn(termId: TermId) =&gt; <B>LineagePage</B>(termId)> color="#eeb0b0" fillcolor="#fde8e8"]
   subgraph "cluster fn$1" {
     graph [label=<fn(ids: Array&lt;PresidentId&gt;)> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#eeb0b0" fillcolor="#fef6f6"]
     "fn$1$0" [label=<<B>Root.presidents</B> to <B>President</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
@@ -108,10 +108,10 @@ digraph {
     graph [label=<field <B>Root.Stepper</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
     "Root.Stepper$0" [label=<<B>Root.neighbor</B> to <B>Option&lt;Term&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.Stepper$0$0" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.Stepper$0$0$0" [label=<<B>Term.number</B> to <B>TermNumber</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.Stepper$0$0$0" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.Stepper$1" [label=<<B>Root.neighbor</B> to <B>Option&lt;Term&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.Stepper$1$0" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.Stepper$1$0$0" [label=<<B>Term.number</B> to <B>TermNumber</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.Stepper$1$0$0" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "Root.Stepper$0"; "Root.Stepper$1"}
   }
   subgraph "cluster Root.TimelinePage" {
@@ -120,7 +120,7 @@ digraph {
     "Root.TimelinePage$0$0" [label=<<B>Connection&lt;T&gt;.edges</B> to <B>Array&lt;Edge&lt;T&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.TimelinePage$0$0$0" [label=<<B>Edge&lt;T&gt;.node</B> to <B>T</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.TimelinePage$0$0$0$0" [label=<<B>Term.TimelineRow</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.TimelinePage$0$0$0$1" [label=<<B>Term.number</B> to <B>TermNumber</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$0$0$0$1" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.TimelinePage$0$1" [label=<<B>Connection&lt;T&gt;.pageInfo</B> to <B>PageInfo</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.TimelinePage$0$1$0" [label=<<B>PageInfo.endCursor</B> to <B>Option&lt;Cursor&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.TimelinePage$0$1$1" [label=<<B>PageInfo.hasNextPage</B> to <B>Boolean</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
@@ -129,7 +129,7 @@ digraph {
     "Root.TimelinePage$1$0$0" [label=<<B>Connection&lt;T&gt;.edges</B> to <B>Array&lt;Edge&lt;T&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.TimelinePage$1$0$0$0" [label=<<B>Edge&lt;T&gt;.node</B> to <B>T</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.TimelinePage$1$0$0$0$0" [label=<<B>Term.TimelineRow</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.TimelinePage$1$0$0$0$1" [label=<<B>Term.number</B> to <B>TermNumber</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$1$0$0$0$1" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.TimelinePage$1$0$1" [label=<<B>Connection&lt;T&gt;.pageInfo</B> to <B>PageInfo</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.TimelinePage$1$0$1$0" [label=<<B>PageInfo.endCursor</B> to <B>Option&lt;Cursor&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.TimelinePage$1$0$1$1" [label=<<B>PageInfo.hasNextPage</B> to <B>Boolean</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
@@ -137,7 +137,7 @@ digraph {
   }
   subgraph "cluster Term.Card" {
     graph [label=<field <B>Term.Card</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
-    "Term.Card$0" [label=<<B>Term.number</B> to <B>TermNumber</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Card$0" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Term.Card$1" [label=<<B>Term.president</B> to <B>PresidentRef</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Term.Card$1$0" [label=<<B>PresidentRef.fetch</B> to <B>President</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     "Term.Card$1$0$0" [label=<<B>President.Portrait</B>> color="#9db4ec" fillcolor="#d5e0fb"]
@@ -157,7 +157,7 @@ digraph {
   }
   subgraph "cluster Term.Nameplate" {
     graph [label=<field <B>Term.Nameplate</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
-    "Term.Nameplate$0" [label=<<B>Term.number</B> to <B>TermNumber</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Nameplate$0" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Term.Nameplate$1" [label=<<B>Term.president</B> to <B>PresidentRef</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Term.Nameplate$1$0" [label=<<B>PresidentRef.fetch</B> to <B>President</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     "Term.Nameplate$1$0$0" [label=<<B>President.NameplateControls</B>> color="#9db4ec" fillcolor="#d5e0fb"]
@@ -198,7 +198,7 @@ digraph {
   subgraph "cluster TermRef.fetch" {
     graph [label=<field <B>TermRef.fetch</B> to <B>Term</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
     "TermRef.fetch$0" [label=<when <B>Id</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "TermRef.fetch$0$0" [label=<<B>TermNumber.fetch</B> to <B>Term</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "TermRef.fetch$0$0" [label=<<B>TermId.fetch</B> to <B>Term</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "TermRef.fetch$0"}
   }
   "fn$1$0" -> "fn$1$0$0"

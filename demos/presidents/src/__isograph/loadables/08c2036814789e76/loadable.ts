@@ -2,11 +2,11 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type { Environment } from '@isograph/runtime';
 import type { Root__LineagePage__output_type } from '../../entities/Root/fields/LineagePage/output_type';
 import record_plan__b733b17ed1298c2a from '../../record_plans/b733b17ed1298c2a';
-import type { TermNumber } from '../../types';
+import type { TermId } from '../../types';
 
 export default (
   environment: Environment,
-  ...parameters: readonly [termNumber: TermNumber]
+  ...parameters: readonly [termId: TermId]
 ) =>
   environment.store.execute(
     record_plan__b733b17ed1298c2a().steps,

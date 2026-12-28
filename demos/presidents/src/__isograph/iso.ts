@@ -36,13 +36,13 @@ import type { Term__Nameplate__param } from './entities/Term/fields/Nameplate/pa
 import type { Term__TimelineRow__param } from './entities/Term/fields/TimelineRow/param_type';
 import type { Term__predecessor__param } from './entities/Term/fields/predecessor/param_type';
 import type { Term__yearsInOffice__param } from './entities/Term/fields/yearsInOffice/param_type';
-import type { TermNumber__fetch__param } from './entities/TermNumber/fields/fetch/param_type';
+import type { TermId__fetch__param } from './entities/TermId/fields/fetch/param_type';
 import type { TermRef__fetch__param } from './entities/TermRef/fields/fetch/param_type';
 import type { every_type__luckyNumber__param } from './every_type/fields/luckyNumber/param_type';
+import type loadable__08c2036814789e76 from './loadables/08c2036814789e76/loadable';
+import type loadable__108f2bd260eae3c5 from './loadables/108f2bd260eae3c5/loadable';
 import type loadable__3e3a43e463de91fe from './loadables/3e3a43e463de91fe/loadable';
 import type loadable__69e1e2a1a39aa6e7 from './loadables/69e1e2a1a39aa6e7/loadable';
-import type loadable__8b0f5dd4ebeb4483 from './loadables/8b0f5dd4ebeb4483/loadable';
-import type loadable__8d5045f10563d686 from './loadables/8d5045f10563d686/loadable';
 import type loadable__e3bb69b76968bc17 from './loadables/e3bb69b76968bc17/loadable';
 import type { Connection, Option, President, Term } from './types';
 
@@ -161,10 +161,10 @@ export function iso<$T>(
   field: F,
 ) => F;
 export function iso<$T>(
-  literal: $T & MatchesWhitespaceAndString<'field TermNumber.fetch', $T>,
+  literal: $T & MatchesWhitespaceAndString<'field TermId.fetch', $T>,
 ): <
   F extends (
-    input: TermNumber__fetch__param,
+    input: TermId__fetch__param,
   ) => ItemCleanupPair<ConstructedField<Term>>,
 >(field: F) => F;
 export function iso<$T>(
@@ -207,19 +207,13 @@ export function iso<$T>(
 export function iso<$T>(
   literal:
     & $T
-    & MatchesExactString<
-      `fn(termNumber: TermNumber) => GalleryPage(termNumber)`,
-      $T
-    >,
-): typeof loadable__8b0f5dd4ebeb4483;
+    & MatchesExactString<`fn(termId: TermId) => GalleryPage(termId)`, $T>,
+): typeof loadable__108f2bd260eae3c5;
 export function iso<$T>(
   literal:
     & $T
-    & MatchesExactString<
-      `fn(termNumber: TermNumber) => LineagePage(termNumber)`,
-      $T
-    >,
-): typeof loadable__8d5045f10563d686;
+    & MatchesExactString<`fn(termId: TermId) => LineagePage(termId)`, $T>,
+): typeof loadable__08c2036814789e76;
 export function iso(_literal: string): never {
   throw new Error(
     'iso: Unexpected invocation at runtime. Either the Babel transform was not set up, or it failed to identify this call site. Make sure it is being used verbatim as `iso`.',

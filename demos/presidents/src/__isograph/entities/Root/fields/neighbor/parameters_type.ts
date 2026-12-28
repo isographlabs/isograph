@@ -1,6 +1,6 @@
-import type { Neighbor, TermNumber } from '../../../../types';
+import type { Neighbor, TermId } from '../../../../types';
 
 export type Root__neighbor__parameters = readonly [
-  termNumber: TermNumber,
+  termId: TermId,
   side: Neighbor,
 ];

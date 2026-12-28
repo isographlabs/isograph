@@ -17,19 +17,19 @@ test('a page starts after the end cursor of the previous one', async ({
     );
     vi.runAllTimers();
     const { edges, pageInfo } = await page.promise;
-    return { numbers: edges.map(({ node }) => node.number), pageInfo };
+    return { ids: edges.map(({ node }) => node.id), pageInfo };
   };
 
   const first = await fetchPage(2, null);
-  expect(first.numbers).toEqual([1, 2]);
+  expect(first.ids).toEqual([1, 2]);
   expect(first.pageInfo).toMatchObject({
     hasNextPage: true,
     hasPreviousPage: false,
   });
 
   const last = await fetchPage(35, first.pageInfo.endCursor.value);
-  expect(last.numbers.at(0)).toBe(3);
-  expect(last.numbers.at(-1)).toBe(37);
+  expect(last.ids.at(0)).toBe(3);
+  expect(last.ids.at(-1)).toBe(37);
   expect(last.pageInfo).toMatchObject({
     hasNextPage: false,
     hasPreviousPage: true,

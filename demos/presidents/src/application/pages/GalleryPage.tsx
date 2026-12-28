@@ -8,10 +8,10 @@ import { NoPredecessor, NotInCollection } from '../components/NoPredecessor';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const GalleryPage = iso(`
-  field Root.GalleryPage(termNumber: TermNumber) @description(
+  field Root.GalleryPage(termId: TermId) @description(
     "The previous and next presidents flank the selected portrait."
   ) {
-    term(termNumber) {
+    term(termId) {
       when Some {
         president {
           fetch {
@@ -23,20 +23,20 @@ export const GalleryPage = iso(`
         Nameplate
       }
     }
-    predecessor: neighbor(termNumber, Neighbor.Predecessor) {
+    predecessor: neighbor(termId, Neighbor.Predecessor) {
       when Some {
         Card
       }
     }
-    successor: neighbor(termNumber, Neighbor.Successor) {
+    successor: neighbor(termId, Neighbor.Successor) {
       when Some {
         Card
       }
     }
-    Stepper(termNumber)
+    Stepper(termId)
   }
-`)(({ data, parameters: [termNumber] }) => {
-  log('constructing', `Root.GalleryPage(${termNumber})`);
+`)(({ data, parameters: [termId] }) => {
+  log('constructing', `Root.GalleryPage(${termId})`);
   return function GalleryPageComponent({ onSelect }: SelectProps) {
     const selected = useCell(data);
     return (
