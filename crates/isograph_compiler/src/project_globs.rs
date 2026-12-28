@@ -165,7 +165,10 @@ impl Globs {
                             PatternIndex(index),
                         )
                     })?;
-                let literal_prefix = literal_prefix(glob_str);
+                let literal_prefix = glob_str
+                    .split('/')
+                    .take_while(|component| !component.contains(['*', '?', '[', '{', '}', '\\']))
+                    .collect::<PathBuf>();
                 // `..` after a wildcard is valid, because `**/../a` matches
                 // `../a`.
                 let two_dots_after_a_name = literal_prefix
@@ -245,12 +248,6 @@ impl GlobPattern {
 pub enum DirectoryWalk {
     Enter,
     Skip,
-}
-
-fn literal_prefix(glob: &str) -> PathBuf {
-    glob.split('/')
-        .take_while(|component| !component.contains(['*', '?', '[', '{', '}', '\\']))
-        .collect::<PathBuf>()
 }
 
 #[cfg(test)]
