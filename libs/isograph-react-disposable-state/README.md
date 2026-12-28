@@ -78,26 +78,22 @@ The hooks in this library enable the following behavior:
 
 A hook that:
 
-- Takes a mutable parent cache and a loader function, and returns a `{ state: T }`.
+- Takes a mutable parent cache and returns a `{ state: T }`. The `ParentCache` holds the function that creates the item.
 - The returned `T` is guaranteed to not be disposed during the tick of the render.
 - If this hook commits, the returned `T` will not be disposed until the component unmounts.
 
 ```typescript
-const { state }: { state: T } = useLazyDisposableState<T>(
-  parentCache,
-  factory,
-  options,
-);
+const { state }: { state: T } = useLazyDisposableState<T>(parentCache);
 ```
 
 ### `useUpdatableDisposableState`
 
 A hook that:
 
-- Returns a `{ state, setState }` object.
+- Returns a `{ state, setState }` object. `state` is `UNASSIGNED_STATE` until the first call of `setState`.
 - `setState` throws if called before the initial commit.
 - The `state` (a disposable item) is guaranteed to be undisposed during the tick in which it is returned from the hook. It will not be disposed until after it can no longer be returned from this hook, even in the presence of concurrent rendering.
-- Every time the hook commits, a given disposable item is currently exposed in the state. All items previously passed to `setState` are guaranteed to never be returned from the hook, so they are disposed at that time.
+- Every time the hook commits, the items that were passed to `setState` before the item in the state can never be returned from the hook again, so they are disposed at that time.
 - When the hook unmounts, all disposable items passed to `setState` are disposed. An item passed to `setState` after that is disposed at once.
   - Two cases are not covered, and the item is never disposed. In React 18 and React 19 before 19.2, the component is removed while a `Suspense` fallback hides it, and `setState` is called after that. In React 19.2 and later, `setState` is called while `Activity` hides the component, and the component is removed before it is shown again.
 
@@ -106,9 +102,9 @@ const {
   state,
   setState,
 }: {
-  state: T | null;
+  state: T | UnassignedState;
   setState: (pair: ItemCleanupPair<T>) => void;
-} = useUpdatableDisposableState<T>(options);
+} = useUpdatableDisposableState<T>();
 ```
 
 ### `useUpdatableDisposableClearableState`
@@ -181,7 +177,7 @@ function addItem(pair: ItemCleanupPair<Item>) {
 
 > This could properly be called `useLazyUpdatableDisposableState`, but that's quite long!
 
-A hook that combines the behavior of the previous two hooks:
+A hook that combines the behavior of `useLazyDisposableState` and `useUpdatableDisposableState`:
 
 ```typescript
 const {
@@ -190,7 +186,7 @@ const {
 }: {
   state: T;
   setState: (pair: ItemCleanupPair<T>) => void;
-} = useDisposableState<T>(parentCache, factory, options);
+} = useDisposableState<T>(parentCache);
 ```
 
 ## Miscellaneous notes
@@ -199,7 +195,7 @@ const {
 
 - The hooks in this library are generic, and the type of the disposable items `T` is mostly as unconstrained as possible.
   - The only constraint we impose on `T` is to disallow `T` from including the value `UNASSIGNED_STATE`. This is for primarily for ergonomic purposes. However, it does prevent some runtime overhead.
-- This incurs some runtime overhead. In particular, it means we need to keep track of an index (and create a new short-lived object) to distinguish items that can overthise be `===` to each other. Consider, a component that uses `useDisposableState` or `useUpdatableDiposableState`. If we execute `setState([1, cleanup1])` followed by `setState([1, cleanup2])`, we would expect `cleanup1` to be called when the hook commits. This index is required to distinguish those two, otherwise indistinguishable items.
+- This incurs some runtime overhead. In particular, it means we need to keep track of an index (and create a new short-lived object) to distinguish items that can otherwise be `===` to each other. Consider, a component that uses `useDisposableState` or `useUpdatableDisposableState`. If we execute `setState([1, cleanup1])` followed by `setState([1, cleanup2])`, we would expect `cleanup1` to be called when the hook commits. This index is required to distinguish those two, otherwise indistinguishable items.
   - This problem also occurs if disposable items are re-used, but their cleanup functions are distinct. That can occur if items are shared references held in a reference counted wrapper!
 - However, client libraries may not require this flexbility! For example, if every disposable item is a newly-created object, then all disposable items are `!==` to each other!
-- A future version of this library should expose alternative hooks that disallow `null` and do away with the above check. They may be
+- A future version of this library should expose alternative hooks that disallow `null` and do away with the above check.
