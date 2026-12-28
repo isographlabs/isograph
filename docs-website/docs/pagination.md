@@ -152,7 +152,7 @@ export const PetFeed = iso(`
 });
 ```
 
-The hook takes the function that loads a page and the value of the first page. The component reads the first page with `readPromise`, so `Pets` is inside a `Suspense` boundary.
+The hook takes the function that loads a page and the value of the first page. The function takes the number of items and the cursor, in this order. The component reads the first page with `readPromise`, so `Pets` is inside a `Suspense` boundary.
 
 Both selections of `petsConnection` have the same braces, so the items of all pages have the same type.
 
@@ -161,17 +161,17 @@ Both selections of `petsConnection` have the same braces, so the items of all pa
 - `results` holds the edges of all pages that have loaded, in order.
 - `latest` is a `PromiseWrapper` for the latest request. Its value has `fetchMore`, a function that takes the number of items. `fetchMore` is `null` after the last page, which is the page whose `hasNextPage` is `false`. The hook takes the next cursor from `endCursor`.
 - If the latest request failed, the error of `latest` has two properties: `error`, which is the error, and `retry`, a function that sends the same request again. The items that are already loaded stay in `results`.
-- `requestId` is the number of requests so far. It is a suitable `key` for an error boundary around `latest`, because a new key removes the error of the request before.
+- `requestId` is the number of requests so far, including the ones that `retry` sent. It is a suitable `key` for an error boundary around `latest`, because a new key removes the error of the request before.
 
 The hook keeps the loaded pages when it receives another first page. If the list has a filter, give the component a React `key` that contains the filter, such as `<Pets key={kind} />`, so that another filter starts a new list.
 
-There is one request at a time. `fetchMore` exists only while no request is running. When React removes the component, the hook cleans up all pages and cancels a request that is still running.
+There is one request at a time. While a request is running, `latest` has no value, so the component has no `fetchMore` to call. When React removes the component, the hook runs the cleanup of every page, which cancels a request that is still running.
 
 `getPromiseState` returns the state of a wrapper without throwing. You can also call `readPromise(latest)` inside a `Suspense` boundary and an error boundary. The [timeline of the demo](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/pages/TimelinePage.tsx) does that and loads the next page when the user scrolls near the end.
 
 ## With skip and limit
 
-The field takes the number of items to skip and the number of items to return, in this order, and leads to a list:
+The function that loads a page takes the number of items to skip and the number of items to return, in this order. The field leads to a list:
 
 ```ts title="src/data/petsAfter.ts"
 import { iso } from '../__isograph/iso';
