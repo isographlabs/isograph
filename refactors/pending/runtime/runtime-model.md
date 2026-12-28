@@ -6,11 +6,12 @@ This doc states the model. It says nothing about syntax and nothing about how a 
 
 1. A record is an ID and members that are always present. The ID is the entity name with an id, or the id alone where the location implies the entity. Something without an ID of its own is identified by the path from its parent, which has an ID.
 
-2. A member that relates to another record is the ID of that record, or the record itself, such as `PresidentId | President`. A record includes its ID. A response gives one or the other. The store normalizes: a record in a store never contains another record (statement 6). With no store there is nothing to normalize into, and the record from the response is the one that is used.
+2. A member that relates to another record is the ID of that record, or the record itself, such as `PresidentId | President`. A record includes its ID. A response gives one or the other. With no store, the record from the response is the one that is used.
 
 3. A nested selection set is constructed on a record, never on an ID alone, because the members that are always present have to be there. A field with a function is the constructor of the record below it. The function receives the member, which is the ID or the record, and it supplies the record.
    - If the function received the record, it supplies that record at once.
    - If the function received the ID, it fetches the record and supplies it when the response arrives.
+   - A root record, and each record of a list, is supplied by a function in the same way.
    - The function does not know whether there is a store. The framework hands the record that the function supplied to the store, and the nested selection set is constructed on the record that the store answers with. Nothing under the field is constructed before that.
    - The field has one type in both cases: a promise wrapper of what the nested selection set gives. The wrapper is resolved from the start when the function received the record.
 
@@ -18,10 +19,10 @@ This doc states the model. It says nothing about syntax and nothing about how a 
 
 5. Every field is a cell of its results. A member is exposed as a field. A selection set cannot tell a member from a field with a function. A selection set combines its fields into one cell of one object. A component is stable: it takes in the cell and renders again inside React.
 
-6. The store is chosen at run time, and it does not change the types. A store is one operation: it is handed a record, and it answers with the record that backs the ID of that record. The functions of fields are the same under every store.
+6. The store is chosen at run time, and it does not change the types. A store is handed each record that a function supplies, and it answers with the record that backs the ID of that record. The functions of fields are the same under every store.
    - No store. It answers with the record that it was handed.
-   - The get-or-create store. It answers with the record that it has for the ID. If it has none, it keeps the record that it was handed and answers with it. A field that is constructed for a record that the store has is not constructed again.
-   - The normalized store. It does what the get-or-create store does. When it has a record and is handed another for the same ID, each member takes the new value, and what reads the member renders again. Its records hold IDs in place of nested records.
+   - The get-or-create store. It answers with the record that it has for the ID. If it has none, it keeps the record that it was handed and answers with it. Q1 is the case of a record that it has with a member that is not fetched. A field that is constructed for a record that the store has is not constructed again.
+   - The normalized store. It does what the get-or-create store does. When it has a record and is handed another for the same ID, each member takes the new value, and what reads the member renders again.
 
 ## Example: REST
 
@@ -106,7 +107,9 @@ The model is the same. Two facts differ.
 - Q5. Who goes through an `Array`, an `Option` or a promise wrapper to apply a nested selection set to each record: the framework, or the field that supplies the records? Today the value of the field does it (`mergedSelectionSet` and `readerSelectionSet` in the demo's `promisedRecord.ts`).
 - Q6. A list of things without IDs is fetched again with an item inserted at the front. If the path includes the position, what a field made for the first item stays with the new first item.
 - Q7. What identifies something that has no ID and no parent, such as the GraphQL `Query`?
-- Q8. One response changes two members that one selection set names. Does its cell get one new object, or can it hold an object with one new value and one old?
+- Q8. Under a store, the function of `president` receives the member as the response of the term gave it. Case 1: the member is the ID, and the store has President 5. The function fetches. Case 2: under the normalized store, the member is a nested record from an old response, and the function runs after a rename. The store is handed the old name. Option A: accept case 1, and the normalized store keeps the ID in place of a nested record, which makes case 2 into case 1. Option B: the framework asks the store before it calls the function, and the function receives the store's record. The function is unchanged. Option C: the member always holds only the ID, each response has a set of its records, and the framework looks the ID up in that set or in the store. With no store, the set lives as long as its response.
+- Q9. Ten terms of one list have the ID of the same president. Ten functions fetch. Is that the job of a fetch cache below the functions, as in the demo?
+- Q10. One response changes two members that one selection set names. Does its cell get one new object, or can it hold an object with one new value and one old?
 
 ## Cells and Pico
 
