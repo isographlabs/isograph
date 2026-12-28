@@ -10,7 +10,9 @@ use common_lang_types::RelativePathToSourceFile;
 use prelude::Postfix;
 
 use crate::test_profile::{CLIENT, TestProfile, db_with, source_path};
-use crate::{IsographDb, file_contents, iso_literal_validation_errors_in_file};
+use crate::{
+    IsographDb, file_contents, iso_literal_starts_in_file, iso_literal_validation_errors_in_file,
+};
 
 const FIXTURE: &str = "src/fixture.ts";
 
@@ -38,6 +40,20 @@ fn fixture_errors(db: &IsographDb<TestProfile>) -> Vec<(String, String)> {
                 error.message.to_string(),
             )
         })
+        .collect()
+}
+
+/// Where each related location of the validation errors starts in
+/// `src/fixture.ts`.
+fn related_starts(db: &IsographDb<TestProfile>) -> Vec<usize> {
+    let literals = iso_literal_starts_in_file(db, CLIENT, fixture_path())
+        .as_ref()
+        .expect("the test writes the fixture");
+    iso_literal_validation_errors_in_file(db, CLIENT, fixture_path())
+        .iter()
+        .flatten()
+        .flat_map(|error| error.related_information.iter())
+        .map(|related| literals[related.literal.index].0 + related.span.0.start as usize)
         .collect()
 }
 

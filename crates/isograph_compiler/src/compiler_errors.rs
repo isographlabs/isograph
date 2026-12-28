@@ -215,7 +215,7 @@ mod tests {
         for page in ["a: { first, first }", "first: { }, first"] {
             assert_eq!(
                 messages_of_page(page),
-                "A field with name or alias `first` has already been defined"
+                "`first` is already selected here. Give one of them an alias, like `other: first`."
                     .to_owned()
                     .wrap_vec(),
                 "{page}"

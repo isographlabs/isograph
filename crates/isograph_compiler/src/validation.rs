@@ -225,7 +225,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 .boxed()
         }
         IsoLiteralItem::Loadable(declaration) => {
-            loadable_errors(db, client, text, declaration, parsed).boxed()
+            loadable_errors(db, literal, text, declaration, parsed).boxed()
         }
     };
     standalone_declaration_error(db, literal, item, parsed)
@@ -268,7 +268,7 @@ fn standalone_declaration_error<TProfile: CompilationProfile>(
 
 fn loadable_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    client: ClientId,
+    literal: LiteralId,
     text: &str,
     declaration: &LoadableDeclaration,
     parsed: &ParsedIsoLiteral,
@@ -278,13 +278,13 @@ fn loadable_errors<TProfile: CompilationProfile>(
         problems.push(error);
     });
     if let Ok(selection) = declaration.selection.as_ref() {
-        check_names_in_item(db, client, selection.item.reference(), &mut |error| {
+        check_names_in_item(db, literal, selection.item.reference(), &mut |error| {
             problems.push(error);
         });
     }
     validate_loadable(
         db,
-        client,
+        literal,
         Scope {
             owner: SelectionOwner::Loadable,
             type_parameters: Slice::new(),
@@ -312,7 +312,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
     if let Some(list) = directives {
         check_directives(
             db,
-            client,
+            literal.client,
             DirectiveTarget::Loadable,
             list.item.reference(),
             &mut |error| problems.push(error),
@@ -335,13 +335,14 @@ struct Surroundings<'a> {
 
 fn validate_loadable<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    client: ClientId,
+    literal: LiteralId,
     scope: Scope<'_>,
     parent: ParentType<'_>,
     loadable: &LoadableDeclaration,
     surroundings: Surroundings<'_>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
+    let client = literal.client;
     let mut type_parameters = scope
         .type_parameters
         .iter()
@@ -377,7 +378,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
     let variables = loadable_variables(db, client, scope, loadable);
     validate_item(
         db,
-        client,
+        literal,
         Scope {
             variables: variables
                 .as_ref()
@@ -725,12 +726,12 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             type_parameters: parameters.as_slice(),
             enclosing_sets: EnclosingSets::EachIsClosed,
         };
-        check_names_in_set(db, client, selection_set.item.reference(), &mut |error| {
+        check_names_in_set(db, literal, selection_set.item.reference(), &mut |error| {
             problems.push(error);
         });
         validate_selection_set(
             db,
-            client,
+            literal,
             scope,
             ParentType {
                 type_: parent.reference(),
@@ -824,75 +825,95 @@ pub fn variable_name_error(name: VariableName) -> Option<&'static str> {
 }
 
 fn repeated_name_errors(
+    literal: LiteralId,
     selection_set: &SelectionSet,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
-    let mut seen = BTreeSet::new();
-    items_that_parsed(selection_set.0.reference())
-        .filter_map(|selection| selection.item.response_name())
-        .for_each(|name| {
-            if let Err(DuplicateKey(response_name)) =
-                insert_into_set_if_unique(&mut seen, name.item.0)
-            {
-                report(Diagnostic::new(
-                    format!(
-                        "A field with name or alias `{response_name}` has already been defined"
-                    ),
-                    LiteralSpan(name.location),
-                ));
+    let mut first_locations = BTreeMap::new();
+    items_that_parsed(selection_set.0.reference()).for_each(|selection| {
+        let Some(name) = selection.item.response_name() else {
+            return;
+        };
+        let response_name = name.item.0;
+        let first = first_locations
+            .entry(response_name)
+            .or_insert(name.location)
+            .dereference();
+        if first == name.location {
+            return;
+        }
+        let example = match selection.item.item.item.reference() {
+            SelectionItem::Field(field) => field.name.item.0.to_string(),
+            SelectionItem::Variant(variant) => format!("when {} {{ … }}", variant.name.item.0),
+            SelectionItem::SelectionSet(_) => "{ … }".to_owned(),
+            SelectionItem::Loadable(_) => "fn(…) => …".to_owned(),
+        };
+        report(Diagnostic {
+            related_information: RelatedInformation {
+                message: "The first selection.",
+                literal,
+                span: LiteralSpan(first),
             }
+            .wrap_vec(),
+            ..Diagnostic::new(
+                format!(
+                    "`{response_name}` is already selected here. Give one of them an alias, like `other: {example}`."
+                ),
+                LiteralSpan(name.location),
+            )
         });
+    });
 }
 
 /// Checks the names, the aliases, the directives and the patterns of the arms
 /// in `body`, but not what a field in it selects.
 fn check_names_in_body<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    client: ClientId,
+    literal: LiteralId,
     body: &SelectionBody,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     match body {
-        SelectionBody::Fields(set) => check_names_in_set(db, client, set, report),
+        SelectionBody::Fields(set) => check_names_in_set(db, literal, set, report),
         SelectionBody::Match(arms) => {
-            arm_errors(arms, report);
+            arm_errors(literal, arms, report);
             items_that_parsed(arms.0.reference())
                 .filter_map(|arm| arm.item.body.as_ref().ok())
-                .for_each(|body| check_names_in_body(db, client, body.item.reference(), report));
+                .for_each(|body| check_names_in_body(db, literal, body.item.reference(), report));
         }
     }
 }
 
 fn check_names_in_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    client: ClientId,
+    literal: LiteralId,
     selection_set: &SelectionSet,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
-    repeated_name_errors(selection_set, report);
+    repeated_name_errors(literal, selection_set, report);
     items_that_parsed(selection_set.0.reference()).for_each(|selection| {
-        check_alias_and_directives(db, client, selection.item.reference(), report);
-        check_names_in_item(db, client, selection.item.item.item.reference(), report);
+        check_alias_and_directives(db, literal.client, selection.item.reference(), report);
+        check_names_in_item(db, literal, selection.item.item.item.reference(), report);
     });
 }
 
 fn check_names_in_item<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    client: ClientId,
+    literal: LiteralId,
     item: &SelectionItem,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     match item {
         SelectionItem::Field(_) => {}
-        SelectionItem::SelectionSet(set) => check_names_in_set(db, client, set, report),
+        SelectionItem::SelectionSet(set) => check_names_in_set(db, literal, set, report),
         SelectionItem::Variant(variant) => {
             if let Ok(set) = variant.selection_set.as_ref() {
-                check_names_in_set(db, client, set.item.reference(), report);
+                check_names_in_set(db, literal, set.item.reference(), report);
             }
         }
         SelectionItem::Loadable(loadable) => {
             if let Ok(selection) = loadable.selection.as_ref() {
-                check_names_in_item(db, client, selection.item.reference(), report);
+                check_names_in_item(db, literal, selection.item.reference(), report);
             }
         }
     }
@@ -936,7 +957,7 @@ fn selected_set(item: &SelectionItem) -> Option<&SelectionSet> {
 
 fn validate_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    client: ClientId,
+    literal: LiteralId,
     scope: Scope<'_>,
     parent: ParentType<'_>,
     text: &str,
@@ -952,7 +973,7 @@ fn validate_selection_set<TProfile: CompilationProfile>(
         let selection = slot.item.item.reference();
         validate_item(
             db,
-            client,
+            literal,
             scope,
             parent,
             selection.item.as_ref(),
@@ -972,7 +993,7 @@ fn validate_selection_set<TProfile: CompilationProfile>(
 
 fn validate_item<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    client: ClientId,
+    literal: LiteralId,
     scope: Scope<'_>,
     parent: ParentType<'_>,
     item: WithSpan<&SelectionItem>,
@@ -983,18 +1004,18 @@ fn validate_item<TProfile: CompilationProfile>(
     match item.item {
         SelectionItem::Field(field) => {
             let field = field.with_span(item.location);
-            validate_selection(db, client, scope, parent, field, surroundings, report);
+            validate_selection(db, literal, scope, parent, field, surroundings, report);
         }
         SelectionItem::SelectionSet(set) => {
-            validate_selection_set(db, client, scope, parent, text, set, report);
+            validate_selection_set(db, literal, scope, parent, text, set, report);
         }
         SelectionItem::Loadable(loadable) => {
-            validate_loadable(db, client, scope, parent, loadable, surroundings, report);
+            validate_loadable(db, literal, scope, parent, loadable, surroundings, report);
         }
         SelectionItem::Variant(variant) => {
             let name = variant.name;
             let Some((_, payload)) =
-                resolve_variant(db, client, parent, name.item.0, &mut |message| {
+                resolve_variant(db, literal.client, parent, name.item.0, &mut |message| {
                     report(Diagnostic::new(message, LiteralSpan(name.location)));
                 })
             else {
@@ -1005,7 +1026,7 @@ fn validate_item<TProfile: CompilationProfile>(
             };
             validate_selection_set(
                 db,
-                client,
+                literal,
                 scope,
                 ParentType {
                     type_: payload.reference(),
@@ -1021,13 +1042,14 @@ fn validate_item<TProfile: CompilationProfile>(
 
 fn validate_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    client: ClientId,
+    literal: LiteralId,
     scope: Scope<'_>,
     parent: ParentType<'_>,
     selection: WithSpan<&Selection>,
     surroundings: Surroundings<'_>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
+    let client = literal.client;
     let span = selection.location;
     let selection = selection.item;
     let declared = match (scope.owner, parent.type_source) {
@@ -1053,7 +1075,7 @@ fn validate_selection<TProfile: CompilationProfile>(
         return;
     };
     if let Some(Ok(body)) = selection.selection_set.as_ref() {
-        check_names_in_body(db, client, body.item.reference(), report);
+        check_names_in_body(db, literal, body.item.reference(), report);
     }
     let Some(resolved) = resolved else {
         return;
@@ -1090,7 +1112,7 @@ fn validate_selection<TProfile: CompilationProfile>(
             Some(target) => {
                 validate_body(
                     db,
-                    client,
+                    literal,
                     scope,
                     selection.name.map(|name| ParentType {
                         type_: target.reference(),
@@ -1107,7 +1129,7 @@ fn validate_selection<TProfile: CompilationProfile>(
 
 fn validate_body<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    client: ClientId,
+    literal: LiteralId,
     scope: Scope<'_>,
     parent: WithSpan<ParentType<'_>>,
     text: &str,
@@ -1116,13 +1138,13 @@ fn validate_body<TProfile: CompilationProfile>(
 ) {
     let arms = match body.item.reference() {
         SelectionBody::Fields(set) => {
-            return validate_selection_set(db, client, scope, parent.item, text, set, report);
+            return validate_selection_set(db, literal, scope, parent.item, text, set, report);
         }
         SelectionBody::Match(arms) => arms,
     };
     let Some(variants) = enum_variants(
         db,
-        client,
+        literal.client,
         parent.item,
         EnumSelection::Match,
         &mut |message| {
@@ -1140,7 +1162,7 @@ fn validate_body<TProfile: CompilationProfile>(
             ArmPattern::Variant(name) => {
                 seen.insert(name.0);
                 let Some((_, payload)) =
-                    resolve_variant(db, client, parent.item, name.0, &mut |message| {
+                    resolve_variant(db, literal.client, parent.item, name.0, &mut |message| {
                         report(Diagnostic::new(message, LiteralSpan(pattern.location)));
                     })
                 else {
@@ -1154,7 +1176,7 @@ fn validate_body<TProfile: CompilationProfile>(
         };
         validate_body(
             db,
-            client,
+            literal,
             scope,
             ParentType {
                 type_: payload.reference(),
@@ -1176,18 +1198,37 @@ fn validate_body<TProfile: CompilationProfile>(
 
 /// Reports each arm that repeats a variant and each wildcard in front of
 /// another arm.
-fn arm_errors(arms: &MatchArms, report: &mut impl FnMut(Diagnostic<LiteralSpan>)) {
-    let mut seen = BTreeSet::new();
+fn arm_errors(
+    literal: LiteralId,
+    arms: &MatchArms,
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) {
+    let mut first_locations = BTreeMap::new();
     items_that_parsed(arms.0.reference()).for_each(|arm| {
         let pattern = arm.item.pattern.reference();
-        if let ArmPattern::Variant(name) = pattern.item.reference()
-            && let Err(DuplicateKey(variant)) = insert_into_set_if_unique(&mut seen, name.0)
-        {
-            report(Diagnostic::new(
+        let ArmPattern::Variant(name) = pattern.item.reference() else {
+            return;
+        };
+        let variant = name.0;
+        let first = first_locations
+            .entry(variant)
+            .or_insert(pattern.location)
+            .dereference();
+        if first == pattern.location {
+            return;
+        }
+        report(Diagnostic {
+            related_information: RelatedInformation {
+                message: "The first arm.",
+                literal,
+                span: LiteralSpan(first),
+            }
+            .wrap_vec(),
+            ..Diagnostic::new(
                 format!("This match already has an arm for `{variant}`."),
                 LiteralSpan(pattern.location),
-            ));
-        }
+            )
+        });
     });
     let slots = arms.0.as_slice();
     let (prefix, _) = slots.split_at(slots.len().saturating_sub(1));

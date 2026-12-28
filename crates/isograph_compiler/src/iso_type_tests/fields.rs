@@ -1,4 +1,4 @@
-use super::{FIXTURE, db_with, db_with_fixture, error, fixture_errors};
+use super::{FIXTURE, db_with, db_with_fixture, error, fixture_errors, related_starts};
 use crate::test_profile::CLIENT;
 use crate::{ReaderSelectionItem, anonymous_field, loadable_text};
 use iso_types::IsoType;
@@ -12,7 +12,7 @@ fn each_match_arm_checks_its_own_aliases_and_directives() {
     let errors = fixture_errors(db.reference());
     assert!(errors.contains(&error(
         "x",
-        "A field with name or alias `x` has already been defined"
+        "`x` is already selected here. Give one of them an alias, like `other: x`."
     )));
     assert!(errors.contains(&error(
         "@bad",
@@ -173,16 +173,23 @@ fn a_variant_without_a_payload_selects_the_fields_of_unit() {
 
 #[test]
 fn a_variant_and_a_field_share_the_response_namespace() {
-    let db = db_with_fixture(
-        "iso(`field Option<String>.name`) iso(`field Option<String>.page { Some: name, when Some {} }`)",
-    );
+    let source = "iso(`field Option<String>.name`) iso(`field Option<String>.page { Some: name, when Some {}, Some: {} }`)";
+    let db = db_with_fixture(source);
     assert_eq!(
         fixture_errors(db.reference()),
-        [error(
-            "Some",
-            "A field with name or alias `Some` has already been defined"
-        )]
+        [
+            error(
+                "Some",
+                "`Some` is already selected here. Give one of them an alias, like `other: when Some { … }`."
+            ),
+            error(
+                "Some",
+                "`Some` is already selected here. Give one of them an alias, like `other: { … }`."
+            ),
+        ]
     );
+    let first = source.find("Some").expect("the fixture selects `Some`");
+    assert_eq!(related_starts(db.reference()), [first, first]);
 }
 
 #[test]
@@ -198,12 +205,12 @@ fn each_set_reports_its_duplicates_before_checks_on_its_selections() {
         [
             error(
                 "outer",
-                "A field with name or alias `outer` has already been defined"
+                "`outer` is already selected here. Give one of them an alias, like `other: when None { … }`."
             ),
             error("@first", "Selections do not accept the directive `@first`."),
             error(
                 "inner",
-                "A field with name or alias `inner` has already been defined"
+                "`inner` is already selected here. Give one of them an alias, like `other: name`."
             ),
             error(
                 "@second",
@@ -581,7 +588,7 @@ fn a_repeated_name_is_an_error_below_each_field_that_is_defined() {
         ]);
         let repeated = error(
             "x",
-            "A field with name or alias `x` has already been defined",
+            "`x` is already selected here. Give one of them an alias, like `other: x`.",
         );
         let count = fixture_errors(db.reference())
             .iter()

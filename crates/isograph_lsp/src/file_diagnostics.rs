@@ -899,7 +899,7 @@ mod validation_tests {
             (
                 "terms(1), fn() => terms(count)",
                 [(
-                    "A field with name or alias `terms` has already been defined",
+                    "`terms` is already selected here. Give one of them an alias, like `other: fn(…) => …`.",
                     "terms",
                 )]
                 .as_slice(),
@@ -1069,7 +1069,7 @@ mod validation_tests {
             (
                 "{ friend(n), friend(n) }",
                 [(
-                    "A field with name or alias `friend` has already been defined",
+                    "`friend` is already selected here. Give one of them an alias, like `other: friend`.",
                     "friend",
                 )]
                 .as_slice(),

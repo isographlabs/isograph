@@ -1,4 +1,4 @@
-use super::{db_with_fixture, error, fixture_errors};
+use super::{db_with_fixture, error, fixture_errors, related_starts};
 use prelude::Postfix;
 
 fn errors(declarations: &str, target: &str, arms: &str) -> Vec<(String, String)> {
@@ -232,9 +232,12 @@ fn a_repeated_arm_is_an_error_below_each_field_that_is_defined() {
         iso(`field Root.g<T>(a: T) to Option<T>`)";
     for field in ["n", "broken", "g<Missing>(1)"] {
         let page = format!("iso(`field Root.page {{ match {field} {{ A => {{}}, A => {{}} }} }}`)");
-        let db = db_with_fixture(format!("{definitions} {page}").as_str());
+        let source = format!("{definitions} {page}");
+        let db = db_with_fixture(source.as_str());
         let repeated = error("A", "This match already has an arm for `A`.");
         let errors = fixture_errors(db.reference());
         assert!(errors.contains(&repeated), "{field}: {errors:?}");
+        let first = source.find("A =>").expect("the match has an arm for `A`");
+        assert_eq!(related_starts(db.reference()), [first], "{field}");
     }
 }
