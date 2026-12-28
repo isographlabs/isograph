@@ -42,20 +42,20 @@ async function buildIsographExtensionContext(
   }
 
   primaryOutputChannel.appendLine(JSON.stringify(config));
-  const binary = await findIsographBinaryWithWarnings(
+  const binaryPath = await findIsographBinaryWithWarnings(
     primaryOutputChannel,
     rootPath,
     config.pathToIsograph,
   );
 
-  if (binary != null) {
+  if (binaryPath != null) {
     return {
       extensionContext,
       lspOutputChannel,
       primaryOutputChannel,
       isographBinaryExecutionOptions: {
         rootPath,
-        binaryPath: binary.path,
+        binaryPath,
       },
     };
   }
