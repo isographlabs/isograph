@@ -212,7 +212,7 @@ impl Globs {
             .iter()
             .rev()
             .find(|pattern| pattern.matcher.is_match(relative));
-        match last_match.map(|pattern| pattern.exclude.reference()) {
+        match last_match.map(|pattern| pattern.exclude) {
             Some(ExcludeGlob::Include) => true,
             Some(ExcludeGlob::Exclude) | None => false,
         }
