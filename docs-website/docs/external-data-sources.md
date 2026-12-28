@@ -2,7 +2,7 @@
 
 Isograph does not know where data comes from. The function of a field gets the data and returns it. This page shows a field that gets one record from a server, a field that gets a list, and a field that receives updates.
 
-None of this code is part of the Isograph packages. Copy it and change it to fit your server.
+The functions `request`, `promisedRecord` and `promisedRecords` and the component `ReadPromiseWrapper` on this page are not part of the Isograph packages. Copy them and change them to fit your server.
 
 ## A request
 
