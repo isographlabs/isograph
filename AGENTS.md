@@ -117,9 +117,11 @@ Write for someone who has not read the chat or the stack.
 
 A feature that an author of an app can use, such as new iso syntax or a new function of the runtime, is also used in `demos/presidents`. The use is in the PR of the feature or in a PR directly above it that lands with it.
 
-## Owner review for demo and test changes
+## Changes to demos and tests
 
-Small changes confined to demos or tests have standing approval. Verify and land them once any dependencies land. Production changes follow the usual review process.
+A change confined to demos or tests gets no PR and needs no approval. The main chat reads the diff, runs the checks of the demo and pushes the commit directly to `i2`. Production changes follow the usual review process.
+
+The demo has as little logic as possible outside its fields and components. The simulated server is one object from URL to response, and only pagination has code.
 
 ## Reordering stacked PRs
 
