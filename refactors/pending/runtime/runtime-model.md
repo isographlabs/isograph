@@ -2,9 +2,9 @@
 
 ## The model
 
-1. An entity is a type of value. A field is a function on an entity. Its definition can have a selection set, which is applied to the value. The function receives `self`, which is the value, its arguments, the object of that selection set and the values that its definition requires from the app.
+1. An entity is a type of value. A field is a function on an entity. Its definition can have a selection set, which is applied to the value. The function receives `self`, which is the value, its arguments, the object of that selection set and the values that its definition requires from the app. A function of a plugin has one more input, which statement 7 gives.
 
-2. Isograph compiles the selection sets of a page into a plan, with the selection sets in the definitions of the fields that are selected at any depth. The selection sets that apply to one value at one place in a page are merged: the page's own, and those in the definitions of the fields that it selects there. The plan calls the function of a field once for each merged selection and each value that it reaches. Nothing is merged between two pages. A field can be marked so that its function returns a cleanup with its result, and the plan calls the cleanup when the page is gone.
+2. Isograph compiles the selection sets of a page into a plan, with the selection sets in the definitions of the fields that are selected at any depth. The selection sets that apply at one place in a page are merged: the page's own, and those in the definitions of the fields that are selected there. Two selections of one field with equal arguments at one place are one selection, and the selection sets under them are merged in the same way. The plan calls the function of a field once for each merged selection and each value that reaches it. The plan does not compare values: ten items of a list that hold the same id are ten values. Nothing is merged between two pages. The plan holds each merged selection set once, so a definition can select its own field under another field. A field can be marked so that its function returns a cleanup with its result, and the plan calls the cleanup when the page is gone.
 
 3. A field whose type is another entity supplies values of that entity. A reader that selects the field can write a selection set under it. That selection set is applied to each value that the field supplies: to one value at once, to each item of a list, or to a value that arrives later. The three combine, as in a list that arrives later.
 
@@ -12,9 +12,9 @@
 
 5. For a field without a selection set under it, the reader gets the value that the function returned, and Isograph never replaces it. For a field with a selection set under it, the reader gets the object of that selection set for each value that the field supplies, later if the value arrives later. The type that the reader gets says whether a value arrives later or can change. A value that can change is a cell. A function can return a component, and a component that reads a cell renders again when the cell changes.
 
-6. The definition of a field can require a value from the app under a key, such as a cache of responses. When the project is compiled, Isograph collects the keys that the fields of a page require, at any depth. Two fields of one page that require the same key require the same type. The app provides an object with those keys where it starts the page, and a missing key is an error when the app is compiled. A function receives the values that its own definition requires, and Isograph reads none of them. Two pages share a value only if the app gives both the same one. The plan passes the value of one call to another as `self` and in the object of a selection set, and it passes the result of a plugin's step to the plugin's functions. Isograph passes nothing else between two calls. What two calls share otherwise is a value that the app provides, and not a global.
+6. The definition of a field can require a value from the app under a key, such as a cache of responses. When the project is compiled, Isograph collects the keys that the fields of a page require, at any depth. Two fields of one page that require the same key require the same type. The app provides an object with those keys where it starts the page, and a missing key is an error when the app is compiled. A key has one value in a page. A function receives the values that its own definition requires, and Isograph reads none of them. Two pages share a value only if the app gives both the same one. The plan passes the value of one call to another as `self` and in the object of a selection set, and it passes the result of a plugin's step to the plugin's functions. Isograph passes nothing else between two calls. What two calls share otherwise is a value that the app provides, and not a global.
 
-7. A plugin declares entities and fields and provides their functions. When the project is compiled, it reads what the plan of each page selects. It can add a step to the plan of a page. The step receives the arguments of the page and the values that the plugin requires from the app, and it runs before the functions of the page. The plugin's functions on that page also receive the result of the step, which can arrive later. What a plugin's functions share, such as a store, is a value that the plugin requires from the app.
+7. A plugin declares entities and fields and provides their functions. When the project is compiled, it reads what the plan of each page selects. It can add a step to the plan of a page. The step receives the arguments of the page and the values that the plugin requires from the app, and it runs before the functions of the page. Isograph collects the keys that the step requires with the keys of the page. The plugin's functions on that page also receive the result of the step, which can arrive later. What a plugin's functions share, such as a store, is a value that the plugin requires from the app.
 
 ## REST
 
@@ -117,7 +117,7 @@ query ($id: ID!) { user(id: $id) { id name } }         # { "user": { "id": "5", 
 query ($id: ID!) { user(id: $id) { id name email } }   # { "user": { "id": "5", "name": "A2", "email": "a@x" } }
 ```
 
-PageA shows `"A"`, and its `Avatar` shows `"A"`. PageB shows `"A2"` and `"a@x"`, and its own `Avatar` shows `"A2"`. On a `User` that the step of the page supplied, no function of the plugin reads a property that is missing, because the query of the page asked for it. The type of `self` has only `id`, so a function of the author gets `name` by selecting it.
+PageA shows `"A"`, and its `Avatar` shows `"A"`. PageB shows `"A2"` and `"a@x"`, and its own `Avatar` shows `"A2"`. Where a page selects under a field of the plugin, no function of the plugin reads a property that is missing, because the query of the page asked for it there. The type of `self` has only `id`, so a function of the author gets `name` by selecting it.
 
 ## GraphQL with a normalized store
 
@@ -142,7 +142,7 @@ Its fields require a store from the app, and its functions read it. The app give
 - The value of a `User` is all of its struct and nothing more: `{ id: '5' }`. It only says which user it is.
 - A GraphQL `Address` has no `id`. The store makes its key from the record and the field that supplied it: the `address` of the user 5.
 - `name` has no declared type, so its type is that of its function. It gives a cell that is in the store, one for each user. The value of the cell is the name, or it says that the store has no name for this user.
-- Both pages get the same cell. After the response of PageB, both pages and both `Avatar` components show `"A2"`.
+- Both pages get the same cell. When the response of PageA arrives first and that of PageB second, both pages and both `Avatar` components show `"A2"` after the second.
 - A function of the author can write into the store. After a write to the server, it sets the new name. A field that gets a `User` from another source writes the user into the store and returns `{ id: '5' }`.
 
 The types of the fields differ from those of the plugin without a store: a cell that can say "missing", where the other has a plain value. A function of the author that computes from `name` returns a cell that is derived from it.
@@ -152,7 +152,8 @@ A store for REST is the same case. The values say only which record they are, th
 ## Open
 
 - A value that is replaced as a whole. Without a store, nothing calls a function again. A page that is opened again calls its functions again, and a cache of responses gives them the old response. With the normalized store, `bestFriend` can become another user, and a field with a selection set under it has no way to say that the store has no value for it. Both need the selection set under a field applied to each value of a cell, and what was constructed for the old value cleaned up.
-- Without a store, a field of the author that supplies a `User` from another source than the query of the page. A page selects `name` under it, and no query asked for that `name`.
+- Without a store, a field of the author that supplies a `User`, from the response of the page or from another source. A page selects `name` under it, and the query did not ask for that `name` there.
+- Two fields of two authors that use one key for two types cannot be on one page, and neither author can change the key of the other.
 - With the normalized store, a response sets several cells, and a reader must not get some of them set and some not.
 - With the normalized store, an older response that arrives late sets older values.
 - A field of the plugin whose argument is a value that a function supplied. The step runs before the functions.
