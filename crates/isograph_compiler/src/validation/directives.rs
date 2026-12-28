@@ -16,17 +16,24 @@ use crate::{ClientId, CompilationProfile, EntityKeyword, IsographDb, LiteralSpan
 impl DirectiveTarget {
     fn accepted_directives(self) -> &'static [Directive] {
         match self {
-            Self::Field => &[Directive::Description, Directive::Disposable],
-            Self::RecordKey => &[Directive::Description, Directive::Id],
+            Self::Field => &[
+                Directive::Description,
+                Directive::Disposable,
+                Directive::Source,
+            ],
+            Self::RecordKey => &[Directive::Description, Directive::Id, Directive::Source],
             Self::Entity(EntityKeyword::Entity) => &[
                 Directive::Description,
                 Directive::Provided,
                 Directive::Readonly,
+                Directive::Source,
             ],
-            Self::Entity(EntityKeyword::Struct | EntityKeyword::Enum) => {
-                &[Directive::Description, Directive::Readonly]
-            }
-            Self::Variant => &[Directive::Description],
+            Self::Entity(EntityKeyword::Struct | EntityKeyword::Enum) => &[
+                Directive::Description,
+                Directive::Readonly,
+                Directive::Source,
+            ],
+            Self::Variant => &[Directive::Description, Directive::Source],
             Self::Parameter => &[Directive::Description, Directive::Global],
             Self::Loadable | Self::Selection => &[],
         }
@@ -108,7 +115,10 @@ mod tests {
     use crate::{LiteralId, field_argument_definitions, iso_literal_validation_errors};
 
     fn errors_of_field(directives: &str) -> Vec<(String, String)> {
-        let text = format!("field String.a(size: Number) {directives}");
+        errors_of_literal(format!("field String.a(size: Number) {directives}").as_str())
+    }
+
+    fn errors_of_literal(text: &str) -> Vec<(String, String)> {
         let db = db_with(&[("src/a.ts", format!("iso(`{text}`)").as_str())]);
         let literal = LiteralId {
             client: CLIENT,
@@ -188,6 +198,20 @@ mod tests {
             ),
         ] {
             assert_eq!(errors_of_field(directives), expected(&[error]));
+        }
+    }
+
+    #[test]
+    fn a_declaration_a_key_and_a_variant_accept_a_source() {
+        let source = r#"@source("a.txt", Option.None)"#;
+        for text in [
+            format!("entity A {source}"),
+            format!("struct A {source} {{ a: Number {source} }}"),
+            format!("struct A(Number) {source}"),
+            format!("enum A {source} {{ B {source}, C(Number) {source} }}"),
+            format!("field String.a {source}"),
+        ] {
+            assert_eq!(errors_of_literal(text.as_str()), vec![], "{text}");
         }
     }
 

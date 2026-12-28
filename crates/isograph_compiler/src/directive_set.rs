@@ -3,7 +3,7 @@ use common_lang_types::{
 };
 use intern::Lookup;
 use intern::string_key::Intern;
-use iso_types::string_type;
+use iso_types::{option_type, source_position_type, string_type};
 use iso_value_check::ParameterSource;
 use isograph_parser::{
     Boolean, ConstructorPayload, EntityDeclaration, IsographFieldDirective,
@@ -31,6 +31,7 @@ pub enum Directive {
     Id,
     Provided,
     Readonly,
+    Source,
 }
 
 impl Directive {
@@ -58,6 +59,9 @@ impl Directive {
             }
             Self::Provided => "The host language provides the type of this entity.",
             Self::Readonly => "A rename that would change this declaration is refused.",
+            Self::Source => {
+                "Says where this declaration comes from. The first argument is the path of a file, relative to the folder of the config. The second one is the position in the file, if it is known."
+            }
         }
     }
 
@@ -69,6 +73,18 @@ impl Directive {
                 source: ParameterSource::Caller.wrap_ok(),
             }
             .wrap_vec(),
+            Self::Source => vec![
+                ArgumentDefinition {
+                    name: "file".intern().to(),
+                    type_: string_type().wrap_ok(),
+                    source: ParameterSource::Caller.wrap_ok(),
+                },
+                ArgumentDefinition {
+                    name: "position".intern().to(),
+                    type_: option_type(source_position_type()).wrap_ok(),
+                    source: ParameterSource::Caller.wrap_ok(),
+                },
+            ],
             Self::Disposable | Self::Global | Self::Id | Self::Provided | Self::Readonly => {
                 vec![]
             }

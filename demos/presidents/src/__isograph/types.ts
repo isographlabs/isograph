@@ -114,6 +114,12 @@ export type Result<$3$T, E> =
       (value: E) => E,
     ];
   };
+export type SourcePosition = {
+  readonly column: number;
+  readonly line: number;
+} & {
+  readonly [nominal]: readonly ['SourcePosition'];
+};
 export type Term = {
   readonly end: Year;
   readonly id: TermId;

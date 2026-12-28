@@ -44,7 +44,7 @@ struct Kennel {
 
 Items are separated by a comma or a line break. In a `.iso` file, `// text` and `/* text */` are comments. They can stand before, between and after the declarations, but not inside one.
 
-The built-in types are `String`, `Number`, `Boolean`, `Array<T>`, `Root`, `Unit`, `Option<T>`, `Result<T, E>` and `Never`.
+The built-in types are `String`, `Number`, `Boolean`, `Array<T>`, `Root`, `Unit`, `Option<T>`, `Result<T, E>`, `Never` and `SourcePosition`.
 
 - There is no null. A value that can be missing has the type `Option<T>`, an enum with the variants `Some(T)` and `None`.
 - `Result<T, E>` is an enum with the variants `Ok(T)` and `Err(E)`, for something that can fail.

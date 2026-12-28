@@ -5,7 +5,7 @@ use indexmap::set::Slice;
 use intern::string_key::Intern;
 use prelude::Postfix;
 
-use crate::{EntityName, ROOT, STRING, TypeParameterName, UNIT};
+use crate::{EntityName, OPTION, ROOT, SOURCE_POSITION, STRING, TypeParameterName, UNIT};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, strum::Display)]
 pub enum IsoType {
@@ -167,6 +167,22 @@ pub fn unit_type() -> IsoType {
 pub fn string_type() -> IsoType {
     IsoType::Entity(EntityType {
         name: STRING.intern().to(),
+        arguments: Vec::new(),
+    })
+}
+
+/// The built-in entity `Option` as a type, with `value` as its argument.
+pub fn option_type(value: IsoType) -> IsoType {
+    IsoType::Entity(EntityType {
+        name: OPTION.intern().to(),
+        arguments: value.wrap_vec(),
+    })
+}
+
+/// The built-in entity `SourcePosition` as a type.
+pub fn source_position_type() -> IsoType {
+    IsoType::Entity(EntityType {
+        name: SOURCE_POSITION.intern().to(),
         arguments: Vec::new(),
     })
 }

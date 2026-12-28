@@ -31,7 +31,7 @@ struct Pet {
 
 - `struct` and `enum` declarations go into `.iso` files or into `iso` literals. A `.iso` file cannot contain a `field`, an `entity` or a `fn`.
 - The name of a type starts with an uppercase letter.
-- The built-in types are `String`, `Number`, `Boolean`, `Array<T>`, `Option<T>`, `Result<T, E>`, `Never`, `Unit` and `Root`.
+- The built-in types are `String`, `Number`, `Boolean`, `Array<T>`, `Option<T>`, `Result<T, E>`, `Never`, `SourcePosition`, `Unit` and `Root`.
 - `Option<T>` is a value that can be missing. There is no `null` in `iso`.
 - `struct PetId(String)` is a string with its own type. In TypeScript, `brand<PetId>('p1')` creates one. An object literal for a struct or for an enum with type parameters also needs `brand`, such as `brand<Option<Owner>>({ kind: 'Option.None', value: null })`.
 - A value of an enum is `{ kind: 'Stay.Boarding', value }` in TypeScript. A variant without a payload has `value: null`.

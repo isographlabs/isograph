@@ -1,1 +1,1 @@
-entity User @readonly @provided
+entity User @readonly @provided @source("schema.graphql", Option.None)
