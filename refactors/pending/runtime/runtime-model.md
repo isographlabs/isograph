@@ -4,17 +4,17 @@
 
 1. An entity is a type of value. A field is a function on an entity. Its definition can have a selection set, which is applied to the value. The function receives `self`, which is the value, its arguments, the object of that selection set and the environment.
 
-2. Isograph compiles the selection sets of a page into a plan. The plan calls the function of a field once each time a selection of the field reaches a value. A field can be marked so that its function returns a cleanup with its result, and the plan calls the cleanup when the page is gone.
+2. Isograph compiles the selection sets of a page, with those in the definitions of the fields that it selects, into a plan. The plan calls the function of a field once each time a selection of the field reaches a value. A field can be marked so that its function returns a cleanup with its result, and the plan calls the cleanup when the page is gone.
 
-3. A field whose type is another entity supplies values of that entity. A reader that selects the field writes a selection set under it. What the function returns says how that selection set is applied: to one value at once, to each item of a list, or to a value that arrives later.
+3. A field whose type is another entity supplies values of that entity. A reader that selects the field can write a selection set under it. What the function returns says how that selection set is applied: to one value at once, to each item of a list, or to a value that arrives later. The three combine, as in a list that arrives later.
 
-4. An enum is a closed union. A reader selects on a variant, and the selection set under a variant is applied to the payload of a value of that variant. For a value of another variant, the reader gets nothing there.
+4. An enum is an entity whose value is one of a closed set of variants. A selection set on an enum selects on variants with `when`. The selection set under a `when` is applied to the payload of a value of that variant. For a value of another variant, the reader gets nothing for that `when`.
 
-5. For a field without a selection set under it, the reader gets the value that the function returned, and Isograph never replaces it. For a field with a selection set under it, the reader gets the object of that selection set, later if the value arrives later. The type that the reader gets says whether a value arrives later or can change. A value that can change is a cell.
+5. For a field without a selection set under it, the reader gets the value that the function returned, and Isograph never replaces it. For a field with a selection set under it, the reader gets the object of that selection set, later if the value arrives later. The type that the reader gets says whether a value arrives later or can change. A value that can change is a cell, and a component that reads a cell renders again when the cell changes.
 
-6. The environment is one value that the app provides when it opens a page. Isograph passes it to every function and does not look into it. It has the same type in every project: a function gets from it, or creates in it, a thing under a key of its own. The plan passes the value of one call to another as `self` and in the object of a selection set, and it passes the result of a plugin's step to the plugin's functions. Everything else that two calls share is in the environment: a cache of responses, a store.
+6. The environment is one value that the app provides when it opens a page. Isograph passes it to every function and reads nothing from it. It has the same type in every project: a function gets from it, or creates in it, a thing under a key, and functions that use the same key share the thing. Two pages share it only if the app gives both the same environment. The plan passes the value of one call to another as `self` and in the object of a selection set, and it passes the result of a plugin's step to the plugin's functions. Everything else that two calls share is in the environment: a cache of responses, a store.
 
-7. A plugin declares entities and fields and provides their functions. When the project is compiled, it reads the selection sets of each page. It can add a step to the plan of a page. The step receives the arguments of the page and the environment, and it runs before the functions of the page. The plugin's functions on that page also receive the result of the step, which can arrive later. What a plugin's functions share, such as a store, is in the environment under a key of the plugin.
+7. A plugin declares entities and fields and provides their functions. When the project is compiled, it reads what the plan of each page selects. It can add a step to the plan of a page. The step receives the arguments of the page and the environment, and it runs before the functions of the page. The plugin's functions on that page also receive the result of the step, which can arrive later. What a plugin's functions share, such as a store, is in the environment.
 
 ## REST
 
@@ -151,7 +151,7 @@ A store for REST is the same case. The values say only which record they are, th
 
 ## Open
 
-- A value that is replaced as a whole. Without a store, nothing calls a function again, so a page shows new data only when it is opened again. With the normalized store, `bestFriend` can become another user. Both need the selection set under a field applied to each value of a cell, and what was constructed for the old value cleaned up.
+- A value that is replaced as a whole. Without a store, nothing calls a function again. A page that is opened again calls its functions again, and a cache of responses gives them the old response. With the normalized store, `bestFriend` can become another user, and a field with a selection set under it has no way to say that the store has no value for it. Both need the selection set under a field applied to each value of a cell, and what was constructed for the old value cleaned up.
 - Without a store, a field of the author that supplies a `User` from another source than the query of the page. A page selects `name` under it, and no query asked for that `name`.
 - With the normalized store, a response sets several cells, and a reader must not get some of them set and some not.
 - With the normalized store, an older response that arrives late sets older values.
