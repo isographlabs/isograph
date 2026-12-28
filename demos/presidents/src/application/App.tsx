@@ -1,10 +1,12 @@
 // An edit of this file mounts the page again. Fast Refresh would otherwise run
 // the cleanup of the page and keep showing it.
 // @refresh reset
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect } from 'react';
+import { useCell } from '@isograph/react';
 import { brand } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type { TermId } from '../__isograph/types';
+import { createCell } from '../data-layer/cell';
 import { noCache, type ResponseCache } from '../data-layer/fetchCache';
 import { log } from '../log';
 import { favoriteIds } from '../storage';
@@ -143,29 +145,27 @@ function tabRoute(kind: Route['kind'], current: Route): Route {
   }
 }
 
-function loadAddress(cache: ResponseCache) {
+const nextCache = createCell(noCache);
+
+function loadAddress() {
   const route = routeOf(window.location.hash);
   log('navigating', describe(route));
-  const [Page, cleanup] = load(route, cache);
+  const [Page, cleanup] = load(route, nextCache.getUnsafe());
   return { route, Page, cleanup };
 }
 
-const initiallyLoaded = loadAddress(noCache);
+const loaded = createCell(loadAddress());
+
+// An assignment replaces the listener when Fast Refresh runs this file again.
+window.onhashchange = () => loaded.set(loadAddress());
 
 export function App() {
-  const [{ route, Page, cleanup }, setLoaded] = useState(initiallyLoaded);
-  const [nextCache, setNextCache] = useState(noCache);
+  const { route, Page, cleanup } = useCell(loaded);
 
   // When the next route replaces this one, the cleanup destroys every field
   // that this route's function constructed and cancels each request still
   // in flight.
   useEffect(() => cleanup, [cleanup]);
-
-  useEffect(() => {
-    const onHashChange = (): void => setLoaded(loadAddress(nextCache));
-    window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, [nextCache]);
 
   const navigate = (next: Route): void => {
     window.location.hash = pathOf(next);
@@ -223,7 +223,7 @@ export function App() {
           </div>
         </div>
       </div>
-      <Log setNextCache={setNextCache} />
+      <Log setNextCache={nextCache.set} />
     </div>
   );
 }
