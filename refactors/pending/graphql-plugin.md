@@ -300,7 +300,7 @@ struct SourcePosition @readonly { line: Number, column: Number }
 ```
 
 ```rust
-// from crates/common_lang_types/src/source_directive.rs
+// from crates/isograph_compiler/src/directive_set.rs
 /// `Deserialize` reads the arguments of the directive.
 pub struct SourceDirective<'a> { pub file: &'a str, pub position: Option<SourcePosition> }
 /// Both numbers count from 1. A column counts UTF-16 code units.
