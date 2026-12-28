@@ -1026,11 +1026,9 @@ mod tests {
         ReaderSelectionSet, SelectedTarget, field_argument_definitions, field_argument_names,
         selectable_reader_selection_set,
     };
-    use crate::test_profile::{DEMO, TestProfile, db_with, key, number};
+    use crate::IsographDb;
+    use crate::test_profile::{CLIENT, DEMO, TestProfile, db_with, key, number};
     use crate::validation::SelectableKey;
-    use crate::{ClientId, IsographDb};
-
-    const CLIENT: ClientId = ClientId(1);
 
     fn declaration_selection_set_of(
         db: &IsographDb<TestProfile>,

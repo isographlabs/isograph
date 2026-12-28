@@ -962,14 +962,14 @@ mod tests {
     use crate::loadable_step::{LoadablePlanKey, LoadableStep};
     use crate::record_plan_key::RecordPlanKey;
     use crate::schema::loadable_text;
-    use crate::test_profile::{self, DEMO, DEMO_LOADABLE, TestProfile, key, number, source_path};
+    use crate::test_profile::{
+        self, CLIENT, DEMO, DEMO_LOADABLE, TestProfile, key, number, source_path,
+    };
     use crate::validation::SelectableKey;
     use crate::{
-        ClientId, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
-        IsographDb, SelectableDeclarationDirectiveSet,
+        DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet, IsographDb,
+        SelectableDeclarationDirectiveSet,
     };
-
-    const CLIENT: ClientId = ClientId(1);
 
     const NO_DIRECTIVE: SelectableDeclarationDirectiveSet =
         SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {});
