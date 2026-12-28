@@ -53,6 +53,7 @@ type OnNormalize = {
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
   readonly field: FieldFn<never, never>;
+  readonly selfKey: string | null;
   readonly args: Args;
   readonly data: SelectionSet | null;
   readonly nested: () => NestedPlan;
@@ -80,7 +81,7 @@ The runtime calls it in `pushSelectionSetResults`, where a step constructs its r
 ```ts
 // from libs/isograph-runtime/src/executionPlan.ts, before
 const [constructed, dispose] = constructedField.mergedSelectionSet((record) =>
-  runPlan(steps, variables, record),
+  runPlan(steps, variables, globals, record, []),
 );
 
 // after
@@ -88,7 +89,7 @@ const [constructed, dispose] = constructedField.mergedSelectionSet((record) => {
   const cleanup = step.onNormalize?.call({
     self: selfOf(record, step.onNormalize.selfKey),
   });
-  const [values, disposeFields] = runPlan(steps, variables, record);
+  const [values, disposeFields] = runPlan(steps, variables, globals, record, []);
   return [
     values,
     () => {
@@ -121,7 +122,7 @@ The planner calls it for the entity of the records of a step, and the generator 
 ## Order of work
 
 1. A plan step states the type of the record that it constructs. This is approved and not built. Without it, `source<Term>` and `source<President>` of `field<T> Root.source to T` share one step, and that step could name only one function.
-2. `self` is the ID (#1993 to #2000), which adds `selfKey` to the plan.
+2. `self` is the ID (#1993 to #2000), which adds `selfKey` to the plan. This is done.
 3. The runtime calls `onNormalize`. The plans have `null`.
 4. The compiler asks `on_normalize`, which returns `None`.
 
