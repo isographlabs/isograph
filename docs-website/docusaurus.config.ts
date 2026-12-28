@@ -14,7 +14,7 @@ const alternateSiteUrl =
 
 const config: Config = {
   title: 'Isograph',
-  tagline: 'Select your components like you select your data — with GraphQL!',
+  tagline: 'The compiler for your UI',
   favicon: 'img/isograph_logo.ico',
 
   url: alternateSiteUrl ?? 'https://isograph.dev/',
