@@ -1,6 +1,6 @@
 # Why `Type0` does not fix type growth
 
-The [Stepper artifact](../../../demos/presidents/src/__isograph/Root/fields/Stepper/param_type.ts#L6-L14) defines `Type0__Term` once and uses it for both neighbors. That saves space in the generated file. [SWC extracts aliases](../../../crates/typescript_artifacts/src/swc.rs#L37-L44) after Rust has already built the Isograph type and converted it to TypeScript syntax. Validation alone can exhaust memory without generating a file.
+The [Stepper artifact](../../../demos/presidents/src/__isograph/entities/Root/fields/Stepper/param_type.ts#L6-L15) defines `Type0__TermId` once and uses it for both neighbors. That saves space in the generated file. [SWC extracts aliases](../../../crates/typescript_artifacts/src/swc.rs#L39-L47) after Rust has already built the Isograph type and converted it to TypeScript syntax. Validation alone can exhaust memory without generating a file.
 
 ## Where the copies come from
 
@@ -14,7 +14,7 @@ iso(`entity Query`)
 iso(`field Query.x { dup { dup { dup } } }`)
 ```
 
-The first `dup` binds `T` to `Query`. The second binds it to `Pair<Query, Query>` and returns `Pair<Pair<Query, Query>, Pair<Query, Query>>`. Each [nested selection](../../../crates/isograph_compiler/src/validation.rs#L552-L602) repeats the operation.
+The first `dup` binds `T` to `Query`. The second binds it to `Pair<Query, Query>` and returns `Pair<Pair<Query, Query>, Pair<Query, Query>>`. Each [nested selection](../../../crates/isograph_compiler/src/validation.rs#L1144-L1205) repeats the operation.
 
 At depth 22 the result contains 4,194,304 copies of `Query`. Only 23 types are distinct, counting `Query` itself. The December 22 audit measured peak resident memory during validation on [`2187c006e`](https://github.com/isographlabs/isograph/commit/2187c006e). The process used 476 MB at depth 20 and 1.89 GB at depth 22. The depth 22 input was 300 bytes. A depth limit above 22 would still allow this input.
 
@@ -31,27 +31,27 @@ The owner deferred the fix because only a deep chain of fields that repeat their
 
 ### Share applied types in Rust
 
-[`EntityType`](../../../crates/iso_types/src/iso_type.rs#L9-L22) currently owns a vector of complete child types. The compiler could intern one immutable node per entity name and ordered list of arguments. Each `IsoType` would hold a node handle or a type parameter name. [`EntityHead::apply`](../../../crates/iso_types/src/iso_type.rs#L55-L86) would still check arity. `map_arguments` would use the same constructor. The second pair would store the first pair’s handle in both positions.
+[`EntityType`](../../../crates/iso_types/src/iso_type.rs#L10-L23) currently owns a vector of complete child types. The compiler could intern one immutable node per entity name and ordered list of arguments. Each `IsoType` would hold a node handle or a type parameter name. [`EntityHead::apply`](../../../crates/iso_types/src/iso_type.rs#L51-L101) would still check arity. `map_arguments` would use the same constructor. The second pair would store the first pair’s handle in both positions.
 
-Today [`bind`](../../../crates/iso_types/src/matching.rs#L22-L38), [`instantiate`](../../../crates/isograph_compiler/src/resolve_selection.rs#L388-L408) and [`IsoType::substitute_with`](../../../crates/iso_types/src/iso_type.rs#L97-L111) clone entire trees. They would copy handles instead. [`resolve_selection`](../../../crates/isograph_compiler/src/resolve_selection.rs#L490-L518) would still substitute the exact parameter and target types. Equality and hashing could use handles within the same database. When order matters, the compiler must order types by their contents, never by allocation order.
+Today [`bind`](../../../crates/iso_types/src/matching.rs#L21-L38), [`instantiate`](../../../crates/isograph_compiler/src/resolve_selection.rs#L416-L456) and [`IsoType::substitute`](../../../crates/iso_types/src/iso_type.rs#L131-L147) clone entire trees. They would copy handles instead. [`resolve_selection`](../../../crates/isograph_compiler/src/resolve_selection.rs#L520-L566) would still substitute the exact parameter and target types. Equality and hashing could use handles within the same database. When order matters, the compiler must order types by their contents, never by allocation order.
 
 ### Avoid expanding shared children
 
-[`concrete_entity`](../../../crates/isograph_compiler/src/selectable_for_path.rs#L34-L43) and [`check_parent_type` during rename](../../../crates/isograph_lsp/src/rename.rs#L171-L184) would still descend twice through every pair. Each check should visit each node once per request. Substitution can reuse a result only under the same bindings. A structural comparison can reuse results for pairs of nodes.
+[`check_parent_type` during rename](../../../crates/isograph_lsp/src/rename.rs#L762-L775) would still descend twice through every pair. Each check should visit each node once per request. Substitution can reuse a result only under the same bindings. A structural comparison can reuse results for pairs of nodes.
 
-[Completion](../../../crates/isograph_compiler/src/schema.rs#L703-L720), [hover](../../../crates/isograph_lsp/src/hover.rs#L293-L328) and diagnostics should stop formatting after a fixed amount of work and show an ellipsis. The [overlap check](../../../crates/iso_types/src/matching.rs#L58-L69) already limits the displayed example while preserving the exact answer.
+[Completion](../../../crates/isograph_compiler/src/schema.rs#L555-L580), [hover](../../../crates/isograph_lsp/src/hover.rs#L495-L517) and diagnostics should stop formatting after a fixed amount of work and show an ellipsis. The [overlap check](../../../crates/iso_types/src/matching.rs#L67-L96) already limits the displayed example while preserving the exact answer.
 
 ### Generate aliases before building the TypeScript tree
 
-[`selected_type`](../../../crates/typescript_artifacts/src/param_type.rs#L143-L153) passes instantiated arguments to [`typescript_entity_type`](../../../crates/typescript_artifacts/src/iso_type.rs#L37-L59), which recursively builds both children. For repeated applications, the generator could name the first pair once and write `Pair<Type0__Pair, Type0__Pair>` for the next level. It would reuse [the file's identifier allocator](../../../crates/typescript_artifacts/src/imports.rs#L169-L200) and preserve free type parameters. Caching and cloning a complete TypeScript subtree would still copy both children. The [SWC pass](../../../crates/typescript_artifacts/src/swc/type_aliases.rs#L22-L69) still handles repeated object shapes introduced by generation.
+[`selected_type`](../../../crates/typescript_artifacts/src/param_type.rs#L202-L228) passes instantiated arguments to [`typescript_entity_type`](../../../crates/typescript_artifacts/src/iso_type.rs#L33-L63), which recursively builds both children. For repeated applications, the generator could name the first pair once and write `Pair<Type0__Pair, Type0__Pair>` for the next level. It would reuse [the file's identifier allocator](../../../crates/typescript_artifacts/src/imports.rs#L171-L202) and preserve free type parameters. Caching and cloning a complete TypeScript subtree would still copy both children. The [SWC pass](../../../crates/typescript_artifacts/src/swc/type_aliases.rs#L22-L74) still handles repeated object shapes introduced by generation.
 
 [compiler-architecture.md](../compiler-architecture.md) replaces `instantiate`, `resolve_selection` and `concrete_entity`. The bindings in its `SelectedField` hold complete types, so it does not fix the growth.
 
 ## Who owns the types?
 
-[`ParentKeyId`](../../../crates/iso_types/src/matching.rs#L203-L214) demonstrates interning, but [its table](../../../relay-crates/intern/src/intern.rs#L661-L665) lives for the process. A daemon could retain every distinct type from past edits.
+[`ParentKeyId`](../../../crates/iso_types/src/matching.rs#L235-L244) demonstrates interning, but [its table](../../../relay-crates/intern/src/intern.rs#L661-L665) lives for the process. A daemon could retain every distinct type from past edits.
 
-[Pico's `intern_value`](../../../crates/pico/src/database.rs#L346-L376) owns a value in the project database. [`intern_ref`](../../../crates/pico/src/database.rs#L468-L493) borrows an existing value and cannot own a temporary substitution result. Database ownership would require a lookup context in [`iso_types`](../../../crates/iso_types/Cargo.toml#L7-L16), which currently has no Pico dependency. The daemon runs Pico’s garbage collection after 30 seconds without activity, so a type that is interned for the process would outlive the memos that use it. If we choose Pico storage, we need to verify that cached parents keep their children alive across [garbage collection](../../../docs-website/docs/design-docs/pico.md#garbage-collection).
+[Pico's `intern_value`](../../../crates/pico/src/database.rs#L347-L354) owns a value in the project database. [`intern_ref`](../../../crates/pico/src/database.rs#L356-L363) receives a reference, and the database owns a clone of the value. Database ownership would require a lookup context in [`iso_types`](../../../crates/iso_types/Cargo.toml#L7-L15), which currently has no Pico dependency. The daemon runs Pico’s garbage collection after 30 seconds without activity, so a type that is interned for the process would outlive the memos that use it. If we choose Pico storage, we need to verify that cached parents keep their children alive across [garbage collection](../../../docs-website/docs/design-docs/pico.md#garbage-collection).
 
 ## How to verify the fix
 
