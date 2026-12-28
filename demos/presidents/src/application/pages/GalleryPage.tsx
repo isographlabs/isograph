@@ -4,7 +4,6 @@ import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
 import { EmptyFrame, Frame, PendingFrame } from '../components/Frame';
-import { NoPredecessor, NotInCollection } from '../components/NoPredecessor';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const GalleryPage = iso(`
@@ -55,9 +54,7 @@ export const GalleryPage = iso(`
                 {({ Some: predecessor }) =>
                   predecessor == null ? (
                     <CardPlaceholder>
-                      <EmptyFrame>
-                        <NoPredecessor />
-                      </EmptyFrame>
+                      <EmptyFrame>Someone had to be first</EmptyFrame>
                     </CardPlaceholder>
                   ) : (
                     <predecessor.Card onSelect={onSelect} />
@@ -114,9 +111,7 @@ export const GalleryPage = iso(`
                 {({ Some: successor }) =>
                   successor == null ? (
                     <CardPlaceholder>
-                      <EmptyFrame>
-                        <NotInCollection />
-                      </EmptyFrame>
+                      <EmptyFrame>Not in the collection</EmptyFrame>
                     </CardPlaceholder>
                   ) : (
                     <successor.Card onSelect={onSelect} />

@@ -4,7 +4,6 @@ import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { Component, SelectProps } from '../component';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
-import { NoPredecessor } from './NoPredecessor';
 
 // TypeScript infers a field's type from its function, and `data` here holds
 // this same field on another record. The annotation of the return type
@@ -33,9 +32,7 @@ export const Lineage = iso(`
           <ReadPromiseWrapper wrapper={selected.predecessor}>
             {({ Some: predecessor }) =>
               predecessor == null ? (
-                <li className="lineage-end">
-                  <NoPredecessor />
-                </li>
+                <li className="lineage-end">Someone had to be first</li>
               ) : (
                 <predecessor.Lineage onSelect={onSelect} />
               )
