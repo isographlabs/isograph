@@ -176,13 +176,22 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
     if incoming.request.method
         == <lsp_types::request::Shutdown as lsp_types::request::Request>::METHOD
     {
-        return shut_down(state, after);
+        let client = after.client();
+        let mut effects = send_lsp_response(
+            state.live_sessions.reference(),
+            after,
+            serde_json::Value::Null.wrap_ok(),
+        );
+        effects.extend(end_session(state, client));
+        return effects;
     }
     if incoming.request.method
         == <crate::compile::WatchErrorsRequest as lsp_types::request::Request>::METHOD
     {
         let body = crate::compile::watch_errors(state, after.client(), incoming.request.params);
-        return send_errors(state, after, body);
+        let mut effects = send_lsp_response(state.live_sessions.reference(), after, body);
+        effects.extend(crate::garbage_collection::arm_garbage_collection(state));
+        return effects;
     }
     if incoming.request.method
         == <crate::compile::CompileRequest as lsp_types::request::Request>::METHOD
@@ -269,23 +278,16 @@ fn dispatch_lsp_request<TProfile: CompilationProfile>(
             .request();
         ControlFlow::Continue(request)
     };
-    match get_response() {
-        ControlFlow::Break(body) => send_lsp_response(state.live_sessions.reference(), after, body),
-        ControlFlow::Continue(request) => {
-            method_not_found(state.live_sessions.reference(), after, request)
+    let body = match get_response() {
+        ControlFlow::Break(body) => body,
+        ControlFlow::Continue(request) => lsp_server::ResponseError {
+            code: lsp_server::ErrorCode::MethodNotFound as i32,
+            data: None,
+            message: format!("No handler registered for method '{}'", request.method),
         }
-    }
-}
-
-/// Sends the errors of the project and schedules a garbage collection.
-fn send_errors<TProfile: CompilationProfile>(
-    state: &mut IsographState<TProfile>,
-    after: crate::event::AfterCompute,
-    body: crate::lsp_request_dispatch::ResponseBody,
-) -> Vec<IsographEffect> {
-    let mut effects = send_lsp_response(state.live_sessions.reference(), after, body);
-    effects.extend(crate::garbage_collection::arm_garbage_collection(state));
-    effects
+        .wrap_err(),
+    };
+    send_lsp_response(state.live_sessions.reference(), after, body)
 }
 
 pub(crate) fn send_lsp_response(
@@ -297,37 +299,6 @@ pub(crate) fn send_lsp_response(
         return no_effects();
     };
     IsographEffect::SendLspResponse(respond.boxed()).wrap_vec()
-}
-
-fn shut_down<TProfile: CompilationProfile>(
-    state: &mut IsographState<TProfile>,
-    after: crate::event::AfterCompute,
-) -> Vec<IsographEffect> {
-    let client = after.client();
-    let mut effects = send_lsp_response(
-        state.live_sessions.reference(),
-        after,
-        serde_json::Value::Null.wrap_ok(),
-    );
-    effects.extend(end_session(state, client));
-    effects
-}
-
-fn method_not_found(
-    sessions: &crate::event::LiveSessions,
-    after: crate::event::AfterCompute,
-    request: lsp_server::Request,
-) -> Vec<IsographEffect> {
-    send_lsp_response(
-        sessions,
-        after,
-        lsp_server::ResponseError {
-            code: lsp_server::ErrorCode::MethodNotFound as i32,
-            data: None,
-            message: format!("No handler registered for method '{}'", request.method),
-        }
-        .wrap_err(),
-    )
 }
 
 fn handle_internal_event(internal: InternalEvent) -> Vec<IsographEffect> {
