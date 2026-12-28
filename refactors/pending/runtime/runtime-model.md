@@ -2,23 +2,38 @@
 
 ## The model
 
-1. A struct is a record. Its members are always present. Each member is a field that Isograph generates, and its function returns the member. An enum is a closed union: its variants are fixed when the project is compiled, and a value is always one of them. A reader selects on a variant.
+### The core
 
-2. What is not always there is a field and not a member. A field is a function. It receives `self`, its arguments and the cell of its selection set.
+1. An entity is a type of value. A field is a function on an entity. It receives `self`, which is the value, its arguments and the object of its selection set.
 
-3. A field whose type is another entity supplies records of that entity. What its function returns says how the selection set under the field is applied: to one record at once, to each item of a list, or to a record that arrives later. A function that waits for a request returns a promise wrapper.
+2. A field whose type is another entity supplies values of that entity. What its function returns says how the selection set under the field is applied: to one value at once, to each item of a list, or to a value that arrives later. A function that waits for a request returns a promise wrapper.
 
-4. Every field is a cell of its results. A selection set combines its fields into one cell of one object. A component takes in the cell and renders again inside React.
+3. An enum is a closed union: its variants are fixed when the project is compiled, and a value is always one of them. A reader selects on a variant.
 
-5. A struct can mark one member as its ID. The ID says which record a value is. Two values with the same ID are the same record, also when their other members differ. The other members are the data of the record.
-   - A struct without an ID is only data. Two of its values are the same only if they are the same object, or the same string or number.
-   - A struct that has only its ID has its data in fields.
-   - `self` is the ID where the struct has one, and else the value. A field of the author is shared for a record, so its function receives only what says which record it is.
+4. Most values never change: what a function computed, what a response contained, a promise wrapper. A value changes in two places. The normalized store replaces a value that it keeps with that of a later response. A function creates state, and something sets it. A field whose selection set names such a value gets another object when the value changes. The object of a selection set therefore comes in a cell, and a component takes in the cell and renders again inside React. With no store and no such state, no cell ever changes.
 
-6. The store is chosen at run time. It does not change the types or the functions.
-   - No store. Every selection calls its function. Nothing is shared, and nothing uses an ID.
-   - The get-or-create store. It keeps the result of each field of the author, and finds it again by `self`, the name of the field with its parent, and its arguments. A member, and a field that a plugin provides, are not kept: a reader reads them from the value that it reached, which is the one from its own response.
-   - The normalized store. It does what the get-or-create store does. It also keeps each record that has an ID: its members, and the values of the fields that a plugin provides. A later response replaces them, and what reads them renders again. A value without an ID belongs to the field that supplied it.
+### Members
+
+A struct is an entity whose members are always present. Isograph generates a field for each member, and its function returns the member. The core does not need this. On a struct without an ID, the author could write the same field: `({ self }) => self.name`.
+
+What is not always there is a field and not a member.
+
+### The ID
+
+A struct can mark one member as its ID. The ID says which record a value is. Two values with the same ID are the same record, also when their other members differ. The other members are the data of the record.
+
+- A struct without an ID is only data. Two of its values are the same only if they are the same object, or the same string or number.
+- A struct that has only its ID has its data in fields.
+- On a struct with an ID, `self` is the ID. A field of the author is shared for a record, so its function receives only what says which record it is.
+- On such a struct, no function of the author can read a member. The generated field of a member, and a field that a plugin provides, read from the value that the reader reached. They are the only way from the ID to the data.
+
+### The store
+
+The store is chosen at run time. It does not change the types or the functions.
+
+- No store. Every selection calls its function. Nothing is shared, and nothing uses an ID.
+- The get-or-create store. It keeps the result of each field of the author, and finds it again by `self`, the name of the field with its parent, and its arguments. A member, and a field that a plugin provides, are not kept: a reader reads them from the value that it reached, which is the one from its own response.
+- The normalized store. It does what the get-or-create store does. It also keeps each record that has an ID: its members, and the values of the fields that a plugin provides. A later response replaces them, and what reads them renders again. A value without an ID belongs to the field that supplied it.
 
 ## REST
 
@@ -83,7 +98,7 @@ With the get-or-create store, two requests are sent. At step 5, `fetch` on the `
 
 ### What an ID adds
 
-No struct above has an ID, and every example above works.
+No struct above has an ID, and every example above works. Each generated field is one that the author could write.
 
 Three pairs of responses give one record with different members:
 
