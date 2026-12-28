@@ -7,6 +7,7 @@ use common_lang_types::{
     AbsolutePath, CurrentWorkingDirectory, Diagnostic, RelativePathToSourceFile,
     relative_path_from_absolute_and_working_directory,
 };
+use intern::Lookup;
 use isograph_compiler::{
     ArtifactFolder, CompilationProfile, ConfigResult, DirectoryWalk, IncludeFile, ProjectGlobs,
 };
@@ -85,10 +86,15 @@ impl notify::Watcher for UntrackedMoves {
     }
 }
 
+/// The paths in the project that lead to a source file outside it, and the
+/// folders above them.
+pub(crate) type LinkedPaths = BTreeSet<RelativePathToSourceFile>;
+
 pub struct Watcher {
     debouncer: Debouncer<UntrackedMoves, NoCache>,
     config_directory: CurrentWorkingDirectory,
     outside: Option<OutsideFolder>,
+    linked_paths: LinkedPaths,
 }
 
 /// The folder that is watched in addition to the config directory.
@@ -168,6 +174,34 @@ impl Watcher {
         }
         whole_artifact_folder(folder).wrap_some()
     }
+
+    /// Must be called with the result of each scan that is posted.
+    pub(crate) fn record_linked_paths(&mut self, scan: &DiskScanEvent, linked_paths: LinkedPaths) {
+        let is_whole_project = scan
+            .complete_subtrees
+            .contains(RelativePathToSourceFile::config_directory().reference());
+        if is_whole_project {
+            self.linked_paths.clear();
+        }
+        self.linked_paths.extend(linked_paths);
+    }
+
+    /// A source file is stored under its path without links, so the path of a
+    /// deleted link does not say which files are gone. Another link can still
+    /// lead to them. Only a scan of the whole project finds out.
+    pub(crate) fn with_changed_links(
+        &self,
+        changes: BTreeMap<RelativePathToSourceFile, SourceFileEvent>,
+    ) -> BTreeMap<RelativePathToSourceFile, SourceFileEvent> {
+        let is_link_changed = changes.iter().any(|(path, change)| {
+            matches!(change, SourceFileEvent::Rescan) && self.linked_paths.contains(path)
+        });
+        if is_link_changed {
+            whole_project()
+        } else {
+            changes
+        }
+    }
 }
 
 fn whole_artifact_folder(folder: ArtifactFolder) -> ArtifactsChangedEvent {
@@ -210,6 +244,7 @@ pub(crate) fn start(
         debouncer,
         config_directory,
         outside: None,
+        linked_paths: LinkedPaths::new(),
     }
     .wrap_ok()
 }
@@ -245,14 +280,14 @@ fn is_replaced(events: &[DebouncedEvent], folder: &Path) -> bool {
 pub(crate) fn read_project<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
     on_unreadable: impl FnMut(UnreadableFileError),
-) -> (ConfigChangedEvent, ConfigResult<ProjectGlobs>) {
+) -> (ConfigChangedEvent, ConfigResult<ProjectGlobs>, LinkedPaths) {
     let config = crate::discover::read_config(config_path);
     let globs = crate::discover::config_globs(config.reference());
-    let scan = match globs.as_ref() {
+    let (scan, linked_paths) = match globs.as_ref() {
         Ok(globs) => scan_project::<TProfile>(config_path, globs, on_unreadable),
-        Err(_) => DiskScanEvent::default(),
+        Err(_) => Default::default(),
     };
-    (ConfigChangedEvent { config, scan }, globs)
+    (ConfigChangedEvent { config, scan }, globs, linked_paths)
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -267,7 +302,7 @@ pub(crate) enum ReadProjectError {
 /// path of a source file is not UTF-8. An invalid config is not a failure.
 pub(crate) fn try_read_project<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
-) -> Result<(ConfigChangedEvent, ConfigResult<ProjectGlobs>), ReadProjectError> {
+) -> Result<(ConfigChangedEvent, ConfigResult<ProjectGlobs>, LinkedPaths), ReadProjectError> {
     let mut first_error = None;
     let project = read_project::<TProfile>(config_path, |error| {
         first_error.get_or_insert(error);
@@ -283,10 +318,10 @@ fn scan_project<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
     globs: &ProjectGlobs,
     on_unreadable: impl FnMut(UnreadableFileError),
-) -> DiskScanEvent {
-    let scan = scan::<TProfile>(config_path, globs, whole_project(), on_unreadable);
+) -> (DiskScanEvent, LinkedPaths) {
+    let (scan, linked_paths) = scan::<TProfile>(config_path, globs, whole_project(), on_unreadable);
     info!(n = scan.files.len(), "scan finished");
-    scan
+    (scan, linked_paths)
 }
 
 fn whole_project() -> BTreeMap<RelativePathToSourceFile, SourceFileEvent> {
@@ -302,8 +337,9 @@ pub(crate) fn scan<TProfile: CompilationProfile>(
     globs: &ProjectGlobs,
     changes: BTreeMap<RelativePathToSourceFile, SourceFileEvent>,
     mut on_unreadable: impl FnMut(UnreadableFileError),
-) -> DiskScanEvent {
+) -> (DiskScanEvent, LinkedPaths) {
     let mut scan = DiskScanEvent::default();
+    let mut linked_paths = LinkedPaths::new();
     for (path, action) in changes {
         // Path ordering puts each directory before its children.
         if path
@@ -315,6 +351,7 @@ pub(crate) fn scan<TProfile: CompilationProfile>(
         }
         rescan::<TProfile>(
             &mut scan,
+            &mut linked_paths,
             config_path,
             globs,
             path,
@@ -322,7 +359,7 @@ pub(crate) fn scan<TProfile: CompilationProfile>(
             &mut on_unreadable,
         );
     }
-    scan
+    (scan, linked_paths)
 }
 
 pub(crate) fn categorize_and_filter_events(
@@ -577,6 +614,7 @@ fn visit_directory(
 
 fn rescan<TProfile: CompilationProfile>(
     scan: &mut DiskScanEvent,
+    linked_paths: &mut LinkedPaths,
     config_path: &ConfigPath,
     globs: &ProjectGlobs,
     relative: RelativePathToSourceFile,
@@ -589,6 +627,20 @@ fn rescan<TProfile: CompilationProfile>(
         scan.complete_subtrees.insert(relative);
     }
     let mut read = |entry: Result<AbsolutePath, ReadFileError>| {
+        let walked = entry.as_ref().ok().and_then(|path| {
+            relative_path_from_absolute_and_working_directory(config_directory, path).ok()
+        });
+        let mut push = |file: RelativePathToSourceFile, text| {
+            // A walk without links finds each source file in the project.
+            if file.lookup().starts_with("../") {
+                linked_paths.extend(
+                    walked
+                        .into_iter()
+                        .flat_map(RelativePathToSourceFile::ancestors),
+                );
+            }
+            scan.files.push((file, text));
+        };
         let file = entry.and_then(|file| {
             if file == *config_path.path() {
                 return None.wrap_ok();
@@ -598,7 +650,7 @@ fn rescan<TProfile: CompilationProfile>(
         match file {
             Ok(Some(file)) => {
                 debug!(path = %file.path.as_path().display(), bytes = file.text.len(), "disk present");
-                scan.files.push((file.relative, file.text.wrap_ok()));
+                push(file.relative, file.text.wrap_ok());
             }
             Ok(None) => {}
             Err(ReadFileError::NotFound(_)) => {
@@ -619,7 +671,7 @@ fn rescan<TProfile: CompilationProfile>(
                         match globs.should_include_source_file::<TProfile>(file, config_directory) {
                             IncludeFile::Skip => {}
                             IncludeFile::Include => {
-                                scan.files.push((file, error.diagnostic().wrap_err()));
+                                push(file, error.diagnostic().wrap_err());
                             }
                         }
                     }
@@ -936,6 +988,7 @@ mod tests {
                 changes,
                 warn_unreadable,
             )
+            .0
         }
 
         fn scan_project(&self) -> DiskScanEvent {
@@ -944,6 +997,7 @@ mod tests {
                 self.globs.reference(),
                 warn_unreadable,
             )
+            .0
         }
     }
 

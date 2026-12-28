@@ -106,10 +106,11 @@ async fn serve<TProfile: CompilationProfile>(config_path: ConfigPath, port_path:
     tracing::info!(config = %config_path.path().as_path().display(), port, "isograph daemon up");
 
     // The watcher runs before this read, so a later edit is an event.
-    let (change, globs) = crate::watch::read_project::<TProfile>(
+    let (change, globs, linked_paths) = crate::watch::read_project::<TProfile>(
         config_path.reference(),
         crate::watch::warn_unreadable,
     );
+    watcher.record_linked_paths(change.scan.reference(), linked_paths);
     // Nothing is written before the event loop runs, so there is nothing to
     // compare yet.
     if let Ok(globs) = globs.as_ref() {
@@ -200,7 +201,8 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
                     }
                 };
                 let read = match read.await {
-                    Ok(Ok((change, new_globs))) => {
+                    Ok(Ok((change, new_globs, linked_paths))) => {
+                        watcher.record_linked_paths(change.scan.reference(), linked_paths);
                         if let Ok(globs) = new_globs.as_ref()
                             && let Some(changed) = watcher.watch_output_directory(globs, &[])
                         {
@@ -226,7 +228,8 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
                 )
             });
             match read.await {
-                Ok((change, new_globs)) => {
+                Ok((change, new_globs, linked_paths)) => {
+                    watcher.record_linked_paths(change.scan.reference(), linked_paths);
                     // `ConfigChanged` compares the whole folder.
                     if let Ok(globs) = new_globs.as_ref() {
                         let _ = watcher.watch_output_directory(globs, events.as_slice());
@@ -248,12 +251,13 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
             globs,
             config_path.reference(),
         ) {
-            let scan = crate::watch::scan::<TProfile>(
+            let (scan, linked_paths) = crate::watch::scan::<TProfile>(
                 config_path.reference(),
                 globs,
-                changes,
+                watcher.with_changed_links(changes),
                 crate::watch::warn_unreadable,
             );
+            watcher.record_linked_paths(scan.reference(), linked_paths);
             if !scan.complete_subtrees.is_empty() || !scan.files.is_empty() {
                 let _ = event_tx.send(scan.to());
             }
@@ -449,7 +453,7 @@ mod tests {
     use crate::event::{
         AfterCompute, InternalEvent, IsographEvent, LiveSession, LiveSessions, ProjectRequest,
     };
-    use crate::state::IsographState;
+    use crate::state::{IsographState, handle};
     use crate::test_profile::{TestProfile, source_path};
     use crate::timer::TimerPayload;
     use crate::watch::DiskRequest;
@@ -577,6 +581,46 @@ mod tests {
             scan.files,
             [(source_path("new.iso"), String::new().wrap_ok())]
         );
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_source_file_outside_the_project_is_gone_after_its_link_is_deleted() {
+        let dir = tempfile::tempdir().expect("a test can create a temporary directory");
+        let root = dunce::canonicalize(dir.path()).expect("the test made the directory");
+        let project = root.join("project");
+        create_folder(project.as_path());
+        std::fs::write(root.join("shared.iso"), "").expect("the test owns the folder");
+        let link = project.join("link.iso");
+        std::os::unix::fs::symlink("../shared.iso", link.reference())
+            .expect("the test owns the project");
+        let source_files = ["*.iso", "../shared.iso"];
+        let config_path = config_path_for_test(project.as_path());
+        let (disk_tx, disk_rx) = unbounded_channel();
+        let (event_tx, mut event_rx) = unbounded_channel();
+        tokio::spawn(super::run_disk_reader::<TestProfile>(
+            crate::watch::start(unbounded_channel().0, config_path.directory())
+                .expect("the watcher starts"),
+            disk_rx,
+            event_tx,
+            config_path,
+            crate::discover::globs_for_test(&source_files, ".").wrap_some(),
+        ));
+        let mut state =
+            IsographState::<TestProfile>::for_test(project.as_path(), &source_files, ".");
+        let mut is_known_after_change_of_link = async || {
+            disk_tx
+                .send(paths_changed(project.as_path(), &["link.iso"]))
+                .expect("the disk reader runs");
+            let event = event_rx.recv().await.expect("the disk reader runs");
+            handle(&mut state, event);
+            let input = state.compile_input();
+            isograph_compiler::file_contents(input.db, input.client, source_path("../shared.iso"))
+                .is_some()
+        };
+        assert!(is_known_after_change_of_link().await);
+        std::fs::remove_file(link).expect("the test owns the project");
+        assert!(!is_known_after_change_of_link().await);
     }
 
     #[tokio::test]
