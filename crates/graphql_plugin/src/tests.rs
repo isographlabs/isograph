@@ -192,3 +192,11 @@ fn a_second_definition_and_an_extension_of_another_type_are_errors() {
         .map(|(text, message)| (text, message.to_owned()))
     );
 }
+
+#[test]
+fn a_repeated_enum_value_is_an_error() {
+    assert_eq!(
+        errors("type Query enum A { B C B }"),
+        [("B", "`B` is defined more than once.".to_owned())]
+    );
+}

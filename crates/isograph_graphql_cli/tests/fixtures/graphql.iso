@@ -38,6 +38,15 @@ field Query_root.visits to Option<Array<DateTime>> @readonly @provided @descript
   "The visits of each week"
 )
 
+enum Role @readonly @description("The role of a user") {
+  ADMIN
+  Admin @description("The old name")
+  Asc
+  Asc_
+  GUEST
+  V_1536X1536
+}
+
 field Root.URL to Option<URL> @readonly @provided
 
 field Root._service to V_Service @readonly @provided
@@ -81,6 +90,8 @@ field User.height to Option<Number> @readonly @provided
 field User.isAdmin to Boolean @readonly @provided
 
 field User.name to Option<String> @readonly @provided
+
+field User.role to Role @readonly @provided
 
 field User.struct to Option<Number> @readonly @provided
 

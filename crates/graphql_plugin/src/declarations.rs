@@ -2,11 +2,11 @@ use std::collections::BTreeMap;
 
 use common_lang_types::{
     DescriptionValue, Diagnostic, EntityName, LibraryFunction, ProvidedEntity, ProvidedEntityBody,
-    ProvidedField, ProvidedMember, ProvidedStruct, SelectableName,
+    ProvidedField, ProvidedMember, ProvidedStruct, ProvidedVariant, SelectableName,
 };
 use graphql_schema_parser::{
-    Description, FieldDefinition, NullableTypeAnnotation, ObjectTypeDefinition, TypeAnnotation,
-    TypeDefinition,
+    Description, EnumTypeDefinition, FieldDefinition, NullableTypeAnnotation, ObjectTypeDefinition,
+    TypeAnnotation, TypeDefinition,
 };
 use intern::string_key::Intern;
 use iso_types::{EntityType, IsoType, array_type, option_type, root_type};
@@ -72,11 +72,11 @@ impl DeclarationReader<'_> {
         for (name, definition) in types {
             match definition {
                 TypeDefinition::Object(object) => self.add_object(name, object, query_type),
+                TypeDefinition::Enum(enum_) => self.add_enum(name, enum_),
                 // The author declares a custom scalar.
                 TypeDefinition::Scalar(_)
                 | TypeDefinition::Interface(_)
                 | TypeDefinition::Union(_)
-                | TypeDefinition::Enum(_)
                 | TypeDefinition::InputObject(_) => {}
             }
         }
@@ -137,6 +137,26 @@ impl DeclarationReader<'_> {
                 other_members: Vec::new(),
             }),
             description: description_value(object.description),
+        });
+    }
+
+    fn add_enum(&mut self, name: EntityName, enum_: &EnumTypeDefinition) {
+        let values = enum_.values.iter().map(|value| {
+            let value = value.item.reference();
+            (value.value.map(|name| name.0), value)
+        });
+        let variants = by_iso_name(values, NameKind::Variant, self.errors)
+            .into_iter()
+            .map(|(name, value)| ProvidedVariant {
+                name,
+                payload: None,
+                description: description_value(value.description),
+            })
+            .collect();
+        self.entities.push(ProvidedEntity {
+            name,
+            body: ProvidedEntityBody::Enum(variants),
+            description: description_value(enum_.description),
         });
     }
 

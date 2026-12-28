@@ -12,13 +12,14 @@ use span::{Span, WithSpan};
 pub(crate) enum NameKind {
     Entity,
     Selectable,
+    Variant,
 }
 
 impl NameKind {
     /// `name` with the smallest change that makes it valid in iso.
     fn valid_name(self, name: &str) -> String {
         match self {
-            Self::Entity => with_uppercase_start(name),
+            Self::Entity | Self::Variant => with_uppercase_start(name),
             Self::Selectable => name.to_owned(),
         }
     }
@@ -27,6 +28,7 @@ impl NameKind {
     fn compared_name(self, name: &str) -> String {
         match self {
             Self::Entity | Self::Selectable => name.to_ascii_lowercase(),
+            Self::Variant => name.to_owned(),
         }
     }
 }

@@ -28,6 +28,7 @@ type User implements Node {
   height: Float
   isAdmin: Boolean!
   friends: [User]
+  role: Role!
   field: Int
   fn: Int
   struct: Int
@@ -59,6 +60,20 @@ type option {
 
 type Mutation {
   deleteUser: User
+}
+
+"The role of a user"
+enum Role {
+  ADMIN
+  "The old name"
+  admin
+  _1536X1536
+  asc
+  Asc
+}
+
+extend enum Role {
+  GUEST
 }
 
 scalar date
