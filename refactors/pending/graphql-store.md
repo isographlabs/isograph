@@ -30,7 +30,7 @@ A `fn` has a step when its plan, or a plan below it that is not the plan of anot
 // from crates/iso_value_check/src/plugin.rs. `Plugin` gets `pub step: Option<PluginStep>`.
 pub struct PluginStep {
     pub function: LibraryFunction,
-    pub provides: &'static str, // the global that the value of the step is, which the app does not provide
+    pub provides: (&'static str, &'static str), // the global that the value of the step is, with its entity, which the app does not provide
     pub globals: &'static [(&'static str, &'static str)], // the globals of the app that the function receives, with the entity of each
     pub arguments: fn(&serde_json::Value, &[PluginFile<'_>], EntityName, &PlanRecords) -> Result<StepArguments, Diagnostic<()>>, // for one `fn` on a record of the entity
 }
@@ -56,7 +56,7 @@ export default (globals: { readonly graphqlStore: GraphQLStore; readonly graphql
 };
 ```
 
-- The generated module of a top-level `fn` calls the function of the step itself, here `request` of the library, which returns the view and its cleanup. `execute` and the steps of a plan therefore do not change, and only `LoadableStep` gets a member.
+- The generated module of a top-level `fn` calls the function of the step itself, here `request` of the library, which returns the view and its cleanup. `execute` and the other steps of a plan therefore do not change. Only `LoadableStep` gets a member, which `constructLoadable` calls for a `fn` in a selection set, where it passes the enclosing globals unchanged today.
 - The globals of the step are constant data of `Plugin` and not of `StepArguments`. `loadable_globals` of [global-variables.md](runtime/global-variables.md) walks declarations, also in a project with errors, where no plan exists. Where its walk finds `provides`, its result has `globals` of the step instead. The fields of the plugin declare only `graphql`.
 - `constant` is private between the plugin and its library. The text has `id` where the type has one and `__typename` where the type is an interface or a union, also where no reader selects them.
 
@@ -65,7 +65,7 @@ export default (globals: { readonly graphqlStore: GraphQLStore; readonly graphql
 - The value of the step is the view of its `fn`. The functions of the fields read the view and never the store.
 - When the `fn` starts, the view reads the store. If the store has a value for each field of the request, the view is complete, and no request is sent. Otherwise the view sends its request, which is the only one that it ever sends, and the library writes `data` of the answer into the store in one write.
 - The function of a field on `Root` supplies its value when the view is complete, so its reader gets a `PromiseWrapper`. Every value below is plain. A function finds its value by the key of the record, the iso name of its field and the values of its arguments. The generator passes the name, as in `readRecord('name')`. A record whose type has `id: String @id` is `{ id }`, and the ID is its key. Any other record is `{ key }`, and the library makes `key` from the key of the parent, the iso name of the field, its arguments and the position in a list.
-- If the network rejects or the answer has no `data`, the view has the error, each `PromiseWrapper` of the `fn` has it, and the store does not change. `errors` beside `data` are not kept.
+- If the network rejects or the answer has no `data`, the view has the error, each `PromiseWrapper` of the `fn` has it, and the store does not change. A view that another answer completed before its own answer arrived stays complete and drops that error. `errors` beside `data` are not kept.
 
 ```text
 PageA selects pet("1") { when Some { name } }, and PageB also selects species. The server has the name "Rex" when PageA asks and "Rex2" when PageB asks.
@@ -81,20 +81,20 @@ With the runtime as it is, the function of a field is called once, when its `fn`
 - A field of the plugin on a record that an author's field supplied, as in `favorite { name }` with the author's `field Root.favorite to Pet`: "`Pet.name` is read on a record of `Root.favorite`, which no request asks for."
 - A selection without an end, as in `field Pet.Chain { owners { pets { Chain } } }`: "A request has no end, because `Pet.Chain` selects itself below `Person.pets`."
 - A `fn` with a step in a selection set on a record other than `Root`: "A request starts at `Root`, and a `fn` that this `fn` reaches is on a `Pet`." The first two are errors of `plan_selections`, and this one is an error of `arguments`.
-- Needs approval: today only the generator reads plans, a plan exists only in a project without errors, and the key of the plan of a `fn` has no location. Core therefore adds a memo with the errors of `plugin_step` for the top-level `fn`s of a file. `compiler_errors_in_file` reads it, and it reports nothing while another check reports an error in any file. It reports each error at the literal of the top-level `fn` whose plan reaches the `fn` of the error.
+- Today only the generator reads plans, a plan exists only in a project without errors, and the key of the plan of a `fn` has no location. Where core reports these three errors is an entry of "Open".
 - The author loads a record again with `invalidate(graphqlStore, id)`, in a function that declares `graphqlStore: GraphQLStore @global`, followed by a `fn` that starts. `invalidate` removes the values of the record from the store. That `fn` finds the store incomplete and sends its request.
 
 ## Pull requests
 
 - The PRs of global variables come first, because the `ArgumentValue` of the compiler has no `Global` yet and the type of the globals of a `fn` is `{}`.
-- `@provided` on an `entity` (#2222) comes before PR 5, because `crates/isograph_compiler/src/validation.rs:496` rejects the three entities today.
+- A plugin cannot declare an entity with a TypeScript type today, because `crates/isograph_compiler/src/validation.rs:489` accepts `@provided` on an `entity` only for a built-in. A PR that lets a plugin give the type of an entity comes before PR 6, and it needs approval.
 
 1. `PlanVariable` and `plugin.rs` move to `iso_value_check`, because `PlanSelection` names `ArgumentValue`.
 2. Needs approval: `LoadableStep` has `globals`, and the generator prints `null`.
 3. Needs approval: `Plugin` has `step`, core has `plan_selections` and `plugin_step`, `loadable_globals` replaces the global that a step provides, and the generator prints the call of the step.
-4. Needs approval: the memo with the errors of `plugin_step` for a file.
-5. The crate `graphql_plugin` declares the three entities and the parameter `graphql`, and returns the step. Its tests use the pets schema and the eight public schemas.
-6. The package has the store, the view, `request`, `invalidate` and the six functions of the fields, which take the iso name of their field. The same PR has the generator that prints the name.
+4. Needs approval: core reports the errors of `plugin_step`.
+5. The package has the store, the view, `request`, `invalidate` and the six functions of the fields, which take the iso name of their field. The same PR has the generator that prints the name.
+6. The crate `graphql_plugin` declares the three entities and the parameter `graphql`, and returns the step. Its tests use the pets schema and the eight public schemas.
 7. The pages of `demos/pets` run against the local server, with one store for all routes or with a store for each.
 
 ## Decisions for the owner (the doc builds the first option of each)
@@ -112,5 +112,8 @@ With the runtime as it is, the function of a field is called once, when its `fn`
 ## Open
 
 - An open page does not show the new values of its view. For that, the object of every selection set, at every depth, has to be a cell that is built from its selections. A record that is replaced has to be constructed before the old one is cleaned up, and the subscribers have to be called after both. One write has to be one delivery across every view and every `fn` of a page.
+- Where core reports the three errors of a request. A memo that the errors of a file read cannot ask whether another file has an error, so the check needs another form.
 - An older answer that arrives late overwrites newer values.
 - A record without an ID has its position in a list in its key, so an item that moves takes the stored fields of its new position.
+- `arguments` needs the entity of the record of its `fn`, and the key of `plugin_step` does not have it. A `fn` in the definition of `field<T> T.x` has no one entity.
+- `invalidate` takes an ID, so a field on `Root`, such as `pets(filter)`, cannot be loaded again.
