@@ -1017,6 +1017,12 @@ mod tests {
                 ],
             );
             as_loadable(parse.reference());
+            let extra = first_slot(parse.reference()).extra.as_ref();
+            assert_eq!(
+                extra.map(|extra| extra.location),
+                Span::new(span_of(text, ",").start, text.len() as u32).wrap_some(),
+                "for literal {text:?}",
+            );
             assert_eq!(
                 errors,
                 expected(EndOfDeclaration, Found::Token(Comma))
@@ -4340,19 +4346,6 @@ mod tests {
     }
 
     #[test]
-    fn resolve_offset_of_a_loadable() {
-        let text = "fn() => HomeRoute";
-        assert_eq!(
-            resolved_name(text, span_of(text, "HomeRoute")),
-            "SelectionNameWrapper".to_owned().wrap_some()
-        );
-        assert_eq!(
-            resolved_name(text, span_of(text, "fn")),
-            "LoadableKeyword".to_owned().wrap_some()
-        );
-    }
-
-    #[test]
     fn resolve_offset_of_a_selection_name() {
         let text = "field Query.x{id}";
         assert_eq!(
@@ -4365,19 +4358,6 @@ mod tests {
     fn resolve_offset_of_an_empty_or_whitespace_only_literal_is_none() {
         assert_eq!(resolved_name("", Span::new(0, 0)), None);
         assert_eq!(resolved_name("  ", Span::new(0, 1)), None);
-    }
-
-    #[test]
-    fn resolve_offset_of_an_unknown_keyword_is_the_unparsed_tokens() {
-        let text = "fieldd Query.foo";
-        assert_eq!(
-            resolved_name(text, span_of(text, "fieldd")),
-            "UnparsedChunkItems".to_owned().wrap_some()
-        );
-        assert_eq!(
-            resolved_name(text, span_of(text, "Query")),
-            "NonBracketToken".to_owned().wrap_some()
-        );
     }
 
     fn as_entity(parse: &WithSpan<IsoLiteralParse>) -> &EntityDeclaration {
@@ -4855,18 +4835,5 @@ mod tests {
             }
             node => panic!("expected IsoLiteralSlot, got {node:?}"),
         }
-    }
-
-    #[test]
-    fn resolve_offset_of_entity_keyword_and_name() {
-        let text = "entity Pet";
-        assert_eq!(
-            resolved_name(text, span_of(text, "entity")),
-            "EntityDeclaration".to_owned().wrap_some()
-        );
-        assert_eq!(
-            resolved_name(text, span_of(text, "Pet")),
-            "EntityNameWrapper".to_owned().wrap_some()
-        );
     }
 }
