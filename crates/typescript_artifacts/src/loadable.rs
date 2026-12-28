@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use common_lang_types::{DiagnosticResult, LoadableText, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
@@ -8,8 +10,8 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::built_in::ROOT_VALUE;
-use crate::identifier::{Identifier, NotIdentifierNameError, PropertyName};
-use crate::imports::{LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
+use crate::identifier::{Identifier, PropertyName};
+use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, TypeOwner};
 use crate::module::{
     ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, MemberExpression,
     TupleMember, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
@@ -19,7 +21,7 @@ use crate::param_type::item_type;
 use crate::{TypeScriptLiteralContext, printed, swc};
 
 const PARAMETERS: &str = "parameters";
-const ENVIRONMENT: &str = "environment";
+const GLOBALS: &str = "globals";
 
 #[memo(raw)]
 pub(crate) fn loadable_artifact<TProfile: CompilationProfile>(
@@ -34,8 +36,8 @@ where
 }
 
 /// The module `loadables/<hash>/loadable.ts` default-exports a function
-/// that runs the loadable's plan on the value of `Root`, in the store of the
-/// environment and with the arguments that it receives.
+/// that runs the loadable's plan on the value of `Root`, with the globals and
+/// the arguments that it receives.
 pub(crate) fn loadable_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -54,7 +56,7 @@ where
         }
         .boxed(),
     );
-    let environment = environment_parameter(&mut imports)?;
+    let globals = globals_parameter(&mut imports)?;
     let function = literal_function_type(db, client, loadable, &mut imports)?;
     let (rest, arguments) = if function.params.is_empty() {
         (None, Expression::Array(Vec::new()))
@@ -79,11 +81,19 @@ where
     };
     let executed = Expression::Call(
         CallExpression {
-            callee: member(
-                member(Expression::Identifier(environment.name), "store")?,
-                "execute",
-            )?,
-            args: vec![member(plan, STEPS)?, arguments, ROOT_VALUE],
+            callee: imports.runtime_function(RuntimeFunctionName::Execute)?,
+            args: vec![
+                Expression::Member(
+                    MemberExpression {
+                        object: plan,
+                        property: STEPS.parse::<PropertyName>()?,
+                    }
+                    .boxed(),
+                ),
+                arguments,
+                Expression::Identifier(globals.name),
+                ROOT_VALUE,
+            ],
         }
         .boxed(),
     );
@@ -91,7 +101,7 @@ where
     let items = TypeScriptItem::ExportDefault(Expression::Arrow(
         ArrowFunction {
             type_params: function.type_params,
-            params: environment.wrap_vec(),
+            params: globals.wrap_vec(),
             rest,
             return_type: None,
             body: Expression::As(
@@ -113,18 +123,6 @@ where
     .wrap_ok()
 }
 
-/// `<object>.<property>`
-fn member(object: Expression, property: &str) -> Result<Expression, NotIdentifierNameError> {
-    Expression::Member(
-        MemberExpression {
-            object,
-            property: property.parse::<PropertyName>()?,
-        }
-        .boxed(),
-    )
-    .wrap_ok()
-}
-
 pub fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {
     GeneratedFile::Module(GeneratedModule::Loadables(loadable_hash(text))).path()
 }
@@ -135,28 +133,26 @@ pub fn loadable_function_type_text<TProfile: CompilationProfile>(
     loadable: &ReaderLoadable<VariableName>,
 ) -> DiagnosticResult<String> {
     let mut imports = ModuleImports::default();
-    let environment = environment_parameter(&mut imports)?;
+    let globals = globals_parameter(&mut imports)?;
     let function = literal_function_type(db, client, loadable, &mut imports)?;
     let function = FunctionType {
-        params: std::iter::once(environment)
-            .chain(function.params)
-            .collect(),
+        params: std::iter::once(globals).chain(function.params).collect(),
         ..function
     };
     swc::type_text(TypeScriptType::Function(function.boxed()).reference())
 }
 
-/// `environment: Environment`
-fn environment_parameter(imports: &mut ModuleImports) -> DiagnosticResult<TypedName> {
+/// `globals: {}`
+fn globals_parameter(imports: &mut ModuleImports) -> DiagnosticResult<TypedName> {
     TypedName {
-        name: imports.identifier(LocalName::Generated(ENVIRONMENT))?,
-        type_: imports.runtime_type(RuntimeTypeName::Environment)?,
+        name: imports.identifier(LocalName::Generated(GLOBALS))?,
+        type_: TypeScriptType::Object(BTreeMap::new()),
     }
     .wrap_ok()
 }
 
-/// The type of the function of a top-level `fn`, without its environment
-/// parameter.
+/// The type of the function of a top-level `fn`, without its parameter for the
+/// globals.
 fn literal_function_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

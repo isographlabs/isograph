@@ -5,7 +5,6 @@ import { Suspense, useEffect, useState } from 'react';
 import { brand } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type { TermId } from '../__isograph/types';
-import { environment } from '../environment';
 import { log } from '../log';
 import { disposeStorage, favoriteIds } from '../storage';
 import { Log } from './Log';
@@ -32,24 +31,15 @@ const tabs: ReadonlyArray<{
 function load(route: Route) {
   switch (route.kind) {
     case 'Gallery':
-      return iso(`fn(termId: TermId) => GalleryPage(termId)`)(
-        environment,
-        route.termId,
-      );
+      return iso(`fn(termId: TermId) => GalleryPage(termId)`)({}, route.termId);
     case 'Lineage':
-      return iso(`fn(termId: TermId) => LineagePage(termId)`)(
-        environment,
-        route.termId,
-      );
+      return iso(`fn(termId: TermId) => LineagePage(termId)`)({}, route.termId);
     case 'MountRushmore':
-      return iso(`fn() => MountRushmorePage`)(environment);
+      return iso(`fn() => MountRushmorePage`)({});
     case 'Favorites':
       return loadFavoritesPage(favoriteIds());
     case 'Timeline':
-      return iso(`fn(pageSize: Number) => TimelinePage(pageSize)`)(
-        environment,
-        10,
-      );
+      return iso(`fn(pageSize: Number) => TimelinePage(pageSize)`)({}, 10);
   }
 }
 

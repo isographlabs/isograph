@@ -2,7 +2,7 @@ import { joinCleanups, type ItemCleanupPair } from '@isograph/disposable-types';
 import { beforeEach, describe, expect, expectTypeOf, test } from 'vitest';
 import {
   applyDirectly,
-  createNoopStore,
+  execute as executeWithGlobals,
   getPromiseState,
   readFields,
   readMatch,
@@ -18,13 +18,16 @@ import {
   type PromiseWrapper,
   type ReadonlyCell,
   type SelectionName,
-  type Store,
   type ValueIndex,
   type VariableIndex,
 } from '../src/index';
 import type { ExecutionPlan } from '../src/executionPlan';
 
-const { execute } = createNoopStore();
+const execute = (
+  plan: ExecutionPlan,
+  variables: ReadonlyArray<unknown>,
+  record: unknown,
+) => executeWithGlobals(plan, variables, {}, record, []);
 
 let log: Array<string> = [];
 beforeEach(() => {
@@ -232,7 +235,7 @@ const constructionsOf = (name: string): ReadonlyArray<string> =>
 
 test('the values and the variables of a plan reject the index of the other', () => {
   type Values = Parameters<ReturnType<typeof readFields>>[0]['values'];
-  type Variables = Parameters<Store['execute']>[1];
+  type Variables = Parameters<typeof executeWithGlobals>[1];
   expectTypeOf<Values[ValueIndex]>().toBeUnknown();
   expectTypeOf<Variables[VariableIndex]>().toBeUnknown();
   // @ts-expect-error
@@ -247,7 +250,7 @@ test('a `fn` whose plan has no value throws', () => {
   );
 });
 
-describe('createNoopStore', () => {
+describe('execute', () => {
   describe('one record', () => {
     const threeSteps = (): ExecutionPlan => [
       {
@@ -436,6 +439,59 @@ describe('createNoopStore', () => {
         object: { key: 'a' },
         list: ['b'],
       });
+    });
+
+    test('a field receives a global, also inside a list, on a nested record and in a `fn` in a selection set', () => {
+      const cache = {};
+      const global = { kind: 'Global' as const, name: 'cache' };
+      const step: ExecutionPlan[number] = {
+        kind: 'ConstructOpaqueField',
+        field: ({ parameters }: Input) => parameters,
+        selfKey: null,
+        args: { cache: global, list: { kind: 'List', value: [global] } },
+        data: null,
+      };
+      const plan: ExecutionPlan = [
+        step,
+        {
+          kind: 'ConstructField',
+          field: () => applyDirectly(null),
+          selfKey: null,
+          args: {},
+          data: null,
+          nested: () => ({
+            steps: [step],
+            selectionSets: [readFields([select('received', 0)])],
+          }),
+        },
+        {
+          kind: 'Loadable',
+          plan: () => ({ steps: [step], selectionSets: [] }),
+          capturedVariables: [],
+          capturedValues: [],
+        },
+        {
+          kind: 'ConstructOpaqueField',
+          field: selected,
+          selfKey: null,
+          args: {},
+          data: [select('own', 0), select('nested', 1), select('later', 2)],
+        },
+      ];
+      type Received = {
+        readonly cache: unknown;
+        readonly list: ReadonlyArray<unknown>;
+      };
+      const [value] = executeWithGlobals(plan, [], { cache }, null);
+      const { own, nested, later } = value as {
+        readonly own: Received;
+        readonly nested: { readonly received: Received };
+        readonly later: () => ItemCleanupPair<Received>;
+      };
+      for (const received of [own, nested.received, later()[0]]) {
+        expect(received.cache).toBe(cache);
+        expect(received.list[0]).toBe(cache);
+      }
     });
 
     test('a field of a step without arguments receives empty parameters', () => {

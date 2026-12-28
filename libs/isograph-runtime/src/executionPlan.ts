@@ -157,6 +157,7 @@ type SelectionData = { readonly [alias: SelectionName]: unknown };
 
 type ArgumentValue =
   | { readonly kind: 'Variable'; readonly index: VariableIndex }
+  | { readonly kind: 'Global'; readonly name: string }
   | {
       readonly kind: 'Literal';
       readonly value: string | number | boolean | null;
@@ -169,6 +170,11 @@ type ArgumentValue =
 
 /** An array of variables. Only a `VariableIndex` can read from it. */
 type Variables = { readonly [index: VariableIndex]: unknown };
+
+/**
+ * The first argument of a top-level `fn`. Fields receive its values unchanged.
+ */
+type Globals = { readonly [name: string]: unknown };
 
 type FieldInput = {
   /**
@@ -328,41 +334,23 @@ type DisposableOpaqueFieldFn<TInput> = (
   input: TInput,
 ) => ItemCleanupPair<unknown>;
 
-/** The first argument of a top-level `fn`. */
-export type Environment = { readonly store: Store };
-
 /**
- * Runs `plan` on `record` and can keep what the plan constructs. The caller
- * must run the returned cleanup exactly once.
+ * Runs the plan of a `fn` on `record`. The caller must run the returned cleanup
+ * exactly once. A field or reader that throws during construction prevents the
+ * caller from receiving the cleanup for earlier steps. A cleanup that throws
+ * stops the reverse walk.
  */
-export type Store = {
-  readonly execute: (
-    plan: ExecutionPlan,
-    variables: Variables,
-    record: unknown,
-  ) => ItemCleanupPair<unknown>;
-};
-
-/**
- * The returned store keeps nothing, so each call constructs everything. A field
- * or reader that throws during construction prevents the caller from receiving
- * the cleanup for earlier steps. A cleanup that throws stops the reverse walk.
- */
-export function createNoopStore(): Store {
-  return {
-    execute: (plan, variables, record) => execute(plan, variables, record, []),
-  };
-}
-
-function execute(
+export function execute(
   plan: ExecutionPlan,
   variables: Variables,
+  globals: Globals,
   record: unknown,
-  capturedValues: ReadonlyArray<unknown>,
+  capturedValues: ReadonlyArray<unknown> = [],
 ): ItemCleanupPair<unknown> {
   const [{ values }, dispose] = runPlan(
     plan,
     variables,
+    globals,
     record,
     capturedValues,
   );
@@ -380,6 +368,7 @@ function execute(
 function runPlan(
   plan: ExecutionPlan,
   variables: Variables,
+  globals: Globals,
   record: unknown,
   capturedValues: ReadonlyArray<unknown>,
 ): ItemCleanupPair<
@@ -396,6 +385,7 @@ function runPlan(
         constructLoadable(
           step,
           variables,
+          globals,
           values,
           record,
           cleanups,
@@ -409,7 +399,7 @@ function runPlan(
         step.data == null
           ? null
           : createConstantCell(selectionData(step.data, values)),
-      parameters: substitute(step.args, variables),
+      parameters: substitute(step.args, variables, globals),
       self:
         step.selfKey == null
           ? record
@@ -424,6 +414,7 @@ function runPlan(
             callField(step, input, addCleanup),
             step,
             variables,
+            globals,
           ),
         );
         break;
@@ -496,10 +487,11 @@ function pushSelectionSetResults(
   constructedField: ConstructedField<unknown, unknown>,
   step: ConstructFieldStep | ConstructDisposableFieldStep,
   variables: Variables,
+  globals: Globals,
 ): CleanupFn {
   const { steps, selectionSets } = step.nested();
   const [constructed, dispose] = constructedField.mergedSelectionSet((record) =>
-    runPlan(steps, variables, record, []),
+    runPlan(steps, variables, globals, record, []),
   );
   for (const read of selectionSets) {
     mutableValues.push(constructedField.readerSelectionSet(constructed, read));
@@ -511,6 +503,7 @@ function pushSelectionSetResults(
 function constructLoadable(
   step: LoadableStep,
   variables: Variables,
+  globals: Globals,
   values: Values,
   record: unknown,
   mutableCleanups: Set<CleanupFn>,
@@ -529,6 +522,7 @@ function constructLoadable(
     const [value, dispose] = execute(
       step.plan().steps,
       [...capturedVariables, ...parameters],
+      globals,
       record,
       capturedValues,
     );
@@ -568,30 +562,37 @@ function selectionData(
 function substitute(
   args: Args,
   variables: Variables,
+  globals: Globals,
 ): FieldInput['parameters'] {
   return Object.fromEntries(
     Object.entries(args).map(([name, value]) => [
       name,
-      argumentValue(value, variables),
+      argumentValue(value, variables, globals),
     ]),
   );
 }
 
-function argumentValue(value: ArgumentValue, variables: Variables): unknown {
+function argumentValue(
+  value: ArgumentValue,
+  variables: Variables,
+  globals: Globals,
+): unknown {
   switch (value.kind) {
     case 'Variable':
       return variables[value.index];
+    case 'Global':
+      return globals[value.name];
     case 'Literal':
       return value.value;
     case 'Object':
       return Object.fromEntries(
         value.value.map(([name, entry]) => [
           name,
-          argumentValue(entry, variables),
+          argumentValue(entry, variables, globals),
         ]),
       );
     case 'List':
-      return value.value.map((item) => argumentValue(item, variables));
+      return value.value.map((item) => argumentValue(item, variables, globals));
   }
 }
 

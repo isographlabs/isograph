@@ -1,8 +1,7 @@
 export {
   applyDirectly,
   type ConstructedField,
-  createNoopStore,
-  type Environment,
+  execute,
   type NestedPlan,
   readFields,
   readMatch,
@@ -12,7 +11,6 @@ export {
   selectMember,
   type SelectionName,
   selectVariant,
-  type Store,
   type ValueIndex,
   type VariableIndex,
   wholeRecord,
