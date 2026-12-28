@@ -4,7 +4,7 @@ A selection does two things. It loads a field, and then it reads the value. Two 
 
 - `foo` loads and reads. The reader gets the value.
 - `loadable foo` leaves out the load. The reader gets a function, and calls it to load.
-- `readable foo` leaves out the read. The reader gets the [cell](store.md) that holds the value, and reads it with `useCell`.
+- `readable foo` leaves out the read. The reader gets the [cell](../../pending/runtime/store.md) that holds the value, and reads it with `useCell`.
 
 A cell holds a value that can change, such as whether a president is a favorite. `readable` also works in front of a set: `readable { name isFavorite }` gives one cell that holds the whole object.
 
@@ -101,7 +101,7 @@ field Root.Page readable {
 }
 ```
 
-Suppose that `term` is in a cell, the user zooms in, and the term is fetched again. The runtime gets a new term and does not know that it is the same one. It constructs `ZoomablePortrait` again, React mounts a new component, and the zoom is back at 1. `readable` neither causes this nor fixes it. [mutations.md](mutations.md) discusses what a fix needs.
+Suppose that `term` is in a cell, the user zooms in, and the term is fetched again. The runtime gets a new term and does not know that it is the same one. It constructs `ZoomablePortrait` again, React mounts a new component, and the zoom is back at 1. `readable` neither causes this nor fixes it. [mutations.md](../../pending/runtime/mutations.md) discusses what a fix needs.
 
 The demo itself gains little, because its cells hold single values. The gain comes with refetching. The field that fetches gets `@cell`, the page that selects it gets one `readable` and one `useCell`, and every field below stays as it is. An application that never refetches writes neither word.
 
@@ -115,7 +115,7 @@ The demo itself gains little, because its cells hold single values. The gain com
 
 ### The grammar and the values
 
-`readable` stands in front of a selection, and the result is a selection. It also stands in front of the set of a field. When `readable` is the keyword and when it is the name of a field follows the rule for `loadable` in [loadable-positions.md](../language/loadable-positions.md#fields-with-the-name-of-a-keyword): it is the keyword directly before a name and before a set, and `readable(id)`, `readable<T>` and `readable` alone are fields. A field `readable` without arguments and type arguments cannot be selected with a set.
+`readable` stands in front of a selection, and the result is a selection. It also stands in front of the set of a field. When `readable` is the keyword and when it is the name of a field follows the rule for `loadable` in [loadable-positions.md](../../pending/language/loadable-positions.md#fields-with-the-name-of-a-keyword): it is the keyword directly before a name and before a set, and `readable(id)`, `readable<T>` and `readable` alone are fields. A field `readable` without arguments and type arguments cannot be selected with a set.
 
 - The value of `readable S` is a `ReadonlyCell` of the value of `S`, for every selection `S`.
 - If `S` is a field with `@cell` and without `to`, the value is the same cell that the function returned. It has `set` if the author returned a `Cell`. An author who does not want readers to write returns a `ReadonlyCell`.
@@ -311,7 +311,7 @@ A component of upstream reads its set from the store, subscribes, and gets plain
 
 ## Steps
 
-Each step is one small PR. No step depends on [implicit-root.md](../../past/language/implicit-root.md). Steps 5 and later are worth building with the first refetch, because `useCell(data.zoom)` works today.
+Each step is one small PR. No step depends on [implicit-root.md](../language/implicit-root.md). Steps 5 and later are worth building with the first refetch, because `useCell(data.zoom)` works today.
 
 1. `ReadonlyCell` exists, and `useCell` accepts one. Behavior-preserving addition.
 2. The runtime runs the steps `Construct`, `ConstructDisposable` and `Select`, next to the old ones. Unused addition with tests. It depends on nothing.
@@ -326,4 +326,4 @@ Each step is one small PR. No step depends on [implicit-root.md](../../past/lang
 11. `readable` works in front of every selection, and a missing `readable` is an error. It depends on steps 7, 8 and 10.
 12. `readable` stands in front of the set of a field, and the demo's `Portrait` uses it. It depends on step 11.
 13. A field with `to` can have `@cell`, and the runtime exports `mapCell`. The demo gets a term that is fetched again. It depends on step 11.
-14. `readable` works inside `loadable`. It depends on step 11 and on step 5 of [loadable.md](../../past/language/loadable.md).
+14. `readable` works inside `loadable`. It depends on step 11 and on step 5 of [loadable.md](../language/loadable.md).
