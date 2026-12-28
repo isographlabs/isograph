@@ -39,7 +39,7 @@ Memos take `&IsographDb<TProfile>`. `set` and `remove` take `&mut` and panic if 
 
 A source is an input fact. Disk contents and open editor buffers are sources. The config is a singleton source.
 
-The inner model does not know about the filesystem. A `DiskFile` is a row in the database, not a path the compiler opens. The watcher and the editor adapter observe the OS and intern facts. Memos read those facts. They do not open a path. Only `artifact_folder`, `built_ins_path` and `source_file_paths` read where the config file is.
+The inner model does not know about the filesystem. A `DiskFile` is a row in the database, not a path the compiler opens. The watcher and the editor adapter observe the OS and intern facts. Memos read those facts. They do not open a path. Only `artifact_folder`, `built_ins_path`, `source_file_paths` and `file_reports` read where the config file is.
 
 `PathBuf` and `AbsolutePath` are OS paths. They belong on events and in the outer process. One of them on a source key, a tracked map, or a memo argument is a leak of the filesystem into the inner model.
 
@@ -52,10 +52,11 @@ pub struct RelativePathToSourceFile(StringKey);
 struct DiskFile {
     #[key]
     path: RelativePathToSourceFile,
-    contents: String,
+    /// The text, or the error of the last attempt to read it.
+    contents: DiagnosticResult<String>,
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 struct EditorBufferKey {
     client: ClientId,
     path: RelativePathToSourceFile,
@@ -67,7 +68,16 @@ struct EditorBuffer {
     key: EditorBufferKey,
     contents: String,
 }
+
+#[derive(Clone, PartialEq, Eq, Source)]
+struct EditorBufferLanguage {
+    #[key]
+    key: EditorBufferKey,
+    language: DocumentLanguage,
+}
 ```
+
+`didOpen` sets the `EditorBufferLanguage` of a buffer, which is `Markdown` or `HostLanguage`. The memo `document_language` reads it.
 
 The `#[key]` field is the identity of the source. Under the hood that identity is a `Key`: the hash of `TypeId<T>` plus the `#[key]` field. Two `DiskFile` values with the same path are the same source. `db.set` of a `DiskFile` with that path replaces the previous one.
 
@@ -83,7 +93,7 @@ A path is not a proof. Looking up by path can miss and return `None`. `#[derive(
 
 A path may have a `DiskFile`, one `EditorBuffer` per client that has it open, both, or neither. A read of file text through `file_contents(db, client, path)` reads client `c`'s `EditorBuffer` if present, otherwise `DiskFile`. The path of `built_ins.iso`, which the memo `built_ins_path` returns, is the exception: its text is a constant of the compiler, whatever is on disk or in a buffer. The compiler is another client, `IsographState.compiler_client`.
 
-A singleton has no key field. There is at most one. `ConfigFile` and `CurrentWorkingDirectory` are singletons. `ConfigFile` holds the text of the config, or the message of the error that reading or checking it gave. `handle` sets it again after each edit of the config. The memos `compiler_config`, `project_globs` and `artifact_folder` derive the settings from it. Each of them returns the error of an invalid config. `CurrentWorkingDirectory` is the parent directory of the config file, interned at process start. `handle` reads it to convert the `AbsolutePath` of an event. Three memos read it. `artifact_folder` joins it with the output directory of the config. `built_ins_path` computes the path of `built_ins.iso` relative to it. `source_file_paths` matches each path with the globs of the config. The `ArtifactFolder` that `artifact_folder` returns also holds the config directory. `source_from_artifact_folder` in `typescript_artifacts` takes the directory from there to compute the import of a source file. If the artifact folder is outside of the config directory, that import contains the name of the config directory. The other memos receive `RelativePathToSourceFile` as an argument.
+A singleton has no key field. There is at most one. `ConfigFile` and `CurrentWorkingDirectory` are singletons. `ConfigFile` holds the text of the config, or the message of the error that reading or checking it gave. `handle` sets it again after each edit of the config. The memos `compiler_config`, `project_globs` and `artifact_folder` derive the settings from it. Each of them returns the error of an invalid config. `CurrentWorkingDirectory` is the parent directory of the config file, interned at process start. `handle` reads it to convert the `AbsolutePath` of an event. Four memos read it. `artifact_folder` joins it with the output directory of the config. `built_ins_path` computes the path of `built_ins.iso` relative to it. `source_file_paths` matches each path with the globs of the config. `file_reports` in `isograph_cli` makes the absolute path of each file with an error. The `ArtifactFolder` that `artifact_folder` returns also holds the config directory. `source_from_artifact_folder` in `typescript_artifacts` takes the directory from there to compute the import of a source file. If the artifact folder is outside of the config directory, that import contains the name of the config directory. The other memos receive `RelativePathToSourceFile` as an argument.
 
 ## Memo
 
@@ -93,13 +103,21 @@ fn extract_iso_literals<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     path: RelativePathToSourceFile,
-) -> Option<Vec<IsoLiteralExtraction<TProfile::HostLanguage>>> {
+) -> Option<ExtractedIsoLiterals<TProfile::HostLanguage>> {
     let contents = file_contents(db, client, path).as_ref()?;
-    TProfile::HostLanguage::extract_iso_literals_from_text(contents).wrap_some()
+    let path = Path::new(path.lookup());
+    match IsoSourceKind::of_path(path) {
+        IsoSourceKind::Embedded => {
+            TProfile::HostLanguage::extract_iso_literals_from_text(path, contents)
+        }
+        // A `.iso` file. Each declaration is a literal.
+        IsoSourceKind::Standalone => { ... }
+    }
+    .wrap_some()
 }
 ```
 
-pico rewrites the return to `&T`. First argument is `&Database`. There is no `&self`. `HostLanguage::extract_iso_literals_from_text(contents: &str)` is a plain associated function, not a memo; the memo is generic over the profile and calls the profile's host language.
+pico rewrites the return to `&T`. First argument is `&Database`. There is no `&self`. `HostLanguage::extract_iso_literals_from_text(path: &Path, contents: &str)` is a plain associated function, not a memo; the memo is generic over the profile and calls the profile's host language.
 
 The first argument is `&Database`. The rest are the key, at most eight of them. pico hashes the function identity (the signature text at expansion) plus those arguments. That tuple (`DerivedNodeDescriptor`) identifies the memo's derived node. A type parameter is not an argument. `IsographDb<TProfile>` is a different database type per profile, same as isograph `IsographDatabase<TCompilationProfile>`.
 
@@ -115,7 +133,7 @@ The result is owned. A memo cannot return a `&str` into a `DiskFile` or an `Edit
 
 A memo that does not return every time it is called with the same key is a bug. Cycles panic.
 
-A memo that returns the whole project schema is one derived node. A change to one file invalidates it. `client_selectable_declaration(db, parent, name)` is keyed by the name the caller already has. isograph inlined a memo that returned a `Schema`.
+A memo that returns the whole project schema is one derived node. A change to one file invalidates it. `entity_definition(db, client, name)` is keyed by the name the caller already has. isograph inlined a memo that returned a `Schema`.
 
 ## Key
 
@@ -125,12 +143,12 @@ Public APIs take one of:
 
 - `client` and `path`
 - `client`, `path`, and a position
-- `EntityName`
-- `EntityName` and `SelectableName`
+- `client` and `EntityName`
+- `client` and `SelectableKey`, which holds the parent of a selectable and its `SelectableName`
 
-The APIs that read file text take `client`: semantic tokens and file diagnostics take `client` and `path`; hover, goto definition, and completion take `client`, `path`, and a position. The hover chain takes `lsp_types::Position`. Entity lookup takes `EntityName`. Selectable lookup takes `EntityName` and `SelectableName`.
+The APIs that read file text take `client`: semantic tokens and file diagnostics take `client` and `path`; hover, goto definition, and completion take `client`, `path`, and a position. The hover chain takes `lsp_types::Position`. Entity lookup takes `client` and `EntityName`. Selectable lookup takes `client` and `SelectableKey`.
 
-The literal text as a parse intern is how those public functions share a parse. `LiteralId` is the client, the path and the index of a literal in its file. The compiler and the editor pass it between functions. A request still has a path and a position. A literal inserted above changes the `LiteralId` of each later literal in the file, so `declaration_index` runs again, and `literals_declaring` runs again for every name. Parse is interned on the literal text, not on `LiteralId`.
+The literal text as a parse intern is how those public functions share a parse. `LiteralId` is the client, the path and the index of a literal in its file. The compiler and the editor pass it between functions. A request still has a path and a position. A literal inserted above changes the `LiteralId` of each later literal in the file, so `declaration_index` runs again, and `literals_declaring_entity` and `literals_defining` run again for every name. Parse is interned on the literal text, not on `LiteralId`.
 
 Arguments that are `SourceId<T>` or `MemoRef<T>` are identities already. They are `Copy`. pico never clones them. `RelativePathToSourceFile` is an interned string and `Copy`. Everything else (`String`, interned names) is hashed and interned as a param. A `PathBuf` param is the filesystem leak: pico would hash and clone an OS path on every execute.
 
@@ -140,7 +158,7 @@ A memo result `T` is stored once in that derived node and returned as `&T`.
 
 A value read from the database is not an argument to another function that has `db`. The argument is the identity the caller already has (`client` and `path`, `LiteralId`, `EntityName`). The inner function reads again.
 
-Source text is `file_contents(db, client, path)`. A function that needs the file takes `client` and `path` and calls `file_contents`. Memos get the text only from `file_contents`. It calls `read_file`, which reads `DiskFile.contents` and `EditorBuffer.contents`, and returns a constant for the path of `built_ins.iso`. The caller does not read the file and pass `contents`. Hover is `client`, `path`, and a position. Semantic tokens for a file is `client` and `path`. Neither takes the file text. `iso_literal_line_index` and `extract_iso_literals` read the file. `iso_literal_line_index` stores the `LineIndex` of the text from the start of the file through the end of the last iso literal. A helper they call that also takes `db` takes `client` and `path` and reads the file itself.
+Source text is `file_contents(db, client, path)`. A function that needs the file takes `client` and `path` and calls `file_contents`. Memos get the text only from `file_contents`. It calls `read_file`, which reads `DiskFile.contents` and `EditorBuffer.contents`, and returns a constant for the path of `built_ins.iso`. The caller does not read the file and pass `contents`. Hover is `client`, `path`, and a position. Semantic tokens for a file is `client` and `path`. Neither takes the file text. `iso_literal_line_index` and `extract_iso_literals` read the file. `iso_literal_line_index` stores the `LineIndex` of the text from the start of the file through the end of the last iso literal or, in a `.iso` file, the last comment. A helper they call that also takes `db` takes `client` and `path` and reads the file itself.
 
 File text as a `String` memo argument is an interned owned param: a new intern per unique file, cloned on every execute. `path` is `Copy`. `db.get` records the source on the memo that uses the text. If the parent reads the file and passes the string, the child's key is the whole file (every edit is a new derived node) and the child does not record a dependency on `file_contents`.
 
@@ -157,7 +175,8 @@ File text is a source. Extracting the literals in a file is a memo. The literals
 ```text
 extract_iso_literals(client, path)
   -> file_contents(client, path)
-  + TProfile::HostLanguage::extract_iso_literals_from_text(&str)
+  + TProfile::HostLanguage::extract_iso_literals_from_text(&Path, &str) for a host file
+  + standalone_items(&str) for a .iso file
 
 document_iso_literals(client, path)
   -> document_language(client, path)
@@ -169,6 +188,7 @@ iso_literal_at_lsp_position(client, path, Position)
   -> byte_offset_at_lsp_position(client, path, Position)
     -> iso_literal_line_index(client, path)
       -> document_iso_literals(client, path)
+      + comment_tokens(client, path)
       + file_contents(client, path)
   + document_iso_literals(client, path)
   + the literal whose text contains the offset
@@ -187,11 +207,18 @@ Semantic tokens for a file (file-semantic-tokens.md):
 lsp_semantic_tokens_for_file(client, path)
   -> document_iso_literals(client, path)
   + parsed_iso_literal(text) for each literal
+  + selectable_kinds_in_literal(client, text) for each literal
+  + comment_tokens(client, path)
   + iso_literal_line_index(client, path)
 
 iso_literal_line_index(client, path)
   -> document_iso_literals(client, path)
+  + comment_tokens(client, path)
   + file_contents(client, path)
+
+comment_tokens(client, path)
+  -> document_language(client, path)
+  + file_contents(client, path) for a .iso file
 ```
 
 Formatting and `willSaveWaitUntil` (`format_iso_literals(db, client, path)`) read the same memos.
@@ -216,15 +243,15 @@ The compile reads `iso_literals_in_file`, which has the `context` that the schem
 struct IsoLiteralStartIndex(pub usize);
 
 #[derive(Clone, PartialEq, Eq)]
-struct IsoLiteralExtraction {
-    literal: IsoLiteral,
+struct IsoLiteralExtraction<THostLanguage: HostLanguage> {
+    literal: IsoLiteral<THostLanguage::LiteralContext>,
     iso_literal_start_index: IsoLiteralStartIndex,
 }
 
 #[derive(Clone, PartialEq, Eq)]
-struct IsoLiteral {
+struct IsoLiteral<TLiteralContext> {
     iso_literal_text: String,
-    context: Option<LiteralContext>,
+    context: Option<TLiteralContext>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -256,29 +283,32 @@ fn iso_literal_at_lsp_position<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
-) -> Option<(LiteralId, Span)> {
+) -> Option<(LiteralId, LiteralSpan)> {
     let offset = byte_offset_at_lsp_position(db, client, path, position)?;
+    iso_literal_at_file_offset(db, client, path, offset)
+}
+
+fn iso_literal_at_file_offset<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+    offset: FileOffset,
+) -> Option<(LiteralId, LiteralSpan)> {
     let literals = document_iso_literals(db, client, path).as_ref()?;
-    literals
-        .iter()
-        .enumerate()
-        .find_map(|(index, literal)| {
-            let within = offset.checked_sub(literal.iso_literal_start_index.0 as u32)?;
-            let character = literal
-                .iso_literal_text
-                .get(within as usize..)?
-                .chars()
-                .next()?;
-            (
-                LiteralId {
-                    client,
-                    path,
-                    index,
-                },
-                Span::new(within, within + character.len_utf8() as u32),
-            )
-                .wrap_some()
-        })
+    literals.iter().enumerate().find_map(|(index, literal)| {
+        let character = offset
+            .in_literal(literal.iso_literal_start_index)?
+            .char_after(literal.iso_literal_text.as_str())?;
+        (
+            LiteralId {
+                client,
+                path,
+                index,
+            },
+            character,
+        )
+            .wrap_some()
+    })
 }
 
 #[memo]
@@ -316,7 +346,7 @@ isograph passes a file-absolute `TextSource` into the parse memo. Moving the lit
 
 ## Public keys and intern
 
-A public function takes a public key. Hover is `client`, `path`, and a position. Semantic tokens for a file are `client` and `path`. An entity is `EntityName`. A selectable is `EntityName` and `SelectableName`.
+A public function takes a public key. Hover is `client`, `path`, and a position. Semantic tokens for a file are `client` and `path`. An entity is `client` and `EntityName`. A selectable is `client` and `SelectableKey`.
 
 ```rust
 // a plain function, not a memo
@@ -325,6 +355,7 @@ fn hover_for_position(
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
+    artifact_uri: impl Fn(ArtifactPath) -> Option<lsp_types::Uri>,
 ) -> Option<lsp_types::Hover>;
 
 #[memo]
@@ -335,24 +366,25 @@ fn lsp_semantic_tokens_for_file(
 ) -> Option<Vec<lsp_types::SemanticToken>>;
 
 #[memo]
-fn flattened_entity_named(
+fn entity_definition(
     db: &IsographDb,
-    entity_name: EntityName,
-) -> Option<MemoRef<Entity>>;
+    client: ClientId,
+    name: EntityName,
+) -> Option<EntityDefinition>;
 
 #[memo]
-fn flattened_selectable_named(
+fn selectable_named(
     db: &IsographDb,
-    entity_name: EntityName,
-    selectable_name: SelectableName,
-) -> Option<MemoRef<Selectable>>;
+    client: ClientId,
+    key: SelectableKey,
+) -> DiagnosticResult<Selectable>;
 ```
 
-Inside the hover chain, `iso_literal_at_lsp_position` takes `client`, `path`, and `lsp_types::Position` and turns them into a `LiteralId`. `parsed_iso_literal_by_id` takes the id and reads `document_iso_literal` and `parsed_iso_literal`. Semantic tokens for the file calls `lsp_semantic_tokens_for_file(client, path)`, which reads `document_iso_literals` and `parsed_iso_literal` of each literal, and encodes with each literal's start index.
+Inside the hover chain, `iso_literal_at_lsp_position` takes `client`, `path`, and `lsp_types::Position` and turns them into a `LiteralId`. `parsed_iso_literal_by_id` takes the id and reads `document_iso_literal` and `parsed_iso_literal`. Semantic tokens for the file calls `lsp_semantic_tokens_for_file(client, path)`, which reads `document_iso_literals` and `parsed_iso_literal` and `selectable_kinds_in_literal` of each literal, and encodes with each literal's start index. It also encodes the `comment_tokens` of a `.iso` file.
 
 Hover fires once per position. The functions keyed by position are plain functions, so moving the caret across a literal creates no derived node per character. `document_iso_literal` of a `LiteralId` is one derived node. Every character inside the same literal yields the same text, so `parsed_iso_literal` is one derived node.
 
-After parse, resolve produces names. Goto definition of a selection named `Avatar` already has the parent entity and the name from the token. It calls `flattened_selectable_named(db, User, Avatar)`. That call site has names, not a file and cursor.
+After parse, resolve produces names. Goto definition of a selection named `Avatar` has the type of the record and the name from the token. These give the `SelectableKey` of `User.Avatar`. From there on, the call sites have a key, not a file and cursor.
 
 ## Structuring functions and memos
 
@@ -365,27 +397,29 @@ Each function asks the layer below for exactly the one thing it needs, keyed the
 The hover chain follows.
 
 ```text
-hover_for_position(db, client, path, position)
-  -> resolved_position_at_lsp_position(db, client, path, position)
-    -> ast_at_lsp_position(db, client, path, position)
-      -> iso_literal_at_lsp_position(db, client, path, position)
-        -> byte_offset_at_lsp_position(db, client, path, position)
-          -> iso_literal_line_index(db, client, path)
-            -> document_iso_literals(db, client, path)
-            + file_contents(db, client, path)
-        -> document_iso_literals(db, client, path)
-          -> iso_literals_in_file(db, client, path)
-            -> extract_iso_literals(db, client, path)
-              -> file_contents(db, client, path)
-          + iso_literal_starts_in_file(db, client, path)
-            -> extract_iso_literals(db, client, path)
-      -> parsed_iso_literal_by_id(db, literal_id)
-        -> document_iso_literal(db, literal_id)
+hover_for_position(db, client, path, position, artifact_uri)
+  -> ast_at_lsp_position(db, client, path, position)
+    -> iso_literal_at_lsp_position(db, client, path, position)
+      -> byte_offset_at_lsp_position(db, client, path, position)
+        -> iso_literal_line_index(db, client, path)
           -> document_iso_literals(db, client, path)
-        -> parsed_iso_literal(db, iso_literal_text)
+          + comment_tokens(db, client, path)
+          + file_contents(db, client, path)
+      -> document_iso_literals(db, client, path)
+        -> iso_literals_in_file(db, client, path)
+          -> extract_iso_literals(db, client, path)
+            -> file_contents(db, client, path)
+        + iso_literal_starts_in_file(db, client, path)
+          -> extract_iso_literals(db, client, path)
+    -> parsed_iso_literal_by_id(db, literal_id)
+      -> document_iso_literal(db, literal_id)
+        -> document_iso_literals(db, client, path)
+      -> parsed_iso_literal(db, iso_literal_text)
+  + resolve_offset(parsed, offset)
+  -> hover_markdown(db, literal_id, node, artifact_uri)
 ```
 
-`hover_for_position` receives a resolved node and writes its variant name. It does not receive file text, a byte offset, or an extraction. `iso_literal_line_index` and `extract_iso_literals` are the only functions in the chain that read text, and both read it through `file_contents`. In a Markdown document `document_iso_literals` reads it too, also through `file_contents`. Every function above them receives offsets, a `LiteralId`, a parse, or a resolved node.
+`hover_markdown` receives a resolved node and writes the text of the hover. It does not receive file text, a byte offset, or an extraction. `iso_literal_line_index` and `extract_iso_literals` read text, and both read it through `file_contents`. In a Markdown document `document_iso_literals` reads it too, and in a `.iso` file `comment_tokens` does, also through `file_contents`. Every function above them receives offsets, a `LiteralId`, a parse, or a resolved node.
 
 ```rust
 // from crates/isograph_lsp/src/hover.rs
@@ -394,14 +428,21 @@ pub fn hover_for_position<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
+    artifact_uri: impl Fn(ArtifactPath) -> Option<lsp_types::Uri>,
 ) -> Option<lsp_types::Hover> {
-    let node = resolved_position_at_lsp_position(db, client, path, position)?;
+    let (literal_id, parsed, cursor) = ast_at_lsp_position(db, client, path, position)?;
+    let node = resolve_offset(parsed, cursor.0)?;
+    let value = hover_markdown(db, literal_id, node, artifact_uri)?;
+    let span = file_span_of_literal_span(db, literal_id, cursor);
     lsp_types::Hover {
         contents: lsp_types::HoverContents::Markup(lsp_types::MarkupContent {
             kind: lsp_types::MarkupKind::Markdown,
-            value: node.to_string(),
+            value,
         }),
-        range: None,
+        range: iso_literal_line_index(db, client, path)
+            .as_ref()?
+            .range(span)
+            .wrap_some(),
     }
     .wrap_some()
 }
@@ -421,7 +462,7 @@ pub fn file_contents<TProfile: CompilationProfile>(
 ) -> Option<String>
 ```
 
-`DiskFile.contents` is a `DiagnosticResult<String>`: the text, or the error of the last attempt to read the file. `file_contents` returns `None` for a file that could not be read, as for a missing one, because its callers need a text. The memo `file_read_error` returns that error. Its readers are `compiler_errors_in_file` and `unreadable_source_files`. Both memos call `read_file`. For the path of `built_ins.iso` it returns the text that is part of the compiler. For any other path it prefers the client's `EditorBuffer` to the `DiskFile`. Only `read_file` and the handler that stores a new text read the two `contents` fields. `read_file` does not read `disk_file_map` or `editor_buffer_map`; it calls `try_get` of `DiskFile::id_for_key` and `EditorBuffer::id_for_key`. The readers of `disk_file_map` and `editor_buffer_map` are the writers (`set_disk_file`, `remove_disk_file`, `set_editor_buffer`, `remove_editor_buffer`, `remove_editor_buffers_of_client`), and uses that do not read text, such as listing the paths that exist (`source_file_paths`, `editor_buffer_paths_of_client`). The memo `source_file_paths` reads the globs of the config once and keeps the paths that match. It does not call a memo for each path, because Pico would check each of those after every edit. When the config is invalid, every path with a `DiskFile` is a source file and any other path is not. The writers touch a map only when a path is added or removed, because `MutView::tracked` bumps the counter on every call. A new text of a file that is already in the map does not run `source_file_paths` again. A function that lists paths and needs each file's text calls `file_contents` for each path.
+`DiskFile.contents` is a `DiagnosticResult<String>`: the text, or the error of the last attempt to read the file. `file_contents` returns `None` for a file that could not be read, as for a missing one, because its callers need a text. The memo `file_read_error` returns that error. Its readers are `compiler_errors_in_file` and `unreadable_source_files`. Both memos call `read_file`. For the path of `built_ins.iso` it returns the text that is part of the compiler. For any other path it prefers the client's `EditorBuffer` to the `DiskFile`. Only `read_file` and the handler that stores a new text read the two `contents` fields. `read_file` does not read `disk_file_map` or `editor_buffer_map`; it calls `try_get` of `DiskFile::id_for_key` and `EditorBuffer::id_for_key`. The readers of `disk_file_map` and `editor_buffer_map` are the writers (`set_disk_file`, `remove_disk_file`, `set_editor_buffer`, `remove_editor_buffer`, `remove_editor_buffers_of_client`), and uses that do not read text, such as listing the paths that exist (`source_file_paths`, `all_editor_buffer_paths_of_client`). The memo `source_file_paths` reads the globs of the config once and keeps the paths that match. It does not call a memo for each path, because Pico would check each of those after every edit. When the config is invalid, every path with a `DiskFile` is a source file and any other path is not. The writers touch a map only when a path is added or removed, because `MutView::tracked` bumps the counter on every call. A new text of a file that is already in the map does not run `source_file_paths` again. A function that lists paths and needs each file's text calls `file_contents` for each path.
 
 ### The client is an input
 
@@ -429,7 +470,7 @@ Every read of file text is keyed by `ClientId`, because two clients can hold dif
 
 ```rust
 // from crates/isograph_cli/src/lsp_request_dispatch.rs
-handler: fn(&TState, ClientId, TRequest::Params) -> LSPRuntimeResult<TRequest::Result>
+handler: impl FnOnce(&TState, ClientId, TRequest::Params) -> LSPRuntimeResult<TRequest::Result>
 
 // from crates/isograph_cli/src/lsp_notification_dispatch.rs
 handler: fn(&mut TState, ClientId, TNotification::Params) -> Vec<IsographEffect>
@@ -466,18 +507,23 @@ The parse depends only on the literal's text, so the literal's text is the only 
 self.literal.span().in_file(self.iso_literal_start_index)
 
 // from crates/isograph_lsp/src/file_semantic_tokens.rs
-literals.iter().map(|(extraction, parsed)| {
-    (extraction.iso_literal_start_index, parsed.tokens.as_slice())
-})
+LiteralTokens {
+    start: literal.iso_literal_start_index,
+    tokens: parsed_iso_literal(db, literal.iso_literal_text.clone())
+        .tokens
+        .as_slice(),
+    selectable_kinds: selectable_kinds_in_literal(db, client, literal.iso_literal_text.clone())
+        .as_slice(),
+}
 ```
 
-Diagnostics (planned, `refactors/pending/lsp-diagnostics.md`) shift each parse error's span by the same offset.
+`iso_literal_parse_errors_in_file` moves the span of each parse error by the same offset.
 
 Typing above a literal changes `iso_literal_start_index` and not `iso_literal_text`, so `parsed_iso_literal` does not re-invoke. Identical literal text in two files, or in one path as two clients read it, is one parse.
 
 ### Memos return owned values; borrows are plain functions
 
-pico stores a memo's owned `T` and returns `&T`. A memo cannot return a value that borrows from another memo's result. A function whose result borrows from a memo result is a plain function over memo outputs. `IsographResolutionNode<'a>` holds paths such as `IsoLiteralParsePath<'a>` (`PositionResolutionPath<&'a IsoLiteralParse, ()>`), which borrow the `IsoLiteralParse` inside the result of `parsed_iso_literal`. `resolved_position_at_lsp_position` returns an `IsographResolutionNode` and is therefore a plain function.
+pico stores a memo's owned `T` and returns `&T`. A memo cannot return a value that borrows from another memo's result. A function whose result borrows from a memo result is a plain function over memo outputs. `IsographResolutionNode<'a>` holds paths such as `IsoLiteralParsePath<'a>` (`PositionResolutionPath<&'a IsoLiteralParse, ()>`), which borrow the `IsoLiteralParse` inside the result of `parsed_iso_literal`. `resolved_position_at_lsp_position` returns an `IsographResolutionNode` with the `LiteralId` and the span of the char, and is therefore a plain function.
 
 Choose memo boundaries deliberately. Each distinct set of memo arguments creates one derived node: a `DerivedNode` (the inner function and the result), its interned params, its recorded dependencies, and a `DerivedNodeRevision` (`time_verified` and `time_updated`). Derived nodes are retained until `run_garbage_collection`, which keeps the last 10_000 top-level calls (Garbage collection). A memo keyed by cursor position creates a derived node for every position the cursor visits, and each of them takes the place of another top-level call. Do not memoize per position unless there is a stated reason. In the hover chain, the functions that take `position` are plain functions, and `iso_literal_line_index(db, client, path)` is keyed by client and path.
 
@@ -511,16 +557,20 @@ pub struct IsographState<TProfile: CompilationProfile> {
     pub db: IsographDb<TProfile>,
     pub live_sessions: LiveSessions,
     pub(crate) timers: Timers,
+    compiler_client: ClientId,
+    pub(crate) config_path: ConfigPath,
+    pub(crate) version: ProjectVersion,
+    pub(crate) artifact_cycle: Option<ArtifactCycleEvent>,
 }
 ```
 
-State that exists to perform outbound I/O (connections, reply channels, timer guards, and the planned last-published diagnostics per client) is a field on `IsographState`, not a pico source. Memos take `&IsographDb` and never read it. `IsographState` holds the database, so no memo can reach `IsographState`. Request handlers receive `&state.db`. Data that memos read (file text, editor buffers) lives in the database, keyed by client.
+State that exists to perform outbound I/O (connections, reply channels, timer guards, and the last published diagnostics of each client, which are in its `LiveSession`) is a field on `IsographState`, not a pico source. Memos take `&IsographDb` and never read it. `IsographState` holds the database, so no memo can reach `IsographState`. Request handlers receive `&state.db`. Data that memos read (file text, editor buffers) lives in the database, keyed by client.
 
 ### One line model
 
-Every conversion between an LSP position and a byte offset goes through one `iso_literal_line_index`, which counts columns in UTF-16 code units and treats `\n`, `\r\n`, and `\r` as line breaks. Semantic tokens, formatting, hover, completion, definition, references and document highlight share it. Every span that any of them converts lies inside an iso literal. An error can be outside of every literal, so `lsp_diagnostics_for_file` and the error reports of a compile make a `LineIndex` of the whole text, only when the file has an error.
+Every conversion between an LSP position and a byte offset goes through one `iso_literal_line_index`, which counts columns in UTF-16 code units and treats `\n`, `\r\n`, and `\r` as line breaks. Semantic tokens, formatting, hover, completion, definition, references and document highlight share it. Every span that any of them converts lies inside an iso literal or a comment of a `.iso` file. An error can be outside of every literal, so `lsp_diagnostics_for_file` and the error reports of a compile make a `LineIndex` of the whole text, only when the file has an error.
 
-`LineIndex` (`crates/isograph_lsp/src/line_index.rs`) is owned. `iso_literal_line_index(db, client, path)` is a memo over `document_iso_literals` and `file_contents` that indexes the text through the end of the last iso literal. Typing after the last literal re-invokes it, the new `LineIndex` is `==`, and it backdates, so its readers do not re-invoke. Hover and completion convert positions through `byte_offset_at_lsp_position` over it. A position after the last literal converts to `None`.
+`LineIndex` (`crates/isograph_lsp/src/line_index.rs`) is owned. `iso_literal_line_index(db, client, path)` is a memo over `document_iso_literals`, `comment_tokens` and `file_contents` that indexes the text through the end of the last iso literal or comment. Typing after the last literal re-invokes it, the new `LineIndex` is `==`, and it backdates, so its readers do not re-invoke. Hover and completion convert positions through `byte_offset_at_lsp_position` over it. A position after the last literal converts to `None`.
 
 ## Errors
 
@@ -568,10 +618,10 @@ pico re-invokes a memo when a dependency's `time_updated` is newer than this mem
 If they are equal, pico keeps the old `time_updated`. Dependents see no change and do not re-invoke. That is backdating.
 
 ```text
-syntax highlighting  ->  lsp_semantic_tokens_for_file  ->  document_iso_literals + parsed_iso_literal + iso_literal_line_index  ->  extract  ->  file_contents  ->  EditorBuffer or DiskFile
+syntax highlighting  ->  lsp_semantic_tokens_for_file  ->  document_iso_literals + parsed_iso_literal + selectable_kinds_in_literal + comment_tokens + iso_literal_line_index  ->  extract  ->  file_contents  ->  EditorBuffer or DiskFile
 ```
 
-Typing JavaScript after the last iso literal re-invokes extract. If the `Vec<IsoLiteralExtraction>` is `==` (same texts, same start indices, same context), extract is backdated. `document_iso_literals` does not re-invoke. `parsed_iso_literal` of the same text does not. `iso_literal_line_index` re-invokes because the file text changed, then `==` and backdates. Encoded tokens do not re-invoke.
+Typing JavaScript after the last iso literal re-invokes extract. If the `ExtractedIsoLiterals` are `==` (same texts, same start indices, same context, same errors), extract is backdated. `document_iso_literals` does not re-invoke. `parsed_iso_literal` of the same text does not. `iso_literal_line_index` re-invokes because the file text changed, then `==` and backdates. Encoded tokens do not re-invoke.
 
 Typing JavaScript before a literal changes `iso_literal_start_index`. Extract is `!=`. `document_iso_literals` is `!=` (the literal moved). Encoded file tokens change (`delta_line` / `delta_start`). The tree is relative and `==`. `parsed_iso_literal` of the same text does not re-invoke.
 
@@ -584,7 +634,7 @@ If this memo was already verified in the current epoch, pico returns the stored 
 ## Tracked maps
 
 ```rust
-struct DiskFileMap(pub HashMap<RelativePathToSourceFile, SourceId<DiskFile>>);
+struct DiskFileMap(pub BTreeMap<RelativePathToSourceFile, SourceId<DiskFile>>);
 ```
 
 The map is which paths currently have a `DiskFile`. `db.set` of a `DiskFile` does not update the map. `handle` does both: intern the source, then insert into the map. Remove is the reverse.
@@ -641,11 +691,11 @@ export const Avatar = iso(`
 
 `handle` receives a `DiskScan` with those contents and a `RelativePathToSourceFile`, which the watcher made from the path of the OS and the config directory. `handle` `set`s a `DiskFile` keyed by that interned path, and inserts the `SourceId` into `disk_file_map`. Extract and hover take the interned path. They never receive the `AbsolutePath`.
 
-`extract_iso_literals(db, client, path)` reads `file_contents(db, client, path)` (that `DiskFile`, for a client with no buffer), runs the host regex, and stores a one-element vec. `iso_literal_text` is the interior of `field User.Avatar`. `iso_literal_start_index` is the byte offset of that interior in the file.
+`extract_iso_literals(db, client, path)` reads `file_contents(db, client, path)` (that `DiskFile`, for a client with no buffer), parses the TypeScript, finds the `iso` call, and stores a one-element vec. `iso_literal_text` is the interior of `field User.Avatar`. `iso_literal_start_index` is the byte offset of that interior in the file.
 
 `iso_literal_at_lsp_position` at a position on `name` returns `LiteralId { client, path, index: 0 }`. `document_iso_literal` of that id is the one literal. `parsed_iso_literal` of its text is the selectable declaration. Semantic tokens on that tree are relative to the interior.
 
-The LSP asks for hover at a position on `name`. The handler calls `hover_for_position(db, client, path, position)`. That is the public key. Inside, `iso_literal_at_lsp_position` converts the position to a byte offset through `iso_literal_line_index` and returns the id. Moving the caret along `name` runs the plain functions again with a new position; the `LiteralId` bits are the same. `document_iso_literal` of that id is one derived node. `parsed_iso_literal` of that text is one derived node and does not re-invoke. Resolve uses the offset of that position within the literal. Schema hover for `User.name` calls `flattened_selectable_named(db, User, name)`.
+The LSP asks for hover at a position on `name`. The handler calls `hover_for_position` with `db`, `client`, `path`, `position` and a function that returns the URI of a generated file. That is the public key. Inside, `iso_literal_at_lsp_position` converts the position to a byte offset through `iso_literal_line_index` and returns the id. Moving the caret along `name` runs the plain functions again with a new position; the `LiteralId` bits are the same. `document_iso_literal` of that id is one derived node. `parsed_iso_literal` of that text is one derived node and does not re-invoke. Resolve uses the offset of that position within the literal. The hover of the selection `name` calls `selectable_named` with the `SelectableKey` of `User.name`.
 
 The user types `const x = 1; ` at the start of the first line (no extra newline). `handle` sets a new `DiskFile`. Extract re-invokes: same text, new `iso_literal_start_index`. The position of `name` is unchanged. `iso_literal_at_lsp_position` returns an `==` `LiteralId` (`index: 0`). `document_iso_literal` of that id re-invokes and is `!=`. `parsed_iso_literal` of that text does not re-invoke. Encoded file tokens change.
 
