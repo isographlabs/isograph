@@ -652,10 +652,13 @@ mod tests {
         }
     }
 
+    /// Returns the column of `needle` in UTF-16 code units, the unit of an LSP
+    /// position.
     fn column_of(contents: &str, needle: &str) -> u32 {
-        contents
+        let byte = contents
             .find(needle)
-            .expect("the fixture contains the needle") as u32
+            .expect("the fixture contains the needle");
+        contents[..byte].encode_utf16().count() as u32
     }
 
     fn hover_range(
@@ -672,14 +675,6 @@ mod tests {
             end: at(line, end),
         }
         .wrap_some()
-    }
-
-    fn utf16_column_of(contents: &str, needle: &str, nth: usize) -> u32 {
-        let (byte, _) = contents
-            .match_indices(needle)
-            .nth(nth)
-            .expect("the fixture contains the needle");
-        contents[..byte].encode_utf16().count() as u32
     }
 
     #[test]
@@ -840,7 +835,7 @@ mod tests {
         for prefix in ["const s = \"😀\"; ", "const s = \"é\"; "] {
             let contents = format!("{prefix}iso(`field Root.x`)");
             let (db, path) = db_with(contents.reference());
-            let x = utf16_column_of(contents.reference(), "x", 0);
+            let x = column_of(contents.reference(), "x");
             assert_eq!(
                 hover_range(db.reference(), path, at(0, x)),
                 char_range(0, x, x + 1),
@@ -853,7 +848,7 @@ mod tests {
     fn hover_range_on_a_numeric_argument_is_the_character_under_the_cursor() {
         let contents = "iso(`field Pet.fullName @foo(123, qux) { id }`)";
         let (db, path) = db_with(contents);
-        let character = utf16_column_of(contents, "2", 0);
+        let character = column_of(contents, "2");
         assert_eq!(
             hover_range(db.reference(), path, at(0, character)),
             char_range(0, character, character + 1)
@@ -864,8 +859,8 @@ mod tests {
     fn hover_range_on_a_multi_byte_char_in_a_string_literal_spans_its_utf16_units() {
         let contents = "iso(`field Pet.fullName @foo(\"é😀\") { id }`)";
         let (db, path) = db_with(contents);
-        let e_acute = utf16_column_of(contents, "é", 0);
-        let emoji = utf16_column_of(contents, "😀", 0);
+        let e_acute = column_of(contents, "é");
+        let emoji = column_of(contents, "😀");
         assert_eq!(
             hover_range(&db, path, at(0, e_acute)),
             char_range(0, e_acute, e_acute + 1)

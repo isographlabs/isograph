@@ -9,6 +9,8 @@ use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
 use prelude::Postfix;
 
+use crate::hover_for_position;
+
 pub(crate) struct TestProfile;
 
 impl CompilationProfile for TestProfile {
@@ -31,6 +33,18 @@ pub(crate) fn source_path(path: &str) -> RelativePathToSourceFile {
         AbsolutePath::try_from(directory.as_path().join(path)).expect("the test path is absolute");
     relative_path_from_absolute_and_working_directory(directory, path.reference())
         .expect("the test path is UTF-8")
+}
+
+pub(crate) fn hover_text(
+    db: &IsographDb<TestProfile>,
+    file: &str,
+    position: lsp_types::Position,
+) -> Option<String> {
+    let hover = hover_for_position(db, client(), source_path(file), position, |_| None)?;
+    match hover.contents {
+        lsp_types::HoverContents::Markup(markup) => markup.value.wrap_some(),
+        contents => panic!("expected markup contents, got {contents:?}"),
+    }
 }
 
 pub(crate) fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {

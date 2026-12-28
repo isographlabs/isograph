@@ -200,8 +200,8 @@ mod tests {
     use span::Span;
 
     use super::{DefinitionTarget, definition_at_lsp_position};
-    use crate::test_profile::{TestProfile, client, db_with, source_path};
-    use crate::{ReferencesUnderCursor, hover_for_position, references_at_lsp_position};
+    use crate::test_profile::{TestProfile, client, db_with, hover_text, source_path};
+    use crate::{ReferencesUnderCursor, references_at_lsp_position};
 
     const PET: &str = "iso(`entity Pet`)";
     const FULL_NAME: &str = "iso(`field Pet.fullName { id }`)";
@@ -213,15 +213,6 @@ mod tests {
                 .find(needle)
                 .expect("the fixture contains the needle") as u32,
         )
-    }
-
-    fn hover_text(db: &IsographDb<TestProfile>, file: &str, position: Position) -> Option<String> {
-        hover_for_position(db, client(), source_path(file), position, |_| None).map(|hover| {
-            match hover.contents {
-                lsp_types::HoverContents::Markup(markup) => markup.value,
-                contents => panic!("expected markup contents, got {contents:?}"),
-            }
-        })
     }
 
     fn definition(

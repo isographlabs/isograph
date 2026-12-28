@@ -317,8 +317,7 @@ mod validation_tests {
     use prelude::Postfix;
 
     use super::lsp_diagnostics_for_file;
-    use crate::hover::hover_for_position;
-    use crate::test_profile::{TestProfile, client, db_with, source_path};
+    use crate::test_profile::{TestProfile, client, db_with, hover_text, source_path};
 
     const OWNER: &str = "iso(`entity Owner`) iso(`field Owner.displayName`)";
 
@@ -363,6 +362,13 @@ mod validation_tests {
             .expect("the test inserted the file")
             .into_iter()
             .map(|error| (error.message.to_string(), error.location.0.start as usize))
+            .collect()
+    }
+
+    fn as_strs(errors: &[(String, String)]) -> Vec<(&str, &str)> {
+        errors
+            .iter()
+            .map(|(error, text)| (error.as_str(), text.as_str()))
             .collect()
     }
 
@@ -637,14 +643,7 @@ mod validation_tests {
                 .expect("the fixture selects limited") as u32,
         );
         assert_eq!(
-            hover_for_position(&db, client(), source_path("src/a.ts"), limited, |_| None).map(
-                |hover| {
-                    match hover.contents {
-                        lsp_types::HoverContents::Markup(markup) => markup.value,
-                        contents => panic!("expected markup contents, got {contents:?}"),
-                    }
-                }
-            ),
+            hover_text(&db, "src/a.ts", limited),
             "`field Owner.limited(limit: Number)`"
                 .to_owned()
                 .wrap_some()
@@ -831,14 +830,7 @@ mod validation_tests {
                 contents.as_str(),
                 &[("src/page.ts", "iso(`field Root.page(size: Number)`)")],
             );
-            assert_eq!(
-                errors
-                    .iter()
-                    .map(|(error, text)| (error.as_str(), text.as_str()))
-                    .collect::<Vec<_>>(),
-                expected,
-                "{loadable}"
-            );
+            assert_eq!(as_strs(&errors), expected, "{loadable}");
         }
     }
 
@@ -938,14 +930,7 @@ mod validation_tests {
                 )],
             );
             errors.sort();
-            assert_eq!(
-                errors
-                    .iter()
-                    .map(|(error, text)| (error.as_str(), text.as_str()))
-                    .collect::<Vec<_>>(),
-                expected,
-                "{selections}"
-            );
+            assert_eq!(as_strs(&errors), expected, "{selections}");
         }
     }
 
@@ -1092,14 +1077,7 @@ mod validation_tests {
                     "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.name`) iso(`field User.friend(n: Number)`)",
                 )],
             );
-            assert_eq!(
-                errors
-                    .iter()
-                    .map(|(error, text)| (error.as_str(), text.as_str()))
-                    .collect::<Vec<_>>(),
-                expected,
-                "{body}"
-            );
+            assert_eq!(as_strs(&errors), expected, "{body}");
         }
     }
 
@@ -1129,14 +1107,7 @@ mod validation_tests {
                     "iso(`entity User`) iso(`field Root.page`) iso(`field Root.empty<T> to Array<T>`) iso(`field Root.keep<T>(item: T)`)",
                 )],
             );
-            assert_eq!(
-                errors
-                    .iter()
-                    .map(|(error, text)| (error.as_str(), text.as_str()))
-                    .collect::<Vec<_>>(),
-                expected,
-                "{loadable}"
-            );
+            assert_eq!(as_strs(&errors), expected, "{loadable}");
         }
     }
 
@@ -1171,14 +1142,7 @@ mod validation_tests {
                 contents.as_str(),
                 &[("src/page.ts", "iso(`field Root.page`)")],
             );
-            assert_eq!(
-                errors
-                    .iter()
-                    .map(|(error, text)| (error.as_str(), text.as_str()))
-                    .collect::<Vec<_>>(),
-                expected,
-                "{selection}"
-            );
+            assert_eq!(as_strs(&errors), expected, "{selection}");
         }
     }
 
@@ -1495,14 +1459,7 @@ mod validation_tests {
             selecting.find("Owner").expect("the fixture names Owner") as u32,
         );
         assert_eq!(
-            hover_for_position(&db, client(), source_path("src/x.ts"), owner, |_| None).map(
-                |hover| {
-                    match hover.contents {
-                        lsp_types::HoverContents::Markup(markup) => markup.value,
-                        contents => panic!("expected markup contents, got {contents:?}"),
-                    }
-                }
-            ),
+            hover_text(&db, "src/x.ts", owner),
             "entity **Owner**".to_owned().wrap_some()
         );
     }
