@@ -3,7 +3,7 @@ import { iso } from '../__isograph/iso';
 export const Environment = iso(`entity Environment`)<{ readonly url: string }>();
 
 export const president = iso(`
-  field Root.president(id: PresidentId) to President
+  field Root.president(id: PresidentId @global) to President
 `)(({ parameters }) => load(parameters.id));
 
 export const HomePage = iso(`

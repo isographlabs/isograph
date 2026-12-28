@@ -29,4 +29,10 @@ export const everything = iso(`
     short(1)
   }
 `)(read);
+export const globals = iso(`
+  field Root.globals(
+    cache: String @global
+    id: Number @description("The key.") @global
+  )
+`)(read);
 iso(`fn(id: Number @description("The key.")) => short(id)`);

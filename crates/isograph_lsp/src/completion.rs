@@ -1364,6 +1364,7 @@ mod tests {
         let of_entity = ["description", "readonly"].as_slice();
         let of_field = ["description", "disposable"].as_slice();
         let of_key = ["description", "id"].as_slice();
+        let of_parameter = ["description", "global"].as_slice();
         let description = ["description"].as_slice();
         for (marked, names) in [
             ("iso(`field Pet.card @|`)", of_field),
@@ -1376,8 +1377,8 @@ mod tests {
             ("iso(`entity Item @read|`)", of_entity),
             ("iso(`entity Item @readonly @|`)", description),
             ("iso(`enum Item { Some @| }`)", description),
-            ("iso(`field Pet.card(size: Number @|)`)", description),
-            ("iso(`fn(size: Number @|) => name`)", description),
+            ("iso(`field Pet.card(size: Number @|)`)", of_parameter),
+            ("iso(`fn(size: Number @|) => name`)", of_parameter),
             ("iso(`field Pet.card @disposable @|`)", description),
             ("iso(`field Pet.card @| @disposable`)", description),
         ] {

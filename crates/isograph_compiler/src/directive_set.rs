@@ -24,6 +24,7 @@ use crate::{ArgumentDefinition, ClientId, CompilationProfile, IsographDb};
 pub const DISPOSABLE_DIRECTIVE: &str = "disposable";
 pub const ID_DIRECTIVE: &str = "id";
 pub const DESCRIPTION_DIRECTIVE: &str = "description";
+pub const GLOBAL_DIRECTIVE: &str = "global";
 const READONLY_DIRECTIVE: &str = "readonly";
 const PROVIDED_DIRECTIVE: &str = "provided";
 
@@ -43,6 +44,13 @@ pub(crate) fn disposable_directive() -> DirectiveDefinition {
 pub(crate) fn id_directive() -> DirectiveDefinition {
     DirectiveDefinition {
         name: ID_DIRECTIVE.intern().to(),
+        parameters: vec![],
+    }
+}
+
+pub(crate) fn global_directive() -> DirectiveDefinition {
+    DirectiveDefinition {
+        name: GLOBAL_DIRECTIVE.intern().to(),
         parameters: vec![],
     }
 }
