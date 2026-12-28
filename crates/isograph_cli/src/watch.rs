@@ -453,18 +453,38 @@ pub(crate) fn visit_source_paths(
     mut visit: impl FnMut(Result<AbsolutePath, ReadFileError>),
 ) {
     let config_directory = config_path.directory();
-    visit_files(folder, config_directory, globs, symlinks, &mut |result| {
-        let path = match result {
-            Ok(path) => path,
-            Err(error) => return visit(error.wrap_err()),
-        };
-        if path != *config_path.path()
-            && !globs.is_in_artifact_folder(path.reference(), config_directory)
-            && globs.matches_source_files(path.reference(), config_directory)
-        {
-            visit(path.wrap_ok());
-        }
-    });
+    if matches!(
+        globs.directory_walk(folder, config_directory),
+        DirectoryWalk::Skip
+    ) {
+        return;
+    }
+    let walked = match folder.as_path().canonicalize() {
+        Ok(canonical) => WalkedDirectory {
+            canonical,
+            parent: None,
+        },
+        Err(error) => return visit(folder_read_error(folder, error).wrap_err()),
+    };
+    visit_directory(
+        folder,
+        walked.reference(),
+        config_directory,
+        globs,
+        symlinks,
+        &mut |result| {
+            let path = match result {
+                Ok(path) => path,
+                Err(error) => return visit(error.wrap_err()),
+            };
+            if path != *config_path.path()
+                && !globs.is_in_artifact_folder(path.reference(), config_directory)
+                && globs.matches_source_files(path.reference(), config_directory)
+            {
+                visit(path.wrap_ok());
+            }
+        },
+    );
 }
 
 /// A directory on the current walk, and the directories the walk entered to
@@ -472,36 +492,6 @@ pub(crate) fn visit_source_paths(
 struct WalkedDirectory<'a> {
     canonical: PathBuf,
     parent: Option<&'a WalkedDirectory<'a>>,
-}
-
-fn visit_files(
-    dir: &AbsolutePath,
-    config_directory: CurrentWorkingDirectory,
-    globs: &ProjectGlobs,
-    symlinks: Symlinks,
-    visit: &mut dyn FnMut(Result<AbsolutePath, ReadFileError>),
-) {
-    if matches!(
-        globs.directory_walk(dir, config_directory),
-        DirectoryWalk::Skip
-    ) {
-        return;
-    }
-    let walked = match dir.as_path().canonicalize() {
-        Ok(canonical) => WalkedDirectory {
-            canonical,
-            parent: None,
-        },
-        Err(error) => return visit(folder_read_error(dir, error).wrap_err()),
-    };
-    visit_directory(
-        dir,
-        walked.reference(),
-        config_directory,
-        globs,
-        symlinks,
-        visit,
-    );
 }
 
 /// The order in which a file system lists a folder differs between computers.
