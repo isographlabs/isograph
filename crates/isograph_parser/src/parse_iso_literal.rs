@@ -1,4 +1,4 @@
-use common_lang_types::{Diagnostic, LiteralSpan, SelectableName};
+use common_lang_types::{Diagnostic, LiteralSpan};
 use nonempty::NonEmpty;
 use prelude::Postfix;
 use resolve_position::{PositionResolutionPath, ResolvePosition};
@@ -269,13 +269,9 @@ impl ParsedIsoLiteral {
     }
 
     pub(crate) fn outer_group(&self) -> Group {
-        match self
-            .item
-            .as_ref()
-            .map(|parsed| parsed.item.item.item.reference())
-        {
-            Ok(IsoLiteralItem::Loadable(loadable)) => loadable.outer_group(),
-            Ok(IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_)) | Err(_) => Group::Block,
+        match self.declaration() {
+            Some(IsoLiteralItem::Loadable(loadable)) => loadable.outer_group(),
+            Some(IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_)) | None => Group::Block,
         }
     }
 }
@@ -308,7 +304,13 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
             LiteralSpan(location),
         ));
     }
-    record_unmatched_closes(&mut tokens, bracket_errors.as_slice());
+    let unmatched_closes = bracket_errors.iter().filter_map(|error| match error {
+        BracketError::UnmatchedClose(close) => {
+            RecordedToken::new(IsographSemanticToken::Bracket, close.location).wrap_some()
+        }
+        BracketError::UnmatchedOpen(_) => None,
+    });
+    insert_tokens(&mut tokens, unmatched_closes);
     insert_tokens(
         &mut tokens,
         comments.iter().map(|comment| {
@@ -366,16 +368,6 @@ fn comments_allowed_before(text: &str, keyword: Option<&WithSpan<DeclarationKeyw
             first_token(text).map_or(text.len() as u32, |token| token.location.start)
         }
     }
-}
-
-fn record_unmatched_closes(tokens: &mut Vec<RecordedToken>, errors: &[BracketError]) {
-    let closes = errors.iter().filter_map(|error| match error {
-        BracketError::UnmatchedClose(close) => {
-            RecordedToken::new(IsographSemanticToken::Bracket, close.location).wrap_some()
-        }
-        BracketError::UnmatchedOpen(_) => None,
-    });
-    insert_tokens(tokens, closes);
 }
 
 /// Adds tokens at their places in the source. Both lists are in source order.
@@ -469,21 +461,6 @@ fn parse_iso_literal_item(
             .wrap_err()
         }
     }
-}
-
-fn parse_type_dot_name(
-    cursor: &mut ItemCursor<'_>,
-) -> Result<(WithSpan<TypeAnnotation>, WithSpan<SelectableName>), Diagnostic<LiteralSpan>> {
-    let parent_type = parse_type_annotation(cursor)?;
-    cursor
-        .require_token(NonBracketTokenKind::Period, IsographSemanticToken::Period)
-        .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Period)))?;
-    let name = require_interned_identifier(
-        cursor,
-        IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
-        Expectation::Token(NonBracketTokenKind::Identifier),
-    )?;
-    (parent_type, name).wrap_ok()
 }
 
 fn parse_entity(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, Diagnostic<LiteralSpan>> {
@@ -606,7 +583,15 @@ fn parse_selectable_declaration(
     cursor: &mut ItemCursor<'_>,
 ) -> Result<SelectableDeclaration, Diagnostic<LiteralSpan>> {
     let parent_type_parameters = consume_field_type_parameter_list(cursor);
-    let (parent_type, name) = parse_type_dot_name(cursor)?;
+    let parent_type = parse_type_annotation(cursor)?;
+    cursor
+        .require_token(NonBracketTokenKind::Period, IsographSemanticToken::Period)
+        .map_err(|()| cursor.expected(Expectation::Token(NonBracketTokenKind::Period)))?;
+    let name = require_interned_identifier(
+        cursor,
+        IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
+        Expectation::Token(NonBracketTokenKind::Identifier),
+    )?;
     let type_parameters = consume_field_type_parameter_list(cursor);
     let variable_definitions = consume_variable_declaration_list(cursor);
     let target_type = consume_to_target(cursor);
