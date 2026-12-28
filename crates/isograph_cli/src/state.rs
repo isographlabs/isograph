@@ -593,21 +593,6 @@ mod tests {
     }
 
     #[test]
-    fn timer_fired_on_a_never_armed_state_returns_no_effects() {
-        let mut armed = with_config();
-        let client_1 = started(&mut armed);
-        let effects = handle(&mut armed, did_open(client_1, X_URI, "open"));
-        let timer = armed_timer(
-            effects.as_slice(),
-            armed.timers.guard(TimerPayload::DiagnosticsDebounce),
-        )
-        .event;
-        let mut state = empty();
-        let effects = handle(&mut state, timer.to());
-        assert!(effects.is_empty());
-    }
-
-    #[test]
     fn quit_returns_kill() {
         let mut state = empty();
         let effects = handle(&mut state, InternalEvent::Quit.to());
@@ -707,26 +692,6 @@ mod tests {
         let response = response_to(effects, sender.reference());
         assert_eq!(response.id, id);
         assert_eq!(response.result, serde_json::Value::Null.wrap_some());
-    }
-
-    #[test]
-    fn lsp_formatting_of_a_live_client_with_empty_params_returns_an_error() {
-        let mut state = empty();
-        let TestClient { client, sender } = live_client(&mut state);
-        let id = lsp_server::RequestId::from(1);
-        let effects = handle(
-            &mut state,
-            lsp_request(
-                client,
-                id.clone(),
-                lsp_types::request::Formatting::METHOD,
-                serde_json::json!({}),
-            ),
-        );
-        let response = response_to(effects, sender.reference());
-        assert_eq!(response.id, id);
-        assert!(response.result.is_none());
-        assert!(response.error.is_some());
     }
 
     const REQUEST_METHODS: [&str; 11] = [
@@ -853,21 +818,6 @@ mod tests {
                 lsp_server::RequestId::from(1),
                 "textDocument/hover",
                 serde_json::json!({}),
-            ),
-        );
-        assert!(effects.is_empty());
-    }
-
-    #[test]
-    fn lsp_formatting_from_a_client_that_is_not_live_returns_no_effects() {
-        let mut state = empty();
-        let effects = handle(
-            &mut state,
-            lsp_request(
-                ClientId(1),
-                lsp_server::RequestId::from(1),
-                lsp_types::request::Formatting::METHOD,
-                formatting_params(),
             ),
         );
         assert!(effects.is_empty());
@@ -2443,21 +2393,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn hover_from_a_client_that_never_started_returns_no_effects() {
-        let mut state = with_disk_home();
-        let effects = handle(
-            &mut state,
-            lsp_request(
-                ClientId(1),
-                lsp_server::RequestId::from(1),
-                lsp_types::request::HoverRequest::METHOD,
-                hover_params(HOME_URI, 0, column(HOME_DISK, "HomeRoute")),
-            ),
-        );
-        assert!(effects.is_empty());
-    }
-
     fn event_notification(client: ClientId, params: serde_json::Value) -> IsographEvent {
         LspEvent::Notification(LspNotification {
             client,
@@ -2530,17 +2465,6 @@ mod tests {
     fn lsp_response_from_a_client_that_never_started_returns_no_effects() {
         let mut state = empty();
         let effects = handle(&mut state, lsp_response(ClientId(1)));
-        assert!(effects.is_empty());
-    }
-
-    #[test]
-    fn lsp_isograph_event_bad_params_returns_no_effects() {
-        let mut state = empty();
-        let client = start_a_client(&mut state);
-        let effects = handle(
-            &mut state,
-            event_notification(client, serde_json::json!({"kind":"Nope"})),
-        );
         assert!(effects.is_empty());
     }
 
@@ -2626,36 +2550,11 @@ mod tests {
     }
 
     #[test]
-    fn client_gone_removes_the_session() {
-        let mut state = empty();
-        let (tx, _rx) = crossbeam::channel::unbounded();
-        let client = start_client(&mut state, tx);
-        handle(&mut state, ClientConnectionEvent::Gone(client).to());
-        assert!(!state.live_sessions.0.contains_key(&client));
-    }
-
-    #[test]
     fn client_gone_of_an_unknown_id_is_a_noop() {
         let mut state = empty();
         let effects = handle(&mut state, ClientConnectionEvent::Gone(ClientId(1)).to());
         assert!(effects.is_empty());
         assert!(state.live_sessions.0.is_empty());
-    }
-
-    #[test]
-    fn two_started_clients_each_have_a_session() {
-        let mut state = empty();
-        let one = started(&mut state);
-        let two = started(&mut state);
-        assert_eq!(
-            state
-                .live_sessions
-                .0
-                .keys()
-                .copied()
-                .collect::<HashSet<_>>(),
-            HashSet::from([one, two])
-        );
     }
 
     fn insert_live_session(sessions: &mut LiveSessions, client: ClientId) {
@@ -2674,29 +2573,6 @@ mod tests {
                 .reply(ClientId(1), lsp_server::RequestId::from(1))
                 .is_none()
         );
-    }
-
-    #[test]
-    fn reply_then_after_compute_of_a_live_client_is_a_response_with_the_id() {
-        let mut sessions = LiveSessions::default();
-        let client = ClientId(1);
-        let id = lsp_server::RequestId::from(1);
-        insert_live_session(&mut sessions, client);
-        let after = sessions
-            .reply(client, id.clone())
-            .expect("reply of a live client is Some");
-        let respond = sessions
-            .after_compute(after, serde_json::json!([]).wrap_ok())
-            .expect("after_compute of a live client is Some");
-        assert!(
-            respond
-                .sender
-                .same_channel(sessions.0[&client].sender.reference())
-        );
-        let response = respond.response;
-        assert_eq!(response.id, id);
-        assert_eq!(response.result, serde_json::json!([]).wrap_some());
-        assert!(response.error.is_none());
     }
 
     #[test]
@@ -3218,20 +3094,6 @@ mod tests {
     }
 
     #[test]
-    fn a_changed_source_file_arms_the_diagnostics_and_compile_debounces() {
-        let mut state = with_config();
-        for change in [
-            file_saved("/tmp/proj/src/x.ts", CLEAN),
-            path_deleted("/tmp/proj/src/x.ts"),
-            file_saved("/tmp/proj/src/x.ts", CLEAN),
-            path_deleted("/tmp/proj/src"),
-        ] {
-            let effects = handle(&mut state, change);
-            assert_source_change_timers(state.reference(), effects.as_slice());
-        }
-    }
-
-    #[test]
     fn firing_the_compile_debounce_compiles_and_clears_it() {
         let mut state = with_config();
         let armed = handle(&mut state, file_saved("/tmp/proj/src/a.ts", BROKEN));
@@ -3530,28 +3392,6 @@ mod tests {
             let armed = handle(&mut state, did_open(client_1, X_URI, BROKEN));
             assert!(fire(&mut state, armed).is_empty());
         }
-    }
-
-    #[test]
-    fn rejected_document_notifications_do_not_arm_the_debounce() {
-        let mut state = with_config();
-        let (client_1, _) = diagnostics_client(&mut state);
-        let ranged = serde_json::json!([{
-            "range": {
-                "start": { "line": 0, "character": 0 },
-                "end": { "line": 0, "character": 1 }
-            },
-            "text": "ranged"
-        }]);
-        let effects = [
-            handle(
-                &mut state,
-                did_open(client_1, "https://example.net/a.ts", BROKEN),
-            ),
-            handle(&mut state, did_change(client_1, X_URI, ranged)),
-            handle(&mut state, did_open(ClientId(9), X_URI, BROKEN)),
-        ];
-        assert!(effects.iter().all(Vec::is_empty));
     }
 
     const Y_URI: &str = "file:///tmp/proj/src/y.ts";

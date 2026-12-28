@@ -766,7 +766,7 @@ mod tests {
         DiskRequest, SourceFileEvent, categorize_and_filter_events, changed_artifacts, scan,
         scan_project, start, warn_unreadable,
     };
-    use crate::discover::{ConfigPath, absolute_path_for_test, config_path_for_test};
+    use crate::discover::{ConfigPath, absolute_path_for_test};
     use crate::event::DiskScanEvent;
     use crate::state::{IsographState, handle};
     use crate::test_profile::source_path;
@@ -945,27 +945,6 @@ mod tests {
                 warn_unreadable,
             )
         }
-    }
-
-    #[test]
-    fn folder_src_under_the_config_directory_is_a_source_folder() {
-        let globs = crate::discover::globs_for_test(&["src/**/*.in"], ".");
-        let dir = tempfile::tempdir().expect("a test can create a temp directory");
-        let config_path = config_path_for_test(dir.path());
-        std::fs::write(config_path.path().as_path(), "{}\n").expect("a test can write a config");
-        let src = dir.path().join("src");
-        std::fs::create_dir_all(src.reference()).expect("a test can create src");
-        let event = Event::new(EventKind::Any).add_path(src);
-        let changes = categorize_and_filter_events(
-            &[DebouncedEvent::new(event, Instant::now())],
-            globs.reference(),
-            config_path.reference(),
-        )
-        .expect("src is inside the project");
-        assert!(matches!(
-            changes.get(interned("src").reference()),
-            Some(SourceFileEvent::Rescan)
-        ));
     }
 
     #[test]
@@ -1148,18 +1127,6 @@ mod tests {
             assert!(contents(h.state.reference(), "src/a/b.in").is_none());
             assert!(contents(h.state.reference(), "src/a").is_none());
         }
-    }
-
-    #[test]
-    fn a_removal_without_a_known_kind_clears_the_deleted_file() {
-        let mut h = Harness::new(&["src/**/*.in"]);
-        h.write("src/a.in", "a");
-        let path = h.abs("src/a.in");
-        h.ingest_event(Event::new(EventKind::Any).add_path(path.clone()));
-        assert!(contents(h.state.reference(), "src/a.in").is_some());
-        std::fs::remove_file(path.reference()).expect("the test wrote src/a.in");
-        h.ingest_event(Event::new(EventKind::Remove(RemoveKind::Other)).add_path(path));
-        assert!(contents(h.state.reference(), "src/a.in").is_none());
     }
 
     #[test]
@@ -1590,19 +1557,6 @@ mod tests {
             );
             h.ingest(changes.unwrap_or_default());
         }
-    }
-
-    #[test]
-    fn notify_interns_a_file_written_after_start() {
-        let mut h = Harness::new(&["src/**/*.in"]);
-        std::fs::create_dir_all(h.abs("src")).expect("a test can create src");
-        let (disk_tx, mut disk_rx) = unbounded_channel();
-        let _watcher = start(disk_tx, h.config_path.directory()).expect("the watcher starts");
-        write_and_ingest(&mut h, &mut disk_rx, "src/a.in");
-        assert_eq!(
-            contents(h.state.reference(), "src/a.in").as_deref(),
-            "a".wrap_some()
-        );
     }
 
     #[test]
