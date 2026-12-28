@@ -855,6 +855,7 @@ dependencies = [
  "graphql_schema_parser",
  "intern",
  "iso_types",
+ "isograph_parser",
  "prelude",
  "serde",
  "serde_json",

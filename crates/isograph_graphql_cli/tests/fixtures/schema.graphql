@@ -14,6 +14,15 @@ type query_root implements Node {
   day2: Date!
   day3: Date_!
   search: [search_result!]!
+  users(
+    filter: UserFilter
+    "The number of users"
+    first: Int! = 10
+    true: Boolean
+    true_: Boolean
+    x: Int
+    X: Int
+  ): [User!]!
 }
 
 interface Node {
@@ -82,6 +91,22 @@ union search_result = User | _Service
 
 extend union search_result = Team
 
+"Which users are in the list"
+input UserFilter {
+  _and: [UserFilter!]
+  "The role of each user"
+  role: Role = ADMIN
+  days: [[Int!]!]
+  true: Boolean
+  x: Int
+  X: Int
+}
+
+extend input UserFilter {
+  tags: [_text!]!
+}
+
+scalar _text
 scalar date
 scalar Date
 scalar Date_

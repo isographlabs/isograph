@@ -8,3 +8,4 @@ export const Number_ = iso(`entity Number_`)<string>();
 export const String_ = iso(`entity String_`)<string>();
 export const URL = iso(`entity URL`)<string>();
 export const Url_ = iso(`entity Url_`)<string>();
+export const V_text = iso(`entity V_text`)<string>();

@@ -208,3 +208,22 @@ fn an_undefined_type_of_a_union_is_an_error() {
         [("Missing", "Type `Missing` is not defined.".to_owned())]
     );
 }
+
+#[test]
+fn an_error_in_an_argument_or_a_member_is_at_that_place() {
+    let schema = "
+        type Query { a(b: Missing1!, c: Int, c: Int): Int! d(e: E, f: Missing2): Int! }
+        input E { g: Missing3 h: Int h: Int }
+    ";
+    assert_eq!(
+        errors(schema),
+        [
+            ("h", "`h` is defined more than once."),
+            ("Missing3", "Type `Missing3` is not defined."),
+            ("c", "`c` is defined more than once."),
+            ("Missing1", "Type `Missing1` is not defined."),
+            ("Missing2", "Type `Missing2` is not defined."),
+        ]
+        .map(|(text, message)| (text, message.to_owned()))
+    );
+}

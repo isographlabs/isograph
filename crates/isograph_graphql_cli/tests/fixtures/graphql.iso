@@ -34,6 +34,15 @@ field Query_root.search to Search_result @readonly @provided
 
 field Query_root.url_ to Option<Url_> @readonly @provided
 
+field Query_root.users(
+  filter: Option<UserFilter>
+  first: Number @description("The number of users")
+  true__: Option<Boolean>
+  true_: Option<Boolean>
+  x: Option<Number>
+  X: Option<Number>
+) to User @readonly @provided
+
 field Query_root.viewer to User @readonly @provided
 
 field Query_root.visits to Option<Array<DateTime>> @readonly @provided @description(
@@ -64,6 +73,15 @@ field Root.id to String @readonly @provided
 field Root.search to Search_result @readonly @provided
 
 field Root.url_ to Option<Url_> @readonly @provided
+
+field Root.users(
+  filter: Option<UserFilter>
+  first: Number @description("The number of users")
+  true__: Option<Boolean>
+  true_: Option<Boolean>
+  x: Option<Number>
+  X: Option<Number>
+) to User @readonly @provided
 
 field Root.viewer to User @readonly @provided
 
@@ -110,6 +128,16 @@ field User.to to Option<Number> @readonly @provided
 field User.true to Option<Number> @readonly @provided
 
 field User.when to Option<Number> @readonly @provided
+
+struct UserFilter @readonly @description("Which users are in the list") {
+  X: Option<Number>
+  _and: Option<Array<UserFilter>>
+  days: Option<Array<Array<Number>>>
+  role: Option<Role> @description("The role of each user")
+  tags: Array<V_text>
+  true: Option<Boolean>
+  x_: Option<Number>
+}
 
 struct V_Service @readonly {}
 

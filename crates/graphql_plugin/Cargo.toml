@@ -9,6 +9,7 @@ common_lang_types = { path = "../common_lang_types" }
 graphql_schema_parser = { path = "../graphql_schema_parser" }
 intern = { path = "../../relay-crates/intern" }
 iso_types = { path = "../iso_types" }
+isograph_parser = { path = "../isograph_parser" }
 prelude = { path = "../prelude" }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }

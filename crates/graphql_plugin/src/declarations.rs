@@ -2,11 +2,13 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     DescriptionValue, Diagnostic, EntityName, LibraryFunction, ProvidedEntity, ProvidedEntityBody,
-    ProvidedField, ProvidedMember, ProvidedStruct, ProvidedVariant, SelectableName,
+    ProvidedField, ProvidedMember, ProvidedParameter, ProvidedStruct, ProvidedVariant,
+    SelectableName,
 };
 use graphql_schema_parser::{
-    Description, EnumTypeDefinition, FieldDefinition, NullableTypeAnnotation, ObjectTypeDefinition,
-    TypeAnnotation, TypeDefinition, UnionTypeDefinition,
+    Description, EnumTypeDefinition, FieldDefinition, InputObjectTypeDefinition,
+    NullableTypeAnnotation, ObjectTypeDefinition, TypeAnnotation, TypeDefinition,
+    UnionTypeDefinition,
 };
 use intern::string_key::Intern;
 use iso_types::{EntityType, IsoType, array_type, option_type, root_type};
@@ -74,10 +76,9 @@ impl DeclarationReader<'_> {
                 TypeDefinition::Object(object) => self.add_object(name, object, query_type),
                 TypeDefinition::Enum(enum_) => self.add_enum(name, enum_),
                 TypeDefinition::Union(union) => self.add_union(name, union),
+                TypeDefinition::InputObject(input) => self.add_input_object(name, input),
                 // The author declares a custom scalar.
-                TypeDefinition::Scalar(_)
-                | TypeDefinition::Interface(_)
-                | TypeDefinition::InputObject(_) => {}
+                TypeDefinition::Scalar(_) | TypeDefinition::Interface(_) => {}
             }
         }
     }
@@ -140,6 +141,29 @@ impl DeclarationReader<'_> {
         });
     }
 
+    fn add_input_object(&mut self, name: EntityName, input: &InputObjectTypeDefinition) {
+        let members = input.fields.iter().map(|member| {
+            let member = member.item.reference();
+            (member.name.map(|name| name.0), member)
+        });
+        let other_members = by_iso_name(members, NameKind::Selectable, self.errors)
+            .into_iter()
+            .map(|(name, member)| ProvidedMember {
+                name,
+                type_: self.iso_type(member.type_.reference()),
+                description: description_value(member.description),
+            })
+            .collect();
+        self.entities.push(ProvidedEntity {
+            name,
+            body: ProvidedEntityBody::Struct(ProvidedStruct {
+                id: None,
+                other_members,
+            }),
+            description: description_value(input.description),
+        });
+    }
+
     fn add_enum(&mut self, name: EntityName, enum_: &EnumTypeDefinition) {
         let values = enum_.values.iter().map(|value| {
             let value = value.item.reference();
@@ -188,14 +212,35 @@ impl DeclarationReader<'_> {
         definition: &FieldDefinition,
     ) -> ProvidedField {
         let (target, functions) = target_and_functions(definition.type_.reference());
+        let parameters = self.parameters(definition);
         ProvidedField {
             parent: named_type(parent),
             name,
-            parameters: Vec::new(),
+            parameters,
             target: self.iso_type(target).wrap_some(),
             function: functions.of_record,
             description: description_value(definition.description),
         }
+    }
+
+    /// The parameters are in the order of the schema.
+    fn parameters(&mut self, field: &FieldDefinition) -> Vec<ProvidedParameter> {
+        let arguments = field.arguments.iter().map(|argument| {
+            let argument = argument.item.reference();
+            (argument.name.map(|name| name.0), argument)
+        });
+        let mut arguments = by_iso_name(arguments, NameKind::Argument, self.errors)
+            .into_iter()
+            .collect::<Vec<_>>();
+        arguments.sort_unstable_by_key(|(_, argument)| argument.name.location);
+        arguments
+            .into_iter()
+            .map(|(name, argument)| ProvidedParameter {
+                name,
+                type_: self.iso_type(argument.type_.reference()),
+                description: description_value(argument.description),
+            })
+            .collect()
     }
 
     fn iso_type(&mut self, annotation: &WithSpan<TypeAnnotation>) -> IsoType {
