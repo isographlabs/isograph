@@ -8,7 +8,8 @@ use span::{Span, WithSpan, WithSpanPostfix};
 use crate::layout::{Group, Layout};
 use crate::{
     BracketKind, ChunkContentItem, ChunkedGroup, ChunkedLevel, Expectation, ExpectedFound, Found,
-    IsographSemanticToken, NonBracketToken, NonBracketTokenKind, RecordedToken, SlotEnd,
+    IsographSemanticToken, NonBracketToken, NonBracketTokenKind, RecordedToken, Slot, SlotEnd,
+    UnparsedChunkItems,
 };
 
 type ChunkContents<'a> = &'a NonEmpty<WithSpan<ChunkContentItem>>;
@@ -30,6 +31,7 @@ impl<'a> Iterator for ContentIter<'a> {
     }
 }
 
+#[derive(Clone, Copy)]
 pub(crate) enum GroupKind {
     Parenthesis,
     Bracket,
@@ -39,17 +41,24 @@ pub(crate) enum GroupKind {
 }
 
 impl GroupKind {
-    fn delimiters(self, children: &ChunkedLevel) -> (BracketKind, IsographSemanticToken, Group) {
+    fn bracket(self) -> BracketKind {
+        match self {
+            Self::Parenthesis => BracketKind::Parenthesis,
+            Self::Bracket => BracketKind::Bracket,
+            Self::Angle => BracketKind::Angle,
+            Self::Brace | Self::Record => BracketKind::Brace,
+        }
+    }
+
+    fn style(self, children: &ChunkedLevel) -> (IsographSemanticToken, Group) {
         use IsographSemanticToken as Token;
         match self {
-            Self::Parenthesis => (BracketKind::Parenthesis, Token::Parenthesis, Group::Compact),
-            Self::Bracket => (BracketKind::Bracket, Token::Bracket, Group::Compact),
-            Self::Angle => (BracketKind::Angle, Token::AngleBracket, Group::Inline),
-            Self::Brace if children.0.is_empty() => {
-                (BracketKind::Brace, Token::Brace, Group::Padded)
-            }
-            Self::Brace => (BracketKind::Brace, Token::Brace, Group::Block),
-            Self::Record => (BracketKind::Brace, Token::Brace, Group::Padded),
+            Self::Parenthesis => (Token::Parenthesis, Group::Compact),
+            Self::Bracket => (Token::Bracket, Group::Compact),
+            Self::Angle => (Token::AngleBracket, Group::Inline),
+            Self::Brace if children.0.is_empty() => (Token::Brace, Group::Padded),
+            Self::Brace => (Token::Brace, Group::Block),
+            Self::Record => (Token::Brace, Group::Padded),
         }
     }
 }
@@ -269,10 +278,10 @@ impl<'a> ItemCursor<'a> {
         let ChunkContentItem::Group(group) = item.item.reference() else {
             return None;
         };
-        let (kind, token, style) = kind.delimiters(group.children.item.reference());
-        if group.opening.item.0 != kind {
+        if group.opening.item.0 != kind.bracket() {
             return None;
         }
+        let (token, style) = kind.style(group.children.item.reference());
         let location = item.location;
         let children = group.children.reference();
         peek.advance();
@@ -290,6 +299,23 @@ impl<'a> ItemCursor<'a> {
             ));
         }
         inside.with_span(location).wrap_some()
+    }
+
+    /// A group in which each chunk is one item.
+    pub(crate) fn consume_list_if<T, L>(
+        &mut self,
+        kind: GroupKind,
+        parse_item: impl Fn(&mut ItemCursor<'_>) -> Result<T, Diagnostic<LiteralSpan>>,
+        list: impl FnOnce(Vec<WithSpan<Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>>>) -> L,
+    ) -> Option<WithSpan<L>> {
+        self.consume_group_if(kind, |cursor, children| {
+            let separator = Expectation::Separator(kind.bracket());
+            list(
+                children
+                    .item
+                    .parse_each_chunk(cursor, separator, parse_item),
+            )
+        })
     }
 
     /// The end of a slot that ends behind the last consumed item.

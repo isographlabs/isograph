@@ -6,20 +6,20 @@ use resolve_position_macros::ResolvePosition;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::DeclarationKeyword;
-use crate::chunk_stream::{ChunkStream, GroupKind, ItemCursor};
+use crate::chunk_stream::{ChunkStream, ItemCursor};
 use crate::layout::{Group, Layout};
 use crate::{
-    BracketError, ChunkedLevel, ChunkedRoot, Comment, DECLARATION_KEYWORD, DeclarationOrReference,
-    Expectation, ExpectedFound, Found, IsographFieldDirectiveList, IsographResolutionNode,
+    BracketError, ChunkedRoot, Comment, DECLARATION_KEYWORD, DeclarationOrReference, Expectation,
+    ExpectedFound, Found, IsographFieldDirectiveList, IsographResolutionNode,
     IsographSemanticToken, NonBracketTokenKind, RecordDeclaration, RecordedToken, Selection,
     SelectionItem, SelectionItemParent, SelectionSet, Slot, Spacing, TypeAnnotation,
     TypeAnnotationPath, TypeParameterList, UNCLOSED_COMMENT, UnparsedChunkItems,
     UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList, VariantList,
-    VariantSelection, WrappedType, chunk, comments, consume_directives, consume_selection_set,
-    consume_type_parameter_list, consume_variable_declaration_list, consume_wrapped_type,
-    declaration_keyword, first_token, items_that_parsed, match_brackets, parse_record_declaration,
-    parse_selection_item, parse_stream, parse_type_annotation, parse_variant_list, require_arrow,
-    require_interned_identifier, tokenize,
+    VariantSelection, WrappedType, chunk, comments, consume_directives, consume_record_declaration,
+    consume_selection_set, consume_type_parameter_list, consume_variable_declaration_list,
+    consume_variant_list, consume_wrapped_type, declaration_keyword, first_token,
+    items_that_parsed, match_brackets, parse_selection_item, parse_stream, parse_type_annotation,
+    require_arrow, require_interned_identifier, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -504,8 +504,8 @@ fn parse_struct(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, Diagno
     let directive_set = consume_directives_of_declaration(cursor);
     let body = match wrapped {
         Some(wrapped) => wrapped.map(EntityBody::Wrapper).wrap_ok(),
-        None => consume_entity_braces(cursor, Expectation::StructPayload, |cursor, children| {
-            EntityBody::Record(parse_record_declaration(cursor, children))
+        None => consume_entity_braces(cursor, Expectation::StructPayload, |cursor| {
+            consume_record_declaration(cursor).map(|record| record.map(EntityBody::Record))
         })
         .map_err(|()| MissingBody::Struct),
     };
@@ -521,8 +521,8 @@ fn parse_struct(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, Diagno
 fn parse_enum(cursor: &mut ItemCursor<'_>) -> Result<EntityDeclaration, Diagnostic<LiteralSpan>> {
     let (name, type_parameters) = parse_entity_name_and_parameters(cursor)?;
     let directive_set = consume_directives_of_declaration(cursor);
-    let body = consume_entity_braces(cursor, Expectation::EnumVariants, |cursor, children| {
-        EntityBody::Enum(parse_variant_list(cursor, children))
+    let body = consume_entity_braces(cursor, Expectation::EnumVariants, |cursor| {
+        consume_variant_list(cursor).map(|variants| variants.map(EntityBody::Enum))
     })
     .map_err(|()| MissingBody::Enum);
     EntityDeclaration {
@@ -554,11 +554,10 @@ fn parse_entity_name_and_parameters(
 fn consume_entity_braces(
     cursor: &mut ItemCursor<'_>,
     expected: Expectation,
-    parse_inside: impl FnOnce(&mut ItemCursor<'_>, &WithSpan<ChunkedLevel>) -> EntityBody,
+    consume_body: impl FnOnce(&mut ItemCursor<'_>) -> Option<WithSpan<EntityBody>>,
 ) -> Result<WithSpan<EntityBody>, ()> {
-    let body = cursor
-        .require_group(GroupKind::Brace, parse_inside)
-        .map_err(|()| cursor.expected(expected))
+    let body = consume_body(cursor)
+        .ok_or_else(|| cursor.expected(expected))
         .map_err(|error| cursor.report_error(error));
     cursor.consume_line_breaks();
     body

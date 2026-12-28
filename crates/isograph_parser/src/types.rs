@@ -7,7 +7,7 @@ use span::{WithSpan, WithSpanPostfix};
 
 use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::{
-    BracketKind, ChunkContentItem, ChunkedLevel, DeclarationOrReference, EntityDeclarationPath,
+    BracketKind, ChunkContentItem, DeclarationOrReference, EntityDeclarationPath,
     EntityNameWrapper, Expectation, ExpectedFound, Found, IsographFieldDirectiveList,
     IsographResolutionNode, IsographSemanticToken, SelectableDeclarationPath, Slot,
     UnparsedChunkItems, ValueKeyNameWrapper, VariableDeclarationPath, consume_directives,
@@ -274,24 +274,21 @@ fn consume_type_list<T, L>(
 }
 
 pub(crate) fn consume_wrapped_type(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<WrappedType>> {
-    cursor.consume_group_if(GroupKind::Parenthesis, |cursor, children| {
-        WrappedType(children.item.parse_each_chunk(
-            cursor,
-            Expectation::Separator(BracketKind::Parenthesis),
-            |cursor| parse_type_annotation(cursor).map(WrappedTypeItem),
-        ))
-    })
+    cursor.consume_list_if(
+        GroupKind::Parenthesis,
+        |cursor| parse_type_annotation(cursor).map(WrappedTypeItem),
+        WrappedType,
+    )
 }
 
-pub(crate) fn parse_record_declaration(
+pub(crate) fn consume_record_declaration(
     cursor: &mut ItemCursor<'_>,
-    children: &WithSpan<ChunkedLevel>,
-) -> RecordDeclaration {
-    RecordDeclaration(children.item.parse_each_chunk(
-        cursor,
-        Expectation::Separator(BracketKind::Brace),
+) -> Option<WithSpan<RecordDeclaration>> {
+    cursor.consume_list_if(
+        GroupKind::Brace,
         parse_record_key_declaration,
-    ))
+        RecordDeclaration,
+    )
 }
 
 fn parse_record_key_declaration(
@@ -317,15 +314,8 @@ fn parse_record_key_declaration(
     .wrap_ok()
 }
 
-pub(crate) fn parse_variant_list(
-    cursor: &mut ItemCursor<'_>,
-    children: &WithSpan<ChunkedLevel>,
-) -> VariantList {
-    VariantList(children.item.parse_each_chunk(
-        cursor,
-        Expectation::Separator(BracketKind::Brace),
-        parse_variant_declaration,
-    ))
+pub(crate) fn consume_variant_list(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<VariantList>> {
+    cursor.consume_list_if(GroupKind::Brace, parse_variant_declaration, VariantList)
 }
 
 fn parse_variant_declaration(

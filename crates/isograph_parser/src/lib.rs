@@ -114,7 +114,7 @@ pub(crate) use standalone::{declaration_keyword, first_token};
 pub(crate) use token_kind::IsographLangTokenKind;
 pub(crate) use tokenize::{comments, tokenize};
 pub(crate) use types::{
-    consume_type_parameter_list, consume_wrapped_type, parse_record_declaration,
-    parse_type_annotation, parse_variant_list,
+    consume_record_declaration, consume_type_parameter_list, consume_variant_list,
+    consume_wrapped_type, parse_type_annotation,
 };
 pub(crate) use variables::consume_variable_declaration_list;

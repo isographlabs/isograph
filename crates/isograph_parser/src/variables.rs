@@ -6,10 +6,10 @@ use span::WithSpan;
 
 use crate::chunk_stream::{GroupKind, ItemCursor};
 use crate::{
-    BracketKind, DeclarationOrReference, Expectation, IsographFieldDirectiveList,
-    IsographResolutionNode, IsographSemanticToken, LoadableDeclarationPath,
-    SelectableDeclarationPath, Slot, TypeAnnotation, UnparsedChunkItems, VariableNameWrapper,
-    consume_directives, parse_name_colon, parse_type_annotation, require_interned_identifier,
+    DeclarationOrReference, Expectation, IsographFieldDirectiveList, IsographResolutionNode,
+    IsographSemanticToken, LoadableDeclarationPath, SelectableDeclarationPath, Slot,
+    TypeAnnotation, UnparsedChunkItems, VariableNameWrapper, consume_directives, parse_name_colon,
+    parse_type_annotation, require_interned_identifier,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -53,13 +53,11 @@ pub type VariableDeclarationPath<'a> =
 pub(crate) fn consume_variable_declaration_list(
     cursor: &mut ItemCursor<'_>,
 ) -> Option<WithSpan<VariableDeclarationList>> {
-    cursor.consume_group_if(GroupKind::Parenthesis, |cursor, children| {
-        VariableDeclarationList(children.item.parse_each_chunk(
-            cursor,
-            Expectation::Separator(BracketKind::Parenthesis),
-            parse_variable_declaration,
-        ))
-    })
+    cursor.consume_list_if(
+        GroupKind::Parenthesis,
+        parse_variable_declaration,
+        VariableDeclarationList,
+    )
 }
 
 fn parse_variable_declaration(

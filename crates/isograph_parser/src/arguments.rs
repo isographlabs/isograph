@@ -284,13 +284,7 @@ fn parse_object_entry(cursor: &mut ItemCursor<'_>) -> Result<ObjectEntry, Diagno
 }
 
 pub(crate) fn consume_argument_list(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<ArgumentList>> {
-    cursor.consume_group_if(GroupKind::Parenthesis, |cursor, children| {
-        ArgumentList(children.item.parse_each_chunk(
-            cursor,
-            Expectation::Separator(BracketKind::Parenthesis),
-            parse_argument,
-        ))
-    })
+    cursor.consume_list_if(GroupKind::Parenthesis, parse_argument, ArgumentList)
 }
 
 fn parse_identifier_value(
@@ -351,12 +345,8 @@ fn parse_constructed_value(
     let payload = consume_wrapped_value(cursor)
         .map(|wrapped| wrapped.map(ConstructorPayload::Wrapped))
         .or_else(|| {
-            cursor.consume_group_if(GroupKind::Record, |cursor, children| {
-                ConstructorPayload::Record(ObjectLiteral(children.item.parse_each_chunk(
-                    cursor,
-                    Expectation::Separator(BracketKind::Brace),
-                    parse_object_entry,
-                )))
+            cursor.consume_list_if(GroupKind::Record, parse_object_entry, |entries| {
+                ConstructorPayload::Record(ObjectLiteral(entries))
             })
         })
         .ok_or_else(|| cursor.expected(Expectation::Constructor))
@@ -365,13 +355,11 @@ fn parse_constructed_value(
 }
 
 fn consume_wrapped_value(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<WrappedValue>> {
-    cursor.consume_group_if(GroupKind::Parenthesis, |cursor, children| {
-        WrappedValue(children.item.parse_each_chunk(
-            cursor,
-            Expectation::Separator(BracketKind::Parenthesis),
-            |cursor| parse_non_constant_value(cursor).map(PayloadValue),
-        ))
-    })
+    cursor.consume_list_if(
+        GroupKind::Parenthesis,
+        |cursor| parse_non_constant_value(cursor).map(PayloadValue),
+        WrappedValue,
+    )
 }
 
 fn parse_non_constant_value(
@@ -411,13 +399,9 @@ fn parse_non_constant_value(
                 _ => parse_identifier_value(cursor),
             };
         }
-        if let Some(list) = cursor.consume_group_if(GroupKind::Bracket, |cursor, children| {
-            ListLiteral(children.item.parse_each_chunk(
-                cursor,
-                Expectation::Separator(BracketKind::Bracket),
-                parse_list_literal_value,
-            ))
-        }) {
+        if let Some(list) =
+            cursor.consume_list_if(GroupKind::Bracket, parse_list_literal_value, ListLiteral)
+        {
             return NonConstantValue::List(list.item).wrap_ok();
         }
         cursor.expected(Expectation::Value).wrap_err()
