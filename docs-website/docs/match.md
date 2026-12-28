@@ -1,6 +1,6 @@
 # Enums and `match`
 
-An enum is a type with several variants. A field that leads to an enum can have different selections for each variant. Isograph constructs only the fields of the variant that the value has.
+An enum is a type with several variants. A selection of a member or of a field whose type is an enum can select different fields for each variant.
 
 The examples use this enum from [Types and fields](./fields.md):
 
@@ -13,7 +13,7 @@ enum Stay @description("Where the pet is now.") {
 
 ## `match`
 
-`match` in front of a selection replaces the selection set of the field with one arm for each variant:
+`match` in front of a selection replaces its selection set with one arm for each variant:
 
 ```tsx title="src/pets/StayNote.tsx"
 import { useCell } from '@isograph/react';
@@ -51,15 +51,15 @@ export const StayNote = iso(`
 ```
 
 - The selection set of an arm is on the payload of its variant. `number` is a member of `Kennel`, and `pickupTime` is a field on it.
-- The value has a `kind`, which is the name of the enum and the name of the variant, and a `value`, which holds what the arm selects. After a check of `kind`, TypeScript knows the type of `value`.
-- An arm that selects nothing is `{}`, and its `value` is an empty object. A variant without a payload usually has this arm.
+- The value has a `kind` and a `value`. The `kind` is the name of the enum, a dot and the name of the variant, such as `Stay.Boarding`. The `value` holds what the arm selects. After a check of `kind`, TypeScript knows the type of `value`.
+- An arm that selects nothing is `{}`, and its `value` is an empty object. A variant without a payload, such as `AtHome`, usually has this arm.
 - Every variant needs an arm. If you add a variant to the enum, the compiler reports each `match` that does not have an arm for it.
 
-A `match` can have an alias, as in `now: match stay { ... }`, and the field can have arguments.
+A `match` can have an alias, as in `now: match stay { ... }`, and the selection after `match` can have arguments.
 
 ### A `match` in an arm
 
-If the payload is an enum too, an arm can contain another `match`. `Option<Stay>` has a payload in `Some`, and that payload is a `Stay`:
+If the payload is an enum too, an arm can contain another `match`. The inner `match` stands directly after `=>` and names no field, because it is on the payload. `Option<Stay>` has a payload in `Some`, and that payload is a `Stay`:
 
 ```ts title="src/pets/nextStay.ts"
 import { applyDirectly, brand } from '@isograph/runtime';
@@ -130,7 +130,7 @@ With a wildcard, the compiler no longer reports a variant that you add later.
 
 ## `when`
 
-`when` selects on one variant, next to other selections. It fits a component that needs one variant and ignores the others:
+`when` selects from the payload of one variant. It stands in the selection set of the enum, next to other selections. Use it in a component that needs one variant and ignores the others:
 
 ```tsx title="src/pets/CallOwner.tsx"
 import { useCell } from '@isograph/react';
@@ -160,12 +160,12 @@ export const CallOwner = iso(`
 - The value has one key for each `when`, with the name of the variant. An alias changes the key, as in `owner: when Some { name }`.
 - The key is `null` if the value has another variant.
 - The compiler does not check that every variant has a `when`.
-- A selection set can contain several `when` and also fields of the enum itself.
+- A selection set can contain several `when`, and also fields that are declared on the enum.
 
 ## Which one to use
 
-Use `match` if the component shows something for each variant. The compiler then finds the places to change when the enum changes. Use `when` if the component needs only one variant, as with `Option<T>`.
+Use `match` if the component shows something for each variant. Use `when` if the component needs only one variant, as with `Option<T>`.
 
 ## Data for one variant
 
-A field in an arm is constructed only when the value has that variant. A field that sends a request sends nothing for the other variants. [Data-driven dependencies](./data-driven-dependencies.md) uses this in a news feed.
+Isograph constructs the fields in an arm of a `match`, or under a `when`, only if the value has that variant. A field that sends a request sends nothing for the other variants. [Data-driven dependencies](./data-driven-dependencies.md) uses this in a news feed.
