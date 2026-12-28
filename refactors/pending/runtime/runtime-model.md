@@ -2,7 +2,7 @@
 
 ## The model
 
-1. A struct is a record whose members are always present. Each member is a field that Isograph generates, and its function returns the member. An enum is a union of variants, and a reader selects on a variant.
+1. A struct is a record whose members are always present. Each member is a field that Isograph generates, and its function returns the member. An enum is a closed union: its variants are fixed when the project is compiled, and a value is always one of them. A reader selects on a variant.
 
 2. A field of the author is a function. It receives `self`, its arguments and the cell of its selection set.
 
@@ -125,7 +125,7 @@ field Address.city to String
 - A struct says that its members are always there. A response has only what its query asked for, so the struct of a GraphQL type has no member except `id`, and each other field of the type is a generated field that returns a property of the object in the response.
 - `id` is a member only where the schema says that it identifies the record, which is a type that implements `Node`. `Address` has no ID. With no store, nothing uses the ID of `User`.
 - A reference such as `bestFriend` is always the record, as deep as the selection sets go.
-- An interface or a union is a generated enum with one variant for each object type. `Node` is one of them. A field whose type is `Node` gives the value of the enum, and a reader selects on the variant, as with the union in REST.
+- An interface or a union is a generated enum with one variant for each object type. `Node` is one of them. A field whose type is `Node` gives the value of the enum, and a reader selects on the variant, as with the union in REST. The enum is closed, so its variants are the object types of the schema that the plugin read. A response with a type that the server added later is not a value of the enum.
 
 The author writes:
 
