@@ -382,7 +382,7 @@ fn parse_match_arm(cursor: &mut ItemCursor<'_>) -> Result<MatchArm, Diagnostic<L
             .map(|token| ArmPattern::Variant(VariantNameWrapper(token.interned().item)))
             .map_err(|()| cursor.expected(Expectation::Variant))
     })?;
-    let _ = require_arrow(cursor);
+    let arrow = require_arrow(cursor);
     let body = if cursor
         .consume_keyword(MATCH, IsographSemanticToken::Keyword)
         .is_some()
@@ -397,7 +397,11 @@ fn parse_match_arm(cursor: &mut ItemCursor<'_>) -> Result<MatchArm, Diagnostic<L
                     Expectation::SelectionSet,
                 ]))
             })
-            .map_err(|error| cursor.report_error(error))
+            .map_err(|error| {
+                if arrow.is_ok() {
+                    cursor.report_error(error);
+                }
+            })
     };
     MatchArm { pattern, body }.wrap_ok()
 }
@@ -807,6 +811,14 @@ mod tests {
             [
                 "Expected the keyword `match` or a selection set, like '{ name }' or '{}', found nothing more."
             ]
+        );
+    }
+
+    #[test]
+    fn an_arm_without_an_arrow_and_without_a_body_has_one_error() {
+        assert_eq!(
+            error_messages("field Root.page { match result { Ok foo } }"),
+            ["Expected arrow ('=>'), found identifier (e.g. 'x' or 'Foo')."]
         );
     }
 
