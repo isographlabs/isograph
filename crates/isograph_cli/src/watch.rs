@@ -911,6 +911,13 @@ mod tests {
             self.ingest(changes.unwrap_or_default());
         }
 
+        fn ingest_file(&mut self, file: &str) {
+            self.ingest(BTreeMap::from([(
+                interned(file),
+                SourceFileEvent::ReadFile,
+            )]));
+        }
+
         fn ingest(&mut self, changes: BTreeMap<RelativePathToSourceFile, SourceFileEvent>) {
             let scan = self.scan(changes);
             handle(&mut self.state, scan.to());
@@ -942,14 +949,8 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         h.write("src/b.rs", "b");
-        h.ingest(BTreeMap::from([(
-            interned("src/a.in"),
-            SourceFileEvent::ReadFile,
-        )]));
-        h.ingest(BTreeMap::from([(
-            interned("src/b.rs"),
-            SourceFileEvent::ReadFile,
-        )]));
+        h.ingest_file("src/a.in");
+        h.ingest_file("src/b.rs");
         assert_eq!(
             contents(h.state.reference(), "src/a.in").as_deref(),
             "a".wrap_some()
@@ -1000,10 +1001,7 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         let a = h.abs("src/a.in");
-        h.ingest(BTreeMap::from([(
-            interned("src/a.in"),
-            SourceFileEvent::ReadFile,
-        )]));
+        h.ingest_file("src/a.in");
         let removed = Event::new(EventKind::Remove(RemoveKind::File)).add_path(a.clone());
         std::fs::remove_file(a).expect("the test wrote src/a.in");
         h.ingest_event(removed);
@@ -1031,10 +1029,7 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         let src = h.abs("src");
-        h.ingest(BTreeMap::from([(
-            interned("src/a.in"),
-            SourceFileEvent::ReadFile,
-        )]));
+        h.ingest_file("src/a.in");
         let removed = Event::new(EventKind::Remove(RemoveKind::Folder)).add_path(src.clone());
         std::fs::remove_dir_all(src).expect("the test wrote src/a.in");
         h.ingest_event(removed);
@@ -1125,10 +1120,7 @@ mod tests {
         h.write("src/a.in", "a");
         let from = h.abs("src/a.in");
         let to = h.abs("src/b.in");
-        h.ingest(BTreeMap::from([(
-            interned("src/a.in"),
-            SourceFileEvent::ReadFile,
-        )]));
+        h.ingest_file("src/a.in");
         h.rename(from, to);
         assert!(contents(h.state.reference(), "src/a.in").is_none());
         assert_eq!(
@@ -1142,10 +1134,7 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         let from = h.abs("src/a.in");
-        h.ingest(BTreeMap::from([(
-            interned("src/a.in"),
-            SourceFileEvent::ReadFile,
-        )]));
+        h.ingest_file("src/a.in");
         assert!(contents(h.state.reference(), "src/a.in").is_some());
         h.rename(from, h.abs("src/a.bak"));
         assert!(contents(h.state.reference(), "src/a.in").is_none());
@@ -1158,10 +1147,7 @@ mod tests {
         h.write("src/a.in", "a");
         let from = h.abs("src");
         let to = h.abs("dst");
-        h.ingest(BTreeMap::from([(
-            interned("src/a.in"),
-            SourceFileEvent::ReadFile,
-        )]));
+        h.ingest_file("src/a.in");
         h.rename(from, to);
         assert!(contents(h.state.reference(), "src/a.in").is_none());
         assert_eq!(
@@ -1182,14 +1168,8 @@ mod tests {
         let mut h = Harness::new(&["**/*.in"]);
         h.write(&format!("{ISOGRAPH_FOLDER}/a.in"), "skip");
         h.write("src/__isograph/b.in", "keep");
-        h.ingest(BTreeMap::from([(
-            interned(format!("{ISOGRAPH_FOLDER}/a.in").as_str()),
-            SourceFileEvent::ReadFile,
-        )]));
-        h.ingest(BTreeMap::from([(
-            interned("src/__isograph/b.in"),
-            SourceFileEvent::ReadFile,
-        )]));
+        h.ingest_file(format!("{ISOGRAPH_FOLDER}/a.in").as_str());
+        h.ingest_file("src/__isograph/b.in");
         assert!(contents(h.state.reference(), &format!("{ISOGRAPH_FOLDER}/a.in")).is_none());
         assert_eq!(
             contents(h.state.reference(), "src/__isograph/b.in").as_deref(),
@@ -1202,14 +1182,8 @@ mod tests {
         let mut h = Harness::with_output(&["**/*.in"], "src");
         h.write("src/__isograph/a.in", "skip");
         h.write(&format!("{ISOGRAPH_FOLDER}/b.in"), "keep");
-        h.ingest(BTreeMap::from([(
-            interned("src/__isograph/a.in"),
-            SourceFileEvent::ReadFile,
-        )]));
-        h.ingest(BTreeMap::from([(
-            interned(format!("{ISOGRAPH_FOLDER}/b.in").as_str()),
-            SourceFileEvent::ReadFile,
-        )]));
+        h.ingest_file("src/__isograph/a.in");
+        h.ingest_file(format!("{ISOGRAPH_FOLDER}/b.in").as_str());
         assert!(contents(h.state.reference(), "src/__isograph/a.in").is_none());
         assert_eq!(
             contents(h.state.reference(), &format!("{ISOGRAPH_FOLDER}/b.in")).as_deref(),
@@ -1314,15 +1288,9 @@ mod tests {
         let mut h = Harness::new(&["src/**/*.in"]);
         h.write("src/a.in", "a");
         let a = h.abs("src/a.in");
-        h.ingest(BTreeMap::from([(
-            interned("src/a.in"),
-            SourceFileEvent::ReadFile,
-        )]));
+        h.ingest_file("src/a.in");
         std::fs::write(a.reference(), [0xff, 0xfe]).expect("a test can write a file");
-        h.ingest(BTreeMap::from([(
-            interned("src/a.in"),
-            SourceFileEvent::ReadFile,
-        )]));
+        h.ingest_file("src/a.in");
         assert!(contents(h.state.reference(), "src/a.in").is_none());
         assert!(matches!(
             isograph_compiler::compiler_errors_in_file(
