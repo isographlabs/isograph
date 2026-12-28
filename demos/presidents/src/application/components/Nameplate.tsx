@@ -19,7 +19,7 @@ export const Nameplate = iso(`
         NameplateControls
       }
     }
-    number
+    id
     yearsInOffice
     match termEnd {
       Completed => {}
@@ -47,7 +47,7 @@ export const Nameplate = iso(`
   return function NameplateComponent() {
     const {
       president: { fetch },
-      number,
+      id,
       yearsInOffice,
       termEnd,
     } = useCell(data);
@@ -90,7 +90,7 @@ export const Nameplate = iso(`
           {president.name.asString.uppercase}
         </span>
         <span className="nameplate-office">
-          {ordinal(number)} President of the United States
+          {ordinal(id)} President of the United States
         </span>
         <span className="nameplate-years">{yearsInOffice}</span>
         <span className="nameplate-outcome">{termEndNote()}</span>

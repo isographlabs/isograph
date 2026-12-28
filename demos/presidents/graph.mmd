@@ -14,8 +14,8 @@ flowchart TB
   classDef fnBox fill:#fef6f6,stroke:#eeb0b0,color:#000
   n$fn$0("fn() => <b>MountRushmorePage</b>"):::fn
   n$fn$2("fn(pageSize: Number) => <b>TimelinePage</b>(pageSize)"):::fn
-  n$fn$3("fn(termNumber: TermNumber) => <b>GalleryPage</b>(termNumber)"):::fn
-  n$fn$4("fn(termNumber: TermNumber) => <b>LineagePage</b>(termNumber)"):::fn
+  n$fn$3("fn(termId: TermId) => <b>GalleryPage</b>(termId)"):::fn
+  n$fn$4("fn(termId: TermId) => <b>LineagePage</b>(termId)"):::fn
   subgraph n$fn$1["fn(ids: Array#lt;PresidentId>)"]
     n$fn$1$0("<b>Root.presidents</b> to <b>President</b>"):::field
     n$fn$1$0$0("<b>President.terms</b> to <b>Array#lt;TermRef></b>"):::field
@@ -95,17 +95,17 @@ flowchart TB
   subgraph n$Root.Stepper["field <b>Root.Stepper</b>"]
     n$Root.Stepper$0("<b>Root.neighbor</b> to <b>Option#lt;Term></b>"):::field
     n$Root.Stepper$0$0("when <b>Some</b>"):::variant
-    n$Root.Stepper$0$0$0("<b>Term.number</b> to <b>TermNumber</b>"):::field
+    n$Root.Stepper$0$0$0("<b>Term.id</b> to <b>TermId</b>"):::field
     n$Root.Stepper$1("<b>Root.neighbor</b> to <b>Option#lt;Term></b>"):::field
     n$Root.Stepper$1$0("when <b>Some</b>"):::variant
-    n$Root.Stepper$1$0$0("<b>Term.number</b> to <b>TermNumber</b>"):::field
+    n$Root.Stepper$1$0$0("<b>Term.id</b> to <b>TermId</b>"):::field
   end
   subgraph n$Root.TimelinePage["field <b>Root.TimelinePage</b>"]
     n$Root.TimelinePage$0("<b>Root.presidentsConnection</b> to <b>Connection#lt;Term></b>"):::field
     n$Root.TimelinePage$0$0("<b>Connection#lt;T>.edges</b> to <b>Array#lt;Edge#lt;T>></b>"):::field
     n$Root.TimelinePage$0$0$0("<b>Edge#lt;T>.node</b> to <b>T</b>"):::field
     n$Root.TimelinePage$0$0$0$0("<b>Term.TimelineRow</b>"):::fieldWithBox
-    n$Root.TimelinePage$0$0$0$1("<b>Term.number</b> to <b>TermNumber</b>"):::field
+    n$Root.TimelinePage$0$0$0$1("<b>Term.id</b> to <b>TermId</b>"):::field
     n$Root.TimelinePage$0$1("<b>Connection#lt;T>.pageInfo</b> to <b>PageInfo</b>"):::field
     n$Root.TimelinePage$0$1$0("<b>PageInfo.endCursor</b> to <b>Option#lt;Cursor></b>"):::field
     n$Root.TimelinePage$0$1$1("<b>PageInfo.hasNextPage</b> to <b>Boolean</b>"):::field
@@ -114,13 +114,13 @@ flowchart TB
     n$Root.TimelinePage$1$0$0("<b>Connection#lt;T>.edges</b> to <b>Array#lt;Edge#lt;T>></b>"):::field
     n$Root.TimelinePage$1$0$0$0("<b>Edge#lt;T>.node</b> to <b>T</b>"):::field
     n$Root.TimelinePage$1$0$0$0$0("<b>Term.TimelineRow</b>"):::fieldWithBox
-    n$Root.TimelinePage$1$0$0$0$1("<b>Term.number</b> to <b>TermNumber</b>"):::field
+    n$Root.TimelinePage$1$0$0$0$1("<b>Term.id</b> to <b>TermId</b>"):::field
     n$Root.TimelinePage$1$0$1("<b>Connection#lt;T>.pageInfo</b> to <b>PageInfo</b>"):::field
     n$Root.TimelinePage$1$0$1$0("<b>PageInfo.endCursor</b> to <b>Option#lt;Cursor></b>"):::field
     n$Root.TimelinePage$1$0$1$1("<b>PageInfo.hasNextPage</b> to <b>Boolean</b>"):::field
   end
   subgraph n$Term.Card["field <b>Term.Card</b>"]
-    n$Term.Card$0("<b>Term.number</b> to <b>TermNumber</b>"):::field
+    n$Term.Card$0("<b>Term.id</b> to <b>TermId</b>"):::field
     n$Term.Card$1("<b>Term.president</b> to <b>PresidentRef</b>"):::field
     n$Term.Card$1$0("<b>PresidentRef.fetch</b> to <b>President</b>"):::fieldWithBox
     n$Term.Card$1$0$0("<b>President.Portrait</b>"):::fieldWithBox
@@ -136,7 +136,7 @@ flowchart TB
     n$Term.Lineage$1$0$0("<b>Term.Lineage</b>"):::fieldWithBox
   end
   subgraph n$Term.Nameplate["field <b>Term.Nameplate</b>"]
-    n$Term.Nameplate$0("<b>Term.number</b> to <b>TermNumber</b>"):::field
+    n$Term.Nameplate$0("<b>Term.id</b> to <b>TermId</b>"):::field
     n$Term.Nameplate$1("<b>Term.president</b> to <b>PresidentRef</b>"):::field
     n$Term.Nameplate$1$0("<b>PresidentRef.fetch</b> to <b>President</b>"):::fieldWithBox
     n$Term.Nameplate$1$0$0("<b>President.NameplateControls</b>"):::fieldWithBox
@@ -171,7 +171,7 @@ flowchart TB
   end
   subgraph n$TermRef.fetch["field <b>TermRef.fetch</b> to <b>Term</b>"]
     n$TermRef.fetch$0("when <b>Id</b>"):::variant
-    n$TermRef.fetch$0$0("<b>TermNumber.fetch</b> to <b>Term</b>"):::field
+    n$TermRef.fetch$0$0("<b>TermId.fetch</b> to <b>Term</b>"):::field
   end
   n$fn$1$0 --> n$fn$1$0$0
   n$fn$1$0$0 --> n$fn$1$0$0$0

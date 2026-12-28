@@ -1,23 +1,23 @@
 import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
-import { readFields, wholeRecord } from '@isograph/runtime';
-import { fetchTermWithNumber as TermNumber__fetch__resolver } from '../../data-layer/fields.ts';
+import { readFields, selectMember } from '@isograph/runtime';
+import record_plan__41f23accb88e223a from './41f23accb88e223a';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
-      kind: 'ConstructDisposableField',
-      field: TermNumber__fetch__resolver,
+      kind: 'ConstructField',
+      field: selectMember('node'),
       selfKey: null,
       args: [],
       data: null,
-      nested: wholeRecord,
+      nested: record_plan__41f23accb88e223a,
     },
   ],
   selectionSets: [
     readFields([
       {
-        alias: 'fetch' as SelectionName,
+        alias: 'node' as SelectionName,
         valueIndex: 0 as ValueIndex,
       },
     ]),

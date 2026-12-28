@@ -6,7 +6,7 @@ import { responses, terms } from './responses';
 /** The arguments are those of https://relay.dev/graphql/connections.htm. */
 function connection(first: number, after: string | null) {
   const edges = terms.map((node) => ({
-    cursor: btoa(`term:${node.number}`),
+    cursor: btoa(`term:${node.id}`),
     node,
   }));
   const start = edges.findIndex(({ cursor }) => cursor === after) + 1;

@@ -15,7 +15,7 @@ export const TimelinePage = iso(`
     firstPage: presidentsConnection(pageSize, Option.None) {
       edges {
         node {
-          number
+          id
           TimelineRow
         }
       }
@@ -30,7 +30,7 @@ export const TimelinePage = iso(`
     ) {
       edges {
         node {
-          number
+          id
           TimelineRow
         }
       }
@@ -57,8 +57,8 @@ export const TimelinePage = iso(`
       <>
         {/* The requests for these terms have succeeded. */}
         <ol className="timeline">
-          {results.map(({ node: { number, TimelineRow } }) => (
-            <li key={number}>
+          {results.map(({ node: { id, TimelineRow } }) => (
+            <li key={id}>
               <TimelineRow onSelect={onSelect} />
             </li>
           ))}

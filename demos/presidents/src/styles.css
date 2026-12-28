@@ -256,7 +256,7 @@ button {
   text-wrap: balance;
 }
 
-/* What a page shows when the collection has no president with its number. */
+/* What a page shows when the collection has no term with its ID. */
 .blank {
   margin: 0;
   padding: 3rem 1rem;
