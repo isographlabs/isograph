@@ -158,13 +158,10 @@ fn parse_object_field(
 ) -> Result<WithSpan<ObjectField>, WithSpan<ParseError>> {
     cursor.spanning(|cursor| {
         let name = cursor
-            .require_token(GraphQLTokenKind::Identifier)
-            .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::Identifier)))?
+            .require_token(GraphQLTokenKind::Identifier)?
             .interned()
             .map(ValueKeyNameWrapper);
-        cursor
-            .require_token(GraphQLTokenKind::Colon)
-            .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::Colon)))?;
+        cursor.require_token(GraphQLTokenKind::Colon)?;
         ObjectField {
             name,
             value: parse_constant_value(cursor)?,

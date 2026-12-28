@@ -109,8 +109,12 @@ impl<'a> TokenCursor<'a> {
         .wrap_some()
     }
 
-    pub(crate) fn require_token(&mut self, kind: GraphQLTokenKind) -> Result<TokenText<'a>, ()> {
-        self.consume_token_if(kind).ok_or(())
+    pub(crate) fn require_token(
+        &mut self,
+        kind: GraphQLTokenKind,
+    ) -> Result<TokenText<'a>, WithSpan<ParseError>> {
+        self.consume_token_if(kind)
+            .ok_or_else(|| self.expected(Expectation::Token(kind)))
     }
 
     pub(crate) fn peek_identifier_of<K: FromStr>(&self) -> Option<WithSpan<K>> {
@@ -135,10 +139,6 @@ impl<'a> TokenCursor<'a> {
         })?;
         self.advance();
         item.location.wrap_some()
-    }
-
-    pub(crate) fn require_keyword(&mut self, word: &'static str) -> Result<Span, ()> {
-        self.consume_keyword_if(word).ok_or(())
     }
 
     pub(crate) fn expected(&self, expected: Expectation) -> WithSpan<ParseError> {
@@ -187,12 +187,10 @@ mod tests {
     #[test]
     fn a_failed_require_consumes_nothing_and_reports_the_found_token() {
         with_cursor("Pet", |cursor| {
-            assert_eq!(cursor.require_token(GraphQLTokenKind::Colon), ().wrap_err());
-            assert_eq!(
-                cursor.peek().map(|token| token.item),
-                GraphQLTokenKind::Identifier.wrap_some()
-            );
-            let error = cursor.expected(Expectation::Token(GraphQLTokenKind::Colon));
+            let error = cursor
+                .require_token(GraphQLTokenKind::Colon)
+                .expect_err("the fixture has no colon");
+            assert!(!cursor.at_end());
             assert_eq!(
                 error.item.to_string(),
                 "Expected colon (':'), found non-variable identifier (e.g. 'x' or 'Foo')."

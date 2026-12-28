@@ -160,7 +160,6 @@ fn parse_entity_name(
     cursor
         .require_token(GraphQLTokenKind::Identifier)
         .map(|name| name.interned().map(EntityNameWrapper))
-        .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::Identifier)))
 }
 
 fn parse_scalar_type_definition(
@@ -234,14 +233,11 @@ fn parse_field_definition(
 ) -> Result<FieldDefinition, WithSpan<ParseError>> {
     let description = consume_description(cursor)?;
     let name = cursor
-        .require_token(GraphQLTokenKind::Identifier)
-        .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::Identifier)))?
+        .require_token(GraphQLTokenKind::Identifier)?
         .interned()
         .map(SelectableNameWrapper);
     let arguments = parse_arguments_definition(cursor)?;
-    cursor
-        .require_token(GraphQLTokenKind::Colon)
-        .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::Colon)))?;
+    cursor.require_token(GraphQLTokenKind::Colon)?;
     FieldDefinition {
         description,
         name,
@@ -268,13 +264,10 @@ fn parse_input_value_definition(
 ) -> Result<InputValueDefinition, WithSpan<ParseError>> {
     let description = consume_description(cursor)?;
     let name = cursor
-        .require_token(GraphQLTokenKind::Identifier)
-        .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::Identifier)))?
+        .require_token(GraphQLTokenKind::Identifier)?
         .interned()
         .map(InputValueNameWrapper);
-    cursor
-        .require_token(GraphQLTokenKind::Colon)
-        .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::Colon)))?;
+    cursor.require_token(GraphQLTokenKind::Colon)?;
     let type_ = parse_type_annotation(cursor)?;
     let default_value = match cursor.consume_token_if(GraphQLTokenKind::Equals) {
         Some(_) => parse_constant_value(cursor)?.wrap_some(),
@@ -364,9 +357,7 @@ fn parse_enum_value_definition(
             .with_span(word.location)
             .wrap_err();
     }
-    let value = cursor
-        .require_token(GraphQLTokenKind::Identifier)
-        .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::Identifier)))?;
+    let value = cursor.require_token(GraphQLTokenKind::Identifier)?;
     EnumValueDefinition {
         description,
         value: value.interned().map(EnumLiteralValueWrapper),
@@ -408,11 +399,7 @@ fn parse_schema_definition(
     let directives = parse_directives(cursor).map_err(DefinitionError::of_schema)?;
     cursor
         .require_token(GraphQLTokenKind::OpenBrace)
-        .map_err(|()| {
-            DefinitionError::of_schema(
-                cursor.expected(Expectation::Token(GraphQLTokenKind::OpenBrace)),
-            )
-        })?;
+        .map_err(DefinitionError::of_schema)?;
     SchemaDefinition {
         description,
         directives,
@@ -437,9 +424,7 @@ fn parse_root_operation_type_definition(
         .consume_identifier_of::<OperationType>()
         .ok_or_else(|| cursor.expected(Expectation::OperationType))?
         .map(OperationTypeWrapper);
-    cursor
-        .require_token(GraphQLTokenKind::Colon)
-        .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::Colon)))?;
+    cursor.require_token(GraphQLTokenKind::Colon)?;
     RootOperationTypeDefinition {
         operation_type,
         type_name: parse_entity_name(cursor)?,
@@ -472,8 +457,8 @@ fn parse_directive_definition(
             None => DirectiveRepeatability::NotRepeatable,
         };
         cursor
-            .require_keyword(ON)
-            .map_err(|()| cursor.expected(Expectation::Keyword(ON)))?;
+            .consume_keyword_if(ON)
+            .ok_or_else(|| cursor.expected(Expectation::Keyword(ON)))?;
         DirectiveDefinition {
             description,
             name,
@@ -492,13 +477,10 @@ fn parse_directive_definition(
 fn parse_directive_definition_name(
     cursor: &mut TokenCursor<'_>,
 ) -> Result<WithSpan<DirectiveNameWrapper>, WithSpan<ParseError>> {
-    cursor
-        .require_token(GraphQLTokenKind::At)
-        .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::At)))?;
+    cursor.require_token(GraphQLTokenKind::At)?;
     cursor
         .require_token(GraphQLTokenKind::Identifier)
         .map(|name| name.interned().map(DirectiveNameWrapper))
-        .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::Identifier)))
 }
 
 fn parse_directive_location(
@@ -689,8 +671,7 @@ fn parse_directives(
 /// Parses `Name Arguments?` after `@` has been consumed.
 fn parse_directive(cursor: &mut TokenCursor<'_>) -> Result<Directive, WithSpan<ParseError>> {
     let name = cursor
-        .require_token(GraphQLTokenKind::Identifier)
-        .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::Identifier)))?
+        .require_token(GraphQLTokenKind::Identifier)?
         .interned()
         .map(DirectiveNameWrapper);
     Directive {
@@ -710,13 +691,10 @@ fn parse_argument(
 ) -> Result<WithSpan<Argument>, WithSpan<ParseError>> {
     cursor.spanning(|cursor| {
         let name = cursor
-            .require_token(GraphQLTokenKind::Identifier)
-            .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::Identifier)))?
+            .require_token(GraphQLTokenKind::Identifier)?
             .interned()
             .map(ArgumentNameWrapper);
-        cursor
-            .require_token(GraphQLTokenKind::Colon)
-            .map_err(|()| cursor.expected(Expectation::Token(GraphQLTokenKind::Colon)))?;
+        cursor.require_token(GraphQLTokenKind::Colon)?;
         Argument {
             name,
             value: parse_constant_value(cursor)?,

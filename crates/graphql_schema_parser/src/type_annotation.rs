@@ -64,11 +64,7 @@ fn parse_nullable_type_annotation(
             .is_some()
         {
             let inner = parse_type_annotation(cursor)?;
-            cursor
-                .require_token(GraphQLTokenKind::CloseBracket)
-                .map_err(|()| {
-                    cursor.expected(Expectation::Token(GraphQLTokenKind::CloseBracket))
-                })?;
+            cursor.require_token(GraphQLTokenKind::CloseBracket)?;
             return NullableTypeAnnotation::List(ListTypeAnnotation(inner).boxed()).wrap_ok();
         }
         cursor.expected(Expectation::TypeAnnotation).wrap_err()
