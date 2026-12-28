@@ -3,8 +3,6 @@ mod memo_macro;
 mod singleton_macro;
 mod source_macro;
 
-extern crate proc_macro2;
-
 use proc_macro::TokenStream;
 
 #[proc_macro_attribute]

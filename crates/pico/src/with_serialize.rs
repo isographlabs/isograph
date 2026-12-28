@@ -1,5 +1,4 @@
 use std::any::TypeId;
-use std::fmt::Debug;
 use std::hash::{Hash, Hasher};
 use std::io::{self, Write};
 use std::ops::Deref;

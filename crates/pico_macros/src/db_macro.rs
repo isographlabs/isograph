@@ -1,14 +1,9 @@
 use convert_case::{Case, Casing};
 use proc_macro::TokenStream;
 use quote::{format_ident, quote};
-use syn::{Attribute, ItemStruct, Type, Visibility, parse_macro_input, spanned::Spanned};
+use syn::{Attribute, ItemStruct, Visibility, parse_macro_input, spanned::Spanned};
 
 pub(crate) fn db_macro(item: TokenStream) -> TokenStream {
-    struct TrackedField {
-        field_ident: syn::Ident,
-        field_ty: Type,
-    }
-
     let input = parse_macro_input!(item as ItemStruct);
 
     let syn::Fields::Named(fields) = &input.fields else {
@@ -17,14 +12,13 @@ pub(crate) fn db_macro(item: TokenStream) -> TokenStream {
             .into();
     };
 
-    let struct_ident = input.ident.clone();
+    let struct_ident = &input.ident;
     let (impl_generics, type_generics, where_clause) = input.generics.split_for_impl();
 
     let mut tracked = Vec::new();
     let mut errors = Vec::new();
 
     for f in &fields.named {
-        let field_ident = f.ident.as_ref().unwrap();
         if has_attr(&f.attrs, "tracked") {
             if !matches!(f.vis, Visibility::Inherited) {
                 errors.push(
@@ -35,10 +29,7 @@ pub(crate) fn db_macro(item: TokenStream) -> TokenStream {
                     .to_compile_error(),
                 );
             }
-            tracked.push(TrackedField {
-                field_ident: field_ident.clone(),
-                field_ty: f.ty.clone(),
-            });
+            tracked.push(f);
         }
     }
 
@@ -49,21 +40,11 @@ pub(crate) fn db_macro(item: TokenStream) -> TokenStream {
     let mut struct_impl = Vec::new();
     let mut aux_struct_defs = Vec::new();
 
-    for TrackedField {
-        field_ident,
-        field_ty,
-    } in tracked
-    {
+    for f in tracked {
+        let field_ident = f.ident.as_ref().unwrap();
+        let field_ty = &f.ty;
         let counter_ident =
             format_ident!("{}Counter", field_ident.to_string().to_case(Case::Pascal));
-        let proj_ident = format_ident!(
-            "{}_PROJECTOR",
-            field_ident.to_string().to_case(Case::UpperSnake)
-        );
-        let proj_ident_mut = format_ident!(
-            "{}_PROJECTOR_MUT",
-            field_ident.to_string().to_case(Case::UpperSnake)
-        );
         let get_ident = format_ident!("get_{field_ident}");
         let get_ident_mut = format_ident!("get_{field_ident}_mut");
 
@@ -79,17 +60,14 @@ pub(crate) fn db_macro(item: TokenStream) -> TokenStream {
         });
 
         struct_impl.push(quote! {
-            const #proj_ident: ::pico::Projector<#struct_ident #type_generics, #field_ty> = |db: &#struct_ident #type_generics| &db.#field_ident;
-            const #proj_ident_mut: ::pico::ProjectorMut<#struct_ident #type_generics, #field_ty> = |db: &mut #struct_ident #type_generics| &mut db.#field_ident;
-
             #[inline]
             pub fn #get_ident(&self) -> ::pico::View<'_, #struct_ident #type_generics, #field_ty, #counter_ident> {
-                ::pico::View::new(self, Self::#proj_ident)
+                ::pico::View::new(self, |db: &#struct_ident #type_generics| &db.#field_ident)
             }
 
             #[inline]
             pub fn #get_ident_mut(&mut self) -> ::pico::MutView<'_, #struct_ident #type_generics, #field_ty, #counter_ident> {
-                ::pico::MutView::new(self, Self::#proj_ident_mut)
+                ::pico::MutView::new(self, |db: &mut #struct_ident #type_generics| &mut db.#field_ident)
             }
         });
     }

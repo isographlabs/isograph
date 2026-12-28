@@ -4,7 +4,7 @@ use syn::{DeriveInput, parse_macro_input};
 
 pub(crate) fn singleton_macro(item: TokenStream) -> TokenStream {
     let input = parse_macro_input!(item as DeriveInput);
-    let struct_name = input.ident.clone();
+    let struct_name = &input.ident;
 
     let output = quote! {
         impl ::pico::Singleton for #struct_name {
