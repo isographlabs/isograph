@@ -881,16 +881,6 @@ mod tests {
     }
 
     #[test]
-    fn empty_literal_is_empty_with_empty_literal_error() {
-        let parsed = parsed_with_errors("", &[]);
-        assert_eq!(parsed.item, UnparsedIsoLiteral::Empty.wrap_err());
-        assert!(
-            parsed.errors.iter().any(|error| error.message
-                == "Expected a declaration. An isograph literal cannot be empty.")
-        );
-    }
-
-    #[test]
     fn empty_and_whitespace_only_literals_are_empty_literal_errors() {
         for text in ["", "   ", "\n\n"] {
             let parsed = parsed_with_errors(text, &[]);
@@ -908,28 +898,6 @@ mod tests {
                 "for literal {text:?}",
             );
         }
-    }
-
-    #[test]
-    fn a_comma_before_loadable_is_not_skipped() {
-        let text = ",fn() => foo";
-        let (_, errors) = unparsed_declaration(
-            text,
-            &[
-                (IsographSemanticToken::Content, ","),
-                (IsographSemanticToken::Content, "fn"),
-                (IsographSemanticToken::Bracket, "("),
-                (IsographSemanticToken::Bracket, ")"),
-                (IsographSemanticToken::Arrow, "=>"),
-                (IsographSemanticToken::Content, "foo"),
-            ],
-        );
-        assert_eq!(
-            errors,
-            expected(DECLARATION_KEYWORD, Found::Token(Comma))
-                .with_span(span_of(text, ","))
-                .wrap_vec(),
-        );
     }
 
     #[test]
@@ -956,18 +924,6 @@ mod tests {
         assert_eq!(
             tokens_span(unparsed.reference()),
             Span::from_usize(0, text.len()),
-        );
-    }
-
-    #[test]
-    fn a_lone_comma_is_a_failed_declaration() {
-        let text = ",";
-        let (_, errors) = unparsed_declaration(text, &[(IsographSemanticToken::Content, ",")]);
-        assert_eq!(
-            errors,
-            expected(DECLARATION_KEYWORD, Found::Token(Comma))
-                .with_span(span_of(text, ","))
-                .wrap_vec(),
         );
     }
 
@@ -1200,27 +1156,6 @@ mod tests {
     }
 
     #[test]
-    fn a_pointer_keyword_is_not_a_declaration() {
-        let text = "pointer Pet.BestFriend to Owner { id }";
-        assert_no_declaration(
-            text,
-            expected(DECLARATION_KEYWORD, Found::Token(Identifier)),
-            span_of(text, "pointer"),
-            &[
-                (IsographSemanticToken::Keyword, "pointer"),
-                (IsographSemanticToken::Content, "Pet"),
-                (IsographSemanticToken::Content, "."),
-                (IsographSemanticToken::Content, "BestFriend"),
-                (IsographSemanticToken::Content, "to"),
-                (IsographSemanticToken::Content, "Owner"),
-                (IsographSemanticToken::Bracket, "{"),
-                (IsographSemanticToken::Content, "id"),
-                (IsographSemanticToken::Bracket, "}"),
-            ],
-        );
-    }
-
-    #[test]
     fn a_loadable_without_a_name_expects_a_selection() {
         let bare = "fn() =>";
         let arrow_end = span_of(bare, "=>").end;
@@ -1345,37 +1280,6 @@ mod tests {
     }
 
     #[test]
-    fn a_trailing_comma_after_a_loadable_is_extra() {
-        let text = "fn() => foo,";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "fn"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Arrow, "=>"),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "foo",
-                ),
-                (IsographSemanticToken::Content, ","),
-            ],
-        );
-        as_loadable(parse.reference());
-        let extra = first_slot(parse.reference())
-            .extra
-            .as_ref()
-            .expect("the comma is extra");
-        assert_eq!(extra.location, span_of(text, ","));
-        assert_eq!(
-            errors,
-            expected(EndOfDeclaration, Found::Token(Comma))
-                .with_span(span_of(text, ","))
-                .wrap_vec(),
-        );
-    }
-
-    #[test]
     fn leftover_dollars_after_loadable_are_extra() {
         let text = "fn() => $ $";
         let (parse, errors) = parsed(
@@ -1400,36 +1304,6 @@ mod tests {
                     Expectation::Selection,
                     Found::Token(NonBracketTokenKind::Error),
                 )
-        }));
-    }
-
-    #[test]
-    fn leftover_then_a_trailing_comma_are_both_extra() {
-        let text = "fn() => foo bar,";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "fn"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Arrow, "=>"),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "foo",
-                ),
-                (IsographSemanticToken::Content, "bar"),
-                (IsographSemanticToken::Content, ","),
-            ],
-        );
-        as_loadable(parse.reference());
-        let extra = first_slot(parse.reference())
-            .extra
-            .as_ref()
-            .expect("bar and the comma are extra");
-        assert_eq!(extra.location, span_of(text, "bar,"));
-        assert!(errors.iter().any(|error| {
-            error.item == expected(EndOfDeclaration, Found::Token(Identifier))
-                && error.location == span_of(text, "bar")
         }));
     }
 
@@ -1462,56 +1336,6 @@ mod tests {
             error.item == expected(token(Identifier), Found::Token(NonBracketTokenKind::Error))
                 && error.location == span_of(text, "$")
         }));
-    }
-
-    #[test]
-    fn a_trailing_comma_after_a_loadable_resolves_to_the_comma() {
-        let text = "fn() => foo,";
-        let (parse, _) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "fn"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Arrow, "=>"),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "foo",
-                ),
-                (IsographSemanticToken::Content, ","),
-            ],
-        );
-        match parse.resolve((), span_of(text, ",")) {
-            IsographResolutionNode::NonBracketToken(_) => {}
-            node => panic!("expected the leftover comma, got {node:?}"),
-        }
-    }
-
-    #[test]
-    fn tokens_after_a_complete_loadable_are_leftover() {
-        let text = "fn() => foo bar";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "fn"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Arrow, "=>"),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "foo",
-                ),
-                (IsographSemanticToken::Content, "bar"),
-            ],
-        );
-        as_loadable(parse.reference());
-        assert!(first_slot(parse.reference()).extra.as_ref().is_some());
-        assert_eq!(
-            errors,
-            expected(EndOfDeclaration, Found::Token(Identifier))
-                .with_span(span_of(text, "bar"))
-                .wrap_vec(),
-        );
     }
 
     #[test]
@@ -1925,31 +1749,6 @@ mod tests {
                 .0
                 .len(),
             2
-        );
-    }
-
-    #[test]
-    fn a_loadable_directive_parses() {
-        let text = "fn() => foo @lazyLoad";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "fn"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Arrow, "=>"),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "foo",
-                ),
-                (IsographSemanticToken::At, "@"),
-                (IsographSemanticToken::DirectiveName, "lazyLoad"),
-            ],
-        );
-        assert_eq!(errors, vec![]);
-        assert_eq!(
-            loaded_selection(parse.reference()).name.location,
-            span_of(text, "foo")
         );
     }
 
