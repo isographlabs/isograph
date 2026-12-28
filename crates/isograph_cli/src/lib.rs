@@ -63,14 +63,7 @@ pub fn run<TProfile: CompilationProfile>() -> ExitCode {
     }
 
     match verb {
-        CliVerb::Lifecycle(verb) => match verb {
-            freddie_cli::Verb::Start(_) | freddie_cli::Verb::Restart(_) => {
-                crate::start::run::<TProfile>(verb, matches.reference())
-            }
-            verb => {
-                freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches.reference())
-            }
-        },
+        CliVerb::Lifecycle(verb) => crate::start::run::<TProfile>(verb, matches.reference()),
         CliVerb::Compile(id) => errors::compile(id.reference()),
         CliVerb::Errors(args) => errors::run(args.reference()),
         CliVerb::Graph(args) => graph::run(args.reference()),
