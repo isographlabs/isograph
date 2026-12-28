@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use common_lang_types::NumberLiteralText;
+use isograph_parser::Boolean;
 
 use crate::identifier::{Identifier, PropertyName};
 use crate::imports::ResolvedImports;
@@ -203,7 +204,7 @@ pub(crate) enum Expression {
     /// The text of an integer, with `-` before a negative one. `-` prints as
     /// unary minus applied to the digits after it, so `-0` is negative zero.
     NumberLiteral(NumberLiteralText),
-    Boolean(BooleanLiteral),
+    Boolean(Boolean),
     Null,
     Array(Vec<Expression>),
     /// `{ <name>: <value>, ... }`. The properties print in the order of the
@@ -219,12 +220,6 @@ pub(crate) enum Expression {
     Arrow(Box<ArrowFunction>),
     /// `(<target> ??= <value>)`
     NullishAssign(Box<NullishAssign>),
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum BooleanLiteral {
-    True,
-    False,
 }
 
 #[derive(Clone, Debug, PartialEq)]

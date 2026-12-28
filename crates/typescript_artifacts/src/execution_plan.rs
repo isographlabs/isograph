@@ -8,7 +8,6 @@ use isograph_compiler::{
     SelectableFunction, SelectableKey, ValueIndex, VariantStep, field_function, nested_record_plan,
     received_values,
 };
-use isograph_parser::Boolean;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
@@ -16,8 +15,8 @@ use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, Pro
 use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, RuntimeTypeName};
 use crate::iso_type::{WrapperForm, wrapper_form};
 use crate::module::{
-    ArrowFunction, AsExpression, BooleanLiteral, CallExpression, Expression, NullishAssign,
-    ObjectProperty, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
+    ArrowFunction, AsExpression, CallExpression, Expression, NullishAssign, ObjectProperty,
+    TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::{
     GeneratedModule, RECORD_PLAN, STEPS, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE,
@@ -276,11 +275,8 @@ fn argument_value_expression(
             literal_argument(Expression::String(string.lookup().to_owned()))
         }
         ArgumentValue::Number(number) => literal_argument(Expression::NumberLiteral(number.text())),
-        ArgumentValue::Boolean(Boolean::True) => {
-            literal_argument(Expression::Boolean(BooleanLiteral::True))
-        }
-        ArgumentValue::Boolean(Boolean::False) => {
-            literal_argument(Expression::Boolean(BooleanLiteral::False))
+        ArgumentValue::Boolean(boolean) => {
+            literal_argument(Expression::Boolean(boolean.dereference()))
         }
         ArgumentValue::Object(record) => {
             let entries = record

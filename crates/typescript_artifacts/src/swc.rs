@@ -6,6 +6,7 @@ mod type_aliases;
 
 use common_lang_types::{Diagnostic, DiagnosticResult};
 use intern::Lookup;
+use isograph_parser::Boolean;
 use prelude::Postfix;
 use swc_common::sync::Lrc;
 use swc_common::{DUMMY_SP, SourceMap, SyntaxContext};
@@ -30,9 +31,9 @@ use swc_ecma_codegen::{Config, Emitter, Node};
 
 use crate::identifier::{Identifier, PropertyName};
 use crate::module::{
-    BooleanLiteral, Expression, FunctionSignature, Import, ImportClause, ImportKind, MemberKey,
-    ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
-    TypeScriptType, TypedName,
+    Expression, FunctionSignature, Import, ImportClause, ImportKind, MemberKey, ThrowingFunction,
+    TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
+    TypedName,
 };
 use crate::names::GeneratedFile;
 
@@ -461,12 +462,12 @@ fn number_text(text: &str) -> Number {
     }
 }
 
-fn boolean(value: BooleanLiteral) -> Bool {
+fn boolean(value: Boolean) -> Bool {
     Bool {
         span: DUMMY_SP,
         value: match value {
-            BooleanLiteral::True => true,
-            BooleanLiteral::False => false,
+            Boolean::True => true,
+            Boolean::False => false,
         },
     }
 }
