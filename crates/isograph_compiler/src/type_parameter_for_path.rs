@@ -146,10 +146,7 @@ impl<'a> SelectingDeclaration<'_, 'a> {
     }
 
     fn variables(self) -> impl Iterator<Item = &'a VariableDeclaration> {
-        self.variable_definitions()
-            .into_iter()
-            .flat_map(|list| items_that_parsed(list.item.0.reference()))
-            .map(|variable| variable.item.reference())
+        parsed_variables(self.variable_definitions()).map(|variable| variable.item.reference())
     }
 
     /// `None` when text of the parameters did not parse.
@@ -294,6 +291,13 @@ pub(crate) fn parameters(
 ) -> impl Iterator<Item = &WithSpan<TypeParameterNameWrapper>> {
     list.into_iter()
         .flatten()
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+}
+
+pub(crate) fn parsed_variables(
+    list: Option<&WithSpan<VariableDeclarationList>>,
+) -> impl Iterator<Item = &WithSpan<VariableDeclaration>> {
+    list.into_iter()
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
 }
 

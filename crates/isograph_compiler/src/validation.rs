@@ -62,7 +62,7 @@ use crate::schema::{
 use crate::selectable_definition::definitions_in_item;
 use crate::self_selection::self_selection_errors;
 use crate::type_parameter_for_path::{
-    parameters, type_parameter_for_path, undeclared_variable, variable_for_path,
+    parameters, parsed_variables, type_parameter_for_path, undeclared_variable, variable_for_path,
 };
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, FileSpan, IsographDb, LiteralEdit, LiteralId,
@@ -410,17 +410,15 @@ fn validate_loadable<TProfile: CompilationProfile>(
         ..scope
     };
     let list = loadable.variable_definitions.as_ref().ok();
-    list.into_iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .for_each(|variable| {
-            let _ = resolve_type_with(
-                db,
-                client,
-                scope.type_parameters,
-                variable.item.type_.reference(),
-                report,
-            );
-        });
+    parsed_variables(list).for_each(|variable| {
+        let _ = resolve_type_with(
+            db,
+            client,
+            scope.type_parameters,
+            variable.item.type_.reference(),
+            report,
+        );
+    });
     duplicate_argument_definition_errors(scope.owner, scope.variables, list)
         .map(|(error, _)| error)
         .chain(literal_argument_name_errors(list))
@@ -430,13 +428,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
     let Ok(selection) = loadable.selection.as_ref() else {
         return;
     };
-    let own = argument_definitions(
-        db,
-        client,
-        scope.type_parameters,
-        list.into_iter()
-            .flat_map(|list| items_that_parsed(list.item.0.reference())),
-    );
+    let own = argument_definitions(db, client, scope.type_parameters, parsed_variables(list));
     // The first variable with a name is that of the nearest declaration.
     let variables = [own.as_slice(), scope.variables].concat();
     validate_item(
@@ -505,11 +497,7 @@ fn unused_parameter_errors(
                 )
             })
             .for_each(&mut *report);
-        let variables = loadable
-            .inner
-            .variable_definitions
-            .iter()
-            .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        let variables = parsed_variables(loadable.inner.variable_definitions.as_ref().ok())
             .map(|variable| variable.item.name.map(|name| name.0));
         unused_names(variables, used.reference())
             .map(|name| {
@@ -791,9 +779,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             db,
             client,
             parameters.as_slice(),
-            variables
-                .into_iter()
-                .flat_map(|list| items_that_parsed(list.item.0.reference())),
+            parsed_variables(variables),
         );
         let scope = Scope {
             owner,
@@ -842,33 +828,26 @@ pub(crate) fn duplicate_argument_definition_errors<'a>(
         .iter()
         .map(|definition| definition.name)
         .collect::<BTreeSet<_>>();
-    variables
-        .into_iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .filter_map(move |variable| {
-            let name = variable.item.name.reference();
-            let DuplicateKey(duplicate) =
-                insert_into_set_if_unique(&mut seen, name.item.0).err()?;
-            let message = format!("`{owner}` declares `{duplicate}` more than once.");
-            (
-                Diagnostic::new(message, LiteralSpan(name.location)),
-                variable.item.type_.reference(),
-            )
-                .wrap_some()
-        })
+    parsed_variables(variables).filter_map(move |variable| {
+        let name = variable.item.name.reference();
+        let DuplicateKey(duplicate) = insert_into_set_if_unique(&mut seen, name.item.0).err()?;
+        let message = format!("`{owner}` declares `{duplicate}` more than once.");
+        (
+            Diagnostic::new(message, LiteralSpan(name.location)),
+            variable.item.type_.reference(),
+        )
+            .wrap_some()
+    })
 }
 
 pub(crate) fn literal_argument_name_errors(
     variables: Option<&WithSpan<VariableDeclarationList>>,
 ) -> impl Iterator<Item = Diagnostic<LiteralSpan>> + '_ {
-    variables
-        .into_iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
-        .filter_map(|variable| {
-            let name = variable.item.name;
-            variable_name_error(name.item.0)
-                .map(|message| Diagnostic::new(message, LiteralSpan(name.location)))
-        })
+    parsed_variables(variables).filter_map(|variable| {
+        let name = variable.item.name;
+        variable_name_error(name.item.0)
+            .map(|message| Diagnostic::new(message, LiteralSpan(name.location)))
+    })
 }
 
 /// Reports each parameter with `@global` whose type contains one of
@@ -878,9 +857,7 @@ fn generic_global_errors(
     parameters: Option<&WithSpan<VariableDeclarationList>>,
     type_parameters: &Slice<TypeParameterName>,
 ) -> impl Iterator<Item = Diagnostic<LiteralSpan>> {
-    parameters
-        .into_iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+    parsed_variables(parameters)
         .filter(|parameter| matches!(is_global(parameter.item.reference()), Ok(true)))
         .filter_map(|parameter| {
             let annotation = parameter.item.type_.reference();
@@ -905,9 +882,7 @@ fn check_parameter_directives<TProfile: CompilationProfile>(
     parameters: Option<&WithSpan<VariableDeclarationList>>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
-    parameters
-        .into_iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+    parsed_variables(parameters)
         .filter_map(|parameter| parameter.item.directive_set.as_ref())
         .for_each(|list| {
             check_directives(

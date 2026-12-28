@@ -1,4 +1,4 @@
-use crate::type_parameter_for_path::parameters;
+use crate::type_parameter_for_path::{parameters, parsed_variables};
 pub use iso_value_check::{
     ArgumentDefinition, ArgumentValue, ObjectArgumentValue, ParameterSource, VariantArgumentValue,
     WrapperArgumentValue,
@@ -434,10 +434,7 @@ fn header_types(
     declaration: &SelectableDeclaration,
 ) -> impl Iterator<Item = &WithSpan<TypeAnnotation>> {
     let mut seen = BTreeSet::new();
-    declaration
-        .variable_definitions
-        .iter()
-        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+    parsed_variables(declaration.variable_definitions.as_ref())
         .filter(move |parameter| seen.insert(parameter.item.name.item.0))
         .map(|parameter| parameter.item.type_.reference())
         .chain(declaration.target_type.iter().flatten())
