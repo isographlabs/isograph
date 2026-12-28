@@ -1,6 +1,6 @@
 # Stores
 
-An environment provides a store. The store receives each call that constructs a field on a record, and decides whether the function of the field runs. `data` is always a cell. The stores differ in what they keep for a record: the no-op store keeps nothing, the get-or-create store keeps the values of its fields, and the Pico store also keeps the members of the record, which later data can change. The code of a field is the same for every store.
+The runtime has no store today. In this design, a store receives each call that constructs a field on a record, and decides whether the function of the field runs. `data` is always a cell. The stores differ in what they keep for a record: the no-op store keeps nothing, the get-or-create store keeps the values of its fields, and the Pico store also keeps the members of the record, which later data can change. The code of a field is the same for every store.
 
 ## The model
 
@@ -26,7 +26,7 @@ export const Header = iso(`
 
 `subscribe` of a cell returns the current value and calls `onChange` with each later one. `getUnsafe` returns the current value without subscribing, so its caller can miss a change.
 
-The environment is the first argument of a top-level `fn`. A `fn` inside a field uses the store of its page.
+The object of globals is the first argument of a top-level `fn`. A `fn` inside a field uses the store of its page.
 
 ## How cells combine
 
@@ -56,10 +56,12 @@ export const applyCell = <T, R>(data: DataCell<T>, recordOf: (value: T) => R): R
 // from demos/presidents/src/data-layer/fields.ts, the end of `yearsInOffice`, after
 return applyCell(data, ({ start, end }) => (start === end ? String(start) : `${start}–${end}`));
 // the type of a `fn`, after
-(environment: Environment, ids: ReadonlyArray<PresidentId>) => ItemCleanupPair<ReadonlyCell<{ readonly terms: Terms }>>
+(globals: { readonly cache: ResponseCache }, ids: ReadonlyArray<PresidentId>) => ItemCleanupPair<ReadonlyCell<{ readonly terms: Terms }>>
 ```
 
 ## The three stores
+
+The rest of this doc was written when a top-level `fn` took `environment: Environment` and ran its plan with `environment.store.execute`. `Environment`, `Store` and `createNoopStore` of `@isograph/runtime` and `environment.ts` of the demo no longer exist. A top-level `fn` takes the object of globals, and its module calls `execute` of the runtime. The code has none of the following either: `identity`, `findOrConstruct`, `PlanValue`, `applyCell`, `DataCell`, `Equal`, `GenericEntity`, `equal.ts`, `equalArray`, `createGetOrCreateStore`, the parameter `attempt`, a comparison in the call of an `entity` literal, and a `transpose` that receives the function that constructs.
 
 - The no-op store shares nothing and changes nothing. Each call of a `fn` constructs everything, except the values that a `fn` in a selection set [captures](../../past/runtime/captured-values.md).
 - The get-or-create store shares a value while something uses it. Two pages that select a field on one record with equal arguments get one value. After the last use has ended, it cleans up the value, immediately or after a time that the app chooses.
@@ -173,10 +175,10 @@ export const Box = iso(`entity Box<T>`)<<T>() => BoxValue<T>>(
 );
 ```
 
-The comparison of a generic entity receives one comparison for each type parameter. `iso.ts` uses these types, and gives the literal of `entity Box<T>` the type `GenericEntity<readonly [equalT: Equal<unknown>]>`:
+The comparison of a generic entity receives one comparison for each type parameter. `iso.ts` uses these types, and gives the literal of `entity Box<T>` the type `GenericEntity<readonly [equalT: Equal<unknown>]>`. Today `Entity` is `<TBacking>() => TBacking` and takes no comparison, and `Equal` and `GenericEntity` do not exist:
 
 ```ts
-// from libs/isograph-runtime/src/isoTypes.ts
+// from libs/isograph-runtime/src/isoTypes.ts, after
 export type Equal<T> = (a: T, b: T) => boolean;
 export type Entity = <TBacking>(...equal: [] | [equal: Equal<TBacking>]) => TBacking;
 export type GenericEntity<TEquals extends ReadonlyArray<Equal<unknown>>> = <
@@ -202,28 +204,11 @@ The functions are in the generated file `__isograph/equal.ts`, and a step refers
 
 ## The steps
 
-- Step 1: the members of a struct are fields. This is step 1 of [compiler-architecture.md](../compiler-architecture.md).
 - Step 5: the get-or-create store, and the setting in the demo.
 - Step 6: the Pico store. Until then, the value of `data` never changes.
 - Step 7: a request that depends on a field that can change.
 
-Steps 2 to 4 are done. The stores are built one after another. Step 6 starts when the whole demo works with the get-or-create store. Nothing before it is designed for Pico at the expense of the first two stores.
-
-## The PRs of step 5
-
-1. The steps have `identity` with `name`: #2231.
-2. `Store` has only `findOrConstruct`, still without `equal`: #2232.
-3. `transpose` receives the function that constructs: #2233.
-4. The runtime holds the values of a plan in reference-counted pointers. A `fn` can be called while a field uses it, and its open calls end with it: #2239. It lands together with number 10, because the no-op store does not need the counts.
-5. `applyCell` and `DataCell`: #2250, above number 13. `yearsInOffice` uses `applyCell`.
-6. The result of a `fn` is a cell: #2251. This changes its generated type, `load` of the three pagination hooks, `mental-model.md`, and `App`, `FavoritesPage` and `RevealFunFact` of the demo.
-7. An opaque entity accepts a comparison, in `iso.ts`, the Babel plugin and the SWC plugin: #2241.
-8. The compiler writes `equal.ts`, and the runtime has `equalArray`: #2242.
-9. `identity` and `findOrConstruct` have `equal`: #2243.
-10. `createGetOrCreateStore`: #2246. It replaces #2026 and #2112. The use of a comparison in the demo, `entity PresidentIds`, is #2245, below it.
-11. `presidentsConnection` has the parameter `attempt`: #2247.
-12. The function that loads the Favorites page receives its environment. This is #2248, which replaces #2115.
-13. The checkbox in the demo, with the cell for the environment from #2029: #2249. The descriptions of `zoom` and `tabTitle` no longer promise what only the no-op store does, and `presidents-demo.md` describes the checkbox.
+Steps 1 to 3 are done. What step 4 built, the environment with the no-op store, no longer exists. The stores are built one after another. Step 6 starts when the whole demo works with the get-or-create store. Nothing before it is designed for Pico at the expense of the first two stores.
 
 ## Open questions
 
