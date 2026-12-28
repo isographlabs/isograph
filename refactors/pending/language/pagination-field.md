@@ -37,12 +37,16 @@ function TermList() {
 - While they load, `fetchMore` is `null` and the button is gone, so a second click cannot start a second request.
 - After the last page, the button stays away.
 
-This part is the same today. Only the first two lines differ, because the page passes both parts to the hook itself:
+This part is the same today. Only the first two lines differ, because the page passes both parts to the hook itself. `loadMoreTerms` takes only the cursor, so the page wraps it:
 
 ```tsx
 const { loadMoreTerms, firstPage } = useCell(data);
+const loadPage = useCallback(
+  (_first: number, after: Option<Cursor>) => loadMoreTerms(after),
+  [loadMoreTerms],
+);
 const { results, latest } = useConnectionSpecPagination(
-  loadMoreTerms,
+  loadPage,
   readPromise(firstPage),
 );
 ```
@@ -244,7 +248,7 @@ The page does not change. `paginated` is gone, because the compiler constructs t
 
 ### Why GraphQL needs it
 
-A GraphQL plugin prints the query from the selections under a field. In the version of today, `edges { node }` selects no field of the node. The query would not ask for `number` or for what `Card` needs, and the compiler does not know that the rows of `useAllTerms` are these nodes. [graphql-plugin.md](../graphql-plugin.md) has the same limit: "If a local resolver computes a different user, the plugin cannot infer how to fetch that user’s fields." The placeholder states the connection, so the plugin finds `number` under `node`.
+A GraphQL plugin prints the query from the selections under a field. In the version of today, `edges { node }` selects no field of the node. The query would not ask for `number` or for what `Card` needs, and the compiler does not know that the rows of `useAllTerms` are these nodes. [graphql-store.md](../graphql-store.md#the-step-that-the-plugin-adds-needs-approval) has the same limit: the plugin reports an error for "a field of the plugin on a record that an author's field supplied, which the check does not reach." The placeholder states the connection, so the plugin finds `number` under `node`.
 
 ### What it takes
 
