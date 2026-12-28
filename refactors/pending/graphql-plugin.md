@@ -60,7 +60,7 @@ field PetStats.cuteness to Number                                               
 ### Structs and fields
 
 - A struct says that each of its members is there. A GraphQL response has only what the request selected. The struct of a GraphQL type therefore has only `id`, and each other field of the type is a `field`, also a scalar and an enum.
-- `id: String @id` is a member if the type implements the interface `Node`, because only `Node` promises that the ID is unique. The struct of any other type is empty, and its `id` is a `field` like the others.
+- `id: String @id` is a member if the type implements the interface `Node` and that interface declares `id`, because only `Node` promises that the ID is unique. The struct of any other type is empty, and its `id` is a `field` like the others.
 - An input object is a struct with all its members, because the author writes the whole value.
 - Each field of the query type is a `field` on `Root`, so the author writes no field for the request. The query type is also a struct with the same fields and the same functions, because a field of another type can have the query type as its type.
 - An author's field on `Root` cannot have the name of a field of the query type. Core reports "Field `Root.viewer` is defined more than once." at the declaration that is later in its order of the files. For a name that differs only in case, such as a page `Root.Viewer`, it reports "The names of the fields `Root.Viewer` and `Root.viewer` differ only in case." The author renames their field.
@@ -225,7 +225,7 @@ ProvidedField {
 }
 ```
 
-These types have no place for the value of `@source`. It is added when declarations accept `@source`.
+These types have no place for the value of `@source`. A PR after PR 14 adds it.
 
 ### Who provides the function of a field
 
@@ -400,7 +400,7 @@ PRs 1 to 4 are open. PRs 12 to 16 need only PRs 3 and 6, so they can be built at
 9. Rename refuses a `field` with `@readonly` and a use inside a declaration with `@readonly`. This PR replaces #2163.
 10. A `field` accepts `@provided`, with `provided_function` and its errors. The TypeScript generator prints the function.
 11. The generator writes only the provided fields that the project uses.
-12. `LineIndex` moves to the crate `line_index`, and `FileOffset` moves to `common_lang_types` (#2234). Only PR 13 needs this.
+12. `LineIndex` moves to the crate `line_index`, and `FileOffset` moves to `common_lang_types` (#2234). Only the PR that adds the value of `@source` needs this.
 13. The crate `graphql_plugin` provides the structs, the fields of the query type on `Root` and the fields without arguments, with their functions.
 14. The crate provides enums, unions, fields with arguments and input objects, and interfaces (#2252), in one PR each.
 15. The package `@isograph/graphql` has the store, `checkOrFetch` and the functions of the fields (#2332).
