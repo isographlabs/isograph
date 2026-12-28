@@ -12,7 +12,9 @@ export const LineagePage = iso(`
     term(termNumber) {
       when Some {
         president {
-          tabTitle
+          fetch {
+            tabTitle
+          }
         }
         Lineage
       }

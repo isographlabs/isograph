@@ -8,9 +8,10 @@ digraph {
   "fn$4" [label=<fn(termNumber: TermNumber) =&gt; <B>LineagePage</B>(termNumber)> color="#eeb0b0" fillcolor="#fde8e8"]
   subgraph "cluster fn$1" {
     graph [label=<fn(ids: Array&lt;PresidentId&gt;)> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#eeb0b0" fillcolor="#fef6f6"]
-    "fn$1$0" [label=<<B>Root.terms</B> to <B>Term</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "fn$1$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "fn$1$0$1" [label=<<B>Term.number</B> to <B>TermNumber</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "fn$1$0" [label=<<B>Root.presidents</B> to <B>President</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "fn$1$0$0" [label=<<B>President.terms</B> to <B>Array&lt;TermRef&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "fn$1$0$0$0" [label=<<B>TermRef.fetch</B> to <B>Term</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "fn$1$0$0$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     {rank=same; "fn$1$0"}
   }
   subgraph "cluster President.NameplateControls" {
@@ -52,6 +53,12 @@ digraph {
     "President.tabTitle$0" [label=<<B>President.name</B> to <B>Name</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "President.tabTitle$0"}
   }
+  subgraph "cluster PresidentRef.fetch" {
+    graph [label=<field <B>PresidentRef.fetch</B> to <B>President</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
+    "PresidentRef.fetch$0" [label=<when <B>Id</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "PresidentRef.fetch$0$0" [label=<<B>PresidentId.fetch</B> to <B>President</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    {rank=same; "PresidentRef.fetch$0"}
+  }
   subgraph "cluster Root.GalleryPage" {
     graph [label=<field <B>Root.GalleryPage</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
     "Root.GalleryPage$0" [label=<<B>Root.Stepper</B>> color="#9db4ec" fillcolor="#d5e0fb"]
@@ -64,10 +71,11 @@ digraph {
     "Root.GalleryPage$3" [label=<<B>Root.term</B> to <B>Option&lt;Term&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.GalleryPage$3$0" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
     "Root.GalleryPage$3$0$0" [label=<<B>Term.Nameplate</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.GalleryPage$3$0$1" [label=<<B>Term.president</B> to <B>President</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.GalleryPage$3$0$1$0" [label=<<B>President.RevealFunFact</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.GalleryPage$3$0$1$1" [label=<<B>President.ZoomablePortrait</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.GalleryPage$3$0$1$2" [label=<<B>President.tabTitle</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.GalleryPage$3$0$1" [label=<<B>Term.president</B> to <B>PresidentRef</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.GalleryPage$3$0$1$0" [label=<<B>PresidentRef.fetch</B> to <B>President</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.GalleryPage$3$0$1$0$0" [label=<<B>President.RevealFunFact</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.GalleryPage$3$0$1$0$1" [label=<<B>President.ZoomablePortrait</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.GalleryPage$3$0$1$0$2" [label=<<B>President.tabTitle</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     {rank=same; "Root.GalleryPage$0"; "Root.GalleryPage$1"; "Root.GalleryPage$2"; "Root.GalleryPage$3"}
   }
   subgraph "cluster Root.LineagePage" {
@@ -75,8 +83,9 @@ digraph {
     "Root.LineagePage$0" [label=<<B>Root.term</B> to <B>Option&lt;Term&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.LineagePage$0$0" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
     "Root.LineagePage$0$0$0" [label=<<B>Term.Lineage</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.LineagePage$0$0$1" [label=<<B>Term.president</B> to <B>President</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.LineagePage$0$0$1$0" [label=<<B>President.tabTitle</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.LineagePage$0$0$1" [label=<<B>Term.president</B> to <B>PresidentRef</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.LineagePage$0$0$1$0" [label=<<B>PresidentRef.fetch</B> to <B>President</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.LineagePage$0$0$1$0$0" [label=<<B>President.tabTitle</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     {rank=same; "Root.LineagePage$0"}
   }
   subgraph "cluster Root.MountRushmorePage" {
@@ -129,10 +138,11 @@ digraph {
   subgraph "cluster Term.Card" {
     graph [label=<field <B>Term.Card</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
     "Term.Card$0" [label=<<B>Term.number</B> to <B>TermNumber</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.Card$1" [label=<<B>Term.president</B> to <B>President</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.Card$1$0" [label=<<B>President.Portrait</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Term.Card$1$1" [label=<<B>President.name</B> to <B>Name</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.Card$1$2" [label=<<B>T.luckyNumber</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Card$1" [label=<<B>Term.president</B> to <B>PresidentRef</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Card$1$0" [label=<<B>PresidentRef.fetch</B> to <B>President</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Term.Card$1$0$0" [label=<<B>President.Portrait</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Term.Card$1$0$1" [label=<<B>President.name</B> to <B>Name</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Card$1$0$2" [label=<<B>T.luckyNumber</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Term.Card$2" [label=<<B>Term.yearsInOffice</B> to <B>String</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     "Term.Card$3" [label=<<B>T.luckyNumber</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "Term.Card$0"; "Term.Card$1"; "Term.Card$2"; "Term.Card$3"}
@@ -148,12 +158,13 @@ digraph {
   subgraph "cluster Term.Nameplate" {
     graph [label=<field <B>Term.Nameplate</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
     "Term.Nameplate$0" [label=<<B>Term.number</B> to <B>TermNumber</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.Nameplate$1" [label=<<B>Term.president</B> to <B>President</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.Nameplate$1$0" [label=<<B>President.NameplateControls</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Term.Nameplate$1$1" [label=<<B>President.name</B> to <B>Name</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.Nameplate$1$1$0" [label=<<B>Name.asString</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.Nameplate$1$1$0$0" [label=<<B>String.uppercase</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.Nameplate$1$2" [label=<<B>President.portraitCredit</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Nameplate$1" [label=<<B>Term.president</B> to <B>PresidentRef</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Nameplate$1$0" [label=<<B>PresidentRef.fetch</B> to <B>President</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Term.Nameplate$1$0$0" [label=<<B>President.NameplateControls</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Term.Nameplate$1$0$1" [label=<<B>President.name</B> to <B>Name</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Nameplate$1$0$1$0" [label=<<B>Name.asString</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Nameplate$1$0$1$0$0" [label=<<B>String.uppercase</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Nameplate$1$0$2" [label=<<B>President.portraitCredit</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Term.Nameplate$2" [label=<<B>Term.termEnd</B> to <B>TermEnd</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Term.Nameplate$2$0" [label=<when <B>Completed</B>> color="#f0cf8e" fillcolor="#fff7e6"]
     "Term.Nameplate$2$1" [label=<when <B>DiedInOffice</B>> color="#f0cf8e" fillcolor="#fff7e6"]
@@ -173,8 +184,9 @@ digraph {
   subgraph "cluster Term.TimelineRow" {
     graph [label=<field <B>Term.TimelineRow</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
     "Term.TimelineRow$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Term.TimelineRow$1" [label=<<B>Term.president</B> to <B>President</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.TimelineRow$1$0" [label=<<B>President.facts</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.TimelineRow$1" [label=<<B>Term.president</B> to <B>PresidentRef</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.TimelineRow$1$0" [label=<<B>PresidentRef.fetch</B> to <B>President</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Term.TimelineRow$1$0$0" [label=<<B>President.facts</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "Term.TimelineRow$0"; "Term.TimelineRow$1"}
   }
   subgraph "cluster Term.yearsInOffice" {
@@ -183,13 +195,21 @@ digraph {
     "Term.yearsInOffice$1" [label=<<B>Term.start</B> to <B>Year</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "Term.yearsInOffice$0"; "Term.yearsInOffice$1"}
   }
+  subgraph "cluster TermRef.fetch" {
+    graph [label=<field <B>TermRef.fetch</B> to <B>Term</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
+    "TermRef.fetch$0" [label=<when <B>Id</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "TermRef.fetch$0$0" [label=<<B>TermNumber.fetch</B> to <B>Term</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    {rank=same; "TermRef.fetch$0"}
+  }
   "fn$1$0" -> "fn$1$0$0"
-  "fn$1$0" -> "fn$1$0$1"
+  "fn$1$0$0" -> "fn$1$0$0$0"
+  "fn$1$0$0$0" -> "fn$1$0$0$0$0"
   "President.Portrait$2" -> "President.Portrait$2$0"
   "President.Portrait$2" -> "President.Portrait$2$1"
   "President.RevealFunFact$0" -> "President.RevealFunFact$0$0"
   "President.RevealFunFact$0" -> "President.RevealFunFact$0$1"
   "President.RevealFunFact$0" -> "President.RevealFunFact$0$2"
+  "PresidentRef.fetch$0" -> "PresidentRef.fetch$0$0"
   "Root.GalleryPage$1" -> "Root.GalleryPage$1$0"
   "Root.GalleryPage$1$0" -> "Root.GalleryPage$1$0$0"
   "Root.GalleryPage$2" -> "Root.GalleryPage$2$0"
@@ -198,12 +218,14 @@ digraph {
   "Root.GalleryPage$3$0" -> "Root.GalleryPage$3$0$0"
   "Root.GalleryPage$3$0" -> "Root.GalleryPage$3$0$1"
   "Root.GalleryPage$3$0$1" -> "Root.GalleryPage$3$0$1$0"
-  "Root.GalleryPage$3$0$1" -> "Root.GalleryPage$3$0$1$1"
-  "Root.GalleryPage$3$0$1" -> "Root.GalleryPage$3$0$1$2"
+  "Root.GalleryPage$3$0$1$0" -> "Root.GalleryPage$3$0$1$0$0"
+  "Root.GalleryPage$3$0$1$0" -> "Root.GalleryPage$3$0$1$0$1"
+  "Root.GalleryPage$3$0$1$0" -> "Root.GalleryPage$3$0$1$0$2"
   "Root.LineagePage$0" -> "Root.LineagePage$0$0"
   "Root.LineagePage$0$0" -> "Root.LineagePage$0$0$0"
   "Root.LineagePage$0$0" -> "Root.LineagePage$0$0$1"
   "Root.LineagePage$0$0$1" -> "Root.LineagePage$0$0$1$0"
+  "Root.LineagePage$0$0$1$0" -> "Root.LineagePage$0$0$1$0$0"
   "Root.MountRushmorePage$0" -> "Root.MountRushmorePage$0$0"
   "Root.MountRushmorePage$0$0" -> "Root.MountRushmorePage$0$0$0"
   "Root.MountRushmorePage$1" -> "Root.MountRushmorePage$1$0"
@@ -232,15 +254,17 @@ digraph {
   "Root.TimelinePage$1$0$1" -> "Root.TimelinePage$1$0$1$0"
   "Root.TimelinePage$1$0$1" -> "Root.TimelinePage$1$0$1$1"
   "Term.Card$1" -> "Term.Card$1$0"
-  "Term.Card$1" -> "Term.Card$1$1"
-  "Term.Card$1" -> "Term.Card$1$2"
+  "Term.Card$1$0" -> "Term.Card$1$0$0"
+  "Term.Card$1$0" -> "Term.Card$1$0$1"
+  "Term.Card$1$0" -> "Term.Card$1$0$2"
   "Term.Lineage$1" -> "Term.Lineage$1$0"
   "Term.Lineage$1$0" -> "Term.Lineage$1$0$0"
   "Term.Nameplate$1" -> "Term.Nameplate$1$0"
-  "Term.Nameplate$1" -> "Term.Nameplate$1$1"
-  "Term.Nameplate$1$1" -> "Term.Nameplate$1$1$0"
-  "Term.Nameplate$1$1$0" -> "Term.Nameplate$1$1$0$0"
-  "Term.Nameplate$1" -> "Term.Nameplate$1$2"
+  "Term.Nameplate$1$0" -> "Term.Nameplate$1$0$0"
+  "Term.Nameplate$1$0" -> "Term.Nameplate$1$0$1"
+  "Term.Nameplate$1$0$1" -> "Term.Nameplate$1$0$1$0"
+  "Term.Nameplate$1$0$1$0" -> "Term.Nameplate$1$0$1$0$0"
+  "Term.Nameplate$1$0" -> "Term.Nameplate$1$0$2"
   "Term.Nameplate$2" -> "Term.Nameplate$2$0"
   "Term.Nameplate$2" -> "Term.Nameplate$2$1"
   "Term.Nameplate$2$1" -> "Term.Nameplate$2$1$0"
@@ -254,34 +278,42 @@ digraph {
   "Term.Nameplate$2$2" -> "Term.Nameplate$2$2$0"
   "Term.Nameplate$2$2" -> "Term.Nameplate$2$2$1"
   "Term.TimelineRow$1" -> "Term.TimelineRow$1$0"
+  "Term.TimelineRow$1$0" -> "Term.TimelineRow$1$0$0"
+  "TermRef.fetch$0" -> "TermRef.fetch$0$0"
   "fn$0" -> "Root.MountRushmorePage$0" [lhead="cluster Root.MountRushmorePage" color="#4f6fc4" penwidth=1.8 minlen=3]
   "fn$2" -> "Root.TimelinePage$0" [lhead="cluster Root.TimelinePage" color="#4f6fc4" penwidth=1.8 minlen=3]
   "fn$3" -> "Root.GalleryPage$0" [lhead="cluster Root.GalleryPage" color="#4f6fc4" penwidth=1.8 minlen=3]
   "fn$4" -> "Root.LineagePage$0" [lhead="cluster Root.LineagePage" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "fn$1$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "fn$1$0$0$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "fn$1$0$0$0" -> "TermRef.fetch$0" [lhead="cluster TermRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
   "President.ZoomablePortrait$0" -> "President.Portrait$0" [lhead="cluster President.Portrait" color="#4f6fc4" penwidth=1.8 minlen=3]
   "President.ZoomablePortrait$1" -> "President.ZoomControls$0" [lhead="cluster President.ZoomControls" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.GalleryPage$0" -> "Root.Stepper$0" [lhead="cluster Root.Stepper" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.GalleryPage$1$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.GalleryPage$2$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.GalleryPage$3$0$0" -> "Term.Nameplate$0" [lhead="cluster Term.Nameplate" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.GalleryPage$3$0$1$0" -> "President.RevealFunFact$0" [lhead="cluster President.RevealFunFact" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.GalleryPage$3$0$1$1" -> "President.ZoomablePortrait$0" [lhead="cluster President.ZoomablePortrait" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.GalleryPage$3$0$1$2" -> "President.tabTitle$0" [lhead="cluster President.tabTitle" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$3$0$1$0$0" -> "President.RevealFunFact$0" [lhead="cluster President.RevealFunFact" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$3$0$1$0$1" -> "President.ZoomablePortrait$0" [lhead="cluster President.ZoomablePortrait" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$3$0$1$0$2" -> "President.tabTitle$0" [lhead="cluster President.tabTitle" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$3$0$1$0" -> "PresidentRef.fetch$0" [lhead="cluster PresidentRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.LineagePage$0$0$0" -> "Term.Lineage$0" [lhead="cluster Term.Lineage" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.LineagePage$0$0$1$0" -> "President.tabTitle$0" [lhead="cluster President.tabTitle" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.LineagePage$0$0$1$0$0" -> "President.tabTitle$0" [lhead="cluster President.tabTitle" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.LineagePage$0$0$1$0" -> "PresidentRef.fetch$0" [lhead="cluster PresidentRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.MountRushmorePage$0$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.MountRushmorePage$1$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.MountRushmorePage$2$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.MountRushmorePage$3$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.TimelinePage$0$0$0$0" -> "Term.TimelineRow$0" [lhead="cluster Term.TimelineRow" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.TimelinePage$1$0$0$0$0" -> "Term.TimelineRow$0" [lhead="cluster Term.TimelineRow" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Term.Card$1$0" -> "President.Portrait$0" [lhead="cluster President.Portrait" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Term.Card$1$0$0" -> "President.Portrait$0" [lhead="cluster President.Portrait" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Term.Card$1$0" -> "PresidentRef.fetch$0" [lhead="cluster PresidentRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.Card$2" -> "Term.yearsInOffice$0" [lhead="cluster Term.yearsInOffice" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.Lineage$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Term.Nameplate$1$0" -> "President.NameplateControls$0" [lhead="cluster President.NameplateControls" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Term.Nameplate$1$0$0" -> "President.NameplateControls$0" [lhead="cluster President.NameplateControls" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Term.Nameplate$1$0" -> "PresidentRef.fetch$0" [lhead="cluster PresidentRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.Nameplate$3" -> "Term.yearsInOffice$0" [lhead="cluster Term.yearsInOffice" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.TimelineRow$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Term.TimelineRow$1$0" -> "PresidentRef.fetch$0" [lhead="cluster PresidentRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
   subgraph "cluster Term.Lineage" {
     "Term.Lineage$title" [shape=point style=invis width=0 height=0]
     "Term.Lineage$title" -> "Term.Lineage$0" [style=invis]

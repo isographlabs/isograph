@@ -14,9 +14,11 @@ export const GalleryPage = iso(`
     term(termNumber) {
       when Some {
         president {
-          tabTitle
-          ZoomablePortrait
-          RevealFunFact
+          fetch {
+            tabTitle
+            ZoomablePortrait
+            RevealFunFact
+          }
         }
         Nameplate
       }
@@ -81,15 +83,19 @@ export const GalleryPage = iso(`
                       <div className="hero-text" />
                     </>
                   ) : (
-                    <>
-                      <Frame>
-                        <term.president.ZoomablePortrait />
-                      </Frame>
-                      <div className="hero-text">
-                        <term.Nameplate />
-                        <term.president.RevealFunFact />
-                      </div>
-                    </>
+                    <ReadPromiseWrapper wrapper={term.president.fetch}>
+                      {(president) => (
+                        <>
+                          <Frame>
+                            <president.ZoomablePortrait />
+                          </Frame>
+                          <div className="hero-text">
+                            <term.Nameplate />
+                            <president.RevealFunFact />
+                          </div>
+                        </>
+                      )}
+                    </ReadPromiseWrapper>
                   )
                 }
               </ReadPromiseWrapper>

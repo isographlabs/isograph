@@ -1,4 +1,5 @@
 import { useCell } from '@isograph/react';
+import { readPromise } from '@isograph/runtime';
 import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
@@ -12,7 +13,9 @@ export const TimelineRow = iso(`
   ) {
     Card
     president {
-      facts
+      fetch {
+        facts
+      }
     }
   }
 `)(({ data, self }) => {
@@ -20,8 +23,9 @@ export const TimelineRow = iso(`
   return function TimelineRowComponent({ onSelect }: SelectProps) {
     const {
       Card,
-      president: { facts },
+      president: { fetch },
     } = useCell(data);
+    const { facts } = readPromise(fetch);
     return (
       <div className="timeline-row">
         <Card onSelect={onSelect} />

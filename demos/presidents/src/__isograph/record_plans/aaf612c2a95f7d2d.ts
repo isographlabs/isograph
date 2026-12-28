@@ -1,23 +1,23 @@
 import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
-import { readFields, selectVariant } from '@isograph/runtime';
-import record_plan__8cd9dfed07bec8b6 from './8cd9dfed07bec8b6';
+import { readFields, wholeRecord } from '@isograph/runtime';
+import { fetchPresidentWithId as PresidentId__fetch__resolver } from '../../data-layer/fields.ts';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
-      kind: 'ConstructField',
-      field: selectVariant('Option.Some'),
+      kind: 'ConstructDisposableField',
+      field: PresidentId__fetch__resolver,
       selfKey: null,
       args: [],
       data: null,
-      nested: record_plan__8cd9dfed07bec8b6,
+      nested: wholeRecord,
     },
   ],
   selectionSets: [
     readFields([
       {
-        alias: 'Some' as SelectionName,
+        alias: 'fetch' as SelectionName,
         valueIndex: 0 as ValueIndex,
       },
     ]),

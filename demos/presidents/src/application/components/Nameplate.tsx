@@ -1,4 +1,5 @@
 import { useCell } from '@isograph/react';
+import { readPromise } from '@isograph/runtime';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import { ordinal } from '../ordinal';
@@ -8,13 +9,15 @@ export const Nameplate = iso(`
     "The caption shows who held office, when and how the term ended."
   ) {
     president {
-      name {
-        asString {
-          uppercase
+      fetch {
+        name {
+          asString {
+            uppercase
+          }
         }
+        portraitCredit
+        NameplateControls
       }
-      portraitCredit
-      NameplateControls
     }
     number
     yearsInOffice
@@ -42,7 +45,13 @@ export const Nameplate = iso(`
   log('constructing', `Term(${self}).Nameplate`);
 
   return function NameplateComponent() {
-    const { president, number, yearsInOffice, termEnd } = useCell(data);
+    const {
+      president: { fetch },
+      number,
+      yearsInOffice,
+      termEnd,
+    } = useCell(data);
+    const president = readPromise(fetch);
 
     function termEndNote() {
       switch (termEnd.kind) {

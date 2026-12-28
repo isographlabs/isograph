@@ -1,4 +1,5 @@
 import { useCell } from '@isograph/react';
+import { readPromise } from '@isograph/runtime';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
@@ -10,9 +11,11 @@ export const Card = iso(`
     "Selecting the portrait opens that president’s gallery."
   ) {
     president {
-      Portrait
-      name
-      luckyNumber
+      fetch {
+        Portrait
+        name
+        luckyNumber
+      }
     }
     number
     yearsInOffice
@@ -21,7 +24,13 @@ export const Card = iso(`
 `)(({ data, self }) => {
   log('constructing', `Term(${self}).Card`);
   return function CardComponent({ onSelect }: SelectProps) {
-    const { president, number, yearsInOffice, luckyNumber } = useCell(data);
+    const {
+      president: { fetch },
+      number,
+      yearsInOffice,
+      luckyNumber,
+    } = useCell(data);
+    const president = readPromise(fetch);
     return (
       <button
         type="button"

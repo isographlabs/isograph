@@ -1,8 +1,8 @@
 import { assert, expect, test, vi } from 'vitest';
-import type { Option, Term } from '../src/__isograph/types';
+import type { Option, President, Term } from '../src/__isograph/types';
 import { fetchDisposable } from '../src/data-layer/fakeEndpoint';
 
-test('both Cleveland terms share one favorite under term 22', async ({
+test('a term holds its president, and a president holds both Cleveland terms', async ({
   onTestFinished,
 }) => {
   vi.useFakeTimers();
@@ -10,18 +10,29 @@ test('both Cleveland terms share one favorite under term 22', async ({
     vi.useRealTimers();
   });
 
-  const [first] = fetchDisposable<Option<Term>>('/terms/22');
-  const [second] = fetchDisposable<Option<Term>>('/terms/24');
+  const [request] = fetchDisposable<Option<Term>>('/terms/24');
   vi.runAllTimers();
-  const term22 = (await first.promise).value;
-  const term24 = (await second.promise).value;
-  assert(term22?.number === 22 && term24?.number === 24);
-  expect(term22.president.id).toBe('Grover Cleveland');
-  expect(term24.president.id).toBe(term22.president.id);
+  const term = (await request.promise).value;
+  assert(term?.president.kind === 'PresidentRef.Record');
+  const { id, terms } = term.president.value;
+  expect(id).toBe('Grover Cleveland');
+  expect(terms).toEqual([
+    { kind: 'TermRef.Id', value: 22 },
+    { kind: 'TermRef.Id', value: 24 },
+  ]);
 
-  const [favorites] = fetchDisposable<ReadonlyArray<Term>>(
-    `/terms?id=${encodeURIComponent(term22.president.id)}`,
+  const [favorites] = fetchDisposable<ReadonlyArray<President>>(
+    `/presidents?id=${encodeURIComponent(id)}`,
   );
   vi.runAllTimers();
-  expect(await favorites.promise).toEqual([term22]);
+  const president = { kind: 'PresidentRef.Id', value: id };
+  expect(await favorites.promise).toMatchObject([
+    {
+      id,
+      terms: [
+        { kind: 'TermRef.Record', value: { number: 22, president } },
+        { kind: 'TermRef.Record', value: { number: 24, president } },
+      ],
+    },
+  ]);
 });

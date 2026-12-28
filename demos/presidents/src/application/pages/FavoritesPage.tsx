@@ -5,19 +5,23 @@ import type { PresidentId } from '../../__isograph/types';
 import { environment } from '../../environment';
 import { log } from '../../log';
 import type { Component, SelectProps } from '../component';
+import { PendingFrame } from '../components/Frame';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 const loadFavorites = iso(`
-  // The page waits for one request. No field that Card selects sends its own.
+  // The list waits for one request, and each Card then requests its president.
   fn(ids: Array<PresidentId>) => {
-    terms(ids) {
-      number
-      Card
+    presidents(ids) {
+      terms {
+        fetch {
+          Card
+        }
+      }
     }
   }
 `);
 
-/** Each favorite appears once, under the number of their first term. */
+/** Each favorite has a card for each of their terms. */
 export function loadFavoritesPage(
   ids: ReadonlyArray<PresidentId>,
 ): ItemCleanupPair<Component<SelectProps>> {
@@ -28,20 +32,28 @@ export function loadFavoritesPage(
       <main>
         <h2 className="headline">Favorites</h2>
         <Suspense fallback={<p className="blank">Loading…</p>}>
-          <ReadPromiseWrapper wrapper={data.terms}>
-            {(terms) =>
-              terms.length === 0 ? (
+          <ReadPromiseWrapper wrapper={data.presidents}>
+            {(presidents) =>
+              presidents.length === 0 ? (
                 <p className="blank">
                   Choose Favorite under a portrait in the Gallery to add it
                   here.
                 </p>
               ) : (
                 <ol className="favorites">
-                  {terms.map(({ number, Card }) => (
-                    <li key={number}>
-                      <Card onSelect={onSelect} />
-                    </li>
-                  ))}
+                  {presidents
+                    .flatMap(({ terms }) => terms)
+                    .map(({ fetch }, index) => (
+                      <li key={index}>
+                        <Suspense
+                          fallback={<PendingFrame>Loading…</PendingFrame>}
+                        >
+                          <ReadPromiseWrapper wrapper={fetch}>
+                            {({ Card }) => <Card onSelect={onSelect} />}
+                          </ReadPromiseWrapper>
+                        </Suspense>
+                      </li>
+                    ))}
                 </ol>
               )
             }

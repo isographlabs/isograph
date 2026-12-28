@@ -5,7 +5,7 @@ import {
   yearsInOffice as Term__yearsInOffice__resolver,
   luckyNumber as every_type__luckyNumber__resolver,
 } from '../../data-layer/fields.ts';
-import record_plan__969ef7e29808bbd0 from './969ef7e29808bbd0';
+import record_plan__ec33945792c606c2 from './ec33945792c606c2';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -31,7 +31,7 @@ export default (): NestedPlan => (recordPlan ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: record_plan__969ef7e29808bbd0,
+      nested: record_plan__ec33945792c606c2,
     },
     {
       kind: 'ConstructField',

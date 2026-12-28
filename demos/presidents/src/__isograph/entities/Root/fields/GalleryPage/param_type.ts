@@ -2,6 +2,7 @@ import type { ReadonlyCell } from '@isograph/runtime';
 import type { President__RevealFunFact__output_type } from '../../../../entities/President/fields/RevealFunFact/output_type';
 import type { President__ZoomablePortrait__output_type } from '../../../../entities/President/fields/ZoomablePortrait/output_type';
 import type { President__tabTitle__output_type } from '../../../../entities/President/fields/tabTitle/output_type';
+import type { PresidentRef__fetch__read } from '../../../../entities/PresidentRef/fields/fetch/output_type';
 import type { Root__Stepper__output_type } from '../../../../entities/Root/fields/Stepper/output_type';
 import type { Root__neighbor__read } from '../../../../entities/Root/fields/neighbor/output_type';
 import type { Root__term__read } from '../../../../entities/Root/fields/term/output_type';
@@ -24,9 +25,14 @@ export type Root__GalleryPage__param = {
         readonly Some: {
           readonly Nameplate: Term__Nameplate__output_type;
           readonly president: {
-            readonly RevealFunFact: President__RevealFunFact__output_type;
-            readonly ZoomablePortrait: President__ZoomablePortrait__output_type;
-            readonly tabTitle: President__tabTitle__output_type;
+            readonly fetch: ReturnType<
+              typeof PresidentRef__fetch__read<{
+                readonly RevealFunFact: President__RevealFunFact__output_type;
+                readonly ZoomablePortrait:
+                  President__ZoomablePortrait__output_type;
+                readonly tabTitle: President__tabTitle__output_type;
+              }>
+            >;
           };
         } | null;
       }>

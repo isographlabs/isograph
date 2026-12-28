@@ -77,11 +77,19 @@ export type President = {
   readonly name: Name;
   readonly portraitCredit: string;
   readonly portraitUrl: string;
+  readonly terms: ReadonlyArray<TermRef>;
 } & {
   readonly [nominal]: readonly ['President'];
 };
 export type PresidentId = string & {
   readonly [nominal]: readonly ['PresidentId'];
+};
+export type PresidentRef = {
+  readonly kind: 'PresidentRef.Id';
+  readonly value: PresidentId;
+} | {
+  readonly kind: 'PresidentRef.Record';
+  readonly value: President;
 };
 export type Resignation = {
   readonly effectiveDate: string;
@@ -107,7 +115,7 @@ export type Result<$3$T, E> =
 export type Term = {
   readonly end: Year;
   readonly number: TermNumber;
-  readonly president: President;
+  readonly president: PresidentRef;
   readonly start: Year;
   readonly termEnd: TermEnd;
 } & {
@@ -125,6 +133,13 @@ export type TermEnd = {
 };
 export type TermNumber = number & {
   readonly [nominal]: readonly ['TermNumber'];
+};
+export type TermRef = {
+  readonly kind: 'TermRef.Id';
+  readonly value: TermNumber;
+} | {
+  readonly kind: 'TermRef.Record';
+  readonly value: Term;
 };
 export type Year = number & {
   readonly [nominal]: readonly ['Year'];

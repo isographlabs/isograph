@@ -1,6 +1,10 @@
-import { applyDirectly } from '@isograph/runtime';
+import {
+  applyDirectly,
+  wrapPromise,
+  wrapResolvedValue,
+} from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
-import type { Connection, Option, Term } from '../__isograph/types';
+import type { Connection, Option, President, Term } from '../__isograph/types';
 import { log } from '../log';
 import { favorite } from '../storage';
 import { createCell } from './cell';
@@ -129,16 +133,97 @@ export const luckyNumber = iso(`
   return Math.floor(Math.random() * 100);
 });
 
-export const terms = iso(`
-  field Root.terms(ids: Array<PresidentId>) to Term @disposable @description(
-    "One request returns each president’s first term in presidential order."
+export const fetchPresidentWithId = iso(`
+  field PresidentId.fetch to President @disposable @description(
+    "One request returns the president and his terms."
+  )
+`)(({ self }) => {
+  const subject = `PresidentId(${self}).fetch`;
+  log('constructing', subject);
+  const [wrapper, cancel] = fetchWithCache<President>(
+    `/presidents/${encodeURIComponent(self)}`,
+  );
+  return [
+    promisedRecord(wrapper),
+    function cleanup() {
+      log('destroying', subject);
+      cancel();
+    },
+  ];
+});
+
+export const fetchPresident = iso(`
+  field PresidentRef.fetch to President @description(
+    "Only an ID sends a request. A record is there at once."
+  ) {
+    when Id {
+      fetch
+    }
+  }
+`)(({ data, self }) => {
+  log('constructing', `${self.kind}.fetch`);
+  return promisedRecord(
+    self.kind === 'PresidentRef.Record'
+      ? wrapResolvedValue(self.value)
+      : // `Id` is not null when `self.kind` is `PresidentRef.Id`.
+        data.getUnsafe().Id!.fetch,
+  );
+});
+
+export const fetchTermWithNumber = iso(`
+  field TermNumber.fetch to Term @disposable @description(
+    "The promise rejects if no term has the number, such as 38."
+  )
+`)(({ self }) => {
+  const subject = `TermNumber(${self}).fetch`;
+  log('constructing', subject);
+  const [wrapper, cancel] = fetchWithCache<Option<Term>>(`/terms/${self}`);
+  return [
+    promisedRecord(
+      wrapPromise(
+        wrapper.promise.then(({ value }) => {
+          if (value == null) throw new Error(`There is no term ${self}.`);
+          return value;
+        }),
+      ),
+    ),
+    function cleanup() {
+      log('destroying', subject);
+      cancel();
+    },
+  ];
+});
+
+export const fetchTerm = iso(`
+  field TermRef.fetch to Term @description(
+    "Only a number sends a request. A record is there at once."
+  ) {
+    when Id {
+      fetch
+    }
+  }
+`)(({ data, self }) => {
+  log('constructing', `${self.kind}.fetch`);
+  return promisedRecord(
+    self.kind === 'TermRef.Record'
+      ? wrapResolvedValue(self.value)
+      : // `Id` is not null when `self.kind` is `TermRef.Id`.
+        data.getUnsafe().Id!.fetch,
+  );
+});
+
+export const presidents = iso(`
+  field Root.presidents(
+    ids: Array<PresidentId>
+  ) to President @disposable @description(
+    "One request returns the presidents and their terms in presidential order."
   )
 `)(({ parameters: [ids] }) => {
-  const subject = `Root.terms([${ids.join(', ')}])`;
+  const subject = `Root.presidents([${ids.join(', ')}])`;
   log('constructing', subject);
   const query = new URLSearchParams(ids.map((id) => ['id', id]));
-  const [wrapper, cancel] = fetchWithCache<ReadonlyArray<Term>>(
-    `/terms?${query}`,
+  const [wrapper, cancel] = fetchWithCache<ReadonlyArray<President>>(
+    `/presidents?${query}`,
   );
   return [
     promisedRecords(wrapper),

@@ -13,10 +13,12 @@ import type {
   PageInfo,
   President,
   PresidentId,
+  PresidentRef,
   Resignation,
   Term,
   TermEnd,
   TermNumber,
+  TermRef,
   Year,
 } from '../__isograph/types';
 import { log } from '../log';
@@ -477,18 +479,35 @@ const presidents: ReadonlyArray<FakePresident> = [
   },
 ];
 
-const terms: ReadonlyArray<Term> = presidents.map((row) =>
+const termOf = (row: FakePresident, president: PresidentRef): Term =>
   brand<Term>({
     number: brand<TermNumber>(row.number),
     start: brand<Year>(row.term.start),
     end: brand<Year>(row.term.end),
     termEnd: row.term.outcome,
-    president: brand<President>({
-      id: row.id,
-      name: brand<Name>(row.name),
-      portraitUrl: row.portraitUrl,
-      portraitCredit: row.portraitCredit,
-    }),
+    president,
+  });
+
+const presidentOf = (
+  row: FakePresident,
+  termRef: (row: FakePresident) => TermRef,
+): President =>
+  brand<President>({
+    id: row.id,
+    name: brand<Name>(row.name),
+    portraitUrl: row.portraitUrl,
+    portraitCredit: row.portraitCredit,
+    terms: presidents.filter(({ id }) => id === row.id).map(termRef),
+  });
+
+// A term holds its president, and that president refers to his terms by number.
+const terms: ReadonlyArray<Term> = presidents.map((row) =>
+  termOf(row, {
+    kind: 'PresidentRef.Record',
+    value: presidentOf(row, ({ number }) => ({
+      kind: 'TermRef.Id',
+      value: brand<TermNumber>(number),
+    })),
   }),
 );
 
@@ -503,10 +522,25 @@ function option<T>(value: T | null | undefined): Option<T> {
 const termWithNumber = (termNumber: number): Option<Term> =>
   option(terms.find((term) => term.number === termNumber));
 
-/** The first term of each president. */
-function termsOf(ids: ReadonlyArray<string>): ReadonlyArray<Term> {
+/** Each president once, in presidential order. */
+function presidentsWithIds(
+  ids: ReadonlyArray<string>,
+): ReadonlyArray<President> {
   const remaining = new Set(ids);
-  return terms.filter(({ president }) => remaining.delete(president.id));
+  return presidents
+    .filter(({ id }) => remaining.delete(id))
+    .map((row) =>
+      presidentOf(row, (term) => ({
+        kind: 'TermRef.Record',
+        value: termOf(term, { kind: 'PresidentRef.Id', value: row.id }),
+      })),
+    );
+}
+
+function presidentWithId(id: string): President {
+  const [president] = presidentsWithIds([id]);
+  if (president == null) throw new Error(`There is no president ${id}.`);
+  return president;
 }
 
 function textAbout(texts: ReadonlyMap<string, string>, id: string | null) {
@@ -522,7 +556,7 @@ function failSometimes() {
 
 type Route = {
   readonly pattern: RegExp;
-  readonly answer: (query: URLSearchParams, termNumber: number) => unknown;
+  readonly answer: (query: URLSearchParams, id: string) => unknown;
 };
 
 // A predecessor or a successor is a request for the relationship: the caller
@@ -530,22 +564,28 @@ type Route = {
 const routes: ReadonlyArray<Route> = [
   {
     pattern: /^\/terms\/(\d+)$/,
-    answer: (_, termNumber) => termWithNumber(termNumber),
+    answer: (_, id) => termWithNumber(Number(id)),
   },
   {
     pattern: /^\/terms\/(\d+)\/predecessor$/,
-    answer: (_, termNumber) => termWithNumber(termNumber - 1),
+    answer: (_, id) => termWithNumber(Number(id) - 1),
   },
   {
     pattern: /^\/terms\/(\d+)\/successor$/,
-    answer: (_, termNumber) => termWithNumber(termNumber + 1),
+    answer: (_, id) => termWithNumber(Number(id) + 1),
   },
   {
     pattern: /^\/terms$/,
     answer: (query) =>
-      query.has('first')
-        ? connection(Number(query.get('first')), query.get('after'))
-        : termsOf(query.getAll('id')),
+      connection(Number(query.get('first')), query.get('after')),
+  },
+  {
+    pattern: /^\/presidents$/,
+    answer: (query) => presidentsWithIds(query.getAll('id')),
+  },
+  {
+    pattern: /^\/presidents\/([^/]+)$/,
+    answer: (_, id) => presidentWithId(id),
   },
   {
     pattern: /^\/fun-fact$/,
@@ -575,7 +615,10 @@ function respond(url: string): unknown {
   for (const { pattern, answer } of routes) {
     const match = pattern.exec(path);
     if (match != null) {
-      return answer(new URLSearchParams(query), Number(match[1]));
+      return answer(
+        new URLSearchParams(query),
+        decodeURIComponent(match[1] ?? ''),
+      );
     }
   }
   throw new Error(`fetchDisposable: no fake response for ${url}`);
