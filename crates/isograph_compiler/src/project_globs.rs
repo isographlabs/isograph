@@ -120,7 +120,7 @@ impl ProjectGlobs {
 /// that matches a path decides. No pattern matches a file in the sources folder
 /// of an artifact folder.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Globs {
+struct Globs {
     patterns: Vec<GlobPattern>,
 }
 
@@ -203,7 +203,7 @@ impl Globs {
         Globs { patterns }.wrap_ok()
     }
 
-    pub fn contains(&self, relative: &Path) -> bool {
+    fn contains(&self, relative: &Path) -> bool {
         if is_in_sources_folder(relative) {
             return false;
         }
