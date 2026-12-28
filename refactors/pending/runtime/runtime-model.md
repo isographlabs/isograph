@@ -110,7 +110,9 @@ The plugin declares this, as [graphql-plugin.md](../graphql-plugin.md) says:
 struct Query {}
 struct User { id: String @id }
 struct Address {}
+enum Node { User(User) }
 
+field Node.id to String
 field Root.query to Query                   // sends the request
 field Query.user(id: String) to Option<User>
 field User.name to String
@@ -123,6 +125,7 @@ field Address.city to String
 - A struct says that its members are always there. A response has only what its query asked for, so the struct of a GraphQL type has no member except `id`, and each other field of the type is a generated field that returns a property of the object in the response.
 - `id` is a member only where the schema says that it identifies the record, which is a type that implements `Node`. `Address` has no ID. With no store, nothing uses the ID of `User`.
 - A reference such as `bestFriend` is always the record, as deep as the selection sets go.
+- An interface or a union is a generated enum with one variant for each object type. `Node` is one of them. A field whose type is `Node` gives the value of the enum, and a reader selects on the variant, as with the union in REST.
 
 The author writes:
 
