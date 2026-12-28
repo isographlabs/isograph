@@ -640,7 +640,7 @@ fn captured_values<'db>(
     parent: &StepOrder<'db>,
     readers: &HashSet<StepId>,
     loadable: &'db ReaderLoadable<LocalOrGlobal, (), ()>,
-) -> BTreeMap<FieldValue<'db>, &'db ReaderSelection<LocalOrGlobal, (), ()>> {
+) -> Captured<'db> {
     let mut captured = BTreeMap::new();
     let mut needed = VecDeque::from([loadable.selection.as_ref()]);
     while let Some(item) = needed.pop_front() {
