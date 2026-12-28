@@ -10,7 +10,7 @@ The user opens the root of this repository in Zed or VS Code. The only config is
 
 Before:
 
-- `isograph lsp` starts in the root, finds no config there or above, prints `no isograph.config.json, isograph.config.js, or isograph.config.ts at or above /Users/rbalicki/code/i2` and exits with status 1. No file in the window gets anything.
+- `isograph lsp` starts in the root, finds no config there or above, prints that it could not start its daemon because there is `no isograph.config.json, isograph.config.js, or isograph.config.ts at or above /Users/rbalicki/code/i2` to stderr, and answers `initialize` without capabilities. The editor shows the same message as an error. When the editor ends the session, the process exits with status 1. No file in the window gets anything.
 - With `--config demos/presidents/isograph.config.json` in the Zed settings, the server runs, but it answers every file in the window from the presidents project. In a repository with two projects, hover in the second one shows the descriptions of the first.
 
 After, without any setting:
@@ -111,7 +111,7 @@ struct ServerConnection {
 }
 ```
 
-`pending` and `diagnosed` are fields of `ProxyState` today. Holding the sender in the state follows `LiveSession` in `crates/isograph_cli/src/event.rs:44`.
+`pending` and `diagnosed` are fields of `ProxyState` today. Holding the sender in the state follows `LiveSession` in `crates/isograph_cli/src/event.rs:41`.
 
 A daemon starts when the first document of its config opens. A thread runs `isograph start`, connects, sends the editor's `initialize` parameters and reports the result as an event. Today the event loop waits for this. That would stop every project while the script of one `.js` config runs.
 
@@ -185,7 +185,7 @@ This is what `--config` does today. It needs a project, and hover then describes
 
 Each step is one PR. Step 1 is the first one that colors Markdown files in the root of this repository.
 
-1. `isograph lsp` without a config above it runs the server in its own process instead of exiting. It answers formatting with `null` until step 5. Otherwise saving a file in the upstream repository would reformat its literals, although i2 rejects the configs there. In its demos, 30 of 48 files would change. The test `lsp_with_no_config_exits_1` changes.
+1. `isograph lsp` without a config above it runs the server in its own process instead of answering without capabilities. It answers formatting with `null` until step 5. Otherwise saving a file in the upstream repository would reformat its literals, although i2 rejects the configs there. In its demos, 30 of 48 files would change. The test `lsp_with_no_config_exits_1` changes.
 2. `ServerConnection` and `ConfigPath` are extracted. Behavior does not change.
 3. The proxy starts and connects a daemon on a thread. Behavior does not change for one config.
 4. The proxy compares capabilities and shows the message about different versions. This is useful today, because a daemon that restarts with a new binary can already differ from what the editor was told.
