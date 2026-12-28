@@ -86,10 +86,10 @@ A second response, for another selection set, gives President 5 the name `"W. H.
 ## GraphQL
 
 - The plugin generates the entities and the fields from the schema. A field returns a property of the object in the response.
-- A GraphQL type is not a struct. Its properties are not always present: an object in a response has the properties that the query asked for. A query is made from the selection sets, so a property is present wherever a selection set names it. A reader never gets "not fetched".
+- A GraphQL type is not a struct. Its properties are not always present: an object in a response has the properties that the query asked for. A query is made from the selection sets, and the plugin adds `id`, so a property is present wherever a selection set names it. A reader never gets "not fetched".
 - `self` of a field of the author is the ID, so the function reads through its selection set, and the query asks for what that selection set names.
 - A reference is always the record, as deep as the selection sets go. The query bounds the depth.
-- No field fetches. One step sends the query before the fields run, and the root value is the response. One promise wrapper is at the root of each query, and none is below it.
+- No generated field fetches. The plugin provides one field that sends the query before the others run, and the root value is the response. That field gives the one promise wrapper of the query. A field of the author on a GraphQL entity can still fetch for itself, and then it gives a promise wrapper of its own.
 - A union or an interface is an enum. The plugin generates the variants from `__typename`.
 
 Two queries, sent one after the other, by two selection sets:
