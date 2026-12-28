@@ -1,5 +1,4 @@
 import { useCell } from '@isograph/react';
-import { useEffect, useRef } from 'react';
 import {
   createGetOrCreateCache,
   noCache,
@@ -23,13 +22,6 @@ export function Log({
   readonly setNextCache: (cache: ResponseCache) => void;
 }) {
   const entries = useCell(logEntries);
-  const list = useRef<HTMLOListElement>(null);
-  useEffect(() => {
-    const element = list.current;
-    if (element != null) {
-      element.scrollTop = element.scrollHeight;
-    }
-  }, [entries]);
   return (
     <aside className="log">
       <header className="log-header">
@@ -65,7 +57,10 @@ export function Log({
           ))}
         </fieldset>
       </header>
-      <ol className="log-entries" ref={list}>
+      <ol
+        className="log-entries"
+        ref={(list) => list?.scrollTo(0, list.scrollHeight)}
+      >
         {entries.map((entry, index) => (
           <li key={index} className={`log-entry log-entry-${entry.kind}`}>
             <span className="log-ms">{entry.ms} ms</span>
