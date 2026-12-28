@@ -56,7 +56,7 @@ where
         let name = definition.name.lookup().parse::<PropertyName>()?;
         (name, definition.type_.clone_err()?).wrap_ok()
     });
-    let name = imports.identifier(LocalName::ParametersType(field))?;
+    let name = imports.identifier(LocalName::FieldType((field, FieldArtifact::ParametersType)))?;
     let aliased = typescript_parameters(field, parameters, &mut imports)?;
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
         type_params: imports.alias_parameters(db, client, field)?,

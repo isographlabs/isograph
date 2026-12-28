@@ -42,9 +42,8 @@ pub(crate) enum LocalName {
     Alias(EntityName),
     TypeParameter((TypeOwner, TypeParameterName)),
     UnusedParameter((SelectableKey, TypeParameterName)),
-    ParamType(SelectableKey),
-    ParametersType(SelectableKey),
-    OutputType(SelectableKey),
+    /// The type that a file of a field exports, in that file.
+    FieldType((SelectableKey, FieldArtifact)),
     ConstructedField(SelectableKey),
     Read(SelectableKey),
 }
@@ -122,16 +121,8 @@ impl LocalName {
             }
             Self::TypeParameter((_, name)) => type_identifier(name.lookup()),
             Self::UnusedParameter((_, name)) => Identifier::try_from(format!("_{name}")),
-            Self::ParamType(key) => {
-                Identifier::try_from(field_type_name(key, FieldArtifact::ParamType))
-            }
-            Self::ParametersType(key) => {
-                Identifier::try_from(field_type_name(key, FieldArtifact::ParametersType))
-            }
-            Self::OutputType(key) => {
-                Identifier::try_from(field_type_name(key, FieldArtifact::OutputType))
-            }
-            Self::Import(ImportedName::FieldType((key, artifact))) => {
+            Self::FieldType((key, artifact))
+            | Self::Import(ImportedName::FieldType((key, artifact))) => {
                 Identifier::try_from(field_type_name(key, artifact))
             }
             Self::Read(key) | Self::Import(ImportedName::Read(key)) => {

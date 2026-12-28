@@ -48,7 +48,7 @@ where
         .clone_err()?
         .as_ref();
     let mut imports = ModuleImports::default();
-    let name = imports.identifier(LocalName::ParamType(field))?;
+    let name = imports.identifier(LocalName::FieldType((field, FieldArtifact::ParamType)))?;
     let owner = TypeOwner::Field(field);
     let data_type = match data {
         None => TypeScriptType::Keyword(TypeScriptKeyword::Null),

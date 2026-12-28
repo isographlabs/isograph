@@ -40,7 +40,7 @@ where
     let directives = field_directive_set(db, client, field).clone_err()?;
     let mut imports = ModuleImports::default();
     let exports = match kind {
-        SelectableKind::Opaque => &[LocalName::OutputType(field)][..],
+        SelectableKind::Opaque => &[LocalName::FieldType((field, FieldArtifact::OutputType))][..],
         SelectableKind::To(_) => &[LocalName::ConstructedField(field), LocalName::Read(field)][..],
     };
     exports
@@ -56,7 +56,7 @@ where
     let mut items = match kind {
         SelectableKind::Opaque => TypeScriptItem::ExportedTypeAlias(TypeAlias {
             type_params,
-            name: imports.identifier(LocalName::OutputType(field))?,
+            name: imports.identifier(LocalName::FieldType((field, FieldArtifact::OutputType)))?,
             aliased: returned,
         })
         .wrap_vec(),
