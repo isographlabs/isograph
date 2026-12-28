@@ -60,16 +60,10 @@ fn declaration_of_used_variable<'p, 'a>(
 }
 
 /// The variables that a value at `parent` can use, each with the type
-/// parameters that its type can name. `None` in the arguments of a directive,
-/// which accept no variable.
+/// parameters that its type can name.
 pub(crate) fn variables_in_scope<'a>(
     parent: &NonConstantValueParent<'a>,
-) -> Option<impl Iterator<Item = (&'a VariableDeclaration, IndexSet<TypeParameterName>)>> {
-    if let ArgumentListParent::IsographFieldDirective(_) =
-        enclosing_argument(parent).parent.parent.parent
-    {
-        return None;
-    }
+) -> impl Iterator<Item = (&'a VariableDeclaration, IndexSet<TypeParameterName>)> {
     let declarations = declarations_around_value(parent).collect::<Vec<_>>();
     let mut variables = IndexMap::new();
     declarations
@@ -96,7 +90,6 @@ pub(crate) fn variables_in_scope<'a>(
                 .collect();
             (variable, type_parameters)
         })
-        .wrap_some()
 }
 
 /// The variable that `path` uses in an argument of a selection, when no

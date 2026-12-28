@@ -13,7 +13,7 @@ use prelude::Postfix;
 use span::WithSpan;
 
 use crate::declaration::resolve_type_with;
-use crate::directive_set::is_global;
+use crate::directive_set::{Directive, is_global};
 use crate::entity_definition::declared_type;
 use crate::field_declaration::{
     field_declaration_diagnostic, field_literal, field_parameters, positioned_parameters,
@@ -346,15 +346,20 @@ pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
     let ArgumentListParent::Selection(selection) = list.parent.reference() else {
         return None;
     };
-    let location = argument.parent.inner.item.location;
-    let index = positioned_items(list.inner.0.as_slice())
-        .position(|argument| argument.location == location)?;
+    let index = argument_index(argument)?;
     let parent = item_context(db, client, selection.parent.reference()).ok()?;
     let name = selection.inner.name.item.0.unchecked_conversion();
     let field = selected_field(db, client, parent.reference(), name)?.field;
     let definition = field_literal(db, client, field)?.item;
     let parameter = parameter_at(definition, index)?;
     (field, definition, parameter).wrap_some()
+}
+
+/// `None` when text that did not parse is in front of `argument`.
+fn argument_index(argument: &ArgumentPath<'_>) -> Option<usize> {
+    let list = argument.parent.parent.inner;
+    let location = argument.parent.inner.item.location;
+    positioned_items(list.0.as_slice()).position(|argument| argument.location == location)
 }
 
 /// The parameter that receives the argument at `index`. A selection passes no
@@ -379,8 +384,13 @@ pub(crate) fn argument_type<TProfile: CompilationProfile>(
     type_parameters: &Slice<TypeParameterName>,
     argument: &ArgumentPath<'_>,
 ) -> Option<IsoType> {
-    let ArgumentListParent::Selection(selection) = argument.parent.parent.parent.reference() else {
-        return None;
+    let selection = match argument.parent.parent.parent.reference() {
+        ArgumentListParent::Selection(selection) => selection,
+        ArgumentListParent::IsographFieldDirective(directive) => {
+            let parameters = Directive::from_name(directive.inner.name.item.0)?.parameters();
+            let parameter = parameters.into_iter().nth(argument_index(argument)?)?;
+            return parameter.type_.ok();
+        }
     };
     let (_, definition, parameter) = parameter_for_argument(db, client, argument)?;
     let name = selection.inner.name.item.0.unchecked_conversion();
