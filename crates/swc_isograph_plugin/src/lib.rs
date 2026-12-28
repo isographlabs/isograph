@@ -42,15 +42,14 @@ fn isograph_plugin_transform(
     metadata: TransformPluginProgramMetadata,
 ) -> Program {
     match plugin_setup(metadata.reference()) {
-        Ok(PluginSetup {
-            wasm_config: WasmConfig { root_dir, config },
-            file_name,
-        }) => program.apply(compile_iso_literal_visitor(
-            config.reference(),
-            Path::new(file_name.as_str()),
-            root_dir.as_path(),
-            SyntaxContext::empty().apply_mark(metadata.unresolved_mark),
-        )),
+        Ok((WasmConfig { root_dir, config }, file_name)) => {
+            program.apply(compile_iso_literal_visitor(
+                config.reference(),
+                Path::new(file_name.as_str()),
+                root_dir.as_path(),
+                SyntaxContext::empty().apply_mark(metadata.unresolved_mark),
+            ))
+        }
         Err(error) => {
             HANDLER.with(|handler| handler.err(error.to_string().as_str()));
             program
@@ -58,14 +57,9 @@ fn isograph_plugin_transform(
     }
 }
 
-struct PluginSetup {
-    wasm_config: WasmConfig,
-    file_name: String,
-}
-
 fn plugin_setup(
     metadata: &TransformPluginProgramMetadata,
-) -> Result<PluginSetup, PluginSetupError> {
+) -> Result<(WasmConfig, String), PluginSetupError> {
     let json = metadata
         .get_transform_plugin_config()
         .ok_or(PluginSetupError::MissingPluginConfig)?;
@@ -73,11 +67,7 @@ fn plugin_setup(
     let file_name = metadata
         .get_context(TransformPluginMetadataContextKind::Filename.reference())
         .ok_or(PluginSetupError::MissingFileName)?;
-    PluginSetup {
-        wasm_config,
-        file_name,
-    }
-    .wrap_ok()
+    (wasm_config, file_name).wrap_ok()
 }
 
 #[derive(Error, Debug)]
