@@ -15,7 +15,7 @@ use dashmap::{DashMap, Entry};
 use lru::LruCache;
 use prelude::Postfix;
 
-use crate::derived_node::{DerivedNode, DerivedNodeId, DerivedNodeRevision};
+use crate::derived_node::{DerivedNode, DerivedNodeId, DerivedNodeRevision, RevisionEntry};
 
 pub trait DatabaseDyn {
     fn get_storage_dyn(&self) -> &dyn StorageDyn;
@@ -53,7 +53,6 @@ pub struct Storage<Db: Database> {
     pub(crate) internal: InternalStorage<Db>,
     pub(crate) top_level_calls: BoxcarVec<DerivedNodeId>,
     pub(crate) top_level_call_lru_cache: LruCache<DerivedNodeId, ()>,
-    pub(crate) retained_calls: DashMap<DerivedNodeId, usize>,
 }
 
 impl<Db: Database> StorageDyn for Storage<Db> {
@@ -74,7 +73,7 @@ impl<Db: Database> StorageDyn for Storage<Db> {
 #[derive(Debug)]
 pub(crate) struct InternalStorage<Db: Database> {
     pub(crate) param_id_to_index: DashMap<ParamId, Index<ParamId>>,
-    pub(crate) derived_node_id_to_revision: DashMap<DerivedNodeId, DerivedNodeRevision>,
+    pub(crate) derived_node_id_to_revision: DashMap<DerivedNodeId, RevisionEntry>,
 
     pub(crate) derived_nodes: BoxcarVec<DerivedNode<Db>>,
     pub(crate) derived_node_dependencies: BoxcarVec<Vec<Dependency>>,
@@ -106,7 +105,6 @@ impl<Db: Database> Storage<Db> {
             },
             top_level_calls: BoxcarVec::new(),
             top_level_call_lru_cache: LruCache::new(capacity),
-            retained_calls: DashMap::new(),
         }
     }
 
@@ -176,19 +174,12 @@ impl<Db: Database> Storage<Db> {
             self.top_level_call_lru_cache.put(derived_node_id, ());
         }
 
-        // Retain the queries in the LRU cache and the queries that are permanently retained,
-        // and everything reachable from them.
-        //
         // If we have a functon f(input) -> X, then input changed values, and f(input) -> Y,
         // then the X node is inaccessible and will be garbage collected.
-        let retained_derived_node_ids = self
-            .top_level_call_lru_cache
-            .iter()
-            .map(|(k, _v)| *k)
-            .chain(self.retained_calls.iter().map(|ref_multi| *ref_multi.key()));
+        let top_level_derived_node_ids = self.top_level_call_lru_cache.iter().map(|(k, _v)| *k);
 
         self.internal
-            .run_garbage_collection(retained_derived_node_ids);
+            .run_garbage_collection(top_level_derived_node_ids);
     }
 
     fn assert_empty_dependency_stack(&self) {
@@ -229,7 +220,7 @@ impl<Db: Database> InternalStorage<Db> {
         &self,
         derived_node_id: DerivedNodeId,
     ) -> Option<(&DerivedNode<Db>, DerivedNodeRevision)> {
-        let revision = *self.derived_node_id_to_revision.get(&derived_node_id)?;
+        let revision = self.get_derived_node_revision(derived_node_id)?;
 
         let node = self.get_derived_node_from_derived_node_revision(&revision);
 
@@ -240,7 +231,7 @@ impl<Db: Database> InternalStorage<Db> {
         &self,
         derived_node_id: DerivedNodeId,
     ) -> Option<&Vec<Dependency>> {
-        let revision = *self.derived_node_id_to_revision.get(&derived_node_id)?;
+        let revision = self.get_derived_node_revision(derived_node_id)?;
         self.derived_node_dependencies
             .get(revision.dependency_index.idx)
     }
@@ -252,16 +243,16 @@ impl<Db: Database> InternalStorage<Db> {
     pub(crate) fn node_verified_in_current_epoch(&self, derived_node_id: DerivedNodeId) -> bool {
         self.derived_node_id_to_revision
             .get(&derived_node_id)
-            .map(|rev| rev.time_verified == self.current_epoch)
+            .map(|entry| entry.revision.time_verified == self.current_epoch)
             .unwrap()
     }
 
     pub(crate) fn verify_derived_node(&self, derived_node_id: DerivedNodeId) {
-        let mut rev = self
+        let mut entry = self
             .derived_node_id_to_revision
             .get_mut(&derived_node_id)
             .unwrap();
-        rev.time_verified = self.current_epoch;
+        entry.revision.time_verified = self.current_epoch;
     }
 
     pub(crate) fn get_derived_node_revision(
@@ -270,7 +261,7 @@ impl<Db: Database> InternalStorage<Db> {
     ) -> Option<DerivedNodeRevision> {
         self.derived_node_id_to_revision
             .get(&derived_node_id)
-            .map(|rev| *rev)
+            .map(|entry| entry.revision)
     }
 
     pub(crate) fn insert_derived_node_revision(
@@ -281,15 +272,19 @@ impl<Db: Database> InternalStorage<Db> {
         node_index: Index<DerivedNodeId>,
         dependency_index: Index<Dependency>,
     ) {
-        self.derived_node_id_to_revision.insert(
-            derived_node_id,
-            DerivedNodeRevision {
-                time_updated,
-                time_verified,
-                node_index,
-                dependency_index,
-            },
-        );
+        let revision = DerivedNodeRevision {
+            time_updated,
+            time_verified,
+            node_index,
+            dependency_index,
+        };
+        self.derived_node_id_to_revision
+            .entry(derived_node_id)
+            .and_modify(|entry| entry.revision = revision)
+            .or_insert(RevisionEntry {
+                revision,
+                retain_count: 0,
+            });
     }
 
     pub(crate) fn insert_derived_node(
@@ -379,10 +374,10 @@ fn intern<Db: Database, T: Clone + DynEq>(
     let revisions = storage.internal.derived_node_id_to_revision.reference();
 
     let time_updated = if let Cow::Borrowed(_) = value
-        && let Some(mut revision) = revisions.get_mut(derived_node_id.reference())
+        && let Some(mut entry) = revisions.get_mut(derived_node_id.reference())
     {
-        revision.time_verified = current_epoch;
-        revision.time_updated
+        entry.revision.time_verified = current_epoch;
+        entry.revision.time_updated
     } else {
         // Clone can reenter the database and insert this key. Holding
         // the shard lock during the clone would deadlock that insertion.
@@ -396,16 +391,19 @@ fn intern<Db: Database, T: Clone + DynEq>(
                     value: owned.boxed(),
                 });
                 let dependency_index = storage.internal.insert_dependencies(Vec::new());
-                vacant.insert(DerivedNodeRevision {
-                    time_updated: current_epoch,
-                    time_verified: current_epoch,
-                    node_index,
-                    dependency_index,
+                vacant.insert(RevisionEntry {
+                    revision: DerivedNodeRevision {
+                        time_updated: current_epoch,
+                        time_verified: current_epoch,
+                        node_index,
+                        dependency_index,
+                    },
+                    retain_count: 0,
                 });
                 current_epoch
             }
             Entry::Occupied(mut occupied) => {
-                let revision = occupied.get_mut();
+                let revision = &mut occupied.get_mut().revision;
                 revision.time_verified = current_epoch;
                 revision.time_updated
             }

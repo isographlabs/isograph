@@ -617,7 +617,7 @@ Derived nodes accumulate until `run_garbage_collection`. `handle` calls it 30 se
 
 A compile makes the same few top-level calls for a project of any size, because one memo reads the errors of all files (`source_files_with_errors` in `isograph_cli`) and one reads all generated files (`artifacts` in `typescript_artifacts`). Each returns `MemoRef`s, and `lookup_tracked` of a `MemoRef` is not a top-level call. For the same reason, one memo returns the errors of all files for an editor (`source_file_errors` in `isograph_cli`). A plain function that calls a memo for each file or for each field makes more than 10_000 top-level calls in a large project. A collection then drops the results of the compile, and the next compile computes them again. So the steps of find references and of a rename that read each file with a use are memos of the name, such as `selectable_references` and `selectable_places` in `isograph_lsp`. The checks of a new name that read the whole project or each use are memos of both names. No memo has the position of the cursor as its key.
 
-`retain` marks a top-level call so the LRU will not drop it. Compile can retain the validation memo. `RetainedQuery` panics if dropped without `clear_retain` or `never_garbage_collect`.
+`retain` marks a top-level call so the LRU will not drop it. Compile can retain the validation memo. `RetainedQuery` panics if dropped without `clear_retain` or `never_garbage_collect`. `retain` returns `None` if the result was already collected.
 
 ## Parser and extract
 
