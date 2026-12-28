@@ -2,7 +2,7 @@
 
 ## The model
 
-1. An entity is a type of value. A field is a function on an entity. Its definition can have a selection set, which is applied to the value. The function receives `self`, which is the value, its arguments, the object of that selection set and the environment.
+1. An entity is a type of value. A field is a function on an entity. Its definition can have a selection set, which is applied to the value. The function receives `self`, which is the value, its arguments, the object of that selection set and the values that its definition requires from the app.
 
 2. Isograph compiles the selection sets of a page into a plan, with the selection sets in the definitions of the fields that are selected at any depth. The plan calls the function of a field once each time a selection of the field reaches a value. A field can be marked so that its function returns a cleanup with its result, and the plan calls the cleanup when the page is gone.
 
@@ -12,9 +12,9 @@
 
 5. For a field without a selection set under it, the reader gets the value that the function returned, and Isograph never replaces it. For a field with a selection set under it, the reader gets the object of that selection set for each value that the field supplies, later if the value arrives later. The type that the reader gets says whether a value arrives later or can change. A value that can change is a cell. A function can return a component, and a component that reads a cell renders again when the cell changes.
 
-6. The environment is one value that the app provides when it opens a page. Isograph passes it to every function and reads nothing from it. It has the same type in every project: a function gets from it, or creates in it, a thing under a key, and functions that use the same key share the thing. Two pages share it only if the app gives both the same environment. The plan passes the value of one call to another as `self` and in the object of a selection set, and it passes the result of a plugin's step to the plugin's functions. Isograph passes nothing else between two calls. What two calls share otherwise is in the environment and not in a global: a cache of responses, a store.
+6. The definition of a field can require a value from the app under a key, such as a cache of responses. A key has one type in a project. When the project is compiled, Isograph collects the keys that the fields of a page require, at any depth. The app provides an object with those keys where it starts the page, and a missing key is an error when the app is compiled. A function receives the values that its own definition requires, and Isograph reads none of them. Two pages share a value only if the app gives both the same one. The plan passes the value of one call to another as `self` and in the object of a selection set, and it passes the result of a plugin's step to the plugin's functions. Isograph passes nothing else between two calls. What two calls share otherwise is a value that the app provides, and not a global.
 
-7. A plugin declares entities and fields and provides their functions. When the project is compiled, it reads what the plan of each page selects. It can add a step to the plan of a page. The step receives the arguments of the page and the environment, and it runs before the functions of the page. The plugin's functions on that page also receive the result of the step, which can arrive later. What a plugin's functions share, such as a store, is in the environment.
+7. A plugin declares entities and fields and provides their functions. When the project is compiled, it reads what the plan of each page selects. It can add a step to the plan of a page. The step receives the arguments of the page and the values that the plugin requires from the app, and it runs before the functions of the page. The plugin's functions on that page also receive the result of the step, which can arrive later. What a plugin's functions share, such as a store, is a value that the plugin requires from the app.
 
 ## REST
 
@@ -71,7 +71,7 @@ The member has the type `President`, and the function always supplies the presid
 5. `terms` has `Id(27)`. Its `fetch` sends `GET /term/27`.
 6. `president` is `Record`.
 
-Three requests are sent. If the functions keep each request in the environment under its URL, one request is sent, and steps 3 and 5 get the request of step 1.
+Three requests are sent. If `term` and `fetch` require a cache of responses from the app and keep each request in it under its URL, one request is sent, and steps 3 and 5 get the request of step 1.
 
 ## GraphQL without a store
 
@@ -135,7 +135,7 @@ field User.address to Option<Address>
 field Address.city                      // a cell of the city, or of "missing"
 ```
 
-Its functions get or create one store in the environment and read it. Both pages have the same environment. A field whose value can change and that has a selection set under it, such as `bestFriend`, is the first open item.
+Its fields require a store from the app, and its functions read it. The app gives both pages the same store. A field whose value can change and that has a selection set under it, such as `bestFriend`, is the first open item.
 
 - The step of a page sends the query and writes the response into the store when it arrives. A later response sets the cells that it has a value for.
 - `user` supplies `{ id: '5' }` when the response of its page has arrived.
@@ -147,7 +147,7 @@ Its functions get or create one store in the environment and read it. Both pages
 
 The types of the fields differ from those of the plugin without a store: a cell that can say "missing", where the other has a plain value. A function of the author that computes from `name` returns a cell that is derived from it.
 
-A store for REST is the same case. The values say only which record they are, the functions of the fields read cells in a store in the environment, and the functions that fetch write into it.
+A store for REST is the same case. The values say only which record they are, the functions of the fields read cells in a store that they require from the app, and the functions that fetch write into it.
 
 ## Open
 
@@ -156,8 +156,7 @@ A store for REST is the same case. The values say only which record they are, th
 - With the normalized store, a response sets several cells, and a reader must not get some of them set and some not.
 - With the normalized store, an older response that arrives late sets older values.
 - A field of the plugin whose argument is a value that a function supplied. The step runs before the functions.
-- Passing what the server fetched to the browser. Isograph does not look into the environment, so each thing in it has to do this itself.
-- A thing in the environment that two calls share has to be cleaned up when the last of them is gone.
+- Passing what the server fetched to the browser. Isograph reads no value that the app provides, so each such value has to do this itself.
+- A value from the app that two calls share has to be cleaned up when the last of them is gone.
 - A function that runs on an event of the user, after the page exists.
-- What the app has to give a plugin, such as the function that sends a query. If it is in the environment under a key, a missing one is an error when a function asks for it, and not when the project is compiled.
 - A function gives a cell for a zoom level, and a component has to set it.
