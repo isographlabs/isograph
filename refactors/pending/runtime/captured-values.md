@@ -10,18 +10,18 @@ field President.FunFact {
 }
 ```
 
-Today `loadFunFact()` constructs `name` a second time. After this change it reads the `name` of its parent and constructs only `funFact`.
+`loadFunFact()` reads the `name` of its parent and constructs only `funFact`.
 
 ## What gets captured
 
 A `fn` in a selection set is a closure. It runs on the same record as its parent, which is the plan that constructed it, and it cannot be called after its parent was cleaned up. The result of a call contains values of the parent, so it can be used only until the parent is cleaned up. It captures two things from its parent:
 
-- The variables that it uses. It does so today.
-- Each value that it needs and that the parent has: the same field, with equal arguments, read with the same selection set. "Needs" includes what the fields of the `fn` need. If it selects `Portrait`, and `Portrait` selects `name`, it captures `name`.
+- The variables that it uses.
+- The value of each field that it selects itself and that the parent has: the same field, with equal arguments, read with the same selection set. It does not capture what only a field of the `fn` needs. If it selects `Portrait`, and `Portrait` selects `name`, it does not capture `name`.
 
 It constructs everything else when it is called. The payload of a `when` selection is not captured.
 
-A `fn` cannot construct a field again that its parent has with equal arguments. To send a request again, the field gets an argument, as in `facts(0)` and `loadFacts: fn(attempt: Number) => facts(attempt)`.
+A `fn` cannot construct a field again that its parent has with equal arguments. A field whose request can be sent again returns a function that sends it, as `President.facts` of the demo does with `retry`.
 
 ## How it is read
 
@@ -32,8 +32,8 @@ A `fn` has its own kind of step. It lists the positions of what it captures, in 
 type LoadableStep = {
   readonly kind: 'Loadable';
   readonly plan: () => NestedPlan;
-  readonly capturedVariables: ReadonlyArray<number>;
-  readonly capturedValues: ReadonlyArray<number>;
+  readonly capturedVariables: ReadonlyArray<VariableIndex>;
+  readonly capturedValues: ReadonlyArray<ValueIndex>;
 };
 ```
 
@@ -74,7 +74,7 @@ The own step also makes combinations impossible that the compiler can represent 
 ## The planner
 
 ```rust
-// from crates/isograph_compiler/src/execution_plan.rs, after
+// from crates/isograph_compiler/src/execution_plan.rs and loadable_step.rs
 pub enum PlanStep {
     Field(ExecutionPlanStep),
     Variant(VariantStep),
@@ -95,8 +95,7 @@ pub struct LoadableStep {
 pub struct CapturedValue {
     pub field: SelectableKey,
     pub arguments: Vec<ArgumentValue<PlanVariable>>,
-    /// `None` for a selection without a selection set. A `RecordPlanKey` has
-    /// `WholeRecord` for that case, and this field never does.
+    /// `None` when the field is declared without `to`.
     pub reader: Option<RecordPlanReader>,
 }
 
@@ -118,5 +117,5 @@ pub struct LoadablePlanKey {
 3. One reader and one field of a plan key have functions of their own. No generated file changes.
 4. The generated plan and the runtime have the step `Loadable` with `capturedVariables`, and `loadable` is removed.
 5. The runtime reads `capturedValues`. The compiler writes an empty list.
-6. The demo's `facts` gets the number of the attempt as an argument, so that "Try again" still sends a request after the next PR.
+6. The demo's `facts` returns the function `retry`, so that "Try again" still sends a request after the next PR.
 7. The planner decides which values a `fn` captures.
