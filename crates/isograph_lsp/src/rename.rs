@@ -113,16 +113,19 @@ fn places_of_name<TProfile: CompilationProfile>(
     let references = || literal_references_by_id(db, literal);
     match node {
         Node::EntityNameWrapper(name) => match type_parameter_for_path(name) {
-            Some(parameter) => type_parameter_places(db, literal, LiteralSpan(parameter.location)),
+            Some(parameter) => {
+                let parameter = LiteralSpan(parameter.location);
+                parameter_places(db, literal, parameter, type_parameter_scopes)
+            }
             None => entity_places(db, client, name.inner.0).clone(),
         },
         Node::TypeParameterNameWrapper(name) => {
             let parameter = LiteralSpan(name.parent.inner.item.location);
-            type_parameter_places(db, literal, parameter)
+            parameter_places(db, literal, parameter, type_parameter_scopes)
         }
         Node::VariableNameWrapper(name) => {
             let variable = LiteralSpan(variable_for_path(name)?.name.location);
-            variable_places(db, literal, variable)
+            parameter_places(db, literal, variable, variable_scopes)
         }
         Node::SelectableNameWrapper(name) => {
             let field = selectable_for_selectable_name_path(db, client, name).ok()?;
@@ -251,27 +254,18 @@ fn variant_places<TProfile: CompilationProfile>(
     places.wrap_ok()
 }
 
-fn type_parameter_places<TProfile: CompilationProfile>(
+/// The places of the parameter or the type parameter that `literal` defines at
+/// `parameter`. `scopes` returns the parameters of that kind.
+fn parameter_places<TProfile: CompilationProfile, T: PartialEq + Copy + Display>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     parameter: LiteralSpan,
+    scopes: fn(&ParsedIsoLiteral) -> Vec<(T, ParameterScope)>,
 ) -> LSPRuntimeResult<RangesByFile> {
-    let parsed = parsed_iso_literal_by_id(db, literal);
-    check_one_parameter(type_parameter_scopes(parsed).as_slice(), parameter)?;
+    let scopes = scopes(parsed_iso_literal_by_id(db, literal));
+    check_one_parameter(scopes.as_slice(), parameter)?;
     let definition = definition_in_literal(db, literal, parameter);
     let uses = uses_of_parameter(db, literal, parameter);
-    uses_and_definition(db, literal.client, uses.as_slice(), definition)
-}
-
-fn variable_places<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    literal: LiteralId,
-    variable: LiteralSpan,
-) -> LSPRuntimeResult<RangesByFile> {
-    let parsed = parsed_iso_literal_by_id(db, literal);
-    check_one_parameter(variable_scopes(parsed).as_slice(), variable)?;
-    let definition = definition_in_literal(db, literal, variable);
-    let uses = uses_of_parameter(db, literal, variable);
     uses_and_definition(db, literal.client, uses.as_slice(), definition)
 }
 
