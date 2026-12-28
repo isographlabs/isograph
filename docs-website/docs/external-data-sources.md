@@ -158,7 +158,7 @@ export const PetList = iso(`
 
 A field that a component selects without `fn` sends its request when the page is constructed, not when the component renders. If two components select `pets`, there is one request. [Loading on demand](./loadable-fields.md) sends a request later.
 
-Two selections of one field share a request only if they are on the same record and have equal arguments. `pet(id)` on one page and `pet(id)` on the next page are two requests. To keep responses between pages, keep them in `request`, as the [cache of the demo](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/data-layer/fetchCache.ts) does.
+Two selections of one field share a request only if they are on the same record and have equal arguments. `pet(id)` on one page and `pet(id)` on the next page are two requests. To keep responses between pages, pass a cache to each page as a [global](./parameters.md#globals). The [presidents demo](./presidents-demo.md) has three caches of one type: one that sends a request for each call, one that keeps the response of each URL, and one that keeps each record once. The setting above its log chooses the cache of the next page.
 
 ## Updates from the server
 

@@ -136,7 +136,7 @@ export function closePage() {
 }
 ```
 
-The first argument is the object of globals, which is `{}` for now. The arguments for the parameters of the `fn` follow. `brand<PetId>` gives the string `'p1'` the type `PetId`, because TypeScript does not accept a plain string here. The call constructs `PetPage` and every field that it needs, directly or through another field. This starts the request for the pet before React renders anything.
+The first argument is the object of [globals](./parameters.md#globals), the values that the app passes once for the whole page. It is `{}` here, because no field of this page has a global. The arguments for the parameters of the `fn` follow. `brand<PetId>` gives the string `'p1'` the type `PetId`, because TypeScript does not accept a plain string here. The call constructs `PetPage` and every field that it needs, directly or through another field. This starts the request for the pet before React renders anything.
 
 The call returns a pair. The first item is the value of the field. The second item is a cleanup function. It cleans up every field that the call constructed, for example by cancelling a request that has not ended. Call it when you remove the page.
 

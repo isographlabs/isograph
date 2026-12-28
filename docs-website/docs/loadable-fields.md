@@ -158,8 +158,8 @@ The selection of a `fn` can also use the parameters of the field that it is in. 
 
 ## The two places for `fn`
 
-- A literal that starts with `fn` selects fields of `Root`. Your app calls its function to construct a page, as in [Starting the app](./index.md#starting-the-app). The first argument of the function is `{}`.
-- A `fn` in a selection set selects fields of the record that the selection set is on. A component calls its function, which takes only the arguments of the `fn`.
+- A literal that starts with `fn` selects fields of `Root`. Your app calls its function to construct a page, as in [Starting the app](./index.md#starting-the-app). The first argument of the function is the object of [globals](./parameters.md#globals), which is `{}` for a page without a global.
+- A `fn` in a selection set selects fields of the record that the selection set is on. A component calls its function, which takes only the arguments of the `fn`. The fields that it constructs use the globals of the page.
 
 Both return a pair of a value and a cleanup.
 

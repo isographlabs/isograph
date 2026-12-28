@@ -121,7 +121,7 @@ field Pet.Banner(width: Number) {
 - `small: croppedPhotoUrl(...)` gives the selection an alias. Two selections in one set must not have the same key. The keys `then` and `__proto__` are errors.
 - Arguments go by position. `pet(id)` is right. `pet(id: id)` and `pet($id)` are errors.
 - An argument is a parameter of the enclosing declaration or a constant such as `PetId("p1")` or `3`. [Parameters](./parameters.md#passing-arguments) lists all forms.
-- Pass every argument. There are no default values.
+- Pass every argument, except for a parameter with `@global`. There are no default values.
 - `details: { ... }` groups selections of the same record under one key. The alias is required.
 - A member, or a field with `to`, that is selected without braces gives the whole value.
 - If a member is a list, the braces select from each item, and the selection gives an array.
@@ -148,7 +148,9 @@ const loadPetPage = iso(`fn(id: PetId) => PetPage(id)`);
 ```
 
 - A `fn` literal is the only way for the app to construct a field.
-- The first argument of the call is `{}`. The parameters follow: `loadPetPage({}, id)`.
+- The first argument of the call is an object with one property for each global of the page. It is `{}` if there is none. The parameters without `@global` follow: `loadPetPage({}, id)`.
+- `cache: ResponseCache @global` declares a [global](./parameters.md#globals). The app passes it where it starts the page: `loadPetPage({ cache }, id)`. The function of the field reads it from `parameters`. No selection passes it, and the function of a `fn` in a selection set does not take it.
+- All globals with one name that a page reaches must have the same type.
 - The call returns `[value, cleanup]`. Call the cleanup exactly once, when the value is no longer used.
 - Make the call outside of rendering, for example when the route changes.
 - `fn(id: PetId) => { pet(id) { name } }` selects several fields. The value is an object.

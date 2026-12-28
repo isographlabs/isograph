@@ -18,7 +18,7 @@ Add it in your own code that sends the request, for example in the function `req
 
 ## Does Isograph cache responses?
 
-No. If two pages need the same response, the function that sends the request can keep it. [`fetchCache.ts`](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/data-layer/fetchCache.ts) in the presidents demo does this. If a module keeps responses and a server renders the pages, all users of the server share these responses.
+No. If two pages need the same response, pass both pages the same cache as a [global](./parameters.md#globals). If a server renders the pages, create a cache for each request to the server. Otherwise all users of the server share the responses.
 
 Inside one call of a `fn` literal, a field that several components select with the same arguments on the same record is constructed once.
 

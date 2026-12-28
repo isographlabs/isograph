@@ -206,6 +206,8 @@ export default (globals: {}, ...parameters: readonly [id: PetId]) =>
   ) as ItemCleanupPair<Root__PetPage__output_type>;
 ```
 
+The type of `globals` has one property for each [global](../parameters.md#globals) that the page reaches. This page has none.
+
 The name of the folder is the first 16 hexadecimal digits of the SHA-256 hash of the text of the literal. A change of whitespace changes the hash.
 
 ## `tsconfig.json`
