@@ -51,8 +51,7 @@ The demo has as little logic as possible. The simulated server is a map from URL
 - Designs are in `refactors/pending`, and move to `refactors/past` when they are done. Known bugs and postponed ideas are one line each in `~/code/pico/plan-iso/i2/known-bugs.md`.
 - A design doc says what we build, with the types and examples in full. It contains no history and no rejected options.
 - Nothing in a design doc is built before the owner approves it. If the code does not fit the doc, stop and ask.
-- An `iso` block in Markdown is the text of a `.iso` file. Comments can stand before, between and after its declarations.
-- A `field` or a `fn` of an author is in a `ts` or `tsx` block, with its iso call. An `iso` block has only the fields that a plugin provides, with `@provided`.
+- An `iso` block in Markdown shows the text of a `.iso` file. A `field` or a `fn` of an author is in a `ts` or `tsx` block, with its iso call.
 
 ## Comments
 
