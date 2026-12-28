@@ -814,22 +814,21 @@ mod tests {
         );
     }
 
+    const FN_FOO_TOKENS: &[(IsographSemanticToken, &str)] = &[
+        (IsographSemanticToken::Keyword, "fn"),
+        (IsographSemanticToken::Parenthesis, "("),
+        (IsographSemanticToken::Parenthesis, ")"),
+        (IsographSemanticToken::Arrow, "=>"),
+        (
+            IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
+            "foo",
+        ),
+    ];
+
     #[test]
     fn a_loadable_declaration_parses_with_tight_spans() {
         let text = "fn() => foo";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "fn"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Arrow, "=>"),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "foo",
-                ),
-            ],
-        );
+        let (parse, errors) = parsed(text, FN_FOO_TOKENS);
         let selection = loaded_selection(parse.reference());
         assert_eq!(
             selection.name.item,
@@ -843,19 +842,7 @@ mod tests {
     #[test]
     fn surrounding_line_breaks_and_interior_spaces_are_insignificant() {
         for text in ["\n  fn() => foo\n", "\n\nfn() => foo", "fn()   =>   foo"] {
-            let (parse, errors) = parsed(
-                text,
-                &[
-                    (IsographSemanticToken::Keyword, "fn"),
-                    (IsographSemanticToken::Parenthesis, "("),
-                    (IsographSemanticToken::Parenthesis, ")"),
-                    (IsographSemanticToken::Arrow, "=>"),
-                    (
-                        IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                        "foo",
-                    ),
-                ],
-            );
+            let (parse, errors) = parsed(text, FN_FOO_TOKENS);
             assert_eq!(
                 loaded_selection(parse.reference()).name.location,
                 span_of(text, "foo"),
@@ -1911,19 +1898,7 @@ mod tests {
     #[test]
     fn names_resolve_to_their_leaves_and_the_rest_to_the_declaration() {
         let text = "fn() => foo";
-        let (parse, _) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "fn"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Arrow, "=>"),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "foo",
-                ),
-            ],
-        );
+        let (parse, _) = parsed(text, FN_FOO_TOKENS);
         match parse.resolve((), span_of(text, "foo")) {
             IsographResolutionNode::SelectionNameWrapper(_) => {}
             node => panic!("expected the selection name leaf, got {node:?}"),
@@ -2272,19 +2247,7 @@ mod tests {
     #[test]
     fn consume_line_breaks_does_not_record_them() {
         let text = "\nfn() => foo\n";
-        let (parse, errors) = parsed(
-            text,
-            &[
-                (IsographSemanticToken::Keyword, "fn"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Arrow, "=>"),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "foo",
-                ),
-            ],
-        );
+        let (parse, errors) = parsed(text, FN_FOO_TOKENS);
         assert_eq!(errors, vec![]);
         as_loadable(parse.reference());
     }
@@ -4775,19 +4738,7 @@ mod tests {
             node => panic!("expected the declaration at {trailing}, got {node:?}"),
         }
         let loadable = "\n  fn() => foo\n";
-        let (parse, _) = parsed(
-            loadable,
-            &[
-                (IsographSemanticToken::Keyword, "fn"),
-                (IsographSemanticToken::Parenthesis, "("),
-                (IsographSemanticToken::Parenthesis, ")"),
-                (IsographSemanticToken::Arrow, "=>"),
-                (
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                    "foo",
-                ),
-            ],
-        );
+        let (parse, _) = parsed(loadable, FN_FOO_TOKENS);
         let trailing = Span::from_usize(loadable.len() - 1, loadable.len());
         match parse.resolve((), trailing) {
             IsographResolutionNode::LoadableDeclaration(_) => {}
