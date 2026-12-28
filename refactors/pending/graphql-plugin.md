@@ -11,7 +11,7 @@ struct Pet @readonly @source("schema.graphql", Option.Some(SourcePosition { line
 field Pet.name to String @readonly @provided @source("schema.graphql", …)
 ```
 
-- The plugin reads the schema, writes the iso file and gives each field its type, so the compiler, the editor and TypeScript check each selection. For each `fn` it also writes one request. Its library keeps the answers in a normalized store that the app provides (section 4).
+- This part of the plugin reads the schema, writes the iso file and gives each field its type. The functions of the fields exist, and each throws "not implemented". A project can therefore select every field, and the compiler, the editor and TypeScript check the selection. A page that uses the plugin throws when it runs. [graphql-store.md](graphql-store.md) has the requests and the store, with which a page runs.
 - `@readonly` says that a rename does not change the declaration. The formatter can change its layout. `@source` says where the declaration comes from. `@provided` says that a plugin has the function of the field. The three do not depend on each other.
 
 ## 1. The model
@@ -34,12 +34,9 @@ union SearchResult = Pet | Person
 input PetFilter { species: [Species!]  minimumAge: Int! = 0 }
 ```
 
-The plugin returns these declarations. The block leaves out `@readonly` and `@source`, `@provided` on each `entity` and each `field`, and the last parameter of each `field`, which is `graphql: GraphQLView @global` (section 4). The comments name the function of the library.
+The plugin returns these declarations. The block leaves out `@readonly` and `@source`, and `@provided` on each `field`. The comments name the function of the library.
 
 ```iso
-entity GraphQLStore
-entity GraphQLNetwork
-entity GraphQLView
 struct Query {}
 struct Person { id: String @id }
 struct Pet { id: String @id }
@@ -67,7 +64,6 @@ field PetStats.cuteness to Number                                               
 - An input object is a struct with all its members, because the author writes the whole value.
 - Each field of the query type is a `field` on `Root`, so the author writes no field for the request. The query type is also a struct with the same fields, with `readRecord` and `readRecords`, because a field of another type can have the query type as its type.
 - An author's field on `Root` cannot have the name of a field of the query type. Core reports "Field `Root.viewer` is defined more than once." at the declaration that is later in its order of the files. For a name that differs only in case, such as a page `Root.Viewer`, it reports "The names of the fields `Root.Viewer` and `Root.viewer` differ only in case." The author renames their field.
-- The entities `GraphQLStore`, `GraphQLNetwork` and `GraphQLView` are the types of the three globals of section 4. Their TypeScript types are the types with these names in the library.
 
 ### Types
 
@@ -106,7 +102,7 @@ pub(crate) fn iso_names<TName: Copy + Ord + Lookup, TIsoName: Copy + From<String
 pub(crate) enum NameKind { Entity, Selectable, Variant, Argument }
 ```
 
-The way back uses the same map, read from its values to its keys. It depends only on the schema and the names of the built-in entities, and no two names of a group have the same name in iso, so each name in the map leads back to exactly one. The standard scalars have no way back: `Int` and `Float` are both `Number`, and `ID` and `String` are both `String`. The type of a variable in a request therefore comes from the argument in the schema, and not from the iso type. The text of a request also needs the names of fields, arguments and types in the schema, for example in `... on query_root`. The keys of an input object go back in the variables. Two kinds of names are values at runtime: an enum value goes back in the variables and gets its iso name in a response, and `__typename` in a response is a type of the schema, which gives the variant of a union or of an interface. A field gets its iso name when the library writes an answer into the store. Section 4 has the requests.
+The way back uses the same map, read from its values to its keys. It depends only on the schema and the names of the built-in entities, and no two names of a group have the same name in iso, so each name in the map leads back to exactly one. The standard scalars have no way back: `Int` and `Float` are both `Number`, and `ID` and `String` are both `String`. The type of a variable in a request therefore comes from the argument in the schema, and not from the iso type. The text of a request also needs the names of fields, arguments and types in the schema, for example in `... on query_root`. The keys of an input object go back in the variables. Two kinds of names are values at runtime: an enum value goes back in the variables and gets its iso name in a response, and `__typename` in a response is a type of the schema, which gives the variant of a union or of an interface. A field gets its iso name when the library reads a response. Nothing is built for the requests.
 
 ### Errors of the schema
 
@@ -137,25 +133,23 @@ export const HomePage = iso(`
 });
 ```
 
-- `viewer`, `pet` and `pets` are each a promise wrapper, because a field of the plugin on `Root` supplies its value when the request of the `fn` has its answer. The three resolve together. Everything below them is a plain value. `nicknames` is a `ReadonlyArray<string>`. `weightHistory` is a `ReadonlyArray<Option<number>> | null`, because a list that can be null gives `null`.
-- The author writes no request and passes no store. `HomePage` and `PetCard` are the same with a shared store and without one.
+- `viewer`, `pet` and `pets` are each a promise wrapper, because the value of a field of the query type comes from a request. Everything below them is a plain value. `nicknames` is a `ReadonlyArray<string>`. `weightHistory` is a `ReadonlyArray<Option<number>> | null`, because a list that can be null gives `null`.
 - A selection without a selection set receives the record itself. For a scalar or an enum, this is the value. `pets` is a `ReadonlyArray<Pet>`, and the type `Pet` has only `id`. A `PetStats` without a selection set is an object without members.
 - The function of an author's field receives the ID as `self` if the type has one, and else the record without members. It selects what it needs, as `PetCard` does.
 
 ## 2. The architecture
 
 - Core is the crates `isograph_compiler`, `isograph_lsp` and `isograph_cli`. It knows entities, fields, selections and the plan. It knows a plugin as a name and a few functions that take and return data. It does not know GraphQL or TypeScript.
-- The plugin is the crate `graphql_plugin`. It knows the GraphQL schema and iso syntax, and the names of the functions in its library. It does not know TypeScript, SWC, the steps of a plan or the project's files. It depends on `common_lang_types`, `graphql_schema_parser`, `isograph_parser` and `line_index` and not on core, so it cannot call core.
+- The plugin is the crate `graphql_plugin`. It knows the GraphQL schema and iso syntax, and the names of the functions in its library. It does not know TypeScript, SWC, the plan or the project's files. It depends on `common_lang_types`, `graphql_schema_parser`, `isograph_parser` and `line_index` and not on core, so it cannot call core.
 - The generator of the host language is `typescript_artifacts`. It knows the plan and TypeScript. For a plugin it knows only the npm package of the library.
 - A binary passes its plugins to `isograph_cli::run`. The binary `isograph` passes none. The binary `isograph-graphql`, from the crate `isograph_graphql_cli`, passes the plugin `graphql`. Its `main.rs` is the only file that names the plugin, the generator and the package together.
-- Only plain data goes in and out of a plugin: the config, the contents of files, iso text, the names of functions, errors, the fields of the plugin that a `fn` reads, and the step for that `fn`. A plugin never receives the database or a callback. It can therefore call a WebAssembly module in the binary.
+- Only plain data goes in and out of a plugin: the config, the contents of files, iso text, the names of functions and errors. A plugin never receives the database or a callback. It can therefore call a WebAssembly module in the binary.
 - The library of the plugin is `@isograph/graphql`. A second host language needs its own library with functions of the same names. The runtime `@isograph/runtime` does not know plugins.
 
 ```text
 schema.graphql --files--> graphql_plugin --iso text, function names--> core
 src/*.tsx --iso literals---------------------------------------------> core
 core --iso text--> src/__isograph/sources/graphql.iso
-core --the plugin's fields that a fn reads--> graphql_plugin --the step of that fn--> core
 core --plan, types--> typescript_artifacts --> src/__isograph/*.ts, which import @isograph/graphql
 ```
 
@@ -292,11 +286,10 @@ impl LineIndex { pub fn range(&self, span: FileSpan) -> lsp_types::Range; }
 
 ### What the generator needs
 
-For `SelectableFunction::Provided`, the TypeScript generator calls `provided_function`, which returns the package and the name of the function. It does five things that differ from an author's field:
+For `SelectableFunction::Provided`, the TypeScript generator calls `provided_function`, which returns the package and the name of the function. It does four things that differ from an author's field:
 
-- In a plan, it imports the function by its name from the package and calls it with the iso name of the field, as in `field: readRecord('name')`. The runtime does the same with `selectMember('name')`. The step is otherwise the step of an author's field.
-- In `output_type.ts`, it writes `import type { readRecords } from '@isograph/graphql';` and `type resolver = ReturnType<typeof readRecords>;`.
-- For each `fn`, it prints the step of each plugin that `plugin_step` returns (section 4), in `loadables/<hash>/loadable.ts` for a top-level `fn` and in the `Loadable` step for a `fn` in a selection set.
+- In a plan, it imports the function by its name from the package. The step is otherwise the step of an author's field.
+- In `output_type.ts`, it writes `import type { readRecords as resolver } from '@isograph/graphql';`.
 - It writes no `param_type.ts` and no overload of `iso` for the field, because no `iso` call contains it.
 - It writes files only for `used_provided_fields`.
 
@@ -304,19 +297,6 @@ For `SelectableFunction::Provided`, the TypeScript generator calls `provided_fun
 
 ```ts
 // from libs/isograph-graphql/src/index.ts
-/** The records of one server by key. `fn`s that receive the same store share them. */
-export type GraphQLStore = { readonly [storeBrand]: true };
-export function createGraphQLStore(): GraphQLStore;
-/** Removes the values of the record with this ID. Each view that reads the record then sends its request again. */
-export function invalidate(store: GraphQLStore, id: string): void;
-/** Sends one request and resolves with the answer of the server as it is. It rejects if the server gave no answer. */
-export type GraphQLNetwork = (request: { readonly text: string; readonly variables: Variables }) => Promise<{ readonly data?: unknown; readonly errors?: ReadonlyArray<unknown> }>;
-type Variables = { readonly [name: string]: unknown };
-/** What one `fn` reads from a store. Only `request` creates one. */
-export type GraphQLView = { readonly [viewBrand]: true };
-/** The function of the step of a `fn`. */
-export const request: (input: { readonly parameters: { readonly graphqlStore: GraphQLStore; readonly graphqlNetwork: GraphQLNetwork; readonly variables: Variables }; readonly constant: Operation }) => ItemCleanupPair<GraphQLView>;
-type Input = { readonly self: unknown; readonly parameters: { readonly graphql: GraphQLView; readonly [argument: string]: unknown } };
 type Construct<C> = (record: never) => ItemCleanupPair<C>;
 type SingleRecord = {
   readonly mergedSelectionSet: <C>(construct: Construct<C>) => ItemCleanupPair<C>;
@@ -326,44 +306,20 @@ type SingleRecord = {
 type Records = /* … */;
 /** Like `Records`, or `null` when the server sent `null`. */
 type NullableRecords = /* … */;
-/** Like `R`, with a `PromiseWrapper` of `C` and of `T`. */
+/** Like `R`, with a `PromiseWrapper` of `C` and of `T`. For a field on `Root`. */
 type Later<R> = /* … */;
-/** Each takes the iso name of its field and returns the function of that field. */
-export const readRecord: (field: string) => (input: Input) => SingleRecord;
-export const readRecords: (field: string) => (input: Input) => Records;
-export const readNullableRecords: (field: string) => (input: Input) => NullableRecords;
-/** For a field on `Root`, whose reader gets its value when the view is ready. */
-export const readRootRecord: (field: string) => (input: Input) => Later<SingleRecord>;
-export const readRootRecords: (field: string) => (input: Input) => Later<Records>;
-export const readNullableRootRecords: (field: string) => (input: Input) => Later<NullableRecords>;
-/** The constant of the step. The crate `graphql_plugin` writes it, and only this package reads it. `variables` says for each variable how its iso value becomes the value that the schema expects. */
-type Operation = { readonly text: string; readonly variables: { readonly [name: string]: Conversion }; readonly selections: OperationRecords };
-type OperationRecords = {
-  readonly fields: ReadonlyArray<OperationField>;
-  /** By `__typename`, for the records of an interface or a union: the `kind` of the iso variant, and the fields of its payload. */
-  readonly variants: { readonly [typename: string]: { readonly kind: string; readonly records: OperationRecords } };
-};
-type OperationField = {
-  /** The key in the answer. Two selections of one field with different arguments have two keys. */
-  readonly response: string;
-  /** The iso name. With the values of `args`, it is the key of the field in its record. */
-  readonly field: string;
-  readonly args: { readonly [name: string]: { readonly kind: 'Variable'; readonly name: string } | { readonly kind: 'Constant'; readonly value: unknown } };
-  /** How the value in the answer becomes the iso value. */
-  readonly value: Conversion;
-  /** `null` for a scalar and for an enum without payloads. */
-  readonly records: OperationRecords | null;
-};
-type Names = { readonly [name: string]: string };
-/** `names` maps the names of an enum, or the keys of an input object, between the schema and iso. */
-type Conversion =
-  | { readonly kind: 'Same' | 'RecordWithId' | 'RecordWithoutId' }
-  | { readonly kind: 'Enum'; readonly names: Names }
-  | { readonly kind: 'InputObject'; readonly names: Names; readonly members: { readonly [name: string]: Conversion } }
-  | { readonly kind: 'Option' | 'List'; readonly item: Conversion };
+export const readRecord = (): SingleRecord => notImplemented('readRecord');
+export const readRecords = (): Records => notImplemented('readRecords');
+export const readNullableRecords = (): NullableRecords => notImplemented('readNullableRecords');
+export const readRootRecord = (): Later<SingleRecord> => notImplemented('readRootRecord');
+export const readRootRecords = (): Later<Records> => notImplemented('readRootRecords');
+export const readNullableRootRecords = (): Later<NullableRecords> => notImplemented('readNullableRootRecords');
+function notImplemented(name: string): never {
+  throw new Error(`\`${name}\` of @isograph/graphql is not implemented.`);
+}
 ```
 
-`SingleRecord` is written out, because TypeScript evaluates `ReturnType<typeof applyDirectly<never>>` to `any`.
+The functions have no parameter, because nothing that they would receive is built. `SingleRecord` is written out, because TypeScript evaluates `ReturnType<typeof applyDirectly<never>>` to `any`.
 
 ### The config and the files
 
@@ -410,160 +366,7 @@ pub(crate) struct ProjectFiles { pub globs: Option<ProjectGlobs>, pub plugin_fil
 - The plugin receives the unsaved text of the schema. A syntax error then appears while the author types, and a new field can be selected before the schema is saved. For this, the `documentSelector` of the VS Code extension gets `{ scheme: 'file', pattern: '**/*.{graphql,graphqls,gql}' }`.
 - With unsaved edits of the schema, the `graphql.iso` in memory is newer than the one on disk, which the editor opens. The first jump uses the lines of the text in memory. If the edit adds or removes a type or a field, the jump lands some lines above or below the declaration, and the second jump can start from another declaration. An edit that only moves lines does not change the lines of `graphql.iso`. After a save, the compiler writes the file, and both agree.
 
-## 4. Requests and the store
-
-Nothing of this section is built. It needs global variables ([global-variables.md](runtime/global-variables.md)). A parameter with `@global` gets its value from the object that the app passes where it starts a `fn`. Two headings say "needs approval", because they add to the execution plan and to the runtime.
-
-### What the app provides
-
-```tsx
-// from demos/pets/src/App.tsx
-import { createGraphQLStore, type GraphQLNetwork } from '@isograph/graphql';
-const headers = { 'content-type': 'application/json', authorization: token };
-const graphqlNetwork: GraphQLNetwork = ({ text, variables }) =>
-  fetch('http://localhost:4100/graphql', { method: 'POST', headers, body: JSON.stringify({ query: text, variables }) }).then((response) => response.json());
-const globals = { graphqlStore: createGraphQLStore(), graphqlNetwork };
-iso(`fn(id: String) => HomePage(id)`)(globals, route.id);
-```
-
-- The store holds the records of one server by key. The app creates it and passes it, and no module holds one. `fn`s that receive the same store share its records, which is the normalized cache. A `fn` that receives a store of its own shares nothing and sends its request, which is GraphQL without a cache. The declarations, the types and the author's code are the same in both cases, so an app can give one route a store of its own while the other routes share one.
-- The network is a function of the app. It adds the token, sends the request and resolves with the answer of the server as it is.
-- A `fn` that reads a field of the plugin requires `graphqlStore` and `graphqlNetwork`, and TypeScript reports a missing one where the app starts the `fn`. A `fn` that reads none requires neither.
-- The store never removes a record by itself. An app that wants to drop them creates a new store.
-
-### The step of a plugin (needs approval)
-
-A plugin can add one step before the steps of a `fn`. The step is not a field, no selection names it, and no other step is below it. Its value is a global for the steps of that `fn` and for every plan that they run, and the app does not provide that global. For GraphQL the global is `graphql: GraphQLView`, which each field of the plugin declares, so the function of each field receives it in `parameters`.
-
-- Each `fn` whose plan constructs a field of the plugin has a step, and so a request of its own: a top-level `fn`, and a `fn` in a selection set at each call. The variables of the request are variables of that `fn`. For a `fn` in a selection set, these are the variables that it captured and the arguments of the call.
-- Core gives the plugin the fields of the plugin that the plan constructs, from the record of the `fn` down, through the records that fields of the plugin supply. The plugin returns the function of the step, the globals and variables that it receives, and a constant. For GraphQL the constant has the text of the request and what the library needs to write an answer into the store and to read it again (`Operation` in "The library").
-
-```rust
-// from crates/iso_value_check/src/plugin_step.rs
-/// A field of a plugin that the plan of a `fn` constructs. Selections that the plan merges are one.
-pub struct PlanSelection {
-    pub parent: EntityName,
-    pub field: SelectableName,
-    /// Without the globals. A variable is a variable of the `fn`.
-    pub arguments: BTreeMap<VariableName, ArgumentValue<PlanVariable>>,
-    pub records: PlanRecords,
-}
-/// What the plan constructs on the records of a field, or on the record of the `fn`.
-pub struct PlanRecords {
-    /// Also the fields that the definition of an author's field selects on the same record.
-    pub fields: Vec<PlanSelection>,
-    /// For records that are values of an enum: what the plan constructs on the payload of each variant that it reads.
-    pub variants: BTreeMap<(EntityName, VariantName), PlanRecords>,
-}
-/// The step that a plugin adds before the steps of a `fn`.
-pub struct PluginStep {
-    pub function: LibraryFunction,
-    /// The global that the value of the step is.
-    pub provides: VariableName,
-    /// The globals of the app that the function receives, with their types.
-    pub globals: BTreeMap<VariableName, EntityName>,
-    /// The variables of the `fn` that the function receives, under the names that the plugin gives them.
-    pub variables: BTreeMap<String, PlanVariable>,
-    /// The function receives it unchanged.
-    pub constant: serde_json::Value,
-}
-// in `Plugin`. `PlanVariable` and `plugin.rs` move to `iso_value_check`, because these types name `ArgumentValue`.
-/// Returns the step of a `fn` on a record of the entity, whose plan constructs these fields. The error has no location, and core reports it at the `fn`.
-pub step: fn(&serde_json::Value, &[PluginFile<'_>], EntityName, &PlanRecords) -> Result<PluginStep, Diagnostic<()>>,
-// from crates/isograph_compiler/src/plugin_step.rs
-/// `None` if the plan of `key` constructs no field of `plugin`. It reads `nested_record_plan` of each plan below `key` and `provided_function` of each field.
-#[memo] pub fn plan_selections<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, key: LoadablePlanKey, plugin: PluginName) -> DiagnosticResult<Option<PlanRecords>>;
-#[memo] pub fn plugin_step<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, key: LoadablePlanKey, plugin: PluginName) -> DiagnosticResult<Option<PluginStep>>;
-```
-
-- The key of both memos is the key of the plan of the `fn`, which `nested_record_plan` has too. Two `fn`s with one plan have one step, and an edit that changes no plan below the `fn` runs neither memo again.
-- The compiler adds `globals` of the step to the globals that the app provides for the `fn`, and removes `provides` from them. For a `fn` in a selection set, these are the globals of each top-level `fn` whose plan contains it.
-- The text asks for `id` on each type that has `id: String @id`, and for `__typename` on an interface or a union. It writes an argument that is not a variable into the text.
-
-```ts
-// from libs/isograph-runtime/src/executionPlan.ts, after
-/** Runs before the steps of a `fn`. Its value is the global `provides` for these steps and for every plan that they run. Its cleanup runs after theirs. */
-type GlobalStep = {
-  readonly provides: string;
-  readonly call: (input: { readonly parameters: { readonly [name: string]: unknown }; readonly constant: unknown }) => ItemCleanupPair<unknown>;
-  readonly args: Args;
-  readonly constant: unknown;
-};
-type LoadableStep = { /* as today */ readonly globalSteps: ReadonlyArray<GlobalStep> };
-export function execute(plan: ExecutionPlan, globalSteps: ReadonlyArray<GlobalStep>, variables: Variables, globals: Globals, record: unknown, capturedValues?: ReadonlyArray<unknown>): ItemCleanupPair<unknown>;
-// generated by crates/typescript_artifacts/src/loadable.rs, in src/__isograph/loadables/<hash>/loadable.ts, for `fn(id: String) => HomePage(id)`
-const globalSteps = [{
-  provides: 'graphql',
-  call: request,
-  args: { graphqlStore: { kind: 'Global', name: 'graphqlStore' }, graphqlNetwork: { kind: 'Global', name: 'graphqlNetwork' }, variables: { kind: 'Object', value: [['id', { kind: 'Variable', index: 0 }]] } },
-  constant: {
-    text: 'query($id: ID!) { viewer { id name } pet(id: $id) { id name nicknames species stats { cuteness } weightHistory } pets(filter: null) { id } }',
-    variables: { id: { kind: 'Same' } },
-    selections: { variants: {}, fields: [
-      { response: 'viewer', field: 'viewer', args: {}, value: { kind: 'RecordWithId' }, records: { variants: {}, fields: [
-        { response: 'name', field: 'name', args: {}, value: { kind: 'Same' }, records: null },
-      ] } },
-      /* `pet`, with `args: { id: { kind: 'Variable', name: 'id' } }`, and `pets` */
-    ] },
-  },
-}];
-export default (globals: { readonly graphqlStore: GraphQLStore; readonly graphqlNetwork: GraphQLNetwork }, ...parameters: readonly [id: string]) =>
-  execute(record_plan__9c41f0b2a7d3e581().steps, globalSteps, parameters, globals, null) as ItemCleanupPair<Root__HomePage__output_type>;
-```
-
-### What a view shows
-
-The value of the step is the view of its `fn`. The view has the values in the store for the fields of its request with its variables.
-
-- The view is ready when the store has a value for each field of the request. If the store has them when the step runs, the view is ready at once and no request is sent. Otherwise the step sends the request, the library writes `data` of the answer into the store in one write, and the view is ready.
-- The function of a field of the plugin on `Root` supplies its value when the view is ready, so its reader gets a `PromiseWrapper`. The function of every other field reads the view, and its value is plain.
-- A record whose type has `id: String @id` is `{ id }` at runtime, and its key in the store is the ID, because `Node` promises that the ID is unique. A record of any other type is `{ key }`, where the library makes `key` from the key of the parent record, the iso name of the field, its arguments and the position in a list. Its struct stays empty, so no type shows `key`. `self` is the ID for the first kind and the object for the second, as today.
-- The function of a field finds its value by the key of the record, the iso name of the field and the values of its arguments. It does not read the answer, so it needs no input that says which selection it is called for. The store finds records, and it does not find requests.
-- No type says "missing". A view shows only complete data. After each write to the store, each view that reads a written record checks again whether the store has a value for each field of its request. If it has, the view takes all new values at once. If not, the view keeps its last values, and its step sends the request again.
-- If the network rejects or the answer has no `data`, the view holds the error, each `PromiseWrapper` of the `fn` has it, and the store does not change. The library sends nothing again by itself. `errors` beside `data` are not kept.
-- The cleanup of the step ends the view. An answer that arrives later is still written into the store.
-
-```text
-PageA selects pet("1") { when Some { name } }. PageB selects pet("1") { when Some { name, species } }.
-The server has the name "Rex" when PageA asks and "Rex2" when PageB asks.
-One store for both: PageA shows "Rex". After the answer of PageB, both pages show "Rex2".
-A store each: PageA shows "Rex" and PageB shows "Rex2".
-PageB again, with the shared store: the store has `name` and `species`, so the step sends no request.
-PageD selects viewer { name }. Then PageC selects viewer alone, and the server answers with another person. The store has no `name` for that person, so PageD keeps the name that it shows, and its step sends the request again.
-```
-
-### Values that change (needs approval)
-
-Today a step calls `mergedSelectionSet` once and `readerSelectionSet` once for each reader, and `data` is `createConstantCell(…)`. The function of a field can call `constructRecord` later, as a field with a promise does, but no reader learns that a record was replaced. With that runtime a view is read once. A shared store is then a cache for the `fn`s that start later, and "both pages show `Rex2`" above holds only after PageA is opened again. For an open page that changes, the runtime gets three rules, which are rules 2, 3 and 6 of "How cells combine" in [store.md](runtime/store.md), without a store in core:
-
-```ts
-// from libs/isograph-runtime/src/executionPlan.ts, after
-export type ConstructedField<R, TConstructed = never> = {
-  /** Returns what it constructed in a cell. For a new record, the field calls `constructRecord`, then sets the cell, then runs the cleanup of the record that is gone. It does not construct again for a record that stays. */
-  readonly mergedSelectionSet: <C>(constructRecord: (record: R) => ItemCleanupPair<C>) => ItemCleanupPair<ReadonlyCell<unknown>>;
-  readonly readerSelectionSet: <C, T>(constructed: TConstructed, read: (constructedRecord: C) => T) => unknown;
-};
-// from libs/isograph-runtime/src/cell.ts, after
-/** Cells that are set in `write` call each subscriber once, after `write` returns and every cell is up to date. */
-export function batch(write: () => void): void;
-```
-
-- The step calls `readerSelectionSet` again for each value of the cell. `applyDirectly` returns a constant cell, so a field of an author changes only in that one place.
-- The object of a selection set is built again when the value of one of its selections is another value by `Object.is`. `data` is a cell that gets the new object. The type of `data` does not change, and a component still calls `useCell(data)` once.
-- The library sets the cells of a view inside one `batch`, so a component renders once for one answer and never with a part of it.
-- The value that a `fn` returned does not change. A page that shows values that change reads them from `data`.
-
-### What no request asks for
-
-The first three are errors of `plan_selections` or of the plugin's `step`, and core reports each at the `fn`.
-
-- A field of the plugin on a record that an author's field supplied, as in `favorite { name }` with `field Root.favorite to Pet` of the author: "`Pet.name` is read on a record of `Root.favorite`, which no request asks for." The fields that the definition of an author's field selects on its own record are in the request.
-- A selection that never ends, as in `field Pet.Chain { owners { pets { Chain } } }` with two fields of the full schema: "The request of this `fn` has no end, because `Pet.Chain` selects itself below `Person.pets`."
-- A `fn` in a selection set on a record other than `Root` that reads a field of the plugin: "A request starts at `Root`, and this `fn` is on a `Pet`."
-- An argument that only a `fn` knows is a variable of that `fn`, and the `fn` has a request of its own.
-- The author loads a record again with `invalidate(graphqlStore, id)`, in a function that declares `graphqlStore: GraphQLStore @global`. Each view that reads the record then has incomplete data and sends its request again.
-
-## 5. Pull requests
+## 4. Pull requests
 
 PRs 1 to 4 are open. PRs 12 to 16 need only PRs 3 and 6, so they can be built at the same time as PRs 7 to 11.
 
@@ -581,18 +384,10 @@ PRs 1 to 4 are open. PRs 12 to 16 need only PRs 3 and 6, so they can be built at
 12. `LineIndex` moves to the crate `line_index`, and `FileOffset` moves to `common_lang_types` (#2234). Only PR 13 needs this.
 13. The crate `graphql_plugin` provides the structs, the fields of the query type on `Root` and the fields without arguments, with their functions.
 14. The crate provides enums, unions, fields with arguments and input objects, and interfaces (#2252), in one PR each.
-15. The package `@isograph/graphql` has the types of the section "The library" and the store, which writes an answer and says whether it has a value for each field of an `Operation`. Its tests use answers of the pets server.
+15. The package `@isograph/graphql` has the six functions, which throw.
 16. `demos/pets` has its schema and a local GraphQL server, which answers every query of the schema.
-17. `demos/pets` has its pages, after PR 24. CI compiles them with the binary `isograph-graphql`, compares the generated files with the checked-in ones, and checks the types. The pages run against the local server, with one store for all routes or with a store for each. The GraphQL example in `mental-model.md` gets the types of its fields. The sentences there that a provided entity or field is not a declaration change in PRs 7 and 10.
+17. `demos/pets` has its pages. CI compiles them with the binary `isograph-graphql`, compares the generated files with the checked-in ones, and checks the types. The pages throw when they run. The GraphQL example in `mental-model.md` gets the types of its fields. The sentences there that a provided entity or field is not a declaration change in PRs 7 and 10.
 18. The VS Code extension sends the unsaved text of a schema.
-19. `PlanVariable` and `plugin.rs` move to `iso_value_check`.
-20. The generator calls the function of a provided field with the iso name of the field.
-21. Needs approval: the runtime has `GlobalStep`, and `execute` and the `Loadable` step take the steps. No plugin returns one yet.
-22. Needs approval: `Plugin` has `step`, and core has `plan_selections` and `plugin_step` with their errors. A global that a step provides is not a key of the object of the app. This PR needs the PRs of global variables that collect the globals of a `fn`.
-23. The crate returns the step of a `fn`: the text, the variables and the selections. Its tests use the pets schema and the eight public schemas.
-24. The package has the view, `request` and the six functions of the fields. A view is read once, so a shared store is a cache for the `fn`s that start later.
-25. Needs approval: `mergedSelectionSet` returns a cell, the object of a selection set follows the values of its selections, and `cell.ts` has `batch`.
-26. A view follows its store: it takes complete data at once, or keeps its values and sends the request again. The package has `invalidate`.
 
 ## Open questions
 
@@ -612,20 +407,6 @@ The PRs build the recommendation.
 - A page of the Presidents demo selected the fields `_service`, `_` and `_meta`, and `tsc` accepted it.
 - Not tested: a page that runs, and the time that the plugin and the checks need for the GitHub schema.
 
-## Decisions for the owner
+## Requests
 
-Section 4 builds the first option of each.
-
-1. The view reaches the functions of the fields as a global that the step provides. This uses the path of global variables in the plan and in the runtime, and it needs the rule that the app does not provide such a global. The other option is a new input of the function of a provided field, which the runtime then passes to every nested plan beside `globals`.
-2. The globals are called `graphqlStore`, `graphqlNetwork` and `graphql`. Within a `fn`, one name has one type, so an author's global cannot have one of these names with another type.
-3. An author's field on `Root` with the name of a field of the query type is an error, and the author renames it. The other option renames the field of the schema, as in `viewer_`, which needs the names of the author's fields in the plugin.
-4. Each field of the plugin on `Root` gives its own `PromiseWrapper`. One wrapper for all of them needs a field above them that the author selects, which is the `query` field.
-5. No type says "missing". A view keeps its last values and sends its request again, so for that time a page shows values that the store no longer has. The other option makes each field an `Option`, and each component checks each read.
-6. A record without an ID is `{ key }`, and its struct stays empty. The other option declares `key: String @id` on these structs, so `self` is the key for every record, and a field of the schema called `key` becomes `key_`.
-7. A function of the library takes the iso name of its field, as `selectMember` does. `LibraryFunction` stays a name. The other option is a new input of the function of a provided field with that name.
-8. A `fn` on a record other than `Root` that reads a field of the plugin is an error. The other option asks for `node(id: $id)` when the type implements `Node` and the query type has `node`, and the step then receives the record.
-9. `mergedSelectionSet` returns a cell for every field with `to`, so each `ConstructedField` of an author and of the demo changes once. The other option is an optional member for the fields that change, and then the runtime has two ways to read a field.
-10. An answer without `data` is an error of the view and is not in the store, so the next `fn` with the same request sends it again. `errors` beside `data` are not kept.
-11. The author loads a record again with `invalidate`. The other option is a parameter of the `fn` that says "send the request also if the store has the values", which needs a parameter that the plugin adds to a `fn`.
-12. The store never removes a record by itself.
-13. A field of the plugin on a record that an author's field supplied is an error at the `fn`. The other option reads what the store has for that record, which needs a type that says "missing".
+[graphql-store.md](graphql-store.md) has the design of the requests, the store and what a page shows, and nothing of it is built.
