@@ -78,7 +78,7 @@ The hooks of `@isograph/react-disposable-state` do that for you. `setState` take
 - `useUpdatableDisposableState` returns `state` and `setState`.
 - `useUpdatableDisposableClearableState` also returns `clearState`.
 
-Before the first `setState`, `state` is `UNASSIGNED_STATE`.
+Before the first `setState` and after `clearState`, `state` is `UNASSIGNED_STATE`.
 
 When the page is cleaned up, Isograph also cleans up what the calls of its functions constructed. A cleanup that a call returned does nothing after that. A new call throws an error.
 
