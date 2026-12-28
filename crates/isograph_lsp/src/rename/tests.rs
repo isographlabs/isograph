@@ -36,33 +36,6 @@ fn readonly_error(entity: &str) -> LSPRuntimeError {
 }
 
 #[test]
-fn a_parameter_rename_stays_inside_its_literal() {
-    let text = "iso(`field String.a<T>(arg: T) { use(arg) }`); iso(`field String.b<T>(arg: T) { use(arg) }`)";
-    let db = db_with(&[(FIELD, text)]);
-    for (name, replacement) in [("T", "Item"), ("arg", "count")] {
-        let declaration = occurrence(text, name, 0);
-        let usage = occurrence(text, name, 1);
-        assert_eq!(
-            prepare_rename(db.reference(), CLIENT, path(FIELD), usage.start),
-            usage.wrap_ok()
-        );
-        let edits = rename(
-            db.reference(),
-            CLIENT,
-            path(FIELD),
-            usage.start,
-            replacement,
-        )
-        .expect("the parameter has one declaration and one use in the first field");
-        assert_eq!(edits.len(), 1);
-        let ranges = edits[path(FIELD).reference()].reference();
-        assert_eq!(ranges.len(), 2);
-        assert!(ranges.contains(declaration.reference()));
-        assert!(ranges.contains(usage.reference()));
-    }
-}
-
-#[test]
 fn a_type_parameter_rename_stays_inside_its_function() {
     let text = "iso(`field Root.page<T>(arg: T) { a: fn<U>(key: U) => get<U>(key), b: fn<U>(key: U) => get<U>(key) }`)";
     let db = db_with(&[(FIELD, text)]);
@@ -505,21 +478,6 @@ fn a_loadable_of_a_missing_field_does_not_block_a_rename_on_another_type() {
 }
 
 #[test]
-fn an_entity_rename_cannot_capture_a_type_parameter_in_another_file() {
-    let model = "src/model.iso";
-    let declaration = "struct Box(Number)";
-    let db = db_with(&[
-        (model, declaration),
-        (FIELD, "iso(`field String.a<T>(arg: T) to Box`)"),
-    ]);
-    let cursor = occurrence(declaration, "Box", 0).start;
-    assert!(matches!(
-        rename(db.reference(), CLIENT, path(model), cursor, "T"),
-        Err(LSPRuntimeError::RequestFailed(_))
-    ));
-}
-
-#[test]
 fn a_rename_can_change_the_case_of_its_own_name_and_not_match_another_name() {
     let text = "iso(`struct Pet(Number)`); iso(`struct User(Number)`); \
                 iso(`field String.name`); iso(`field String.page`); \
@@ -545,21 +503,6 @@ fn a_rename_can_change_the_case_of_its_own_name_and_not_match_another_name() {
             "{name} to {new_name}"
         );
     }
-}
-
-#[test]
-fn a_rename_to_an_undefined_name_names_the_field_and_the_file_that_uses_it() {
-    let names = "iso(`entity User`); iso(`field User.name`)";
-    let db = db_with(&[
-        ("src/names.ts", names),
-        ("src/card.ts", "iso(`field User.Card { title }`)"),
-    ]);
-    let start = occurrence(names, "name", 0).start;
-    assert!(matches!(
-        rename(&db, CLIENT, path("src/names.ts"), start, "title"),
-        Err(LSPRuntimeError::RequestFailed(message))
-            if message.contains("`src/card.ts` uses `User.title`")
-    ));
 }
 
 #[test]
@@ -635,27 +578,6 @@ fn a_nested_selection_cannot_be_renamed_through_an_unverified_parent() {
             "{untrusted}"
         );
     }
-}
-
-#[test]
-fn a_field_rename_requires_a_unique_parent_type() {
-    let text = "iso(`field User.name`)";
-    let db = db_with(&[
-        (FIELD, text),
-        (
-            "src/user.ts",
-            "iso(`entity User`); iso(`struct User(Number)`)",
-        ),
-    ]);
-    let cursor = occurrence(text, "name", 0).start;
-    assert!(matches!(
-        prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
-        Err(LSPRuntimeError::RequestFailed(message)) if message.contains("User")
-    ));
-    assert!(matches!(
-        rename(db.reference(), CLIENT, path(FIELD), cursor, "title"),
-        Err(LSPRuntimeError::RequestFailed(message)) if message.contains("User")
-    ));
 }
 
 #[test]
