@@ -57,7 +57,7 @@ where
         .boxed(),
     );
     let globals = globals_parameter(db, client, text, &mut imports)?;
-    let function = literal_function_type(db, client, loadable, &mut imports)?;
+    let function = loadable_function_type(db, client, TypeOwner::Loadable, loadable, &mut imports)?;
     let (rest, arguments) = if function.params.is_empty() {
         (None, Expression::Array(Vec::new()))
     } else {
@@ -135,7 +135,7 @@ pub fn loadable_function_type_text<TProfile: CompilationProfile>(
     let loadable = anonymous_field(db, client, text).clone_err()?;
     let mut imports = ModuleImports::default();
     let globals = globals_parameter(db, client, text, &mut imports)?;
-    let function = literal_function_type(db, client, loadable, &mut imports)?;
+    let function = loadable_function_type(db, client, TypeOwner::Loadable, loadable, &mut imports)?;
     let function = FunctionType {
         params: std::iter::once(globals).chain(function.params).collect(),
         ..function
@@ -174,17 +174,6 @@ fn globals_parameter<TProfile: CompilationProfile>(
         type_: TypeScriptType::Object(properties),
     }
     .wrap_ok()
-}
-
-/// The type of the function of a top-level `fn`, without its parameter for the
-/// globals.
-fn literal_function_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    loadable: &ReaderLoadable<VariableName>,
-    imports: &mut ModuleImports,
-) -> DiagnosticResult<FunctionType> {
-    loadable_function_type(db, client, TypeOwner::Loadable, loadable, imports)
 }
 
 /// `<T>(<parameters>) => ItemCleanupPair<value>`
