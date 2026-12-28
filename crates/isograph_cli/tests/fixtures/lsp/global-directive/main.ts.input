@@ -1,5 +1,5 @@
 export const term = iso(`field Root.term(id: Number, cache: String @global)`)(f);
-export const page = iso(`field Root.page(cache: String) { term(1, cache) }`)(f);
+export const page = iso(`field Root.page { term(1) }`)(f);
 export const argument = iso(`field Root.argument(cache: String @global(1))`)(f);
 export const repeated = iso(`field Root.repeated(cache: String @global @global)`)(f);
 export const unfinished = iso(`field Root.unfinished(cache: String @)`)(f);

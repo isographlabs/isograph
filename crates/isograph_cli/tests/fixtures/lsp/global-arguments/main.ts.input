@@ -1,0 +1,36 @@
+export const Cache = iso(`entity Cache`)<Map<string, unknown>>();
+export const term = iso(`field Root.term(cache: Cache @global, id: Number)`)(f);
+export const keep = iso(`field Root.keep(value: Cache)`)(f);
+export const text = iso(`field Root.text(value: String)`)(f);
+export const page = iso(`
+  field Root.page(first: Number, name: String, cache: Cache @global) {
+    term(first)
+    named: text(name)
+    kept: keep(cache)
+    load: fn(id: Number, label: String @global) => { term(id), text(label) }
+  }
+`)(f);
+export const wrong = iso(`
+  field Root.wrong(other: Cache) {
+    passed: term(other, 1)
+    missing: term
+  }
+`)(f);
+iso(`fn(name: String @global, first: Number) => page(first, name)`);
+export const broken = iso(`
+  field Root.broken(id: Number, cache: Cache @) {
+    kept: keep(id)
+    text(cache)
+  }
+`)(f);
+export const unknown = iso(`field Root.unknown { broken("a", 2, 3), short: broken }`)(f);
+export const partial = iso(`field Root.partial(cache: Cache @global, id: Number 5 @global)`)(f);
+export const unparsed = iso(`field Root.unparsed { partial(1, 2), short: partial }`)(f);
+export const k = iso(`field Root.k(cache: Cache 5 @global, id: Number)`)(f);
+export const e = iso(`field Root.e(id: Number, id: Number 5)`)(f);
+export const both = iso(`field Root.both { k(1), e }`)(f);
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/completion","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":6,"character":9}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":6,"character":4}}}
+{"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":6,"character":9}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":18,"character":5}}}

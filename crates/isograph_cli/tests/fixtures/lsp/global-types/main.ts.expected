@@ -12,16 +12,16 @@ export const text = iso(`
 `)(f);
 export const both = iso(`
   field Root.both {
-    count(1)
+    count
     load: fn() => next {
-      text("a")
+      text
     }
     missing
   }
 `)(f);
 export const first = iso(`
   field Root.first {
-    count(1)
+    count
     next {
       second
     }
@@ -29,7 +29,7 @@ export const first = iso(`
 `)(f);
 export const second = iso(`
   field Root.second {
-    text("a")
+    text
     next {
       first
     }
@@ -42,13 +42,17 @@ export const own = iso(`
 `)(f);
 iso(`
   fn(size: String @global) => {
-    text(size)
+    say(size)
     own
   }
 `);
 iso(`
   fn(size: Number @global) => {
-    count(size)
+    count
+    show(size)
     own
   }
 `);
+export const say = iso(`
+  field Root.say(value: String)
+`)(f);

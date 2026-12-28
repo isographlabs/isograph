@@ -3,7 +3,7 @@ mod number;
 mod value_error;
 
 pub use argument_value::{
-    ArgumentDefinition, ArgumentValue, ObjectArgumentValue, VariantArgumentValue,
+    ArgumentDefinition, ArgumentValue, ObjectArgumentValue, ParameterSource, VariantArgumentValue,
     WrapperArgumentValue,
 };
 use intern::string_key::Intern;
@@ -93,7 +93,8 @@ pub struct Constructor<'db, W, K, V> {
 
 /// `declared` holds the parameters whose position is known. `emit` returns
 /// `None` for an error that it does not report. A missing argument is an error
-/// at `name`.
+/// at `name`. The result has a value for each parameter in `declared`, also for
+/// a global, which `arguments` does not pass.
 pub fn check_arguments<'db, TReport, W, K, V>(
     variables: &[ArgumentDefinition],
     declared: &[ArgumentDefinition],
@@ -109,8 +110,12 @@ where
     V: Fn(&EntityType, VariantName) -> Option<IsoType>,
 {
     let passed = arguments.map_or_else(Default::default, |list| list.item.0.as_slice());
+    let parameters = declared
+        .iter()
+        .filter(|definition| matches!(definition.source, Ok(ParameterSource::Caller)))
+        .collect::<Vec<_>>();
     if complete(passed).is_some() {
-        declared.iter().skip(passed.len()).for_each(|definition| {
+        parameters.iter().skip(passed.len()).for_each(|definition| {
             emit(
                 report,
                 ValueError::MissingFieldArgument(definition.name).with_span(name),
@@ -119,23 +124,26 @@ where
     }
     let arguments = every_item(passed);
     if let Some(arguments) = arguments.as_ref() {
-        arguments.iter().skip(declared.len()).for_each(|argument| {
-            let too_many = emit(
-                report,
-                ValueError::TooManyFieldArguments((declared.len(), arguments.len()))
-                    .with_span(argument.location),
-            );
-            if too_many.is_none() {
-                let value = argument.item.0.reference();
-                check_value(variables, value, None, resolve, emit, report);
-            }
-        });
+        arguments
+            .iter()
+            .skip(parameters.len())
+            .for_each(|argument| {
+                let too_many = emit(
+                    report,
+                    ValueError::TooManyFieldArguments((parameters.len(), arguments.len()))
+                        .with_span(argument.location),
+                );
+                if too_many.is_none() {
+                    let value = argument.item.0.reference();
+                    check_value(variables, value, None, resolve, emit, report);
+                }
+            });
     }
     let checked = arguments
-        .filter(|arguments| arguments.len() == declared.len())
+        .filter(|arguments| arguments.len() == parameters.len())
         .map(|arguments| Vec::with_capacity(arguments.len()));
     let positioned = positioned_items(passed).count();
-    passed.iter().zip(declared).enumerate().fold(
+    let checked = passed.iter().zip(parameters).enumerate().fold(
         checked,
         |values, (index, (argument, definition))| {
             let slot = argument.item.as_ref().ok()?;
@@ -157,7 +165,15 @@ where
             values.push(value);
             values.wrap_some()
         },
-    )
+    );
+    let mut checked = checked?.into_iter();
+    declared
+        .iter()
+        .map(|definition| match definition.source.as_ref().ok()? {
+            ParameterSource::Caller => checked.next(),
+            ParameterSource::Global => ArgumentValue::Global(definition.name).wrap_some(),
+        })
+        .collect()
 }
 
 fn check_value<'db, TReport, W, K, V>(
@@ -221,7 +237,10 @@ where
                 );
                 return None;
             }
-            ArgumentValue::Variable(variable.0)
+            match definition.source.as_ref().ok()? {
+                ParameterSource::Caller => ArgumentValue::Variable(variable.0),
+                ParameterSource::Global => ArgumentValue::Global(variable.0),
+            }
         }
         NonConstantValue::String(string) => {
             literal(STRING.intern().to())?;

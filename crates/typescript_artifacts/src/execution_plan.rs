@@ -273,6 +273,11 @@ fn argument_value_expression(
             "index",
             variable_index_expression(variable.dereference(), imports)?,
         ),
+        ArgumentValue::Global(name) => tagged_argument(
+            "Global",
+            "name",
+            Expression::String(name.lookup().to_owned()),
+        ),
         ArgumentValue::String(string) => {
             literal_argument(Expression::String(string.lookup().to_owned()))
         }

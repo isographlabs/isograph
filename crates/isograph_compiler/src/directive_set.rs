@@ -4,6 +4,7 @@ use common_lang_types::{
 use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::string_type;
+use iso_value_check::ParameterSource;
 use isograph_parser::{
     Boolean, ConstructorPayload, EntityDeclaration, IsographFieldDirective,
     IsographFieldDirectiveList, NonConstantValue, ParsedIsoLiteral, RecordKeyDeclaration,
@@ -75,6 +76,7 @@ pub(crate) fn description_directive() -> DirectiveDefinition {
         parameters: ArgumentDefinition {
             name: "text".intern().to(),
             type_: string_type().wrap_ok(),
+            source: ParameterSource::Caller.wrap_ok(),
         }
         .wrap_vec(),
     }

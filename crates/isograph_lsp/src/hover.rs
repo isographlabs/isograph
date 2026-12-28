@@ -174,7 +174,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
             ID_DIRECTIVE => "Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. The function of a field on the struct receives the ID as `self`. A struct has at most one key with `@id`."
                 .to_owned()
                 .wrap_some(),
-            GLOBAL_DIRECTIVE => "Only parameters accept `@global`. It takes no arguments. The type cannot contain a type parameter. If a field or a `fn` reaches two such parameters with one name, they must have one type. The app passes the value of the parameter in the object that is the first argument of a top-level `fn`. For now, a selection also passes it, and the function receives the value from the selection."
+            GLOBAL_DIRECTIVE => "Only parameters accept `@global`. It takes no arguments. The type cannot contain a type parameter. If a field or a `fn` reaches two such parameters with one name, they must have one type. The app passes the value of the parameter in the object that is the first argument of a top-level `fn`. A selection does not pass it, and it is not one of the other arguments of a `fn`."
                 .to_owned()
                 .wrap_some(),
             DESCRIPTION_DIRECTIVE => "A `field`, `entity`, `struct` or `enum` declaration, a record key, an enum variant and a parameter accept `@description`. It takes one string. The editor shows the string on hover."
@@ -262,7 +262,7 @@ fn loadable_header(loadable: &LoadableDeclaration) -> String {
         .ok()
         .map(|list| list.item.reference());
     let arguments = parameters
-        .and_then(canonical_parameters)
+        .and_then(|list| canonical_parameters(list, GLOBAL_DIRECTIVE))
         .unwrap_or_else(|| "()".to_owned());
     let keyword = DeclarationKeyword::Fn.into_str();
     let mut header = format!("```iso\n{keyword}{type_parameters}{arguments}\n```");
@@ -335,7 +335,7 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
         .variable_definitions
         .as_ref()
         .map(|list| list.item.reference());
-    let arguments = parameters.and_then(canonical_parameters);
+    let arguments = parameters.and_then(|list| canonical_parameters(list, GLOBAL_DIRECTIVE));
     if field.parent_type.item.arguments.is_some()
         || field.parent_type_parameters.is_some()
         || field.type_parameters.is_some()
@@ -470,7 +470,7 @@ fn field_hover_markdown<TProfile: CompilationProfile>(
     let parameters = field_type_parameters(db, client, key).as_ref().ok();
     let declared = || target_detail(db, client, selectable);
     let value_parameters = field_value_parameters(db, client, key);
-    let arguments = value_parameters.and_then(canonical_parameters);
+    let arguments = value_parameters.and_then(|list| canonical_parameters(list, GLOBAL_DIRECTIVE));
     let mut text = if (arguments.is_some()
         || matches!(key.parent().kind(), ParentKeyKind::Specific(_))
         || (details.is_none()

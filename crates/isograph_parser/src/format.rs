@@ -46,7 +46,9 @@ fn push_type_parameters(text: &mut String, parameters: &TypeParameterList) {
     );
 }
 
-pub fn canonical_parameters(list: &VariableDeclarationList) -> Option<String> {
+/// Writes the directive called `directive` after the type of each parameter
+/// that has it, and leaves out every other directive.
+pub fn canonical_parameters(list: &VariableDeclarationList, directive: &str) -> Option<String> {
     if list.0.is_empty() {
         return None;
     }
@@ -63,6 +65,14 @@ pub fn canonical_parameters(list: &VariableDeclarationList) -> Option<String> {
         text.push_str(parameter.name.item.0.lookup());
         text.push_str(": ");
         push_type(&mut text, parameter.type_.item.reference());
+        let mut directives = parameter
+            .directive_set
+            .iter()
+            .flat_map(|list| list.item.0.iter().flatten());
+        if directives.any(|written| written.item.name.item.0.lookup() == directive) {
+            text.push_str(" @");
+            text.push_str(directive);
+        }
     });
     text.push(')');
     text.wrap_some()

@@ -553,6 +553,7 @@ fn resolved_selection<TProfile: CompilationProfile>(
         .map(|definition| ArgumentDefinition {
             name: definition.name,
             type_: applied.selected.substitute(definition.type_.reference()),
+            source: definition.source.clone(),
         })
         .collect();
     let record = selected_target(db, client, applied.selected.reference()).transpose();

@@ -2,8 +2,8 @@ export const term = iso(`
   field Root.term(id: Number, cache: String @global)
 `)(f);
 export const page = iso(`
-  field Root.page(cache: String) {
-    term(1, cache)
+  field Root.page {
+    term(1)
   }
 `)(f);
 export const argument = iso(`

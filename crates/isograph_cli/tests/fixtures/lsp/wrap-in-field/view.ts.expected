@@ -25,3 +25,6 @@ export const c6 = iso(`
     name(1)
   }
 `)(f);
+export const c7 = iso(`
+  field Root.cached(cache: Number @global) to User
+`)(f);

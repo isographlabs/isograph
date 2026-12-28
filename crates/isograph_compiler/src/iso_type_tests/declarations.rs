@@ -254,6 +254,7 @@ fn a_selection_is_not_checked_against_a_part_of_a_header_that_did_not_parse() {
         ("e(5, b: String)", "e(1, \"b\")", "5"),
         ("e<T(a: T) to T", "e<String>(\"a\") { e }", "<"),
         ("e<5>(a: Number)", "e<String>(1)", "5"),
+        ("e(a: Number extra)", "e(\"x\")", "extra"),
     ] {
         let text =
             format!("iso(`field String.{field}`) iso(`field String.page {{ {selection} }}`)");
@@ -280,7 +281,6 @@ fn a_mistake_in_a_header_does_not_hide_an_independent_mistake_in_a_selection() {
             "e<String>(\"a\", \"b\") { x }",
             &["a", "x"],
         ),
-        ("e(a: Number extra)", "e(\"x\")", &["extra", "\"x\""]),
         ("e extra(a: Number)", "e(1)", &["extra", "1"]),
         ("e extra to String", "e { e }", &["extra", "{ e }"]),
     ] {

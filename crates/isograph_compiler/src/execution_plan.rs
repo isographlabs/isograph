@@ -302,6 +302,7 @@ fn replace_variables<V>(
 ) -> Option<ArgumentValue<PlanVariable>> {
     match value {
         ArgumentValue::Variable(variable) => return replace(variable),
+        ArgumentValue::Global(name) => ArgumentValue::Global(name.dereference()),
         ArgumentValue::String(string) => ArgumentValue::String(string.dereference()),
         ArgumentValue::Number(number) => ArgumentValue::Number(number.dereference()),
         ArgumentValue::Boolean(boolean) => ArgumentValue::Boolean(boolean.dereference()),

@@ -13,9 +13,11 @@ use prelude::Postfix;
 use span::WithSpan;
 
 use crate::declaration::resolve_type_with;
+use crate::directive_set::is_global;
 use crate::entity_definition::declared_type;
 use crate::field_declaration::{
-    field_declaration_diagnostic, field_literal, field_parameters, selected_target,
+    field_declaration_diagnostic, field_literal, field_parameters, positioned_parameters,
+    selected_target,
 };
 use crate::resolve_selection::{
     SelectedField, SelectionDetails, bind_written_arguments, field_key, record_type,
@@ -355,13 +357,17 @@ pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
     (field, definition, parameter).wrap_some()
 }
 
+/// The parameter that receives the argument at `index`. A selection passes no
+/// argument for a global.
 fn parameter_at(
     definition: SelectableDefinition<'_>,
     index: usize,
 ) -> Option<&VariableDeclaration> {
     let parameters = definition.variable_definitions()?;
-    let parameter = positioned_items(parameters.item.0.as_slice()).nth(index)?;
-    parameter.item.reference().wrap_some()
+    positioned_parameters(parameters.item.reference())
+        .map(|parameter| parameter.item.reference())
+        .filter(|parameter| matches!(is_global(parameter), Ok(false)))
+        .nth(index)
 }
 
 /// The type of the parameter for `argument`, with the type arguments of the

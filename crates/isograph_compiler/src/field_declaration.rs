@@ -1,6 +1,6 @@
 use crate::type_parameter_for_path::{SelectingDeclaration, parameters};
 pub use iso_value_check::{
-    ArgumentDefinition, ArgumentValue, ObjectArgumentValue, VariantArgumentValue,
+    ArgumentDefinition, ArgumentValue, ObjectArgumentValue, ParameterSource, VariantArgumentValue,
     WrapperArgumentValue,
 };
 use std::collections::btree_map::Entry;
@@ -16,7 +16,7 @@ use iso_types::{EntityType, IsoType, TypeParameterName};
 use isograph_parser::{
     ArmPattern, LoadableDeclaration, SelectableDeclaration, Selection, SelectionBody,
     SelectionItem, SelectionSet, TypeAnnotation, TypeParameterList, VariableDeclaration,
-    VariableDeclarationList, complete, every_item, items_that_parsed, positioned_items,
+    VariableDeclarationList, complete, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -28,6 +28,7 @@ use crate::check_value::{
 use crate::declaration::{
     check_type_parameter, invalid_type, resolve_type_with, type_parameter_names, unparsed_type,
 };
+use crate::directive_set::is_global;
 use crate::entity_definition::record_key_type;
 use crate::resolve_selection::{
     SelectedField, enum_variants, field_key, field_parents, literal_with_key, record_type,
@@ -502,6 +503,19 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
     (parent, scope)
 }
 
+/// The parameters in front of the first one that can be a global but is not
+/// known to be one. Text that did not parse can hold `@global`.
+pub(crate) fn positioned_parameters(
+    list: &VariableDeclarationList,
+) -> impl Iterator<Item = &WithSpan<VariableDeclaration>> {
+    items_that_parsed(
+        list.0
+            .iter()
+            .take_while(|slot| complete([slot.dereference()]).is_some()),
+    )
+    .take_while(|parameter| is_global(parameter.item.reference()).is_ok())
+}
+
 /// Returns the argument definitions of `field entity.selectable` whose position
 /// is known, in the order of the declaration. `Err` when the field is not
 /// defined.
@@ -519,7 +533,7 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
         definition
             .variable_definitions()
             .into_iter()
-            .flat_map(|list| positioned_items(list.item.0.as_slice())),
+            .flat_map(|list| positioned_parameters(list.item.reference())),
     )
     .wrap_ok()
 }
@@ -540,6 +554,13 @@ pub(crate) fn argument_definitions<'a, TProfile: CompilationProfile>(
                 type_parameters,
                 definition.item.type_.reference(),
             ),
+            source: is_global(definition.item.reference()).map(|global| {
+                if global {
+                    ParameterSource::Global
+                } else {
+                    ParameterSource::Caller
+                }
+            }),
         })
         .collect()
 }
@@ -823,14 +844,15 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
         .ok_or_else(|| unparsed_argument_definition(scope.owner))?;
     let definitions = argument_definitions(db, client, scope.type_parameters, declarations);
     let variables = [definitions.as_slice(), scope.variables].concat();
-    let parameters = definitions
-        .iter()
-        .map(|parameter| parameter.name)
-        .collect::<Vec<_>>();
-    let parameter_types = definitions
+    let (parameters, parameter_types) = definitions
         .into_iter()
-        .map(|parameter| parameter.type_.map_err(|_| unchecked()))
-        .collect::<DiagnosticResult<_>>()?;
+        .filter(|parameter| !matches!(parameter.source, Ok(ParameterSource::Global)))
+        .map(|parameter| {
+            parameter.source.map_err(|_| unchecked())?;
+            let type_ = parameter.type_.map_err(|_| unchecked())?;
+            (parameter.name, type_).wrap_ok()
+        })
+        .collect::<DiagnosticResult<(Vec<_>, Vec<_>)>>()?;
     let selection = reader_item(
         db,
         client,
@@ -875,7 +897,10 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
 fn for_each_variable(value: &ArgumentValue<VariableName>, visit: &mut impl FnMut(&VariableName)) {
     match value {
         ArgumentValue::Variable(variable) => visit(variable),
-        ArgumentValue::String(_) | ArgumentValue::Number(_) | ArgumentValue::Boolean(_) => {}
+        ArgumentValue::Global(_)
+        | ArgumentValue::String(_)
+        | ArgumentValue::Number(_)
+        | ArgumentValue::Boolean(_) => {}
         ArgumentValue::Object(record) => record
             .entries
             .values()
@@ -1027,8 +1052,8 @@ mod tests {
     use prelude::Postfix;
 
     use super::{
-        ArgumentDefinition, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
-        SelectedTarget, field_argument_definitions, field_argument_names,
+        ArgumentDefinition, ParameterSource, ReaderSelection, ReaderSelectionItem,
+        ReaderSelectionSet, SelectedTarget, field_argument_definitions, field_argument_names,
         selectable_reader_selection_set,
     };
     use crate::test_profile::{DEMO, TestProfile, db_with, key, number};
@@ -1062,10 +1087,12 @@ mod tests {
                 ArgumentDefinition {
                     name: "size".intern().to(),
                     type_: primitive("Number").wrap_ok(),
+                    source: ParameterSource::Caller.wrap_ok(),
                 },
                 ArgumentDefinition {
                     name: "ids".intern().to(),
                     type_: primitive("String").wrap_ok(),
+                    source: ParameterSource::Caller.wrap_ok(),
                 },
             ]
             .wrap_ok()
@@ -1090,10 +1117,12 @@ mod tests {
                 ArgumentDefinition {
                     name: "size".intern().to(),
                     type_: primitive("Number").wrap_ok(),
+                    source: ParameterSource::Caller.wrap_ok(),
                 },
                 ArgumentDefinition {
                     name: "size".intern().to(),
                     type_: primitive("String").wrap_ok(),
+                    source: ParameterSource::Caller.wrap_ok(),
                 },
             ]
             .wrap_ok()

@@ -1221,7 +1221,7 @@ fn the_first_argument_of_a_loadable_has_the_globals_of_its_page() {
             export const Int = iso(`entity Int`)<number>();
             export const keep = iso(`field Root.keep(value: Array<Int>)`)(() => null);
             export const a = iso(`field Root.a(cache: Number @global)`)(() => null);
-            export const b = iso(`field Root.b {{ a(1) }}`)(() => null);
+            export const b = iso(`field Root.b {{ a }}`)(() => null);
             iso(`{literal}`);
         "
         )
@@ -1232,8 +1232,67 @@ fn the_first_argument_of_a_loadable_has_the_globals_of_its_page() {
         in_loadable(literal, "loadable.ts").as_str(),
     );
     let loadable = without_whitespace(loadable);
-    let expected = "(globals:{readonlycache:number;readonlyown:ReadonlyArray<Int>;},";
+    let expected = "(globals:{readonlycache:number;readonlyown:ReadonlyArray<Int>;})=>execute(";
     assert!(loadable.contains(expected), "{loadable}");
+}
+
+#[test]
+fn the_argument_for_a_global_names_a_property_of_the_globals() {
+    let literal = "fn() => Page(1)";
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const term = iso(`field Root.term(cache: String @global, id: Number)`)(get);
+            export const keep = iso(`field Root.keep(texts: Array<String>)`)(get);
+            export const Page = iso(`
+                field Root.Page(id: Number, name: String @global) {
+                    term(id)
+                    keep([name])
+                    load: fn(own: String @global, id: Number) => { term(id), keep([own, name]) }
+                }
+            `)(read);
+            iso(`fn() => Page(1)`);
+        ",
+    )]);
+    let plan = plan_of_loadable(artifacts.as_slice(), literal);
+    let of_fn = record_plan(artifacts.as_slice(), nested_plan_hash(plan));
+    let [plan, of_fn] = [plan, of_fn].map(without_whitespace);
+    let global = |name: &str| format!("{{kind:'Global',name:'{name}',}}");
+    let expected = [
+        (
+            plan.as_str(),
+            format!(
+                "args:{{cache:{},id:{{kind:'Literal',value:1,}},}}",
+                global("cache")
+            ),
+        ),
+        (
+            plan.as_str(),
+            format!(
+                "args:{{texts:{{kind:'List',value:[{},],}},}}",
+                global("name")
+            ),
+        ),
+        (plan.as_str(), "capturedVariables:[],".to_owned()),
+        (
+            of_fn.as_str(),
+            format!(
+                "args:{{cache:{},id:{{kind:'Variable',index:0asVariableIndex,}},}}",
+                global("cache")
+            ),
+        ),
+        (
+            of_fn.as_str(),
+            format!(
+                "args:{{texts:{{kind:'List',value:[{},{},],}},}}",
+                global("own"),
+                global("name")
+            ),
+        ),
+    ];
+    for (plan, expected) in expected {
+        assert!(plan.contains(expected.as_str()), "{expected}\n{plan}");
+    }
 }
 
 #[test]
