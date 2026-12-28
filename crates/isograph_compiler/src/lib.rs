@@ -82,7 +82,7 @@ pub use globals::reachable_globals;
 pub use host_language::*;
 pub use iso_literals::{
     editable_calls, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
-    iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal,
+    iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal, standalone_iso_literals,
 };
 use iso_literals::{errors_around_iso_literals_in_file, iso_literal, iso_literal_start};
 pub use iso_types::{ARRAY, BOOLEAN, IsoType, NUMBER, ParentKey, ParentKeyKind, STRING, root_type};

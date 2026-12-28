@@ -124,9 +124,7 @@ fn format_file<TProfile: CompilationProfile>(
     }
     let ranges = TProfile::HostLanguage::extract_iso_literals_for_formatting(path, contents)
         .inspect_err(|error| report(error.location, error.message.lookup()))
-        .ok()?
-        .into_iter()
-        .map(|span| (span, IsoSourceKind::Embedded));
+        .ok()?;
     let mut out = String::new();
     let mut cursor = 0;
     let parse = parse_for_formatting(parse_iso_literal, report);
@@ -234,16 +232,16 @@ pub(crate) fn format_standalone<P: Borrow<ParsedIsoLiteral>>(
 /// Each prefix includes the formatted width of earlier calls on the line.
 pub(crate) fn format_literals<P: Borrow<ParsedIsoLiteral>>(
     contents: &str,
-    ranges: impl IntoIterator<Item = (FileSpan, IsoSourceKind)>,
+    ranges: impl IntoIterator<Item = FileSpan>,
     mut parse: impl FnMut(IsoLiteralStartIndex, &str) -> Option<P>,
 ) -> impl Iterator<Item = (FileSpan, String)> {
     let line_ending = LineEnding::of_file(contents);
     let mut literals = ranges
         .into_iter()
-        .filter_map(move |(span, kind)| {
+        .filter_map(move |span| {
             let range = span.0.as_usize_range();
             let parsed = parse(IsoLiteralStartIndex(range.start), &contents[range])?;
-            (span, kind, parsed).wrap_some()
+            (span, parsed).wrap_some()
         })
         .peekable();
     let source = contents.strip_prefix('\u{feff}').unwrap_or(contents);
@@ -251,7 +249,7 @@ pub(crate) fn format_literals<P: Borrow<ParsedIsoLiteral>>(
     let mut indent = leading_indent(source);
     let mut column = 0;
     std::iter::from_fn(move || {
-        let (span, kind, parsed) = literals.next()?;
+        let (span, parsed) = literals.next()?;
         let range = span.0.as_usize_range();
         let between = &contents[previous_end..range.start];
         let prefix = if let Some((_, line)) = between.rsplit_once(['\r', '\n']) {
@@ -262,28 +260,20 @@ pub(crate) fn format_literals<P: Borrow<ParsedIsoLiteral>>(
         };
         let end = literals
             .peek()
-            .map_or(contents.len(), |(next, _, _)| next.0.as_usize_range().start);
+            .map_or(contents.len(), |(next, _)| next.0.as_usize_range().start);
         let suffix = &contents[range.end..end];
         let suffix = suffix
             .split_once(['\r', '\n'])
             .map_or(suffix, |(line, _)| line);
         previous_end = range.end;
         let text = &contents[range];
-        let formatted = match kind {
-            IsoSourceKind::Embedded => format_recorded(
-                text,
-                parsed.borrow(),
-                line_ending,
-                indent,
-                prefix + line_width(suffix),
-            ),
-            IsoSourceKind::Standalone => {
-                let tokens = parsed.borrow().tokens.as_slice();
-                let mut formatted = format_standalone_declaration(text, tokens, line_ending);
-                formatted.push_str(line_ending.as_str());
-                formatted
-            }
-        };
+        let formatted = format_recorded(
+            text,
+            parsed.borrow(),
+            line_ending,
+            indent,
+            prefix + line_width(suffix),
+        );
         column = formatted.rsplit_once(['\r', '\n']).map_or_else(
             || prefix + line_width(formatted.as_str()),
             |(_, last)| line_width(last),

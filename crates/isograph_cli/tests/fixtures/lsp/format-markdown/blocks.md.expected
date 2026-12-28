@@ -44,7 +44,6 @@ struct Formatted {
 ```
 
 ```iso
-
 ```
 
 ```iso
@@ -56,8 +55,9 @@ struct   Broken { name: }
 ```
 
 ```iso
-struct   A(String)
-struct   B(String)
+struct A(String)
+
+struct B(String)
 ```
 
 - A block in a list:

@@ -1,0 +1,20 @@
+```iso
+// Before a declaration.
+struct   Name(String) // After a declaration.
+/* Between two
+   declarations. */
+struct   Pet {
+  name: Name
+}
+```
+
+```iso
+// Only a comment.
+```
+
+```iso
+struct   Broken { name: }
+/* This comment has no end.
+```
+--- requests
+{"jsonrpc":"2.0","id":1,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/doc.md"}}}

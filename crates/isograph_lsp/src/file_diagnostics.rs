@@ -7,7 +7,7 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::Postfix;
 
-use crate::markdown::document_iso_literals;
+use crate::markdown::{document_iso_literals, markdown_comment_errors};
 use crate::{LineIndex, iso_literal_line_index};
 
 const DIAGNOSTIC_SOURCE: &str = "isograph";
@@ -98,7 +98,8 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// Returns the parse errors of the iso literals of a Markdown document.
+/// Returns the parse errors of the iso literals of a Markdown document, and the
+/// errors of the comments around them.
 #[memo]
 pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -107,18 +108,25 @@ pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
 ) -> Option<Vec<FileDiagnostic>> {
     let literals = document_iso_literals(db, client, path).as_ref()?;
     let line_index = iso_literal_line_index(db, client, path).as_ref()?;
-    literals
+    let parse_errors = literals.iter().flat_map(|literal| {
+        parsed_iso_literal(db, literal.iso_literal_text.clone())
+            .errors
+            .iter()
+            .map(|error| {
+                let location = error.location.in_file(literal.iso_literal_start_index);
+                (location, error.message)
+            })
+    });
+    let comment_errors = markdown_comment_errors(db, client, path)
+        .as_ref()?
         .iter()
-        .flat_map(|literal| {
-            parsed_iso_literal(db, literal.iso_literal_text.clone())
-                .errors
-                .iter()
-                .map(|error| FileDiagnostic {
-                    range: line_index
-                        .range(error.location.in_file(literal.iso_literal_start_index)),
-                    message: error.message,
-                    related_information: Vec::new(),
-                })
+        .map(|error| (error.location, error.message));
+    parse_errors
+        .chain(comment_errors)
+        .map(|(location, message)| FileDiagnostic {
+            range: line_index.range(location),
+            message,
+            related_information: Vec::new(),
         })
         .collect::<Vec<_>>()
         .wrap_some()

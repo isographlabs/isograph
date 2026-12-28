@@ -476,7 +476,7 @@ fn format_iso_literals<TProfile: CompilationProfile>(
     let contents = isograph_compiler::file_contents(db, client, path).as_deref()?;
     let file = Path::new(path.lookup());
     let kind = IsoSourceKind::of_path(file);
-    let parse = crate::format::parse_for_formatting(
+    let mut parse = crate::format::parse_for_formatting(
         |text| isograph_compiler::parsed_iso_literal(db, text.to_owned()),
         |_, _| {},
     );
@@ -492,13 +492,21 @@ fn format_iso_literals<TProfile: CompilationProfile>(
             .wrap_vec()
         });
     }
-    let ranges = isograph_lsp::formatting_iso_literals::<TProfile::HostLanguage>(
-        isograph_compiler::document_language(db, client, path).dereference(),
-        file,
-        contents,
-    )?;
+    let language = isograph_compiler::document_language(db, client, path).dereference();
+    let ranges =
+        isograph_lsp::formatting_iso_literals::<TProfile::HostLanguage>(language, file, contents)?;
+    let mut formatted =
+        crate::format::format_literals(contents, ranges, &mut parse).collect::<Vec<_>>();
+    if language == DocumentLanguage::Markdown {
+        formatted.extend(isograph_lsp::iso_blocks(contents).filter_map(|block| {
+            let text = &contents[block.0.as_usize_range()];
+            let new_text = crate::format::format_standalone(text, &mut parse)?;
+            (block, new_text).wrap_some()
+        }));
+    }
     let line_index = isograph_lsp::LineIndex::new(contents);
-    crate::format::format_literals(contents, ranges, parse)
+    formatted
+        .into_iter()
         .map(|(span, new_text)| lsp_types::TextEdit {
             range: line_index.range(span),
             new_text,

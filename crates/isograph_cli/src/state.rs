@@ -3391,13 +3391,13 @@ mod tests {
     fn a_parse_error_in_an_iso_block_publishes_at_its_range_in_the_markdown_buffer() {
         let mut state = with_config();
         let (client_1, sender) = diagnostics_client(&mut state);
-        let literal = "fn\n";
+        let literal = "fn";
         let armed = handle(
             &mut state,
             did_open_markdown(
                 client_1,
                 README_URI,
-                &format!("Intro\n\n```iso\n{literal}```\n"),
+                &format!("Intro\n\n```iso\n{literal}\n```\n"),
             ),
         );
         let effects = fire(&mut state, armed);

@@ -1,0 +1,18 @@
+```iso
+// Before a declaration.
+struct Name(String) // After a declaration.
+/* Between two
+   declarations. */
+struct Pet {
+  name: Name
+}
+```
+
+```iso
+// Only a comment.
+```
+
+```iso
+struct   Broken { name: }
+/* This comment has no end.
+```

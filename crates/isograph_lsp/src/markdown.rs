@@ -1,11 +1,11 @@
 use std::path::Path;
 
-use common_lang_types::RelativePathToSourceFile;
+use common_lang_types::{Diagnostic, RelativePathToSourceFile};
 use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, FileSpan, HostLanguage, IsoLiteralStartIndex,
     IsoSourceKind, IsographDb, LiteralId, LiteralSpan, document_language, file_contents,
-    iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal,
+    iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal, standalone_iso_literals,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use isograph_parser::{ParsedIsoLiteral, RecordedToken, standalone_comment_tokens};
@@ -14,9 +14,9 @@ use prelude::Postfix;
 use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag};
 use span::Span;
 
-/// An iso literal of an open document: an iso literal of a host file, the
-/// whole content of an `iso` fenced code block, or an iso literal in the
-/// content of a TypeScript or JavaScript fenced code block.
+/// An iso literal of an open document: an iso literal of a host file, a
+/// declaration in an `iso` fenced code block, or an iso literal in the content
+/// of a TypeScript or JavaScript fenced code block.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DocumentIsoLiteral {
     pub iso_literal_text: String,
@@ -53,8 +53,9 @@ pub fn document_iso_literals<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The comments of a `.iso` file outside of its declarations, with spans in the
-/// file. Another document has none.
+/// The comments outside of the declarations of a `.iso` file or of the `iso`
+/// blocks of a Markdown document, with spans in the file. Another document has
+/// none.
 #[memo]
 pub(crate) fn comment_tokens<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -66,48 +67,87 @@ pub(crate) fn comment_tokens<TProfile: CompilationProfile>(
         (DocumentLanguage::HostLanguage, IsoSourceKind::Standalone) => {
             standalone_comment_tokens(file_contents(db, client, path).as_ref()?).collect::<Vec<_>>()
         }
-        (DocumentLanguage::Markdown, _) | (_, IsoSourceKind::Embedded) => Vec::new(),
+        (DocumentLanguage::HostLanguage, IsoSourceKind::Embedded) => Vec::new(),
+        (DocumentLanguage::Markdown, _) => {
+            let contents = file_contents(db, client, path).as_ref()?;
+            iso_blocks(contents)
+                .flat_map(|block| {
+                    let range = block.0.as_usize_range();
+                    let start = IsoLiteralStartIndex(range.start);
+                    standalone_comment_tokens(&contents[range]).map(move |comment| {
+                        let span = comment
+                            .location
+                            .expect("a comment is in the text of its block");
+                        RecordedToken::new(comment.item, LiteralSpan(span).in_file(start).0)
+                    })
+                })
+                .collect::<Vec<_>>()
+        }
     }
     .wrap_some()
 }
 
+/// The errors of the comments outside of the declarations of the `iso` blocks
+/// of a Markdown document.
+#[memo]
+pub(crate) fn markdown_comment_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+) -> Option<Vec<Diagnostic<FileSpan>>> {
+    let contents = file_contents(db, client, path).as_ref()?;
+    iso_blocks(contents)
+        .flat_map(|block| {
+            let range = block.0.as_usize_range();
+            let start = IsoLiteralStartIndex(range.start);
+            let (_, errors) = standalone_iso_literals::<TypeScriptHostLanguage>(&contents[range]);
+            errors
+                .into_iter()
+                .map(move |error| error.map_location(|span| LiteralSpan(span.0).in_file(start)))
+        })
+        .collect::<Vec<_>>()
+        .wrap_some()
+}
+
+/// The content of each `iso` block of a Markdown document. It has the form of a
+/// `.iso` file.
+pub fn iso_blocks(contents: &str) -> impl Iterator<Item = FileSpan> {
+    fenced_code_blocks(contents).filter_map(|block| match block.language {
+        FencedCodeBlockLanguage::Iso => LiteralSpan(Span::from_usize(0, block.content.len()))
+            .in_file(block.start)
+            .wrap_some(),
+        FencedCodeBlockLanguage::TypeScript(_) => None,
+    })
+}
+
+/// The literals in the code of the host language.
 pub fn formatting_iso_literals<THost: HostLanguage>(
     language: DocumentLanguage,
     path: &Path,
     contents: &str,
-) -> Option<Vec<(FileSpan, IsoSourceKind)>> {
+) -> Option<Vec<FileSpan>> {
     match language {
         DocumentLanguage::HostLanguage => {
-            THost::extract_iso_literals_for_formatting(path, contents)
-                .ok()?
-                .into_iter()
-                .map(|span| (span, IsoSourceKind::Embedded))
-                .collect::<Vec<_>>()
-                .wrap_some()
+            THost::extract_iso_literals_for_formatting(path, contents).ok()
         }
-        DocumentLanguage::Markdown => {
-            let mut ranges = Vec::new();
-            fenced_code_blocks(contents).for_each(|block| match block.language {
-                FencedCodeBlockLanguage::Iso => ranges.push((
-                    LiteralSpan(Span::from_usize(0, block.content.len())).in_file(block.start),
-                    IsoSourceKind::Standalone,
-                )),
-                FencedCodeBlockLanguage::TypeScript(path) => {
-                    let spans = TypeScriptHostLanguage::extract_iso_literals_for_formatting(
-                        Path::new(path),
-                        block.content,
-                    )
-                    .unwrap_or_default();
-                    ranges.extend(spans.into_iter().map(|span| {
-                        (
-                            LiteralSpan(span.0).in_file(block.start),
-                            IsoSourceKind::Embedded,
+        DocumentLanguage::Markdown => fenced_code_blocks(contents)
+            .flat_map(|block| {
+                let spans = match block.language {
+                    FencedCodeBlockLanguage::Iso => Vec::new(),
+                    FencedCodeBlockLanguage::TypeScript(path) => {
+                        TypeScriptHostLanguage::extract_iso_literals_for_formatting(
+                            Path::new(path),
+                            block.content,
                         )
-                    }));
-                }
-            });
-            ranges.wrap_some()
-        }
+                        .unwrap_or_default()
+                    }
+                };
+                spans
+                    .into_iter()
+                    .map(move |span| LiteralSpan(span.0).in_file(block.start))
+            })
+            .collect::<Vec<_>>()
+            .wrap_some(),
     }
 }
 
@@ -199,42 +239,34 @@ fn fenced_code_block_language(info: &str) -> Option<FencedCodeBlockLanguage> {
 
 fn iso_literals_in_block(block: FencedCodeBlock<'_>) -> impl Iterator<Item = DocumentIsoLiteral> {
     let start = block.start;
-    let (whole_content, typescript) = match block.language {
-        FencedCodeBlockLanguage::Iso => (
-            DocumentIsoLiteral {
-                iso_literal_text: block.content.to_owned(),
-                iso_literal_start_index: start,
-            }
-            .wrap_some(),
-            Vec::new(),
-        ),
-        FencedCodeBlockLanguage::TypeScript(path) => (
-            None,
+    let (literals, _) = match block.language {
+        FencedCodeBlockLanguage::Iso => {
+            standalone_iso_literals::<TypeScriptHostLanguage>(block.content)
+        }
+        FencedCodeBlockLanguage::TypeScript(path) => {
             TypeScriptHostLanguage::extract_iso_literals_from_text(Path::new(path), block.content)
-                .0,
-        ),
+        }
     };
-    whole_content
+    literals
         .into_iter()
-        .chain(
-            typescript
-                .into_iter()
-                .map(move |extraction| DocumentIsoLiteral {
-                    iso_literal_text: extraction.literal.iso_literal_text,
-                    iso_literal_start_index: IsoLiteralStartIndex(
-                        start.0 + extraction.iso_literal_start_index.0,
-                    ),
-                }),
-        )
+        .map(move |extraction| DocumentIsoLiteral {
+            iso_literal_text: extraction.literal.iso_literal_text,
+            iso_literal_start_index: IsoLiteralStartIndex(
+                start.0 + extraction.iso_literal_start_index.0,
+            ),
+        })
 }
 
 #[cfg(test)]
 mod tests {
     use common_lang_types::RelativePathToSourceFile;
-    use isograph_compiler::{ClientId, IsoLiteralStartIndex};
+    use isograph_compiler::{ClientId, IsoLiteralStartIndex, LiteralSpan};
     use prelude::Postfix;
+    use span::Span;
 
-    use super::{DocumentIsoLiteral, LiteralId, document_iso_literal, markdown_iso_literals};
+    use super::{
+        DocumentIsoLiteral, LiteralId, document_iso_literal, iso_blocks, markdown_iso_literals,
+    };
     use crate::test_profile::{db_with, source_path};
 
     fn literal_id(path: RelativePathToSourceFile, index: usize) -> LiteralId {
@@ -276,7 +308,7 @@ mod tests {
         let contents = "# A\n\n```iso\nfield User.Avatar {\n  name\n";
         assert_eq!(
             literals_of(contents),
-            literal("field User.Avatar {\n  name\n", "# A\n\n```iso\n".len()).wrap_vec()
+            literal("field User.Avatar {\n  name", "# A\n\n```iso\n".len()).wrap_vec()
         );
     }
 
@@ -285,7 +317,7 @@ mod tests {
         let contents = "~~~iso title\nentity User\n~~~\n";
         assert_eq!(
             literals_of(contents),
-            literal("entity User\n", "~~~iso title\n".len()).wrap_vec()
+            literal("entity User", "~~~iso title\n".len()).wrap_vec()
         );
     }
 
@@ -294,15 +326,17 @@ mod tests {
         let contents = "```iso\r\nfield User.Avatar {\r\n  name\r\n}\r\n```\r\n";
         assert_eq!(
             literals_of(contents),
-            literal("field User.Avatar {\r\n  name\r\n}\r\n", "```iso\r\n".len()).wrap_vec()
+            literal("field User.Avatar {\r\n  name\r\n}", "```iso\r\n".len()).wrap_vec()
         );
     }
 
     #[test]
     fn a_crlf_block_starts_at_its_empty_first_line() {
         assert_eq!(
-            literals_of("```iso\r\n\r\nentity User\r\n```\r\n"),
-            literal("\r\nentity User\r\n", "```iso\r\n".len()).wrap_vec()
+            iso_blocks("```iso\r\n\r\nentity User\r\n```\r\n").collect::<Vec<_>>(),
+            LiteralSpan(Span::from_usize(0, "\r\nentity User\r\n".len()))
+                .in_file(IsoLiteralStartIndex("```iso\r\n".len()))
+                .wrap_vec()
         );
     }
 

@@ -39,25 +39,31 @@ fn extract_iso_literals<TProfile: CompilationProfile>(
         IsoSourceKind::Embedded => {
             TProfile::HostLanguage::extract_iso_literals_from_text(path, contents)
         }
-        IsoSourceKind::Standalone => {
-            let mut literals = Vec::new();
-            let mut errors = Vec::new();
-            standalone_items(contents).for_each(|item| match item {
-                StandaloneItem::Declaration(range) => literals.push(IsoLiteralExtraction {
-                    iso_literal_start_index: IsoLiteralStartIndex(range.start),
-                    literal: IsoLiteral {
-                        iso_literal_text: contents[range].to_owned(),
-                        context: None,
-                    },
-                }),
-                StandaloneItem::Comment(comment) => {
-                    errors.extend(standalone_comment_error(comment));
-                }
-            });
-            (literals, errors)
-        }
+        IsoSourceKind::Standalone => standalone_iso_literals::<TProfile::HostLanguage>(contents),
     }
     .wrap_some()
+}
+
+/// The declarations in the text of a `.iso` file, and the errors of the
+/// comments around them.
+pub fn standalone_iso_literals<THostLanguage: HostLanguage>(
+    contents: &str,
+) -> ExtractedIsoLiterals<THostLanguage> {
+    let mut literals = Vec::new();
+    let mut errors = Vec::new();
+    standalone_items(contents).for_each(|item| match item {
+        StandaloneItem::Declaration(range) => literals.push(IsoLiteralExtraction {
+            iso_literal_start_index: IsoLiteralStartIndex(range.start),
+            literal: IsoLiteral {
+                iso_literal_text: contents[range].to_owned(),
+                context: None,
+            },
+        }),
+        StandaloneItem::Comment(comment) => {
+            errors.extend(standalone_comment_error(comment));
+        }
+    });
+    (literals, errors)
 }
 
 #[memo]
