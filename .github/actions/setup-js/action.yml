@@ -1,12 +1,6 @@
 name: Setup JS
 description: Install Node and pnpm from mise.toml, then install workspace dependencies.
 
-inputs:
-  install-args:
-    description: Arguments passed to pnpm install
-    required: false
-    default: --frozen-lockfile --ignore-scripts
-
 runs:
   using: composite
   steps:
@@ -14,5 +8,5 @@ runs:
       with:
         install_args: node pnpm
     - name: Install dependencies
-      run: pnpm install ${{ inputs.install-args }}
+      run: pnpm install --frozen-lockfile --ignore-scripts
       shell: bash
