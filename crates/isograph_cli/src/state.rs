@@ -769,10 +769,7 @@ mod tests {
                 assert!(effects.is_empty(), "{method} {params}");
             }
         }
-        assert_eq!(
-            read(state.reference(), client, "src/x.ts"),
-            "disk".to_owned().wrap_some()
-        );
+        assert_eq!(read(state.reference(), client, "src/x.ts"), some("disk"));
     }
 
     #[test]
@@ -998,13 +995,10 @@ mod tests {
         let client_1 = started(&mut state);
         let effects = handle(&mut state, did_open(client_1, X_URI, "open"));
         assert_diagnostics_timers(state.reference(), effects.as_slice());
-        assert_eq!(
-            read(state.reference(), client_1, "src/x.ts"),
-            "open".to_owned().wrap_some()
-        );
+        assert_eq!(read(state.reference(), client_1, "src/x.ts"), some("open"));
         assert_eq!(
             read(state.reference(), ClientId(2), "src/x.ts"),
-            "disk".to_owned().wrap_some()
+            some("disk")
         );
     }
 
@@ -1013,14 +1007,11 @@ mod tests {
         let mut state = with_disk_x();
         let client_1 = started(&mut state);
         handle(&mut state, did_open(client_1, X_URI, "open"));
-        let effects = handle(
-            &mut state,
-            did_change(client_1, X_URI, serde_json::json!([{ "text": "changed" }])),
-        );
+        let effects = handle(&mut state, change(client_1, X_URI, "changed"));
         assert_diagnostics_timers(state.reference(), effects.as_slice());
         assert_eq!(
             read(state.reference(), client_1, "src/x.ts"),
-            "changed".to_owned().wrap_some()
+            some("changed")
         );
     }
 
@@ -1045,7 +1036,7 @@ mod tests {
             assert!(effects.is_empty(), "{changes}");
             assert_eq!(
                 read(state.reference(), client_1, "src/x.ts"),
-                "open".to_owned().wrap_some(),
+                some("open"),
                 "{changes}"
             );
         }
@@ -1056,16 +1047,10 @@ mod tests {
         let mut state = with_disk_x();
         let client_1 = started(&mut state);
         handle(&mut state, did_open(client_1, X_URI, "open"));
-        assert_eq!(
-            read(state.reference(), client_1, "src/x.ts"),
-            "open".to_owned().wrap_some()
-        );
+        assert_eq!(read(state.reference(), client_1, "src/x.ts"), some("open"));
         let effects = handle(&mut state, did_close(client_1, X_URI));
         assert_diagnostics_timers(state.reference(), effects.as_slice());
-        assert_eq!(
-            read(state.reference(), client_1, "src/x.ts"),
-            "disk".to_owned().wrap_some()
-        );
+        assert_eq!(read(state.reference(), client_1, "src/x.ts"), some("disk"));
     }
 
     #[test]
@@ -1075,14 +1060,8 @@ mod tests {
         let client_2 = started(&mut state);
         handle(&mut state, did_open(client_1, X_URI, "one"));
         handle(&mut state, did_open(client_2, X_URI, "two"));
-        assert_eq!(
-            read(state.reference(), client_1, "src/x.ts"),
-            "one".to_owned().wrap_some()
-        );
-        assert_eq!(
-            read(state.reference(), client_2, "src/x.ts"),
-            "two".to_owned().wrap_some()
-        );
+        assert_eq!(read(state.reference(), client_1, "src/x.ts"), some("one"));
+        assert_eq!(read(state.reference(), client_2, "src/x.ts"), some("two"));
     }
 
     #[test]
@@ -1092,20 +1071,11 @@ mod tests {
         let client_2 = started(&mut state);
         handle(&mut state, did_open(client_1, X_URI, "one"));
         handle(&mut state, did_open(client_2, X_URI, "two"));
-        assert_eq!(
-            read(state.reference(), client_1, "src/x.ts"),
-            "one".to_owned().wrap_some()
-        );
+        assert_eq!(read(state.reference(), client_1, "src/x.ts"), some("one"));
         let effects = handle(&mut state, ClientConnectionEvent::Gone(client_1).to());
         assert!(effects.is_empty());
-        assert_eq!(
-            read(state.reference(), client_1, "src/x.ts"),
-            "disk".to_owned().wrap_some()
-        );
-        assert_eq!(
-            read(state.reference(), client_2, "src/x.ts"),
-            "two".to_owned().wrap_some()
-        );
+        assert_eq!(read(state.reference(), client_1, "src/x.ts"), some("disk"));
+        assert_eq!(read(state.reference(), client_2, "src/x.ts"), some("two"));
     }
 
     #[test]
@@ -1125,7 +1095,7 @@ mod tests {
         assert_eq!(result, serde_json::Value::Null);
         assert_eq!(
             read(state.reference(), one.client, "src/x.ts"),
-            "disk".to_owned().wrap_some()
+            some("disk")
         );
         let armed = handle(&mut state, did_open(client_2, X_URI, BROKEN));
         let effects = fire(&mut state, armed);
@@ -1139,10 +1109,7 @@ mod tests {
         handle(&mut state, did_open(client_2, X_URI, "two"));
         let effects = handle(&mut state, ClientConnectionEvent::Gone(ClientId(7)).to());
         assert!(effects.is_empty());
-        assert_eq!(
-            read(state.reference(), client_2, "src/x.ts"),
-            "two".to_owned().wrap_some()
-        );
+        assert_eq!(read(state.reference(), client_2, "src/x.ts"), some("two"));
     }
 
     fn source_disk_paths(state: &IsographState<TestProfile>) -> Vec<&'static str> {
@@ -1196,7 +1163,7 @@ mod tests {
         assert!(effects.is_empty());
         assert_eq!(
             read(state.reference(), ClientId(1), "src/x.ts"),
-            "disk".to_owned().wrap_some()
+            some("disk")
         );
     }
 
@@ -1413,14 +1380,7 @@ mod tests {
         let opened = first_token(semantic_tokens(&mut state, &one, HOME_URI));
         assert_eq!(lsp_type(opened), lsp_types::SemanticTokenType::KEYWORD);
         assert_eq!(opened.length, 5);
-        handle(
-            &mut state,
-            did_change(
-                one.client,
-                HOME_URI,
-                serde_json::json!([{ "text": LOADABLE_A }]),
-            ),
-        );
+        handle(&mut state, change(one.client, HOME_URI, LOADABLE_A));
         let changed = first_token(semantic_tokens(&mut state, &one, HOME_URI));
         assert_eq!(lsp_type(changed), lsp_types::SemanticTokenType::KEYWORD);
         assert_eq!(changed.length, 2);
@@ -1735,11 +1695,7 @@ mod tests {
         );
         handle(
             &mut state,
-            did_change(
-                one.client,
-                HOME_URI,
-                serde_json::json!([{ "text": "iso(`field Root.z`)" }]),
-            ),
+            change(one.client, HOME_URI, "iso(`field Root.z`)"),
         );
         assert_eq!(
             hover_text(&mut state, one.reference(), HOME_URI, 0, character),
@@ -2393,50 +2349,29 @@ mod tests {
         );
     }
 
-    fn event_notification(client: ClientId, params: serde_json::Value) -> IsographEvent {
-        LspEvent::Notification(LspNotification {
+    fn quit_notification(client: ClientId) -> IsographEvent {
+        document_notification(
             client,
-            notification: lsp_server::Notification {
-                method: crate::lsp_socket::IsographEventNotification::METHOD.to_owned(),
-                params,
-            },
-        })
-        .to()
-    }
-
-    fn start_a_client(state: &mut IsographState<TestProfile>) -> ClientId {
-        let (tx, _rx) = crossbeam::channel::unbounded();
-        start_client(state, tx)
+            crate::lsp_socket::IsographEventNotification::METHOD,
+            serde_json::to_value(InternalEvent::Quit).expect("serializes"),
+        )
     }
 
     #[test]
     fn lsp_isograph_event_quit_returns_kill() {
         let mut state = empty();
-        let client = start_a_client(&mut state);
-        let effects = handle(
-            &mut state,
-            event_notification(
-                client,
-                serde_json::to_value(InternalEvent::Quit).expect("serializes"),
-            ),
-        );
+        let client = started(&mut state);
+        let effects = handle(&mut state, quit_notification(client));
         assert!(matches!(effects.as_slice(), [IsographEffect::Kill]));
     }
 
     #[test]
     fn lsp_unknown_notification_returns_no_effects() {
         let mut state = empty();
-        let client = start_a_client(&mut state);
+        let client = started(&mut state);
         let effects = handle(
             &mut state,
-            LspEvent::Notification(LspNotification {
-                client,
-                notification: lsp_server::Notification {
-                    method: "window/logMessage".to_owned(),
-                    params: serde_json::json!({}),
-                },
-            })
-            .to(),
+            document_notification(client, "window/logMessage", serde_json::json!({})),
         );
         assert!(effects.is_empty());
     }
@@ -2456,7 +2391,7 @@ mod tests {
     #[test]
     fn lsp_response_from_a_live_client_returns_no_effects() {
         let mut state = empty();
-        let client = start_a_client(&mut state);
+        let client = started(&mut state);
         let effects = handle(&mut state, lsp_response(client));
         assert!(effects.is_empty());
     }
@@ -2471,13 +2406,7 @@ mod tests {
     #[test]
     fn lsp_notification_from_a_client_that_never_started_returns_no_effects() {
         let mut state = empty();
-        let effects = handle(
-            &mut state,
-            event_notification(
-                ClientId(1),
-                serde_json::to_value(InternalEvent::Quit).expect("serializes"),
-            ),
-        );
+        let effects = handle(&mut state, quit_notification(ClientId(1)));
         assert!(effects.is_empty());
         assert!(
             state
@@ -2490,15 +2419,9 @@ mod tests {
     #[test]
     fn lsp_notification_after_gone_returns_no_effects() {
         let mut state = empty();
-        let client = start_a_client(&mut state);
+        let client = started(&mut state);
         handle(&mut state, ClientConnectionEvent::Gone(client).to());
-        let effects = handle(
-            &mut state,
-            event_notification(
-                client,
-                serde_json::to_value(InternalEvent::Quit).expect("serializes"),
-            ),
-        );
+        let effects = handle(&mut state, quit_notification(client));
         assert!(effects.is_empty());
     }
 
