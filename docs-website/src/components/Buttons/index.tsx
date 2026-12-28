@@ -12,7 +12,7 @@ export default function () {
       </Link>
       <Link
         className="button button--secondary button--lg"
-        to="https://github.com/isographlabs/isograph/tree/main/demos/pet-demo"
+        to="https://github.com/isographlabs/isograph/tree/i2/demos/presidents"
       >
         See a demo app
       </Link>

@@ -35,9 +35,9 @@ export default function () {
             <div className="text--center-wide padding-horiz--md-wide">
               <h3>Unparalleled performance</h3>
               <p>
-                On every save, the Isograph compiler generates queries that
-                provide exactly the data needed by a view. Say goodbye to under-
-                and&nbsp;over-fetching.
+                On every save, the Isograph compiler generates a plan that
+                constructs exactly the fields needed by a view. A field that
+                several components select is constructed&nbsp;once.
               </p>
               <p>
                 So as engineers add features or refactor components, no work is
@@ -55,11 +55,6 @@ export default function () {
                 common files (such as loaders or query declarations) where all
                 changes must be coordinated. This is what makes apps built with
                 Isograph stable, even as the apps evolve&nbsp;over&nbsp;time.
-              </p>
-              <p>
-                But Isograph goes further: it ensures that after mutations, all
-                needed fields are refetched, meaning your app remains in
-                a&nbsp;consistent&nbsp;state.
               </p>
             </div>
           </div>

@@ -18,33 +18,32 @@ export default function () {
             <p>
               Isograph components are defined using an <code>iso</code> literal,
               in which we tell the Isograph compiler the name of the component (
-              <code>PetList</code>) and the type on which that component can be
-              accessed (the GraphQL type <code>Query</code>).
+              <code>PetCard</code>) and the type on which that component can be
+              accessed (the type <code>Pet</code>).
             </p>
             <p>
               We also specify the data that that component requires (e.g.{' '}
-              <code>pets</code> and <code>id</code>). Dependencies on other
-              components, such as <code>PetProfile</code>, are declared in the
-              same way!
+              <code>name</code>). Dependencies on other components, such as{' '}
+              <code>Avatar</code>, are declared in the same way!
             </p>
             <p>
-              To this <code>iso</code> literal, we pass the actual component
-              that will be rendered. This is just a plain ol' React component,
-              and all of the React features you would expect (e.g. state,
-              context and suspense) work here.
+              To this <code>iso</code> literal, we pass a function that returns
+              the actual component that will be rendered. This is just a plain
+              ol' React component, and all of the React features you would
+              expect (e.g. state, context and suspense) work here.
             </p>
             <h3>Subcomponents</h3>
             <p>
               A typical Isograph app will be composed of many layers of Isograph
-              components, before it bottoms out at server fields that are
-              defined in a GraphQL schema.
+              components, before it bottoms out at fields that request data from
+              a server.
             </p>
             <p>
-              In this example, <code>PetProfile</code> is another Isograph
-              component. In <code>PetList</code>, we render it directly, and we
+              In this example, <code>Avatar</code> is another Isograph
+              component. In <code>PetCard</code>, we render it directly, and we
               don't pass anything down to it &mdash; even though the{' '}
-              <code>PetProfile</code> component itself requires data (
-              <code>name</code> and <code>species</code>)!
+              <code>Avatar</code> component itself requires data (
+              <code>name</code> and <code>photoUrl</code>)!
             </p>
           </div>
           <div className="col col--7">
@@ -59,33 +58,39 @@ export default function () {
 }
 
 const resolverDefinition = `
-import {iso} from '@iso';
+import { useCell } from '@isograph/react';
+import { iso } from '../__isograph/iso';
 
-export const PetList = iso(\`
-  field Query.PetList @component {
-    pets {
-      id
-      PetProfile
-    }
+export const PetCard = iso(\`
+  field Pet.PetCard {
+    Avatar
+    name
   }
-\`)(function({ data }) {
-  return (<>
-    <h1>Pet Hotel Guest List</h1>
-    <p>{data.pets.length} pets checked in.</p>
-    {data.pets.map(pet => (
-      <pet.PetProfile key={pet.id} />
-    ))}
-  </>);
+\`)(({ data }) => {
+  return function PetCardComponent({
+    onSelect,
+  }: {
+    readonly onSelect: () => void;
+  }) {
+    const { Avatar, name } = useCell(data);
+    return (
+      <button type="button" onClick={onSelect}>
+        <Avatar />
+        {name}
+      </button>
+    );
+  };
 });
 
-export const PetProfile = iso(\`
-  field Pet.PetProfile @component {
+export const Avatar = iso(\`
+  field Pet.Avatar {
     name
-    species
+    photoUrl
   }
-\`)(function({ data }) {
-  return (<Box>
-    {data.name}, a {data.species}
-  </Box>);
+\`)(({ data }) => {
+  return function AvatarComponent() {
+    const { name, photoUrl } = useCell(data);
+    return <img src={photoUrl} alt={name} width={48} />;
+  };
 });
 `;
