@@ -1,7 +1,7 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { type PromiseWrapper, wrapPromise } from '@isograph/runtime';
 import { log } from '../log';
-import { responses, terms } from './responses';
+import { none, responses, some, terms } from './responses';
 
 /** The arguments are those of https://relay.dev/graphql/connections.htm. */
 function connection(first: number, after: string | null) {
@@ -13,9 +13,7 @@ function connection(first: number, after: string | null) {
   const page = edges.slice(start, start + first);
   const cursorAt = (index: number) => {
     const edge = page.at(index);
-    return edge == null
-      ? { kind: 'Option.None', value: null }
-      : { kind: 'Option.Some', value: edge.cursor };
+    return edge == null ? none : some(edge.cursor);
   };
   return {
     edges: page,

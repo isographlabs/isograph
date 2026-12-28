@@ -36,728 +36,578 @@ import kennedyPortrait from './portraits/35-kennedy.webp';
 import lyndonJohnsonPortrait from './portraits/36-lyndon-johnson.webp';
 import nixonPortrait from './portraits/37-nixon.webp';
 
+const variant = (kind: string) => (value: unknown) => ({ kind, value });
+
+export const none = variant('Option.None')(null);
+export const some = variant('Option.Some');
+
+const presidentId = variant('PresidentRef.Id');
+const presidentRecord = variant('PresidentRef.Record');
+
+const termId = variant('TermRef.Id');
+const termRecord = variant('TermRef.Record');
+
+const completed = variant('TermEnd.Completed')(null);
+const diedInOffice = variant('TermEnd.DiedInOffice');
+const resigned = variant('TermEnd.Resigned');
+
+const assassination = variant('DeathReason.Assassination');
+const medical = variant('DeathReason.Medical');
+
 const term1 = {
   id: 1,
   start: 1789,
   end: 1797,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      // The IDs of presidents start at 101, so none is also the ID of a term.
-      id: 101,
-      name: 'George Washington',
-      portraitUrl: washingtonPortrait,
-      portraitCredit: 'Painted by Gilbert Stuart in 1803',
-      terms: [{ kind: 'TermRef.Id', value: 1 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    // The IDs of presidents start at 101, so none is also the ID of a term.
+    id: 101,
+    name: 'George Washington',
+    portraitUrl: washingtonPortrait,
+    portraitCredit: 'Painted by Gilbert Stuart in 1803',
+    terms: [termId(1)],
+  }),
 };
 
 const term2 = {
   id: 2,
   start: 1797,
   end: 1801,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 102,
-      name: 'John Adams',
-      portraitUrl: adamsPortrait,
-      portraitCredit: 'Painted by Gilbert Stuart, about 1800 to 1815',
-      terms: [{ kind: 'TermRef.Id', value: 2 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 102,
+    name: 'John Adams',
+    portraitUrl: adamsPortrait,
+    portraitCredit: 'Painted by Gilbert Stuart, about 1800 to 1815',
+    terms: [termId(2)],
+  }),
 };
 
 const term3 = {
   id: 3,
   start: 1801,
   end: 1809,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 103,
-      name: 'Thomas Jefferson',
-      portraitUrl: jeffersonPortrait,
-      portraitCredit: 'Painted by Rembrandt Peale in 1800',
-      terms: [{ kind: 'TermRef.Id', value: 3 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 103,
+    name: 'Thomas Jefferson',
+    portraitUrl: jeffersonPortrait,
+    portraitCredit: 'Painted by Rembrandt Peale in 1800',
+    terms: [termId(3)],
+  }),
 };
 
 const term4 = {
   id: 4,
   start: 1809,
   end: 1817,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 104,
-      name: 'James Madison',
-      portraitUrl: madisonPortrait,
-      portraitCredit: 'Painted by John Vanderlyn in 1816',
-      terms: [{ kind: 'TermRef.Id', value: 4 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 104,
+    name: 'James Madison',
+    portraitUrl: madisonPortrait,
+    portraitCredit: 'Painted by John Vanderlyn in 1816',
+    terms: [termId(4)],
+  }),
 };
 
 const term5 = {
   id: 5,
   start: 1817,
   end: 1825,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 105,
-      name: 'James Monroe',
-      portraitUrl: monroePortrait,
-      portraitCredit: 'Painted by Samuel F. B. Morse, about 1819',
-      terms: [{ kind: 'TermRef.Id', value: 5 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 105,
+    name: 'James Monroe',
+    portraitUrl: monroePortrait,
+    portraitCredit: 'Painted by Samuel F. B. Morse, about 1819',
+    terms: [termId(5)],
+  }),
 };
 
 const term6 = {
   id: 6,
   start: 1825,
   end: 1829,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 106,
-      name: 'John Quincy Adams',
-      portraitUrl: quincyAdamsPortrait,
-      portraitCredit: 'Painted by George P. A. Healy in 1858',
-      terms: [{ kind: 'TermRef.Id', value: 6 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 106,
+    name: 'John Quincy Adams',
+    portraitUrl: quincyAdamsPortrait,
+    portraitCredit: 'Painted by George P. A. Healy in 1858',
+    terms: [termId(6)],
+  }),
 };
 
 const term7 = {
   id: 7,
   start: 1829,
   end: 1837,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 107,
-      name: 'Andrew Jackson',
-      portraitUrl: jacksonPortrait,
-      portraitCredit: 'Painted by Ralph E. W. Earl',
-      terms: [{ kind: 'TermRef.Id', value: 7 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 107,
+    name: 'Andrew Jackson',
+    portraitUrl: jacksonPortrait,
+    portraitCredit: 'Painted by Ralph E. W. Earl',
+    terms: [termId(7)],
+  }),
 };
 
 const term8 = {
   id: 8,
   start: 1837,
   end: 1841,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 108,
-      name: 'Martin Van Buren',
-      portraitUrl: vanBurenPortrait,
-      portraitCredit: 'Painted by George P. A. Healy in 1858',
-      terms: [{ kind: 'TermRef.Id', value: 8 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 108,
+    name: 'Martin Van Buren',
+    portraitUrl: vanBurenPortrait,
+    portraitCredit: 'Painted by George P. A. Healy in 1858',
+    terms: [termId(8)],
+  }),
 };
 
 const term9 = {
   id: 9,
   start: 1841,
   end: 1841,
-  termEnd: {
-    kind: 'TermEnd.DiedInOffice',
-    value: {
-      date: 'April 4, 1841',
-      successorName: 'John Tyler',
-      reason: {
-        kind: 'DeathReason.Medical',
-        value: { reason: 'His doctors diagnosed pneumonia' },
-      },
-    },
-  },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 109,
-      name: 'William Henry Harrison',
-      portraitUrl: harrisonPortrait,
-      portraitCredit: 'Painted by Albert Gallatin Hoit in 1840',
-      terms: [{ kind: 'TermRef.Id', value: 9 }],
-    },
-  },
+  termEnd: diedInOffice({
+    date: 'April 4, 1841',
+    successorName: 'John Tyler',
+    reason: medical({ reason: 'His doctors diagnosed pneumonia' }),
+  }),
+  president: presidentRecord({
+    id: 109,
+    name: 'William Henry Harrison',
+    portraitUrl: harrisonPortrait,
+    portraitCredit: 'Painted by Albert Gallatin Hoit in 1840',
+    terms: [termId(9)],
+  }),
 };
 
 const term10 = {
   id: 10,
   start: 1841,
   end: 1845,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 110,
-      name: 'John Tyler',
-      portraitUrl: tylerPortrait,
-      portraitCredit: 'Painted by George P. A. Healy in 1859',
-      terms: [{ kind: 'TermRef.Id', value: 10 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 110,
+    name: 'John Tyler',
+    portraitUrl: tylerPortrait,
+    portraitCredit: 'Painted by George P. A. Healy in 1859',
+    terms: [termId(10)],
+  }),
 };
 
 const term11 = {
   id: 11,
   start: 1845,
   end: 1849,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 111,
-      name: 'James K. Polk',
-      portraitUrl: polkPortrait,
-      portraitCredit:
-        'Painted by George P. A. Healy in January and February 1846',
-      terms: [{ kind: 'TermRef.Id', value: 11 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 111,
+    name: 'James K. Polk',
+    portraitUrl: polkPortrait,
+    portraitCredit:
+      'Painted by George P. A. Healy in January and February 1846',
+    terms: [termId(11)],
+  }),
 };
 
 const term12 = {
   id: 12,
   start: 1849,
   end: 1850,
-  termEnd: {
-    kind: 'TermEnd.DiedInOffice',
-    value: {
-      date: 'July 9, 1850',
-      successorName: 'Millard Fillmore',
-      reason: {
-        kind: 'DeathReason.Medical',
-        value: { reason: 'His doctors diagnosed acute gastroenteritis' },
-      },
-    },
-  },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 112,
-      name: 'Zachary Taylor',
-      portraitUrl: taylorPortrait,
-      portraitCredit: 'Painted by Joseph Henry Bush in 1848',
-      terms: [{ kind: 'TermRef.Id', value: 12 }],
-    },
-  },
+  termEnd: diedInOffice({
+    date: 'July 9, 1850',
+    successorName: 'Millard Fillmore',
+    reason: medical({ reason: 'His doctors diagnosed acute gastroenteritis' }),
+  }),
+  president: presidentRecord({
+    id: 112,
+    name: 'Zachary Taylor',
+    portraitUrl: taylorPortrait,
+    portraitCredit: 'Painted by Joseph Henry Bush in 1848',
+    terms: [termId(12)],
+  }),
 };
 
 const term13 = {
   id: 13,
   start: 1850,
   end: 1853,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 113,
-      name: 'Millard Fillmore',
-      portraitUrl: fillmorePortrait,
-      portraitCredit: 'Painted by George P. A. Healy in 1857',
-      terms: [{ kind: 'TermRef.Id', value: 13 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 113,
+    name: 'Millard Fillmore',
+    portraitUrl: fillmorePortrait,
+    portraitCredit: 'Painted by George P. A. Healy in 1857',
+    terms: [termId(13)],
+  }),
 };
 
 const term14 = {
   id: 14,
   start: 1853,
   end: 1857,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 114,
-      name: 'Franklin Pierce',
-      portraitUrl: piercePortrait,
-      portraitCredit: 'Painted by George P. A. Healy in 1858',
-      terms: [{ kind: 'TermRef.Id', value: 14 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 114,
+    name: 'Franklin Pierce',
+    portraitUrl: piercePortrait,
+    portraitCredit: 'Painted by George P. A. Healy in 1858',
+    terms: [termId(14)],
+  }),
 };
 
 const term15 = {
   id: 15,
   start: 1857,
   end: 1861,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 115,
-      name: 'James Buchanan',
-      portraitUrl: buchananPortrait,
-      portraitCredit: 'Painted by George P. A. Healy in 1859',
-      terms: [{ kind: 'TermRef.Id', value: 15 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 115,
+    name: 'James Buchanan',
+    portraitUrl: buchananPortrait,
+    portraitCredit: 'Painted by George P. A. Healy in 1859',
+    terms: [termId(15)],
+  }),
 };
 
 const term16 = {
   id: 16,
   start: 1861,
   end: 1865,
-  termEnd: {
-    kind: 'TermEnd.DiedInOffice',
-    value: {
-      date: 'April 15, 1865',
-      successorName: 'Andrew Johnson',
-      reason: {
-        kind: 'DeathReason.Assassination',
-        value: { assassin: 'John Wilkes Booth' },
-      },
-    },
-  },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 116,
-      name: 'Abraham Lincoln',
-      portraitUrl: lincolnPortrait,
-      portraitCredit: 'Painted by George P. A. Healy in 1869',
-      terms: [{ kind: 'TermRef.Id', value: 16 }],
-    },
-  },
+  termEnd: diedInOffice({
+    date: 'April 15, 1865',
+    successorName: 'Andrew Johnson',
+    reason: assassination({ assassin: 'John Wilkes Booth' }),
+  }),
+  president: presidentRecord({
+    id: 116,
+    name: 'Abraham Lincoln',
+    portraitUrl: lincolnPortrait,
+    portraitCredit: 'Painted by George P. A. Healy in 1869',
+    terms: [termId(16)],
+  }),
 };
 
 const term17 = {
   id: 17,
   start: 1865,
   end: 1869,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 117,
-      name: 'Andrew Johnson',
-      portraitUrl: johnsonPortrait,
-      portraitCredit: 'Painted by Washington Bogart Cooper, after 1866',
-      terms: [{ kind: 'TermRef.Id', value: 17 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 117,
+    name: 'Andrew Johnson',
+    portraitUrl: johnsonPortrait,
+    portraitCredit: 'Painted by Washington Bogart Cooper, after 1866',
+    terms: [termId(17)],
+  }),
 };
 
 const term18 = {
   id: 18,
   start: 1869,
   end: 1877,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 118,
-      name: 'Ulysses S. Grant',
-      portraitUrl: grantPortrait,
-      portraitCredit: 'Painted by Thomas Le Clear, between 1875 and 1885',
-      terms: [{ kind: 'TermRef.Id', value: 18 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 118,
+    name: 'Ulysses S. Grant',
+    portraitUrl: grantPortrait,
+    portraitCredit: 'Painted by Thomas Le Clear, between 1875 and 1885',
+    terms: [termId(18)],
+  }),
 };
 
 const term19 = {
   id: 19,
   start: 1877,
   end: 1881,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 119,
-      name: 'Rutherford B. Hayes',
-      portraitUrl: hayesPortrait,
-      portraitCredit: 'Painted by Daniel Huntington in 1884',
-      terms: [{ kind: 'TermRef.Id', value: 19 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 119,
+    name: 'Rutherford B. Hayes',
+    portraitUrl: hayesPortrait,
+    portraitCredit: 'Painted by Daniel Huntington in 1884',
+    terms: [termId(19)],
+  }),
 };
 
 const term20 = {
   id: 20,
   start: 1881,
   end: 1881,
-  termEnd: {
-    kind: 'TermEnd.DiedInOffice',
-    value: {
-      date: 'September 19, 1881',
-      successorName: 'Chester A. Arthur',
-      reason: {
-        kind: 'DeathReason.Assassination',
-        value: { assassin: 'Charles Guiteau' },
-      },
-    },
-  },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 120,
-      name: 'James A. Garfield',
-      portraitUrl: garfieldPortrait,
-      portraitCredit: 'Painted by Calvin Curtis in 1881',
-      terms: [{ kind: 'TermRef.Id', value: 20 }],
-    },
-  },
+  termEnd: diedInOffice({
+    date: 'September 19, 1881',
+    successorName: 'Chester A. Arthur',
+    reason: assassination({ assassin: 'Charles Guiteau' }),
+  }),
+  president: presidentRecord({
+    id: 120,
+    name: 'James A. Garfield',
+    portraitUrl: garfieldPortrait,
+    portraitCredit: 'Painted by Calvin Curtis in 1881',
+    terms: [termId(20)],
+  }),
 };
 
 const term21 = {
   id: 21,
   start: 1881,
   end: 1885,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 121,
-      name: 'Chester A. Arthur',
-      portraitUrl: arthurPortrait,
-      portraitCredit: 'Painted by Daniel Huntington in 1885',
-      terms: [{ kind: 'TermRef.Id', value: 21 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 121,
+    name: 'Chester A. Arthur',
+    portraitUrl: arthurPortrait,
+    portraitCredit: 'Painted by Daniel Huntington in 1885',
+    terms: [termId(21)],
+  }),
 };
 
 const term22 = {
   id: 22,
   start: 1885,
   end: 1889,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 122,
-      name: 'Grover Cleveland',
-      portraitUrl: clevelandPortrait,
-      portraitCredit: 'Painted by Eastman Johnson in 1884',
-      terms: [
-        { kind: 'TermRef.Id', value: 22 },
-        { kind: 'TermRef.Id', value: 24 },
-      ],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 122,
+    name: 'Grover Cleveland',
+    portraitUrl: clevelandPortrait,
+    portraitCredit: 'Painted by Eastman Johnson in 1884',
+    terms: [termId(22), termId(24)],
+  }),
 };
 
 const term23 = {
   id: 23,
   start: 1889,
   end: 1893,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 123,
-      name: 'Benjamin Harrison',
-      portraitUrl: benjaminHarrisonPortrait,
-      portraitCredit: 'Painted by Eastman Johnson in 1895',
-      terms: [{ kind: 'TermRef.Id', value: 23 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 123,
+    name: 'Benjamin Harrison',
+    portraitUrl: benjaminHarrisonPortrait,
+    portraitCredit: 'Painted by Eastman Johnson in 1895',
+    terms: [termId(23)],
+  }),
 };
 
 const term24 = {
   id: 24,
   start: 1893,
   end: 1897,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 122,
-      name: 'Grover Cleveland',
-      portraitUrl: clevelandPortrait,
-      portraitCredit: 'Painted by Eastman Johnson in 1884',
-      terms: [
-        { kind: 'TermRef.Id', value: 22 },
-        { kind: 'TermRef.Id', value: 24 },
-      ],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 122,
+    name: 'Grover Cleveland',
+    portraitUrl: clevelandPortrait,
+    portraitCredit: 'Painted by Eastman Johnson in 1884',
+    terms: [termId(22), termId(24)],
+  }),
 };
 
 const term25 = {
   id: 25,
   start: 1897,
   end: 1901,
-  termEnd: {
-    kind: 'TermEnd.DiedInOffice',
-    value: {
-      date: 'September 14, 1901',
-      successorName: 'Theodore Roosevelt',
-      reason: {
-        kind: 'DeathReason.Assassination',
-        value: { assassin: 'Leon Czolgosz' },
-      },
-    },
-  },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 124,
-      name: 'William McKinley',
-      portraitUrl: mckinleyPortrait,
-      portraitCredit: 'Painted by Harriet Anderson Stubbs Murphy in 1902',
-      terms: [{ kind: 'TermRef.Id', value: 25 }],
-    },
-  },
+  termEnd: diedInOffice({
+    date: 'September 14, 1901',
+    successorName: 'Theodore Roosevelt',
+    reason: assassination({ assassin: 'Leon Czolgosz' }),
+  }),
+  president: presidentRecord({
+    id: 124,
+    name: 'William McKinley',
+    portraitUrl: mckinleyPortrait,
+    portraitCredit: 'Painted by Harriet Anderson Stubbs Murphy in 1902',
+    terms: [termId(25)],
+  }),
 };
 
 const term26 = {
   id: 26,
   start: 1901,
   end: 1909,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 125,
-      name: 'Theodore Roosevelt',
-      portraitUrl: rooseveltPortrait,
-      portraitCredit: 'Painted by John Singer Sargent in 1903',
-      terms: [{ kind: 'TermRef.Id', value: 26 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 125,
+    name: 'Theodore Roosevelt',
+    portraitUrl: rooseveltPortrait,
+    portraitCredit: 'Painted by John Singer Sargent in 1903',
+    terms: [termId(26)],
+  }),
 };
 
 const term27 = {
   id: 27,
   start: 1909,
   end: 1913,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 126,
-      name: 'William Howard Taft',
-      portraitUrl: taftPortrait,
-      portraitCredit: 'Painted by Anders Zorn in 1911',
-      terms: [{ kind: 'TermRef.Id', value: 27 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 126,
+    name: 'William Howard Taft',
+    portraitUrl: taftPortrait,
+    portraitCredit: 'Painted by Anders Zorn in 1911',
+    terms: [termId(27)],
+  }),
 };
 
 const term28 = {
   id: 28,
   start: 1913,
   end: 1921,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 127,
-      name: 'Woodrow Wilson',
-      portraitUrl: wilsonPortrait,
-      portraitCredit: 'Painted by Frank Graham Cootes in 1913',
-      terms: [{ kind: 'TermRef.Id', value: 28 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 127,
+    name: 'Woodrow Wilson',
+    portraitUrl: wilsonPortrait,
+    portraitCredit: 'Painted by Frank Graham Cootes in 1913',
+    terms: [termId(28)],
+  }),
 };
 
 const term29 = {
   id: 29,
   start: 1921,
   end: 1923,
-  termEnd: {
-    kind: 'TermEnd.DiedInOffice',
-    value: {
-      date: 'August 2, 1923',
-      successorName: 'Calvin Coolidge',
-      reason: {
-        kind: 'DeathReason.Medical',
-        value: { reason: 'Likely a heart attack' },
-      },
-    },
-  },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 128,
-      name: 'Warren G. Harding',
-      portraitUrl: hardingPortrait,
-      portraitCredit: 'Painted by Edmund Hodgson Smart in June 1922',
-      terms: [{ kind: 'TermRef.Id', value: 29 }],
-    },
-  },
+  termEnd: diedInOffice({
+    date: 'August 2, 1923',
+    successorName: 'Calvin Coolidge',
+    reason: medical({ reason: 'Likely a heart attack' }),
+  }),
+  president: presidentRecord({
+    id: 128,
+    name: 'Warren G. Harding',
+    portraitUrl: hardingPortrait,
+    portraitCredit: 'Painted by Edmund Hodgson Smart in June 1922',
+    terms: [termId(29)],
+  }),
 };
 
 const term30 = {
   id: 30,
   start: 1923,
   end: 1929,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 129,
-      name: 'Calvin Coolidge',
-      portraitUrl: coolidgePortrait,
-      portraitCredit: 'Painted by Philip de László in 1926',
-      terms: [{ kind: 'TermRef.Id', value: 30 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 129,
+    name: 'Calvin Coolidge',
+    portraitUrl: coolidgePortrait,
+    portraitCredit: 'Painted by Philip de László in 1926',
+    terms: [termId(30)],
+  }),
 };
 
 const term31 = {
   id: 31,
   start: 1929,
   end: 1933,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 130,
-      name: 'Herbert Hoover',
-      portraitUrl: hooverPortrait,
-      portraitCredit: 'Painted by Edmund Charles Tarbell in 1921',
-      terms: [{ kind: 'TermRef.Id', value: 31 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 130,
+    name: 'Herbert Hoover',
+    portraitUrl: hooverPortrait,
+    portraitCredit: 'Painted by Edmund Charles Tarbell in 1921',
+    terms: [termId(31)],
+  }),
 };
 
 const term32 = {
   id: 32,
   start: 1933,
   end: 1945,
-  termEnd: {
-    kind: 'TermEnd.DiedInOffice',
-    value: {
-      date: 'April 12, 1945',
-      successorName: 'Harry S. Truman',
-      reason: {
-        kind: 'DeathReason.Medical',
-        value: { reason: 'Cerebral hemorrhage' },
-      },
-    },
-  },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 131,
-      name: 'Franklin D. Roosevelt',
-      portraitUrl: franklinRooseveltPortrait,
-      portraitCredit: 'Painted by Douglas Chandor in 1945',
-      terms: [{ kind: 'TermRef.Id', value: 32 }],
-    },
-  },
+  termEnd: diedInOffice({
+    date: 'April 12, 1945',
+    successorName: 'Harry S. Truman',
+    reason: medical({ reason: 'Cerebral hemorrhage' }),
+  }),
+  president: presidentRecord({
+    id: 131,
+    name: 'Franklin D. Roosevelt',
+    portraitUrl: franklinRooseveltPortrait,
+    portraitCredit: 'Painted by Douglas Chandor in 1945',
+    terms: [termId(32)],
+  }),
 };
 
 const term33 = {
   id: 33,
   start: 1945,
   end: 1953,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 132,
-      name: 'Harry S. Truman',
-      portraitUrl: trumanPortrait,
-      portraitCredit: 'Painted by Greta Kempton in 1947',
-      terms: [{ kind: 'TermRef.Id', value: 33 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 132,
+    name: 'Harry S. Truman',
+    portraitUrl: trumanPortrait,
+    portraitCredit: 'Painted by Greta Kempton in 1947',
+    terms: [termId(33)],
+  }),
 };
 
 const term34 = {
   id: 34,
   start: 1953,
   end: 1961,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 133,
-      name: 'Dwight D. Eisenhower',
-      portraitUrl: eisenhowerPortrait,
-      portraitCredit: 'Painted by Thomas Edgar Stephens in 1947',
-      terms: [{ kind: 'TermRef.Id', value: 34 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 133,
+    name: 'Dwight D. Eisenhower',
+    portraitUrl: eisenhowerPortrait,
+    portraitCredit: 'Painted by Thomas Edgar Stephens in 1947',
+    terms: [termId(34)],
+  }),
 };
 
 const term35 = {
   id: 35,
   start: 1961,
   end: 1963,
-  termEnd: {
-    kind: 'TermEnd.DiedInOffice',
-    value: {
-      date: 'November 22, 1963',
-      successorName: 'Lyndon B. Johnson',
-      reason: {
-        kind: 'DeathReason.Assassination',
-        value: { assassin: 'Lee Harvey Oswald' },
-      },
-    },
-  },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 134,
-      name: 'John F. Kennedy',
-      portraitUrl: kennedyPortrait,
-      portraitCredit: 'Painted by Aaron Shikler in 1970',
-      terms: [{ kind: 'TermRef.Id', value: 35 }],
-    },
-  },
+  termEnd: diedInOffice({
+    date: 'November 22, 1963',
+    successorName: 'Lyndon B. Johnson',
+    reason: assassination({ assassin: 'Lee Harvey Oswald' }),
+  }),
+  president: presidentRecord({
+    id: 134,
+    name: 'John F. Kennedy',
+    portraitUrl: kennedyPortrait,
+    portraitCredit: 'Painted by Aaron Shikler in 1970',
+    terms: [termId(35)],
+  }),
 };
 
 const term36 = {
   id: 36,
   start: 1963,
   end: 1969,
-  termEnd: { kind: 'TermEnd.Completed', value: null },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 135,
-      name: 'Lyndon B. Johnson',
-      portraitUrl: lyndonJohnsonPortrait,
-      portraitCredit: 'Painted by Elizabeth Shoumatoff in 1968',
-      terms: [{ kind: 'TermRef.Id', value: 36 }],
-    },
-  },
+  termEnd: completed,
+  president: presidentRecord({
+    id: 135,
+    name: 'Lyndon B. Johnson',
+    portraitUrl: lyndonJohnsonPortrait,
+    portraitCredit: 'Painted by Elizabeth Shoumatoff in 1968',
+    terms: [termId(36)],
+  }),
 };
 
 const term37 = {
   id: 37,
   start: 1969,
   end: 1974,
-  termEnd: {
-    kind: 'TermEnd.Resigned',
-    value: {
-      effectiveDate: 'August 9, 1974',
-      letterUrl:
-        'https://www.archives.gov/files/historical-docs/doc-content/images/nixon-resignation-letter.pdf',
-    },
-  },
-  president: {
-    kind: 'PresidentRef.Record',
-    value: {
-      id: 136,
-      name: 'Richard Nixon',
-      portraitUrl: nixonPortrait,
-      portraitCredit: 'Painted by James Anthony Wills in 1984',
-      terms: [{ kind: 'TermRef.Id', value: 37 }],
-    },
-  },
+  termEnd: resigned({
+    effectiveDate: 'August 9, 1974',
+    letterUrl:
+      'https://www.archives.gov/files/historical-docs/doc-content/images/nixon-resignation-letter.pdf',
+  }),
+  president: presidentRecord({
+    id: 136,
+    name: 'Richard Nixon',
+    portraitUrl: nixonPortrait,
+    portraitCredit: 'Painted by James Anthony Wills in 1984',
+    terms: [termId(37)],
+  }),
 };
 
 export const terms = [
@@ -806,16 +656,13 @@ const washington = {
   portraitUrl: washingtonPortrait,
   portraitCredit: 'Painted by Gilbert Stuart in 1803',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 1,
-        start: 1789,
-        end: 1797,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 101 },
-      },
-    },
+    termRecord({
+      id: 1,
+      start: 1789,
+      end: 1797,
+      termEnd: completed,
+      president: presidentId(101),
+    }),
   ],
 };
 
@@ -825,16 +672,13 @@ const adams = {
   portraitUrl: adamsPortrait,
   portraitCredit: 'Painted by Gilbert Stuart, about 1800 to 1815',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 2,
-        start: 1797,
-        end: 1801,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 102 },
-      },
-    },
+    termRecord({
+      id: 2,
+      start: 1797,
+      end: 1801,
+      termEnd: completed,
+      president: presidentId(102),
+    }),
   ],
 };
 
@@ -844,16 +688,13 @@ const jefferson = {
   portraitUrl: jeffersonPortrait,
   portraitCredit: 'Painted by Rembrandt Peale in 1800',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 3,
-        start: 1801,
-        end: 1809,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 103 },
-      },
-    },
+    termRecord({
+      id: 3,
+      start: 1801,
+      end: 1809,
+      termEnd: completed,
+      president: presidentId(103),
+    }),
   ],
 };
 
@@ -863,16 +704,13 @@ const madison = {
   portraitUrl: madisonPortrait,
   portraitCredit: 'Painted by John Vanderlyn in 1816',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 4,
-        start: 1809,
-        end: 1817,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 104 },
-      },
-    },
+    termRecord({
+      id: 4,
+      start: 1809,
+      end: 1817,
+      termEnd: completed,
+      president: presidentId(104),
+    }),
   ],
 };
 
@@ -882,16 +720,13 @@ const monroe = {
   portraitUrl: monroePortrait,
   portraitCredit: 'Painted by Samuel F. B. Morse, about 1819',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 5,
-        start: 1817,
-        end: 1825,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 105 },
-      },
-    },
+    termRecord({
+      id: 5,
+      start: 1817,
+      end: 1825,
+      termEnd: completed,
+      president: presidentId(105),
+    }),
   ],
 };
 
@@ -901,16 +736,13 @@ const quincyAdams = {
   portraitUrl: quincyAdamsPortrait,
   portraitCredit: 'Painted by George P. A. Healy in 1858',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 6,
-        start: 1825,
-        end: 1829,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 106 },
-      },
-    },
+    termRecord({
+      id: 6,
+      start: 1825,
+      end: 1829,
+      termEnd: completed,
+      president: presidentId(106),
+    }),
   ],
 };
 
@@ -920,16 +752,13 @@ const jackson = {
   portraitUrl: jacksonPortrait,
   portraitCredit: 'Painted by Ralph E. W. Earl',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 7,
-        start: 1829,
-        end: 1837,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 107 },
-      },
-    },
+    termRecord({
+      id: 7,
+      start: 1829,
+      end: 1837,
+      termEnd: completed,
+      president: presidentId(107),
+    }),
   ],
 };
 
@@ -939,16 +768,13 @@ const vanBuren = {
   portraitUrl: vanBurenPortrait,
   portraitCredit: 'Painted by George P. A. Healy in 1858',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 8,
-        start: 1837,
-        end: 1841,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 108 },
-      },
-    },
+    termRecord({
+      id: 8,
+      start: 1837,
+      end: 1841,
+      termEnd: completed,
+      president: presidentId(108),
+    }),
   ],
 };
 
@@ -958,26 +784,17 @@ const harrison = {
   portraitUrl: harrisonPortrait,
   portraitCredit: 'Painted by Albert Gallatin Hoit in 1840',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 9,
-        start: 1841,
-        end: 1841,
-        termEnd: {
-          kind: 'TermEnd.DiedInOffice',
-          value: {
-            date: 'April 4, 1841',
-            successorName: 'John Tyler',
-            reason: {
-              kind: 'DeathReason.Medical',
-              value: { reason: 'His doctors diagnosed pneumonia' },
-            },
-          },
-        },
-        president: { kind: 'PresidentRef.Id', value: 109 },
-      },
-    },
+    termRecord({
+      id: 9,
+      start: 1841,
+      end: 1841,
+      termEnd: diedInOffice({
+        date: 'April 4, 1841',
+        successorName: 'John Tyler',
+        reason: medical({ reason: 'His doctors diagnosed pneumonia' }),
+      }),
+      president: presidentId(109),
+    }),
   ],
 };
 
@@ -987,16 +804,13 @@ const tyler = {
   portraitUrl: tylerPortrait,
   portraitCredit: 'Painted by George P. A. Healy in 1859',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 10,
-        start: 1841,
-        end: 1845,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 110 },
-      },
-    },
+    termRecord({
+      id: 10,
+      start: 1841,
+      end: 1845,
+      termEnd: completed,
+      president: presidentId(110),
+    }),
   ],
 };
 
@@ -1006,16 +820,13 @@ const polk = {
   portraitUrl: polkPortrait,
   portraitCredit: 'Painted by George P. A. Healy in January and February 1846',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 11,
-        start: 1845,
-        end: 1849,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 111 },
-      },
-    },
+    termRecord({
+      id: 11,
+      start: 1845,
+      end: 1849,
+      termEnd: completed,
+      president: presidentId(111),
+    }),
   ],
 };
 
@@ -1025,26 +836,19 @@ const taylor = {
   portraitUrl: taylorPortrait,
   portraitCredit: 'Painted by Joseph Henry Bush in 1848',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 12,
-        start: 1849,
-        end: 1850,
-        termEnd: {
-          kind: 'TermEnd.DiedInOffice',
-          value: {
-            date: 'July 9, 1850',
-            successorName: 'Millard Fillmore',
-            reason: {
-              kind: 'DeathReason.Medical',
-              value: { reason: 'His doctors diagnosed acute gastroenteritis' },
-            },
-          },
-        },
-        president: { kind: 'PresidentRef.Id', value: 112 },
-      },
-    },
+    termRecord({
+      id: 12,
+      start: 1849,
+      end: 1850,
+      termEnd: diedInOffice({
+        date: 'July 9, 1850',
+        successorName: 'Millard Fillmore',
+        reason: medical({
+          reason: 'His doctors diagnosed acute gastroenteritis',
+        }),
+      }),
+      president: presidentId(112),
+    }),
   ],
 };
 
@@ -1054,16 +858,13 @@ const fillmore = {
   portraitUrl: fillmorePortrait,
   portraitCredit: 'Painted by George P. A. Healy in 1857',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 13,
-        start: 1850,
-        end: 1853,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 113 },
-      },
-    },
+    termRecord({
+      id: 13,
+      start: 1850,
+      end: 1853,
+      termEnd: completed,
+      president: presidentId(113),
+    }),
   ],
 };
 
@@ -1073,16 +874,13 @@ const pierce = {
   portraitUrl: piercePortrait,
   portraitCredit: 'Painted by George P. A. Healy in 1858',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 14,
-        start: 1853,
-        end: 1857,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 114 },
-      },
-    },
+    termRecord({
+      id: 14,
+      start: 1853,
+      end: 1857,
+      termEnd: completed,
+      president: presidentId(114),
+    }),
   ],
 };
 
@@ -1092,16 +890,13 @@ const buchanan = {
   portraitUrl: buchananPortrait,
   portraitCredit: 'Painted by George P. A. Healy in 1859',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 15,
-        start: 1857,
-        end: 1861,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 115 },
-      },
-    },
+    termRecord({
+      id: 15,
+      start: 1857,
+      end: 1861,
+      termEnd: completed,
+      president: presidentId(115),
+    }),
   ],
 };
 
@@ -1111,26 +906,17 @@ const lincoln = {
   portraitUrl: lincolnPortrait,
   portraitCredit: 'Painted by George P. A. Healy in 1869',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 16,
-        start: 1861,
-        end: 1865,
-        termEnd: {
-          kind: 'TermEnd.DiedInOffice',
-          value: {
-            date: 'April 15, 1865',
-            successorName: 'Andrew Johnson',
-            reason: {
-              kind: 'DeathReason.Assassination',
-              value: { assassin: 'John Wilkes Booth' },
-            },
-          },
-        },
-        president: { kind: 'PresidentRef.Id', value: 116 },
-      },
-    },
+    termRecord({
+      id: 16,
+      start: 1861,
+      end: 1865,
+      termEnd: diedInOffice({
+        date: 'April 15, 1865',
+        successorName: 'Andrew Johnson',
+        reason: assassination({ assassin: 'John Wilkes Booth' }),
+      }),
+      president: presidentId(116),
+    }),
   ],
 };
 
@@ -1140,16 +926,13 @@ const johnson = {
   portraitUrl: johnsonPortrait,
   portraitCredit: 'Painted by Washington Bogart Cooper, after 1866',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 17,
-        start: 1865,
-        end: 1869,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 117 },
-      },
-    },
+    termRecord({
+      id: 17,
+      start: 1865,
+      end: 1869,
+      termEnd: completed,
+      president: presidentId(117),
+    }),
   ],
 };
 
@@ -1159,16 +942,13 @@ const grant = {
   portraitUrl: grantPortrait,
   portraitCredit: 'Painted by Thomas Le Clear, between 1875 and 1885',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 18,
-        start: 1869,
-        end: 1877,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 118 },
-      },
-    },
+    termRecord({
+      id: 18,
+      start: 1869,
+      end: 1877,
+      termEnd: completed,
+      president: presidentId(118),
+    }),
   ],
 };
 
@@ -1178,16 +958,13 @@ const hayes = {
   portraitUrl: hayesPortrait,
   portraitCredit: 'Painted by Daniel Huntington in 1884',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 19,
-        start: 1877,
-        end: 1881,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 119 },
-      },
-    },
+    termRecord({
+      id: 19,
+      start: 1877,
+      end: 1881,
+      termEnd: completed,
+      president: presidentId(119),
+    }),
   ],
 };
 
@@ -1197,26 +974,17 @@ const garfield = {
   portraitUrl: garfieldPortrait,
   portraitCredit: 'Painted by Calvin Curtis in 1881',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 20,
-        start: 1881,
-        end: 1881,
-        termEnd: {
-          kind: 'TermEnd.DiedInOffice',
-          value: {
-            date: 'September 19, 1881',
-            successorName: 'Chester A. Arthur',
-            reason: {
-              kind: 'DeathReason.Assassination',
-              value: { assassin: 'Charles Guiteau' },
-            },
-          },
-        },
-        president: { kind: 'PresidentRef.Id', value: 120 },
-      },
-    },
+    termRecord({
+      id: 20,
+      start: 1881,
+      end: 1881,
+      termEnd: diedInOffice({
+        date: 'September 19, 1881',
+        successorName: 'Chester A. Arthur',
+        reason: assassination({ assassin: 'Charles Guiteau' }),
+      }),
+      president: presidentId(120),
+    }),
   ],
 };
 
@@ -1226,16 +994,13 @@ const arthur = {
   portraitUrl: arthurPortrait,
   portraitCredit: 'Painted by Daniel Huntington in 1885',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 21,
-        start: 1881,
-        end: 1885,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 121 },
-      },
-    },
+    termRecord({
+      id: 21,
+      start: 1881,
+      end: 1885,
+      termEnd: completed,
+      president: presidentId(121),
+    }),
   ],
 };
 
@@ -1245,26 +1010,20 @@ const cleveland = {
   portraitUrl: clevelandPortrait,
   portraitCredit: 'Painted by Eastman Johnson in 1884',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 22,
-        start: 1885,
-        end: 1889,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 122 },
-      },
-    },
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 24,
-        start: 1893,
-        end: 1897,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 122 },
-      },
-    },
+    termRecord({
+      id: 22,
+      start: 1885,
+      end: 1889,
+      termEnd: completed,
+      president: presidentId(122),
+    }),
+    termRecord({
+      id: 24,
+      start: 1893,
+      end: 1897,
+      termEnd: completed,
+      president: presidentId(122),
+    }),
   ],
 };
 
@@ -1274,16 +1033,13 @@ const benjaminHarrison = {
   portraitUrl: benjaminHarrisonPortrait,
   portraitCredit: 'Painted by Eastman Johnson in 1895',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 23,
-        start: 1889,
-        end: 1893,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 123 },
-      },
-    },
+    termRecord({
+      id: 23,
+      start: 1889,
+      end: 1893,
+      termEnd: completed,
+      president: presidentId(123),
+    }),
   ],
 };
 
@@ -1293,26 +1049,17 @@ const mckinley = {
   portraitUrl: mckinleyPortrait,
   portraitCredit: 'Painted by Harriet Anderson Stubbs Murphy in 1902',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 25,
-        start: 1897,
-        end: 1901,
-        termEnd: {
-          kind: 'TermEnd.DiedInOffice',
-          value: {
-            date: 'September 14, 1901',
-            successorName: 'Theodore Roosevelt',
-            reason: {
-              kind: 'DeathReason.Assassination',
-              value: { assassin: 'Leon Czolgosz' },
-            },
-          },
-        },
-        president: { kind: 'PresidentRef.Id', value: 124 },
-      },
-    },
+    termRecord({
+      id: 25,
+      start: 1897,
+      end: 1901,
+      termEnd: diedInOffice({
+        date: 'September 14, 1901',
+        successorName: 'Theodore Roosevelt',
+        reason: assassination({ assassin: 'Leon Czolgosz' }),
+      }),
+      president: presidentId(124),
+    }),
   ],
 };
 
@@ -1322,16 +1069,13 @@ const roosevelt = {
   portraitUrl: rooseveltPortrait,
   portraitCredit: 'Painted by John Singer Sargent in 1903',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 26,
-        start: 1901,
-        end: 1909,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 125 },
-      },
-    },
+    termRecord({
+      id: 26,
+      start: 1901,
+      end: 1909,
+      termEnd: completed,
+      president: presidentId(125),
+    }),
   ],
 };
 
@@ -1341,16 +1085,13 @@ const taft = {
   portraitUrl: taftPortrait,
   portraitCredit: 'Painted by Anders Zorn in 1911',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 27,
-        start: 1909,
-        end: 1913,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 126 },
-      },
-    },
+    termRecord({
+      id: 27,
+      start: 1909,
+      end: 1913,
+      termEnd: completed,
+      president: presidentId(126),
+    }),
   ],
 };
 
@@ -1360,16 +1101,13 @@ const wilson = {
   portraitUrl: wilsonPortrait,
   portraitCredit: 'Painted by Frank Graham Cootes in 1913',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 28,
-        start: 1913,
-        end: 1921,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 127 },
-      },
-    },
+    termRecord({
+      id: 28,
+      start: 1913,
+      end: 1921,
+      termEnd: completed,
+      president: presidentId(127),
+    }),
   ],
 };
 
@@ -1379,26 +1117,17 @@ const harding = {
   portraitUrl: hardingPortrait,
   portraitCredit: 'Painted by Edmund Hodgson Smart in June 1922',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 29,
-        start: 1921,
-        end: 1923,
-        termEnd: {
-          kind: 'TermEnd.DiedInOffice',
-          value: {
-            date: 'August 2, 1923',
-            successorName: 'Calvin Coolidge',
-            reason: {
-              kind: 'DeathReason.Medical',
-              value: { reason: 'Likely a heart attack' },
-            },
-          },
-        },
-        president: { kind: 'PresidentRef.Id', value: 128 },
-      },
-    },
+    termRecord({
+      id: 29,
+      start: 1921,
+      end: 1923,
+      termEnd: diedInOffice({
+        date: 'August 2, 1923',
+        successorName: 'Calvin Coolidge',
+        reason: medical({ reason: 'Likely a heart attack' }),
+      }),
+      president: presidentId(128),
+    }),
   ],
 };
 
@@ -1408,16 +1137,13 @@ const coolidge = {
   portraitUrl: coolidgePortrait,
   portraitCredit: 'Painted by Philip de László in 1926',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 30,
-        start: 1923,
-        end: 1929,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 129 },
-      },
-    },
+    termRecord({
+      id: 30,
+      start: 1923,
+      end: 1929,
+      termEnd: completed,
+      president: presidentId(129),
+    }),
   ],
 };
 
@@ -1427,16 +1153,13 @@ const hoover = {
   portraitUrl: hooverPortrait,
   portraitCredit: 'Painted by Edmund Charles Tarbell in 1921',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 31,
-        start: 1929,
-        end: 1933,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 130 },
-      },
-    },
+    termRecord({
+      id: 31,
+      start: 1929,
+      end: 1933,
+      termEnd: completed,
+      president: presidentId(130),
+    }),
   ],
 };
 
@@ -1446,26 +1169,17 @@ const franklinRoosevelt = {
   portraitUrl: franklinRooseveltPortrait,
   portraitCredit: 'Painted by Douglas Chandor in 1945',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 32,
-        start: 1933,
-        end: 1945,
-        termEnd: {
-          kind: 'TermEnd.DiedInOffice',
-          value: {
-            date: 'April 12, 1945',
-            successorName: 'Harry S. Truman',
-            reason: {
-              kind: 'DeathReason.Medical',
-              value: { reason: 'Cerebral hemorrhage' },
-            },
-          },
-        },
-        president: { kind: 'PresidentRef.Id', value: 131 },
-      },
-    },
+    termRecord({
+      id: 32,
+      start: 1933,
+      end: 1945,
+      termEnd: diedInOffice({
+        date: 'April 12, 1945',
+        successorName: 'Harry S. Truman',
+        reason: medical({ reason: 'Cerebral hemorrhage' }),
+      }),
+      president: presidentId(131),
+    }),
   ],
 };
 
@@ -1475,16 +1189,13 @@ const truman = {
   portraitUrl: trumanPortrait,
   portraitCredit: 'Painted by Greta Kempton in 1947',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 33,
-        start: 1945,
-        end: 1953,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 132 },
-      },
-    },
+    termRecord({
+      id: 33,
+      start: 1945,
+      end: 1953,
+      termEnd: completed,
+      president: presidentId(132),
+    }),
   ],
 };
 
@@ -1494,16 +1205,13 @@ const eisenhower = {
   portraitUrl: eisenhowerPortrait,
   portraitCredit: 'Painted by Thomas Edgar Stephens in 1947',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 34,
-        start: 1953,
-        end: 1961,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 133 },
-      },
-    },
+    termRecord({
+      id: 34,
+      start: 1953,
+      end: 1961,
+      termEnd: completed,
+      president: presidentId(133),
+    }),
   ],
 };
 
@@ -1513,26 +1221,17 @@ const kennedy = {
   portraitUrl: kennedyPortrait,
   portraitCredit: 'Painted by Aaron Shikler in 1970',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 35,
-        start: 1961,
-        end: 1963,
-        termEnd: {
-          kind: 'TermEnd.DiedInOffice',
-          value: {
-            date: 'November 22, 1963',
-            successorName: 'Lyndon B. Johnson',
-            reason: {
-              kind: 'DeathReason.Assassination',
-              value: { assassin: 'Lee Harvey Oswald' },
-            },
-          },
-        },
-        president: { kind: 'PresidentRef.Id', value: 134 },
-      },
-    },
+    termRecord({
+      id: 35,
+      start: 1961,
+      end: 1963,
+      termEnd: diedInOffice({
+        date: 'November 22, 1963',
+        successorName: 'Lyndon B. Johnson',
+        reason: assassination({ assassin: 'Lee Harvey Oswald' }),
+      }),
+      president: presidentId(134),
+    }),
   ],
 };
 
@@ -1542,16 +1241,13 @@ const lyndonJohnson = {
   portraitUrl: lyndonJohnsonPortrait,
   portraitCredit: 'Painted by Elizabeth Shoumatoff in 1968',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 36,
-        start: 1963,
-        end: 1969,
-        termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 135 },
-      },
-    },
+    termRecord({
+      id: 36,
+      start: 1963,
+      end: 1969,
+      termEnd: completed,
+      president: presidentId(135),
+    }),
   ],
 };
 
@@ -1561,143 +1257,137 @@ const nixon = {
   portraitUrl: nixonPortrait,
   portraitCredit: 'Painted by James Anthony Wills in 1984',
   terms: [
-    {
-      kind: 'TermRef.Record',
-      value: {
-        id: 37,
-        start: 1969,
-        end: 1974,
-        termEnd: {
-          kind: 'TermEnd.Resigned',
-          value: {
-            effectiveDate: 'August 9, 1974',
-            letterUrl:
-              'https://www.archives.gov/files/historical-docs/doc-content/images/nixon-resignation-letter.pdf',
-          },
-        },
-        president: { kind: 'PresidentRef.Id', value: 136 },
-      },
-    },
+    termRecord({
+      id: 37,
+      start: 1969,
+      end: 1974,
+      termEnd: resigned({
+        effectiveDate: 'August 9, 1974',
+        letterUrl:
+          'https://www.archives.gov/files/historical-docs/doc-content/images/nixon-resignation-letter.pdf',
+      }),
+      president: presidentId(136),
+    }),
   ],
 };
 
 export const responses: Readonly<Record<string, unknown>> = {
-  '/terms/1': { kind: 'Option.Some', value: term1 },
-  '/terms/2': { kind: 'Option.Some', value: term2 },
-  '/terms/3': { kind: 'Option.Some', value: term3 },
-  '/terms/4': { kind: 'Option.Some', value: term4 },
-  '/terms/5': { kind: 'Option.Some', value: term5 },
-  '/terms/6': { kind: 'Option.Some', value: term6 },
-  '/terms/7': { kind: 'Option.Some', value: term7 },
-  '/terms/8': { kind: 'Option.Some', value: term8 },
-  '/terms/9': { kind: 'Option.Some', value: term9 },
-  '/terms/10': { kind: 'Option.Some', value: term10 },
-  '/terms/11': { kind: 'Option.Some', value: term11 },
-  '/terms/12': { kind: 'Option.Some', value: term12 },
-  '/terms/13': { kind: 'Option.Some', value: term13 },
-  '/terms/14': { kind: 'Option.Some', value: term14 },
-  '/terms/15': { kind: 'Option.Some', value: term15 },
-  '/terms/16': { kind: 'Option.Some', value: term16 },
-  '/terms/17': { kind: 'Option.Some', value: term17 },
-  '/terms/18': { kind: 'Option.Some', value: term18 },
-  '/terms/19': { kind: 'Option.Some', value: term19 },
-  '/terms/20': { kind: 'Option.Some', value: term20 },
-  '/terms/21': { kind: 'Option.Some', value: term21 },
-  '/terms/22': { kind: 'Option.Some', value: term22 },
-  '/terms/23': { kind: 'Option.Some', value: term23 },
-  '/terms/24': { kind: 'Option.Some', value: term24 },
-  '/terms/25': { kind: 'Option.Some', value: term25 },
-  '/terms/26': { kind: 'Option.Some', value: term26 },
-  '/terms/27': { kind: 'Option.Some', value: term27 },
-  '/terms/28': { kind: 'Option.Some', value: term28 },
-  '/terms/29': { kind: 'Option.Some', value: term29 },
-  '/terms/30': { kind: 'Option.Some', value: term30 },
-  '/terms/31': { kind: 'Option.Some', value: term31 },
-  '/terms/32': { kind: 'Option.Some', value: term32 },
-  '/terms/33': { kind: 'Option.Some', value: term33 },
-  '/terms/34': { kind: 'Option.Some', value: term34 },
-  '/terms/35': { kind: 'Option.Some', value: term35 },
-  '/terms/36': { kind: 'Option.Some', value: term36 },
-  '/terms/37': { kind: 'Option.Some', value: term37 },
-  '/terms/38': { kind: 'Option.None', value: null },
+  '/terms/1': some(term1),
+  '/terms/2': some(term2),
+  '/terms/3': some(term3),
+  '/terms/4': some(term4),
+  '/terms/5': some(term5),
+  '/terms/6': some(term6),
+  '/terms/7': some(term7),
+  '/terms/8': some(term8),
+  '/terms/9': some(term9),
+  '/terms/10': some(term10),
+  '/terms/11': some(term11),
+  '/terms/12': some(term12),
+  '/terms/13': some(term13),
+  '/terms/14': some(term14),
+  '/terms/15': some(term15),
+  '/terms/16': some(term16),
+  '/terms/17': some(term17),
+  '/terms/18': some(term18),
+  '/terms/19': some(term19),
+  '/terms/20': some(term20),
+  '/terms/21': some(term21),
+  '/terms/22': some(term22),
+  '/terms/23': some(term23),
+  '/terms/24': some(term24),
+  '/terms/25': some(term25),
+  '/terms/26': some(term26),
+  '/terms/27': some(term27),
+  '/terms/28': some(term28),
+  '/terms/29': some(term29),
+  '/terms/30': some(term30),
+  '/terms/31': some(term31),
+  '/terms/32': some(term32),
+  '/terms/33': some(term33),
+  '/terms/34': some(term34),
+  '/terms/35': some(term35),
+  '/terms/36': some(term36),
+  '/terms/37': some(term37),
+  '/terms/38': none,
 
-  '/terms/1/predecessor': { kind: 'Option.None', value: null },
-  '/terms/2/predecessor': { kind: 'Option.Some', value: term1 },
-  '/terms/3/predecessor': { kind: 'Option.Some', value: term2 },
-  '/terms/4/predecessor': { kind: 'Option.Some', value: term3 },
-  '/terms/5/predecessor': { kind: 'Option.Some', value: term4 },
-  '/terms/6/predecessor': { kind: 'Option.Some', value: term5 },
-  '/terms/7/predecessor': { kind: 'Option.Some', value: term6 },
-  '/terms/8/predecessor': { kind: 'Option.Some', value: term7 },
-  '/terms/9/predecessor': { kind: 'Option.Some', value: term8 },
-  '/terms/10/predecessor': { kind: 'Option.Some', value: term9 },
-  '/terms/11/predecessor': { kind: 'Option.Some', value: term10 },
-  '/terms/12/predecessor': { kind: 'Option.Some', value: term11 },
-  '/terms/13/predecessor': { kind: 'Option.Some', value: term12 },
-  '/terms/14/predecessor': { kind: 'Option.Some', value: term13 },
-  '/terms/15/predecessor': { kind: 'Option.Some', value: term14 },
-  '/terms/16/predecessor': { kind: 'Option.Some', value: term15 },
-  '/terms/17/predecessor': { kind: 'Option.Some', value: term16 },
-  '/terms/18/predecessor': { kind: 'Option.Some', value: term17 },
-  '/terms/19/predecessor': { kind: 'Option.Some', value: term18 },
-  '/terms/20/predecessor': { kind: 'Option.Some', value: term19 },
-  '/terms/21/predecessor': { kind: 'Option.Some', value: term20 },
-  '/terms/22/predecessor': { kind: 'Option.Some', value: term21 },
-  '/terms/23/predecessor': { kind: 'Option.Some', value: term22 },
-  '/terms/24/predecessor': { kind: 'Option.Some', value: term23 },
-  '/terms/25/predecessor': { kind: 'Option.Some', value: term24 },
-  '/terms/26/predecessor': { kind: 'Option.Some', value: term25 },
-  '/terms/27/predecessor': { kind: 'Option.Some', value: term26 },
-  '/terms/28/predecessor': { kind: 'Option.Some', value: term27 },
-  '/terms/29/predecessor': { kind: 'Option.Some', value: term28 },
-  '/terms/30/predecessor': { kind: 'Option.Some', value: term29 },
-  '/terms/31/predecessor': { kind: 'Option.Some', value: term30 },
-  '/terms/32/predecessor': { kind: 'Option.Some', value: term31 },
-  '/terms/33/predecessor': { kind: 'Option.Some', value: term32 },
-  '/terms/34/predecessor': { kind: 'Option.Some', value: term33 },
-  '/terms/35/predecessor': { kind: 'Option.Some', value: term34 },
-  '/terms/36/predecessor': { kind: 'Option.Some', value: term35 },
-  '/terms/37/predecessor': { kind: 'Option.Some', value: term36 },
-  '/terms/38/predecessor': { kind: 'Option.Some', value: term37 },
+  '/terms/1/predecessor': none,
+  '/terms/2/predecessor': some(term1),
+  '/terms/3/predecessor': some(term2),
+  '/terms/4/predecessor': some(term3),
+  '/terms/5/predecessor': some(term4),
+  '/terms/6/predecessor': some(term5),
+  '/terms/7/predecessor': some(term6),
+  '/terms/8/predecessor': some(term7),
+  '/terms/9/predecessor': some(term8),
+  '/terms/10/predecessor': some(term9),
+  '/terms/11/predecessor': some(term10),
+  '/terms/12/predecessor': some(term11),
+  '/terms/13/predecessor': some(term12),
+  '/terms/14/predecessor': some(term13),
+  '/terms/15/predecessor': some(term14),
+  '/terms/16/predecessor': some(term15),
+  '/terms/17/predecessor': some(term16),
+  '/terms/18/predecessor': some(term17),
+  '/terms/19/predecessor': some(term18),
+  '/terms/20/predecessor': some(term19),
+  '/terms/21/predecessor': some(term20),
+  '/terms/22/predecessor': some(term21),
+  '/terms/23/predecessor': some(term22),
+  '/terms/24/predecessor': some(term23),
+  '/terms/25/predecessor': some(term24),
+  '/terms/26/predecessor': some(term25),
+  '/terms/27/predecessor': some(term26),
+  '/terms/28/predecessor': some(term27),
+  '/terms/29/predecessor': some(term28),
+  '/terms/30/predecessor': some(term29),
+  '/terms/31/predecessor': some(term30),
+  '/terms/32/predecessor': some(term31),
+  '/terms/33/predecessor': some(term32),
+  '/terms/34/predecessor': some(term33),
+  '/terms/35/predecessor': some(term34),
+  '/terms/36/predecessor': some(term35),
+  '/terms/37/predecessor': some(term36),
+  '/terms/38/predecessor': some(term37),
 
-  '/terms/1/successor': { kind: 'Option.Some', value: term2 },
-  '/terms/2/successor': { kind: 'Option.Some', value: term3 },
-  '/terms/3/successor': { kind: 'Option.Some', value: term4 },
-  '/terms/4/successor': { kind: 'Option.Some', value: term5 },
-  '/terms/5/successor': { kind: 'Option.Some', value: term6 },
-  '/terms/6/successor': { kind: 'Option.Some', value: term7 },
-  '/terms/7/successor': { kind: 'Option.Some', value: term8 },
-  '/terms/8/successor': { kind: 'Option.Some', value: term9 },
-  '/terms/9/successor': { kind: 'Option.Some', value: term10 },
-  '/terms/10/successor': { kind: 'Option.Some', value: term11 },
-  '/terms/11/successor': { kind: 'Option.Some', value: term12 },
-  '/terms/12/successor': { kind: 'Option.Some', value: term13 },
-  '/terms/13/successor': { kind: 'Option.Some', value: term14 },
-  '/terms/14/successor': { kind: 'Option.Some', value: term15 },
-  '/terms/15/successor': { kind: 'Option.Some', value: term16 },
-  '/terms/16/successor': { kind: 'Option.Some', value: term17 },
-  '/terms/17/successor': { kind: 'Option.Some', value: term18 },
-  '/terms/18/successor': { kind: 'Option.Some', value: term19 },
-  '/terms/19/successor': { kind: 'Option.Some', value: term20 },
-  '/terms/20/successor': { kind: 'Option.Some', value: term21 },
-  '/terms/21/successor': { kind: 'Option.Some', value: term22 },
-  '/terms/22/successor': { kind: 'Option.Some', value: term23 },
-  '/terms/23/successor': { kind: 'Option.Some', value: term24 },
-  '/terms/24/successor': { kind: 'Option.Some', value: term25 },
-  '/terms/25/successor': { kind: 'Option.Some', value: term26 },
-  '/terms/26/successor': { kind: 'Option.Some', value: term27 },
-  '/terms/27/successor': { kind: 'Option.Some', value: term28 },
-  '/terms/28/successor': { kind: 'Option.Some', value: term29 },
-  '/terms/29/successor': { kind: 'Option.Some', value: term30 },
-  '/terms/30/successor': { kind: 'Option.Some', value: term31 },
-  '/terms/31/successor': { kind: 'Option.Some', value: term32 },
-  '/terms/32/successor': { kind: 'Option.Some', value: term33 },
-  '/terms/33/successor': { kind: 'Option.Some', value: term34 },
-  '/terms/34/successor': { kind: 'Option.Some', value: term35 },
-  '/terms/35/successor': { kind: 'Option.Some', value: term36 },
-  '/terms/36/successor': { kind: 'Option.Some', value: term37 },
-  '/terms/37/successor': { kind: 'Option.None', value: null },
-  '/terms/38/successor': { kind: 'Option.None', value: null },
+  '/terms/1/successor': some(term2),
+  '/terms/2/successor': some(term3),
+  '/terms/3/successor': some(term4),
+  '/terms/4/successor': some(term5),
+  '/terms/5/successor': some(term6),
+  '/terms/6/successor': some(term7),
+  '/terms/7/successor': some(term8),
+  '/terms/8/successor': some(term9),
+  '/terms/9/successor': some(term10),
+  '/terms/10/successor': some(term11),
+  '/terms/11/successor': some(term12),
+  '/terms/12/successor': some(term13),
+  '/terms/13/successor': some(term14),
+  '/terms/14/successor': some(term15),
+  '/terms/15/successor': some(term16),
+  '/terms/16/successor': some(term17),
+  '/terms/17/successor': some(term18),
+  '/terms/18/successor': some(term19),
+  '/terms/19/successor': some(term20),
+  '/terms/20/successor': some(term21),
+  '/terms/21/successor': some(term22),
+  '/terms/22/successor': some(term23),
+  '/terms/23/successor': some(term24),
+  '/terms/24/successor': some(term25),
+  '/terms/25/successor': some(term26),
+  '/terms/26/successor': some(term27),
+  '/terms/27/successor': some(term28),
+  '/terms/28/successor': some(term29),
+  '/terms/29/successor': some(term30),
+  '/terms/30/successor': some(term31),
+  '/terms/31/successor': some(term32),
+  '/terms/32/successor': some(term33),
+  '/terms/33/successor': some(term34),
+  '/terms/34/successor': some(term35),
+  '/terms/35/successor': some(term36),
+  '/terms/36/successor': some(term37),
+  '/terms/37/successor': none,
+  '/terms/38/successor': none,
 
   '/presidents': [
     washington,
