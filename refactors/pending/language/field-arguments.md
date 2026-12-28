@@ -17,7 +17,7 @@ We should let an argument read a field on the current record. The argument gets 
 
 ## Why the leading dot?
 
-[Upstream](https://github.com/isographlabs/isograph/blob/262ee53df/crates/isograph_lang_types/src/declarations/selection_argument.rs#L49-L61) accepts variables and input values. In [i2](../../../crates/isograph_parser/src/arguments.rs#L393-L423), `successor(1)` in argument position already means a constructor. Resolving it as a field when a field exists would let a new declaration change an existing program.
+[Upstream](https://github.com/isographlabs/isograph/blob/262ee53df/crates/isograph_lang_types/src/declarations/selection_argument.rs#L49-L61) accepts variables and input values. In [i2](../../../crates/isograph_parser/src/arguments.rs#L394-L413), `successor(1)` in argument position already means a constructor. Resolving it as a field when a field exists would let a new declaration change an existing program.
 
 - `president(number)` reads a parameter. `president(.number)` reads a field on the parent of `president`.
 - `president(.successor(1).id)` reads `successor` on that parent and `id` on the successor. The second dot follows the [dotted selection proposal](dotted-selections.md).
@@ -43,7 +43,7 @@ field Root.Compare(number: Number) {
 
 Suppose the local index returns Washington and his successor’s ID is 2. The second selection calls `president(2)`. Only `localPresident` and `president` need to exist on `Root`. The lookup of `successor` starts on Washington. The reader receives both `first` and `second`.
 
-The proposed `%` prefix introduces a reference to a selection result. The [lexer](../../../crates/isograph_parser/src/token_kind.rs#L7-L86) leaves that character available. In the example, `next` is the alias. Writing `%first.successor.id` is an error. Removing `id` also makes the reference invalid. A reference never adds an unrequested child to an existing selection. In the example, the ID must pass through two readers before the call to `president`.
+The proposed `%` prefix introduces a reference to a selection result. The [lexer](../../../crates/isograph_parser/src/token_kind.rs#L15-L78) leaves that character available. In the example, `next` is the alias. Writing `%first.successor.id` is an error. Removing `id` also makes the reference invalid. A reference never adds an unrequested child to an existing selection. In the example, the ID must pass through two readers before the call to `president`.
 
 - `president(number)` uses a parameter.
 - `president(.number)` requests a field on the current record without adding it to the component’s data.
@@ -88,7 +88,7 @@ This distinction limits the first useful experiment. Whole references such as `%
 
 ## How do dependencies affect construction?
 
-The planner orders producers before consumers. In `Search`, it must obtain the language before starting the part of `results` that can construct rows. A parent can call `constructRecord` synchronously, so discovering that dependency when the first row runs is too late. The [nested plan](../../../crates/isograph_compiler/src/execution_plan.rs#L439-L493) needs the captured values in a stable order. Every row receives the language captured for that execution. A reusable plan cannot store one viewer’s actual language.
+The planner orders producers before consumers. In `Search`, it must obtain the language before starting the part of `results` that can construct rows. A parent can call `constructRecord` synchronously, so discovering that dependency when the first row runs is too late. The [nested plan](../../../crates/isograph_compiler/src/execution_plan.rs#L769-L826) needs the captured values in a stable order. Every row receives the language captured for that execution. A reusable plan cannot store one viewer’s actual language.
 
 A reference identifies a particular reader result, including its projection. Two aliases bound to the same result can share the consumer. Two projections on one constructed field can yield different values. Keying the consumer by the producer’s field name alone would merge those calls incorrectly. An alias rename with all uses updated preserves sharing.
 
@@ -101,18 +101,20 @@ Completion after `%` lists visible aliases. Completion after `%first.` lists onl
 
 ## What happens in Presidents?
 
-The [demo](../../../demos/presidents/src/data-layer/fields.ts#L89-L117) already fetches the successor’s entire record. To show the successor’s card, the page can select it directly today.
+The [demo](../../../demos/presidents/src/data-layer/fields.ts#L240-L257) already fetches the successor’s entire record. To show the successor’s card, the page can select it directly today.
 
 ```text
 // from demos/presidents/src/application/pages/GalleryPage.tsx
-    successor: neighbor(number, Neighbor.Successor) {
-      Card
+    successor: neighbor(termId, Neighbor.Successor) {
+      when Some {
+        Card
+      }
     }
 ```
 
-The proposed type check rejects `president(.neighbor(1, Neighbor.Successor).number)`. The [neighbor reader](../../../demos/presidents/src/data-layer/promisedRecord.ts#L28-L48) would give the path type `PromiseWrapper<number | null>`. The lookup can fail or find no successor. `president` needs a number. Even if we waited and extracted the number, the second call would fetch the same president again.
+The proposed type check rejects `president(.neighbor(1, Neighbor.Successor).number)`. The [neighbor reader](../../../demos/presidents/src/data-layer/promisedRecord.ts#L8-L16) would give the path type `PromiseWrapper<number | null>`. The lookup can fail or find no successor. `president` needs a number. Even if we waited and extracted the number, the second call would fetch the same president again.
 
-If a second operation genuinely depends on that number, a field on `President` can select `number` and start the operation when the record arrives. [The predecessor field](../../../demos/presidents/src/data-layer/fields.ts#L119-L137) already works this way. When there is no record the nested field never runs. If the consumer needs to observe absence or failure itself, its parameter must accept the whole result.
+If a second operation genuinely depends on that number, a field on `President` can select `number` and start the operation when the record arrives. [The predecessor field](../../../demos/presidents/src/data-layer/fields.ts#L259-L272) already works this way. When there is no record the nested field never runs. If the consumer needs to observe absence or failure itself, its parameter must accept the whole result.
 
 A better use in the demo would be `portraitAtSize(.number, 136)` on `President`. The [number field](../../../demos/presidents/src/data-layer/fields.ts#L14-L21) returns a number immediately. This lets a reusable image lookup take its ID from the record and its width from the caller.
 
@@ -120,15 +122,15 @@ A better use in the demo would be `portraitAtSize(.number, 136)` on `President`.
 
 A field with `to President` can give its reader a promise wrapper of a president, with or without a selection set. The type after `to` is therefore not the type of the value. Inferring the argument type from `to` would be unsound even for a single segment.
 
-I propose checking the field path, type arguments and parameter positions in iso. The host generator would also check that the complete reader output is assignable to the parameter type after substitution. In TypeScript the check must use the [generated output type](../../../crates/typescript_artifacts/src/output_type.rs#L58-L79) before the execution plan erases values to `unknown`. An error known only to TypeScript would initially appear in generated code. Getting that error in iso would require a declared output contract or host type information.
+I propose checking the field path, type arguments and parameter positions in iso. The host generator would also check that the complete reader output is assignable to the parameter type after substitution. In TypeScript the check must use the [generated output type](../../../crates/typescript_artifacts/src/output_type.rs#L31-L75) before the execution plan erases values to `unknown`. An error known only to TypeScript would initially appear in generated code. Getting that error in iso would require a declared output contract or host type information.
 
 Completion after a leading dot lists fields on the current parent. After `.successor(1).` it lists fields on the declared target. Each segment has its own resolution path for hover and definition, even if the next segment is incomplete.
 
 ## How would the plan run?
 
-- The [planner](../../../crates/isograph_compiler/src/execution_plan.rs#L288-L323) would visit argument dependencies before the consuming field. A finite expression such as `double(.double(1))` calls one field twice. A declaration of `a` that depends on `b(.a)` on the same record forms a cycle and must fail. An ordinary selection and an argument that request the same result share construction and cleanup.
-- The consumer refers to the producer’s reader result by position in the current record’s values. An entrypoint variable indexes a different array. The [executor](../../../libs/isograph-runtime/src/executionPlan.ts#L321-L350) would need to pass the record’s values into argument substitution alongside the entrypoint variables. A direct reference needs no name lookup or record cache.
-- If the consumer forwards that argument to a nested record, the nested plan must receive the original value. Index 0 in a child can mean something entirely different. The [nested call](../../../libs/isograph-runtime/src/executionPlan.ts#L298-L318) currently passes only entrypoint variables and the child record. It would need to pass the referenced parent values too.
+- The [planner](../../../crates/isograph_compiler/src/execution_plan.rs#L440-L498) would visit argument dependencies before the consuming field. A finite expression such as `double(.double(1))` calls one field twice. A declaration of `a` that depends on `b(.a)` on the same record forms a cycle and must fail. An ordinary selection and an argument that request the same result share construction and cleanup.
+- The consumer refers to the producer’s reader result by position in the current record’s values. An entrypoint variable indexes a different array. The [executor](../../../libs/isograph-runtime/src/executionPlan.ts#L565-L595) would need to pass the record’s values into argument substitution alongside the entrypoint variables. A direct reference needs no name lookup or record cache.
+- If the consumer forwards that argument to a nested record, the nested plan must receive the original value. Index 0 in a child can mean something entirely different. The [nested call](../../../libs/isograph-runtime/src/executionPlan.ts#L483-L503) currently passes the entrypoint variables, the globals, the child record and an empty list of captured values. It would need to pass the referenced parent values too.
 - Identical paths on one record can share a result. Sharing `president(.selectedNumber)` with `president(2)` when the field returns 2 is decided by the [store](../runtime/store.md). A later edit does not rerun either constructor. If the producer returns a getter, the consumer receives the getter itself.
 
 ## When should we revisit this?
