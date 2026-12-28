@@ -1,10 +1,10 @@
 # Local updates
 
-A value that changes in the browser, such as a text that the user edits, belongs in a cell. A field constructs the cell, and every component that selects the field reads the same cell. When one component sets it, all of them render again.
+A value that changes in the browser, such as a text that the user edits, belongs in a cell. A field constructs the cell, and every component that selects the field on the same record reads the same cell. When one component sets it, all of them render again.
 
 ## A cell in memory
 
-Isograph exports the type `Cell`, but no function that creates one. This is such a function:
+`@isograph/runtime` exports the type `Cell`, but no function that creates a cell in memory. This is such a function:
 
 ```ts title="src/data/createCell.ts"
 import type { Cell } from '@isograph/runtime';
@@ -29,7 +29,7 @@ export function createCell<T>(initial: T): Cell<T> {
 
 - `getUnsafe` returns the current value. The caller does not learn about later values.
 - `set` replaces the value and tells every subscriber.
-- `subscribe` returns the current value and a function that ends the subscription.
+- `subscribe` returns a pair of the current value and a function that ends the subscription. `onChange` receives each later value.
 
 This field creates a cell that starts with the tagline of a pet. It has no `to`, so its function returns the cell itself. Its name is `taglineCell`, because `Pet` already has the member `tagline`:
 
@@ -90,7 +90,7 @@ Isograph constructs a field once for each record of a page, so all components on
 
 - The pet is in two places. If a page selects `pet(id)` and `pets`, and the pet is in both responses, Isograph has two records and constructs `taglineCell` on each of them. Isograph does not compare IDs.
 - The pet is on another page.
-- Another field needs the cell, and a component selects that field behind [`fn`](./loadable-fields.md#fields-that-the-page-already-has). Each call constructs a new cell for it.
+- Another field selects `taglineCell`, and a component selects that field behind [`fn`](./loadable-fields.md#fields-that-the-page-already-has). Each call of the function constructs a new cell for that field.
 
 To share a cell between all of them, keep the cells in a map outside the fields, with the ID of the pet as the key.
 
@@ -138,7 +138,7 @@ The second argument of `createStoredCell` is the value for a key that is not in 
 
 ## Outside React
 
-A function that is not a component calls `cell.subscribe(onChange)`. The call returns a pair of the current value and a cleanup, and `onChange` receives each later value. The field that subscribes declares `@disposable` and ends the subscription in its cleanup:
+A function that is not a component calls `cell.subscribe(onChange)`. The field that subscribes declares `@disposable` and ends the subscription in its cleanup:
 
 ```ts title="src/pets/TaglineTitle.ts"
 import { iso } from '../__isograph/iso';
