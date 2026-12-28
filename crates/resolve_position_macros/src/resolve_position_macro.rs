@@ -282,13 +282,7 @@ fn qself_trait_bound(parent_type: &syn::Type) -> Option<proc_macro2::TokenStream
 
 fn resolve_field_inner_type(wrapper: &ResolveFieldInfoTypeWrapper) -> Option<&syn::Type> {
     match wrapper {
-        ResolveFieldInfoTypeWrapper::None(inner) => match (**inner).reference() {
-            ResolveFieldInfoType::WithSpan(inner_type)
-            | ResolveFieldInfoType::WithLocation(inner_type)
-            | ResolveFieldInfoType::WithEmbeddedLocation(inner_type)
-            | ResolveFieldInfoType::WithOptionalSpan(inner_type)
-            | ResolveFieldInfoType::GraphQLTypeAnnotation(inner_type) => inner_type.wrap_some(),
-        },
+        ResolveFieldInfoTypeWrapper::None(inner) => (**inner).reference().wrap_some(),
         ResolveFieldInfoTypeWrapper::IteratorWrapper(inner) => resolve_field_inner_type(inner),
         ResolveFieldInfoTypeWrapper::Transparent => None,
     }
@@ -604,16 +598,9 @@ impl deluxe::ParseMetaItem for SelfTypeGenerics {
     }
 }
 
-enum ResolveFieldInfoType {
-    WithSpan(syn::Type),
-    WithLocation(syn::Type),
-    WithEmbeddedLocation(syn::Type),
-    WithOptionalSpan(syn::Type),
-    GraphQLTypeAnnotation(syn::Type),
-}
-
 enum ResolveFieldInfoTypeWrapper {
-    None(Box<ResolveFieldInfoType>),
+    /// The `T` of a `WithSpan<T>`.
+    None(Box<syn::Type>),
     IteratorWrapper(Box<ResolveFieldInfoTypeWrapper>),
     Transparent,
 }
@@ -756,11 +743,10 @@ fn extract_single_generic_type(segment: &syn::PathSegment) -> Option<&syn::Type>
 fn handle_case(
     last_segment: &syn::PathSegment,
     generics_map: &HashMap<syn::Ident, syn::GenericArgument>,
-    ctor: fn(syn::Type) -> ResolveFieldInfoType,
 ) -> Result<ResolveFieldInfoTypeWrapper, proc_macro2::TokenStream> {
     if let Some(inner_type) = extract_single_generic_type(last_segment) {
         ResolveFieldInfoTypeWrapper::None(
-            ctor(replace_generics_in_type(inner_type.clone(), generics_map)).boxed(),
+            replace_generics_in_type(inner_type.clone(), generics_map).boxed(),
         )
         .wrap_ok()
     } else {
@@ -797,7 +783,7 @@ fn parse_resolve_field_type(
                 && let Some(span) = child.path.segments.last()
                 && span.ident == "WithSpan"
             {
-                let inner = handle_case(span, generics_map, ResolveFieldInfoType::WithSpan)?;
+                let inner = handle_case(span, generics_map)?;
                 return ResolveFieldInfoTypeWrapper::IteratorWrapper(inner.boxed()).wrap_ok();
             }
             return Error::new_spanned(
@@ -808,56 +794,14 @@ fn parse_resolve_field_type(
             .wrap_err();
         }
 
-        // Base cases: WithSpan<T>, WithLocation<T>, WithEmbeddedLocation<T>,
-        // WithOptionalSpan<T>, GraphQLTypeAnnotation
-        match last_segment.ident.to_string().as_str() {
-            "WithSpan" => {
-                return handle_case(last_segment, generics_map, ResolveFieldInfoType::WithSpan);
-            }
-            "WithLocation" => {
-                return handle_case(
-                    last_segment,
-                    generics_map,
-                    ResolveFieldInfoType::WithLocation,
-                );
-            }
-            "WithGenericLocation" => {
-                // NOTE: It has to be a WithGenericLocation<T, EmbeddedLocation>
-                // for this to work.
-                return handle_case(
-                    last_segment,
-                    generics_map,
-                    ResolveFieldInfoType::WithEmbeddedLocation,
-                );
-            }
-            "WithEmbeddedLocation" => {
-                return handle_case(
-                    last_segment,
-                    generics_map,
-                    ResolveFieldInfoType::WithEmbeddedLocation,
-                );
-            }
-            "WithOptionalSpan" => {
-                return handle_case(
-                    last_segment,
-                    generics_map,
-                    ResolveFieldInfoType::WithOptionalSpan,
-                );
-            }
-            "GraphQLTypeAnnotation" => {
-                return handle_case(
-                    last_segment,
-                    generics_map,
-                    ResolveFieldInfoType::GraphQLTypeAnnotation,
-                );
-            }
-            _ => {}
+        if last_segment.ident == "WithSpan" {
+            return handle_case(last_segment, generics_map);
         }
     }
 
     Error::new_spanned(
         path,
-        "Expected WithSpan<T>, WithLocation<T>, WithGenericLocation<T>, WithOptionalSpan<T>, GraphQLTypeAnnotation, Vec<T>, Option<T>, or NonEmpty<T> where T is a valid resolve field type",
+        "Expected WithSpan<T>, Vec<T>, Option<T>, or NonEmpty<T> where T is a valid resolve field type",
     )
     .to_compile_error()
     .wrap_err()
@@ -1017,7 +961,7 @@ fn generate_resolve_code(
     parent_construction: &ParentConstruction,
     field: &proc_macro2::TokenStream,
 ) -> (proc_macro2::TokenStream, proc_macro2::TokenStream) {
-    let inner = match wrapper {
+    let ty = match wrapper {
         ResolveFieldInfoTypeWrapper::None(inner) => inner,
         ResolveFieldInfoTypeWrapper::IteratorWrapper(inner) => {
             let (resolve, walk) =
@@ -1034,48 +978,31 @@ fn generate_resolve_code(
             );
         }
     };
-    let item = quote!(#field.item);
-    let (ty, child, location) = match (**inner).reference() {
-        ResolveFieldInfoType::WithSpan(ty) => (ty, item, quote!(#field.location.wrap_some())),
-        ResolveFieldInfoType::WithLocation(ty) => (ty, item, quote!(#field.location.span())),
-        ResolveFieldInfoType::WithEmbeddedLocation(ty) => {
-            (ty, item, quote!(#field.location.span.wrap_some()))
-        }
-        ResolveFieldInfoType::WithOptionalSpan(ty) => (ty, item, quote!(#field.location)),
-        ResolveFieldInfoType::GraphQLTypeAnnotation(ty) => (
-            ty,
-            quote!(#field.inner()),
-            quote!(#field.span().wrap_some()),
-        ),
-    };
     let new_parent = new_parent_expr(parent_construction, ty);
     let cursor = quote! {
-        if let Some(span) = #location && span.contains(position) {
-            return #child.resolve(#new_parent, position);
+        if #field.location.contains(position) {
+            return #field.item.resolve(#new_parent, position);
         }
     };
     let descend = match parent_construction {
         ParentConstruction::RecursiveVariant(variant) => quote! {
             let path = self.path(parent());
-            #child.for_each_path(
+            #field.item.for_each_path(
                 &|| <#ty as ::resolve_position::ResolvePosition>::Parent::#variant(
                     ::resolve_position::PathLink::Borrowed(&path)
                 ),
-                span,
+                #field.location,
                 visit,
             );
         },
         _ => quote! {
-            #child.for_each_path(&|| {
+            #field.item.for_each_path(&|| {
                 let parent = parent();
                 #new_parent
-            }, span, visit);
+            }, #field.location, visit);
         },
     };
-    (
-        cursor,
-        quote! { if let Some(span) = #location { #descend } },
-    )
+    (cursor, quote!({ #descend }))
 }
 
 fn type_is_with_span(ty: &syn::Type) -> bool {
