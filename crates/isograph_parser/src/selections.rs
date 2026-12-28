@@ -1,6 +1,6 @@
 use std::ops::Deref;
 
-use common_lang_types::{Diagnostic, LiteralSpan};
+use common_lang_types::{Diagnostic, LiteralSpan, SelectionName};
 use prelude::Postfix;
 use resolve_position::{PathLink, PositionResolutionPath, ResolvePosition};
 use resolve_position_macros::ResolvePosition;
@@ -50,6 +50,12 @@ impl SelectionSet {
                 }
             })
             .boxed()
+    }
+
+    pub fn response_names(&self) -> impl Iterator<Item = SelectionName> {
+        items_that_parsed(self.0.reference())
+            .filter_map(|selection| selection.item.response_name())
+            .map(|name| name.item.0)
     }
 }
 
@@ -267,7 +273,7 @@ pub struct VariantSelection {
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectionNameWrapperParent<'a>, resolved_node = IsographResolutionNode<'a>)]
-pub struct SelectionNameWrapper(pub common_lang_types::SelectionName);
+pub struct SelectionNameWrapper(pub SelectionName);
 
 #[derive(Debug)]
 pub enum SelectionSetParent<'a> {

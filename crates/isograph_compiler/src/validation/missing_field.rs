@@ -4,7 +4,7 @@ use common_lang_types::{SelectableName, SelectionName};
 use intern::string_key::Intern;
 use iso_types::IsoType;
 use iso_value_check::ParameterSource;
-use isograph_parser::{Selection, SelectionBody, SelectionSet, items_that_parsed};
+use isograph_parser::{Selection, SelectionBody, SelectionSet};
 use pico_macros::memo;
 use prelude::Postfix;
 use span::WithSpan;
@@ -89,10 +89,8 @@ pub(crate) fn selections_in_other_fields<TProfile: CompilationProfile>(
     } = selection;
     let taken = set
         .into_iter()
-        .flat_map(|set| items_that_parsed(set.0.reference()))
-        .filter_map(|sibling| sibling.item.response_name())
-        .map(|name| name.item.0)
-        .collect::<BTreeSet<SelectionName>>();
+        .flat_map(SelectionSet::response_names)
+        .collect::<BTreeSet<_>>();
     fields_with_targets(db, client, record.clone())
         .iter()
         .filter(move |(field, target)| {

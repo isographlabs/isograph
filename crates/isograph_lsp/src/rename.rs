@@ -21,7 +21,7 @@ use isograph_parser::{
     ParsedIsoLiteral, SelectionItemParent, SelectionNameWrapperParent, SelectionSlotPath,
     TypeParameterListParent, TypeParameterNameWrapperPath, VariableDeclarationListParent,
     VariableDeclarationPath, VariableNameWrapperParent, VariantNameWrapperParent, identifier,
-    items_that_parsed, resolve_offset,
+    resolve_offset,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -996,11 +996,8 @@ fn check_response_names<TProfile: CompilationProfile>(
         if !response_name.is_some_and(|name| name.location.contains(cursor.0)) {
             return ().wrap_ok();
         }
-        let set = slot.parent.inner;
-        if items_that_parsed(set.0.reference())
-            .filter_map(|selection| selection.item.response_name())
-            .any(|selected| selected.item.0.lookup() == name)
-        {
+        let mut selected_names = slot.parent.inner.response_names();
+        if selected_names.any(|selected| selected.lookup() == name) {
             return LSPRuntimeError::RequestFailed(format!(
                 "A selection already returns a field called `{name}`."
             ))

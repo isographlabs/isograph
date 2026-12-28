@@ -197,9 +197,7 @@ fn taken_names(parent: &SelectionItemParent<'_>) -> BTreeSet<SelectionName> {
         .enclosing_item()
         .into_iter()
         .filter(|selection| selection.inner.reader_alias.is_none())
-        .flat_map(|selection| items_that_parsed(selection.parent.parent.inner.0.reference()))
-        .filter_map(|selection| selection.item.response_name())
-        .map(|name| name.item.0)
+        .flat_map(|selection| selection.parent.parent.inner.response_names())
         .collect::<BTreeSet<_>>()
 }
 
