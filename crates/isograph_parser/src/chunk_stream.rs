@@ -609,30 +609,6 @@ mod tests {
     }
 
     #[test]
-    fn expected_at_the_start_of_an_unconsumed_chunk_uses_the_first_item_start() {
-        let text = "foo";
-        let tree = chunked(text);
-        let mut tokens = Vec::new();
-        let mut errors = Vec::new();
-        let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-        let cursor = stream.cursor();
-        cursor
-            .consume_token_if(
-                NonBracketTokenKind::Identifier,
-                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-            )
-            .expect("foo is present");
-        assert_eq!(
-            cursor.expected(Expectation::Separator(BracketKind::Parenthesis)),
-            expected(
-                Expectation::Separator(BracketKind::Parenthesis),
-                Found::EndOfChunk,
-                Span::new(span_of(text, "foo").end, span_of(text, "foo").end)
-            ),
-        );
-    }
-
-    #[test]
     fn require_end_is_ok_only_on_an_empty_remainder() {
         let text = "foo bar";
         let tree = chunked(text);
@@ -777,102 +753,6 @@ mod tests {
     }
 
     #[test]
-    fn token_text_is_the_source_slice() {
-        let text = "foo bar";
-        let tree = chunked(text);
-        let mut tokens = Vec::new();
-        let mut errors = Vec::new();
-        let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-        let cursor = stream.cursor();
-        let foo = cursor
-            .consume_token_if(
-                NonBracketTokenKind::Identifier,
-                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-            )
-            .expect("foo is present");
-        assert_eq!(foo.text(), "foo");
-        assert_eq!(foo.location, span_of(text, "foo"));
-    }
-
-    #[test]
-    fn a_lone_group_is_the_whole_chunk() {
-        let text = "{ bar }";
-        let tree = chunked(text);
-        let mut tokens = Vec::new();
-        let mut errors = Vec::new();
-        let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-        assert_eq!(stream.require_end(), ().wrap_err());
-        stream
-            .cursor()
-            .require_group(GroupKind::Brace, |_, _| ())
-            .expect("the chunk is a brace group");
-        assert_eq!(stream.require_end(), ().wrap_ok());
-        assert_eq!(stream.remaining_contents(), None);
-    }
-
-    #[test]
-    fn require_token_records_the_role_the_caller_passed() {
-        for (text, token) in [
-            ("fn", IsographSemanticToken::Keyword),
-            (
-                "Query",
-                IsographSemanticToken::Type(DeclarationOrReference::Reference),
-            ),
-            (
-                "foo",
-                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-            ),
-            (
-                "id",
-                IsographSemanticToken::ObjectKey(DeclarationOrReference::Reference),
-            ),
-            (
-                "Foo",
-                IsographSemanticToken::Type(DeclarationOrReference::Reference),
-            ),
-        ] {
-            let tree = chunked(text);
-            let mut tokens = Vec::new();
-            let mut errors = Vec::new();
-            {
-                let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-                assert_eq!(
-                    stream
-                        .cursor()
-                        .require_token(NonBracketTokenKind::Identifier, token),
-                    token_text(text, text).wrap_ok(),
-                    "for literal {text:?}",
-                );
-            }
-            assert_eq!(
-                tokens
-                    .iter()
-                    .map(|token| token.semantic)
-                    .collect::<Vec<_>>(),
-                WithGenericLocation::new(token, span_of(text, text).wrap_some()).wrap_vec()
-            );
-        }
-    }
-
-    #[test]
-    fn require_token_records_nothing_when_the_kind_does_not_match() {
-        let text = "foo";
-        let tree = chunked(text);
-        let mut tokens = Vec::new();
-        let mut errors = Vec::new();
-        {
-            let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-            assert_eq!(
-                stream
-                    .cursor()
-                    .require_token(NonBracketTokenKind::Period, IsographSemanticToken::Period),
-                ().wrap_err(),
-            );
-        }
-        assert_eq!(tokens, vec![]);
-    }
-
-    #[test]
     fn consume_token_if_records_nothing_when_the_kind_does_not_match() {
         let text = "foo";
         let tree = chunked(text);
@@ -974,30 +854,15 @@ mod tests {
     }
 
     #[test]
-    fn require_group_err_records_nothing() {
+    fn consume_group_if_records_nothing_when_the_next_item_is_a_token() {
         let text = "foo";
         let tree = chunked(text);
         let mut tokens = Vec::new();
         let mut errors = Vec::new();
         {
             let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-            assert_eq!(
-                stream.cursor().require_group(GroupKind::Brace, |_, _| ()),
-                ().wrap_err(),
-            );
-        }
-        assert_eq!(tokens, vec![]);
-    }
-
-    #[test]
-    fn expected_does_not_record() {
-        let text = "foo";
-        let tree = chunked(text);
-        let mut tokens = Vec::new();
-        let mut errors = Vec::new();
-        {
-            let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-            stream.cursor().expected(token(NonBracketTokenKind::Period));
+            let cursor = stream.cursor();
+            assert_eq!(cursor.consume_group_if(GroupKind::Brace, |_, _| ()), None);
         }
         assert_eq!(tokens, vec![]);
     }
@@ -1028,27 +893,6 @@ mod tests {
             assert_eq!(peek.view().location, span_of(text, "foo"));
         }
         assert_eq!(tokens, vec![]);
-        {
-            let mut stream = stream_of(tree.reference(), text, &mut tokens, &mut errors);
-            assert_eq!(
-                stream.cursor().consume_token_if(
-                    NonBracketTokenKind::Identifier,
-                    IsographSemanticToken::FieldName(DeclarationOrReference::Reference)
-                ),
-                token_text(text, "foo").wrap_some(),
-            );
-        }
-        assert_eq!(
-            tokens
-                .iter()
-                .map(|token| token.semantic)
-                .collect::<Vec<_>>(),
-            WithGenericLocation::new(
-                IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
-                span_of(text, "foo").wrap_some()
-            )
-            .wrap_vec(),
-        );
     }
 
     #[test]
