@@ -3,7 +3,7 @@ use crate::entity_definition::{
     entity_definition, record_key_type, variant_payload, wrapper_payload,
 };
 use crate::field_declaration::positioned_parameters;
-use crate::validation::extra_argument_removal;
+use crate::validation::{extra_argument_removal, unique_declaration};
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb, LiteralSpan,
     SelectableDefinition, SelectableKey, field_value_parameters, written_field_name,
@@ -107,7 +107,7 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
             }
             .wrap_some()
         },
-        &|report, error| value_diagnostic(db, client, error, callee).map(report),
+        &|report, error| value_diagnostic(db, client, error, callee, arguments).map(report),
     )
 }
 
@@ -154,6 +154,7 @@ fn value_diagnostic<TProfile: CompilationProfile>(
     client: ClientId,
     error: WithSpan<ValueError>,
     callee: Callee<'_>,
+    arguments: Option<&WithSpan<ArgumentList>>,
 ) -> Option<Diagnostic<LiteralSpan>> {
     let location = LiteralSpan(error.location);
     let message = match (error.item, callee) {
@@ -193,8 +194,9 @@ fn value_diagnostic<TProfile: CompilationProfile>(
             return Diagnostic {
                 code_actions: callee
                     .editable
-                    .and_then(|selection| {
-                        extra_argument_removal(db, client, callee.field, declared, selection)
+                    .and_then(|_| {
+                        unique_declaration(db, client, callee.field)?;
+                        extra_argument_removal(callee.field.selectable, declared, arguments?)
                     })
                     .into_iter()
                     .collect(),
@@ -203,7 +205,20 @@ fn value_diagnostic<TProfile: CompilationProfile>(
             .wrap_some();
         }
         (ValueError::TooManyFieldArguments((declared, passed)), Callee::Directive(directive)) => {
-            format!("Too many arguments for `@{directive}`. Expected {declared}, got {passed}.")
+            let message = format!(
+                "Too many arguments for `@{directive}`. Expected {declared}, got {passed}."
+            );
+            return Diagnostic {
+                code_actions: extra_argument_removal(
+                    format_args!("@{directive}"),
+                    declared,
+                    arguments?,
+                )
+                .into_iter()
+                .collect(),
+                ..Diagnostic::new(message, location)
+            }
+            .wrap_some();
         }
     };
     Diagnostic::new(message, location).wrap_some()

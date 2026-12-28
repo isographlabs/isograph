@@ -1,23 +1,21 @@
+use std::fmt::Display;
+
 use intern::string_key::Intern;
-use isograph_parser::{Selection, complete};
+use isograph_parser::{ArgumentList, complete};
 use prelude::Postfix;
-use span::Span;
+use span::{Span, WithSpan};
 
-use super::{removal, unique_declaration};
-use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey};
+use super::removal;
+use crate::QuickFix;
 
-/// The edit that removes the arguments of `selection` after the first
-/// `declared`.
-pub(crate) fn extra_argument_removal<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
+/// The edit that removes the arguments in `list`, which are passed to `callee`,
+/// after the first `declared`.
+pub(crate) fn extra_argument_removal(
+    callee: impl Display,
     declared: usize,
-    selection: &Selection,
+    list: &WithSpan<ArgumentList>,
 ) -> Option<QuickFix> {
-    let list = selection.arguments.as_ref()?;
     complete(list.item.0.reference())?;
-    unique_declaration(db, client, field)?;
     let arguments = list.item.0.as_slice();
     let span = match arguments.get(..declared)?.last() {
         Some(kept) => Span::new(kept.location.end, arguments.last()?.location.end),
@@ -25,7 +23,7 @@ pub(crate) fn extra_argument_removal<TProfile: CompilationProfile>(
     };
     removal(
         span,
-        format!("Remove extra arguments from `{}`", field.selectable).intern(),
+        format!("Remove extra arguments from `{callee}`").intern(),
     )
     .wrap_some()
 }
@@ -64,5 +62,24 @@ mod tests {
             ", [2, 3], 4"
         );
         assert_eq!(fix.replacement, "");
+    }
+
+    #[test]
+    fn an_argument_too_many_for_a_directive_has_an_edit_that_removes_it() {
+        let page = "iso(`field String.page @disposable(1)`)";
+        let db = db_with(&[("src/page.ts", page)]);
+        let literal = LiteralId {
+            client: CLIENT,
+            path: source_path("src/page.ts"),
+            index: 0,
+        };
+        let [error] = iso_literal_validation_errors(db.reference(), literal).as_slice() else {
+            panic!("the directive takes no arguments");
+        };
+        let [QuickFix::EditLiteral(fix)] = error.code_actions.as_slice() else {
+            panic!("the list of arguments parses");
+        };
+        assert_eq!(fix.title, "Remove extra arguments from `@disposable`");
+        assert_eq!(&page["iso(`".len()..][fix.span.0.as_usize_range()], "(1)");
     }
 }

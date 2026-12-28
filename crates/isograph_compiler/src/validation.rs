@@ -146,7 +146,7 @@ fn removal(span: Span, title: StringKey) -> QuickFix {
 
 /// `None` when several literals declare `field`, or when text after its
 /// declaration did not parse.
-fn unique_declaration<TProfile: CompilationProfile>(
+pub(crate) fn unique_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
