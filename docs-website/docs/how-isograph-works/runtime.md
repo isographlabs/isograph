@@ -4,7 +4,7 @@ The runtime is the package `@isograph/runtime`. It constructs the fields that a 
 
 ## Steps
 
-The compiler generates a list of steps for each record that a literal selects from. When the app calls the function of a `fn` literal, the runtime runs the steps in order. A step calls the function of one field, or it reads one member of a struct.
+The compiler generates a list of steps for each record that a literal selects from. When the app calls the function of a `fn` literal, the runtime runs the steps in order. A step calls the function of one field, reads one member of a struct, or creates the function of one `fn` in a selection set.
 
 - A field is constructed after the fields that it selects.
 - Two components that select the same field with the same arguments on the same record share one step, so the field is constructed once.
@@ -28,7 +28,7 @@ A record can arrive after the cleanup ran, if the request was not cancelled. `tr
 
 A selection with `fn` in front gives a component a function, and each call of that function returns a cleanup too. The cleanup of the page also cleans up the calls that the component has not cleaned up yet.
 
-Nothing is kept between two calls of a `fn` literal. Two calls with the same arguments run all steps twice and send two requests.
+The runtime keeps nothing between two calls of the function of a `fn` literal. Two calls with the same arguments run all steps twice, so a field that sends a request sends it twice. To keep responses between calls, pass a cache as a [global](../parameters.md#globals).
 
 ## Errors during construction
 
