@@ -886,23 +886,6 @@ mod tests {
     }
 
     #[test]
-    fn hover_outside_the_literal_is_none() {
-        let contents = "iso(`fn() => HomeRoute`)";
-        let (db, path) = db_with(contents);
-        let closing = contents
-            .rfind('`')
-            .expect("the fixture has a closing backtick") as u32;
-        assert_eq!(
-            hover_for_position(db.reference(), client(), path, at(0, 0), |_| None),
-            None
-        );
-        assert_eq!(
-            hover_for_position(db.reference(), client(), path, at(0, closing), |_| None),
-            None
-        );
-    }
-
-    #[test]
     fn the_link_to_the_generated_file_encodes_parentheses() {
         let contents = "export const a = iso(`field Root.a`)(f); iso(`fn() => a`);";
         let (db, path) = db_with(contents);

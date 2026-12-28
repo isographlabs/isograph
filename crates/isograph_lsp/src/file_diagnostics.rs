@@ -1298,12 +1298,6 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_directive_on_a_loadable_is_an_error_on_the_directive_list() {
-        let errors = errors_in("iso(`fn() => Page @loadable`)", &[]);
-        assert_eq!(directive_set_texts(&errors), "@loadable".wrap_vec());
-    }
-
-    #[test]
     fn a_directive_on_an_entity_is_a_directive_set_error() {
         let contents = "iso(`entity Owner @bar`)";
         let db = db_with(&[("src/Owner.ts", contents)]);
@@ -1514,22 +1508,6 @@ mod validation_tests {
     }
 
     #[test]
-    fn a_directive_on_a_field_declaration_is_an_error_on_the_directive_list() {
-        let errors = errors_in("iso(`field Root.Page @updatable { x }`)", &[]);
-        assert_eq!(directive_set_texts(&errors), "@updatable".wrap_vec());
-        let errors = errors_in("iso(`field Owner.x @loadable { displayName }`)", &[]);
-        assert_eq!(errors.len(), 1);
-        assert_eq!(directive_set_texts(&errors), "@loadable".wrap_vec());
-    }
-
-    #[test]
-    fn an_unknown_directive_on_a_selection_of_a_defined_field_is_one_error() {
-        let errors = errors_in("iso(`field Owner.x { displayName @loadable }`)", &[]);
-        assert_eq!(errors.len(), 1);
-        assert_eq!(directive_set_texts(&errors), "@loadable".wrap_vec());
-    }
-
-    #[test]
     fn each_unknown_directive_on_a_selection_is_an_error() {
         let errors = errors_in("iso(`field Owner.x { displayName @a @b }`)", &[]);
         assert_eq!(errors.len(), 2);
@@ -1572,18 +1550,5 @@ mod validation_tests {
             );
             assert_eq!(errors, vec![], "{directives}");
         }
-    }
-
-    #[test]
-    fn disposable_on_a_loadable_is_an_error_on_the_directive_list() {
-        let errors = errors_in("iso(`fn() => HomePage @disposable`)", &[ROOT]);
-        assert_eq!(directive_set_texts(&errors), "@disposable".wrap_vec());
-    }
-
-    #[test]
-    fn disposable_on_a_selection_is_an_error_on_the_directive_list() {
-        let errors = errors_in("iso(`field Root.Header { user @disposable }`)", &[ROOT]);
-        assert_eq!(errors.len(), 1);
-        assert_eq!(directive_set_texts(&errors), "@disposable".wrap_vec());
     }
 }

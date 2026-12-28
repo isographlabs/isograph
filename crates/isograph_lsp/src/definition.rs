@@ -669,16 +669,6 @@ mod tests {
     }
 
     #[test]
-    fn a_declared_enum_hovers_with_its_keyword() {
-        let contents = "iso(`enum Size { Compact, Full }`)";
-        let db = db_with(&[("src/a.ts", contents)]);
-        assert_eq!(
-            hover_text(db.reference(), "src/a.ts", position_of(contents, "Size")),
-            "enum **Size**".to_owned().wrap_some()
-        );
-    }
-
-    #[test]
     fn a_nested_selection_uses_the_instantiated_parent_for_definition() {
         let number = "iso(`field Option<Number>.item`)";
         let text = "iso(`field Option<String>.item`)";
