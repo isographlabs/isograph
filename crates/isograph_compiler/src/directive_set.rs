@@ -7,7 +7,7 @@ use iso_types::string_type;
 use isograph_parser::{
     Boolean, ConstructorPayload, EntityDeclaration, IsographFieldDirective,
     IsographFieldDirectiveList, NonConstantValue, ParsedIsoLiteral, RecordKeyDeclaration,
-    WrappedValue, items_that_parsed, positioned_items,
+    VariableDeclaration, WrappedValue, items_that_parsed, positioned_items,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -143,6 +143,15 @@ pub(crate) fn record_key_directive_set(
         None => RecordKeyDirectiveSet::None,
     }
     .wrap_ok()
+}
+
+/// `Err` when no directive is `@global` and a directive did not parse.
+pub(crate) fn is_global(parameter: &VariableDeclaration) -> DiagnosticResult<bool> {
+    let Some(list) = parameter.directive_set.as_ref() else {
+        return false.wrap_ok();
+    };
+    find_directive(list.item.reference(), global_directive().name)
+        .map(|directive| directive.is_some())
 }
 
 /// The text of `@description`. The directive has no text when its argument is

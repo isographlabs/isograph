@@ -392,7 +392,7 @@ pub(crate) fn selected_type<TProfile: CompilationProfile>(
     selected.substitute(ty).wrap_some()
 }
 
-fn mentions(ty: &TypeAnnotation, parameter: TypeParameterName) -> bool {
+pub(crate) fn mentions(ty: &TypeAnnotation, parameter: TypeParameterName) -> bool {
     ty.name.item.0 == parameter.unchecked_conversion::<EntityName>()
         || ty
             .arguments

@@ -45,9 +45,11 @@ use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_
 use crate::declaration_index::{
     entity_names_ignoring_case, field_names_ignoring_case, literals_declaring_entity,
 };
-use crate::directive_set::{provided_directive_of, readonly_directive_of};
+use crate::directive_set::{is_global, provided_directive_of, readonly_directive_of};
 use crate::entity_definition::declared_body;
-use crate::field_declaration::{argument_definitions, field_header_check, loadable_variables};
+use crate::field_declaration::{
+    argument_definitions, field_header_check, loadable_variables, mentions,
+};
 use crate::field_key::FieldOwner;
 use crate::growing_argument::growing_argument_errors;
 use crate::resolve_selection::{
@@ -370,6 +372,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
     duplicate_argument_definition_errors(scope.owner, scope.variables.unwrap_or_default(), list)
         .map(|(error, _)| error)
         .chain(literal_argument_name_errors(list))
+        .chain(generic_global_errors(list, scope.type_parameters))
         .for_each(&mut *report);
     check_parameter_directives(db, client, list, report);
     let Ok(selection) = loadable.selection.as_ref() else {
@@ -713,6 +716,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
         );
     });
     problems.extend(literal_argument_name_errors(variables));
+    problems.extend(generic_global_errors(variables, parameters.as_slice()));
     let Some(selection_set) = declaration.selection_set.as_ref() else {
         return problems.into_iter();
     };
@@ -793,6 +797,34 @@ pub(crate) fn literal_argument_name_errors(
             let name = variable.item.name;
             variable_name_error(name.item.0)
                 .map(|message| Diagnostic::new(message, LiteralSpan(name.location)))
+        })
+}
+
+/// Reports each parameter with `@global` whose type contains one of
+/// `type_parameters`. A global has one type in a page, so its type cannot
+/// depend on a selection or a call.
+fn generic_global_errors(
+    parameters: Option<&WithSpan<VariableDeclarationList>>,
+    type_parameters: &Slice<TypeParameterName>,
+) -> impl Iterator<Item = Diagnostic<LiteralSpan>> {
+    parameters
+        .into_iter()
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .filter(|parameter| matches!(is_global(parameter.item.reference()), Ok(true)))
+        .filter_map(|parameter| {
+            let annotation = parameter.item.type_.reference();
+            let type_parameter = type_parameters
+                .iter()
+                .copied()
+                .find(|name| mentions(annotation.item.reference(), name.dereference()))?;
+            Diagnostic::new(
+                format!(
+                    "`{}` has the directive `@global`, so its type cannot contain the type parameter `{type_parameter}`.",
+                    parameter.item.name.item.0
+                ),
+                LiteralSpan(annotation.location),
+            )
+            .wrap_some()
         })
 }
 
