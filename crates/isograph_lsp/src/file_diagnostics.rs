@@ -134,25 +134,16 @@ pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_profile::{db_with, source_path};
-    use common_lang_types::RelativePathToSourceFile;
+    use crate::test_profile::{client, db_with, source_path};
     use intern::Lookup;
-    use isograph_compiler::{ClientId, iso_literal_parse_errors_in_file};
+    use isograph_compiler::iso_literal_parse_errors_in_file;
     use prelude::Postfix;
 
     use super::lsp_diagnostics_for_file;
 
-    fn client() -> ClientId {
-        ClientId(1)
-    }
-
-    fn intern_path(s: &str) -> RelativePathToSourceFile {
-        source_path(s)
-    }
-
     fn diagnostics_of(contents: &str) -> Vec<super::FileDiagnostic> {
         let mut db = db_with(&[]);
-        let path = intern_path("src/a.ts");
+        let path = source_path("src/a.ts");
         db.insert_disk_file(path, contents.to_owned());
         lsp_diagnostics_for_file(&db, client(), path)
             .clone()
@@ -162,15 +153,15 @@ mod tests {
     #[test]
     fn missing_file_has_no_diagnostics() {
         let db = db_with(&[]);
-        let path = intern_path("src/a.ts");
+        let path = source_path("src/a.ts");
         assert_eq!(lsp_diagnostics_for_file(&db, client(), path).as_ref(), None);
     }
 
     #[test]
     fn a_variable_error_is_published_at_the_selection_in_the_declaring_file() {
         let mut db = db_with(&[]);
-        let schema = intern_path("src/a.ts");
-        let page = intern_path("src/b.ts");
+        let schema = source_path("src/a.ts");
+        let page = source_path("src/b.ts");
         db.insert_disk_file(
             schema,
             "export const User = iso(`entity User`)(); export const user = iso(`field Root.user(id: String) to User`)(() => null); iso(`fn() => Page`)".to_owned(),
@@ -211,7 +202,7 @@ mod tests {
     #[test]
     fn each_diagnostic_is_an_error_from_isograph_with_the_parse_error_message() {
         let mut db = db_with(&[]);
-        let path = intern_path("src/a.ts");
+        let path = source_path("src/a.ts");
         db.insert_disk_file(path, "iso(`fn`)".to_owned());
         let errors = iso_literal_parse_errors_in_file(&db, client(), path)
             .clone()
@@ -322,25 +313,14 @@ mod tests {
 
 #[cfg(test)]
 mod validation_tests {
-    use common_lang_types::RelativePathToSourceFile;
-    use isograph_compiler::{
-        ClientId, IsographDb, LiteralId, iso_literal_validation_errors_in_file,
-    };
+    use isograph_compiler::{IsographDb, LiteralId, iso_literal_validation_errors_in_file};
     use prelude::Postfix;
 
     use super::lsp_diagnostics_for_file;
     use crate::hover::hover_for_position;
-    use crate::test_profile::{TestProfile, db_with, source_path};
+    use crate::test_profile::{TestProfile, client, db_with, source_path};
 
     const OWNER: &str = "iso(`entity Owner`) iso(`field Owner.displayName`)";
-
-    fn client() -> ClientId {
-        ClientId(1)
-    }
-
-    fn path(s: &str) -> RelativePathToSourceFile {
-        source_path(s)
-    }
 
     /// Returns each validation error of `src/a.ts`, whose text is `contents`,
     /// and the text that the error's span covers. The database also holds
@@ -363,7 +343,7 @@ mod validation_tests {
         file: &str,
         contents: &str,
     ) -> Vec<(String, String)> {
-        iso_literal_validation_errors_in_file(db, client(), path(file))
+        iso_literal_validation_errors_in_file(db, client(), source_path(file))
             .clone()
             .expect("the test inserted the file")
             .into_iter()
@@ -378,7 +358,7 @@ mod validation_tests {
 
     /// Returns each validation error of `file` and the start of its span.
     fn error_starts(db: &IsographDb<TestProfile>, file: &str) -> Vec<(String, usize)> {
-        iso_literal_validation_errors_in_file(db, client(), path(file))
+        iso_literal_validation_errors_in_file(db, client(), source_path(file))
             .clone()
             .expect("the test inserted the file")
             .into_iter()
@@ -642,7 +622,7 @@ mod validation_tests {
             ARGUMENT_FIELDS,
             ("src/a.ts", contents),
         ]);
-        let diagnostics = lsp_diagnostics_for_file(&db, client(), path("src/a.ts"))
+        let diagnostics = lsp_diagnostics_for_file(&db, client(), source_path("src/a.ts"))
             .as_ref()
             .expect("the fixture writes src/a.ts");
         assert_eq!(diagnostics.len(), 1);
@@ -657,12 +637,14 @@ mod validation_tests {
                 .expect("the fixture selects limited") as u32,
         );
         assert_eq!(
-            hover_for_position(&db, client(), path("src/a.ts"), limited, |_| None).map(|hover| {
-                match hover.contents {
-                    lsp_types::HoverContents::Markup(markup) => markup.value,
-                    contents => panic!("expected markup contents, got {contents:?}"),
+            hover_for_position(&db, client(), source_path("src/a.ts"), limited, |_| None).map(
+                |hover| {
+                    match hover.contents {
+                        lsp_types::HoverContents::Markup(markup) => markup.value,
+                        contents => panic!("expected markup contents, got {contents:?}"),
+                    }
                 }
-            }),
+            ),
             "`field Owner.limited(limit: Number)`"
                 .to_owned()
                 .wrap_some()
@@ -737,7 +719,7 @@ mod validation_tests {
         let once = "iso(`field Owner.d`)";
         let duplicate = "Field `Owner.d` is defined more than once.".to_owned();
         let earlier_literals = |db: &IsographDb<TestProfile>, file: &str| {
-            iso_literal_validation_errors_in_file(db, client(), path(file))
+            iso_literal_validation_errors_in_file(db, client(), source_path(file))
                 .iter()
                 .flatten()
                 .flat_map(|error| error.related_information.iter())
@@ -746,7 +728,7 @@ mod validation_tests {
         };
         let first_of = |file| LiteralId {
             client: client(),
-            path: path(file),
+            path: source_path(file),
             index: 0,
         };
         let twice = "iso(`field Owner.d`) iso(`field Owner.d`)";
@@ -1271,7 +1253,7 @@ mod validation_tests {
         let db = db_with(&files);
         for (file, _) in files {
             assert_eq!(
-                lsp_diagnostics_for_file(&db, client(), path(file)).clone(),
+                lsp_diagnostics_for_file(&db, client(), source_path(file)).clone(),
                 Vec::new().wrap_some(),
                 "{file}"
             );
@@ -1284,7 +1266,7 @@ mod validation_tests {
             "src/a.ts",
             "export const x = iso(`field Ownr.x { ) }`)(() => 1)",
         )]);
-        let messages = lsp_diagnostics_for_file(&db, client(), path("src/a.ts"))
+        let messages = lsp_diagnostics_for_file(&db, client(), source_path("src/a.ts"))
             .clone()
             .expect("the test inserted src/a.ts")
             .into_iter()
@@ -1305,7 +1287,7 @@ mod validation_tests {
                 !isograph_compiler::iso_literal_parse_errors_in_file(
                     &db,
                     client(),
-                    path("src/a.ts")
+                    source_path("src/a.ts")
                 )
                 .as_ref()
                 .expect("the test inserted src/a.ts")
@@ -1519,12 +1501,14 @@ mod validation_tests {
             selecting.find("Owner").expect("the fixture names Owner") as u32,
         );
         assert_eq!(
-            hover_for_position(&db, client(), path("src/x.ts"), owner, |_| None).map(|hover| {
-                match hover.contents {
-                    lsp_types::HoverContents::Markup(markup) => markup.value,
-                    contents => panic!("expected markup contents, got {contents:?}"),
+            hover_for_position(&db, client(), source_path("src/x.ts"), owner, |_| None).map(
+                |hover| {
+                    match hover.contents {
+                        lsp_types::HoverContents::Markup(markup) => markup.value,
+                        contents => panic!("expected markup contents, got {contents:?}"),
+                    }
                 }
-            }),
+            ),
             "entity **Owner**".to_owned().wrap_some()
         );
     }

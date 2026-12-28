@@ -486,23 +486,13 @@ fn completion_item(
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::RelativePathToSourceFile;
-    use isograph_compiler::ClientId;
     use lsp_types::Position;
     use prelude::Postfix;
 
     use super::completion_at_lsp_position;
-    use crate::test_profile::{db_with, source_path};
+    use crate::test_profile::{client, db_with, source_path};
 
     const PET: &str = "iso(`entity Pet`) iso(`field Pet.owner to Pet @description(\"Who owns it.\")`) iso(`field Pet.name`) iso(`field Pet.plain`)";
-
-    fn client() -> ClientId {
-        ClientId(1)
-    }
-
-    fn path(s: &str) -> RelativePathToSourceFile {
-        source_path(s)
-    }
 
     /// Returns the completion items at the `|` in the one-line `marked`. The
     /// database holds `PET` in `src/Pet.ts`, and `marked` without its `|` in
@@ -517,12 +507,12 @@ mod tests {
     ) -> Option<Vec<lsp_types::CompletionItem>> {
         let caret = marked.find('|').expect("the fixture marks the caret");
         let mut db = db_with(&[]);
-        db.insert_disk_file(path("src/Pet.ts"), PET.to_owned());
-        db.insert_disk_file(path("src/x.ts"), marked.replacen('|', "", 1));
+        db.insert_disk_file(source_path("src/Pet.ts"), PET.to_owned());
+        db.insert_disk_file(source_path("src/x.ts"), marked.replacen('|', "", 1));
         completion_at_lsp_position(
             &db,
             client(),
-            path("src/x.ts"),
+            source_path("src/x.ts"),
             Position::new(0, caret as u32),
             capabilities.reference().wrap_some(),
         )
@@ -1547,16 +1537,16 @@ mod tests {
     fn a_field_defined_twice_is_offered_with_its_first_definition() {
         let mut db = db_with(&[]);
         db.insert_disk_file(
-            path("src/Pet.ts"),
+            source_path("src/Pet.ts"),
             "iso(`entity Pet`) iso(`field Pet.a to Pet @description(\"Once.\")`) iso(`field Pet.b to Pet @description(\"First.\")`) iso(`field Pet.b @description(\"Second.\")`)".to_owned(),
         );
         let marked = "iso(`field Pet.card { | }`)";
-        db.insert_disk_file(path("src/x.ts"), marked.replacen('|', "", 1));
+        db.insert_disk_file(source_path("src/x.ts"), marked.replacen('|', "", 1));
         let caret = marked.find('|').expect("the fixture marks the caret") as u32;
         let items = completion_at_lsp_position(
             &db,
             client(),
-            path("src/x.ts"),
+            source_path("src/x.ts"),
             Position::new(0, caret),
             None,
         )

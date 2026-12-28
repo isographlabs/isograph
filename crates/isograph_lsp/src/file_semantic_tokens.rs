@@ -54,20 +54,12 @@ pub fn lsp_semantic_tokens_for_file<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_profile::{TestProfile, db_with, source_path};
+    use crate::test_profile::{TestProfile, client, db_with, source_path};
     use common_lang_types::RelativePathToSourceFile;
-    use isograph_compiler::{ClientId, IsographDb};
+    use isograph_compiler::IsographDb;
     use prelude::Postfix;
 
     use super::lsp_semantic_tokens_for_file;
-
-    fn client() -> ClientId {
-        ClientId(1)
-    }
-
-    fn intern_path(s: &str) -> RelativePathToSourceFile {
-        source_path(s)
-    }
 
     fn intern_file(
         db: &mut IsographDb<TestProfile>,
@@ -82,7 +74,7 @@ mod tests {
     #[test]
     fn one_literal_encodes_loadable_as_keyword() {
         let mut db = db_with(&[]);
-        let path = intern_path("src/a.ts");
+        let path = source_path("src/a.ts");
         intern_file(
             &mut db,
             path,
@@ -103,7 +95,7 @@ mod tests {
     #[test]
     fn two_iso_interiors_encode_both_loadables() {
         let mut db = db_with(&[]);
-        let path = intern_path("src/a.ts");
+        let path = source_path("src/a.ts");
         intern_file(&mut db, path, "iso(`fn() => A`)\niso(`fn() => B`)");
         let lsp = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
             .as_ref()
@@ -122,7 +114,7 @@ mod tests {
     #[test]
     fn empty_file_encodes_empty() {
         let mut db = db_with(&[]);
-        let path = intern_path("src/a.ts");
+        let path = source_path("src/a.ts");
         intern_file(&mut db, path, "");
         let lsp = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
             .as_ref()
@@ -133,7 +125,7 @@ mod tests {
     #[test]
     fn space_only_literal_encodes_empty() {
         let mut db = db_with(&[]);
-        let path = intern_path("src/a.ts");
+        let path = source_path("src/a.ts");
         intern_file(&mut db, path, "iso(` `)");
         let lsp = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
             .as_ref()
@@ -144,7 +136,7 @@ mod tests {
     #[test]
     fn remove_disk_file_is_none() {
         let mut db = db_with(&[]);
-        let path = intern_path("src/a.ts");
+        let path = source_path("src/a.ts");
         intern_file(&mut db, path, "iso(`fn() => HomeRoute`)");
         assert!(lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path).is_some());
         db.remove_disk_file(path);
@@ -154,14 +146,14 @@ mod tests {
     #[test]
     fn no_disk_file_is_none() {
         let db = db_with(&[]);
-        let path = intern_path("src/a.ts");
+        let path = source_path("src/a.ts");
         assert!(lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path).is_none());
     }
 
     #[test]
     fn append_after_the_literal_keeps_encoded_tokens() {
         let mut db = db_with(&[]);
-        let path = intern_path("src/a.ts");
+        let path = source_path("src/a.ts");
         let contents = "export const Home = iso(`fn() => HomeRoute`)";
         intern_file(&mut db, path, contents);
         let before = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
@@ -178,7 +170,7 @@ mod tests {
     #[test]
     fn prefix_increments_delta_line_and_keeps_delta_start() {
         let mut db = db_with(&[]);
-        let path = intern_path("src/a.ts");
+        let path = source_path("src/a.ts");
         let contents = "export const Home = iso(`fn() => HomeRoute`)";
         intern_file(&mut db, path, contents);
         let before = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
@@ -198,7 +190,7 @@ mod tests {
     #[test]
     fn context_only_export_rename_keeps_encoded_tokens() {
         let mut db = db_with(&[]);
-        let path = intern_path("src/a.ts");
+        let path = source_path("src/a.ts");
         intern_file(
             &mut db,
             path,
@@ -222,7 +214,7 @@ mod tests {
     #[test]
     fn a_buffer_is_encoded_until_it_is_removed() {
         let mut db = db_with(&[]);
-        let path = intern_path("src/a.ts");
+        let path = source_path("src/a.ts");
         intern_file(&mut db, path, "iso(`field Query.x { id }`)");
         db.set_editor_buffer(client(), path, "iso(`fn() => A`)".to_owned());
         let buffer = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
@@ -241,7 +233,7 @@ mod tests {
 
     fn markdown_tokens(contents: &str) -> Vec<lsp_types::SemanticToken> {
         let mut db = db_with(&[]);
-        let path = intern_path("README.md");
+        let path = source_path("README.md");
         db.open_editor_buffer(
             client(),
             path,
@@ -311,8 +303,8 @@ mod tests {
     #[test]
     fn a_selectable_name_is_a_type_when_its_selectable_is_declared_with_to() {
         let mut db = db_with(&[]);
-        intern_file(&mut db, intern_path("src/schema.ts"), SCHEMA);
-        let path = intern_path("src/home.ts");
+        intern_file(&mut db, source_path("src/schema.ts"), SCHEMA);
+        let path = source_path("src/home.ts");
         intern_file(
             &mut db,
             path,
@@ -338,8 +330,8 @@ mod tests {
     #[test]
     fn a_selection_in_a_markdown_ts_block_is_a_type_when_its_selectable_is_declared_with_to() {
         let mut db = db_with(&[]);
-        intern_file(&mut db, intern_path("src/schema.ts"), SCHEMA);
-        let path = intern_path("README.md");
+        intern_file(&mut db, source_path("src/schema.ts"), SCHEMA);
+        let path = source_path("README.md");
         db.open_editor_buffer(
             client(),
             path,

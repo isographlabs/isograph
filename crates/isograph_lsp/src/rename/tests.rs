@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::RelativePathToSourceFile;
 use isograph_compiler::{ClientId, iso_literal_validation_errors_in_file};
 use lsp_types::{Position, Range};
 use prelude::Postfix;
@@ -10,10 +9,6 @@ use crate::test_profile::{db_with, source_path};
 
 const CLIENT: ClientId = ClientId(1);
 const FIELD: &str = "src/page.ts";
-
-fn path(name: &str) -> RelativePathToSourceFile {
-    source_path(name)
-}
 
 fn occurrence(text: &str, name: &str, index: usize) -> Range {
     let start = text
@@ -40,11 +35,18 @@ fn a_type_parameter_rename_stays_inside_its_function() {
     let text = "iso(`field Root.page<T>(arg: T) { a: fn<U>(key: U) => get<U>(key), b: fn<U>(key: U) => get<U>(key) }`)";
     let db = db_with(&[(FIELD, text)]);
     let at = |index| occurrence(text, "U", index);
-    let rename_to =
-        |range: Range, name| rename(db.reference(), CLIENT, path(FIELD), range.start, name);
+    let rename_to = |range: Range, name| {
+        rename(
+            db.reference(),
+            CLIENT,
+            source_path(FIELD),
+            range.start,
+            name,
+        )
+    };
     let mut edits = rename_to(at(4), "Item").expect("the second function declares `U` once");
     let ranges = edits
-        .get_mut(path(FIELD).reference())
+        .get_mut(source_path(FIELD).reference())
         .expect("the edits are in this file");
     ranges.sort_by_key(|range| range.start);
     assert_eq!(ranges.as_slice(), [at(3), at(4), at(5)]);
@@ -59,7 +61,7 @@ fn a_type_parameter_rename_stays_inside_its_function() {
 #[test]
 fn a_standalone_type_parameter_has_an_editable_declaration_and_use() {
     let text = "struct Box<T>(T)";
-    let model = path("src/box.iso");
+    let model = source_path("src/box.iso");
     let db = db_with(&[("src/box.iso", text)]);
     let usage = occurrence(text, "T", 1);
     let edits = rename(db.reference(), CLIENT, model, usage.start, "Item")
@@ -76,7 +78,7 @@ fn a_parameter_requires_an_editable_literal() {
     let db = db_with(&[(FIELD, text)]);
     let cursor = occurrence(text, "arg", 0).start;
     assert_eq!(
-        prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+        prepare_rename(db.reference(), CLIENT, source_path(FIELD), cursor),
         LSPRuntimeError::ExpectedError.wrap_err()
     );
 }
@@ -95,7 +97,13 @@ fn renaming_a_parameter_cannot_capture_a_name_or_change_its_token_kind() {
         let cursor = occurrence(text, name, 0).start;
         assert!(
             matches!(
-                rename(db.reference(), CLIENT, path(FIELD), cursor, replacement),
+                rename(
+                    db.reference(),
+                    CLIENT,
+                    source_path(FIELD),
+                    cursor,
+                    replacement
+                ),
                 Err(LSPRuntimeError::RequestFailed(_))
             ),
             "{name} to {replacement}"
@@ -116,7 +124,7 @@ fn rename_rejects_type_variant_and_type_parameter_names_without_an_uppercase_ini
         let cursor = occurrence(text, name, 0).start;
         assert!(
             matches!(
-                rename(db.reference(), CLIENT, path(FIELD), cursor, replacement),
+                rename(db.reference(), CLIENT, source_path(FIELD), cursor, replacement),
                 Err(LSPRuntimeError::RequestFailed(message)) if message.contains("uppercase")
             ),
             "{name} to {replacement}"
@@ -143,7 +151,7 @@ fn standalone_types_and_members_rename_their_uses_in_constructors() {
         let edits = rename(
             db.reference(),
             CLIENT,
-            path(FIELD),
+            source_path(FIELD),
             usage.start,
             replacement,
         )
@@ -151,8 +159,11 @@ fn standalone_types_and_members_rename_their_uses_in_constructors() {
         assert_eq!(
             edits,
             BTreeMap::from([
-                (path(model), occurrence(declaration, name, 0).wrap_vec()),
-                (path(FIELD), usage.wrap_vec()),
+                (
+                    source_path(model),
+                    occurrence(declaration, name, 0).wrap_vec()
+                ),
+                (source_path(FIELD), usage.wrap_vec()),
             ])
         );
     }
@@ -166,13 +177,13 @@ fn a_variant_rename_edits_the_constructor_and_selection_but_keeps_the_alias() {
     let db = db_with(&[("src/model.iso", model), (FIELD, page)]);
     let selection = occurrence(page, "Small", 0);
     assert_eq!(
-        prepare_rename(db.reference(), CLIENT, path(FIELD), selection.start),
+        prepare_rename(db.reference(), CLIENT, source_path(FIELD), selection.start),
         selection.wrap_ok()
     );
     let edits = rename(
         db.reference(),
         CLIENT,
-        path(FIELD),
+        source_path(FIELD),
         selection.start,
         "Taken",
     )
@@ -181,10 +192,13 @@ fn a_variant_rename_edits_the_constructor_and_selection_but_keeps_the_alias() {
         edits,
         BTreeMap::from([
             (
-                path("src/model.iso"),
+                source_path("src/model.iso"),
                 occurrence(model, "Small", 0).wrap_vec()
             ),
-            (path(FIELD), vec![selection, occurrence(page, "Small", 1)]),
+            (
+                source_path(FIELD),
+                vec![selection, occurrence(page, "Small", 1)]
+            ),
         ])
     );
 }
@@ -197,7 +211,13 @@ fn fields_and_variants_share_response_names() {
         let cursor = occurrence(page, name, 0).start;
         assert!(
             matches!(
-                rename(db.reference(), CLIENT, path(FIELD), cursor, replacement),
+                rename(
+                    db.reference(),
+                    CLIENT,
+                    source_path(FIELD),
+                    cursor,
+                    replacement
+                ),
                 Err(LSPRuntimeError::RequestFailed(_))
             ),
             "{name} to {replacement}"
@@ -211,16 +231,22 @@ fn a_field_rename_below_a_builtin_variant_uses_the_instantiated_payload() {
     let page = "iso(`field Option<String>.page { when Some { name } }`)";
     let db = db_with(&[("src/fields.ts", fields), (FIELD, page)]);
     let usage = occurrence(page, "name", 0);
-    let edits = rename(db.reference(), CLIENT, path(FIELD), usage.start, "label")
-        .expect("the Some payload is String");
+    let edits = rename(
+        db.reference(),
+        CLIENT,
+        source_path(FIELD),
+        usage.start,
+        "label",
+    )
+    .expect("the Some payload is String");
     assert_eq!(
         edits,
         BTreeMap::from([
             (
-                path("src/fields.ts"),
+                source_path("src/fields.ts"),
                 occurrence(fields, "name", 0).wrap_vec()
             ),
-            (path(FIELD), usage.wrap_vec()),
+            (source_path(FIELD), usage.wrap_vec()),
         ])
     );
 }
@@ -241,7 +267,7 @@ fn an_ambiguous_variant_cannot_determine_the_field_to_rename() {
     ]);
     let cursor = occurrence(page, "name", 0).start;
     assert!(matches!(
-        prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+        prepare_rename(db.reference(), CLIENT, source_path(FIELD), cursor),
         Err(LSPRuntimeError::RequestFailed(message)) if message.contains("Choice.Item")
     ));
 }
@@ -260,11 +286,11 @@ fn a_rename_leaves_a_use_under_a_parent_that_does_not_resolve() {
         rename(
             db.reference(),
             CLIENT,
-            path("src/name.ts"),
+            source_path("src/name.ts"),
             declaration.start,
             "title"
         ),
-        BTreeMap::from([(path("src/name.ts"), declaration.wrap_vec())]).wrap_ok()
+        BTreeMap::from([(source_path("src/name.ts"), declaration.wrap_vec())]).wrap_ok()
     );
 }
 
@@ -279,7 +305,7 @@ fn an_enum_that_is_defined_twice_blocks_a_rename_under_its_variant() {
     ]);
     let cursor = occurrence(page, "name", 0).start;
     assert!(matches!(
-        prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+        prepare_rename(db.reference(), CLIENT, source_path(FIELD), cursor),
         Err(LSPRuntimeError::RequestFailed(message)) if message.contains("Choice")
     ));
 }
@@ -294,7 +320,7 @@ fn a_variant_rename_requires_a_verified_parent_field() {
     ]);
     let cursor = occurrence(page, "Item", 0).start;
     assert!(matches!(
-        prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+        prepare_rename(db.reference(), CLIENT, source_path(FIELD), cursor),
         Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/other.ts")
     ));
 }
@@ -303,7 +329,7 @@ fn a_variant_rename_requires_a_verified_parent_field() {
 fn an_entity_without_its_host_type_is_a_definition_of_its_name() {
     let text = "struct User(Number)";
     let db = db_with(&[("src/a.iso", "entity User"), ("src/b.iso", text)]);
-    let file = path("src/b.iso");
+    let file = source_path("src/b.iso");
     let messages = iso_literal_validation_errors_in_file(db.reference(), CLIENT, file)
         .as_ref()
         .expect("the test inserted the file")
@@ -336,7 +362,7 @@ fn aliases_have_no_rename_target() {
         let db = db_with(&[(FIELD, text)]);
         let cursor = occurrence(text, name, 0).start;
         assert_eq!(
-            prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+            prepare_rename(db.reference(), CLIENT, source_path(FIELD), cursor),
             LSPRuntimeError::ExpectedError.wrap_err(),
             "{text}"
         );
@@ -372,7 +398,7 @@ fn rename_refuses_the_names_in_a_declaration_with_the_readonly_directive() {
         let db = db_with(&[(FIELD, text)]);
         let cursor = occurrence(text, name, 0).start;
         assert_eq!(
-            prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+            prepare_rename(db.reference(), CLIENT, source_path(FIELD), cursor),
             readonly_error(entity).wrap_err(),
             "{name}"
         );
@@ -386,7 +412,7 @@ fn rename_refuses_a_name_that_a_declaration_with_the_readonly_directive_uses() {
         ("src/item.iso", item),
         ("src/foo.iso", "enum Foo<T> @readonly { A(T), B(Item) }"),
     ]);
-    let file = path("src/item.iso");
+    let file = source_path("src/item.iso");
     let cursor = occurrence(item, "Item", 0).start;
     assert_eq!(
         prepare_rename(db.reference(), CLIENT, file, cursor),
@@ -398,7 +424,7 @@ fn rename_refuses_a_name_that_a_declaration_with_the_readonly_directive_uses() {
 fn an_entity_can_get_the_name_of_a_type_parameter_of_a_built_in_entity() {
     let text = "struct Item(String)";
     let db = db_with(&[("src/types.iso", text)]);
-    let file = path("src/types.iso");
+    let file = source_path("src/types.iso");
     let name = occurrence(text, "Item", 0);
     assert_eq!(
         rename(db.reference(), CLIENT, file, name.start, "T"),
@@ -412,7 +438,7 @@ fn an_unaliased_field_rename_cannot_create_an_invalid_response_key() {
     let db = db_with(&[(FIELD, text)]);
     let cursor = occurrence(text, "name", 0).start;
     assert!(matches!(
-        rename(db.reference(), CLIENT, path(FIELD), cursor, "label"),
+        rename(db.reference(), CLIENT, source_path(FIELD), cursor, "label"),
         Err(LSPRuntimeError::RequestFailed(_))
     ));
 }
@@ -425,7 +451,13 @@ fn a_field_rename_cannot_overlap_a_generic_field_or_capture_an_unknown_selection
     for replacement in ["label", "missing"] {
         assert!(
             matches!(
-                rename(db.reference(), CLIENT, path(FIELD), cursor, replacement),
+                rename(
+                    db.reference(),
+                    CLIENT,
+                    source_path(FIELD),
+                    cursor,
+                    replacement
+                ),
                 Err(LSPRuntimeError::RequestFailed(_))
             ),
             "{replacement}"
@@ -439,8 +471,14 @@ fn a_loadable_of_a_missing_field_does_not_block_a_rename_on_another_type() {
     let db = db_with(&[(FIELD, text)]);
     let name = occurrence(text, "a", 0);
     assert_eq!(
-        rename(db.reference(), CLIENT, path(FIELD), name.start, "broken"),
-        BTreeMap::from([(path(FIELD), name.wrap_vec())]).wrap_ok()
+        rename(
+            db.reference(),
+            CLIENT,
+            source_path(FIELD),
+            name.start,
+            "broken"
+        ),
+        BTreeMap::from([(source_path(FIELD), name.wrap_vec())]).wrap_ok()
     );
 }
 
@@ -452,13 +490,13 @@ fn a_rename_can_change_the_case_of_its_own_name_and_not_match_another_name() {
     let db = db_with(&[(FIELD, text)]);
     let rename_to = |name, new_name| {
         let start = occurrence(text, name, 0).start;
-        rename(&db, CLIENT, path(FIELD), start, new_name)
+        rename(&db, CLIENT, source_path(FIELD), start, new_name)
     };
     for (name, new_name) in [("Pet", "PET"), ("page", "Page")] {
         let range = occurrence(text, name, 0);
         assert_eq!(
             rename_to(name, new_name),
-            BTreeMap::from([(path(FIELD), range.wrap_vec())]).wrap_ok()
+            BTreeMap::from([(source_path(FIELD), range.wrap_vec())]).wrap_ok()
         );
     }
     for (name, new_name) in [("Pet", "USER"), ("page", "Name"), ("sum", "Sum")] {
@@ -484,7 +522,7 @@ fn a_rename_ignores_an_undefined_selection_on_a_type_where_the_old_name_is_ambig
         ("src/card.ts", "iso(`field<T> Array<T>.Card { title }`)"),
     ]);
     let start = occurrence(user, "sum", 0).start;
-    assert!(rename(&db, CLIENT, path("src/user.ts"), start, "title").is_ok());
+    assert!(rename(&db, CLIENT, source_path("src/user.ts"), start, "title").is_ok());
 }
 
 #[test]
@@ -503,7 +541,7 @@ fn a_nested_selection_requires_a_unique_parent_field() {
             ),
         ]);
         assert!(matches!(
-            prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+            prepare_rename(db.reference(), CLIENT, source_path(FIELD), cursor),
             Err(LSPRuntimeError::RequestFailed(message)) if message.contains("`T.next`")
         ));
     }
@@ -531,7 +569,7 @@ fn a_nested_selection_cannot_be_renamed_through_an_unverified_parent() {
         ]);
         assert!(
             matches!(
-                prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+                prepare_rename(db.reference(), CLIENT, source_path(FIELD), cursor),
                 Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/other.ts")
             ),
             "{untrusted}"
@@ -545,7 +583,7 @@ fn a_field_on_a_generic_parent_requires_verified_type_arguments() {
     let db = db_with(&[(FIELD, text), ("src/other.ts", "iso(`entity User`); const")]);
     let cursor = occurrence(text, "name", 0).start;
     assert!(matches!(
-        prepare_rename(db.reference(), CLIENT, path(FIELD), cursor),
+        prepare_rename(db.reference(), CLIENT, source_path(FIELD), cursor),
         Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/other.ts")
     ));
 }
@@ -558,12 +596,12 @@ fn a_conflicting_root_does_not_block_a_rename_in_a_set_of_a_function() {
         rename(
             db.reference(),
             CLIENT,
-            path(FIELD),
+            source_path(FIELD),
             occurrence(text, "every", 0).start,
             "fresh"
         ),
         BTreeMap::from([(
-            path(FIELD),
+            source_path(FIELD),
             vec![occurrence(text, "every", 1), occurrence(text, "every", 0)]
         )])
         .wrap_ok()
@@ -577,7 +615,7 @@ fn a_place_that_cannot_be_edited_is_reported_before_an_invalid_name() {
     let db = db_with(&[(FIELD, text), ("src/other.ts", broken)]);
     let cursor = occurrence(text, "name", 0).start;
     assert!(matches!(
-        rename(db.reference(), CLIENT, path(FIELD), cursor, "bad.name"),
+        rename(db.reference(), CLIENT, source_path(FIELD), cursor, "bad.name"),
         Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/other.ts")
     ));
 }
@@ -589,7 +627,7 @@ fn an_unrelated_unverified_literal_does_not_block_a_schema_rename() {
         ("src/box.iso", text),
         ("src/other.ts", "iso(`entity Unrelated`); const"),
     ]);
-    let model = path("src/box.iso");
+    let model = source_path("src/box.iso");
     let name = occurrence(text, "Box", 0);
     assert_eq!(
         prepare_rename(db.reference(), CLIENT, model, name.start),
@@ -612,9 +650,18 @@ fn unrelated_host_errors_do_not_block_a_schema_rename() {
         ),
     ]);
     let name = occurrence(text, "name", 0);
-    let edits = rename(db.reference(), CLIENT, path(FIELD), name.start, "title")
-        .expect("the other file contains no Isograph declarations");
-    assert_eq!(edits, BTreeMap::from([(path(FIELD), name.wrap_vec())]));
+    let edits = rename(
+        db.reference(),
+        CLIENT,
+        source_path(FIELD),
+        name.start,
+        "title",
+    )
+    .expect("the other file contains no Isograph declarations");
+    assert_eq!(
+        edits,
+        BTreeMap::from([(source_path(FIELD), name.wrap_vec())])
+    );
 }
 
 #[test]
@@ -626,7 +673,7 @@ fn an_incomplete_host_file_cannot_produce_a_partial_schema_rename() {
     ]);
     let cursor = occurrence(text, "name", 0).start;
     assert!(matches!(
-        rename(db.reference(), CLIENT, path(FIELD), cursor, "label"),
+        rename(db.reference(), CLIENT, source_path(FIELD), cursor, "label"),
         Err(LSPRuntimeError::RequestFailed(_))
     ));
 }
@@ -636,7 +683,16 @@ fn the_undefined_head_of_a_value_does_not_block_a_type_parameter_rename() {
     let text = "iso(`field String.page<T>(arg: T) { use(Item(1)) }`)";
     let db = db_with(&[(FIELD, text)]);
     let parameter = occurrence(text, "T", 0);
-    assert!(rename(db.reference(), CLIENT, path(FIELD), parameter.start, "Item").is_ok());
+    assert!(
+        rename(
+            db.reference(),
+            CLIENT,
+            source_path(FIELD),
+            parameter.start,
+            "Item"
+        )
+        .is_ok()
+    );
 }
 
 const TERM: &str =
@@ -652,10 +708,16 @@ fn a_member_is_renamed_at_its_key_in_each_value_and_at_each_selection() {
     let value = occurrence(page, "name", 1);
     for (file, cursor) in [(MODEL, key), (FIELD, selection), (FIELD, value)] {
         assert_eq!(
-            rename(db.reference(), CLIENT, path(file), cursor.start, "title"),
+            rename(
+                db.reference(),
+                CLIENT,
+                source_path(file),
+                cursor.start,
+                "title"
+            ),
             BTreeMap::from([
-                (path(MODEL), key.wrap_vec()),
-                (path(FIELD), vec![selection, value])
+                (source_path(MODEL), key.wrap_vec()),
+                (source_path(FIELD), vec![selection, value])
             ])
             .wrap_ok()
         );
@@ -670,7 +732,13 @@ fn a_member_and_a_field_of_one_record_cannot_get_the_same_name() {
     let card = (FIELD, occurrence(page, "Card", 0));
     let every = (FIELD, occurrence(page, "every", 0));
     let renamed = |(file, cursor): (&str, Range), name| {
-        rename(db.reference(), CLIENT, path(file), cursor.start, name)
+        rename(
+            db.reference(),
+            CLIENT,
+            source_path(file),
+            cursor.start,
+            name,
+        )
     };
     for (target, name) in [
         (member, "Card"),
@@ -704,7 +772,7 @@ fn a_selection_under_a_member_requires_an_editable_key() {
         rename(
             db.reference(),
             CLIENT,
-            path(FIELD),
+            source_path(FIELD),
             occurrence(page, "name", 0).start,
             "title"
         ),

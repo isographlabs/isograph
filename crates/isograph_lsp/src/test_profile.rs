@@ -4,7 +4,7 @@ use common_lang_types::{
     AbsolutePath, CurrentWorkingDirectory, RelativePathToSourceFile,
     relative_path_from_absolute_and_working_directory,
 };
-use isograph_compiler::{CompilationProfile, IsographDb};
+use isograph_compiler::{ClientId, CompilationProfile, IsographDb};
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
 use prelude::Postfix;
@@ -13,6 +13,10 @@ pub(crate) struct TestProfile;
 
 impl CompilationProfile for TestProfile {
     type HostLanguage = TypeScriptHostLanguage;
+}
+
+pub(crate) fn client() -> ClientId {
+    ClientId(1)
 }
 
 pub(crate) fn config_directory() -> CurrentWorkingDirectory {

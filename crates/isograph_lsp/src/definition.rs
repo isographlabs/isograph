@@ -191,7 +191,6 @@ pub(crate) fn definition_in_literal<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use common_lang_types::RelativePathToSourceFile;
     use isograph_compiler::{
         ClientId, ConfigFile, ConfigText, DefinitionLocation, FileSpan, IsographDb, SourceDirective,
     };
@@ -201,19 +200,11 @@ mod tests {
     use span::Span;
 
     use super::{DefinitionTarget, definition_at_lsp_position};
-    use crate::test_profile::{TestProfile, db_with, source_path};
+    use crate::test_profile::{TestProfile, client, db_with, source_path};
     use crate::{ReferencesUnderCursor, hover_for_position, references_at_lsp_position};
 
     const PET: &str = "iso(`entity Pet`)";
     const FULL_NAME: &str = "iso(`field Pet.fullName { id }`)";
-
-    fn client() -> ClientId {
-        ClientId(1)
-    }
-
-    fn path(s: &str) -> RelativePathToSourceFile {
-        source_path(s)
-    }
 
     fn position_of(contents: &str, needle: &str) -> Position {
         Position::new(
@@ -225,7 +216,7 @@ mod tests {
     }
 
     fn hover_text(db: &IsographDb<TestProfile>, file: &str, position: Position) -> Option<String> {
-        hover_for_position(db, client(), path(file), position, |_| None).map(|hover| {
+        hover_for_position(db, client(), source_path(file), position, |_| None).map(|hover| {
             match hover.contents {
                 lsp_types::HoverContents::Markup(markup) => markup.value,
                 contents => panic!("expected markup contents, got {contents:?}"),
@@ -238,7 +229,7 @@ mod tests {
         file: &str,
         position: Position,
     ) -> Vec<DefinitionLocation> {
-        match definition_at_lsp_position(db, client(), path(file), position) {
+        match definition_at_lsp_position(db, client(), source_path(file), position) {
             DefinitionTarget::Definitions(definitions) => definitions,
             DefinitionTarget::Source(source) => panic!("the name has the source {source:?}"),
         }
@@ -249,7 +240,7 @@ mod tests {
             .find(needle)
             .expect("the fixture contains the needle");
         DefinitionLocation {
-            path: path(file),
+            path: source_path(file),
             span: FileSpan(Span::from_usize(start, start + needle.len())),
         }
     }
@@ -273,7 +264,7 @@ mod tests {
             .flat_map(|(file, contents)| {
                 contents
                     .match_indices("number")
-                    .map(move |(start, _)| (path(file), start))
+                    .map(move |(start, _)| (source_path(file), start))
             })
             .collect::<Vec<_>>();
         assert_eq!(found, expected);
@@ -287,7 +278,7 @@ mod tests {
             definition_at_lsp_position(
                 db.reference(),
                 client(),
-                path("src/model.ts"),
+                source_path("src/model.ts"),
                 position_of(model, "User")
             ),
             DefinitionTarget::Source(SourceDirective {
@@ -332,13 +323,13 @@ mod tests {
         let Some(ReferencesUnderCursor::Target(found)) = references_at_lsp_position(
             db.reference(),
             client(),
-            path("src/m.ts"),
+            source_path("src/m.ts"),
             position_of(declaration, "Off"),
         ) else {
             panic!("Off is selected in the page")
         };
         assert_eq!(
-            found.references[path("src/p.ts").reference()],
+            found.references[source_path("src/p.ts").reference()],
             [lsp_types::Range::new(
                 position_of(usage, "Off"),
                 position_of(usage, " {}"),
@@ -430,7 +421,7 @@ mod tests {
         let selecting = "iso(`field Pet.x { id }`)";
         let twice = "iso(`entity Pet`) iso(`entity Pet`)";
         let second_in_twice = DefinitionLocation {
-            path: path("src/Pet.ts"),
+            path: source_path("src/Pet.ts"),
             span: FileSpan(Span::from_usize(
                 twice.rfind("Pet").expect("the fixture names Pet twice"),
                 twice.len() - 2,
@@ -520,7 +511,7 @@ mod tests {
             let located_in = |file, text: &str| {
                 let start = text.find(name).expect("the fixture contains the name");
                 DefinitionLocation {
-                    path: path(file),
+                    path: source_path(file),
                     span: FileSpan(Span::from_usize(start, start + member.len())),
                 }
             };
@@ -541,7 +532,7 @@ mod tests {
                 "{member}"
             );
             let Some(ReferencesUnderCursor::Target(found)) =
-                references_at_lsp_position(&db, client(), path("src/b.ts"), declaration)
+                references_at_lsp_position(&db, client(), source_path("src/b.ts"), declaration)
             else {
                 panic!("the declaration of {member} finds itself")
             };
@@ -599,14 +590,14 @@ mod tests {
         db.set(ConfigFile::Readable(ConfigText::Json(
             r#"{"source_files":["src/**"]}"#.to_owned(),
         )));
-        db.set_editor_buffer(client(), path("src/name.ts"), field.to_owned());
+        db.set_editor_buffer(client(), source_path("src/name.ts"), field.to_owned());
         let at = position_of(usage, "name");
         assert_eq!(
             definition(db.reference(), "src/use.ts", at),
             located("src/name.ts", field, "name").wrap_vec()
         );
         assert_eq!(
-            definition_at_lsp_position(db.reference(), ClientId(2), path("src/use.ts"), at),
+            definition_at_lsp_position(db.reference(), ClientId(2), source_path("src/use.ts"), at),
             DefinitionTarget::Definitions(Vec::new())
         );
     }
@@ -618,8 +609,8 @@ mod tests {
         db.set(ConfigFile::Readable(ConfigText::Json(
             r#"{"source_files":["src/**"]}"#.to_owned(),
         )));
-        db.insert_disk_file(path("other/Pet.ts"), PET.to_owned());
-        db.set_editor_buffer(client(), path("other/Open.ts"), PET.to_owned());
+        db.insert_disk_file(source_path("other/Pet.ts"), PET.to_owned());
+        db.set_editor_buffer(client(), source_path("other/Open.ts"), PET.to_owned());
         assert!(definition(db.reference(), "src/use.ts", position_of(usage, "Pet")).is_empty());
     }
 
@@ -786,7 +777,7 @@ mod tests {
         assert_eq!(
             definition(db.reference(), "src/x.ts", at),
             DefinitionLocation {
-                path: path("src/x.ts"),
+                path: source_path("src/x.ts"),
                 span: FileSpan(Span::new(at.character, at.character + 1)),
             }
             .wrap_vec()
@@ -809,12 +800,15 @@ mod tests {
             references_at_lsp_position(
                 db.reference(),
                 client(),
-                path(file),
+                source_path(file),
                 position_of(source, "number:"),
             ),
             ReferencesUnderCursor::Target(crate::References {
                 declarations: declaration.wrap_vec(),
-                references: std::collections::BTreeMap::from([(path(file), usage.wrap_vec())]),
+                references: std::collections::BTreeMap::from([(
+                    source_path(file),
+                    usage.wrap_vec()
+                )]),
             })
             .wrap_some()
         );
@@ -838,7 +832,12 @@ mod tests {
             let db = db_with(&[("src/a.ts", text)]);
             let position = position_of(text, name);
             assert_eq!(
-                references_at_lsp_position(db.reference(), client(), path("src/a.ts"), position),
+                references_at_lsp_position(
+                    db.reference(),
+                    client(),
+                    source_path("src/a.ts"),
+                    position
+                ),
                 ReferencesUnderCursor::Target(crate::References {
                     declarations: definition(db.reference(), "src/a.ts", position),
                     references: std::collections::BTreeMap::new(),
@@ -862,7 +861,7 @@ mod tests {
         let Some(ReferencesUnderCursor::Target(found)) = references_at_lsp_position(
             db.reference(),
             client(),
-            path("src/a.ts"),
+            source_path("src/a.ts"),
             position_of(fields, "item"),
         ) else {
             panic!("the first declaration has a reference")
@@ -872,7 +871,7 @@ mod tests {
         assert_eq!(
             found.references,
             std::collections::BTreeMap::from([(
-                path("src/b.ts"),
+                source_path("src/b.ts"),
                 lsp_types::Range::new(start, end).wrap_vec()
             )])
         );
@@ -904,7 +903,7 @@ mod tests {
             located("src/b.ts", broken, "name").wrap_vec()
         );
         assert_eq!(
-            references_at_lsp_position(db.reference(), client(), path("src/b.ts"), name),
+            references_at_lsp_position(db.reference(), client(), source_path("src/b.ts"), name),
             ReferencesUnderCursor::NoTarget.wrap_some()
         );
     }

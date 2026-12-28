@@ -234,13 +234,13 @@ fn line_breaks(text: &str) -> Vec<LineBreak> {
 #[cfg(test)]
 mod tests {
     use common_lang_types::RelativePathToSourceFile;
-    use isograph_compiler::{ClientId, FileOffset, FileSpan};
+    use isograph_compiler::{FileOffset, FileSpan};
     use lsp_types::Position;
     use prelude::Postfix;
     use span::Span;
 
     use super::{LineBreak, LineIndex, iso_literal_line_index, line_breaks};
-    use crate::test_profile::{db_with, source_path};
+    use crate::test_profile::{client, db_with, source_path};
 
     fn at(line: u32, character: u32) -> Position {
         Position { line, character }
@@ -395,10 +395,6 @@ mod tests {
                     "offset {offset}"
                 );
             });
-    }
-
-    fn client() -> ClientId {
-        ClientId(1)
     }
 
     fn path() -> RelativePathToSourceFile {

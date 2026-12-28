@@ -641,7 +641,7 @@ pub(crate) fn iso_literal_at_file_offset<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_profile::{self, TestProfile, source_path};
+    use crate::test_profile::{self, TestProfile, client, source_path};
     use common_lang_types::RelativePathToSourceFile;
     use isograph_compiler::{ClientId, IsographDb, LiteralId, LiteralSpan};
     use lsp_types::Position;
@@ -650,17 +650,9 @@ mod tests {
 
     use super::{ast_at_lsp_position, hover_for_position, iso_literal_at_lsp_position};
 
-    fn client() -> ClientId {
-        ClientId(1)
-    }
-
-    fn intern_path(s: &str) -> RelativePathToSourceFile {
-        source_path(s)
-    }
-
     fn db_with(contents: &str) -> (IsographDb<TestProfile>, RelativePathToSourceFile) {
         let mut db = test_profile::db_with(&[]);
-        let path = intern_path("src/a.ts");
+        let path = source_path("src/a.ts");
         db.insert_disk_file(path, contents.to_owned());
         (db, path)
     }
@@ -719,7 +711,7 @@ mod tests {
     #[test]
     fn no_file_is_none() {
         let db = test_profile::db_with(&[]);
-        let path = intern_path("src/a.ts");
+        let path = source_path("src/a.ts");
         assert_eq!(literal_at(&db, path, at(0, 0)), None);
         assert_eq!(ast_at_lsp_position(&db, client(), path, at(0, 0)), None);
     }
@@ -825,7 +817,7 @@ mod tests {
     #[test]
     fn in_markdown_a_ts_block_literal_answers_and_an_iso_call_in_prose_does_not() {
         let mut db = test_profile::db_with(&[]);
-        let path = intern_path("README.md");
+        let path = source_path("README.md");
         db.open_editor_buffer(
             client(),
             path,
