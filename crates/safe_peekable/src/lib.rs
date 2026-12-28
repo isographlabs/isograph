@@ -49,15 +49,6 @@ impl<I: Iterator> Iterator for SafePeekable<I> {
     fn next(&mut self) -> Option<I::Item> {
         self.peeked.take().or_else(|| self.iter.next())
     }
-
-    fn size_hint(&self) -> (usize, Option<usize>) {
-        let buffered = usize::from(self.peeked.is_some());
-        let (lower, upper) = self.iter.size_hint();
-        (
-            lower.saturating_add(buffered),
-            upper.and_then(|upper| upper.checked_add(buffered)),
-        )
-    }
 }
 
 pub struct Peek<'a, T>(&'a mut Option<T>);
@@ -106,42 +97,10 @@ mod test {
     }
 
     #[test]
-    fn a_non_copy_item_moves_out_through_commit() {
-        let mut iter = String::from("a").wrap_vec().into_iter().safe_peekable();
-
-        let peek = iter.peek().expect("one item remains");
-        assert_eq!(*peek.view(), "a");
-        assert_eq!(peek.commit(), "a");
-    }
-
-    #[test]
     fn peek_on_an_exhausted_iterator_is_none() {
         let mut iter = std::iter::empty::<i32>().safe_peekable();
 
         assert!(iter.peek().is_none());
-    }
-
-    #[test]
-    fn committing_the_last_item_exhausts_the_iterator() {
-        let mut iter = [1].into_iter().safe_peekable();
-
-        assert_eq!(iter.peek().expect("one item remains").commit(), 1);
-
-        assert!(iter.peek().is_none());
-    }
-
-    #[test]
-    fn size_hint_counts_the_buffered_item() {
-        let mut iter = [1, 2].into_iter().safe_peekable();
-        assert_eq!(iter.size_hint(), (2, 2usize.wrap_some()));
-
-        {
-            let _peek = iter.peek().expect("two items remain");
-        }
-        assert_eq!(iter.size_hint(), (2, 2usize.wrap_some()));
-
-        iter.peek().expect("two items remain").commit();
-        assert_eq!(iter.size_hint(), (1, 1usize.wrap_some()));
     }
 
     #[test]

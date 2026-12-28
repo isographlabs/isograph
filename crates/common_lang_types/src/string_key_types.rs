@@ -1,4 +1,4 @@
-use string_key_newtype::{string_key_newtype, string_key_one_way_conversion};
+use string_key_newtype::string_key_newtype;
 
 pub use iso_types::{
     DescriptionValue, EntityName, NumberLiteralText, SelectableName, StringLiteralValue,
@@ -8,7 +8,6 @@ pub use iso_types::{
 string_key_newtype!(DirectiveName);
 
 string_key_newtype!(InputValueName);
-string_key_one_way_conversion!(from: InputValueName, to: ArgumentName);
 
 string_key_newtype!(EnumLiteralValue);
 

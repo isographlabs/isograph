@@ -70,26 +70,3 @@ macro_rules! string_key_newtype {
         }
     };
 }
-
-#[macro_export]
-macro_rules! string_key_one_way_conversion {
-    (from: $from:ident, to: $to:ident) => {
-        impl From<$from> for $to {
-            fn from(other: $from) -> Self {
-                Self(other.0)
-            }
-        }
-
-        impl std::cmp::PartialEq<$from> for $to {
-            fn eq(&self, other: &$from) -> bool {
-                self.0 == other.0
-            }
-        }
-
-        impl std::cmp::PartialEq<$to> for $from {
-            fn eq(&self, other: &$to) -> bool {
-                self.0 == other.0
-            }
-        }
-    };
-}
