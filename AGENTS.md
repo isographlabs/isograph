@@ -23,6 +23,7 @@ Reviewers also use `~/code/pico/plan-iso/i2/review-standards.md`.
 
 - Demos, tests, docs and this file: no PR and no approval. Read the diff, run the checks, push to `i2`.
 - Moved code, removed unused code and other trivial changes that change no behavior: no approval.
+- A change that is not core and not particularly complicated, such as a better error message: a PR that a subagent reviews, and no approval. Land it and say so. Ask the owner to review it only if there is a specific need.
 - Everything else: a PR with one commit, as small as possible. A subagent that did not write it reviews it. The owner approves it, unless it only adds a panic for a state that cannot occur.
 - "LGTM" or a checked box is the approval. Land it without asking again.
 - The first line of a PR is `behavior-preserving refactor`, `behavior-preserving addition` or `not behavior-preserving`. Then `## What` and `## Why`, for someone who has not read the chat.
