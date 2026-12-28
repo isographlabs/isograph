@@ -26,16 +26,9 @@ where
     for<'a> SlotUnparsedParent<'a>: From<<T as ResolvePosition>::Parent<'a>>,
     for<'a> Unparsed: ResolvePosition<ResolvedNode<'a> = <T as ResolvePosition>::ResolvedNode<'a>>,
 {
-    Parsed(Parsed<T>),
+    Parsed(T),
     Unparsed(#[parent_from] Unparsed),
 }
-
-#[derive(Debug, ResolvePosition)]
-#[resolve_position(
-    parent_type = <T as ResolvePosition>::Parent<'a>,
-    resolved_node = <T as ResolvePosition>::ResolvedNode<'a>
-)]
-struct Parsed<T: ResolvePosition>(#[resolve_field(transparent)] T);
 
 #[derive(Debug, ResolvePosition)]
 #[resolve_position(parent_type = ParentPath<'a>, resolved_node = TestResolvedNode<'a>)]
@@ -66,7 +59,7 @@ impl<'a> From<ParentPath<'a>> for SlotUnparsedParent<'a> {
 #[test]
 fn a_parsed_child_resolves_to_that_child_with_the_list_path() {
     let list = List(
-        Slot::<Child>::Parsed(Parsed(Child))
+        Slot::<Child>::Parsed(Child)
             .with_span(Span::new(0, 4))
             .wrap_vec(),
     );
@@ -82,7 +75,7 @@ fn a_parsed_child_resolves_to_that_child_with_the_list_path() {
 #[test]
 fn a_position_outside_the_slot_resolves_to_the_list() {
     let list = List(
-        Slot::<Child>::Parsed(Parsed(Child))
+        Slot::<Child>::Parsed(Child)
             .with_span(Span::new(0, 4))
             .wrap_vec(),
     );
@@ -114,9 +107,9 @@ fn an_unparsed_child_resolves_through_from_the_list_path() {
 }
 
 #[test]
-fn walking_a_transparent_wrapper_and_a_recovered_slot_preserves_their_parent() {
+fn walking_a_parsed_and_an_unparsed_slot_preserves_their_parent() {
     let list = List(vec![
-        Slot::<Child>::Parsed(Parsed(Child)).with_span(Span::new(0, 2)),
+        Slot::<Child>::Parsed(Child).with_span(Span::new(0, 2)),
         Slot::<Child>::Unparsed(Unparsed).with_span(Span::new(3, 4)),
     ]);
     let mut children = Vec::new();

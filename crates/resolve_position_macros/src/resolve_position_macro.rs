@@ -145,10 +145,6 @@ fn emit_one_impl(
         })
         .unzip();
 
-    let has_transparent = field_infos
-        .iter()
-        .any(|info| matches!(info.field_type, ResolveFieldInfoTypeWrapper::Transparent));
-
     let mut parent_predicates = quote!(Self: 'a).wrap_vec();
     if let Some(bound) = qself_trait_bound(parent_type) {
         parent_predicates.push(bound);
@@ -184,20 +180,13 @@ fn emit_one_impl(
             .to_compile_error();
         }
     };
-    let (unmatched, visit_self) = if has_transparent {
-        (quote!(), quote!())
-    } else {
-        (
-            quote!(#node),
-            quote! {
-                {
-                    let parent = parent();
-                    visit(::span::WithSpanPostfix::with_span(#node, span));
-                }
-            },
-        )
-    };
-    let walk = emit_walk(quote! { #visit_self #(#children)* });
+    let walk = emit_walk(quote! {
+        {
+            let parent = parent();
+            visit(::span::WithSpanPostfix::with_span(#node, span));
+        }
+        #(#children)*
+    });
 
     quote! {
         impl #impl_generics ::resolve_position::ResolvePosition for #struct_name #ty_generics #where_clause {
@@ -217,7 +206,7 @@ fn emit_one_impl(
             ) -> Self::ResolvedNode<'a> {
                 #(#attributes_to_resolve)*
 
-                #unmatched
+                #node
             }
 
             #walk
@@ -280,11 +269,10 @@ fn qself_trait_bound(parent_type: &syn::Type) -> Option<proc_macro2::TokenStream
     quote!(#inner: #trait_path).wrap_some()
 }
 
-fn resolve_field_inner_type(wrapper: &ResolveFieldInfoTypeWrapper) -> Option<&syn::Type> {
+fn resolve_field_inner_type(wrapper: &ResolveFieldInfoTypeWrapper) -> &syn::Type {
     match wrapper {
-        ResolveFieldInfoTypeWrapper::None(inner) => (**inner).reference().wrap_some(),
+        ResolveFieldInfoTypeWrapper::None(inner) => inner,
         ResolveFieldInfoTypeWrapper::IteratorWrapper(inner) => resolve_field_inner_type(inner),
-        ResolveFieldInfoTypeWrapper::Transparent => None,
     }
 }
 
@@ -297,9 +285,7 @@ fn field_resolved_node_predicates(
 ) -> Vec<proc_macro2::TokenStream> {
     let mut predicates = quote!(Self: 'a).wrap_vec();
     for info in field_infos {
-        let Some(inner_type) = resolve_field_inner_type(info.field_type.reference()) else {
-            continue;
-        };
+        let inner_type = resolve_field_inner_type(info.field_type.reference());
         // `return field.resolve(...)` must be `#resolved_node`.
         predicates.push(quote! {
             #inner_type: ::resolve_position::ResolvePosition<
@@ -602,7 +588,6 @@ enum ResolveFieldInfoTypeWrapper {
     /// The `T` of a `WithSpan<T>`.
     None(Box<syn::Type>),
     IteratorWrapper(Box<ResolveFieldInfoTypeWrapper>),
-    Transparent,
 }
 
 /// How an emission builds the value it passes as the child's parent.
@@ -617,20 +602,12 @@ enum ParentConstruction {
     /// `#[parent_from]`: the child's `Parent` is
     /// `From::from(self.path(parent))`.
     FromContainer,
-    /// `#[resolve_field(transparent)]`: a bare `ResolvePosition` field, no
-    /// path segment, no span check.
-    Transparent,
 }
 
 struct FieldAttributes<'a> {
     resolve_field: Option<&'a syn::Attribute>,
     parent_variant: Option<&'a syn::Attribute>,
     parent_from: Option<&'a syn::Attribute>,
-}
-
-enum ResolveFieldForm {
-    Spanned(SpannedFieldForm),
-    Transparent,
 }
 
 enum SpannedFieldForm {
@@ -670,28 +647,25 @@ fn collect_field_attributes(
 
 fn parse_resolve_field_form(
     attr: &syn::Attribute,
-) -> Result<ResolveFieldForm, proc_macro2::TokenStream> {
+) -> Result<SpannedFieldForm, proc_macro2::TokenStream> {
     match attr.meta.reference() {
-        syn::Meta::Path(_) => ResolveFieldForm::Spanned(SpannedFieldForm::Bare).wrap_ok(),
+        syn::Meta::Path(_) => SpannedFieldForm::Bare.wrap_ok(),
         syn::Meta::List(_) => {
-            if let Ok(path) = attr.parse_args::<syn::Path>() {
-                if path.is_ident("transparent") {
-                    return ResolveFieldForm::Transparent.wrap_ok();
-                }
-                if path.is_ident("ok") {
-                    return ResolveFieldForm::Spanned(SpannedFieldForm::Ok).wrap_ok();
-                }
+            if let Ok(path) = attr.parse_args::<syn::Path>()
+                && path.is_ident("ok")
+            {
+                return SpannedFieldForm::Ok.wrap_ok();
             }
             Error::new_spanned(
                 attr.meta.reference(),
-                "expected `#[resolve_field]`, `#[resolve_field(ok)]` or `#[resolve_field(transparent)]`; parent wrapping is `#[parent_variant(SomeVariant)]`, parent conversion is `#[parent_from]`",
+                "expected `#[resolve_field]` or `#[resolve_field(ok)]`; parent wrapping is `#[parent_variant(SomeVariant)]`, parent conversion is `#[parent_from]`",
             )
             .to_compile_error()
             .wrap_err()
         }
         syn::Meta::NameValue(name_value) => Error::new_spanned(
             name_value,
-            "expected `#[resolve_field]`, `#[resolve_field(ok)]` or `#[resolve_field(transparent)]`; parent wrapping is `#[parent_variant(SomeVariant)]`, parent conversion is `#[parent_from]`",
+            "expected `#[resolve_field]` or `#[resolve_field(ok)]`; parent wrapping is `#[parent_variant(SomeVariant)]`, parent conversion is `#[parent_from]`",
         )
         .to_compile_error()
         .wrap_err(),
@@ -832,88 +806,54 @@ fn get_resolve_field_info(
         return None.wrap_ok();
     };
 
-    let (field_type, parent_construction) = match parse_resolve_field_form(resolve_field)? {
-        ResolveFieldForm::Transparent => {
-            if let Some(attr) = parent_variant {
-                return Error::new_spanned(
-                    attr,
-                    "`#[resolve_field(transparent)]` cannot combine with `#[parent_variant]`",
-                )
-                .to_compile_error()
-                .wrap_err();
-            }
-            if let Some(attr) = parent_from {
-                return Error::new_spanned(
-                    attr,
-                    "`#[resolve_field(transparent)]` cannot combine with `#[parent_from]`",
-                )
-                .to_compile_error()
-                .wrap_err();
-            }
-            if type_is_with_span(field.ty.reference()) {
-                return Error::new_spanned(
-                field.ty.reference(),
-                "`#[resolve_field(transparent)]` on a `WithSpan<T>` field is a compile error: span-checked descent is the unmarked `#[resolve_field]` form",
-            )
-            .to_compile_error()
-            .wrap_err();
-            }
-            (
-                ResolveFieldInfoTypeWrapper::Transparent,
-                ParentConstruction::Transparent,
-            )
-        }
-        ResolveFieldForm::Spanned(form) => {
-            if let (Some(_), Some(attr)) = (parent_variant, parent_from) {
-                return Error::new_spanned(
-                    attr,
-                    "cannot combine `#[parent_variant]` and `#[parent_from]`",
-                )
-                .to_compile_error()
-                .wrap_err();
-            }
-            let parent = if let Some(attr) = parent_from {
-                parse_parent_from(attr)?;
-                ParentConstruction::FromContainer
-            } else {
-                match parent_variant {
-                    Some(attr) => {
-                        let args = attr.parse_args_with(
-                            syn::punctuated::Punctuated::<syn::Ident, syn::Token![,]>::parse_terminated,
-                        ).map_err(|error| error.to_compile_error())?;
-                        let mut args = args.into_iter();
-                        match (args.next(), args.next(), args.next()) {
-                            (Some(variant), None, None) => ParentConstruction::EnumVariant(variant),
-                            (Some(variant), Some(mode), None) if mode == "recursive" => {
-                                ParentConstruction::RecursiveVariant(variant)
-                            }
-                            _ => {
-                                return Error::new_spanned(
-                                    attr,
-                                    "expected a parent variant and optional recursive marker",
-                                )
-                                .to_compile_error()
-                                .wrap_err();
-                            }
-                        }
+    let form = parse_resolve_field_form(resolve_field)?;
+    if let (Some(_), Some(attr)) = (parent_variant, parent_from) {
+        return Error::new_spanned(
+            attr,
+            "cannot combine `#[parent_variant]` and `#[parent_from]`",
+        )
+        .to_compile_error()
+        .wrap_err();
+    }
+    let parent_construction = if let Some(attr) = parent_from {
+        parse_parent_from(attr)?;
+        ParentConstruction::FromContainer
+    } else {
+        match parent_variant {
+            Some(attr) => {
+                let args = attr
+                    .parse_args_with(
+                        syn::punctuated::Punctuated::<syn::Ident, syn::Token![,]>::parse_terminated,
+                    )
+                    .map_err(|error| error.to_compile_error())?;
+                let mut args = args.into_iter();
+                match (args.next(), args.next(), args.next()) {
+                    (Some(variant), None, None) => ParentConstruction::EnumVariant(variant),
+                    (Some(variant), Some(mode), None) if mode == "recursive" => {
+                        ParentConstruction::RecursiveVariant(variant)
                     }
-                    None => ParentConstruction::ContainerPath,
+                    _ => {
+                        return Error::new_spanned(
+                            attr,
+                            "expected a parent variant and optional recursive marker",
+                        )
+                        .to_compile_error()
+                        .wrap_err();
+                    }
                 }
-            };
-            let syn::Type::Path(child) = field.ty.reference() else {
-                return Error::new_spanned(
-                    field.ty.reference(),
-                    "#[resolve_field] fields must be path types",
-                )
-                .to_compile_error()
-                .wrap_err();
-            };
-            (
-                parse_resolve_field_type(child.path.reference(), form, generics_map)?,
-                parent,
-            )
+            }
+            None => ParentConstruction::ContainerPath,
         }
     };
+    let syn::Type::Path(child) = field.ty.reference() else {
+        return Error::new_spanned(
+            field.ty.reference(),
+            "#[resolve_field] fields must be path types",
+        )
+        .to_compile_error()
+        .wrap_err();
+    };
+    let field_type = parse_resolve_field_type(child.path.reference(), form, generics_map)?;
 
     // A named field is accessed by name, a tuple field by index.
     let field_accessor = match field.ident.reference() {
@@ -949,10 +889,6 @@ fn new_parent_expr(
         ParentConstruction::FromContainer => {
             quote!(::std::convert::From::from(self.path(parent)))
         }
-        ParentConstruction::Transparent => {
-            Error::new_spanned(inner_type, "`transparent` does not build a field parent")
-                .to_compile_error()
-        }
     }
 }
 
@@ -969,12 +905,6 @@ fn generate_resolve_code(
             return (
                 quote!(for item in #field.iter() { #resolve }),
                 quote!(for item in #field.iter() { #walk }),
-            );
-        }
-        ResolveFieldInfoTypeWrapper::Transparent => {
-            return (
-                quote!(return #field.resolve(parent, position);),
-                quote!(#field.for_each_path(parent, span, visit);),
             );
         }
     };
@@ -1003,15 +933,4 @@ fn generate_resolve_code(
         },
     };
     (cursor, quote!({ #descend }))
-}
-
-fn type_is_with_span(ty: &syn::Type) -> bool {
-    let syn::Type::Path(type_path) = ty else {
-        return false;
-    };
-    type_path
-        .path
-        .segments
-        .last()
-        .is_some_and(|segment| segment.ident == "WithSpan")
 }
