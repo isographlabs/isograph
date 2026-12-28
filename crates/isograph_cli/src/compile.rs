@@ -583,7 +583,7 @@ fn related_report<TProfile: CompilationProfile>(
 mod tests {
     use std::path::Path;
 
-    use common_lang_types::{Diagnostic, RelativePathToSourceFile};
+    use common_lang_types::Diagnostic;
     use isograph_compiler::ClientId;
     use prelude::Postfix;
 
@@ -631,10 +631,6 @@ mod tests {
             .range
     }
 
-    fn path(relative: &str) -> RelativePathToSourceFile {
-        source_path(relative)
-    }
-
     #[test]
     fn project_errors_of_a_broken_disk_file_has_its_absolute_path_range_and_message() {
         let mut state = state();
@@ -642,7 +638,7 @@ mod tests {
         let reports = errors(state.reference());
         let input = state.compile_input();
         let diagnostics =
-            isograph_lsp::lsp_diagnostics_for_file(input.db, input.client, path("src/a.ts"))
+            isograph_lsp::lsp_diagnostics_for_file(input.db, input.client, source_path("src/a.ts"))
                 .clone()
                 .expect("the file has text");
         assert!(!reports.is_empty());
@@ -669,7 +665,9 @@ mod tests {
         let mut state = state();
         present(&mut state, "/tmp/proj/src/b.ts", BROKEN);
         let error = Diagnostic::new("The file could not be read.", None);
-        state.db.set_disk_file(path("src/a.ts"), error.wrap_err());
+        state
+            .db
+            .set_disk_file(source_path("src/a.ts"), error.wrap_err());
         let reports = errors(state.reference());
         assert_eq!(
             reports[0],
@@ -693,7 +691,7 @@ mod tests {
         let client = started(&mut state);
         state
             .db
-            .set_editor_buffer(client, path("src/a.ts"), BROKEN.to_owned());
+            .set_editor_buffer(client, source_path("src/a.ts"), BROKEN.to_owned());
         assert_eq!(errors(state.reference()), vec![]);
     }
 
@@ -704,7 +702,7 @@ mod tests {
         let client = started(&mut state);
         state
             .db
-            .set_editor_buffer(client, path("src/a.ts"), CLEAN.to_owned());
+            .set_editor_buffer(client, source_path("src/a.ts"), CLEAN.to_owned());
         let initial = watch_errors(&mut state, client, serde_json::Value::Null)
             .expect("the watch request has unit parameters and a config directory");
         let disk = errors(state.reference());
@@ -724,7 +722,7 @@ mod tests {
         assert_eq!(client_with_same_files(state.reference(), client), compiler);
         state
             .db
-            .set_editor_buffer(client, path("src/a.ts"), CLEAN.to_owned());
+            .set_editor_buffer(client, source_path("src/a.ts"), CLEAN.to_owned());
         assert_eq!(client_with_same_files(state.reference(), client), client);
     }
 
@@ -985,7 +983,7 @@ mod tests {
             .remove_singleton::<common_lang_types::CurrentWorkingDirectory>();
         state
             .db
-            .insert_disk_file(path("src/a.ts"), BROKEN.to_owned());
+            .insert_disk_file(source_path("src/a.ts"), BROKEN.to_owned());
         assert_eq!(
             project_errors(state.compile_input().reference()),
             ProjectErrorsError::MissingWorkingDirectory(crate::adapter::MissingWorkingDirectory)
