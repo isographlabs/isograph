@@ -121,11 +121,26 @@ PageA shows `"A"`, and its `Avatar` shows `"A"`. PageB shows `"A2"` and `"a@x"`,
 
 ## GraphQL with a normalized store
 
-Another plugin declares the same entities for the same schema, and fields with the same names and other types. It requires a store in the environment, and its functions read the store. Both pages have the same environment. A field whose value can change and that has a selection set under it, such as `bestFriend`, is the first open item.
+Another plugin reads the same schema and declares:
+
+```iso
+struct User { id: String }
+struct Address { key: String }
+
+field Root.user(id: String) to Option<User>
+field User.name                         // a cell of the name, or of "missing"
+field User.email                        // a cell of the email, or of "missing"
+field User.bestFriend to Option<User>
+field User.address to Option<Address>
+field Address.city                      // a cell of the city, or of "missing"
+```
+
+It requires a store in the environment, and its functions read the store. Both pages have the same environment. A field whose value can change and that has a selection set under it, such as `bestFriend`, is the first open item.
 
 - The step of a page sends the query and writes the response into the store when it arrives.
-- The value of a `User` is only what says which user it is: `{ id: '5' }`. The value of an `Address` says which field supplied it: `address` on the user 5.
-- `name` gives a cell that is in the store, one for each user. The value of the cell is the name, or it says that the store has no name for this user.
+- The value of a `User` is all of its struct and nothing more: `{ id: '5' }`. It only says which user it is.
+- A GraphQL `Address` has no `id`. The store makes its key from the record and the field that supplied it: the `address` of the user 5.
+- `name` has no declared type, so its type is that of its function. It gives a cell that is in the store, one for each user. The value of the cell is the name, or it says that the store has no name for this user.
 - Both pages get the same cell. After the response of PageB, both pages and both `Avatar` components show `"A2"`.
 - A function of the author can write into the store. After a write to the server, it sets the new name. A field that gets a `User` from another source writes the user into the store and returns `{ id: '5' }`.
 
