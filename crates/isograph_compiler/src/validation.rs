@@ -1225,13 +1225,11 @@ fn validate_body<TProfile: CompilationProfile>(
         return;
     };
     let scope = scope.inside(arms.1);
-    let mut seen = BTreeSet::new();
     items_that_parsed(arms.0.reference()).for_each(|arm| {
         let pattern = arm.item.pattern.reference();
         let (payload, type_source) = match pattern.item.reference() {
             ArmPattern::Wildcard(_) => (wildcard_payload(), None),
             ArmPattern::Variant(name) => {
-                seen.insert(name.0);
                 let Some((_, payload)) =
                     resolve_variant(db, literal.client, parent.item, name.0, &mut |message| {
                         report(Diagnostic::new(message, LiteralSpan(pattern.location)));
@@ -1259,12 +1257,7 @@ fn validate_body<TProfile: CompilationProfile>(
             report,
         );
     });
-    check_coverage(
-        arms.with_span(body.location),
-        variants,
-        seen.reference(),
-        report,
-    );
+    check_coverage(arms.with_span(body.location), variants, report);
 }
 
 /// Reports each arm that repeats a variant and each wildcard in front of
@@ -1318,21 +1311,23 @@ fn arm_errors(
 fn check_coverage(
     arms: WithSpan<&MatchArms>,
     variants: &MemberNames<VariantName, Option<()>>,
-    seen: &BTreeSet<VariantName>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
-    let MemberNames::Complete(names) = variants else {
+    let slots = arms.item.0.as_slice();
+    let covered = items_that_parsed(slots)
+        .map(|arm| match arm.item.pattern.item.reference() {
+            ArmPattern::Variant(name) => name.0.wrap_some(),
+            ArmPattern::Wildcard(_) => None,
+        })
+        .collect::<Option<BTreeSet<_>>>();
+    let (MemberNames::Complete(names), Some(()), Some(covered)) =
+        (variants, complete(slots), covered)
+    else {
         return;
     };
-    if complete(arms.item.0.as_slice()).is_none()
-        || items_that_parsed(arms.item.0.as_slice())
-            .any(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)))
-    {
-        return;
-    }
     names
         .keys()
-        .filter(|name| !seen.contains(*name))
+        .filter(|name| !covered.contains(*name))
         .for_each(|variant| {
             report(Diagnostic::new(
                 format!("This match needs an arm for `{variant}`."),
