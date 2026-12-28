@@ -903,23 +903,6 @@ enum ReaderItem<'db> {
     SelectionSet(&'db ReaderSelectionSet<LocalOrGlobal, (), ()>),
 }
 
-fn reader_fields(
-    set: &ReaderSelectionSet<LocalOrGlobal, (), ()>,
-) -> impl Iterator<Item = (SelectionName, ReaderItem<'_>)> {
-    set.0.iter().map(|(alias, item)| {
-        let reader = match item {
-            ReaderSelectionItem::Field(field) => ReaderItem::Field(field.value()),
-            ReaderSelectionItem::Variant(variant) => ReaderItem::Variant((
-                variant.key(),
-                ReaderBody::Fields(variant.selection_set.reference()),
-            )),
-            ReaderSelectionItem::SelectionSet(set) => ReaderItem::SelectionSet(set),
-            ReaderSelectionItem::Loadable(loadable) => ReaderItem::Loadable(loadable),
-        };
-        (alias.dereference(), reader)
-    })
-}
-
 #[derive(Default)]
 struct ValuePositions<'db>(BTreeMap<ReaderItem<'db>, ValueIndex>);
 
@@ -975,11 +958,19 @@ impl<'db> ValuePositions<'db> {
                 self.push(item);
             }
         });
-        PlanSelectionSet(
-            reader_fields(selection_set)
-                .map(|(alias, item)| (alias, self.position(item.reference())))
-                .collect(),
-        )
+        let positions = selection_set.0.iter().map(|(alias, item)| {
+            let item = match item {
+                ReaderSelectionItem::Field(field) => ReaderItem::Field(field.value()),
+                ReaderSelectionItem::Variant(variant) => ReaderItem::Variant((
+                    variant.key(),
+                    ReaderBody::Fields(variant.selection_set.reference()),
+                )),
+                ReaderSelectionItem::SelectionSet(set) => ReaderItem::SelectionSet(set),
+                ReaderSelectionItem::Loadable(loadable) => ReaderItem::Loadable(loadable),
+            };
+            (alias.dereference(), self.position(item.reference()))
+        });
+        PlanSelectionSet(positions.collect())
     }
 }
 
