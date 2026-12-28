@@ -26,9 +26,10 @@ Output channels: `Isograph` (extension) and `Isograph LSP Logs` (the language cl
 
 These paths are relative to the workspace you open in the Extension Development Host. Set them in that workspace, not in User Settings.
 
-- `isograph.pathToIsograph`: absolute path to the `isograph` binary. For a local cargo build this is `.../i2/target/debug/isograph`. If unset, the extension walks from `rootDirectory` looking for `node_modules/@isograph/compiler` and the platform artifact under `artifacts/`.
+- `isograph.pathToIsograph`: path to the `isograph` binary, absolute or relative to `rootDirectory`. For a local cargo build this is `.../i2/target/debug/isograph`. If unset, the extension walks from `rootDirectory` looking for `node_modules/@isograph/compiler` and the platform artifact under `artifacts/`.
 - `isograph.pathToConfig`: config path relative to `rootDirectory`, passed as `--config`. If unset, `isograph lsp` walks up from cwd.
 - `isograph.rootDirectory`: path relative to the VS Code workspace. Default is the workspace root. cwd of `isograph lsp`, and the start of the node_modules walk.
+- `isograph.autoformatIsoLiterals`: whether saving a file formats its `iso` literals. Default is `true`.
 
 ## Open the presidents demo with the extension from source
 
