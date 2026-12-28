@@ -47,18 +47,12 @@ pub enum SelectableKind {
     To(Option<EntityName>),
 }
 
-impl SelectableKind {
-    pub fn target_entity(self) -> Option<EntityName> {
-        match self {
+impl Selectable {
+    pub fn target_entity(&self) -> Option<EntityName> {
+        match self.kind {
             SelectableKind::Opaque => None,
             SelectableKind::To(target) => target,
         }
-    }
-}
-
-impl Selectable {
-    pub fn target_entity(&self) -> Option<EntityName> {
-        self.kind.target_entity()
     }
 }
 
