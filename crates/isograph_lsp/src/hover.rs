@@ -2,6 +2,7 @@ use common_lang_types::{
     DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, TypeParameterName,
     ValueKeyName, VariantName,
 };
+use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, BOOLEAN, ClientId, CompilationProfile, Directive, DocumentLanguage,
     EntityKeyword, FileOffset, FileSpan, HostLanguage, IsoType, IsographDb, KeySignature,
@@ -10,8 +11,9 @@ use isograph_compiler::{
     entity_for_selection_set_path, field_header, field_type, field_type_parameters,
     field_value_parameters, item_context, key_signature, key_signature_of_declaration,
     keyword_of_declaration, literal_context, loadable_literals, loadable_text,
-    parameter_for_argument, selection_hover, target_detail_of_declaration, type_of_variant_value,
-    variable_for_path, variant_signature, variant_signature_of_declaration, written_description,
+    parameter_for_argument, reachable_globals, selection_hover, target_detail_of_declaration,
+    type_of_variant_value, variable_for_path, variant_signature, variant_signature_of_declaration,
+    written_description, written_field_name,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
@@ -300,6 +302,17 @@ fn loadable_hover_markdown<TProfile: CompilationProfile>(
             let language = TProfile::HostLanguage::MARKDOWN_LANGUAGE;
             format!("\n\n```{language}\n{function_type}\n```")
         });
+    let mut globals = String::new();
+    for (name, types) in reachable_globals(db, client, text.lookup().to_owned()) {
+        for (type_, field) in types {
+            if let Some(field) = field {
+                let field = written_field_name(db, client, field.dereference());
+                globals.push_str(
+                    format!("\n\n`{field}` needs the global `{name}: {type_}`.").as_str(),
+                );
+            }
+        }
+    }
     let file = literal_context(db, literal_id)
         .and_then(|_| loadable_literals(db, client).get(text.reference()))
         .and_then(|text| TProfile::HostLanguage::loadable_path(text.dereference()).ok())
@@ -317,7 +330,7 @@ fn loadable_hover_markdown<TProfile: CompilationProfile>(
             }
         });
     format!(
-        "{header}{function_type}\n\nEach call constructs its own values. The caller runs the cleanup.{file}"
+        "{header}{function_type}{globals}\n\nEach call constructs its own values. The caller runs the cleanup.{file}"
     )
     .wrap_some()
 }
