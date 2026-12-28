@@ -129,13 +129,13 @@ export const HomePage = iso(`
 `)(({ data }) => () => {
   const { viewer, pet } = useCell(data);
   const found = readPromise(pet).Some;
-  return <main><h1>{readPromise(viewer).name}</h1>{found != null && <found.PetCard />}</main>;
+  return <main><h1>{readPromise(useCell(readPromise(viewer).name))}</h1>{found != null && <found.PetCard />}</main>;
 });
 ```
 
-- `viewer`, `pet` and `pets` are each a promise wrapper, because the value of a field of the query type comes from a request. Everything below them is a plain value. `nicknames` is a `ReadonlyArray<string>`. `weightHistory` is a `ReadonlyArray<Option<number>> | null`, because a list that can be null gives `null`.
-- A selection without a selection set receives the record itself. For a scalar or an enum, this is the value. `pets` is a `ReadonlyArray<Pet>`, and the type `Pet` has only `id`. A `PetStats` without a selection set is an object without members.
-- The function of an author's field receives the ID as `self` if the type has one, and else the record without members. It selects what it needs, as `PetCard` does.
+- `viewer`, `pet` and `pets` are each a promise wrapper, and so is every link below them, such as `stats`, because every link waits for its value in the store (see [graphql-store.md](graphql-store.md)). A scalar such as `name` is a cell of a promise wrapper. The value of `nicknames` is a `ReadonlyArray<string>`. The value of `weightHistory` is a `ReadonlyArray<Option<number>> | null`, because a list that can be null gives `null`.
+- A selection without a selection set receives the record itself. For a scalar or an enum, this is the value. `pets` is a `ReadonlyArray<Pet>`, and the type `Pet` has only `id`. A `PetStats` without a selection set is its record, which holds only its store key.
+- The function of an author's field receives the ID as `self` if the type has one, and else the record, which holds its store key. It selects what it needs, as `PetCard` does.
 
 ## 2. The architecture
 
