@@ -79,7 +79,7 @@ export const TaglineForm = iso(`
 
 `loadSaveTagline(text)` constructs `saveTagline` and with that sends the request. Each call sends one. Do not select `saveTagline` without `fn`, because the request would then be sent when the page is constructed.
 
-The call returns a pair of the value of the field and a cleanup, as described in [Loading on demand](./loadable-fields.md#what-a-call-returns).
+The call returns a pair of the value of the field and a cleanup, as described in [Loading on demand](./loadable-fields.md#what-a-call-returns). The value is the promise that the function of `saveTagline` returns. The cleanup cancels nothing here, because the field is not `@disposable`. The form still calls it after the request has ended. Otherwise the page keeps the cleanup of each call until the page itself is cleaned up.
 
 ## Showing the change
 
