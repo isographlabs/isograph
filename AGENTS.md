@@ -28,7 +28,7 @@ Reviewers also use `~/code/pico/plan-iso/i2/review-standards.md`.
 - "LGTM" or a checked box is the approval. Land it without asking again.
 - The first line of a PR is `behavior-preserving refactor`, `behavior-preserving addition` or `not behavior-preserving`. Then `## What` and `## Why`, for someone who has not read the chat.
 - A bug fix has a test that fails without it, and says whether a better architecture would have made the bug impossible. That architecture is the next PR.
-- A new feature for authors is used in `demos/presidents`.
+- A new feature for authors is used in `demos/presidents`, in the first PR where that is possible. A small demo change is part of that PR.
 - Before a push that reorders stacked PRs, retarget them to a base that contains none of their heads. Otherwise GitHub closes them as merged.
 
 ## Reviews
