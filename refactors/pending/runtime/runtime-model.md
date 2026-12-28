@@ -2,19 +2,19 @@
 
 ## The model
 
-1. A value is what a response contained or what a function returned. An entity is a type of value. A field is a function on an entity. It receives `self`, which is the value, its arguments, the object of its selection set and the environment.
+1. A value is what a function returned. An entity is a type of value. A field is a function on an entity. It receives `self`, which is the value, its arguments, the object of its selection set and the environment.
 
-2. Isograph compiles the selection sets of a page into a plan. The plan calls the function of a field once for each value that a selection reaches. A field can be marked so that its function returns a cleanup with its result, and the plan calls the cleanup when the page is gone.
+2. Isograph compiles the selection sets of a page into a plan. The plan calls the function of a field once for each selection of the field and each value that the selection reaches. A field can be marked so that its function returns a cleanup with its result, and the plan calls the cleanup when the page is gone.
 
-3. A field whose type is another entity supplies values of that entity. What its function returns says how the selection set under the field is applied: to one value at once, to each item of a list, or to a value that arrives later. A function that waits for a request returns a promise wrapper.
+3. A field whose type is another entity supplies values of that entity. What its function returns says how the selection set under the field is applied: to one value at once, to each item of a list, or to a value that arrives later. A function that has its value only later returns a promise wrapper.
 
 4. An enum is a closed union. A reader selects on a variant, and the selection set under a variant is applied only to a value of that variant.
 
-5. Isograph never replaces the value that a field gave. A value that arrives later is a promise wrapper, and a value that can change is a cell. The reader gets the promise wrapper or the cell itself, and the type of the field says so. A component reads a cell and renders again inside React.
+5. Isograph never replaces the value that a field gave. A value that arrives later is a promise wrapper, and a value that can change is a cell. A reader of such a field gets a promise wrapper or a cell too: the one that the function returned, or, where a selection set is under the field, one with the object of that selection set. The type that the reader gets says so. A component reads a cell and renders again inside React.
 
-6. The environment is one value that the app provides when it opens a page. Isograph passes it to every function and does not look into it. Isograph shares nothing between two calls. What two calls share is in the environment: a cache of responses, a store.
+6. The environment is one value that the app provides when it opens a page. Isograph passes it to every function and does not look into it. Isograph gives a call nothing from another call. What two calls share is in the environment: a cache of responses, a store.
 
-7. A plugin declares entities and fields and provides their functions. It can add a step to the plan of a page, which runs before the functions of the page. It can require something of the environment, such as a store.
+7. A plugin declares entities and fields and provides their functions. When the project is compiled, it reads the selection sets of each page. It can add a step to the plan of a page. The step runs before the functions of the page, and the plugin's functions on that page receive its result. A plugin can require something of the environment, such as a store.
 
 ## REST
 
@@ -122,11 +122,11 @@ query ($id: ID!) { user(id: $id) { id name } }         # { "user": { "id": "5", 
 query ($id: ID!) { user(id: $id) { id name email } }   # { "user": { "id": "5", "name": "A2", "email": "a@x" } }
 ```
 
-PageA shows `"A"`, and its `Avatar` shows `"A"`. PageB shows `"A2"` and `"a@x"`, and its own `Avatar` shows `"A2"`. No function reads a property that is missing, because the query of its page asked for it.
+PageA shows `"A"`, and its `Avatar` shows `"A"`. PageB shows `"A2"` and `"a@x"`, and its own `Avatar` shows `"A2"`. No function of the plugin reads a property that is missing, because the query of its page asked for it. The type of `self` has only `id`, so a function of the author gets `name` by selecting it.
 
 ## GraphQL with a normalized store
 
-Another plugin declares the same entities and fields for the same schema. It requires a store in the environment, and its functions read the store.
+Another plugin declares the same entities and fields for the same schema. It requires a store in the environment, and its functions read the store and return other types. This section has only fields without a selection set under them. A field such as `bestFriend` is the first open item.
 
 - The step of a page sends the query and writes the response into the store when it arrives.
 - The value of a `User` is only what says which user it is: `{ id: '5' }`. The value of an `Address` says which field supplied it: `address` on the user 5.
@@ -144,5 +144,7 @@ A store for REST is the same case. The values say only which record they are, th
 - Without a store, a field of the author that supplies a `User` from another source than the query of the page. A page selects `name` under it, and no query asked for that `name`.
 - With the normalized store, a response sets several cells, and a reader must not get some of them set and some not.
 - With the normalized store, an older response that arrives late sets older values.
+- A field of the plugin whose argument is a value that a function supplied. The step runs before the functions.
+- Passing what the server fetched to the browser. Isograph does not look into the environment, so each thing in it has to do this itself.
 - A thing in the environment that two calls share has to be cleaned up when the last of them is gone.
 - A function gives a cell for a zoom level, and a component has to set it.
