@@ -347,10 +347,7 @@ fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenM
         IsographSemanticToken::EnumMember(role) => {
             (LspTokenType::EnumMember, declaration_modifiers(role))
         }
-        IsographSemanticToken::FieldName(role) => {
-            (LspTokenType::Property, declaration_modifiers(role))
-        }
-        IsographSemanticToken::ObjectKey(role) => {
+        IsographSemanticToken::FieldName(role) | IsographSemanticToken::ObjectKey(role) => {
             (LspTokenType::Property, declaration_modifiers(role))
         }
         IsographSemanticToken::DirectiveName | IsographSemanticToken::At => {
