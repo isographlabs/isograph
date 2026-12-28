@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     DescriptionValue, Diagnostic, EntityName, LibraryFunction, ProvidedEntity, ProvidedEntityBody,
@@ -6,7 +6,7 @@ use common_lang_types::{
 };
 use graphql_schema_parser::{
     Description, EnumTypeDefinition, FieldDefinition, NullableTypeAnnotation, ObjectTypeDefinition,
-    TypeAnnotation, TypeDefinition,
+    TypeAnnotation, TypeDefinition, UnionTypeDefinition,
 };
 use intern::string_key::Intern;
 use iso_types::{EntityType, IsoType, array_type, option_type, root_type};
@@ -73,10 +73,10 @@ impl DeclarationReader<'_> {
             match definition {
                 TypeDefinition::Object(object) => self.add_object(name, object, query_type),
                 TypeDefinition::Enum(enum_) => self.add_enum(name, enum_),
+                TypeDefinition::Union(union) => self.add_union(name, union),
                 // The author declares a custom scalar.
                 TypeDefinition::Scalar(_)
                 | TypeDefinition::Interface(_)
-                | TypeDefinition::Union(_)
                 | TypeDefinition::InputObject(_) => {}
             }
         }
@@ -157,6 +157,27 @@ impl DeclarationReader<'_> {
             name,
             body: ProvidedEntityBody::Enum(variants),
             description: description_value(enum_.description),
+        });
+    }
+
+    fn add_union(&mut self, name: EntityName, union: &UnionTypeDefinition) {
+        let types = union
+            .member_types
+            .iter()
+            .map(|member| self.entity(member.map(|name| name.0)))
+            .collect::<BTreeSet<_>>();
+        let variants = types
+            .into_iter()
+            .map(|type_| ProvidedVariant {
+                name: type_.unchecked_conversion(),
+                payload: named_type(type_).wrap_some(),
+                description: None,
+            })
+            .collect();
+        self.entities.push(ProvidedEntity {
+            name,
+            body: ProvidedEntityBody::Enum(variants),
+            description: description_value(union.description),
         });
     }
 

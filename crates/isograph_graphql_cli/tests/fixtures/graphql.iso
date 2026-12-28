@@ -30,6 +30,8 @@ field Query_root.day2 to Date @readonly @provided
 
 field Query_root.day3 to Date_ @readonly @provided
 
+field Query_root.search to Search_result @readonly @provided
+
 field Query_root.url_ to Option<Url_> @readonly @provided
 
 field Query_root.viewer to User @readonly @provided
@@ -59,6 +61,8 @@ field Root.day3 to Date_ @readonly @provided
 
 field Root.id to String @readonly @provided
 
+field Root.search to Search_result @readonly @provided
+
 field Root.url_ to Option<Url_> @readonly @provided
 
 field Root.viewer to User @readonly @provided
@@ -66,6 +70,12 @@ field Root.viewer to User @readonly @provided
 field Root.visits to Option<Array<DateTime>> @readonly @provided @description(
   "The visits of each week"
 )
+
+enum Search_result @readonly @description("What a search finds") {
+  Team(Team)
+  User(User)
+  V_Service(V_Service)
+}
 
 struct Team @readonly {
   id: String @id

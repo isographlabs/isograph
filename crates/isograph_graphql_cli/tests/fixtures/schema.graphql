@@ -13,6 +13,7 @@ type query_root implements Node {
   day1: date!
   day2: Date!
   day3: Date_!
+  search: [search_result!]!
 }
 
 interface Node {
@@ -75,6 +76,11 @@ enum Role {
 extend enum Role {
   GUEST
 }
+
+"What a search finds"
+union search_result = User | _Service
+
+extend union search_result = Team
 
 scalar date
 scalar Date

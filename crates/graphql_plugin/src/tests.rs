@@ -200,3 +200,11 @@ fn a_repeated_enum_value_is_an_error() {
         [("B", "`B` is defined more than once.".to_owned())]
     );
 }
+
+#[test]
+fn an_undefined_type_of_a_union_is_an_error() {
+    assert_eq!(
+        errors("type Query union A = Query | Missing"),
+        [("Missing", "Type `Missing` is not defined.".to_owned())]
+    );
+}
