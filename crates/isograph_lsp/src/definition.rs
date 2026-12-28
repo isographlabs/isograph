@@ -821,6 +821,15 @@ mod tests {
     }
 
     #[test]
+    fn a_variable_in_a_directive_refers_to_no_parameter() {
+        let field = "iso(`field String.a(size: String) @description(size)`)";
+        let db = db_with(&[("src/a.ts", field)]);
+        let at = position_of(field, "size)");
+        assert_eq!(definition(db.reference(), "src/a.ts", at), vec![]);
+        assert_eq!(hover_text(db.reference(), "src/a.ts", at), None);
+    }
+
+    #[test]
     fn references_contain_every_definition_of_a_name() {
         for (text, name) in [
             ("iso(`field Root.x`) iso(`field Root.x`)", "x"),

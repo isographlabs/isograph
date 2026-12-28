@@ -4,13 +4,12 @@ use common_lang_types::{TypeParameterName, VariableName};
 use indexmap::{IndexMap, IndexSet};
 use isograph_parser::{
     ArgumentListParent, EntityDeclaration, EntityNameWrapperParent, EntityNameWrapperPath,
-    IsographFieldDirectiveListParent, IsographResolutionNode as Node, LoadableDeclarationParent,
-    LoadableDeclarationPath, NonConstantValueParent, SelectableDeclaration, SelectionBodyParent,
-    SelectionItemParent, SelectionSetParent, TypeAnnotationParent, TypeAnnotationPath,
-    TypeArgumentListParent, TypeParameterList, TypeParameterNameWrapper, VariableDeclaration,
-    VariableDeclarationList, VariableDeclarationListParent, VariableDeclarationPath,
-    VariableNameWrapperParent, VariableNameWrapperPath, WrappedTypeParent, complete,
-    items_that_parsed,
+    IsographResolutionNode as Node, LoadableDeclarationParent, LoadableDeclarationPath,
+    NonConstantValueParent, SelectableDeclaration, SelectionBodyParent, SelectionItemParent,
+    SelectionSetParent, TypeAnnotationParent, TypeAnnotationPath, TypeArgumentListParent,
+    TypeParameterList, TypeParameterNameWrapper, VariableDeclaration, VariableDeclarationList,
+    VariableDeclarationListParent, VariableDeclarationPath, VariableNameWrapperParent,
+    VariableNameWrapperPath, WrappedTypeParent, complete, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -398,33 +397,14 @@ fn declaration_of_variable<'p, 'a>(
     }
 }
 
-/// `None` in a directive of an entity, a record key or a variant.
+/// `None` in the arguments of a directive, where no parameter is in scope.
 fn declaration_around_value<'p, 'a>(
     parent: &'p NonConstantValueParent<'a>,
 ) -> Option<SelectingDeclaration<'p, 'a>> {
     match enclosing_argument(parent).parent.parent.parent.reference() {
         ArgumentListParent::Selection(selection) => {
-            declaration_around_item(selection.parent.reference())
+            declaration_around_item(selection.parent.reference()).wrap_some()
         }
-        ArgumentListParent::IsographFieldDirective(directive) => {
-            match directive.parent.parent.reference() {
-                IsographFieldDirectiveListParent::SelectableDeclaration(field) => {
-                    SelectingDeclaration::Selectable(field.inner)
-                }
-                IsographFieldDirectiveListParent::VariantSelection(selection) => {
-                    declaration_around_item(selection.parent.reference())
-                }
-                IsographFieldDirectiveListParent::Selection(selection) => {
-                    declaration_around_item(selection.parent.reference())
-                }
-                IsographFieldDirectiveListParent::VariableDeclaration(variable) => {
-                    declaration_of_variable(variable)
-                }
-                IsographFieldDirectiveListParent::EntityDeclaration(_)
-                | IsographFieldDirectiveListParent::RecordKeyDeclaration(_)
-                | IsographFieldDirectiveListParent::VariantDeclaration(_) => return None,
-            }
-        }
+        ArgumentListParent::IsographFieldDirective(_) => None,
     }
-    .wrap_some()
 }
