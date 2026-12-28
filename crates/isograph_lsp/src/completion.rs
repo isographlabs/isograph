@@ -664,24 +664,29 @@ mod tests {
         }
     }
 
+    fn item<'a>(
+        items: &'a [lsp_types::CompletionItem],
+        label: &str,
+    ) -> &'a lsp_types::CompletionItem {
+        items
+            .iter()
+            .find(|item| item.label == label)
+            .expect("the label is offered")
+    }
+
+    fn documentation(text: &str) -> Option<lsp_types::Documentation> {
+        lsp_types::Documentation::String(text.to_owned()).wrap_some()
+    }
+
     #[test]
     fn an_item_names_its_target_and_description() {
         let items = items_at("iso(`field Pet.card { | }`)").expect("the caret is in a literal");
-        let owner = items
-            .iter()
-            .find(|item| item.label == "owner")
-            .expect("Pet.owner is offered");
+        let owner = item(&items, "owner");
         assert_eq!(owner.kind, lsp_types::CompletionItemKind::FIELD.wrap_some());
         assert_eq!(owner.detail, "Pet".to_owned().wrap_some());
-        assert_eq!(
-            owner.documentation,
-            lsp_types::Documentation::String("Who owns it.".to_owned()).wrap_some()
-        );
+        assert_eq!(owner.documentation, documentation("Who owns it."));
         assert_eq!(owner.insert_text, None);
-        let name = items
-            .iter()
-            .find(|item| item.label == "name")
-            .expect("Pet.name is offered");
+        let name = item(&items, "name");
         assert_eq!(name.detail, None);
         assert_eq!(name.documentation, None);
     }
@@ -718,19 +723,13 @@ mod tests {
             r#"iso(`enum Mode { Off, On(String) @description("Lit.") }`) iso(`field Mode.card { when O| }`)"#,
         )
         .expect("the caret is in a literal");
-        let on = items
-            .iter()
-            .find(|item| item.label == "On")
-            .expect("Mode declares On");
+        let on = item(&items, "On");
         assert_eq!(
             on.kind,
             lsp_types::CompletionItemKind::ENUM_MEMBER.wrap_some()
         );
         assert_eq!(on.detail, "String".to_owned().wrap_some());
-        assert_eq!(
-            on.documentation,
-            lsp_types::Documentation::String("Lit.".to_owned()).wrap_some()
-        );
+        assert_eq!(on.documentation, documentation("Lit."));
     }
 
     #[test]
@@ -1051,10 +1050,7 @@ mod tests {
         };
         assert_eq!(pair.kind, lsp_types::CompletionItemKind::STRUCT.wrap_some());
         assert_eq!(pair.detail, "Pair<String>".to_owned().wrap_some());
-        assert_eq!(
-            pair.documentation,
-            lsp_types::Documentation::String("Two of a kind.".to_owned()).wrap_some()
-        );
+        assert_eq!(pair.documentation, documentation("Two of a kind."));
     }
 
     #[test]
@@ -1149,10 +1145,7 @@ mod tests {
         assert_eq!(id.documentation, None);
         assert_eq!(all.label, "all");
         assert_eq!(all.detail, "Array<Pet>".to_owned().wrap_some());
-        assert_eq!(
-            all.documentation,
-            lsp_types::Documentation::String("In order.".to_owned()).wrap_some()
-        );
+        assert_eq!(all.documentation, documentation("In order."));
     }
 
     #[test]
@@ -1188,22 +1181,16 @@ mod tests {
             r#"iso(`enum Size { Compact @description("Fits in a list."), Custom(Number) }`) iso(`field Pet.card { set(|) }`)"#,
         )
         .expect("the caret is in a literal");
-        let item = |label: &str| {
-            items
-                .iter()
-                .find(|item| item.label == label)
-                .expect("the label is offered")
-        };
-        let compact = item("Size.Compact");
+        let compact = item(&items, "Size.Compact");
         assert_eq!(
             compact.kind,
             lsp_types::CompletionItemKind::ENUM_MEMBER.wrap_some()
         );
+        assert_eq!(compact.documentation, documentation("Fits in a list."));
         assert_eq!(
-            compact.documentation,
-            lsp_types::Documentation::String("Fits in a list.".to_owned()).wrap_some()
+            item(&items, "Size.Custom").detail,
+            "Number".to_owned().wrap_some()
         );
-        assert_eq!(item("Size.Custom").detail, "Number".to_owned().wrap_some());
     }
 
     #[test]
@@ -1347,21 +1334,12 @@ mod tests {
             r#"iso(`struct Edge<T> @description("A step.") { node: T }`) iso(`field Pet.card<T>(first: |)`)"#,
         )
         .expect("the caret is in a literal");
-        let item = |label: &str| {
-            items
-                .iter()
-                .find(|item| item.label == label)
-                .expect("the label is offered")
-        };
-        let edge = item("Edge");
+        let edge = item(&items, "Edge");
         assert_eq!(edge.kind, lsp_types::CompletionItemKind::STRUCT.wrap_some());
         assert_eq!(edge.detail, "struct".to_owned().wrap_some());
+        assert_eq!(edge.documentation, documentation("A step."));
         assert_eq!(
-            edge.documentation,
-            lsp_types::Documentation::String("A step.".to_owned()).wrap_some()
-        );
-        assert_eq!(
-            item("T").kind,
+            item(&items, "T").kind,
             lsp_types::CompletionItemKind::TYPE_PARAMETER.wrap_some()
         );
     }
@@ -1454,10 +1432,7 @@ mod tests {
             lsp_types::CompletionItemKind::PROPERTY.wrap_some()
         );
         assert_eq!(from.detail, "Array<T>".to_owned().wrap_some());
-        assert_eq!(
-            from.documentation,
-            lsp_types::Documentation::String("The start.".to_owned()).wrap_some()
-        );
+        assert_eq!(from.documentation, documentation("The start."));
     }
 
     #[test]
@@ -1555,24 +1530,12 @@ mod tests {
             sorted(items.iter().map(|item| item.label.clone())).wrap_some(),
             labels(&["a", "b", "card"])
         );
-        let item = |label: &str| {
-            items
-                .iter()
-                .find(|item| item.label == label)
-                .expect("the label is offered")
-        };
-        let a = item("a");
+        let a = item(&items, "a");
         assert_eq!(a.detail, "Pet".to_owned().wrap_some());
-        assert_eq!(
-            a.documentation,
-            lsp_types::Documentation::String("Once.".to_owned()).wrap_some()
-        );
-        let b = item("b");
+        assert_eq!(a.documentation, documentation("Once."));
+        let b = item(&items, "b");
         assert_eq!(b.detail, "Pet".to_owned().wrap_some());
-        assert_eq!(
-            b.documentation,
-            lsp_types::Documentation::String("First.".to_owned()).wrap_some()
-        );
+        assert_eq!(b.documentation, documentation("First."));
     }
 
     #[test]
@@ -1604,9 +1567,6 @@ mod tests {
         assert_eq!(card.label, "card");
         assert_eq!(all.label, "all");
         assert_eq!(all.detail, "Array<Pet>".to_owned().wrap_some());
-        assert_eq!(
-            all.documentation,
-            lsp_types::Documentation::String("In order.".to_owned()).wrap_some()
-        );
+        assert_eq!(all.documentation, documentation("In order."));
     }
 }
