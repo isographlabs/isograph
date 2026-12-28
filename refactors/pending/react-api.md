@@ -4,13 +4,13 @@ A React application gets the value of an entrypoint by calling a hook from `@iso
 
 The baseline is upstream's `@isograph/react` (`../isograph` at `262ee53df`). Each numbered section first states what upstream does. A deviation names its reason. [mental-model.md](../../docs-website/docs/design-docs/mental-model.md) defines entity, record, selectable, field, entrypoint and value.
 
-A claim about React or about React Router carries a link when the documentation of that library states it, and the mark "(tested)" when a test in a scratch project showed it. The tests ran with React 18.3.1, `react-dom` 18.3.1 and `react-router` 7.18.7. The snippets were compiled when the generated function took the record of the field as its first parameter. They have not been compiled in the form that this doc now shows, with `fn` and without a record. The type `Int` in them is `TermNumber` in the demo of today.
+A claim about React or about React Router carries a link when the documentation of that library states it, and the mark "(tested)" when a test in a scratch project showed it. The tests ran with React 18.3.1, `react-dom` 18.3.1 and `react-router` 7.18.7. The snippets were compiled when the generated function took the record of the field as its first parameter. They have not been compiled in the form that this doc now shows, with `fn` and without a record. The type `Int` in them is `TermId` in the demo of today, and the parameter `number` is `termId`.
 
 ## Questions for the owner
 
 The demo changed after this doc was written. These questions come from that change. Each states the option that this doc holds until the owner answers, and what each option changes.
 
-1. The demo already has the page in the first render. `App.tsx` executes the entrypoint of the first address when the module is evaluated and the entrypoint of every later address in the `hashchange` listener, before the listener sets state (`demos/presidents/src/application/App.tsx:115-135`). The state holds the route with its pair, and an effect only calls the cleanup of the previous pair (`demos/presidents/src/application/App.tsx:129`). So the render in which the route changes has the page, and the new execution starts before the old cleanup runs. This doc was written when the demo had neither property, and it gave their absence as two of its three reasons. Section 3 has no option of this shape. Call it option (D): execute in the handler of the event that changes what is shown, and outside React for the first value, keep the pair in state, and call the cleanup in an effect.
+1. The demo already has the page in the first render. `App.tsx` executes the entrypoint of the first address when the module is evaluated and the entrypoint of every later address in the `hashchange` listener, before the listener sets state (`demos/presidents/src/application/App.tsx:146-170`). The state holds the route with its pair, and an effect only calls the cleanup of the previous pair (`demos/presidents/src/application/App.tsx:162`). So the render in which the route changes has the page, and the new execution starts before the old cleanup runs. This doc was written when the demo had neither property, and it gave their absence as two of its three reasons. Section 3 has no option of this shape. Call it option (D): execute in the handler of the event that changes what is shown, and outside React for the first value, keep the pair in state, and call the cleanup in an effect.
    - (B), held: section "The demo" replaces the execution in the listener and at module evaluation with `useLazyReference` during render. The field functions then run during a render, so `log` notifies its listeners in a microtask. The page and the order of the log do not change.
    - (D) with the demo's own code: the demo does not change in change 2, and Strict Mode stays off for today's reason, because the effect's cleanup runs once after mount under Strict Mode and destroys the execution on show (`demos/presidents/src/main.tsx:9-10`). `useLazyReference` then has no reader in the repository except its tests.
    - (D) with `useImperativeReference`: the listener calls `load`, whose pair `useUpdatableDisposableState` keeps under Strict Mode. `load` throws during render (section 5), so the first address executes in an effect, and the first render has no page. `useLazyReference` again has no reader in the demo. Section 3 would gain option (D) and its comparison with (B).
@@ -23,9 +23,9 @@ The demo changed after this doc was written. These questions come from that chan
    - (a), held: change 4 waits for a router with loaders, and its demo part is written when the router lands.
    - (b): change 4 uses the hash routing. The `hashchange` listener and the module-level first address call `loadEntrypoint(environment, load, route)`, and `App` passes the same route object to `useLazyReference`, which takes the execution over. Nothing is awaited between the listener and the render, so the execution starts earlier only by the time that React takes to schedule the render (section 12). The listener has no abort event to call the release function on, so by question 3 every route that the user leaves within 5 seconds of its navigation is destroyed when those seconds end. The check of change 4 that two quick clicks on Next write `request cancelled` for the skipped page does not hold under (b).
    - (c): change 4 ships `loadEntrypoint` with its tests and without a use in the demo. Its tests are then its only reader.
-5. The test `the_presidents_demo_has_no_errors_and_generates_its_artifacts` now also asserts a list of written files (`crates/isograph_cli/src/compile.rs:847-860`). This doc holds that change 3 adds `LineageButton.tsx` to its sources only. The alternative also asserts the plan of `lineage`, in `President/record_plans`.
-6. Where the Gallery renders `LineageButton`. The doc rendered it beside `president.Stepper`, and the Stepper is now the field `Root.Stepper(number: Int)`, rendered outside the read of `data.president` (`demos/presidents/src/application/pages/GalleryPage.tsx:107`). This doc holds that the button stays under the Previous and Next buttons and is read from `data.president` in a `Suspense` boundary of its own, with the fallback `null`. The alternative renders it in the figure under the `Nameplate`, inside the read of `data.president` that exists, with no new boundary, and the button is then above the Stepper.
-7. The environment. The generated function now takes an `Environment` of `@isograph/runtime` as its first argument, which holds the store. The signatures of the hooks and of `loadEntrypoint` were written before that and do not have it. Either the provider holds the store next to the cache of `IsographEnvironment` and the hook passes it to the function, or the application passes the environment at each call. The first needs one environment type in place of two. The second makes the environment a part of the list of section 4.
+5. The test `the_presidents_demo_has_no_errors_and_generates_its_artifacts` now also asserts a list of written files (at its end, in `crates/isograph_cli/src/compile.rs`). This doc holds that change 3 adds `LineageButton.tsx` to its sources only. The alternative also asserts the plan of `lineage`, in `President/record_plans`.
+6. Where the Gallery renders `LineageButton`. The doc rendered it beside `president.Stepper`, and the Stepper is now the field `Root.Stepper(termId: TermId)`, rendered outside the read of the president (`demos/presidents/src/application/pages/GalleryPage.tsx:129`). This doc holds that the button stays under the Previous and Next buttons and is read from `data.president` in a `Suspense` boundary of its own, with the fallback `null`. The alternative renders it in the figure under the `Nameplate`, inside the read of `data.president` that exists, with no new boundary, and the button is then above the Stepper.
+7. The environment. The generated function takes the object of the globals of its page as its first argument, and `@isograph/runtime` has no `Environment` and no store. The signatures of the hooks and of `loadEntrypoint` do not have this argument. The options below were written for an `Environment` with a store. Either the provider holds the store next to the cache of `IsographEnvironment` and the hook passes it to the function, or the application passes the environment at each call. The first needs one environment type in place of two. The second makes the environment a part of the list of section 4.
 
 ## Words
 
@@ -41,55 +41,55 @@ The demo changed after this doc was written. These questions come from that chan
 The generated file of an entrypoint exports a function. That function is everything an application has.
 
 ```ts
-// from demos/presidents/src/__isograph/loadables/<hash>/loadable.ts, for `fn(termNumber: TermNumber) => GalleryPage(termNumber)`
-export default (
-  environment: Environment,
-  ...parameters: readonly [termNumber: TermNumber]
-) =>
-  environment.store.execute(
-    Root__record_plan__4393f33bc9836d94().steps,
+// from demos/presidents/src/__isograph/loadables/<hash>/loadable.ts, for `fn(termId: TermId) => GalleryPage(termId)`
+export default (globals: {
+  readonly cache: ResponseCache;
+}, ...parameters: readonly [termId: TermId]) =>
+  execute(
+    record_plan__1db94dea6d192caf().steps,
     parameters,
+    globals,
     null,
   ) as ItemCleanupPair<Root__GalleryPage__output_type>;
 ```
 
-The demo calls it outside React and keeps the pair in component state. `load` calls the entrypoint of a route (`demos/presidents/src/application/App.tsx:40-49`). The entrypoint of the first address is executed when the module is evaluated, and the entrypoint of every later address in the `hashchange` listener, before the listener sets state. An effect calls the cleanup of the previous pair after the commit that replaces it.
+The demo calls it outside React and keeps the value and the cleanup in component state. `load` calls the entrypoint of a route (`demos/presidents/src/application/App.tsx:32-51`). The entrypoint of the first address is executed when the module is evaluated, and the entrypoint of every later address in the `hashchange` listener, before the listener sets state. An effect calls the cleanup of the previous pair after the commit that replaces it.
 
 ```tsx
 // from demos/presidents/src/application/App.tsx
-function loadAddress(): LoadedRoute {
+function loadAddress(cache: ResponseCache) {
   const route = routeOf(window.location.hash);
   log('navigating', describe(route));
-  return load(route);
+  const [Page, cleanup] = load(route, cache);
+  return { route, Page, cleanup };
 }
 
-const initiallyLoaded = loadAddress();
+const initiallyLoaded = loadAddress(noCache);
 
 export function App() {
-  const [loaded, setLoaded] = useState(initiallyLoaded);
+  const [{ route, Page, cleanup }, setLoaded] = useState(initiallyLoaded);
+  const [nextCache, setNextCache] = useState(noCache);
 
   // When the next route replaces this one, the cleanup destroys every field
-  // that this route's entrypoint constructed and cancels each request still
+  // that this route's function constructed and cancels each request still
   // in flight.
-  useEffect(() => loaded.entrypoint[1], [loaded]);
+  useEffect(() => cleanup, [cleanup]);
 
   useEffect(() => {
-    const onHashChange = (): void => setLoaded(loadAddress());
+    const onHashChange = (): void => setLoaded(loadAddress(nextCache));
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
-  ...
-  const [Page] = loaded.entrypoint;
+  }, [nextCache]);
 ```
 
 The render in which the route changes has the page, and the new execution starts before the cleanup of the old one runs, because the execution happens before React renders. Two properties of that code remain as reasons for this doc. Question 1 for the owner asks whether they are enough.
 
 - `React.StrictMode` runs every effect's cleanup once after mounting ([React docs](https://react.dev/reference/react/StrictMode)), so the effect would destroy the execution of the route on show while its page stays on screen. The demo turns Strict Mode off for that reason (`demos/presidents/src/main.tsx:9-10`).
-- Every application writes the state that holds the route with its pair, the type of that state (`LoadedRoute`, `demos/presidents/src/application/App.tsx:24-38`), the effect that calls the cleanup, and the execution of the first value outside React.
+- Every application writes the state that holds the route with its value and its cleanup, the effect that calls the cleanup, and the execution of the first value outside React.
 
-`@isograph/disposable-types` exports `ParentCache` and `CacheItem` (`libs/isograph-disposable-types/src/index.ts:30-31`). Nothing in i2 reads them.
+`@isograph/disposable-types` exports `ParentCache` and `CacheItem` (`libs/isograph-disposable-types/src/index.ts:37-38`). In i2, only the hooks of `@isograph/react-disposable-state` read them, and the demo passes no `ParentCache` to a hook.
 
-The demo's pages are fields on `Root`, whose backing type is `null` (`demos/presidents/src/data-layer/entities.ts:3`). The generated function passes that `null`. The literals of `GalleryPage` and `LineagePage` declare the parameter `number`, so their entrypoints take the number. The literal of `MountRushmorePage` declares no parameter, so its entrypoint takes none.
+The demo's pages are fields on `Root`, whose value is `null` in TypeScript. The generated function passes that `null`. The literals of `GalleryPage` and `LineagePage` declare the parameter `termId`, so their entrypoints take the ID after the globals. The literal of `MountRushmorePage` declares no parameter, so its entrypoint takes only the globals.
 
 ## What the application writes
 
@@ -543,34 +543,37 @@ The application creates the environment outside React or in state that React kee
 
 Upstream carries four type parameters through `IsographEntrypoint` (`../isograph/libs/isograph-react/src/react/useLazyReference.ts:19-30`) and extracts the variables type with `ExtractParameters<TReadFromStore>`.
 
-In i2 the entrypoint is a function, and its type states everything. The generated function takes the environment and a rest parameter with the tuple of the declared parameters ([anonymous-fields.md](../past/language/anonymous-fields.md#the-generated-files)).
+In i2 the entrypoint is a function, and its type states everything. The generated function takes the object of globals and a rest parameter with the tuple of the declared parameters ([anonymous-fields.md](../past/language/anonymous-fields.md#the-generated-files)).
 
 ```ts
-// from demos/presidents/src/__isograph/loadables/<hash>/loadable.ts, for `fn(termNumber: TermNumber) => GalleryPage(termNumber)`
-export default (
-  environment: Environment,
-  ...parameters: readonly [termNumber: TermNumber]
-) =>
-  environment.store.execute(
-    Root__record_plan__4393f33bc9836d94().steps,
+// from demos/presidents/src/__isograph/loadables/<hash>/loadable.ts, for `fn(termId: TermId) => GalleryPage(termId)`
+export default (globals: {
+  readonly cache: ResponseCache;
+}, ...parameters: readonly [termId: TermId]) =>
+  execute(
+    record_plan__1db94dea6d192caf().steps,
     parameters,
+    globals,
     null,
   ) as ItemCleanupPair<Root__GalleryPage__output_type>;
 ```
 
-The function of a literal without parameters takes only the environment.
+The function of a literal without parameters takes only the object of globals.
 
 ```ts
 // from demos/presidents/src/__isograph/loadables/<hash>/loadable.ts, for `fn() => MountRushmorePage`
-export default (environment: Environment) =>
-  environment.store.execute(
-    Root__record_plan__b03fd28619c5bb9a().steps,
+export default (globals: {
+  readonly cache: ResponseCache;
+}) =>
+  execute(
+    record_plan__92cd3f6117311afa().steps,
     [],
+    globals,
     null,
   ) as ItemCleanupPair<Root__MountRushmorePage__output_type>;
 ```
 
-`iso.ts` has one overload per entrypoint literal that returns `typeof` the generated function (`demos/presidents/src/__isograph/iso.ts:57-67`). The hook's signature has two type parameters.
+`iso.ts` has one overload per entrypoint literal that returns `typeof` the generated function (at the end of `demos/presidents/src/__isograph/iso.ts`). The hook's signature has two type parameters.
 
 - `TParameters extends ReadonlyArray<unknown>` is the tuple of the function's parameters. TypeScript infers it from the entrypoint.
 - `TValue` is the type inside `ItemCleanupPair`. It is the hook's return type.
@@ -1356,7 +1359,7 @@ The compiler, every generated file's format, both transforms, `@isograph/runtime
 
 - `IsographEnvironment.entrypointCache` is a tree of `Map` and `WeakMap` objects with a mutable `#parentCache` on each node. It shares an execution between a render and the commit of that render, between two renders with equal lists, and between a call of `loadEntrypoint` and the render that follows it. The version without it does not work, because React keeps no state of a render that does not commit, so the hook has no place inside the component to keep an execution that it created during render. The alternative is option (A) of section 3.
 - `ParentCache.__cacheItem` and the retain counts in `CacheItem.__state` are existing code in `libs/isograph-disposable-types`. They count the renders and commits that use an execution.
-- `CacheItem.temporaryRetain` calls `setTimeout` with 5000 ms (`libs/isograph-disposable-types/src/CacheItem.ts:245-248`). It is existing code. AGENTS.md "Wake on events" asks for an event in place of a timer. React emits no event for a render that it discards, so no event exists to wait for. A cancelled navigation of a router has an event, the abort of `request.signal`, and the release function that `loadEntrypoint` returns is what a loader calls on it. The timer runs once per temporary retain and does not repeat.
+- `CacheItem.temporaryRetain` calls `setTimeout` with 5000 ms (`libs/isograph-disposable-types/src/CacheItem.ts:245-248`). It is existing code. [isograph-standards.md](../../docs-website/docs/design-docs/isograph-standards.md) "Processes" asks for an event in place of a timer. React emits no event for a render that it discards, so no event exists to wait for. A cancelled navigation of a router has an event, the abort of `request.signal`, and the release function that `loadEntrypoint` returns is what a loader calls on it. The timer runs once per temporary retain and does not repeat.
 - `IsographEnvironmentContext` is a React context. It passes the environment from the provider to the hook. A parameter on every component between them is the version without it.
 - `WeakMap` in `EntrypointCacheNode` holds object keys weakly, so that a record or an argument that the application dropped is collected with its node.
 - The ported hooks hold refs: `itemCleanupPairRef` in `useLazyDisposableState`, `lastCommittedParentCache` in `useCachedResponsivePrecommitValue`, the ref of `useEffectsRerunWithoutRenderRef`, the ref of `useHasCommittedRef`, and `undisposedICIs` and `setStateCountRef` in `useUpdatableDisposableState`. Each is state of one component instance that a commit writes and a later render or effect reads. They are upstream's code, ported verbatim.
