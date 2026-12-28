@@ -53,7 +53,7 @@ After installing the extension, open `zed: open settings file` and merge these e
 
 Zed runs the formatters in order. Prettier formats the surrounding TypeScript. Isograph formats the contents of valid iso literals. With only `format_on_save`, Zed can run Prettier without asking Isograph for any edits. For JavaScript and JSX files the same list goes under `JavaScript`.
 
-In [Card.tsx](../demos/presidents/src/application/components/Card.tsx), hovering over `President` should show the type description. Changing the indentation of `Portrait` inside the selection set and saving should restore the indentation. A literal with a syntax error is skipped so the formatter does not rewrite an incomplete edit.
+In [Card.tsx](../demos/presidents/src/application/components/Card.tsx), hovering over `Term` should show the type description. Changing the indentation of `Portrait` inside the selection set and saving should restore the indentation. A literal with a syntax error is skipped so the formatter does not rewrite an incomplete edit.
 
 ## The `isograph` binary
 
