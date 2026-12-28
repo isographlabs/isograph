@@ -15,10 +15,12 @@ pub(crate) fn extra_argument_removal(
     declared: usize,
     list: &WithSpan<ArgumentList>,
 ) -> Option<QuickFix> {
-    complete(list.item.0.reference())?;
     let arguments = list.item.0.as_slice();
     let span = match arguments.get(..declared)?.last() {
-        Some(kept) => Span::new(kept.location.end, arguments.last()?.location.end),
+        Some(kept) => {
+            complete(arguments)?;
+            Span::new(kept.location.end, arguments.last()?.location.end)
+        }
         None => list.location,
     };
     removal(
@@ -62,6 +64,27 @@ mod tests {
             ", [2, 3], 4"
         );
         assert_eq!(fix.replacement, "");
+    }
+
+    #[test]
+    fn a_list_that_a_field_does_not_accept_is_removed_also_when_an_argument_did_not_parse() {
+        let page = "iso(`field String.page { take(1 2) }`)";
+        let db = db_with(&[
+            ("src/take.ts", "iso(`field String.take`)"),
+            ("src/page.ts", page),
+        ]);
+        let literal = LiteralId {
+            client: CLIENT,
+            path: source_path("src/page.ts"),
+            index: 0,
+        };
+        let [error] = iso_literal_validation_errors(db.reference(), literal).as_slice() else {
+            panic!("the selection passes one argument that parsed");
+        };
+        let [QuickFix::EditLiteral(fix)] = error.code_actions.as_slice() else {
+            panic!("the declaration is unambiguous");
+        };
+        assert_eq!(&page["iso(`".len()..][fix.span.0.as_usize_range()], "(1 2)");
     }
 
     #[test]
