@@ -2,19 +2,19 @@
 
 ## The model
 
-1. A value is what a function returned. An entity is a type of value. A field is a function on an entity. It receives `self`, which is the value, its arguments, the object of its selection set and the environment.
+1. An entity is a type of value. A field is a function on an entity. It receives `self`, which is the value, its arguments, the object of its selection set and the environment.
 
-2. Isograph compiles the selection sets of a page into a plan. The plan calls the function of a field once for each selection of the field and each value that the selection reaches. A field can be marked so that its function returns a cleanup with its result, and the plan calls the cleanup when the page is gone.
+2. Isograph compiles the selection sets of a page into a plan. The plan calls the function of a field once each time a selection of the field reaches a value. A field can be marked so that its function returns a cleanup with its result, and the plan calls the cleanup when the page is gone.
 
 3. A field whose type is another entity supplies values of that entity. What its function returns says how the selection set under the field is applied: to one value at once, to each item of a list, or to a value that arrives later.
 
-4. An enum is a closed union. A reader selects on a variant, and the selection set under a variant is applied only to a value of that variant.
+4. An enum is a closed union. A reader selects on a variant, and the selection set under a variant is applied only to a value of that variant. For a value of another variant, the reader gets nothing there.
 
-5. Isograph gives the reader the value that a function returned, and never replaces it. A value that arrives later, or that can change, has a type that says so. A value that can change is a cell. Where a selection set is under such a field, the reader gets the object of the selection set in the same way: later, or in a cell. A component reads a cell and renders again inside React.
+5. Isograph gives the reader the value that a function returned, and never replaces it. A value that arrives later, or that can change, has a type that says so. A value that can change is a cell. Where a selection set is under a field whose value arrives later, the reader gets the object of the selection set later. A component reads a cell and renders again inside React.
 
-6. The environment is one value that the app provides when it opens a page. Isograph passes it to every function and does not look into it. Isograph gives a call nothing from another call. What two calls share is in the environment: a cache of responses, a store.
+6. The environment is one value that the app provides when it opens a page. Isograph passes it to every function and does not look into it. The plan passes the value of one call to another as `self` and in the object of a selection set. Everything else that two calls share is in the environment: a cache of responses, a store.
 
-7. A plugin declares entities and fields and provides their functions. When the project is compiled, it reads the selection sets of each page. It can add a step to the plan of a page. The step runs before the functions of the page, and the plugin's functions on that page receive its result. A plugin can require something of the environment, such as a store.
+7. A plugin declares entities and fields and provides their functions. When the project is compiled, it reads the selection sets of each page. It can add a step to the plan of a page. The step receives the arguments of the page and the environment, and it runs before the functions of the page. The plugin's functions on that page also receive the result of the step, which can arrive later. A plugin can require something of the environment, such as a store.
 
 ## REST
 
@@ -117,11 +117,11 @@ query ($id: ID!) { user(id: $id) { id name } }         # { "user": { "id": "5", 
 query ($id: ID!) { user(id: $id) { id name email } }   # { "user": { "id": "5", "name": "A2", "email": "a@x" } }
 ```
 
-PageA shows `"A"`, and its `Avatar` shows `"A"`. PageB shows `"A2"` and `"a@x"`, and its own `Avatar` shows `"A2"`. No function of the plugin reads a property that is missing, because the query of its page asked for it. The type of `self` has only `id`, so a function of the author gets `name` by selecting it.
+PageA shows `"A"`, and its `Avatar` shows `"A"`. PageB shows `"A2"` and `"a@x"`, and its own `Avatar` shows `"A2"`. On a `User` that the step of the page supplied, no function of the plugin reads a property that is missing, because the query of the page asked for it. The type of `self` has only `id`, so a function of the author gets `name` by selecting it.
 
 ## GraphQL with a normalized store
 
-Another plugin declares the same entities and fields for the same schema. It requires a store in the environment, and its functions read the store and return other types. This section has only fields without a selection set under them. A field such as `bestFriend` is the first open item.
+Another plugin declares the same entities for the same schema, and fields with the same names and other types. It requires a store in the environment, and its functions read the store. Both pages have the same environment. A field whose value can change and that has a selection set under it, such as `bestFriend`, is the first open item.
 
 - The step of a page sends the query and writes the response into the store when it arrives.
 - The value of a `User` is only what says which user it is: `{ id: '5' }`. The value of an `Address` says which field supplied it: `address` on the user 5.
@@ -142,4 +142,5 @@ A store for REST is the same case. The values say only which record they are, th
 - A field of the plugin whose argument is a value that a function supplied. The step runs before the functions.
 - Passing what the server fetched to the browser. Isograph does not look into the environment, so each thing in it has to do this itself.
 - A thing in the environment that two calls share has to be cleaned up when the last of them is gone.
+- A function that runs on an event of the user, after the page exists.
 - A function gives a cell for a zoom level, and a component has to set it.
