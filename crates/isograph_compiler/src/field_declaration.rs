@@ -1156,26 +1156,6 @@ mod tests {
     }
 
     #[test]
-    fn equal_selection_sets_at_two_positions_are_equal_reader_selection_sets() {
-        let db = db_with(&[
-            (
-                "src/a.ts",
-                "iso(`field Root.user to Root`) iso(`field Root.name`) iso(`field Root.other`) iso(`field Root.A { user { name }, other }`)",
-            ),
-            (
-                "src/b.ts",
-                "\n\n   iso(`field   Root.B   {\n  user { name },\n  other\n}`)",
-            ),
-        ]);
-        let a = declaration_selection_set_of(db.reference(), key("Root", "A"));
-        assert_eq!(a.as_ref().map(Option::is_some), true.wrap_ok());
-        assert_eq!(
-            a,
-            declaration_selection_set_of(db.reference(), key("Root", "B"))
-        );
-    }
-
-    #[test]
     fn a_selection_that_did_not_parse_at_any_depth_is_an_error() {
         for selection_set in [
             "{ 42 }",

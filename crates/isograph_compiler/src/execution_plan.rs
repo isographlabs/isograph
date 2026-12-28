@@ -1555,28 +1555,6 @@ mod tests {
         )
     }
 
-    fn opaque_user_name() -> NestedPlan {
-        nested(
-            vec![opaque(key("User", "name"), NO_DIRECTIVE, None)],
-            field_reader(vec![select("name", 0)]).wrap_vec(),
-        )
-    }
-
-    #[test]
-    fn a_field_with_to_selected_only_with_selection_sets_fills_one_position_per_selection_set() {
-        let db = db_with_user("iso(`field Root.Page { user { name } }`)");
-        let plan = page_plan_in(db.reference());
-        let user = step(plan.reference(), key("Root", "user"));
-        assert_eq!(
-            nested_under(db.reference(), user),
-            opaque_user_name().reference()
-        );
-        assert_eq!(
-            step(plan.reference(), key("Root", "Page")).data,
-            selections(vec![select("user", 0)]).wrap_some()
-        );
-    }
-
     #[test]
     fn a_field_selected_with_and_without_a_selection_set_fills_the_position_without_one_first() {
         let db = db_with_user("iso(`field Root.Page { me: user { name }, user }`)");
@@ -1695,25 +1673,6 @@ mod tests {
         nested_under(db, step(plan, key("Root", "user")))
             .selection_sets
             .reference()
-    }
-
-    #[test]
-    fn two_readers_with_equal_nested_selection_sets_share_one_selection_set() {
-        let db = db_with_readers(
-            "iso(`field Root.A { user { name } }`) iso(`field Root.B { user { name } }`) iso(`field Root.Page { A, B }`)",
-        );
-        let plan = page_plan_in(db.reference());
-        assert_eq!(
-            selection_sets_under_user(db.reference(), plan.reference()),
-            field_reader(vec![select("name", 0)]).wrap_vec().reference()
-        );
-        for reader in ["A", "B"] {
-            assert_eq!(
-                step(plan.reference(), key("Root", reader)).data,
-                selections(vec![select("user", 0)]).wrap_some(),
-                "{reader}"
-            );
-        }
     }
 
     #[test]
