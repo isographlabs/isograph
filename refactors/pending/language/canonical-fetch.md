@@ -51,8 +51,10 @@ That type is also the reason against a `fn() => Card` that fetches first on its 
 
 The compiler could take the field of `Root` that has one parameter with the type of `President.id` and leads to `President`. The types do not decide it. This field has the same parameter and the same target, and it gives another president:
 
-```iso
-field Root.successorOf(id: PresidentId) to Option<President> @disposable
+```ts
+export const successorOf = iso(`
+  field Root.successorOf(id: PresidentId) to Option<President> @disposable
+`)(({ parameters: { id } }) => …);
 ```
 
 The convention would therefore have to use the name: `Root.president` for `President`. A rename of the field would then change what the program does without an error. The compiler could write `refetched` for the author, and that is all it could do.

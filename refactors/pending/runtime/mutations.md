@@ -21,14 +21,16 @@ In short:
 
 A page shows the 26th term and the terms of every president whose name contains "Roosevelt".
 
-```iso
-field Root.SearchPage(termNumber: TermNumber, text: String) {
-  term(termNumber) {
-    number
-    president { name, tabTitle, ZoomablePortrait, RenameForm }
+```ts
+export const SearchPage = iso(`
+  field Root.SearchPage(termNumber: TermNumber, text: String) {
+    term(termNumber) {
+      number
+      president { name, tabTitle, ZoomablePortrait, RenameForm }
+    }
+    termsNamed(text) { number, Card }
   }
-  termsNamed(text) { number, Card }
-}
+`)(({ data }) => …);
 ```
 
 ```text

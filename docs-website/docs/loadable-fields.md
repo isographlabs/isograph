@@ -86,11 +86,13 @@ When the page is cleaned up, Isograph also cleans up what the calls of its funct
 
 If a component selects a field both with and without `fn`, a call does not construct it again. It returns the value that the page already has:
 
-```iso
-field Pet.HistoryPanel {
-  history
-  loadHistory: fn() => history
-}
+```ts
+export const HistoryPanel = iso(`
+  field Pet.HistoryPanel {
+    history
+    loadHistory: fn() => history
+  }
+`)(({ data }) => …);
 ```
 
 Here the request starts with the page, and `loadHistory()` does not send a second one. The same holds if another component of the page selects `history` on this pet. To send a request again, see [Refetching](./refetching.md).

@@ -289,7 +289,7 @@ The directive `@id` after the type of a key states that the key is the ID of the
 
 In a `.iso` file, `// text` to the end of the line and `/* text */` are comments, as in TypeScript. A block comment can span lines, and block comments do not nest.
 
-```text
+```iso
 // The people of the application.
 struct User {
   name: String
@@ -333,11 +333,13 @@ Nested selections under a selection of this selectable are selections on its tar
 
 A member of a struct is a selectable. `struct Term { number: Number, president: President }` has the selectables `Term.number` and `Term.president`, without a `field` for either.
 
-```iso
-field Term.Card {
-  number
-  president { name }
-}
+```ts
+export const Card = iso(`
+  field Term.Card {
+    number
+    president { name }
+  }
+`)(({ data }) => …);
 ```
 
 The parent of a member is the struct with its own type parameters: `node` of `struct Edge<T> { node: T }` is on `Edge<T>`, and on an `Edge<Term>` its value is a `Term`. A member has no type parameters of its own and no parameters. It has the same step in the plan as a `field` with `to`, and the runtime provides the function of this step. The target of a member is its type.
@@ -383,23 +385,27 @@ The selection set, when present, selects selectables of the parent. It is what t
 
 An iso selectable declaration with no `to`:
 
-```iso
-field User.Avatar {
-  name
-  avatarUrl
-}
+```ts
+export const Avatar = iso(`
+  field User.Avatar {
+    name
+    avatarUrl
+  }
+`)(({ data }) => …);
 ```
 
 This creates an anonymous entity and the selectable `User.Avatar` pointing at it. The selection set `{ name, avatarUrl }` selects `User.name` and `User.avatarUrl`. Those are inputs the declaration reads from `User`. The anonymous entity is the result of `Avatar`.
 
 An iso selectable declaration with `to`:
 
-```iso
-field User.bestFriend to User {
-  friends {
-    id
+```ts
+export const bestFriend = iso(`
+  field User.bestFriend to User {
+    friends {
+      id
+    }
   }
-}
+`)(({ data }) => …);
 ```
 
 This creates the selectable `User.bestFriend` whose target is `User`. The selection set selects selectables of the parent `User`. It is how the declaration computes which `User` to point at.
@@ -483,27 +489,33 @@ struct Selection {
 
 For an `Option<User>` record, the reader can select a field on the option and fields on its payload together.
 
-```iso
-field Option<User>.Profile {
-  displayName
-  when Some { name }
-  missing: when None {}
-}
+```ts
+export const Profile = iso(`
+  field Option<User>.Profile {
+    displayName
+    when Some { name }
+    missing: when None {}
+  }
+`)(({ data }) => …);
 ```
 
 The reader always gets all three keys. With `Option.Some`, `Some` contains the selected fields of the user and `missing` is `null`. With `Option.None`, `Some` is `null` and `missing` is `{}`. Only the active variant constructs fields. The reader gets the selected object even when the selection set is empty.
 
 The payload of a variant that declares none has type `Unit`, so its selection set selects fields of `Unit`:
 
-```iso
-field Unit.EmptyState
+```ts
+export const EmptyState = iso(`
+  field Unit.EmptyState
+`)(() => …);
 ```
 
-```iso
-field Option<User>.Card {
-  when Some { name }
-  when None { EmptyState }
-}
+```ts
+export const Card = iso(`
+  field Option<User>.Card {
+    when Some { name }
+    when None { EmptyState }
+  }
+`)(({ data }) => …);
 ```
 
 The function of `Unit.EmptyState` receives `null` as `self`. A field on every type, such as `field<T> T.describe`, can be selected there too. An arm of a `match` follows the same rules, and its value is the object of its selection set: `{ kind: 'Option.None', value: {} }` for `None => {}`.
@@ -544,29 +556,38 @@ struct Loadable {
 }
 ```
 
-```iso
-fn() => HomePage
+```ts
+const loadHomePage = iso(`fn() => HomePage`);
 ```
 
-```iso
-fn(id: UserId) => UserPage(id)
+```ts
+const loadUserPage = iso(`fn(id: UserId) => UserPage(id)`);
 ```
 
-```iso
-fn(id: UserId) => printId<User>(id)
+```ts
+const loadPrintedId = iso(`fn(id: UserId) => printId<User>(id)`);
 ```
 
-```iso
-fn(id: UserId) => { user(id) { name }, settings }
+```ts
+const loadUserAndSettings = iso(`
+  fn(id: UserId) => {
+    user(id) {
+      name
+    }
+    settings
+  }
+`);
 ```
 
 The value of the last one is an object with `user` and `settings`.
 
 Comments can stand in front of the `fn`:
 
-```iso
-// The page of one term.
-fn(termId: TermId) => GalleryPage(termId)
+```ts
+const loadGalleryPage = iso(`
+  // The page of one term.
+  fn(termId: TermId) => GalleryPage(termId)
+`);
 ```
 
 A comment is a part of the text of the literal, as spaces are. The overload of `iso` for the literal has the comment, and two literals that differ only in a comment have two generated files.
@@ -591,14 +612,16 @@ The value of the selection is a function with one argument for each parameter wi
 
 The function captures the variables of the field that the selection uses. It also captures the value of each field that it selects, if this value is already constructed on the record: the value of the same field, with equal arguments and an equal selection set. A call reads the captured values and constructs the others.
 
-```iso
-field President.FunFact {
-  name
-  loadFunFact: fn() => {
+```ts
+export const FunFact = iso(`
+  field President.FunFact {
     name
-    funFact
+    loadFunFact: fn() => {
+      name
+      funFact
+    }
   }
-}
+`)(({ data }) => …);
 ```
 
 A call of `loadFunFact` constructs only `funFact`. The cleanup that the call returns does not clean up `name`, because `name` belongs to the enclosing selection set. The result of a call contains values of the enclosing selection set, so it can be used only until those values are cleaned up.
@@ -617,30 +640,38 @@ The project declares every selectable, and every entity except the built-in `Roo
 entity User
 ```
 
-```iso
-field Root.viewer to User
+```ts
+export const viewer = iso(`
+  field Root.viewer to User
+`)(() => …);
 ```
 
-```iso
-field User.name
+```ts
+export const name = iso(`
+  field User.name
+`)(({ self }) => …);
 ```
 
-```iso
-field User.Avatar {
-  name
-}
-```
-
-```iso
-field Root.HomePage {
-  viewer {
-    Avatar
+```ts
+export const Avatar = iso(`
+  field User.Avatar {
+    name
   }
-}
+`)(({ data }) => …);
 ```
 
-```iso
-fn() => HomePage
+```ts
+export const HomePage = iso(`
+  field Root.HomePage {
+    viewer {
+      Avatar
+    }
+  }
+`)(({ data }) => …);
+```
+
+```ts
+const loadHomePage = iso(`fn() => HomePage`);
 ```
 
 Named entities: `User`, and the built-in `Root`.
@@ -682,27 +713,31 @@ scalar ID
 
 In-project iso:
 
-```iso
-field User.Avatar {
-  name
-}
+```ts
+export const Avatar = iso(`
+  field User.Avatar {
+    name
+  }
+`)(({ data }) => …);
 ```
 
-```iso
-field Root.HomePage(id: ID) {
-  query {
-    user(id) {
-      Avatar
-      friends {
-        name
+```ts
+export const HomePage = iso(`
+  field Root.HomePage(id: ID) {
+    query {
+      user(id) {
+        Avatar
+        friends {
+          name
+        }
       }
     }
   }
-}
+`)(({ data }) => …);
 ```
 
-```iso
-fn(id: ID) => HomePage(id)
+```ts
+const loadHomePage = iso(`fn(id: ID) => HomePage(id)`);
 ```
 
 Named entities the plugin provides: `Query` and `User`. `Option`, `String` and `Root` are built-in entities, and the scalar `ID` is `String`.

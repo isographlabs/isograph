@@ -41,15 +41,19 @@ struct Term {
 
 Each entity has its own field that fetches, and a reader selects on the variant:
 
-```iso
-field Id<President>.fetch to President
+```ts
+export const fetchPresident = iso(`
+  field Id<President>.fetch to President
+`)(({ self }) => …);
 
-field Term.Card {
-  president {
-    record: when Record { name }
-    id: when Id { fetch { name } }
+export const Card = iso(`
+  field Term.Card {
+    president {
+      record: when Record { name }
+      id: when Id { fetch { name } }
+    }
   }
-}
+`)(({ data }) => …);
 ```
 
 An `Id<President>` does not fit where an `Id<Term>` is expected.

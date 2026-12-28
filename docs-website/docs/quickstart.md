@@ -76,7 +76,7 @@ The file declares a field on the type `President`. When you save it, the compile
 
 `Card.tsx` in the same folder selects `president`, and under `fetch` it selects `Portrait`, `name` and `luckyNumber` of the president. Add `initials` to them:
 
-```iso
+```text
 president {
   fetch {
     Portrait

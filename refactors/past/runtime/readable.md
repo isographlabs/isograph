@@ -79,11 +79,13 @@ A field with `@cell` is selected with `readable` directly before it, or inside a
 
 Without the error, this would compile:
 
-```iso
-field President.Portrait {
-  name
-  isFavorite
-}
+```ts
+export const Portrait = iso(`
+  field President.Portrait {
+    name
+    isFavorite
+  }
+`)(({ data }) => …);
 ```
 
 The function of a field runs once for each president. It would get `isFavorite: 'false'` once. After a click it would still have `'false'`, and the medal would never appear. The message says what to do: "The value of `President.isFavorite` can change. Write `readable isFavorite`, or write `readable` in front of the set around it."

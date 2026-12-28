@@ -1,13 +1,15 @@
 # A nested `fn` captures what its parent constructed
 
-```iso
-field President.FunFact {
-  name
-  loadFunFact: fn() => {
+```ts
+export const FunFact = iso(`
+  field President.FunFact {
     name
-    funFact
+    loadFunFact: fn() => {
+      name
+      funFact
+    }
   }
-}
+`)(({ data }) => …);
 ```
 
 `loadFunFact()` reads the `name` of its parent and constructs only `funFact`.

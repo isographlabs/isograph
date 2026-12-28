@@ -109,12 +109,25 @@ export const Avatar = iso(`
 
 ## Selections
 
-```iso
-field Pet.Banner(width: Number) {
-  name
-  small: croppedPhotoUrl(Crop { width: 320, height: 90 }, PhotoFormat.WebP)
-  large: croppedPhotoUrl(Crop { width: width, height: 270 }, PhotoFormat.WebP)
-}
+```tsx
+export const Banner = iso(`
+  field Pet.Banner(width: Number) {
+    name
+    small: croppedPhotoUrl(Crop { width: 320, height: 90 }, PhotoFormat.WebP)
+    large: croppedPhotoUrl(Crop { width: width, height: 270 }, PhotoFormat.WebP)
+  }
+`)(({ data, parameters: { width } }) => {
+  return function BannerComponent() {
+    const { name, small, large } = useCell(data);
+    return (
+      <img
+        src={large}
+        srcSet={`${small} 320w, ${large} ${width}w`}
+        alt={name}
+      />
+    );
+  };
+});
 ```
 
 - Write one selection on each line. Two selections on one line need a comma.

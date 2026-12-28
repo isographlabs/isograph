@@ -33,17 +33,27 @@ enum TermRef { Id(TermId), Record(Term) }
 
 struct Term { start: Year, president: PresidentRef }
 struct President { name: String, terms: Array<TermRef> }
+```
 
-field Root.term(id: TermId) to Term
-field PresidentId.fetch to President
-field TermId.fetch to Term
+```ts
+export const term = iso(`
+  field Root.term(id: TermId) to Term
+`)(({ parameters: { id } }) => …);
+
+export const fetchPresident = iso(`
+  field PresidentId.fetch to President
+`)(({ self }) => …);
+
+export const fetchTerm = iso(`
+  field TermId.fetch to Term
+`)(({ self }) => …);
 ```
 
 The function of `fetch` receives the `PresidentId` as `self`, sends the request, and supplies the president later.
 
 A reader selects on the variant:
 
-```iso
+```text
 president {
   when Record { name }
   when Id { fetch { name } }
@@ -87,12 +97,12 @@ The plugin declares:
 struct User { id: String }
 struct Address {}
 
-field Root.user(id: String) to Option<User>
-field User.name to String
-field User.email to String
-field User.bestFriend to Option<User>
-field User.address to Option<Address>
-field Address.city to String
+field Root.user(id: String) to Option<User> @provided
+field User.name to String @provided
+field User.email to String @provided
+field User.bestFriend to Option<User> @provided
+field User.address to Option<Address> @provided
+field Address.city to String @provided
 ```
 
 - A struct has the members that each of its values has. A response has only what its query asked for, so the struct of a GraphQL type has only `id`, and every other field of the type is a field whose function the plugin provides.
@@ -102,10 +112,18 @@ field Address.city to String
 
 The author writes:
 
-```iso
-field User.Avatar { name }
-field Root.PageA(id: String) { user(id) { when Some { name, Avatar } } }
-field Root.PageB(id: String) { user(id) { when Some { name, email, Avatar } } }
+```ts
+export const Avatar = iso(`
+  field User.Avatar { name }
+`)(({ data }) => …);
+
+export const PageA = iso(`
+  field Root.PageA(id: String) { user(id) { when Some { name, Avatar } } }
+`)(({ data }) => …);
+
+export const PageB = iso(`
+  field Root.PageB(id: String) { user(id) { when Some { name, email, Avatar } } }
+`)(({ data }) => …);
 ```
 
 The author writes no request. The plugin adds one step to the plan of each page. The step sends one query. It asks for the plugin's fields that the plan selects where every field that supplied a value, from the root of the page down, is a field of the plugin. It also asks for `id` on each type that has one, and for what tells the variants of a generated enum apart. `user` takes its value from the result of that step, so `user` supplies its value later, and everything below it is there when `user` is.
@@ -127,12 +145,12 @@ Another plugin reads the same schema and declares:
 struct User { id: String }
 struct Address { key: String }
 
-field Root.user(id: String) to Option<User>
-field User.name                         // a cell of the name, or of "missing"
-field User.email                        // a cell of the email, or of "missing"
-field User.bestFriend to Option<User>
-field User.address to Option<Address>
-field Address.city                      // a cell of the city, or of "missing"
+field Root.user(id: String) to Option<User> @provided
+field User.name @provided                         // a cell of the name, or of "missing"
+field User.email @provided                        // a cell of the email, or of "missing"
+field User.bestFriend to Option<User> @provided
+field User.address to Option<Address> @provided
+field Address.city @provided                      // a cell of the city, or of "missing"
 ```
 
 Its fields require a store from the app, and its functions read it. The app gives both pages the same store. A field whose value can change and that has a selection set under it, such as `bestFriend`, is the first open item.
