@@ -4,13 +4,21 @@ import {
   noCache,
   type ResponseCache,
 } from '../data-layer/fetchCache';
+import { createNormalizedCache } from '../data-layer/normalizedCache';
 import { clearLog, logEntries, logKindLabels, subscribeToLog } from '../log';
 
+const caches: ReadonlyArray<{
+  readonly label: string;
+  readonly create: () => ResponseCache;
+}> = [
+  { label: 'None', create: () => noCache },
+  { label: 'Get-or-create', create: createGetOrCreateCache },
+  { label: 'Normalized', create: createNormalizedCache },
+];
+
 export function Log({
-  nextCache,
   setNextCache,
 }: {
-  readonly nextCache: ResponseCache;
   readonly setNextCache: (cache: ResponseCache) => void;
 }) {
   const entries = useSyncExternalStore(subscribeToLog, logEntries);
@@ -41,18 +49,20 @@ export function Log({
           goes over the network: each request is answered from a table in memory
           after a random delay. Times are in milliseconds since the page opened.
         </p>
-        <label className="log-setting">
-          <input
-            type="checkbox"
-            checked={nextCache !== noCache}
-            onChange={(event) =>
-              setNextCache(
-                event.target.checked ? createGetOrCreateCache() : noCache,
-              )
-            }
-          />
-          Keep responses in a fetch cache, from the next page on
-        </label>
+        <fieldset className="log-setting">
+          <legend>Cache, from the next page on</legend>
+          {caches.map(({ label, create }, index) => (
+            <label key={label}>
+              <input
+                type="radio"
+                name="cache"
+                defaultChecked={index === 0}
+                onChange={() => setNextCache(create())}
+              />
+              {label}
+            </label>
+          ))}
+        </fieldset>
       </header>
       <ol className="log-entries" ref={list}>
         {entries.map((entry, index) => (

@@ -26,11 +26,13 @@ export const noCache: ResponseCache = { fetch: fetchDisposable };
  * A request is cancelled when every caller has run its cleanup before the
  * response arrives. A failed response is not kept.
  */
-export function createGetOrCreateCache(): ResponseCache {
+export function createGetOrCreateCache(
+  send: ResponseCache['fetch'] = fetchDisposable,
+): ResponseCache {
   const requests = new Map<string, CachedRequest>();
 
   function startRequest(url: string): CachedRequest {
-    const [wrapper, cancel] = fetchDisposable<unknown>(url);
+    const [wrapper, cancel] = send<unknown>(url);
     const request = { wrapper, cancel, callers: 0 };
     requests.set(url, request);
     wrapper.promise.catch(() => forget(url, request));

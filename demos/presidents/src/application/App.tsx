@@ -223,7 +223,7 @@ export function App() {
           </div>
         </div>
       </div>
-      <Log nextCache={nextCache} setNextCache={setNextCache} />
+      <Log setNextCache={setNextCache} />
     </div>
   );
 }
