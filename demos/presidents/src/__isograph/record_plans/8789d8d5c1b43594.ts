@@ -17,12 +17,8 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Root__presidentsConnection__resolver,
       selfKey: null,
-      args: [
-        {
-          kind: 'Variable',
-          index: 0 as VariableIndex,
-        },
-        {
+      args: {
+        after: {
           kind: 'Object',
           value: [
             [
@@ -41,7 +37,11 @@ export default (): NestedPlan => (recordPlan ??= {
             ],
           ],
         },
-      ],
+        first: {
+          kind: 'Variable',
+          index: 0 as VariableIndex,
+        },
+      },
       data: null,
       nested: record_plan__e6389d1de7437b16,
     },
@@ -57,12 +57,12 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructOpaqueField',
       field: Root__TimelinePage__resolver,
       selfKey: null,
-      args: [
-        {
+      args: {
+        pageSize: {
           kind: 'Variable',
           index: 0 as VariableIndex,
         },
-      ],
+      },
       data: [
         {
           alias: 'firstPage' as SelectionName,

@@ -15,12 +15,12 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Root__presidents__resolver,
       selfKey: null,
-      args: [
-        {
+      args: {
+        ids: {
           kind: 'Variable',
           index: 0 as VariableIndex,
         },
-      ],
+      },
       data: null,
       nested: record_plan__0c660c765a03fea1,
     },
@@ -28,7 +28,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructOpaqueField',
       field: returnData,
       selfKey: null,
-      args: [],
+      args: {},
       data: [
         {
           alias: 'presidents' as SelectionName,

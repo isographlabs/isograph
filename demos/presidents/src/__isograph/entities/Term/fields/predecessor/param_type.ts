@@ -2,6 +2,6 @@ import type { TermId } from '../../../../types';
 
 export type Term__predecessor__param = {
   readonly data: null;
-  readonly parameters: readonly [];
+  readonly parameters: {};
   readonly self: TermId;
 };

@@ -625,7 +625,7 @@ fn the_step_of_a_loadable_in_a_field_holds_the_plan_of_the_field_under_it() {
     assert!(plan.contains(step.as_str()), "{plan}");
     let record_plan = without_whitespace(record_plan(artifacts.as_slice(), hash));
     assert!(
-        record_plan.contains("args:[{kind:'Variable',index:1asVariableIndex,},{kind:'Variable',index:0asVariableIndex,},]"),
+        record_plan.contains("args:{after:{kind:'Variable',index:1asVariableIndex,},count:{kind:'Variable',index:0asVariableIndex,},}"),
         "{record_plan}"
     );
 }
@@ -675,17 +675,17 @@ fn a_fn_captures_the_variables_inside_a_record_a_wrapper_and_a_variant() {
     let nested = without_whitespace(record_plan(artifacts.as_slice(), nested_plan_hash(plan)));
     assert!(
         nested.contains(
-            "args:[\
-             {kind:'Object',value:[\
+            "args:{\
+             id:{kind:'Variable',index:1asVariableIndex,},\
+             range:{kind:'Object',value:[\
              ['from',{kind:'Variable',index:0asVariableIndex,},],\
              ['until',{kind:'Variable',index:3asVariableIndex,},],\
              ],},\
-             {kind:'Variable',index:1asVariableIndex,},\
-             {kind:'Object',value:[\
+             size:{kind:'Object',value:[\
              ['kind',{kind:'Literal',value:'Size.Custom',},],\
              ['value',{kind:'Variable',index:2asVariableIndex,},],\
              ],},\
-             ],"
+             },"
         ),
         "{nested}"
     );
@@ -1079,7 +1079,7 @@ fn a_selection_set_with_one_selection_is_a_cell_of_an_object_type_with_one_membe
 }
 
 #[test]
-fn the_input_of_a_field_without_arguments_has_an_empty_tuple_of_parameters() {
+fn the_input_of_a_field_without_arguments_has_an_empty_object_of_parameters() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -1088,7 +1088,7 @@ fn the_input_of_a_field_without_arguments_has_an_empty_tuple_of_parameters() {
     )]);
     let param_type = text_at(artifacts.as_slice(), "entities/Root/fields/a/param_type.ts");
     assert!(
-        without_whitespace(param_type).contains("readonlyparameters:readonly[];"),
+        without_whitespace(param_type).contains("readonlyparameters:{};"),
         "{param_type}"
     );
 }
@@ -1125,7 +1125,7 @@ const ARGUMENTS: &str = "
 ";
 
 #[test]
-fn parameters_type_ts_holds_one_labelled_member_for_each_argument_definition() {
+fn parameters_type_ts_holds_one_member_for_each_argument_definition() {
     let artifacts = generated(&[(HOME_PAGE, ARGUMENTS)]);
     let parameters = text_at(
         artifacts.as_slice(),
@@ -1133,7 +1133,7 @@ fn parameters_type_ts_holds_one_labelled_member_for_each_argument_definition() {
     );
     assert!(
         without_whitespace(parameters)
-            .contains("exporttypeRoot__a__parameters=readonly[id:ID,size:Int]"),
+            .contains("exporttypeRoot__a__parameters={readonlyid:ID;readonlysize:Int;}"),
         "{parameters}"
     );
     assert!(
@@ -1144,7 +1144,7 @@ fn parameters_type_ts_holds_one_labelled_member_for_each_argument_definition() {
 }
 
 #[test]
-fn the_input_of_a_field_with_arguments_has_their_tuple_type_as_parameters() {
+fn the_input_of_a_field_with_arguments_has_their_type_as_parameters() {
     let artifacts = generated(&[(HOME_PAGE, ARGUMENTS)]);
     let param_type = text_at(artifacts.as_slice(), "entities/Root/fields/a/param_type.ts");
     assert!(
@@ -1173,7 +1173,7 @@ fn a_step_prints_literal_list_and_variable_argument_values() {
         "fn(x: Number) => Page(x)",
     );
     for expected in [
-        "args:[{kind:'Literal',value:true",
+        "args:{b:{kind:'Literal',value:true",
         "{kind:'Literal',value:false",
         "{kind:'Literal',value:1",
         "{kind:'List',value:[{kind:'Variable',index:0",
@@ -1186,7 +1186,10 @@ fn a_step_prints_literal_list_and_variable_argument_values() {
 #[test]
 fn a_negative_integer_argument_is_printed_with_its_sign() {
     let plan = plan_of_page("value: Number", "field Root.Page { a(-7) }", "fn() => Page");
-    assert!(plan.contains("args:[{kind:'Literal',value:-7"), "{plan}");
+    assert!(
+        plan.contains("args:{value:{kind:'Literal',value:-7"),
+        "{plan}"
+    );
 }
 
 #[test]
@@ -1202,7 +1205,10 @@ fn two_spellings_of_one_number_are_one_argument() {
 #[test]
 fn negative_zero_is_printed_as_negative_zero() {
     let plan = plan_of_page("value: Number", "field Root.Page { a(-0) }", "fn() => Page");
-    assert!(plan.contains("args:[{kind:'Literal',value:-0"), "{plan}");
+    assert!(
+        plan.contains("args:{value:{kind:'Literal',value:-0"),
+        "{plan}"
+    );
 }
 
 #[test]
@@ -1408,7 +1414,7 @@ fn a_loadable_of_a_field_on_every_type_has_the_type_argument_null() {
 }
 
 #[test]
-fn reserved_argument_names_get_escaped_tuple_labels() {
+fn reserved_argument_names_are_not_escaped() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -1420,7 +1426,7 @@ fn reserved_argument_names_get_escaped_tuple_labels() {
         "entities/Root/fields/a/parameters_type.ts",
     );
     assert!(
-        without_whitespace(parameters).contains("readonly[$class:number,string:string]"),
+        without_whitespace(parameters).contains("{readonlyclass:number;readonlystring:string;}"),
         "{parameters}"
     );
 }
@@ -1637,7 +1643,7 @@ fn a_field_accepts_a_standalone_struct_but_only_embedded_structs_get_overloads()
         "entities/Page/fields/next/parameters_type.ts",
     );
     assert!(
-        without_whitespace(parameters).contains("readonly[after:Cursor]"),
+        without_whitespace(parameters).contains("{readonlyafter:Cursor;}"),
         "{parameters}"
     );
     let iso = text_at(artifacts.as_slice(), "iso.ts");
@@ -1796,7 +1802,7 @@ fn the_step_of_a_selection_set_returns_its_data() {
     let text = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
     assert!(
         text.contains(
-            "{kind:'ConstructOpaqueField',field:returnData,selfKey:null,args:[],data:[{alias:'title'asSelectionName,valueIndex:0asValueIndex,},],}"
+            "{kind:'ConstructOpaqueField',field:returnData,selfKey:null,args:{},data:[{alias:'title'asSelectionName,valueIndex:0asValueIndex,},],}"
         ),
         "{text}"
     );
@@ -1867,9 +1873,9 @@ fn the_step_of_a_member_calls_a_function_of_the_runtime() {
         .map(|(_, text)| without_whitespace(text))
         .collect::<String>();
     for expected in [
-        "{kind:'ConstructField',field:selectMember('cursor'),selfKey:null,args:[],data:null,nested:wholeRecord,}",
-        "{kind:'ConstructField',field:selectListMember('edges'),selfKey:null,args:[],data:null,nested:record_plan__",
-        "{kind:'ConstructField',field:selectMember('node'),selfKey:null,args:[],data:null,nested:record_plan__",
+        "{kind:'ConstructField',field:selectMember('cursor'),selfKey:null,args:{},data:null,nested:wholeRecord,}",
+        "{kind:'ConstructField',field:selectListMember('edges'),selfKey:null,args:{},data:null,nested:record_plan__",
+        "{kind:'ConstructField',field:selectMember('node'),selfKey:null,args:{},data:null,nested:record_plan__",
     ] {
         assert!(plans.contains(expected), "{expected}\n{plans}");
     }

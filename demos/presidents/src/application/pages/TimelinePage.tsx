@@ -40,7 +40,7 @@ export const TimelinePage = iso(`
       }
     }
   }
-`)(({ data, parameters: [pageSize] }) => {
+`)(({ data, parameters: { pageSize } }) => {
   log('constructing', `Root.TimelinePage(${pageSize})`);
 
   function TermList({ onSelect }: SelectProps) {

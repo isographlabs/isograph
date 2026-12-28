@@ -213,7 +213,7 @@ pub(crate) enum Expression {
     Null,
     Array(Vec<Expression>),
     /// `{ <name>: <value>, ... }`. The properties print in the order of the
-    /// list, and a property named `kind` is the first of the list.
+    /// list.
     Object(Vec<ObjectProperty>),
     /// `<expression> as <type>`
     As(Box<AsExpression>),

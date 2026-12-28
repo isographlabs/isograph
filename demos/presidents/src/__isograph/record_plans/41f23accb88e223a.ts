@@ -15,7 +15,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructField',
       field: selectMember('id'),
       selfKey: null,
-      args: [],
+      args: {},
       data: null,
       nested: wholeRecord,
     },
@@ -23,14 +23,14 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructOpaqueField',
       field: every_type__luckyNumber__resolver,
       selfKey: null,
-      args: [],
+      args: {},
       data: null,
     },
     {
       kind: 'ConstructField',
       field: selectMember('president'),
       selfKey: null,
-      args: [],
+      args: {},
       data: null,
       nested: record_plan__43bce64da73df94d,
     },
@@ -38,7 +38,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructField',
       field: selectMember('end'),
       selfKey: null,
-      args: [],
+      args: {},
       data: null,
       nested: wholeRecord,
     },
@@ -46,7 +46,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructField',
       field: selectMember('start'),
       selfKey: null,
-      args: [],
+      args: {},
       data: null,
       nested: wholeRecord,
     },
@@ -54,7 +54,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructField',
       field: Term__yearsInOffice__resolver,
       selfKey: 'id',
-      args: [],
+      args: {},
       data: [
         {
           alias: 'end' as SelectionName,
@@ -71,7 +71,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructOpaqueField',
       field: Term__Card__resolver,
       selfKey: 'id',
-      args: [],
+      args: {},
       data: [
         {
           alias: 'id' as SelectionName,
@@ -95,7 +95,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructOpaqueField',
       field: Term__TimelineRow__resolver,
       selfKey: 'id',
-      args: [],
+      args: {},
       data: [
         {
           alias: 'Card' as SelectionName,

@@ -6,6 +6,6 @@ export type Term__yearsInOffice__param = {
     readonly end: Year;
     readonly start: Year;
   }>;
-  readonly parameters: readonly [];
+  readonly parameters: {};
   readonly self: TermId;
 };

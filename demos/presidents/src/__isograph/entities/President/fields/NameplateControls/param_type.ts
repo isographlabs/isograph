@@ -6,6 +6,6 @@ export type President__NameplateControls__param = {
   readonly data: ReadonlyCell<{
     readonly isFavorite: President__isFavorite__output_type;
   }>;
-  readonly parameters: readonly [];
+  readonly parameters: {};
   readonly self: PresidentId;
 };

@@ -8,6 +8,6 @@ export type TermRef__fetch__param = {
       readonly fetch: ReturnType<typeof TermId__fetch__read<Term>>;
     } | null;
   }>;
-  readonly parameters: readonly [];
+  readonly parameters: {};
   readonly self: TermRef;
 };

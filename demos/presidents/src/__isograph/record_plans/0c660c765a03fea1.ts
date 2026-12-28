@@ -9,7 +9,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructField',
       field: selectListMember('terms'),
       selfKey: null,
-      args: [],
+      args: {},
       data: null,
       nested: record_plan__8367af97717dc5cc,
     },

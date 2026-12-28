@@ -15,6 +15,6 @@ export type Term__TimelineRow__param = {
       >;
     };
   }>;
-  readonly parameters: readonly [];
+  readonly parameters: {};
   readonly self: TermId;
 };

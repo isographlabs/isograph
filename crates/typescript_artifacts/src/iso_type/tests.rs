@@ -6,7 +6,7 @@ use iso_types::{EntityHead, IsoType, NamedEntity, Parameter, Payload, Shape, uni
 use prelude::Postfix;
 
 use super::{iso_type_alias, typescript_parameters};
-use crate::identifier::Identifier;
+use crate::identifier::{Identifier, PropertyName};
 use crate::imports::{LocalName, ModuleImports};
 use crate::module::{TypeAlias, TypeScriptItem, TypeScriptModule};
 use crate::names::GeneratedModule;
@@ -241,7 +241,7 @@ fn a_generic_empty_enum_keeps_its_brand() {
 }
 
 #[test]
-fn parameters_keep_their_order_and_import_aliases_inside_arrays() {
+fn parameters_are_ordered_by_name_and_import_aliases_inside_arrays() {
     let result = apply("Result", vec![primitive("Number"), primitive("Never")]);
     let option = apply("Option", result.wrap_vec());
     let items = apply("Array", option.wrap_vec());
@@ -257,19 +257,19 @@ fn parameters_keep_their_order_and_import_aliases_inside_arrays() {
     ];
     assert_eq!(
         parameter_alias(parameters.as_slice()),
-        "export type Params = readonly [items: ReadonlyArray<$Option<Result<number, Never>>>, active: boolean];"
+        "export type Params = { readonly active: boolean; readonly items: ReadonlyArray<$Option<Result<number, Never>>>; };"
     );
 }
 
 #[test]
-fn no_parameters_give_an_empty_tuple() {
-    assert_eq!(parameter_alias(&[]), "export type Params = readonly [];");
+fn no_parameters_give_an_empty_object() {
+    assert_eq!(parameter_alias(&[]), "export type Params = { };");
 }
 
 fn parameter_alias(parameters: &[Parameter]) -> String {
     let parameters = parameters.iter().map(|parameter| {
         (
-            Identifier::escape_reserved(parameter.name.lookup())?,
+            parameter.name.lookup().parse::<PropertyName>()?,
             parameter.type_.reference(),
         )
             .wrap_ok()

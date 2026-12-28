@@ -6,6 +6,6 @@ export type President__ZoomControls__param = {
   readonly data: ReadonlyCell<{
     readonly zoom: President__zoom__output_type;
   }>;
-  readonly parameters: readonly [];
+  readonly parameters: {};
   readonly self: PresidentId;
 };

@@ -35,7 +35,7 @@ export const GalleryPage = iso(`
     }
     Stepper(termId)
   }
-`)(({ data, parameters: [termId] }) => {
+`)(({ data, parameters: { termId } }) => {
   log('constructing', `Root.GalleryPage(${termId})`);
   return function GalleryPageComponent({ onSelect }: SelectProps) {
     const selected = useCell(data);

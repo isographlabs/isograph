@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use common_lang_types::{DiagnosticResult, SelectableName};
 use intern::Lookup;
 use isograph_compiler::{
@@ -5,7 +7,8 @@ use isograph_compiler::{
     ExecutionPlanStepTarget, HostLanguage, IsographDb, LoadablePlanKey, LoadableStep,
     MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep, PlanVariable,
     RecordPlanKey, RecordPlanReader, SelectableDeclarationDirectiveSet, SelectableFunction,
-    SelectableKey, ValueIndex, VariantStep, field_function, nested_record_plan,
+    SelectableKey, ValueIndex, VariantStep, field_argument_names, field_function,
+    nested_record_plan,
 };
 use isograph_parser::Boolean;
 use pico_macros::memo;
@@ -206,10 +209,16 @@ fn step_expression<TProfile: CompilationProfile>(
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
     let field = function_expression(db, client, step.field, imports)?;
-    let args = step
-        .arguments
+    let args = field_argument_names(db, client, step.field)
+        .clone_err()?
         .iter()
-        .map(|argument| argument_value_expression(argument, imports))
+        .zip(step.arguments.iter())
+        .collect::<BTreeMap<_, _>>()
+        .into_iter()
+        .map(|(name, argument)| {
+            property(name.lookup(), argument_value_expression(argument, imports)?)
+                .map_err(IdentifierError::from)
+        })
         .collect::<Result<Vec<_>, _>>()?;
     let data = match step.data.as_ref() {
         None => Expression::Null,
@@ -226,7 +235,7 @@ fn step_object(
     directive_set: SelectableDeclarationDirectiveSet,
     field: Expression,
     self_key: Option<SelectableName>,
-    args: Vec<Expression>,
+    args: Vec<ObjectProperty>,
     data: Expression,
     nested: Option<Expression>,
 ) -> Result<Expression, IdentifierError> {
@@ -245,7 +254,7 @@ fn step_object(
         property("kind", Expression::String(kind.to_owned()))?,
         property("field", field)?,
         property("selfKey", self_key)?,
-        property("args", Expression::Array(args))?,
+        property("args", Expression::Object(args))?,
         property("data", data)?,
     ];
     let nested = nested

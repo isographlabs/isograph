@@ -1,4 +1,4 @@
-use crate::identifier::Identifier;
+use crate::identifier::PropertyName;
 use crate::imports::{LocalName, ModuleImports};
 use crate::iso_type::typescript_parameters;
 use crate::module::{TypeAlias, TypeScriptItem, TypeScriptModule};
@@ -37,8 +37,8 @@ where
     .wrap_ok()
 }
 
-/// The module `parameters_type.ts` of a field exports the tuple type of
-/// the arguments that the field's function receives as `parameters`.
+/// The module `parameters_type.ts` of a field exports the type of the object
+/// that the field's function receives as `parameters`.
 fn parameters_type_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -50,8 +50,8 @@ where
 {
     let mut imports = ModuleImports::default();
     let parameters = definitions.iter().map(|definition| {
-        let label = Identifier::escape_reserved(definition.name.lookup())?;
-        (label, definition.type_.clone_err()?).wrap_ok()
+        let name = definition.name.lookup().parse::<PropertyName>()?;
+        (name, definition.type_.clone_err()?).wrap_ok()
     });
     let name = imports.identifier(LocalName::ParametersType(field))?;
     let aliased = typescript_parameters(field, parameters, &mut imports)?;

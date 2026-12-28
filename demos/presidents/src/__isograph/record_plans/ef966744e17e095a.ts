@@ -15,16 +15,16 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Root__presidentsConnection__resolver,
       selfKey: null,
-      args: [
-        {
-          kind: 'Variable',
-          index: 0 as VariableIndex,
-        },
-        {
+      args: {
+        after: {
           kind: 'Variable',
           index: 1 as VariableIndex,
         },
-      ],
+        first: {
+          kind: 'Variable',
+          index: 0 as VariableIndex,
+        },
+      },
       data: null,
       nested: record_plan__e6389d1de7437b16,
     },

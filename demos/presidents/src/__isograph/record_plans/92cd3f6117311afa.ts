@@ -11,12 +11,12 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Root__term__resolver,
       selfKey: null,
-      args: [
-        {
+      args: {
+        termId: {
           kind: 'Literal',
           value: 3,
         },
-      ],
+      },
       data: null,
       nested: record_plan__4c7af8e9933121ad,
     },
@@ -24,12 +24,12 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Root__term__resolver,
       selfKey: null,
-      args: [
-        {
+      args: {
+        termId: {
           kind: 'Literal',
           value: 16,
         },
-      ],
+      },
       data: null,
       nested: record_plan__4c7af8e9933121ad,
     },
@@ -37,12 +37,12 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Root__term__resolver,
       selfKey: null,
-      args: [
-        {
+      args: {
+        termId: {
           kind: 'Literal',
           value: 26,
         },
-      ],
+      },
       data: null,
       nested: record_plan__4c7af8e9933121ad,
     },
@@ -50,12 +50,12 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Root__term__resolver,
       selfKey: null,
-      args: [
-        {
+      args: {
+        termId: {
           kind: 'Literal',
           value: 1,
         },
-      ],
+      },
       data: null,
       nested: record_plan__4c7af8e9933121ad,
     },
@@ -63,7 +63,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructOpaqueField',
       field: Root__MountRushmorePage__resolver,
       selfKey: null,
-      args: [],
+      args: {},
       data: [
         {
           alias: 'jefferson' as SelectionName,

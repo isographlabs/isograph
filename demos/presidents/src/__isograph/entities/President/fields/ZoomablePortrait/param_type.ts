@@ -10,6 +10,6 @@ export type President__ZoomablePortrait__param = {
     readonly ZoomControls: President__ZoomControls__output_type;
     readonly zoom: President__zoom__output_type;
   }>;
-  readonly parameters: readonly [];
+  readonly parameters: {};
   readonly self: PresidentId;
 };

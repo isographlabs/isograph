@@ -1,1 +1,3 @@
-export type Root__TimelinePage__parameters = readonly [pageSize: number];
+export type Root__TimelinePage__parameters = {
+  readonly pageSize: number;
+};

@@ -56,6 +56,6 @@ type Type0__TermId = ReadonlyCell<{
 }>;
 export type Term__Nameplate__param = {
   readonly data: Type0__TermId;
-  readonly parameters: readonly [];
+  readonly parameters: {};
   readonly self: TermId;
 };

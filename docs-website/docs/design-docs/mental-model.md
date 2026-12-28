@@ -445,7 +445,7 @@ In TypeScript a record has just its declared keys. A record may declare `kind`. 
 
 Each enum variant has a qualified `kind` and a `value`. The field receives `{ kind: 'Size.Compact', value: null }` for `Size.Compact`, which declares no payload, and `{ kind: 'Option.Some', value: 5 }` for `Option.Some(5)`. In iso the value of a variant that declares no payload is written without one, as `Size.Compact`. A variant that declares the payload `Unit`, as in `enum Size { Compact(Unit) }`, takes one value. An empty enum has type `{ readonly kind: 'E'; readonly value: never }` for an enum named `E`.
 
-A field's function receives one object, `{ data, parameters, self }`. `parameters` is a tuple that holds the field's arguments in the order of its parameters, so the function of `field User.Avatar(size: Number)` can be written `({ data, parameters: [size] }) => ...`. A field without parameters receives an empty tuple.
+A field's function receives one object, `{ data, parameters, self }`. `parameters` is an object that holds each of the field's arguments under the name of its parameter, so the function of `field User.Avatar(size: Number)` can be written `({ data, parameters: { size } }) => ...`. A field without parameters receives an empty object.
 
 The parent of the declaration decides what `self` is:
 

@@ -12,6 +12,6 @@ export type President__RevealFunFact__param = {
       readonly name: Name;
     }>;
   }>;
-  readonly parameters: readonly [];
+  readonly parameters: {};
   readonly self: PresidentId;
 };

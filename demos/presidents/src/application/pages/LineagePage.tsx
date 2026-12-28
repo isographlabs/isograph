@@ -20,7 +20,7 @@ export const LineagePage = iso(`
       }
     }
   }
-`)(({ data, parameters: [termId] }) => {
+`)(({ data, parameters: { termId } }) => {
   log('constructing', `Root.LineagePage(${termId})`);
   return function LineagePageComponent({ onSelect }: SelectProps) {
     const selected = useCell(data);

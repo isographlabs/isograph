@@ -15,6 +15,6 @@ export type Term__Lineage__param = {
       }>
     >;
   }>;
-  readonly parameters: readonly [];
+  readonly parameters: {};
   readonly self: TermId;
 };

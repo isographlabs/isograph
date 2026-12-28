@@ -211,7 +211,7 @@ export const presidents = iso(`
   ) to President @disposable @description(
     "The endpoint returns everyone, and only the presidents with these IDs stay."
   )
-`)(({ parameters: [ids] }) => {
+`)(({ parameters: { ids } }) => {
   const subject = `Root.presidents([${ids.join(', ')}])`;
   log('constructing', subject);
   const [wrapper, cancel] =
@@ -236,7 +236,7 @@ export const presidentsConnection = iso(`
   ) to Connection<Term> @disposable @description(
     "The terms after the cursor. None starts with Washington."
   )
-`)(({ parameters: [first, after] }) => {
+`)(({ parameters: { first, after } }) => {
   const subject = `Root.presidentsConnection(${first}, ${after.value})`;
   log('constructing', subject);
   const query = new URLSearchParams({
@@ -257,7 +257,7 @@ export const term = iso(`
   field Root.term(termId: TermId) to Option<Term> @disposable @description(
     "The demo ends with Nixon (37). Looking up 38 returns None."
   )
-`)(({ parameters: [termId] }) => {
+`)(({ parameters: { termId } }) => {
   const subject = `Root.term(${termId})`;
   log('constructing', subject);
   const [wrapper, cancel] = fetchWithCache<Option<Term>>(`/terms/${termId}`);
@@ -277,7 +277,7 @@ export const neighbor = iso(`
   ) to Option<Term> @disposable @description(
     "The demo returns None before Washington and after Nixon."
   )
-`)(({ parameters: [termId, side] }) => {
+`)(({ parameters: { termId, side } }) => {
   const subject = `Root.neighbor(${termId}, ${side.kind})`;
   log('constructing', subject);
   const path =

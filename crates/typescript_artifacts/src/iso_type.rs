@@ -8,10 +8,10 @@ use iso_types::{
 use prelude::Postfix;
 
 use crate::built_in::{NativeType, native_type};
-use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, PropertyName};
+use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::{LocalName, ModuleImports, TypeOwner};
 use crate::module::{
-    FunctionType, MemberKey, RenamedTypeAlias, TupleMember, TypeAlias, TypeParam, TypeScriptItem,
+    FunctionType, MemberKey, RenamedTypeAlias, TypeAlias, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptType, TypedName,
 };
 use crate::names::{READONLY_ARRAY, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE, variant_tag};
@@ -243,20 +243,17 @@ fn branded(
 
 pub(crate) fn typescript_parameters<'a>(
     field: isograph_compiler::SelectableKey,
-    parameters: impl Iterator<Item = DiagnosticResult<(Identifier, &'a IsoType)>>,
+    parameters: impl Iterator<Item = DiagnosticResult<(PropertyName, &'a IsoType)>>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
     parameters
         .map(|parameter| {
-            let (label, type_) = parameter?;
-            TupleMember {
-                label,
-                type_: imports.iso_type(TypeOwner::Field(field), type_)?,
-            }
-            .wrap_ok()
+            let (name, type_) = parameter?;
+            let type_ = imports.iso_type(TypeOwner::Field(field), type_)?;
+            (MemberKey::Named(name), type_).wrap_ok()
         })
         .collect::<Result<_, _>>()
-        .map(TypeScriptType::Tuple)
+        .map(TypeScriptType::Object)
 }
 
 #[cfg(test)]

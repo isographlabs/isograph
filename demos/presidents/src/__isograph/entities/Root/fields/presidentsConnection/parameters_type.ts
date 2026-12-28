@@ -1,6 +1,6 @@
 import type { Cursor, Option } from '../../../../types';
 
-export type Root__presidentsConnection__parameters = readonly [
-  first: number,
-  after: Option<Cursor>,
-];
+export type Root__presidentsConnection__parameters = {
+  readonly after: Option<Cursor>;
+  readonly first: number;
+};

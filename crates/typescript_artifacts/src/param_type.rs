@@ -65,7 +65,8 @@ where
     {
         (
             imports.alias_parameters(db, client, field)?,
-            TypeScriptType::Tuple(Vec::new()),
+            // `Record<PropertyKey, never>` allows reading any name.
+            TypeScriptType::Object(BTreeMap::new()),
         )
     } else {
         let type_params = imports.field_parameters(db, client, field)?;

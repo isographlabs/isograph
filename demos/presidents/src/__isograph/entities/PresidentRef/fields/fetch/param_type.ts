@@ -8,6 +8,6 @@ export type PresidentRef__fetch__param = {
       readonly fetch: ReturnType<typeof PresidentId__fetch__read<President>>;
     } | null;
   }>;
-  readonly parameters: readonly [];
+  readonly parameters: {};
   readonly self: PresidentRef;
 };

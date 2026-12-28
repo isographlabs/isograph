@@ -14,6 +14,6 @@ export type Root__MountRushmorePage__param = {
     readonly roosevelt: ReturnType<typeof Root__term__read<Type0__Term>>;
     readonly washington: ReturnType<typeof Root__term__read<Type0__Term>>;
   }>;
-  readonly parameters: readonly [];
+  readonly parameters: {};
   readonly self: null;
 };

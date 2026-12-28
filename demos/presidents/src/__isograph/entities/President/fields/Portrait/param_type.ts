@@ -11,6 +11,6 @@ export type President__Portrait__param = {
       readonly url: string;
     };
   }>;
-  readonly parameters: readonly [];
+  readonly parameters: {};
   readonly self: PresidentId;
 };

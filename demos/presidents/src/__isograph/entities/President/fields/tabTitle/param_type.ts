@@ -5,6 +5,6 @@ export type President__tabTitle__param = {
   readonly data: ReadonlyCell<{
     readonly name: Name;
   }>;
-  readonly parameters: readonly [];
+  readonly parameters: {};
   readonly self: PresidentId;
 };

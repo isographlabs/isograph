@@ -22,6 +22,6 @@ export type Term__Card__param = {
       typeof Term__yearsInOffice__read<string>
     >;
   }>;
-  readonly parameters: readonly [];
+  readonly parameters: {};
   readonly self: TermId;
 };

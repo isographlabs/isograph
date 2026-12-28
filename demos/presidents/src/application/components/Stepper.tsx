@@ -20,7 +20,7 @@ export const Stepper = iso(`
       }
     }
   }
-`)(({ data, parameters: [termId] }) => {
+`)(({ data, parameters: { termId } }) => {
   log('constructing', `Root.Stepper(${termId})`);
   return function StepperComponent({ onSelect }: SelectProps) {
     const selected = useCell(data);

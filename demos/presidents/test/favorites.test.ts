@@ -16,7 +16,7 @@ test('Root.presidents keeps only the presidents with the given IDs', async ({
   const id = brand<PresidentId>(122);
   const [field] = presidents({
     data: null,
-    parameters: [[id]],
+    parameters: { ids: [id] },
     self: null,
   });
   const [kept] = field.mergedSelectionSet((president) => [

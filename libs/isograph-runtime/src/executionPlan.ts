@@ -124,8 +124,8 @@ declare const variableIndexBrand: unique symbol;
 /** The position of a variable in the variables with which a plan runs. */
 export type VariableIndex = number & { readonly [variableIndexBrand]: true };
 
-/** One value for each argument definition of the step's field, in order. */
-type Args = ReadonlyArray<ArgumentValue>;
+/** One value for each parameter of the step's field, under its name. */
+type Args = { readonly [name: string]: ArgumentValue };
 
 type SelectionSet = ReadonlyArray<Selection>;
 
@@ -176,7 +176,7 @@ type FieldInput = {
    * cell. The objects of nested selection sets are not in cells.
    */
   readonly data: ReadonlyCell<SelectionData> | null;
-  readonly parameters: ReadonlyArray<unknown>;
+  readonly parameters: { readonly [name: string]: unknown };
   readonly self: unknown;
 };
 
@@ -565,8 +565,16 @@ function selectionData(
   return data;
 }
 
-function substitute(args: Args, variables: Variables): ReadonlyArray<unknown> {
-  return args.map((value) => argumentValue(value, variables));
+function substitute(
+  args: Args,
+  variables: Variables,
+): FieldInput['parameters'] {
+  return Object.fromEntries(
+    Object.entries(args).map(([name, value]) => [
+      name,
+      argumentValue(value, variables),
+    ]),
+  );
 }
 
 function argumentValue(value: ArgumentValue, variables: Variables): unknown {
