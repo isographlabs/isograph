@@ -20,18 +20,18 @@ export const refetched = iso(`
 `)(({ self }) => president({ data: null, parameters: { id: self }, self: null }));
 ```
 
-`self` is the ID after step 2 of [store.md](../runtime/store.md). Until then the function passes `self.id`.
+`self` is the ID of the president, because the key `id` has `@id` ([store.md](../runtime/store.md#the-model)).
 
 - Code that has only an id selects `president(id) { ... }` on `Root`.
 - Code that has a president selects `refetched { ... }` on it. `fn() => refetched { when Some { Card } }` sends a request at the call and constructs `Card` on the new record.
 
-The last line of `refetched` says which field of `Root` is the canonical one and how the id is read from a president. The form with `self.id` compiles with i2 today, and I ran it.
+The last line of `refetched` says which field of `Root` is the canonical one and how the id is read from a president. I ran the form with `self.id`, when `self` was the record.
 
 ## Where is there a problem today?
 
-- A `fn` inside a field: no problem. The function holds the record that it was read from, and `President.funFact` fetches by `self.id`. A call does not fetch the president again. `fn() => Card` on an old record shows the old name.
+- A `fn` inside a field: no problem. The function holds the record that it was read from, and `President.funFact` fetches by `self`. A call does not fetch the president again. `fn() => Card` on an old record shows the old name.
 - A page opened from a URL that has only the id: works today. The page is a field of `Root` with the parameter `id`, and it selects `president(id)`. The demo does the same with a term number.
-- A list with some of the data and a page that needs the rest: the author writes a field. The function of `President.biography` fetches by `self.id`. If the list returns less than a `President`, its rows need a type of their own, because a `struct` has all of its keys. `field PresidentSummary.full to Option<President>` then leads to the rest.
+- A list with some of the data and a page that needs the rest: the author writes a field. The function of `President.biography` fetches by `self`. If the list returns less than a `President`, its rows need a type of their own, because a `struct` has all of its keys. `field PresidentSummary.full to Option<President>` then leads to the rest.
 - A refetch of one president that is shown in several places: the author writes `refetched`, and that updates one place. The other places keep their copies. Updating them needs a map outside the fields, as [mutations.md](../runtime/mutations.md) describes.
 - A mutation that changed one president: the same. The response of the `POST` can contain the new president, and then no fetch is needed at all. The copies still have to be found.
 - A GraphQL plugin: `fn() => bio` on a `User` cannot work by itself. The function of `bio` reads a response that does not contain it. The section on GraphQL below has the way out.
@@ -78,7 +78,7 @@ The compiler can report a second `@canonical` field for one type, and it can wri
 - Recognizing that two records are the same president: this needs only the id.
 - The GraphQL plugin: it needs both, and the schema has both.
 
-Whether two records are the same president is a separate question, and it comes first. The demo compares presidents without fetching one: `favorite(self.id)` gives both terms of Cleveland the same medal. A row of a list can have an id and no endpoint. In the other direction, a fetch by id is of little use to a page with three copies until something finds the copies.
+Whether two records are the same president is a separate question, and it comes first. The demo compares presidents without fetching one: `favorite(self)` gives both terms of Cleveland the same medal. A row of a list can have an id and no endpoint. In the other direction, a fetch by id is of little use to a page with three copies until something finds the copies.
 
 Option 6 of mutations.md compares the ids of the old and the new rows. Only the function of the list field has the rows, because the runtime calls `mergedSelectionSet` and never receives a list. So that function is where the key is needed, and it can be an argument of the helper:
 
@@ -88,6 +88,8 @@ refetchedRecords(response, (president) => president.id);
 ```
 
 ## GraphQL
+
+This section was written when the plugin doc proposed `field Root.query to Query @disposable`, with one request for each selection of `query`. Today the fields of the query type are fields on `Root` ([graphql-plugin.md](../graphql-plugin.md#structs-and-fields)), and a step that the plugin adds to the plan of a `fn` sends the request ([graphql-store.md](../graphql-store.md)).
 
 Upstream [refetches from the root](https://github.com/isographlabs/isograph/blob/262ee53df/crates/isograph_schema/src/process_client_field_declaration.rs#L215-L247) if the type is itself the query, mutation or subscription type. Otherwise it uses `node(id: $id)` if the type [has a field `id`](https://github.com/isographlabs/isograph/blob/262ee53df/crates/graphql_network_protocol/src/nested_server_schema/parse_nested_server_schema.rs#L200-L207). It does not check that the type implements `Node` or that the query type has `node`. A type without `id` has no refetch.
 
@@ -104,9 +106,9 @@ field User.BioButton {
 }
 ```
 
-`refetched` works like `Root.query`. The plugin receives the record plan under the step, prints `node(id: $id) { ... on User { bio id } }`, and reads the id from the record, where [graphql-plugin.md](../graphql-plugin.md#what-gets-sent) already puts it. This needs the hook that `Root.query` needs, and no second one.
+`refetched` works like `Root.query`. The plugin receives the record plan under the step, prints `node(id: $id) { ... on User { bio id } }`, and reads the id from the record, which is the member `id` of the struct of a type that implements `Node` ([graphql-plugin.md](../graphql-plugin.md#structs-and-fields)). This needs the hook that `Root.query` needs, and no second one.
 
-`fn() => bio` stays an error, and the message can name `refetched`. The plugin doc says that such a call would return a promise wrapper. That contradicts the rule for `fn`, where the value is the value of `bio`, which is a string.
+`fn() => bio` stays an error, and the message can name `refetched`.
 
 A type without `Node` has a way too, if the schema has `Query.user(id)`. The author declares `field<T> T.root to Root` once, for all types, and passes the id at the call:
 
@@ -149,6 +151,6 @@ The GraphQL section is not tested, because no plugin exists.
 ## Decisions for the owner
 
 1. Does the language get a way to say how an entity is fetched? Default: no. The author writes a field such as `President.refetched`.
-2. Does the GraphQL plugin provide `refetched` on each type that implements `Node`, and does `fn() => bio` stay an error? Default: yes to both. If yes, the [last section](../graphql-plugin.md#where-does-the-query-stop) of the plugin doc changes. How the plugin avoids a schema field with the same name is part of the naming that is not designed.
+2. Does the GraphQL plugin provide `refetched` on each type that implements `Node`, and does `fn() => bio` stay an error? Default: yes to both. If yes, [graphql-store.md](../graphql-store.md#the-step-that-the-plugin-adds-needs-approval) changes, which reports an error for a `fn` in a selection set on a record other than `Root`. How the plugin avoids a schema field with the same name is part of the naming that is not designed.
 3. Settled: the directive `@id` on a key of a struct states the ID. A store finds a record by it.
 4. What is the field called, and where do users learn about it? Default: `refetched`, in the section "Subscriptions and refetching" of the mental model, and in the demo together with the first mutation.
