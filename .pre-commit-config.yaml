@@ -22,7 +22,7 @@ repos:
     hooks:
       - id: cargo-fmt
         name: cargo fmt
-        entry: ./scripts/check-rustfmt.sh
+        entry: cargo fmt -- --check
         language: system
         types: [rust]
         pass_filenames: false

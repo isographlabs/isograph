@@ -23,7 +23,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .ci-passed
-          key: passed-cargo-fmt-rust-${{ steps.rust.outputs.version }}-${{ hashFiles('crates/**', 'relay-crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rustfmt.toml', 'scripts/check-rustfmt.sh', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
+          key: passed-cargo-fmt-rust-${{ steps.rust.outputs.version }}-${{ hashFiles('crates/**', 'relay-crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'rustfmt.toml', '.github/workflows/ci.yml', '.github/workflows/rust.yml') }}
       - name: Install Rust
         if: steps.passed.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v2
@@ -33,7 +33,7 @@ jobs:
           cache: false
       - name: Run cargo fmt --check
         if: steps.passed.outputs.cache-hit != 'true'
-        run: ./scripts/check-rustfmt.sh
+        run: cargo fmt -- --check
       - name: Record pass
         if: steps.passed.outputs.cache-hit != 'true'
         run: mkdir -p .ci-passed && touch .ci-passed/passed
