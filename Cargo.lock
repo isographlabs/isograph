@@ -852,9 +852,13 @@ name = "graphql_plugin"
 version = "0.5.3"
 dependencies = [
  "common_lang_types",
+ "graphql_schema_parser",
+ "intern",
+ "iso_types",
  "prelude",
  "serde",
  "serde_json",
+ "span",
 ]
 
 [[package]]

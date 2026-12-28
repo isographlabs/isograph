@@ -5,7 +5,7 @@ use indexmap::set::Slice;
 use intern::string_key::Intern;
 use prelude::Postfix;
 
-use crate::{EntityName, OPTION, ROOT, SOURCE_POSITION, STRING, TypeParameterName, UNIT};
+use crate::{ARRAY, EntityName, OPTION, ROOT, SOURCE_POSITION, STRING, TypeParameterName, UNIT};
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, strum::Display)]
 pub enum IsoType {
@@ -176,6 +176,14 @@ pub fn option_type(value: IsoType) -> IsoType {
     IsoType::Entity(EntityType {
         name: OPTION.intern().to(),
         arguments: value.wrap_vec(),
+    })
+}
+
+/// The built-in entity `Array` as a type, with `item` as its argument.
+pub fn array_type(item: IsoType) -> IsoType {
+    IsoType::Entity(EntityType {
+        name: *ARRAY,
+        arguments: item.wrap_vec(),
     })
 }
 

@@ -1,0 +1,229 @@
+use std::collections::BTreeMap;
+
+use common_lang_types::{
+    DescriptionValue, Diagnostic, EntityName, LibraryFunction, ProvidedEntity, ProvidedEntityBody,
+    ProvidedField, ProvidedMember, ProvidedStruct, SelectableName,
+};
+use graphql_schema_parser::{
+    Description, FieldDefinition, NullableTypeAnnotation, ObjectTypeDefinition, TypeAnnotation,
+    TypeDefinition,
+};
+use intern::string_key::Intern;
+use iso_types::{EntityType, IsoType, array_type, option_type, root_type};
+use prelude::Postfix;
+use span::{Span, WithSpan, WithSpanPostfix};
+
+use crate::names::{NameKind, by_iso_name};
+use crate::schema::Schema;
+
+/// The functions of the library that read one kind of value.
+struct ReadFunctions {
+    of_record: LibraryFunction,
+    of_root: LibraryFunction,
+}
+
+const ONE: ReadFunctions = ReadFunctions {
+    of_record: LibraryFunction("readRecord"),
+    of_root: LibraryFunction("readRootRecord"),
+};
+const LIST: ReadFunctions = ReadFunctions {
+    of_record: LibraryFunction("readRecords"),
+    of_root: LibraryFunction("readRootRecords"),
+};
+const NULLABLE_LIST: ReadFunctions = ReadFunctions {
+    of_record: LibraryFunction("readNullableRecords"),
+    of_root: LibraryFunction("readNullableRootRecords"),
+};
+
+/// Returns the entities and the fields that `schema` declares, and adds its
+/// errors to `errors`. `names` has the name of the entity for each type.
+pub(crate) fn read_declarations(
+    schema: &Schema,
+    names: &BTreeMap<EntityName, EntityName>,
+    errors: &mut Vec<Diagnostic<Span>>,
+) -> (Vec<ProvidedEntity>, Vec<ProvidedField>) {
+    let mut reader = DeclarationReader {
+        schema,
+        names,
+        errors,
+        entities: Vec::new(),
+        fields: Vec::new(),
+    };
+    reader.read();
+    (reader.entities, reader.fields)
+}
+
+struct DeclarationReader<'a> {
+    schema: &'a Schema,
+    /// The name of the entity for each type.
+    names: &'a BTreeMap<EntityName, EntityName>,
+    errors: &'a mut Vec<Diagnostic<Span>>,
+    entities: Vec<ProvidedEntity>,
+    fields: Vec<ProvidedField>,
+}
+
+impl DeclarationReader<'_> {
+    fn read(&mut self) {
+        let query_type = self.query_type();
+        let names = self.names;
+        let types = self.schema.types.iter().filter_map(|(type_, definition)| {
+            (names.get(type_)?.dereference(), definition.as_ref()?).wrap_some()
+        });
+        for (name, definition) in types {
+            match definition {
+                TypeDefinition::Object(object) => self.add_object(name, object, query_type),
+                // The author declares a custom scalar.
+                TypeDefinition::Scalar(_)
+                | TypeDefinition::Interface(_)
+                | TypeDefinition::Union(_)
+                | TypeDefinition::Enum(_)
+                | TypeDefinition::InputObject(_) => {}
+            }
+        }
+    }
+
+    fn query_type(&mut self) -> Option<EntityName> {
+        if let Some(type_) = self.schema.query_type {
+            return self.entity(type_).wrap_some();
+        }
+        let default = "Query".intern().to::<EntityName>();
+        let query_type = self.names.get(default.reference()).copied();
+        if query_type.is_none() {
+            self.errors.push(Diagnostic::new(
+                "The schema has no query type.",
+                Span::new(0, 0),
+            ));
+        }
+        query_type
+    }
+
+    /// Each field of the query type is also a field of `Root`.
+    fn add_object(
+        &mut self,
+        name: EntityName,
+        object: &ObjectTypeDefinition,
+        query_type: Option<EntityName>,
+    ) {
+        let definitions = object.fields.iter().map(|field| {
+            let field = field.item.reference();
+            (field.name.map(|name| name.0), field)
+        });
+        let mut id = None;
+        for (field_name, definition) in by_iso_name(definitions, NameKind::Selectable, self.errors)
+        {
+            let field = self.field(name, field_name, definition);
+            if query_type == name.wrap_some() {
+                let (_, functions) = target_and_functions(definition.type_.reference());
+                self.fields.push(ProvidedField {
+                    parent: root_type(),
+                    function: functions.of_root,
+                    ..field.clone()
+                });
+            }
+            if self.is_member(object, definition) {
+                id = field.target.map(|type_| ProvidedMember {
+                    name: field_name.unchecked_conversion(),
+                    type_,
+                    description: field.description,
+                });
+            } else {
+                self.fields.push(field);
+            }
+        }
+        self.entities.push(ProvidedEntity {
+            name,
+            body: ProvidedEntityBody::Struct(ProvidedStruct {
+                id,
+                other_members: Vec::new(),
+            }),
+            description: description_value(object.description),
+        });
+    }
+
+    fn field(
+        &mut self,
+        parent: EntityName,
+        name: SelectableName,
+        definition: &FieldDefinition,
+    ) -> ProvidedField {
+        let (target, functions) = target_and_functions(definition.type_.reference());
+        ProvidedField {
+            parent: named_type(parent),
+            name,
+            parameters: Vec::new(),
+            target: self.iso_type(target).wrap_some(),
+            function: functions.of_record,
+            description: description_value(definition.description),
+        }
+    }
+
+    fn iso_type(&mut self, annotation: &WithSpan<TypeAnnotation>) -> IsoType {
+        match annotation.item.reference() {
+            TypeAnnotation::Named(named) => {
+                let entity = self.entity(named.0.0.with_span(annotation.location));
+                option_type(named_type(entity))
+            }
+            TypeAnnotation::List(list) => {
+                option_type(array_type(self.iso_type(list.0.reference())))
+            }
+            TypeAnnotation::NonNull(non_null) => match non_null.0.item.reference() {
+                NullableTypeAnnotation::Named(named) => {
+                    named_type(self.entity(named.0.0.with_span(non_null.0.location)))
+                }
+                NullableTypeAnnotation::List(list) => array_type(self.iso_type(list.0.reference())),
+            },
+        }
+    }
+
+    /// Whether the struct of `object` has `field` as a member. Each other field
+    /// is a `field` declaration.
+    fn is_member(&self, object: &ObjectTypeDefinition, field: &FieldDefinition) -> bool {
+        let node = "Node".intern().to::<EntityName>();
+        let is_id = |field: &FieldDefinition| field.name.item.0 == "id";
+        is_id(field)
+            && object
+                .interfaces
+                .iter()
+                .any(|interface| interface.item.0 == node)
+            && matches!(
+                self.schema.types.get(node.reference()),
+                Some(Some(TypeDefinition::Interface(interface)))
+                    if interface.fields.iter().any(|field| is_id(field.item.reference()))
+            )
+    }
+
+    /// A type that does not exist is an error, and keeps its name.
+    fn entity(&mut self, type_: WithSpan<EntityName>) -> EntityName {
+        let entity = self.names.get(type_.item.reference()).copied();
+        entity.unwrap_or_else(|| {
+            self.errors.push(Diagnostic::new(
+                format!("Type `{}` is not defined.", type_.item),
+                type_.location,
+            ));
+            type_.item
+        })
+    }
+}
+
+fn named_type(name: EntityName) -> IsoType {
+    IsoType::Entity(EntityType::declared(name, Default::default()))
+}
+
+fn description_value(description: Option<WithSpan<Description>>) -> Option<DescriptionValue> {
+    description.map(|description| description.item.0)
+}
+
+/// The type of a field leaves out the outermost list, because a selection set
+/// applies to each item.
+fn target_and_functions(
+    annotation: &WithSpan<TypeAnnotation>,
+) -> (&WithSpan<TypeAnnotation>, ReadFunctions) {
+    match annotation.item.reference() {
+        TypeAnnotation::List(list) => (list.0.reference(), NULLABLE_LIST),
+        TypeAnnotation::NonNull(non_null) => match non_null.0.item.reference() {
+            NullableTypeAnnotation::List(list) => (list.0.reference(), LIST),
+            NullableTypeAnnotation::Named(_) => (annotation, ONE),
+        },
+        TypeAnnotation::Named(_) => (annotation, ONE),
+    }
+}

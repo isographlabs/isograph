@@ -1,12 +1,22 @@
+mod declarations;
+mod names;
+mod schema;
+#[cfg(test)]
+mod tests;
+
 use std::collections::BTreeSet;
 
 use common_lang_types::{
-    Diagnostic, EntityName, LibraryName, Plugin, PluginFile, PluginName, PluginPath,
-    ProvidedDeclarations,
+    DefinitionLocation, Diagnostic, EntityName, FileSpan, LibraryName, Plugin, PluginFile,
+    PluginName, PluginPath, ProvidedDeclarations,
 };
 use prelude::Postfix;
 use serde::Deserialize;
 use serde_json::Value;
+
+use crate::declarations::read_declarations;
+use crate::names::entity_names;
+use crate::schema::read_schema;
 
 /// The value under the key `graphql` in the section `plugins` of the config.
 #[derive(Deserialize)]
@@ -16,7 +26,7 @@ struct GraphQLConfig {
     schema: String,
 }
 
-/// A plugin for a GraphQL schema. It does not declare anything yet.
+/// A plugin that declares the types of a GraphQL schema.
 pub const fn plugin(library: LibraryName) -> Plugin {
     Plugin {
         name: PluginName("graphql"),
@@ -34,33 +44,36 @@ fn files(config: &Value) -> Result<Vec<PluginPath>, Diagnostic<()>> {
 
 fn declarations(
     _config: &Value,
-    _files: &[PluginFile<'_>],
-    _built_ins: &BTreeSet<EntityName>,
+    files: &[PluginFile<'_>],
+    built_in_entities: &BTreeSet<EntityName>,
 ) -> ProvidedDeclarations {
-    ProvidedDeclarations::default()
+    let [schema] = files else {
+        panic!("the compiler passes the one file that `files` returns");
+    };
+    declarations_of_schema(schema.dereference(), built_in_entities)
 }
 
-#[cfg(test)]
-mod tests {
-    use common_lang_types::{Diagnostic, PluginPath};
-    use prelude::Postfix;
-    use serde_json::json;
-
-    use super::files;
-
-    #[test]
-    fn the_schema_is_the_only_file() {
-        assert_eq!(
-            files(json!({ "schema": "schema.graphql" }).reference()),
-            PluginPath("schema.graphql".to_owned()).wrap_vec().wrap_ok()
-        );
-    }
-
-    #[test]
-    fn an_unknown_key_is_an_error() {
-        assert_eq!(
-            files(json!({ "schem": "schema.graphql" }).reference()),
-            Diagnostic::new("unknown field `schem`, expected `schema`", ()).wrap_err()
-        );
+/// Returns what the GraphQL schema `file` declares. No type of the schema gets
+/// a name of `built_in_entities`.
+fn declarations_of_schema(
+    file: PluginFile<'_>,
+    built_in_entities: &BTreeSet<EntityName>,
+) -> ProvidedDeclarations {
+    let mut errors = Vec::new();
+    let schema = read_schema(file.contents, &mut errors);
+    let names = entity_names(schema.types.keys().copied(), built_in_entities);
+    let (entities, fields) = read_declarations(schema.reference(), names.reference(), &mut errors);
+    ProvidedDeclarations {
+        entities,
+        fields,
+        errors: errors
+            .into_iter()
+            .map(|error| {
+                error.map_location(|span| DefinitionLocation {
+                    path: file.path,
+                    span: FileSpan(span),
+                })
+            })
+            .collect(),
     }
 }

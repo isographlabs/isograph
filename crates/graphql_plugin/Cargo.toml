@@ -6,9 +6,13 @@ license = { workspace = true }
 
 [dependencies]
 common_lang_types = { path = "../common_lang_types" }
+graphql_schema_parser = { path = "../graphql_schema_parser" }
+intern = { path = "../../relay-crates/intern" }
+iso_types = { path = "../iso_types" }
 prelude = { path = "../prelude" }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
+span = { path = "../span" }
 
 [lints]
 workspace = true

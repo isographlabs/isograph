@@ -59,27 +59,32 @@ fn the_error_of_another_build_names_this_executable() {
 }
 
 #[test]
-fn the_daemon_knows_the_graphql_plugin() {
+fn a_schema_compiles_to_the_expected_declarations() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
     let directory = tempfile::tempdir().expect("a test can create a temp directory");
     let directory = directory.path();
     std::fs::write(
         directory.join("isograph.config.json"),
-        r#"{ "source_files": [], "plugins": { "graphql": { "schema": "schema.graphql" } } }"#,
+        r#"{ "source_files": ["*.ts"], "plugins": { "graphql": { "schema": "schema.graphql" } } }"#,
     )
     .expect("a test can write a config file");
-    std::fs::write(
-        directory.join("schema.graphql"),
-        "type Query { name: String }",
-    )
-    .expect("a test can write a schema");
-    let errors = isograph_graphql(directory, &["errors"]);
+    for file in ["schema.graphql", "scalars.ts"] {
+        std::fs::copy(fixtures.join(file), directory.join(file))
+            .expect("a test can copy a fixture");
+    }
+    let output = isograph_graphql(directory, &["compile"]);
     isograph_graphql(directory, &["stop", "--force"]);
     assert_eq!(
         (
-            String::from_utf8_lossy(errors.stdout.as_slice()).as_ref(),
-            String::from_utf8_lossy(errors.stderr.as_slice()).as_ref(),
-            errors.status.success(),
+            String::from_utf8_lossy(output.stdout.as_slice()).as_ref(),
+            String::from_utf8_lossy(output.stderr.as_slice()).as_ref(),
+            output.status.success(),
         ),
         ("0 errors\n", "", true)
+    );
+    let read = |path: PathBuf| std::fs::read_to_string(path).expect("the file is UTF-8");
+    assert_eq!(
+        read(directory.join("__isograph/sources/graphql.iso")),
+        read(fixtures.join("graphql.iso"))
     );
 }

@@ -13,7 +13,7 @@ pub use built_in::{
     ARRAY, BOOLEAN, NUMBER, OPTION, OpaqueBuiltIn, ROOT, SOURCE_POSITION, STRING, UNIT,
 };
 pub use iso_type::{
-    EntityHead, EntityType, IsoType, TypeArgumentCountError, option_type, root_type,
+    EntityHead, EntityType, IsoType, TypeArgumentCountError, array_type, option_type, root_type,
     source_position_type, string_type, unit_type,
 };
 pub use matching::{

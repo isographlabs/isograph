@@ -1,0 +1,71 @@
+schema {
+  query: query_root
+}
+
+type query_root implements Node {
+  id: ID!
+  viewer: User!
+  "The visits of each week"
+  visits: [[DateTime!]]
+  _service: _Service!
+  url: Url
+  URL: URL
+  day1: date!
+  day2: Date!
+  day3: Date_!
+}
+
+interface Node {
+  id: ID!
+}
+
+"A \"user\" 👤.\nThis is the second line."
+type User implements Node {
+  "The ID of the user"
+  id(format: String): ID!
+  name: String
+  age: Int!
+  height: Float
+  isAdmin: Boolean!
+  friends: [User]
+  field: Int
+  fn: Int
+  struct: Int
+  to: Int
+  true: Int
+  when: Int
+}
+
+type Team {
+  name: String!
+}
+
+extend type Team implements Node {
+  id: ID!
+}
+
+type Address {
+  id: ID!
+}
+
+type _Service {
+  _id: ID!
+}
+
+type option {
+  number: Number!
+  string: string!
+}
+
+type Mutation {
+  deleteUser: User
+}
+
+scalar date
+scalar Date
+scalar Date_
+scalar DateTime
+scalar Number
+scalar string
+scalar Url
+scalar URL

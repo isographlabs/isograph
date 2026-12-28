@@ -1,0 +1,95 @@
+// The Isograph compiler generated this file. Do not edit it.
+// The compiler replaces it.
+// It declares what the plugin `graphql` provides.
+
+struct Address @readonly {}
+
+field Address.id to String @readonly @provided
+
+struct Mutation @readonly {}
+
+field Mutation.deleteUser to Option<User> @readonly @provided
+
+struct Option_ @readonly {}
+
+field Option_.number to Number_ @readonly @provided
+
+field Option_.string to String_ @readonly @provided
+
+struct Query_root @readonly {
+  id: String @id
+}
+
+field Query_root.URL to Option<URL> @readonly @provided
+
+field Query_root._service to V_Service @readonly @provided
+
+field Query_root.day1 to Date__ @readonly @provided
+
+field Query_root.day2 to Date @readonly @provided
+
+field Query_root.day3 to Date_ @readonly @provided
+
+field Query_root.url_ to Option<Url_> @readonly @provided
+
+field Query_root.viewer to User @readonly @provided
+
+field Query_root.visits to Option<Array<DateTime>> @readonly @provided @description(
+  "The visits of each week"
+)
+
+field Root.URL to Option<URL> @readonly @provided
+
+field Root._service to V_Service @readonly @provided
+
+field Root.day1 to Date__ @readonly @provided
+
+field Root.day2 to Date @readonly @provided
+
+field Root.day3 to Date_ @readonly @provided
+
+field Root.id to String @readonly @provided
+
+field Root.url_ to Option<Url_> @readonly @provided
+
+field Root.viewer to User @readonly @provided
+
+field Root.visits to Option<Array<DateTime>> @readonly @provided @description(
+  "The visits of each week"
+)
+
+struct Team @readonly {
+  id: String @id
+}
+
+field Team.name to String @readonly @provided
+
+struct User @readonly @description("A \"user\" 👤.\nThis is the second line.") {
+  id: String @id @description("The ID of the user")
+}
+
+field User.age to Number @readonly @provided
+
+field User.field to Option<Number> @readonly @provided
+
+field User.fn to Option<Number> @readonly @provided
+
+field User.friends to Option<User> @readonly @provided
+
+field User.height to Option<Number> @readonly @provided
+
+field User.isAdmin to Boolean @readonly @provided
+
+field User.name to Option<String> @readonly @provided
+
+field User.struct to Option<Number> @readonly @provided
+
+field User.to to Option<Number> @readonly @provided
+
+field User.true to Option<Number> @readonly @provided
+
+field User.when to Option<Number> @readonly @provided
+
+struct V_Service @readonly {}
+
+field V_Service._id to String @readonly @provided
