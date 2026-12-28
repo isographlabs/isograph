@@ -406,12 +406,9 @@ fn argument_text(arguments: &[ExprOrSpread]) -> Result<&TplElement, &'static str
     let [argument] = arguments else {
         return "Iso invocation require one parameter.".wrap_err();
     };
-    let Expr::Tpl(template) = argument.expr.as_ref() else {
-        return ONLY_TEMPLATES.wrap_err();
+    let (Expr::Tpl(template), None) = (argument.expr.as_ref(), argument.spread) else {
+        return "Only template literals are allowed in iso fragments.".wrap_err();
     };
-    if argument.spread.is_some() {
-        return ONLY_TEMPLATES.wrap_err();
-    }
     let [text] = template.quasis.as_slice() else {
         return "Substitutions are not allowed in iso fragments.".wrap_err();
     };
@@ -425,5 +422,3 @@ fn argument_text(arguments: &[ExprOrSpread]) -> Result<&TplElement, &'static str
 fn trim(text: &str) -> &str {
     text.trim_matches(|char: char| char.is_whitespace() || char == '\u{feff}')
 }
-
-const ONLY_TEMPLATES: &str = "Only template literals are allowed in iso fragments.";
