@@ -45,8 +45,8 @@ __isograph/
 
 - `entities` has one folder for each entity that has fields. The folder of a field has the name of the field. A member of a struct has no folder.
 - `every_type`, which is not in this app, has the fields that are declared on every type, such as `field<T> T.describe`. The field `describe` is in `every_type/fields/describe`.
-- `record_plans` has one file for each distinct plan. The name is a hash of the plan, so equal plans share a file.
-- `loadables` has one folder for each distinct text of a `fn` literal. The name is a hash of the text.
+- `record_plans` has one file for each distinct plan. The name is a hash of the selection sets that read from the record, so records with equal selection sets share a file.
+- `loadables` has one folder for each distinct text of a `fn` literal. [Loadables](#loadables) explains the name.
 - `sources/built_ins.iso` declares the built-in types, such as `Option<T>`. An editor opens this file when you go to the definition of one of them.
 - A field on one instance of a generic type has a suffix. `field Option<Pet>.foo` is in `entities/Option/fields/foo$Pet`.
 
@@ -186,7 +186,7 @@ export default (): NestedPlan =>
   });
 ```
 
-The first step constructs `Root.pet` with the first parameter. `nested` is the plan for the pet. The second step constructs `Root.PetPage`, whose `data` has the value of the first step under the key `pet`. `selfKey` is the name of the member with `@id`, or `null` if `self` is the whole record.
+The first step constructs `Root.pet`. `args` is a list with one pair of a name and a value for each parameter of the field, in the order of the declaration. Here `id` is the variable with the index 0, which is the first parameter of the `fn` literal. A value can also name a global, as in `{ kind: 'Global', name: 'cache' }`. The runtime reads such a value from the object of [globals](../parameters.md#globals). `nested` is the plan for the pet. The second step constructs `Root.PetPage`, whose `data` has the value of the first step under the key `pet`. `selfKey` is the name of the member with `@id`, or `null` if `self` is the whole record.
 
 There are five kinds of steps:
 
