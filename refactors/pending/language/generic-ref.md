@@ -74,7 +74,7 @@ Each entity keeps its own ID type. The author writes the ID type at every refere
 
 ## What needs traits
 
-A type parameter has no bounds today, so a declaration knows nothing about `T`. Two things need more.
+A type parameter has no bounds today, so a declaration knows nothing about `T`. Two things need more. [default-values.md](default-values.md#what-needs-traits) needs bounds too.
 
 ### The ID type of `T`
 
