@@ -686,6 +686,18 @@ mod tests {
             .expect("the file exists")
     }
 
+    /// Gives the file a modification time that no write gives it, and returns
+    /// that time. Two writes within a few milliseconds can give a file the
+    /// same time.
+    fn backdated(folder: &ArtifactFolder, file: &str) -> SystemTime {
+        std::fs::File::options()
+            .write(true)
+            .open(folder.as_path().join(file))
+            .and_then(|file| file.set_modified(SystemTime::UNIX_EPOCH))
+            .expect("the file exists");
+        SystemTime::UNIX_EPOCH
+    }
+
     fn paths(folder: &Path, path: &str) -> BTreeSet<AbsolutePath> {
         BTreeSet::from([absolute_path_for_test(folder.join(path).as_path())])
     }
@@ -700,7 +712,7 @@ mod tests {
         writer
             .write(folder.clone(), written.clone(), VERSION)
             .expect("the test folder is writable");
-        let before = modified(folder.reference(), "iso.ts");
+        let before = backdated(folder.reference(), "iso.ts");
         let changed = change(folder.as_path());
         assert!(matches!(
             writer.compare(folder.reference(), changed.reference()),
@@ -1098,7 +1110,7 @@ mod tests {
             )
             .expect_err("the file name is too long");
         write(folder.as_path(), "iso.ts", "iso");
-        let before = modified(folder.reference(), "iso.ts");
+        let before = backdated(folder.reference(), "iso.ts");
         write(folder.as_path(), "unknown.ts", "unknown");
         let next = files([("iso.ts", "iso")]);
         writer.compare(
