@@ -13,13 +13,11 @@
     "vitest": "^2.1.2"
   },
   "scripts": {
-    "watch-rs": "bacon -j build",
-    "watch-extension": "bacon -j watch-extension",
+    "watch": "bacon -j build",
     "check-rs": "bacon -j check",
     "check-cli-rs": "bacon -j check-cli",
     "build-compiler": "cargo build --color=always",
     "compile-libs": "turbo compile-libs --log-order=grouped",
-    "watch-libs": "turbo watch compile-libs",
     "lint": "oxlint --type-aware",
     "format": "pnpm run format-prettier && pnpm run format-rust",
     "format-prettier": "prettier --experimental-cli --cache --config-path ./.prettierrc.json --write .",

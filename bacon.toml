@@ -8,10 +8,12 @@
 default_job = "check"
 
 # Build is a custom job, the rest of the file is from the Bacon default configuration
-# Builds, then restarts a running presidents demo daemon (scripts/watch-rs-build.sh).
+# Builds the compiler, the libs and the VS Code extension.
 [jobs.build]
-command = ["./scripts/watch-rs-build.sh"]
-watch = ["crates"]
+command = ["./scripts/watch-build.sh"]
+watch = ["crates", "libs", "vscode-extension/src"]
+# `turbo compile-libs` writes the package.json of each lib in every run.
+ignore = ["package.json"]
 need_stdout = false
 
 [jobs.build-notif]
@@ -114,28 +116,9 @@ background = true
 # a project, for example a shortcut to launch a specific job.
 # Shortcuts to internal functions (scrolling, toggling, etc.)
 # should go in your personal global prefs.toml file instead.
-[jobs.watch-extension]
-command = [
-    "./node_modules/.bin/esbuild",
-    "./src/extension.ts",
-    "--bundle",
-    "--outfile=out/extension.js",
-    "--external:vscode",
-    "--format=cjs",
-    "--platform=node",
-    "--sourcemap",
-    "--watch=forever",
-]
-workdir = "vscode-extension"
-need_stdout = true
-background = false
-default_watch = false
-allow_warnings = true
-
 [keybindings]
 # alt-m = "job:my-job"
 c = "job:clippy-all" # comment this to have 'c' run clippy on only the default target
 b = "job:build"
 x = "job:check"
 z = "job:check-cli"
-e = "job:watch-extension"

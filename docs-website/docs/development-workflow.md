@@ -26,10 +26,10 @@ Rust is still latest stable via rustup. CI installs it with `actions-rust-lang/s
 ### Building the compiler
 
 ```sh
-pnpm watch-rs
+pnpm watch
 ```
 
-This will watch and rebuild the compiler for use locally.
+This will watch and rebuild the compiler, the JavaScript libraries and the VS Code extension for use locally.
 
 :::info
 This starts bacon! There are several commands you can press: `b` to build, `c` for running clippy, `a` for checking. It defaults to building.
@@ -67,7 +67,7 @@ Many of these tests come from the libraries that we brought in from Relay, and a
 
 ### Documentation
 
-To show the rustdoc, `pnpm watch-rs`, then press the `d` key.
+To show the rustdoc, `pnpm watch`, then press the `d` key.
 
 ## Commands related to JavaScript
 
@@ -81,11 +81,7 @@ pnpm i
 
 ### Build the Isograph JavaScript libraries for use in demos
 
-```sh
-pnpm watch-libs
-```
-
-`watch-libs` will watch the source files for changes, and rebuild everything. Run it alongside `pnpm watch-rs`. If you only want to do it once, you can:
+`pnpm watch` rebuilds them after each change. If you only want to do it once, you can:
 
 ```sh
 pnpm compile-libs
@@ -134,9 +130,7 @@ This command runs `scripts/open-presidents-demo.sh`. The script builds `target/d
 
 ### Restarting and seeing new changes
 
-- Run `pnpm watch-rs` to rebuild the `isograph` binary. After each successful build, the job (`scripts/watch-rs-build.sh`) restarts the daemon for `demos/presidents/isograph.config.json` if `isograph status` reports it running. A failed build does not restart it, and the job never starts a daemon. Daemons for other configs are not restarted; run `isograph restart --config <that config>` for those.
-- Run `pnpm watch-extension` to rebuild `vscode-extension/out/extension.js`.
-- Run `pnpm watch-libs` to rebuild the `dist` of each lib in `libs/` that the demos import.
+- Run `pnpm watch` to rebuild the `isograph` binary, the `dist` of each lib in `libs/` that the demos import, and `vscode-extension/out/extension.js`. If one of them fails to build, the others are still built. After each successful build of the binary, the job (`scripts/watch-build.sh`) restarts the daemon for `demos/presidents/isograph.config.json` if `isograph status` reports it running. A failed build of the binary does not restart it, and the job never starts a daemon. Daemons for other configs are not restarted; run `isograph restart --config <that config>` for those.
 - Run "Developer: Reload Window" in the Extension Development Host. The reloaded window loads the new `out/extension.js` and starts a new `isograph lsp`, which connects to the restarted daemon running the new binary.
 
 ### Logs etc.
