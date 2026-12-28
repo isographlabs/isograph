@@ -16,8 +16,8 @@ pub struct IsographProjectConfig {
     /// Glob patterns relative to the config file's directory. `*` and `?` do
     /// not match a `/`. `**` as a whole path segment, as in `src/**/*.ts`,
     /// matches any number of folders. Any other `**` is an error. A pattern
-    /// cannot start with `./` or `/`, and `..` cannot come after the name of a
-    /// folder.
+    /// cannot start with `/`, no segment of a pattern can be `.`, and `..`
+    /// cannot come after the name of a folder.
     pub source_files: Vec<String>,
     /// The directory, relative to the config file's directory, whose
     /// `__isograph` folder holds the generated artifacts. If this is not set,

@@ -33,7 +33,7 @@ The config has three keys. The compiler rejects any other key.
 This key is required. It is a list of patterns, relative to the folder of the config.
 
 - `*` matches any characters except `/`, so `src/*.ts` matches `src/name.ts` and not `src/pets/name.ts`. `**` matches any number of folders. It has to be a whole part of the path, so `src/**.ts` is an error.
-- A pattern cannot start with `./` or `/`.
+- A pattern cannot start with `/`, and no segment of a pattern can be `.`, so `./src/*.ts` and `src/./*.ts` are errors.
 - A pattern that starts with `!` excludes files. If several patterns match a file, the last one decides.
 - A source file has the extension `.iso`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` or `.cjs`. The compiler ignores other files, even if a pattern matches them.
 - The compiler ignores files outside the folder of the config, and the files in `__isograph`.

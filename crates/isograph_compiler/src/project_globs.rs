@@ -1,4 +1,4 @@
-use std::path::{Component, Path, PathBuf};
+use std::path::{Component, Path, PathBuf, is_separator};
 
 use common_lang_types::{
     AbsolutePath, ArtifactFolder, CurrentWorkingDirectory, Diagnostic, RelativePathToSourceFile,
@@ -176,16 +176,18 @@ impl Globs {
                     .skip_while(|component| matches!(component, Component::ParentDir))
                     .any(|component| matches!(component, Component::ParentDir));
                 if two_dots_after_a_name
+                    || glob_str.split(is_separator).any(|segment| segment == ".")
                     || matches!(
                         Path::new(glob_str).components().next(),
-                        Some(Component::Prefix(_) | Component::RootDir | Component::CurDir)
+                        Some(Component::Prefix(_) | Component::RootDir)
                     )
                 {
                     return Diagnostic::new(
                         format!(
                             "invalid source_files glob {raw}: a pattern is compared with paths \
                              relative to the folder of the config file, so it cannot start with \
-                             `./` or `/`, and `..` cannot come after the name of a folder"
+                             `/`, no segment can be `.`, and `..` cannot come after the name of a \
+                             folder"
                         ),
                         PatternIndex(index),
                     )
@@ -364,6 +366,11 @@ mod tests {
         assert_eq!(walk(&included_again, "a"), DirectoryWalk::Enter);
         assert_eq!(walk(&included_again, "a/b"), DirectoryWalk::Enter);
         assert_eq!(walk(&included_again, "a/c"), DirectoryWalk::Skip);
+    }
+
+    #[test]
+    fn a_pattern_with_a_dot_segment_after_a_folder_is_an_error() {
+        assert!(Globs::parse(&["src/./*.ts".to_owned()]).is_err());
     }
 
     #[test]
