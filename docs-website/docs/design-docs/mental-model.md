@@ -129,7 +129,7 @@ Executing `fn() => HomePage` for `field Root.HomePage { currentUser { name } oth
 
 1. Tick 0: the runtime calls the function of `currentUser`. The function does whatever it wants; here it starts a request for the current user. It returns its `ConstructedField`.
 2. Tick 0: the runtime calls `mergedSelectionSet(constructRecord)` on that `ConstructedField`. `constructRecord` constructs, on one user record, the selections that every reader of `currentUser` in this plan wrote under it; here that is `name`. The field keeps `constructRecord` until it has a record.
-3. Tick 0: the runtime calls `readerSelectionSet` for the selection set of `HomePage`. With the demo's data layer it returns a `PromiseWrapper<{ name } | null>`. The runtime then calls the function of `HomePage` with a cell that holds `{ currentUser, otherField }`. `HomePage` returns a component that reads `currentUser` inside a Suspense boundary.
+3. Tick 0: the runtime calls `readerSelectionSet` for the selection set of `HomePage`. With the demo's data layer it returns a `PromiseWrapper<{ name }>`. The runtime then calls the function of `HomePage` with a cell that holds `{ currentUser, otherField }`. `HomePage` returns a component that reads `currentUser` inside a Suspense boundary.
 4. When the response arrives, `currentUser` calls `constructRecord(user)`, which constructs `name` during that call, and the wrapper resolves.
 
 The runtime never waits. A field whose record exists already calls `constructRecord` during step 2, and its reader gets `{ name }` without a wrapper. The plan is the same in both cases.
@@ -172,19 +172,17 @@ The same plan executed on a server is what GraphQL resolvers do: each field's fu
 
 ## Compiler type parameters
 
-The compiler is parameterized by two types. Method sets are TBD.
+The compiler has one type parameter, `TProfile: CompilationProfile`. The profile names the host language.
 
 ```rust
-trait HostLanguage {}
-
-trait RuntimeFramework {}
+trait CompilationProfile: 'static {
+    type HostLanguage: HostLanguage;
+}
 ```
 
-`THostLanguage: HostLanguage` controls how iso literals are extracted and how artifacts are generated.
+The trait `HostLanguage` (`crates/isograph_compiler/src/host_language.rs`) decides which files can contain iso literals, how the literals are extracted, and what the generated files contain.
 
-`TRuntimeFramework: RuntimeFramework` encodes the runtime the generated artifacts target, for example that this is a React application.
-
-The code has one type parameter, `CompilationProfile`, whose only associated type is `HostLanguage`. The `NetworkProtocol` trait is deleted, and the list of sources is not implemented.
+A second associated type, `RuntimeFramework`, is intended and not implemented. It encodes the runtime that the generated files target, for example that this is a React application.
 
 ## Entity
 
@@ -244,10 +242,10 @@ An `EntityDeclaration` adds a named entity. The iso keyword decides its shape: `
 ```rust
 struct EntityDeclaration {
     name: WithSpan<EntityNameWrapper>,
-    type_parameters: Option<WithSpan<TypeParameterList>>,
+    type_parameters: Option<Result<WithSpan<TypeParameterList>, ()>>,
     directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
     /// `None` for `entity`, which has no payload.
-    body: Option<WithSpan<EntityBody>>,
+    body: Option<Result<WithSpan<EntityBody>, MissingBody>>,
 }
 
 enum EntityBody {
@@ -360,12 +358,12 @@ Every selectable declaration produces exactly one selectable. Not every selectab
 
 ```rust
 struct SelectableDeclaration {
-    parent_type_parameters: Option<WithSpan<TypeParameterList>>,
+    parent_type_parameters: Option<Result<WithSpan<Box<TypeParameterList>>, ()>>,
     parent_type: WithSpan<TypeAnnotation>,
     name: WithSpan<SelectableNameWrapper>,
-    type_parameters: Option<WithSpan<TypeParameterList>>,
+    type_parameters: Option<Result<WithSpan<Box<TypeParameterList>>, ()>>,
     variable_definitions: Option<WithSpan<VariableDeclarationList>>,
-    target_type: Option<WithSpan<TypeAnnotation>>,
+    target_type: Option<Result<WithSpan<TypeAnnotation>, ()>>,
     directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
     selection_set: Option<WithSpan<SelectionSet>>,
 }
@@ -379,7 +377,7 @@ struct VariableDeclaration {
 
 A list of the parse holds a slot per item, and a slot that did not parse is an error of the parse; the readers of a declaration read the slots that parsed.
 
-If `target_type` is `None`, the declaration creates an anonymous entity and a selectable whose target is that entity. If it is `Some(type)`, the declaration creates a selectable whose target is that type. No new entity.
+If `target_type` is `None`, the declaration creates an anonymous entity and a selectable whose target is that entity. If it is `Some(Ok(type))`, the declaration creates a selectable whose target is that type. No new entity. It is `Some(Err(()))` if the text after `to` did not parse.
 
 The selection set, when present, selects selectables of the parent. It is what the declaration reads. It does not declare selectables of the target.
 
@@ -435,7 +433,7 @@ struct Directive {
 }
 ```
 
-A parameter is a name and a type. A selectable declaration writes it as `name: Type`: `field Root.HomePage(id: Id<User>)` defines `id` of type `Id<User>`. Directives can follow the type. The description of a parameter, given by `@description`, appears on hover at the parameter, at the uses of the variable, at the name of the field and at each argument that a selection passes for the parameter. A GraphQL field writes a parameter as `id: ID!`. How a plugin maps a GraphQL type to an iso type is not designed. A selection passes an argument for each parameter without `@global`, in the order of the parameters.
+A parameter is a name and a type. A selectable declaration writes it as `name: Type`: `field Root.HomePage(id: Id<User>)` defines `id` of type `Id<User>`. Directives can follow the type. The description of a parameter, given by `@description`, appears on hover at the parameter, at the uses of the variable, at the name of the field and at each argument that a selection passes for the parameter. A GraphQL field writes a parameter as `id: ID!`. [The design of the GraphQL plugin](https://github.com/isographlabs/isograph/blob/i2/refactors/pending/graphql-plugin.md), which is not implemented, says how it maps a GraphQL type to an iso type. A selection passes an argument for each parameter without `@global`, in the order of the parameters.
 
 An argument is a value. The first argument of a selection is passed to the first parameter of the selectable without `@global`, the second to the second, and so on. A value is a variable, a literal, a list, or a value of a struct or enum, built-in or declared. A variable names a parameter of the enclosing selectable declaration or `fn`. Isograph checks each argument against the parameter's type, with the parent's type parameters, bound by the record type, and the selection's type arguments substituted, before the host language runs. The host language receives the checked value as data with the shape of its type.
 
@@ -605,9 +603,9 @@ field President.FunFact {
 
 A call of `loadFunFact` constructs only `funFact`. The cleanup that the call returns does not clean up `name`, because `name` belongs to the enclosing selection set. The result of a call contains values of the enclosing selection set, so it can be used only until those values are cleaned up.
 
-A call does not construct a field again that is already constructed with equal arguments and an equal selection set, also if its request failed. A field whose request can be sent again therefore returns a function that sends it, next to the result.
+A call does not construct a field again that the `fn` selects itself and that is already constructed with equal arguments and an equal selection set, also if its request failed. A field whose request can be sent again therefore returns a function that sends it, next to a cell that holds the latest request.
 
-If the `fn` reads a field with another selection set than the enclosing one, each call constructs the field again. A field with an argument that uses a parameter of the `fn` is not captured. The fields under `when` are not captured. A value that only a `fn` inside the `fn` needs is not captured either, so each call of the inner `fn` constructs it. A field that reads the `fn` is not captured. In `field President.Card { load: fn() => { Card } }`, each call of `load` constructs a new `Card`. If `A` selects a `fn` that selects `B` and `B` selects a `fn` that selects `A`, only the `fn` captures that is reached first when each selection set is read in the order of its aliases, not in the order of the source.
+A field that only another field in the `fn` selects is not captured, so each call constructs it. If the `fn` reads a field with another selection set than the enclosing one, each call constructs the field again. A field with an argument that uses a parameter of the `fn` is not captured. The fields under `when` are not captured. A value that only a `fn` inside the `fn` needs is not captured either, so each call of the inner `fn` constructs it. A field that reads the `fn` is not captured. In `field President.Card { load: fn() => { Card } }`, each call of `load` constructs a new `Card`. If `A` selects a `fn` that selects `B` and `B` selects a `fn` that selects `A`, only the `fn` captures that is reached first when each selection set is read in the order of its aliases, not in the order of the source.
 
 In a selection, `fn` is the keyword only if a `=>` follows it, directly or after type parameters and parentheses. Otherwise it is the name of a field.
 
@@ -707,11 +705,21 @@ field Root.HomePage(id: ID) {
 fn(id: ID) => HomePage(id)
 ```
 
-Named entities the plugin provides: `Query`, `User`, `ID`. `String` and `Root` are built-in entities.
+Named entities the plugin provides: `Query` and `User`. `Option`, `String` and `Root` are built-in entities, and the scalar `ID` is `String`.
 
 Anonymous entities from in-project selectable declarations: the result of `User.Avatar`, the result of `Root.HomePage`. Each has one incoming selectable.
 
-Selectables the plugin provides: `Root.query`, `Query.user`, `User.id`, `User.name` and `User.friends`. The target of `Root.query` is `Query`. The plugin maps the type of each GraphQL field to an iso type, and that mapping is not designed. In particular, the iso type of a nullable GraphQL type, such as `User` in `user(id: ID!): User`, and of a list, such as `[User!]!`, is not designed, so this example does not state the targets of the selectables on `Query` and `User`.
+Selectables the plugin provides:
+
+```text
+Root.user        ->  Option<User>
+Query.user       ->  Option<User>
+User.id          ->  String
+User.name        ->  String
+User.friends     ->  User
+```
+
+Each field of the query type is a selectable on `Root`. The query type is also an entity with the same fields, because a field of another type can have it as its type. A GraphQL type that can be null is an `Option`. The target of a list, such as `[User!]!`, is the type of its items, because a selection set applies to each item. [The design of the GraphQL plugin](https://github.com/isographlabs/isograph/blob/i2/refactors/pending/graphql-plugin.md) states the whole mapping.
 
 Selectables from in-project declarations:
 
@@ -720,10 +728,10 @@ User.Avatar      ->  Avatar anonymous entity
 Root.HomePage    ->  HomePage anonymous entity
 ```
 
-`Query.user` has the parameter `id`, whose iso type is the type that the plugin maps `ID!` to. `Root.HomePage` has the parameter `id: ID`.
+`Root.user` and `Root.HomePage` each have the parameter `id: String`.
 
 Selections inside `User.Avatar`: `name`.
 
-Selections inside `Root.HomePage`: `query { user(id) { Avatar, friends { name } } }`. `query` is a selection of `Root.query` with a nested set on `Query`. `user(id)` is a selection of `Query.user` whose argument is the variable `id`, which names HomePage's parameter `id`. `Avatar` is a selection of `User.Avatar` with no arguments and no nested set. `friends { name }` is a selection of `User.friends` with a nested set on the target of `User.friends`.
+Selections inside `Root.HomePage`: `user(id) { when Some { Avatar, friends { name } } }`. `user(id)` is a selection of `Root.user` whose argument is the variable `id`, which names HomePage's parameter `id`. Its nested set is on `Option<User>`, and `when Some` selects on the `User` in it. `Avatar` is a selection of `User.Avatar` with no arguments and no nested set. `friends { name }` is a selection of `User.friends` with a nested set on the target of `User.friends`.
 
-`fn` literal: the parameter `id: ID`, and the selection `HomePage(id)` of `Root.HomePage`, whose argument is the variable `id`.
+`fn` literal: the parameter `id: String`, and the selection `HomePage(id)` of `Root.HomePage`, whose argument is the variable `id`.
