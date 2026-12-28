@@ -865,20 +865,9 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
         parent,
         selection.item.reference(),
     )?;
-    let mut captured = IndexSet::new();
-    for_each_selection_in_item(
-        selection.reference(),
-        &mut parameters.clone(),
-        &mut |selection, parameters| {
-            selection.arguments.iter().for_each(|argument| {
-                for_each_variable(argument, &mut |name| {
-                    if !parameters.contains(name) {
-                        captured.insert(name.dereference());
-                    }
-                });
-            });
-        },
-    );
+    let captured = variables_in_item(selection.reference())
+        .filter(|name| !parameters.contains(name))
+        .collect::<IndexSet<_>>();
     ReaderLoadable {
         type_parameters: own_type_parameters.into_iter().collect(),
         parameters,
@@ -895,82 +884,64 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// `visit` receives each variable in `value`.
-fn for_each_variable(value: &ArgumentValue<VariableName>, visit: &mut impl FnMut(&VariableName)) {
-    match value {
-        ArgumentValue::Variable(variable) => visit(variable),
-        ArgumentValue::Global(_)
-        | ArgumentValue::String(_)
-        | ArgumentValue::Number(_)
-        | ArgumentValue::Boolean(_) => {}
-        ArgumentValue::Object(record) => record
-            .entries
-            .values()
-            .for_each(|entry| for_each_variable(entry, visit)),
-        ArgumentValue::List(items) => items.iter().for_each(|item| for_each_variable(item, visit)),
-        ArgumentValue::Wrapper(wrapper) => for_each_variable(wrapper.payload.reference(), visit),
-        ArgumentValue::Variant(variant) => {
-            if let Some(payload) = variant.payload.as_ref() {
-                for_each_variable(payload, visit);
-            }
-        }
-    }
-}
-
-/// `visit` receives each field that `selection_set` selects at any depth, and
-/// the parameters of each `fn` in front of it or around it, after those that
-/// `parameters` already holds.
-fn for_each_selection(
-    selection_set: &ReaderSelectionSet<VariableName>,
-    parameters: &mut Vec<VariableName>,
-    visit: &mut impl FnMut(&ReaderSelection<VariableName>, &[VariableName]),
-) {
-    selection_set.0.values().for_each(|item| {
-        for_each_selection_in_item(item, parameters, visit);
-    });
-}
-
-fn for_each_selection_in_item(
+/// The variables of the enclosing declarations that `item` uses, in the order
+/// of use.
+fn variables_in_item(
     item: &ReaderSelectionItem<VariableName>,
-    parameters: &mut Vec<VariableName>,
-    visit: &mut impl FnMut(&ReaderSelection<VariableName>, &[VariableName]),
-) {
+) -> Box<dyn Iterator<Item = VariableName> + '_> {
     match item {
         ReaderSelectionItem::SelectionSet(set)
         | ReaderSelectionItem::Variant(ReaderVariant {
             selection_set: set, ..
-        }) => {
-            for_each_selection(set, parameters, visit);
-        }
-        ReaderSelectionItem::Loadable(loadable) => {
-            let enclosing = parameters.len();
-            parameters.extend_from_slice(loadable.parameters.as_slice());
-            let item = loadable.selection.reference();
-            for_each_selection_in_item(item, parameters, visit);
-            parameters.truncate(enclosing);
-        }
+        }) => set.0.values().flat_map(variables_in_item).boxed(),
+        ReaderSelectionItem::Loadable(loadable) => loadable
+            .captured
+            .iter()
+            .map(|variable| variable.outside)
+            .boxed(),
         ReaderSelectionItem::Field(selection) => {
-            visit(selection, parameters);
-            if let SelectedTarget::Body(body) = selection.target.reference() {
-                for_each_selection_in_body(body, parameters, visit);
-            }
+            let in_target = match selection.target.reference() {
+                SelectedTarget::Body(body) => variables_in_body(body),
+                SelectedTarget::Opaque | SelectedTarget::WholeRecord(_) => {
+                    std::iter::empty().boxed()
+                }
+            };
+            selection
+                .arguments
+                .iter()
+                .flat_map(variables_in_value)
+                .chain(in_target)
+                .boxed()
         }
     }
 }
 
-fn for_each_selection_in_body(
+fn variables_in_body(
     body: &NestedSelectionSet<VariableName>,
-    parameters: &mut Vec<VariableName>,
-    visit: &mut impl FnMut(&ReaderSelection<VariableName>, &[VariableName]),
-) {
+) -> Box<dyn Iterator<Item = VariableName> + '_> {
     match body {
-        ReaderBody::Fields(fields) => {
-            for_each_selection(fields, parameters, visit);
+        ReaderBody::Fields(fields) => fields.0.values().flat_map(variables_in_item).boxed(),
+        ReaderBody::Match(matched) => matched.arms.values().flat_map(variables_in_body).boxed(),
+    }
+}
+
+fn variables_in_value(
+    value: &ArgumentValue<VariableName>,
+) -> Box<dyn Iterator<Item = VariableName> + '_> {
+    match value {
+        ArgumentValue::Variable(variable) => std::iter::once(variable.dereference()).boxed(),
+        ArgumentValue::Global(_)
+        | ArgumentValue::String(_)
+        | ArgumentValue::Number(_)
+        | ArgumentValue::Boolean(_) => std::iter::empty().boxed(),
+        ArgumentValue::Object(record) => {
+            record.entries.values().flat_map(variables_in_value).boxed()
         }
-        ReaderBody::Match(matched) => matched
-            .arms
-            .values()
-            .for_each(|body| for_each_selection_in_body(body, parameters, visit)),
+        ArgumentValue::List(items) => items.iter().flat_map(variables_in_value).boxed(),
+        ArgumentValue::Wrapper(wrapper) => variables_in_value(wrapper.payload.reference()),
+        ArgumentValue::Variant(variant) => {
+            variant.payload.iter().flat_map(variables_in_value).boxed()
+        }
     }
 }
 
