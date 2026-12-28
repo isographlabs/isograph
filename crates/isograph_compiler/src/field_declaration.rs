@@ -14,9 +14,10 @@ use indexmap::{IndexSet, set::Slice};
 use intern::string_key::Intern;
 use iso_types::{EntityType, IsoType, TypeParameterName};
 use isograph_parser::{
-    ArmPattern, LoadableDeclaration, SelectableDeclaration, Selection, SelectionBody,
-    SelectionItem, SelectionSet, TypeAnnotation, TypeParameterList, VariableDeclaration,
-    VariableDeclarationList, complete, every_item, items_that_parsed,
+    ArmPattern, LoadableDeclaration, MatchArm, MatchArms, SelectableDeclaration, Selection,
+    SelectionBody, SelectionItem, SelectionSet, Slot, TypeAnnotation, TypeParameterList,
+    UnparsedChunkItems, VariableDeclaration, VariableDeclarationList, complete, every_item,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -754,6 +755,40 @@ fn unresolved_selection(owner: SelectionOwner<'_>, problem: Option<String>) -> D
     Diagnostic::new(message, None)
 }
 
+/// The arms of a match, split in front of the first `_`.
+pub(crate) struct SplitArms<'a> {
+    /// The first arm for each variant that an arm in front of `_` names.
+    pub(crate) named: BTreeMap<VariantName, &'a WithSpan<MatchArm>>,
+    before_wildcard: &'a [ArmSlot],
+    from_wildcard: &'a [ArmSlot],
+}
+
+type ArmSlot = WithSpan<Result<Slot<MatchArm, UnparsedChunkItems>, UnparsedChunkItems>>;
+
+pub(crate) fn split_arms(arms: &MatchArms) -> SplitArms<'_> {
+    let slots = arms.0.as_slice();
+    let wildcard = slots
+        .iter()
+        .position(|slot| {
+            slot.item
+                .as_ref()
+                .is_ok_and(|slot| matches!(slot.item.item.pattern.item, ArmPattern::Wildcard(_)))
+        })
+        .unwrap_or(slots.len());
+    let (before_wildcard, from_wildcard) = slots.split_at(wildcard);
+    let mut named = BTreeMap::new();
+    items_that_parsed(before_wildcard).for_each(|arm| {
+        if let ArmPattern::Variant(name) = arm.item.pattern.item.reference() {
+            named.entry(name.0).or_insert(arm);
+        }
+    });
+    SplitArms {
+        named,
+        before_wildcard,
+        from_wildcard,
+    }
+}
+
 fn reader_body<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -774,22 +809,11 @@ fn reader_body<TProfile: CompilationProfile>(
     else {
         return invalid().wrap_err();
     };
-    let slots = arms.0.as_slice();
-    let wildcard = slots
-        .iter()
-        .position(|slot| {
-            slot.item
-                .as_ref()
-                .is_ok_and(|slot| matches!(slot.item.item.pattern.item, ArmPattern::Wildcard(_)))
-        })
-        .unwrap_or(slots.len());
-    let (before_wildcard, from_wildcard) = slots.split_at(wildcard);
-    let mut named = BTreeMap::new();
-    items_that_parsed(before_wildcard).for_each(|arm| {
-        if let ArmPattern::Variant(name) = arm.item.pattern.item.reference() {
-            named.entry(name.0).or_insert(arm);
-        }
-    });
+    let SplitArms {
+        named,
+        before_wildcard,
+        from_wildcard,
+    } = split_arms(arms);
     // Text before `_` that did not parse can be the arm of any variant.
     let arm_of_wildcard = || {
         if complete(before_wildcard).is_some() {
