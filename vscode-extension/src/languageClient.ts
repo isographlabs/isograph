@@ -1,18 +1,26 @@
 import * as path from 'path';
+import type { OutputChannel } from 'vscode';
 import type { LanguageClientOptions } from 'vscode-languageclient';
 import { RevealOutputChannelOn } from 'vscode-languageclient';
 import type { ServerOptions } from 'vscode-languageclient/node';
 import { LanguageClient } from 'vscode-languageclient/node';
 import type { Config } from './config';
-import type { IsographExtensionContext } from './context';
 
 export async function createAndStartLanguageClient(
-  context: Omit<IsographExtensionContext, 'client'>,
+  {
+    primaryOutputChannel,
+    lspOutputChannel,
+    rootPath,
+    binaryPath,
+  }: {
+    readonly primaryOutputChannel: OutputChannel;
+    readonly lspOutputChannel: OutputChannel;
+    readonly rootPath: string;
+    readonly binaryPath: string;
+  },
   config: Config,
 ): Promise<LanguageClient> {
-  context.primaryOutputChannel.appendLine(
-    `Using isograph binary: ${context.isographBinaryExecutionOptions.binaryPath}`,
-  );
+  primaryOutputChannel.appendLine(`Using isograph binary: ${binaryPath}`);
 
   const args = ['lsp'];
 
@@ -23,12 +31,9 @@ export async function createAndStartLanguageClient(
 
   const serverOptions: ServerOptions = {
     options: {
-      cwd: context.isographBinaryExecutionOptions.rootPath,
+      cwd: rootPath,
     },
-    command: path.resolve(
-      context.isographBinaryExecutionOptions.rootPath,
-      context.isographBinaryExecutionOptions.binaryPath,
-    ),
+    command: path.resolve(rootPath, binaryPath),
     args,
   };
 
@@ -41,7 +46,7 @@ export async function createAndStartLanguageClient(
       { scheme: 'file', language: 'markdown' },
       { scheme: 'file', language: 'isograph' },
     ],
-    outputChannel: context.lspOutputChannel,
+    outputChannel: lspOutputChannel,
     revealOutputChannelOn: RevealOutputChannelOn.Never,
     // `isograph lsp` already starts a crashed daemon again several times
     // before it exits. Each restart here repeats all of those attempts.
@@ -60,7 +65,7 @@ export async function createAndStartLanguageClient(
     clientOptions,
   );
 
-  context.primaryOutputChannel.appendLine(
+  primaryOutputChannel.appendLine(
     `Starting the Isograph Language Server with these options: ${JSON.stringify(
       serverOptions,
     )}`,
