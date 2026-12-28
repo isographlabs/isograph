@@ -80,7 +80,7 @@ rustup target add wasm32-unknown-unknown
 pnpm --filter @isograph/babel-plugin build
 ```
 
-The tests of the plugin, the development server and the build of the presidents demo need the file. Build it again after a change of the crates `babel_isograph_plugin`, `iso_calls` or `isograph_config`.
+The tests of the plugin need the file. The development server, the tests and the build of the presidents demo need it too. Build it again after a change of the crates `babel_isograph_plugin`, `iso_calls` or `isograph_config`.
 
 ### The SWC plugin
 
@@ -132,6 +132,6 @@ This command formats the TypeScript code with Prettier and the Rust code with `c
 
 ## CI
 
-CI runs the formatters, the lints, the Rust tests, the tests of the libraries, and the type check, the tests and the build of the presidents demo. It also builds the compiler for each platform, the extensions and the website.
+CI runs the formatters, the lints, the Rust tests, the tests of the libraries, and the type check, the tests and the build of the presidents demo. It also builds the compiler for each platform, the Zed extension and the website. For the VS Code extension, it runs the type check, the lint and Prettier, and it does not build the extension.
 
 `pnpm sanity-check` runs a part of this on your machine. It formats the code, runs Clippy and checks that no file changed.
