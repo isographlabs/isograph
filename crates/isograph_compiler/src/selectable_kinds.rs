@@ -6,8 +6,7 @@ use span::{WithSpan, WithSpanPostfix};
 use crate::schema::selectable_kind_of_declaration;
 use crate::{
     ClientId, CompilationProfile, IsographDb, SelectableDefinition, SelectableKind,
-    for_each_path_with_records, parsed_iso_literal, resolve_selection::selected_field,
-    selectable_kind,
+    for_each_path_with_records, parsed_iso_literal, selectable_kind,
 };
 
 /// The kind of the selectable at each selectable name of the literal that
@@ -27,13 +26,7 @@ pub fn selectable_kinds_in_literal<TProfile: CompilationProfile>(
         ),
         Node::SelectionNameWrapper(name) => {
             if let SelectionNameWrapperParent::Selection(selection) = name.parent.reference()
-                && let Ok(parent) = records.item_context(db, client, selection.parent.reference())
-                && let Some(selected) = selected_field(
-                    db,
-                    client,
-                    parent.reference(),
-                    name.inner.0.unchecked_conversion(),
-                )
+                && let Some(selected) = records.selected_field(db, client, selection)
                 && let Ok(kind) = selectable_kind(db, client, selected.field)
             {
                 kinds.push(kind.dereference().with_span(path.location));

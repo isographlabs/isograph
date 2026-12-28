@@ -206,6 +206,21 @@ impl LiteralRecords {
     ) -> DiagnosticResult<IsoType> {
         body_record(db, client, body, self, &mut |_| {})
     }
+
+    /// The field that a selection of the literal names on the record that it
+    /// reads.
+    pub(crate) fn selected_field<TProfile: CompilationProfile>(
+        &mut self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        selection: &SelectionPath<'_>,
+    ) -> Option<SelectedField> {
+        let record = self
+            .item_context(db, client, selection.parent.reference())
+            .ok()?;
+        let name = selection.inner.name.item.0.unchecked_conversion();
+        selected_field(db, client, record.reference(), name)
+    }
 }
 
 /// Visits each path of a literal with the records of the literal, which are
@@ -317,9 +332,7 @@ pub fn selection_hover<'db, TProfile: CompilationProfile>(
     client: ClientId,
     selection: &SelectionPath<'_>,
 ) -> Option<(&'db Selectable, Option<SelectionDetails>)> {
-    let name = selection.inner.name.item.0.unchecked_conversion();
-    let record = item_context(db, client, selection.parent.reference()).ok()?;
-    let selected = selected_field(db, client, record.reference(), name)?;
+    let selected = LiteralRecords::new().selected_field(db, client, selection)?;
     let selectable = selectable_named(db, client, selected.field).as_ref().ok()?;
     let details = selection_details(
         db,
@@ -347,9 +360,9 @@ pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
         return None;
     };
     let index = argument_index(argument)?;
-    let parent = item_context(db, client, selection.parent.reference()).ok()?;
-    let name = selection.inner.name.item.0.unchecked_conversion();
-    let field = selected_field(db, client, parent.reference(), name)?.field;
+    let field = LiteralRecords::new()
+        .selected_field(db, client, selection)?
+        .field;
     let definition = field_literal(db, client, field)?.item;
     let parameter = parameter_at(definition, index)?;
     (field, definition, parameter).wrap_some()
@@ -393,9 +406,7 @@ pub(crate) fn argument_type<TProfile: CompilationProfile>(
         }
     };
     let (_, definition, parameter) = parameter_for_argument(db, client, argument)?;
-    let name = selection.inner.name.item.0.unchecked_conversion();
-    let parent = item_context(db, client, selection.parent.reference()).ok()?;
-    let selected = selected_field(db, client, parent.reference(), name)?;
+    let selected = LiteralRecords::new().selected_field(db, client, selection)?;
     let declared = record_type(
         db,
         client,

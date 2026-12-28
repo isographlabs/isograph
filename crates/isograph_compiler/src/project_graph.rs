@@ -277,14 +277,9 @@ fn graph_selections<TProfile: CompilationProfile>(
                 | SelectionSetParent::Selection(_)
                 | SelectionSetParent::VariantSelection(_) => None,
             },
-            Node::Selection(selection) => {
-                let name = selection.inner.name.item.0.unchecked_conversion();
-                records
-                    .item_context(db, client, selection.parent.reference())
-                    .ok()
-                    .and_then(|record| selected_field(db, client, record.reference(), name))
-                    .map(|selected| GraphSelectionItem::Field(selected.field))
-            }
+            Node::Selection(selection) => records
+                .selected_field(db, client, selection.reference())
+                .map(|selected| GraphSelectionItem::Field(selected.field)),
             Node::VariantSelection(selection) => {
                 let variant = selection.inner.name.item.0;
                 records
