@@ -2,7 +2,7 @@
 
 This doc is speculative. Nothing in it is approved, and nothing waits for it.
 
-[runtime-model.md](../runtime/runtime-model.md#a-reference-to-another-record-in-rest) declares one enum for each entity that a response can refer to:
+[runtime-model.md](../runtime/runtime-model.md#the-union) declares one enum for each entity that a response can refer to:
 
 ```iso
 enum PresidentRef {
