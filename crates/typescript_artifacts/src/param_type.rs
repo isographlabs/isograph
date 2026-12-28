@@ -215,8 +215,7 @@ fn selected_type<TProfile: CompilationProfile>(
         }
         SelectedTarget::WholeRecord(record) => {
             let on_record = |imports: &mut ModuleImports| {
-                let record = imports.iso_type(owner, record)?;
-                record.wrap_ok()
+                imports.iso_type(owner, record).map_err(Diagnostic::from)
             };
             read_type(db, client, owner, selection, on_record, imports)
         }
