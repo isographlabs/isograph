@@ -11,7 +11,7 @@ struct Pet @readonly @source("schema.graphql", Option.Some(SourcePosition { line
 field Pet.name to String @readonly @provided @source("schema.graphql", …)
 ```
 
-- This part of the plugin reads the schema, declares its types and fields, and gives each field its type. The functions of the fields exist, and each throws "not implemented". A project can therefore select every field, and the compiler, the editor and TypeScript check the selection. A page that uses the plugin throws when it runs. [graphql-store.md](graphql-store.md) has the requests and the store, with which a page runs.
+- This part of the plugin reads the schema, declares its types and fields, and gives each field its type, its function and the constant of that function. A project can therefore select every field, and the compiler, the editor and TypeScript check the selection. [graphql-store.md](graphql-store.md) has the functions of the fields, the requests and the store, with which a page runs.
 - `@readonly` says that a rename does not change the declaration. The formatter can change its layout. `@source` says where the declaration comes from. `@provided` says that a plugin has the function of the field. The three do not depend on each other.
 
 ## 1. The model
@@ -44,17 +44,17 @@ struct PetStats {}
 enum Species { CAT, DOG }
 enum SearchResult { Pet(Pet), Person(Person) }
 struct PetFilter { species: Option<Array<Species>>, minimumAge: Number }
-field Root.viewer to Person                                                       // readRootRecord
-field Root.pet(id: String) to Option<Pet>                                         // readRootRecord
-field Root.pets(filter: Option<PetFilter>) to Pet                                 // readRootRecords
-field Root.search(text: String, limit: Option<Number>) to SearchResult            // readRootRecords
-field Person.name to String                                                       // readRecord
-field Pet.name to String                                                          // readRecord
-field Pet.nicknames to String                                                     // readRecords
-field Pet.species to Species                                                      // readRecord
-field Pet.stats to Option<PetStats>                                               // readRecord
-field Pet.weightHistory to Option<Number>                                         // readNullableRecords
-field PetStats.cuteness to Number                                                 // readRecord
+field Root.viewer to Person                                                       // readLink
+field Root.pet(id: String) to Option<Pet>                                         // readOptionalLink
+field Root.pets(filter: Option<PetFilter>) to Pet                                 // readLinks
+field Root.search(text: String, limit: Option<Number>) to SearchResult            // readLinks
+field Person.name to String                                                       // readScalar
+field Pet.name to String                                                          // readScalar
+field Pet.nicknames to String                                                     // readScalar
+field Pet.species to Species                                                      // readScalar
+field Pet.stats to Option<PetStats>                                               // readOptionalLink
+field Pet.weightHistory to Option<Number>                                         // readScalar
+field PetStats.cuteness to Number                                                 // readScalar
 ```
 
 ### Structs and fields
@@ -62,7 +62,7 @@ field PetStats.cuteness to Number                                               
 - A struct says that each of its members is there. A GraphQL response has only what the request selected. The struct of a GraphQL type therefore has only `id`, and each other field of the type is a `field`, also a scalar and an enum.
 - `id: String @id` is a member if the type implements the interface `Node`, because only `Node` promises that the ID is unique. The struct of any other type is empty, and its `id` is a `field` like the others.
 - An input object is a struct with all its members, because the author writes the whole value.
-- Each field of the query type is a `field` on `Root`, so the author writes no field for the request. The query type is also a struct with the same fields, with `readRecord` and `readRecords`, because a field of another type can have the query type as its type.
+- Each field of the query type is a `field` on `Root`, so the author writes no field for the request. The query type is also a struct with the same fields and the same functions, because a field of another type can have the query type as its type.
 - An author's field on `Root` cannot have the name of a field of the query type. Core reports "Field `Root.viewer` is defined more than once." at the declaration that is later in its order of the files. For a name that differs only in case, such as a page `Root.Viewer`, it reports "The names of the fields `Root.Viewer` and `Root.viewer` differ only in case." The author renames their field.
 
 ### Types
@@ -194,6 +194,8 @@ pub struct ProvidedField {
     /// The type after `to`.
     pub target: Option<IsoType>,
     pub function: LibraryFunction,
+    /// The generator prints `function(constant)` as the function of the field. `None` for the field of a step, whose constant comes from the plan (see `plugin-steps.md`). Core reports a selection of a field without a constant.
+    pub constant: Option<serde_json::Value>,
     pub description: Option<DescriptionValue>,
 }
 pub struct ProvidedParameter { pub name: VariableName, pub type_: IsoType, pub description: Option<DescriptionValue> }
@@ -217,7 +219,8 @@ ProvidedField {
     name: "stats".intern().to(),
     parameters: Vec::new(),
     target: option_of_pet_stats.wrap_some(),
-    function: LibraryFunction("readRecord"),
+    function: LibraryFunction("readOptionalLink"),
+    constant: json!({ "field": "stats", "kinds": null }).wrap_some(),
     description: None,
 }
 ```
@@ -243,7 +246,7 @@ pub fn plugins(&self) -> &'static [Plugin];
 /// `Provided` is the function of a `field` with `@provided`.
 pub enum SelectableFunction { Attached, SelectMember, SelectListMember, Provided }
 // from crates/isograph_compiler/src/provided_function.rs
-#[memo] pub fn provided_function<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, field: SelectableKey) -> DiagnosticResult<(LibraryName, LibraryFunction)>;
+#[memo] pub fn provided_function<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, field: SelectableKey) -> DiagnosticResult<(LibraryName, LibraryFunction, Option<serde_json::Value>)>;
 /// The provided fields that the author's literals select.
 #[memo] pub fn used_provided_fields<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId) -> BTreeSet<SelectableKey>;
 // from crates/isograph_compiler/src/provided_texts.rs
@@ -322,40 +325,20 @@ impl LineIndex { pub fn range(&self, span: FileSpan) -> lsp_types::Range; }
 
 ### What the generator needs
 
-For `SelectableFunction::Provided`, the TypeScript generator calls `provided_function`, which returns the package and the name of the function. It does four things that differ from an author's field:
+For `SelectableFunction::Provided`, the TypeScript generator calls `provided_function`, which returns the package, the name of the function and the constant. It does four things that differ from an author's field:
 
-- In a plan, it imports the function by its name from the package. The step is otherwise the step of an author's field.
-- In `output_type.ts`, it writes `import type { readRecords as resolver } from '@isograph/graphql';`.
+- In a plan, it imports the function by its name from the package and prints the call with the constant, such as `readOptionalLink({ field: 'stats', kinds: null })`. The step is otherwise the step of an author's field.
+- In `output_type.ts`, it writes `import type { readLinks as resolver } from '@isograph/graphql';`. The type of the value is `ReturnType<ReturnType<typeof resolver>>`, because the call with the constant returns the function of the field.
 - It writes no `param_type.ts` and no overload of `iso` for the field, because no `iso` call contains it.
 - It writes files only for `used_provided_fields`.
 
 ### The library
 
-```ts
-// from libs/isograph-graphql/src/index.ts
-type Construct<C> = (record: never) => ItemCleanupPair<C>;
-type SingleRecord = {
-  readonly mergedSelectionSet: <C>(construct: Construct<C>) => ItemCleanupPair<C>;
-  readonly readerSelectionSet: <C, T>(constructed: C, read: (record: C) => T) => T;
-};
-/** Like `SingleRecord`, with a `ReadonlyArray` of `C` and of `T`. */
-type Records = /* … */;
-/** Like `Records`, or `null` when the server sent `null`. */
-type NullableRecords = /* … */;
-/** Like `R`, with a `PromiseWrapper` of `C` and of `T`. For a field on `Root`. */
-type Later<R> = /* … */;
-export const readRecord = (): SingleRecord => notImplemented('readRecord');
-export const readRecords = (): Records => notImplemented('readRecords');
-export const readNullableRecords = (): NullableRecords => notImplemented('readNullableRecords');
-export const readRootRecord = (): Later<SingleRecord> => notImplemented('readRootRecord');
-export const readRootRecords = (): Later<Records> => notImplemented('readRootRecords');
-export const readNullableRootRecords = (): Later<NullableRecords> => notImplemented('readNullableRootRecords');
-function notImplemented(name: string): never {
-  throw new Error(`\`${name}\` of @isograph/graphql is not implemented.`);
-}
-```
+The package `@isograph/graphql` exports the functions that [graphql-store.md](graphql-store.md) describes: `readScalar`, `readLink`, `readOptionalLink` and `readLinks` for the fields, and `checkOrFetch` for the step. Each receives its constant and returns the function of the field.
 
-The functions have no parameter, because nothing that they would receive is built. `SingleRecord` is written out, because TypeScript evaluates `ReturnType<typeof applyDirectly<never>>` to `any`.
+- The constant of `readScalar` is the name of the field in the schema, a string.
+- The constant of a link is `{ field, kinds }`. `field` is the name of the field in the schema. `kinds` is `null` for a link to an object type. For a link to an interface or a union, it maps the name of each object type in the schema to the `kind` of its variant, such as `{ Pet: 'SearchResult.Pet', Person: 'SearchResult.Person' }`.
+- The constant of `checkOrFetch` is the operation.
 
 ### The config and the files
 
@@ -420,9 +403,9 @@ PRs 1 to 4 are open. PRs 12 to 16 need only PRs 3 and 6, so they can be built at
 12. `LineIndex` moves to the crate `line_index`, and `FileOffset` moves to `common_lang_types` (#2234). Only PR 13 needs this.
 13. The crate `graphql_plugin` provides the structs, the fields of the query type on `Root` and the fields without arguments, with their functions.
 14. The crate provides enums, unions, fields with arguments and input objects, and interfaces (#2252), in one PR each.
-15. The package `@isograph/graphql` has the six functions, which throw.
+15. The package `@isograph/graphql` has the store, `checkOrFetch` and the functions of the fields (#2332).
 16. `demos/pets` has its schema and a local GraphQL server, which answers every query of the schema.
-17. `demos/pets` has its pages. CI compiles them with the binary `isograph-graphql`, compares the generated files with the checked-in ones, and checks the types. The pages throw when they run. The GraphQL example in `mental-model.md` gets the types of its fields. The sentences there that a provided entity or field is not a declaration change in PRs 7 and 10.
+17. `demos/pets` has its pages. CI compiles them with the binary `isograph-graphql`, compares the generated files with the checked-in ones, and checks the types. The pages run when the pull requests of `graphql-store.md` are built. The GraphQL example in `mental-model.md` gets the types of its fields. The sentences there that a provided entity or field is not a declaration change in PRs 7 and 10.
 18. The VS Code extension sends the unsaved text of a schema.
 
 ## Open questions
