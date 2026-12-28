@@ -1,0 +1,10 @@
+struct User @source("schema.graphql", Option.Some(SourcePosition { line: 1, column: 6 })) {
+  id: String @id @source("schema.graphql", Option.Some(SourcePosition { line: 2, column: 3 }))
+  name: String
+}
+enum Size @source("schema.graphql", Option.None) {
+  Large @source("schema.graphql", Option.Some(SourcePosition { line: 6, column: 3 }))
+  Small
+}
+struct Odd(String) @source("schema.graphql", Option.Some(SourcePosition { line: 0, column: 2.5 }))
+struct Wrong(String) @source("schema.graphql")

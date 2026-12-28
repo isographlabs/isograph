@@ -53,8 +53,8 @@ pub use declaration::{
 };
 pub use directive_set::{
     Directive, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
-    SelectableDeclarationDirectiveSet, field_directive_set, read_only_declaration,
-    written_description,
+    SelectableDeclarationDirectiveSet, SourceDirective, SourcePosition, field_directive_set,
+    read_only_declaration, written_description, written_source,
 };
 pub use entity_definition::{
     EntityDefinition, entity_definition, entity_description, named_type_parameters,

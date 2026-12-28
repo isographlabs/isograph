@@ -60,7 +60,7 @@ impl Directive {
             Self::Provided => "The host language provides the type of this entity.",
             Self::Readonly => "A rename that would change this declaration is refused.",
             Self::Source => {
-                "Says where this declaration comes from. The first argument is the path of a file, relative to the folder of the config. The second one is the position in the file, if it is known."
+                "Says where this declaration comes from. The first argument is the path of a file, relative to the folder of the config. The second one is the position in the file, if it is known. Go to definition on the name in the declaration opens this place."
             }
         }
     }
@@ -112,6 +112,21 @@ struct IdDirectiveParameters {}
 #[derive(Deserialize)]
 struct DescriptionDirectiveParameters<'a> {
     text: &'a str,
+}
+
+/// The arguments of `@source`, which says where a declaration comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+pub struct SourceDirective<'a> {
+    /// Relative to the config directory.
+    pub file: &'a str,
+    pub position: Option<SourcePosition>,
+}
+
+/// Both numbers count from 1. A column counts UTF-16 code units.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+pub struct SourcePosition {
+    pub line: f64,
+    pub column: f64,
 }
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
@@ -175,6 +190,13 @@ pub fn written_description(
     directive_parameters::<DescriptionDirectiveParameters>(list, Directive::Description.name())
         .ok()?
         .map(|parameters| parameters.text.intern().to())
+}
+
+/// The arguments of `@source`. `None` when an argument cannot be read.
+pub fn written_source(
+    directives: Option<&WithSpan<IsographFieldDirectiveList>>,
+) -> Option<SourceDirective<'_>> {
+    directive_parameters(directives?.item.reference(), Directive::Source.name()).ok()?
 }
 
 /// The arguments of the directive `name`, as a struct with a member for each
