@@ -19,14 +19,14 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructOpaqueField',
       field: President__isFavorite__resolver,
       selfKey: 'id',
-      args: {},
+      args: [],
       data: null,
     },
     {
       kind: 'ConstructField',
       field: selectMember('name'),
       selfKey: null,
-      args: {},
+      args: [],
       data: null,
       nested: wholeRecord,
     },
@@ -34,7 +34,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructField',
       field: selectMember('portraitCredit'),
       selfKey: null,
-      args: {},
+      args: [],
       data: null,
       nested: wholeRecord,
     },
@@ -42,7 +42,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructField',
       field: selectMember('portraitUrl'),
       selfKey: null,
-      args: {},
+      args: [],
       data: null,
       nested: wholeRecord,
     },
@@ -50,7 +50,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructOpaqueField',
       field: returnData,
       selfKey: null,
-      args: {},
+      args: [],
       data: [
         {
           alias: 'credit' as SelectionName,
@@ -66,7 +66,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructOpaqueField',
       field: President__Portrait__resolver,
       selfKey: 'id',
-      args: {},
+      args: [],
       data: [
         {
           alias: 'isFavorite' as SelectionName,
@@ -86,19 +86,22 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructOpaqueField',
       field: every_type__luckyNumber__resolver,
       selfKey: null,
-      args: {},
+      args: [],
       data: null,
     },
     {
       kind: 'ConstructDisposableOpaqueField',
       field: President__facts__resolver,
       selfKey: 'id',
-      args: {
-        cache: {
-          kind: 'Global',
-          name: 'cache',
-        },
-      },
+      args: [
+        [
+          'cache',
+          {
+            kind: 'Global',
+            name: 'cache',
+          },
+        ],
+      ],
       data: null,
     },
   ],

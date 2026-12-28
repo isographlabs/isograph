@@ -11,7 +11,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructField',
       field: selectVariant('TermRef.Id'),
       selfKey: null,
-      args: {},
+      args: [],
       data: null,
       nested: record_plan__523e8d505beaca1f,
     },
@@ -19,7 +19,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructField',
       field: TermRef__fetch__resolver,
       selfKey: null,
-      args: {},
+      args: [],
       data: [
         {
           alias: 'Id' as SelectionName,

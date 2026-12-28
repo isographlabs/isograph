@@ -9,12 +9,15 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: TermId__fetch__resolver,
       selfKey: null,
-      args: {
-        cache: {
-          kind: 'Global',
-          name: 'cache',
-        },
-      },
+      args: [
+        [
+          'cache',
+          {
+            kind: 'Global',
+            name: 'cache',
+          },
+        ],
+      ],
       data: null,
       nested: wholeRecord,
     },

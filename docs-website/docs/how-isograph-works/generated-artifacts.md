@@ -142,12 +142,15 @@ export default (): NestedPlan =>
         kind: 'ConstructDisposableField',
         field: Root__pet__resolver,
         selfKey: null,
-        args: {
-          id: {
-            kind: 'Variable',
-            index: 0 as VariableIndex,
-          },
-        },
+        args: [
+          [
+            'id',
+            {
+              kind: 'Variable',
+              index: 0 as VariableIndex,
+            },
+          ],
+        ],
         data: null,
         nested: record_plan__fb78d64ed65e9e96,
       },
@@ -155,12 +158,15 @@ export default (): NestedPlan =>
         kind: 'ConstructOpaqueField',
         field: Root__PetPage__resolver,
         selfKey: null,
-        args: {
-          id: {
-            kind: 'Variable',
-            index: 0 as VariableIndex,
-          },
-        },
+        args: [
+          [
+            'id',
+            {
+              kind: 'Variable',
+              index: 0 as VariableIndex,
+            },
+          ],
+        ],
         data: [
           {
             alias: 'pet' as SelectionName,

@@ -8,7 +8,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructField',
       field: selectMember('reason'),
       selfKey: null,
-      args: {},
+      args: [],
       data: null,
       nested: wholeRecord,
     },

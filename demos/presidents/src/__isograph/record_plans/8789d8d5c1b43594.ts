@@ -17,35 +17,44 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Root__presidentsConnection__resolver,
       selfKey: null,
-      args: {
-        after: {
-          kind: 'Object',
-          value: [
-            [
-              'kind',
-              {
-                kind: 'Literal',
-                value: 'Option.None',
-              },
+      args: [
+        [
+          'first',
+          {
+            kind: 'Variable',
+            index: 0 as VariableIndex,
+          },
+        ],
+        [
+          'after',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Option.None',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Literal',
+                  value: null,
+                },
+              ],
             ],
-            [
-              'value',
-              {
-                kind: 'Literal',
-                value: null,
-              },
-            ],
-          ],
-        },
-        cache: {
-          kind: 'Global',
-          name: 'cache',
-        },
-        first: {
-          kind: 'Variable',
-          index: 0 as VariableIndex,
-        },
-      },
+          },
+        ],
+        [
+          'cache',
+          {
+            kind: 'Global',
+            name: 'cache',
+          },
+        ],
+      ],
       data: null,
       nested: record_plan__e6389d1de7437b16,
     },
@@ -61,12 +70,15 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructOpaqueField',
       field: Root__TimelinePage__resolver,
       selfKey: null,
-      args: {
-        pageSize: {
-          kind: 'Variable',
-          index: 0 as VariableIndex,
-        },
-      },
+      args: [
+        [
+          'pageSize',
+          {
+            kind: 'Variable',
+            index: 0 as VariableIndex,
+          },
+        ],
+      ],
       data: [
         {
           alias: 'firstPage' as SelectionName,

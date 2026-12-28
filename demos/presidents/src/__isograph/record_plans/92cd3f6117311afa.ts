@@ -11,16 +11,22 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Root__term__resolver,
       selfKey: null,
-      args: {
-        cache: {
-          kind: 'Global',
-          name: 'cache',
-        },
-        termId: {
-          kind: 'Literal',
-          value: 3,
-        },
-      },
+      args: [
+        [
+          'termId',
+          {
+            kind: 'Literal',
+            value: 3,
+          },
+        ],
+        [
+          'cache',
+          {
+            kind: 'Global',
+            name: 'cache',
+          },
+        ],
+      ],
       data: null,
       nested: record_plan__4c7af8e9933121ad,
     },
@@ -28,16 +34,22 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Root__term__resolver,
       selfKey: null,
-      args: {
-        cache: {
-          kind: 'Global',
-          name: 'cache',
-        },
-        termId: {
-          kind: 'Literal',
-          value: 16,
-        },
-      },
+      args: [
+        [
+          'termId',
+          {
+            kind: 'Literal',
+            value: 16,
+          },
+        ],
+        [
+          'cache',
+          {
+            kind: 'Global',
+            name: 'cache',
+          },
+        ],
+      ],
       data: null,
       nested: record_plan__4c7af8e9933121ad,
     },
@@ -45,16 +57,22 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Root__term__resolver,
       selfKey: null,
-      args: {
-        cache: {
-          kind: 'Global',
-          name: 'cache',
-        },
-        termId: {
-          kind: 'Literal',
-          value: 26,
-        },
-      },
+      args: [
+        [
+          'termId',
+          {
+            kind: 'Literal',
+            value: 26,
+          },
+        ],
+        [
+          'cache',
+          {
+            kind: 'Global',
+            name: 'cache',
+          },
+        ],
+      ],
       data: null,
       nested: record_plan__4c7af8e9933121ad,
     },
@@ -62,16 +80,22 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Root__term__resolver,
       selfKey: null,
-      args: {
-        cache: {
-          kind: 'Global',
-          name: 'cache',
-        },
-        termId: {
-          kind: 'Literal',
-          value: 1,
-        },
-      },
+      args: [
+        [
+          'termId',
+          {
+            kind: 'Literal',
+            value: 1,
+          },
+        ],
+        [
+          'cache',
+          {
+            kind: 'Global',
+            name: 'cache',
+          },
+        ],
+      ],
       data: null,
       nested: record_plan__4c7af8e9933121ad,
     },
@@ -79,7 +103,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructOpaqueField',
       field: Root__MountRushmorePage__resolver,
       selfKey: null,
-      args: {},
+      args: [],
       data: [
         {
           alias: 'jefferson' as SelectionName,

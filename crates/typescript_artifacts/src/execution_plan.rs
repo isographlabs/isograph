@@ -210,8 +210,8 @@ fn step_expression<TProfile: CompilationProfile>(
     let args = received_values(db, client, step.field, step.arguments.as_slice())?
         .iter()
         .map(|(name, argument)| {
-            property(name.lookup(), argument_value_expression(argument, imports)?)
-                .map_err(IdentifierError::from)
+            argument_value_expression(argument, imports)
+                .map(|value| argument_entry(name.lookup(), value))
         })
         .collect::<Result<Vec<_>, _>>()?;
     let data = match step.data.as_ref() {
@@ -229,7 +229,7 @@ fn step_object(
     directive_set: SelectableDeclarationDirectiveSet,
     field: Expression,
     self_key: Option<SelectableName>,
-    args: Vec<ObjectProperty>,
+    args: Vec<Expression>,
     data: Expression,
     nested: Option<Expression>,
 ) -> Result<Expression, IdentifierError> {
@@ -248,7 +248,7 @@ fn step_object(
         property("kind", Expression::String(kind.to_owned()))?,
         property("field", field)?,
         property("selfKey", self_key)?,
-        property("args", Expression::Object(args))?,
+        property("args", Expression::Array(args))?,
         property("data", data)?,
     ];
     let nested = nested

@@ -16,16 +16,22 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Root__term__resolver,
       selfKey: null,
-      args: {
-        cache: {
-          kind: 'Global',
-          name: 'cache',
-        },
-        termId: {
-          kind: 'Variable',
-          index: 0 as VariableIndex,
-        },
-      },
+      args: [
+        [
+          'termId',
+          {
+            kind: 'Variable',
+            index: 0 as VariableIndex,
+          },
+        ],
+        [
+          'cache',
+          {
+            kind: 'Global',
+            name: 'cache',
+          },
+        ],
+      ],
       data: null,
       nested: record_plan__0fa2413e75c7d279,
     },
@@ -33,12 +39,15 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructOpaqueField',
       field: Root__LineagePage__resolver,
       selfKey: null,
-      args: {
-        termId: {
-          kind: 'Variable',
-          index: 0 as VariableIndex,
-        },
-      },
+      args: [
+        [
+          'termId',
+          {
+            kind: 'Variable',
+            index: 0 as VariableIndex,
+          },
+        ],
+      ],
       data: [
         {
           alias: 'term' as SelectionName,

@@ -11,7 +11,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructField',
       field: selectVariant('PresidentRef.Id'),
       selfKey: null,
-      args: {},
+      args: [],
       data: null,
       nested: record_plan__aaf612c2a95f7d2d,
     },
@@ -19,7 +19,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructField',
       field: PresidentRef__fetch__resolver,
       selfKey: null,
-      args: {},
+      args: [],
       data: [
         {
           alias: 'Id' as SelectionName,

@@ -9,7 +9,7 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructField',
       field: String__uppercase__resolver,
       selfKey: null,
-      args: {},
+      args: [],
       data: null,
       nested: wholeRecord,
     },

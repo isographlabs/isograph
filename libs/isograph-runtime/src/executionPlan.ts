@@ -124,8 +124,11 @@ declare const variableIndexBrand: unique symbol;
 /** The position of a variable in the variables with which a plan runs. */
 export type VariableIndex = number & { readonly [variableIndexBrand]: true };
 
-/** One value for each parameter of the step's field, under its name. */
-type Args = { readonly [name: string]: ArgumentValue };
+/**
+ * The name and the value of each parameter of the step's field, in the order of
+ * the declaration.
+ */
+type Args = ReadonlyArray<readonly [string, ArgumentValue]>;
 
 type SelectionSet = ReadonlyArray<Selection>;
 
@@ -560,12 +563,12 @@ function selectionData(
 }
 
 function substitute(
-  args: Args,
+  entries: ReadonlyArray<readonly [string, ArgumentValue]>,
   variables: Variables,
   globals: Globals,
-): FieldInput['parameters'] {
+): { readonly [name: string]: unknown } {
   return Object.fromEntries(
-    Object.entries(args).map(([name, value]) => [
+    entries.map(([name, value]) => [
       name,
       argumentValue(value, variables, globals),
     ]),
@@ -585,12 +588,7 @@ function argumentValue(
     case 'Literal':
       return value.value;
     case 'Object':
-      return Object.fromEntries(
-        value.value.map(([name, entry]) => [
-          name,
-          argumentValue(entry, variables, globals),
-        ]),
-      );
+      return substitute(value.value, variables, globals);
     case 'List':
       return value.value.map((item) => argumentValue(item, variables, globals));
   }

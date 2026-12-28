@@ -625,7 +625,7 @@ fn the_step_of_a_loadable_in_a_field_holds_the_plan_of_the_field_under_it() {
     assert!(plan.contains(step.as_str()), "{plan}");
     let record_plan = without_whitespace(record_plan(artifacts.as_slice(), hash));
     assert!(
-        record_plan.contains("args:{after:{kind:'Variable',index:1asVariableIndex,},count:{kind:'Variable',index:0asVariableIndex,},}"),
+        record_plan.contains("args:[['after',{kind:'Variable',index:1asVariableIndex,},],['count',{kind:'Variable',index:0asVariableIndex,},],]"),
         "{record_plan}"
     );
 }
@@ -675,17 +675,17 @@ fn a_fn_captures_the_variables_inside_a_record_a_wrapper_and_a_variant() {
     let nested = without_whitespace(record_plan(artifacts.as_slice(), nested_plan_hash(plan)));
     assert!(
         nested.contains(
-            "args:{\
-             id:{kind:'Variable',index:1asVariableIndex,},\
-             range:{kind:'Object',value:[\
+            "args:[\
+             ['range',{kind:'Object',value:[\
              ['from',{kind:'Variable',index:0asVariableIndex,},],\
              ['until',{kind:'Variable',index:3asVariableIndex,},],\
-             ],},\
-             size:{kind:'Object',value:[\
+             ],},],\
+             ['id',{kind:'Variable',index:1asVariableIndex,},],\
+             ['size',{kind:'Object',value:[\
              ['kind',{kind:'Literal',value:'Size.Custom',},],\
              ['value',{kind:'Variable',index:2asVariableIndex,},],\
-             ],},\
-             },"
+             ],},],\
+             ],"
         ),
         "{nested}"
     );
@@ -1173,7 +1173,7 @@ fn a_step_prints_literal_list_and_variable_argument_values() {
         "fn(x: Number) => Page(x)",
     );
     for expected in [
-        "args:{b:{kind:'Literal',value:true",
+        "args:[['b',{kind:'Literal',value:true",
         "{kind:'Literal',value:false",
         "{kind:'Literal',value:1",
         "{kind:'List',value:[{kind:'Variable',index:0",
@@ -1187,7 +1187,7 @@ fn a_step_prints_literal_list_and_variable_argument_values() {
 fn a_negative_integer_argument_is_printed_with_its_sign() {
     let plan = plan_of_page("value: Number", "field Root.Page { a(-7) }", "fn() => Page");
     assert!(
-        plan.contains("args:{value:{kind:'Literal',value:-7"),
+        plan.contains("args:[['value',{kind:'Literal',value:-7"),
         "{plan}"
     );
 }
@@ -1206,7 +1206,7 @@ fn two_spellings_of_one_number_are_one_argument() {
 fn negative_zero_is_printed_as_negative_zero() {
     let plan = plan_of_page("value: Number", "field Root.Page { a(-0) }", "fn() => Page");
     assert!(
-        plan.contains("args:{value:{kind:'Literal',value:-0"),
+        plan.contains("args:[['value',{kind:'Literal',value:-0"),
         "{plan}"
     );
 }
@@ -1262,14 +1262,14 @@ fn the_argument_for_a_global_names_a_property_of_the_globals() {
         (
             plan.as_str(),
             format!(
-                "args:{{cache:{},id:{{kind:'Literal',value:1,}},}}",
+                "args:[['cache',{},],['id',{{kind:'Literal',value:1,}},],]",
                 global("cache")
             ),
         ),
         (
             plan.as_str(),
             format!(
-                "args:{{texts:{{kind:'List',value:[{},],}},}}",
+                "args:[['texts',{{kind:'List',value:[{},],}},],]",
                 global("name")
             ),
         ),
@@ -1277,14 +1277,14 @@ fn the_argument_for_a_global_names_a_property_of_the_globals() {
         (
             of_fn.as_str(),
             format!(
-                "args:{{cache:{},id:{{kind:'Variable',index:0asVariableIndex,}},}}",
+                "args:[['cache',{},],['id',{{kind:'Variable',index:0asVariableIndex,}},],]",
                 global("cache")
             ),
         ),
         (
             of_fn.as_str(),
             format!(
-                "args:{{texts:{{kind:'List',value:[{},{},],}},}}",
+                "args:[['texts',{{kind:'List',value:[{},{},],}},],]",
                 global("own"),
                 global("name")
             ),
@@ -1883,7 +1883,7 @@ fn the_step_of_a_selection_set_returns_its_data() {
     let text = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
     assert!(
         text.contains(
-            "{kind:'ConstructOpaqueField',field:returnData,selfKey:null,args:{},data:[{alias:'title'asSelectionName,valueIndex:0asValueIndex,},],}"
+            "{kind:'ConstructOpaqueField',field:returnData,selfKey:null,args:[],data:[{alias:'title'asSelectionName,valueIndex:0asValueIndex,},],}"
         ),
         "{text}"
     );
@@ -1954,9 +1954,9 @@ fn the_step_of_a_member_calls_a_function_of_the_runtime() {
         .map(|(_, text)| without_whitespace(text))
         .collect::<String>();
     for expected in [
-        "{kind:'ConstructField',field:selectMember('cursor'),selfKey:null,args:{},data:null,nested:wholeRecord,}",
-        "{kind:'ConstructField',field:selectListMember('edges'),selfKey:null,args:{},data:null,nested:record_plan__",
-        "{kind:'ConstructField',field:selectMember('node'),selfKey:null,args:{},data:null,nested:record_plan__",
+        "{kind:'ConstructField',field:selectMember('cursor'),selfKey:null,args:[],data:null,nested:wholeRecord,}",
+        "{kind:'ConstructField',field:selectListMember('edges'),selfKey:null,args:[],data:null,nested:record_plan__",
+        "{kind:'ConstructField',field:selectMember('node'),selfKey:null,args:[],data:null,nested:record_plan__",
     ] {
         assert!(plans.contains(expected), "{expected}\n{plans}");
     }

@@ -189,7 +189,9 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
     field: SelectableKey,
     arguments: Vec<ArgumentValue<LocalOrGlobal>>,
 ) -> DiagnosticResult<Option<ReaderSelectionSet<LocalOrGlobal, (), ()>>> {
-    let mut received = received_values(db, client, field, arguments.as_slice())?;
+    let mut received = received_values(db, client, field, arguments.as_slice())?
+        .into_iter()
+        .collect::<BTreeMap<_, _>>();
     if let Some(declaration) = declaration_of_field(db, client, field) {
         let globals = declaration.globals.iter();
         received.extend(globals.map(|(name, _)| global_value(name.dereference())));
@@ -204,14 +206,14 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-/// The value of each parameter of `field`. `arguments` are those of a selection,
-/// which has none for a global.
+/// The value of each parameter of `field`, in the order of the declaration.
+/// `arguments` are those of a selection, which has none for a global.
 pub fn received_values<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
     arguments: &[ArgumentValue<LocalOrGlobal>],
-) -> DiagnosticResult<BTreeMap<VariableName, ArgumentValue<LocalOrGlobal>>> {
+) -> DiagnosticResult<Vec<(VariableName, ArgumentValue<LocalOrGlobal>)>> {
     let parameters = field_argument_names(db, client, field).clone_err()?;
     let expected = parameters
         .iter()
@@ -235,7 +237,7 @@ pub fn received_values<TProfile: CompilationProfile>(
             ParameterSource::Caller => (name, arguments.next()?).wrap_some(),
             ParameterSource::Global => global_value(name).wrap_some(),
         })
-        .collect::<BTreeMap<_, _>>()
+        .collect::<Vec<_>>()
         .wrap_ok()
 }
 

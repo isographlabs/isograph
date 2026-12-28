@@ -21,35 +21,44 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Root__neighbor__resolver,
       selfKey: null,
-      args: {
-        cache: {
-          kind: 'Global',
-          name: 'cache',
-        },
-        side: {
-          kind: 'Object',
-          value: [
-            [
-              'kind',
-              {
-                kind: 'Literal',
-                value: 'Neighbor.Successor',
-              },
+      args: [
+        [
+          'termId',
+          {
+            kind: 'Variable',
+            index: 0 as VariableIndex,
+          },
+        ],
+        [
+          'side',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Neighbor.Successor',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Literal',
+                  value: null,
+                },
+              ],
             ],
-            [
-              'value',
-              {
-                kind: 'Literal',
-                value: null,
-              },
-            ],
-          ],
-        },
-        termId: {
-          kind: 'Variable',
-          index: 0 as VariableIndex,
-        },
-      },
+          },
+        ],
+        [
+          'cache',
+          {
+            kind: 'Global',
+            name: 'cache',
+          },
+        ],
+      ],
       data: null,
       nested: record_plan__61e679d71e96fcf1,
     },
@@ -57,35 +66,44 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Root__neighbor__resolver,
       selfKey: null,
-      args: {
-        cache: {
-          kind: 'Global',
-          name: 'cache',
-        },
-        side: {
-          kind: 'Object',
-          value: [
-            [
-              'kind',
-              {
-                kind: 'Literal',
-                value: 'Neighbor.Predecessor',
-              },
+      args: [
+        [
+          'termId',
+          {
+            kind: 'Variable',
+            index: 0 as VariableIndex,
+          },
+        ],
+        [
+          'side',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Neighbor.Predecessor',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Literal',
+                  value: null,
+                },
+              ],
             ],
-            [
-              'value',
-              {
-                kind: 'Literal',
-                value: null,
-              },
-            ],
-          ],
-        },
-        termId: {
-          kind: 'Variable',
-          index: 0 as VariableIndex,
-        },
-      },
+          },
+        ],
+        [
+          'cache',
+          {
+            kind: 'Global',
+            name: 'cache',
+          },
+        ],
+      ],
       data: null,
       nested: record_plan__61e679d71e96fcf1,
     },
@@ -93,12 +111,15 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructOpaqueField',
       field: Root__Stepper__resolver,
       selfKey: null,
-      args: {
-        termId: {
-          kind: 'Variable',
-          index: 0 as VariableIndex,
-        },
-      },
+      args: [
+        [
+          'termId',
+          {
+            kind: 'Variable',
+            index: 0 as VariableIndex,
+          },
+        ],
+      ],
       data: [
         {
           alias: 'next' as SelectionName,
@@ -114,16 +135,22 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Root__term__resolver,
       selfKey: null,
-      args: {
-        cache: {
-          kind: 'Global',
-          name: 'cache',
-        },
-        termId: {
-          kind: 'Variable',
-          index: 0 as VariableIndex,
-        },
-      },
+      args: [
+        [
+          'termId',
+          {
+            kind: 'Variable',
+            index: 0 as VariableIndex,
+          },
+        ],
+        [
+          'cache',
+          {
+            kind: 'Global',
+            name: 'cache',
+          },
+        ],
+      ],
       data: null,
       nested: record_plan__b490f304aaa827f7,
     },
@@ -131,12 +158,15 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructOpaqueField',
       field: Root__GalleryPage__resolver,
       selfKey: null,
-      args: {
-        termId: {
-          kind: 'Variable',
-          index: 0 as VariableIndex,
-        },
-      },
+      args: [
+        [
+          'termId',
+          {
+            kind: 'Variable',
+            index: 0 as VariableIndex,
+          },
+        ],
+      ],
       data: [
         {
           alias: 'Stepper' as SelectionName,

@@ -15,20 +15,29 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Root__presidentsConnection__resolver,
       selfKey: null,
-      args: {
-        after: {
-          kind: 'Variable',
-          index: 1 as VariableIndex,
-        },
-        cache: {
-          kind: 'Global',
-          name: 'cache',
-        },
-        first: {
-          kind: 'Variable',
-          index: 0 as VariableIndex,
-        },
-      },
+      args: [
+        [
+          'first',
+          {
+            kind: 'Variable',
+            index: 0 as VariableIndex,
+          },
+        ],
+        [
+          'after',
+          {
+            kind: 'Variable',
+            index: 1 as VariableIndex,
+          },
+        ],
+        [
+          'cache',
+          {
+            kind: 'Global',
+            name: 'cache',
+          },
+        ],
+      ],
       data: null,
       nested: record_plan__e6389d1de7437b16,
     },
