@@ -223,10 +223,6 @@ impl ModuleImports {
         })
     }
 
-    pub(crate) fn nominal(&mut self) -> Result<Identifier, IdentifierError> {
-        self.runtime_type_identifier(RuntimeTypeName::Nominal)
-    }
-
     pub(crate) fn runtime_type_identifier(
         &mut self,
         name: RuntimeTypeName,

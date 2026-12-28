@@ -9,7 +9,7 @@ use prelude::Postfix;
 
 use crate::built_in::{NativeType, native_type};
 use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
-use crate::imports::{LocalName, ModuleImports, TypeOwner};
+use crate::imports::{LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
 use crate::module::{
     FunctionType, MemberKey, RenamedTypeAlias, TypeAlias, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptType, TypedName,
@@ -222,7 +222,7 @@ fn branded(
         ().wrap_ok::<IdentifierError>()
     })?;
     let brand = TypeScriptType::Object(BTreeMap::from([(
-        MemberKey::Computed(imports.nominal()?),
+        MemberKey::Computed(imports.runtime_type_identifier(RuntimeTypeName::Nominal)?),
         TypeScriptType::UnlabelledTuple(tuple),
     )]));
     TypeScriptType::Intersection(vec![body, brand]).wrap_ok()
