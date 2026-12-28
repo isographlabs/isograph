@@ -11,13 +11,6 @@ use serde::Serialize;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WithSerialize<T>(pub T);
 
-impl<T> WithSerialize<T> {
-    #[inline]
-    pub fn into_inner(self) -> T {
-        self.0
-    }
-}
-
 impl<T> Deref for WithSerialize<T> {
     type Target = T;
     #[inline]

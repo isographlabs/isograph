@@ -2,7 +2,6 @@ use std::any::Any;
 
 pub trait DynEq: Any {
     fn as_any(&self) -> &dyn Any;
-    fn as_any_mut(&mut self) -> &mut dyn Any;
     fn dyn_eq(&self, other: &dyn DynEq) -> bool;
 }
 
@@ -11,10 +10,6 @@ where
     T: Any + PartialEq,
 {
     fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
 

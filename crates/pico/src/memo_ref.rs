@@ -69,12 +69,6 @@ impl<T: 'static> MemoRef<T> {
     }
 }
 
-impl<T: 'static + Clone> MemoRef<T> {
-    pub fn to_owned(&self, db: &dyn DatabaseDyn) -> T {
-        self.lookup(db).clone()
-    }
-}
-
 impl<T: 'static, E: Clone + 'static> MemoRef<Result<T, E>> {
     pub fn try_lookup<'db>(&self, db: &'db dyn DatabaseDyn) -> Result<&'db T, E> {
         self.lookup(db).as_ref().map_err(Clone::clone)

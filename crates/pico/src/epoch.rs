@@ -1,7 +1,5 @@
 use std::num::NonZeroUsize;
 
-use prelude::Postfix;
-
 const INIT: usize = 1;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -19,26 +17,6 @@ impl Epoch {
     pub fn increment(&mut self) -> Self {
         *self = Self::from(self.0.get() + 1);
         *self
-    }
-
-    /// An iterator from `self` to `to`, inclusive on the self and exclusive
-    /// on the right.
-    pub fn to(&self, to: Epoch) -> impl Iterator<Item = Epoch> {
-        let left = self.0.get();
-        let right = to.0.get();
-        (left..right).map(Epoch::from)
-    }
-}
-
-impl From<usize> for Epoch {
-    fn from(value: usize) -> Self {
-        Self::from(value)
-    }
-}
-
-impl From<Epoch> for usize {
-    fn from(epoch: Epoch) -> Self {
-        epoch.0.to()
     }
 }
 
