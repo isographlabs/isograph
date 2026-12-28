@@ -54,9 +54,7 @@ export const funFact = iso(`
 `)(({ self }) => {
   const subject = `President(${self}).funFact`;
   log('constructing', subject);
-  const [request, cancel] = sendRequest<string>(
-    `/fun-fact?${new URLSearchParams({ id: self })}`,
-  );
+  const [request, cancel] = sendRequest<string>(`/fun-fact?id=${self}`);
   return [
     request,
     function cleanup() {
@@ -73,9 +71,7 @@ export const birthplace = iso(`
 `)(({ self }) => {
   const subject = `President(${self}).birthplace`;
   log('constructing', subject);
-  const [request, cancel] = sendRequest<string>(
-    `/birthplace?${new URLSearchParams({ id: self })}`,
-  );
+  const [request, cancel] = sendRequest<string>(`/birthplace?id=${self}`);
   return [
     request,
     function cleanup() {
@@ -94,9 +90,7 @@ export const facts = iso(`
 `)(({ self }) => {
   const subject = `President(${self}).facts`;
   log('constructing', subject);
-  const [request, cancel] = sendRequest<Facts>(
-    `/facts?${new URLSearchParams({ id: self })}`,
-  );
+  const [request, cancel] = sendRequest<Facts>(`/facts?id=${self}`);
   return [
     request,
     function cleanup() {
@@ -141,9 +135,7 @@ export const fetchPresidentWithId = iso(`
 `)(({ self }) => {
   const subject = `PresidentId(${self}).fetch`;
   log('constructing', subject);
-  const [wrapper, cancel] = fetchWithCache<President>(
-    `/presidents/${encodeURIComponent(self)}`,
-  );
+  const [wrapper, cancel] = fetchWithCache<President>(`/presidents/${self}`);
   return [
     promisedRecord(wrapper),
     function cleanup() {
