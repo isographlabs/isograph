@@ -4,13 +4,13 @@ use common_lang_types::{EntityName, RelativePathToSourceFile, VariantName};
 use isograph_compiler::{
     ClientId, CompilationProfile, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralId,
     LiteralRecords, LiteralSpan, SelectableKey, for_each_path_with_records,
-    iso_literal_starts_in_file, iso_literals_in_file, member_key, parsed_iso_literal,
-    selection_key, source_file_paths, type_parameter_for_path, variable_for_path,
+    iso_literal_starts_in_file, iso_literals_in_file, member_key, parameter_uses,
+    parsed_iso_literal, selection_key, source_file_paths, type_parameter_for_path,
 };
 use isograph_parser::{
     EntityNameWrapperParent, IsographResolutionNode as Node, Selection, SelectionNameWrapperParent,
-    ValueKeyNameWrapperParent, ValueKeyNameWrapperPath, VariableNameWrapperParent,
-    VariantNameWrapperParent, VariantNameWrapperPath, VariantSelection,
+    ValueKeyNameWrapperParent, ValueKeyNameWrapperPath, VariantNameWrapperParent,
+    VariantNameWrapperPath, VariantSelection,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -254,50 +254,22 @@ fn uses_in_project<TProfile: CompilationProfile, T: PartialEq>(
         .collect::<Vec<_>>()
 }
 
-/// The uses of the type parameter that `literal` defines at `parameter`.
-pub(crate) fn type_parameter_uses<TProfile: CompilationProfile>(
+/// The uses of the parameter or the type parameter that `literal` defines at
+/// `parameter`.
+pub(crate) fn uses_of_parameter<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     parameter: LiteralSpan,
 ) -> Vec<Place> {
-    uses_in_literal(db, literal, |node| {
-        matches!(node, Node::EntityNameWrapper(name)
-            if type_parameter_for_path(name)
-                .is_some_and(|found| found.location == parameter.0))
-    })
-}
-
-/// The uses of the variable that `literal` defines at `variable`.
-pub(crate) fn variable_uses<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    literal: LiteralId,
-    variable: LiteralSpan,
-) -> Vec<Place> {
-    uses_in_literal(db, literal, |node| {
-        matches!(node, Node::VariableNameWrapper(name)
-            if matches!(name.parent, VariableNameWrapperParent::Usage(_))
-                && variable_for_path(name)
-                    .is_some_and(|found| found.name.location == variable.0))
-    })
-}
-
-fn uses_in_literal<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    literal: LiteralId,
-    refers: impl Fn(&Node<'_>) -> bool,
-) -> Vec<Place> {
     let document = document_iso_literal(db, literal)
         .as_ref()
         .expect("a `LiteralId` is the index of a literal in its document");
-    let parsed = parsed_iso_literal(db, document.iso_literal_text.clone());
     let start = document.iso_literal_start_index;
-    let mut uses = Vec::new();
-    parsed.for_each_path(|path| {
-        if refers(path.item.reference()) {
-            uses.push((literal.path, LiteralSpan(path.location).in_file(start)));
-        }
-    });
-    uses
+    parameter_uses(db, document.iso_literal_text.clone())
+        .iter()
+        .filter(|(_, declared)| **declared == parameter)
+        .map(|(location, _)| (literal.path, location.in_file(start)))
+        .collect()
 }
 
 #[cfg(test)]
@@ -310,8 +282,7 @@ mod tests {
     use span::Span;
 
     use super::{
-        LiteralReferences, entity_uses, literal_references, selectable_uses, type_parameter_uses,
-        variable_uses,
+        LiteralReferences, entity_uses, literal_references, selectable_uses, uses_of_parameter,
     };
     use crate::test_profile::{TestProfile, db_with, source_path};
     use isograph_compiler::{
@@ -420,7 +391,7 @@ mod tests {
             Span::from_usize(start, start + 1)
         };
         assert_eq!(
-            variable_uses(db.reference(), literal(), LiteralSpan(at("n:"))),
+            uses_of_parameter(db.reference(), literal(), LiteralSpan(at("n:"))),
             [(source_path("src/x.iso"), FileSpan(at("n)")))]
         );
     }
@@ -465,12 +436,12 @@ mod tests {
         };
         let types = spans("T");
         assert_eq!(
-            type_parameter_uses(db.reference(), literal(), LiteralSpan(types[0])),
+            uses_of_parameter(db.reference(), literal(), LiteralSpan(types[0])),
             places(&types[1..])
         );
         let variables = spans("arg");
         assert_eq!(
-            variable_uses(db.reference(), literal(), LiteralSpan(variables[0])),
+            uses_of_parameter(db.reference(), literal(), LiteralSpan(variables[0])),
             places(&variables[1..])
         );
     }

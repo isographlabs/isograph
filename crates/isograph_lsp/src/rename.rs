@@ -35,7 +35,7 @@ use crate::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use crate::markdown::{document_iso_literal, parsed_iso_literal_by_id};
 use crate::reference_index::{
     Place, entity_of_value_key, entity_uses, literal_references_by_id, member_of_value_key,
-    project_references, selectable_uses, type_parameter_uses, variable_uses, variant_uses,
+    project_references, selectable_uses, uses_of_parameter, variant_uses,
 };
 use crate::references::{RangesByFile, ranges_by_file};
 
@@ -313,7 +313,7 @@ fn type_parameter_places<TProfile: CompilationProfile>(
     let parsed = parsed_iso_literal_by_id(db, literal);
     check_one_parameter(type_parameter_scopes(parsed).as_slice(), parameter)?;
     let definition = definition_in_literal(db, literal, parameter);
-    let uses = type_parameter_uses(db, literal, parameter);
+    let uses = uses_of_parameter(db, literal, parameter);
     uses_and_definition(db, literal.client, uses.as_slice(), definition)
 }
 
@@ -325,7 +325,7 @@ fn variable_places<TProfile: CompilationProfile>(
     let parsed = parsed_iso_literal_by_id(db, literal);
     check_one_parameter(variable_scopes(parsed).as_slice(), variable)?;
     let definition = definition_in_literal(db, literal, variable);
-    let uses = variable_uses(db, literal, variable);
+    let uses = uses_of_parameter(db, literal, variable);
     uses_and_definition(db, literal.client, uses.as_slice(), definition)
 }
 

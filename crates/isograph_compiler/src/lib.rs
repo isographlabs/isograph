@@ -114,7 +114,7 @@ pub use selectable_for_path::{
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
 pub use type_parameter_for_path::{
-    annotation_that_can_name_a_type_parameter, type_parameter_for_path,
+    annotation_that_can_name_a_type_parameter, parameter_uses, type_parameter_for_path,
     type_parameters_for_annotation, variable_for_path,
 };
 pub use validation::{

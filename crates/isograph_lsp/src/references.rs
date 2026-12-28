@@ -20,7 +20,7 @@ use crate::hover::ast_at_lsp_position;
 use crate::line_index::iso_literal_line_index;
 use crate::reference_index::{
     Place, entity_uses, literal_references_by_id, member_of_value_key, selectable_uses,
-    type_parameter_uses, variable_uses, variant_uses,
+    uses_of_parameter, variant_uses,
 };
 
 pub(crate) type RangesByFile = BTreeMap<RelativePathToSourceFile, Vec<lsp_types::Range>>;
@@ -65,18 +65,16 @@ fn references_of_name<TProfile: CompilationProfile>(
     let references = || literal_references_by_id(db, literal);
     match node {
         Node::EntityNameWrapper(name) => match type_parameter_for_path(name) {
-            Some(parameter) => {
-                type_parameter_references(db, literal, LiteralSpan(parameter.location))
-            }
+            Some(parameter) => parameter_references(db, literal, LiteralSpan(parameter.location)),
             None => entity_references(db, client, name.inner.0).clone(),
         },
         Node::TypeParameterNameWrapper(name) => {
             let parameter = LiteralSpan(name.parent.inner.item.location);
-            type_parameter_references(db, literal, parameter)
+            parameter_references(db, literal, parameter)
         }
         Node::VariableNameWrapper(name) => {
             let variable = LiteralSpan(variable_for_path(name)?.name.location);
-            variable_references(db, literal, variable)
+            parameter_references(db, literal, variable)
         }
         Node::SelectableNameWrapper(name) => {
             let field = selectable_for_selectable_name_path(db, client, name).ok()?;
@@ -162,28 +160,13 @@ fn variant_references<TProfile: CompilationProfile>(
     references_to(db, client, definitions, uses)
 }
 
-fn type_parameter_references<TProfile: CompilationProfile>(
+fn parameter_references<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     parameter: LiteralSpan,
 ) -> Option<References> {
     let definition = definition_in_literal(db, literal, parameter);
-    let uses = type_parameter_uses(db, literal, parameter);
-    references_to(
-        db,
-        literal.client,
-        std::iter::once(definition),
-        uses.as_slice(),
-    )
-}
-
-fn variable_references<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    literal: LiteralId,
-    variable: LiteralSpan,
-) -> Option<References> {
-    let definition = definition_in_literal(db, literal, variable);
-    let uses = variable_uses(db, literal, variable);
+    let uses = uses_of_parameter(db, literal, parameter);
     references_to(
         db,
         literal.client,

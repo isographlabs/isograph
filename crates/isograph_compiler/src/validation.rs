@@ -31,8 +31,7 @@ use isograph_parser::{
     AliasedSelection, ArmPattern, Boolean, EntityDeclaration, EntityNameWrapper, IsoLiteralItem,
     IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParsedIsoLiteral,
     SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, TypeAnnotation,
-    UnparsedChunkItems, VariableDeclarationList, VariableNameWrapperParent, complete,
-    items_that_parsed,
+    UnparsedChunkItems, VariableDeclarationList, complete, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
@@ -62,7 +61,7 @@ use crate::schema::{
 use crate::selectable_definition::definitions_in_item;
 use crate::self_selection::self_selection_errors;
 use crate::type_parameter_for_path::{
-    parameters, parsed_variables, type_parameter_for_path, undeclared_variable, variable_for_path,
+    parameter_uses, parameters, parsed_variables, undeclared_variable,
 };
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, FileSpan, IsographDb, LiteralEdit, LiteralId,
@@ -294,7 +293,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
         },
         &mut |error| problems.push(error),
     );
-    unused_parameter_errors(parsed, &mut |error| problems.push(error));
+    unused_parameter_errors(db, text, parsed, &mut |error| problems.push(error));
     problems.extend(global_type_errors(
         db,
         literal,
@@ -464,22 +463,16 @@ fn undeclared_variable_errors(
 
 /// Reports each parameter and each type parameter of a `fn` that nothing
 /// in the literal uses.
-fn unused_parameter_errors(
+fn unused_parameter_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    text: &str,
     parsed: &ParsedIsoLiteral,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
-    let mut used = BTreeSet::new();
-    parsed.for_each_path(|path| match path.item.reference() {
-        Node::VariableNameWrapper(name) => {
-            if let VariableNameWrapperParent::Usage(_) = name.parent {
-                used.extend(variable_for_path(name).map(|variable| variable.name.location));
-            }
-        }
-        Node::EntityNameWrapper(name) => {
-            used.extend(type_parameter_for_path(name).map(|parameter| parameter.location));
-        }
-        _ => {}
-    });
+    let used = parameter_uses(db, text.to_owned())
+        .values()
+        .map(|declared| declared.0)
+        .collect::<BTreeSet<_>>();
     parsed.for_each_path(|path| {
         let Node::LoadableDeclaration(loadable) = path.item else {
             return;
@@ -766,7 +759,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
         return problems.into_iter();
     };
     undeclared_variable_errors(owner, parsed, &mut |error| problems.push(error));
-    unused_parameter_errors(parsed, &mut |error| problems.push(error));
+    unused_parameter_errors(db, text, parsed, &mut |error| problems.push(error));
     problems.extend(global_type_errors(
         db,
         literal,

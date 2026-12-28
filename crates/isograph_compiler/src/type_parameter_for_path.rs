@@ -1,19 +1,24 @@
+use std::collections::BTreeMap;
+
 use common_lang_types::{TypeParameterName, VariableName};
 use indexmap::{IndexMap, IndexSet};
 use isograph_parser::{
     ArgumentListParent, EntityDeclaration, EntityNameWrapperParent, EntityNameWrapperPath,
-    IsographFieldDirectiveListParent, LoadableDeclarationParent, LoadableDeclarationPath,
-    NonConstantValueParent, SelectableDeclaration, SelectionBodyParent, SelectionItemParent,
-    SelectionSetParent, TypeAnnotationParent, TypeAnnotationPath, TypeArgumentListParent,
-    TypeParameterList, TypeParameterNameWrapper, VariableDeclaration, VariableDeclarationList,
-    VariableDeclarationListParent, VariableDeclarationPath, VariableNameWrapperParent,
-    VariableNameWrapperPath, WrappedTypeParent, complete, items_that_parsed,
+    IsographFieldDirectiveListParent, IsographResolutionNode as Node, LoadableDeclarationParent,
+    LoadableDeclarationPath, NonConstantValueParent, SelectableDeclaration, SelectionBodyParent,
+    SelectionItemParent, SelectionSetParent, TypeAnnotationParent, TypeAnnotationPath,
+    TypeArgumentListParent, TypeParameterList, TypeParameterNameWrapper, VariableDeclaration,
+    VariableDeclarationList, VariableDeclarationListParent, VariableDeclarationPath,
+    VariableNameWrapperParent, VariableNameWrapperPath, WrappedTypeParent, complete,
+    items_that_parsed,
 };
+use pico_macros::memo;
 use prelude::Postfix;
 use span::WithSpan;
 
 use crate::growing_argument::enclosing_argument;
 use crate::validation::variable_name_error;
+use crate::{CompilationProfile, IsographDb, LiteralSpan, parsed_iso_literal};
 
 pub fn variable_for_path<'a>(
     path: &VariableNameWrapperPath<'a>,
@@ -204,6 +209,32 @@ pub fn type_parameter_for_path<'a>(
     let name = path.inner.0.unchecked_conversion::<TypeParameterName>();
     type_parameters_around_type(annotation.parent.reference())
         .find(|parameter| parameter.item.0 == name)
+}
+
+/// Maps each use of a parameter and of a type parameter in the literal to the
+/// name in its declaration.
+#[memo]
+pub fn parameter_uses<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    iso_literal_text: String,
+) -> BTreeMap<LiteralSpan, LiteralSpan> {
+    let mut uses = BTreeMap::new();
+    parsed_iso_literal(db, iso_literal_text).for_each_path(|path| {
+        let declared = match path.item.reference() {
+            Node::VariableNameWrapper(name) => match name.parent {
+                VariableNameWrapperParent::Usage(_) => {
+                    variable_for_path(name).map(|variable| variable.name.location)
+                }
+                VariableNameWrapperParent::Declaration(_) => None,
+            },
+            Node::EntityNameWrapper(name) => {
+                type_parameter_for_path(name).map(|parameter| parameter.location)
+            }
+            _ => None,
+        };
+        uses.extend(declared.map(|declared| (LiteralSpan(path.location), LiteralSpan(declared))));
+    });
+    uses
 }
 
 /// The names of the type parameters that the type at `annotation` can name.
