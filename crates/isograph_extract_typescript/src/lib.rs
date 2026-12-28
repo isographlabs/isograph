@@ -14,7 +14,7 @@ use isograph_parser::{
     IsoLiteralItem, IsoLiteralParse, IsographResolutionNode as Node, ParsedIsoLiteral,
 };
 use prelude::Postfix;
-pub use typescript_artifacts::TypeScriptLiteralContext;
+use typescript_artifacts::TypeScriptLiteralContext;
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct TypeScriptHostLanguage;
