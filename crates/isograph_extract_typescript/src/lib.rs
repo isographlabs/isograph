@@ -166,7 +166,9 @@ fn item_of(parse: &span::WithSpan<IsoLiteralParse>) -> &IsoLiteralItem {
 }
 
 #[cfg(test)]
-fn context(extraction: &IsoLiteralExtraction<TypeScriptHostLanguage>) -> TypeScriptLiteralContext {
+fn context(
+    extraction: &IsoLiteralExtraction<TypeScriptLiteralContext>,
+) -> TypeScriptLiteralContext {
     extraction
         .literal
         .context
@@ -183,7 +185,7 @@ mod tests {
 
     use super::{TypeScriptHostLanguage, TypeScriptLiteralContext};
 
-    fn extract(source: &str) -> Vec<IsoLiteralExtraction<TypeScriptHostLanguage>> {
+    fn extract(source: &str) -> Vec<IsoLiteralExtraction<TypeScriptLiteralContext>> {
         TypeScriptHostLanguage::extract_iso_literals_from_text(Path::new("source.ts"), source).0
     }
 

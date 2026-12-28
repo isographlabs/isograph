@@ -1,4 +1,4 @@
-use std::fmt::{self, Debug};
+use std::fmt::Debug;
 use std::path::Path;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText};
@@ -25,39 +25,13 @@ impl IsoSourceKind {
 }
 
 /// An iso literal with its position in the file.
-pub struct IsoLiteralExtraction<THostLanguage: HostLanguage> {
-    pub literal: IsoLiteral<THostLanguage::LiteralContext>,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IsoLiteralExtraction<TLiteralContext> {
+    pub literal: IsoLiteral<TLiteralContext>,
     pub iso_literal_start_index: IsoLiteralStartIndex,
 }
 
-impl<THostLanguage: HostLanguage> Clone for IsoLiteralExtraction<THostLanguage> {
-    fn clone(&self) -> Self {
-        Self {
-            literal: self.literal.clone(),
-            iso_literal_start_index: self.iso_literal_start_index,
-        }
-    }
-}
-
-impl<THostLanguage: HostLanguage> PartialEq for IsoLiteralExtraction<THostLanguage> {
-    fn eq(&self, other: &Self) -> bool {
-        self.literal == other.literal
-            && self.iso_literal_start_index == other.iso_literal_start_index
-    }
-}
-
-impl<THostLanguage: HostLanguage> Eq for IsoLiteralExtraction<THostLanguage> {}
-
-impl<THostLanguage: HostLanguage> Debug for IsoLiteralExtraction<THostLanguage> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("IsoLiteralExtraction")
-            .field("literal", &self.literal)
-            .field("iso_literal_start_index", &self.iso_literal_start_index)
-            .finish()
-    }
-}
-
-impl<THostLanguage: HostLanguage> IsoLiteralExtraction<THostLanguage> {
+impl<TLiteralContext> IsoLiteralExtraction<TLiteralContext> {
     pub fn span(&self) -> FileSpan {
         self.literal.span().in_file(self.iso_literal_start_index)
     }
@@ -66,7 +40,7 @@ impl<THostLanguage: HostLanguage> IsoLiteralExtraction<THostLanguage> {
 /// The literals of a file in source order, and the errors of the text around
 /// them, such as a syntax error.
 pub type ExtractedIsoLiterals<THostLanguage> = (
-    Vec<IsoLiteralExtraction<THostLanguage>>,
+    Vec<IsoLiteralExtraction<<THostLanguage as HostLanguage>::LiteralContext>>,
     Vec<Diagnostic<FileSpan>>,
 );
 
