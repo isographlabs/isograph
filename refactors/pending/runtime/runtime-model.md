@@ -98,23 +98,18 @@ With `id: PresidentId @id` on `President`:
 ## GraphQL
 
 ```graphql
-interface Node { id: ID! }
 type Query { user(id: ID!): User }
-type User implements Node { id: ID!  name: String!  email: String!  bestFriend: User  address: Address }
+type User { id: ID!  name: String!  email: String!  bestFriend: User  address: Address }
 type Address { city: String! }
 ```
 
-The plugin declares this, as [graphql-plugin.md](../graphql-plugin.md) says:
+The plugin declares:
 
 ```iso
-struct Query {}
 struct User { id: String @id }
 struct Address {}
-enum Node { User(User) }
 
-field Node.id to String
-field Root.query to Query                   // sends the request
-field Query.user(id: String) to Option<User>
+field Root.user(id: String) to Option<User>
 field User.name to String
 field User.email to String
 field User.bestFriend to Option<User>
@@ -122,35 +117,31 @@ field User.address to Option<Address>
 field Address.city to String
 ```
 
-- A struct says that its members are always there. A response has only what its query asked for, so the struct of a GraphQL type has no member except `id`, and each other field of the type is a generated field that returns a property of the object in the response.
-- `id` is a member only where the schema says that it identifies the record, which is a type that implements `Node`. `Address` has no ID. With no store, nothing uses the ID of `User`.
+- A struct says that its members are always there. A response has only what its query asked for, so the struct of a GraphQL type has no member except its ID. Each other field of the type is a generated field that returns a property of the object in the response.
 - A reference such as `bestFriend` is always the record, as deep as the selection sets go.
-- An interface or a union is a generated enum with one variant for each object type. `Node` is one of them. A field whose type is `Node` gives the value of the enum, and a reader selects on the variant, as with the union in REST. The enum is closed, so its variants are the object types of the schema that the plugin read. A response with a type that the server added later is not a value of the enum.
+- An interface or a union is a generated enum.
 
 The author writes:
 
 ```iso
 field User.Avatar { name }
-
-field Root.PageA(id: String) { query { user(id) { when Some { name, Avatar } } } }
-field Root.PageB(id: String) { query { user(id) { when Some { name, email, Avatar } } } }
+field Root.PageA(id: String) { user(id) { when Some { name, Avatar } } }
+field Root.PageB(id: String) { user(id) { when Some { name, email, Avatar } } }
 ```
 
-`Avatar` is not a GraphQL field. The plugin makes the query of a page from the generated fields that the page's selection sets name, with those of `Avatar`:
+The author writes no request. The plugin adds one step to the execution plan of each page. The step sends one query for the generated fields that the plan selects. It is not a field, it is not in a selection set, and it is not a parent of the other steps. `user` reads its record from the result of that step, so `user` gives a promise wrapper, and everything below it is a plain value.
 
 ```graphql
-# PageA                                          # the response
+# PageA
 query ($id: ID!) { user(id: $id) { id name } }         # { "user": { "id": "5", "name": "A" } }
 # PageB
 query ($id: ID!) { user(id: $id) { id name email } }   # { "user": { "id": "5", "name": "A2", "email": "a@x" } }
 ```
 
-`Root.query` sends the request and gives one promise wrapper. Everything below it is a plain value. A field of the author can still fetch for itself, and then it gives a promise wrapper of its own.
-
 What each page shows:
 
-- No store. PageA shows `"A"`, and its `Avatar` shows `"A"`. PageB shows `"A2"` and `"a@x"`, and its own `Avatar` shows `"A2"`.
-- The get-or-create store. `Root.query` is found again only for the same query text and variables, so both requests are sent. Each page reads `name` and `email` from its own response. `Avatar` on the user with the ID 5 is found again, so PageB shows the `Avatar` that was constructed with `"A"`, next to the name `"A2"`.
+- No store. PageA shows `"A"`, and its `Avatar` shows `"A"`. PageB shows `"A2"` and `"a@x"`, and its own `Avatar` shows `"A2"`. Nothing uses the ID.
+- The get-or-create store. The step of the request is found again only for the same query text and variables, so both requests are sent. Each page reads `name` and `email` from its own response. `Avatar` on the user with the ID 5 is found again, so PageB shows the `Avatar` that was constructed with `"A"`, next to the name `"A2"`.
 - The normalized store. The store's user 5 has `name: "A2"` and `email: "a@x"`. Both pages read from it, and the one `Avatar` renders again. The `address` of user 5 has no ID, so it belongs to the field `address` of user 5.
 
 With no store and with the get-or-create store, a reader never reads a property that is missing: it reads from its own response, and its own query asked for what it names.
@@ -163,9 +154,3 @@ With no store and with the get-or-create store, a reader never reads a property 
 - Under the get-or-create store, a field that is found again keeps its first result. A component shows the data that it was constructed with, a `fetch` that failed cannot be sent again, and a `fetch` that is found again gives the old record next to a newer one from a later response.
 - Does the function of a field run once for a record, or again for each new object in its cell?
 - A function gives a cell for a zoom level, and a component has to set it.
-
-## Cells and Pico
-
-- Sources and derived nodes are enough for a member and for a function that only computes from its selection set.
-- Three cases need more: a component that stays the same while its data changes, a result that arrives after a call returned, and state that a function creates.
-- Pico as it is covers none of the three. A source cannot be set while a memo runs, a memo has no cleanup, and a source is never collected.
