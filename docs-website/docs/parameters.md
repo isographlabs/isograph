@@ -69,14 +69,14 @@ export const Banner = iso(`
 
 An argument is one of these values:
 
-- a parameter of the enclosing field, by its name, such as `width`
+- a parameter of the enclosing field or `fn`, by its name, such as `width`
 - a string, a number, `true` or `false`
 - a list, such as `[1, 2]`
 - a wrapper, such as `PetId("p1")`
 - a record, such as `Crop { width: 320, height: 90 }`
 - a variant of an enum, such as `PhotoFormat.WebP`, `Option.Some(5)` or `Option.None`
 
-A selection can use only the parameters of the field, or of the `fn`, that it is in.
+A selection of a field can use the parameters of that field. A selection of a `fn` can use the parameters of that `fn`. If the `fn` is in a selection set, it can also use the parameters of the field around it.
 
 A selection passes every argument, except for [globals](#globals). There are no optional parameters and no default values. For a value that can be missing, use a parameter of the type `Option<T>` and pass `Option.None`.
 
@@ -96,7 +96,7 @@ A parameter with a wrapper type keeps values apart that have the same form. With
 
 ## Parameters of `fn`
 
-A `fn` literal declares parameters in the same way. The function that it gives you takes the object of [globals](#globals) first, which is `{}` for a page without a global. One argument for each other parameter follows, in the order of the declaration. TypeScript checks them:
+A `fn` literal declares parameters in the same way. The function that it gives you takes the object of [globals](#globals) first, which is `{}` for a page without a global. One argument for each parameter without `@global` follows, in the order of the declaration. TypeScript checks them:
 
 ```ts title="src/loadBanner.ts"
 import { iso } from './__isograph/iso';
@@ -169,9 +169,10 @@ const loadPetPage = iso(`fn(id: PetId) => PetPage(id)`);
 const [PetPage, cleanup] = loadPetPage({ cache }, brand<PetId>('p1'));
 ```
 
-The first argument of the function of a `fn` literal has one property for each global that the page reaches, directly or through other fields. TypeScript reports a global that is missing, for example in `loadBanner` above, because its page also selects `pet`.
+The first argument of the function of a `fn` literal has one property for each global that the page reaches, directly or through other fields. TypeScript reports a property that is missing. With this `Root.pet`, `loadBanner` above has to pass `{ cache }` too, because its `fn` selects `pet`.
 
 - A `fn` in a selection set uses the globals of the page again. The component does not pass them: it calls the function of `loadPet: fn(id: PetId) => pet(id)` with the ID only.
 - A field or a `fn` can reach only one type for each global. If one field declares `cache: ResponseCache @global` and another one declares `cache: String @global`, the compiler reports an error at each declaration that reaches both.
 - The type of a global cannot contain a type parameter.
-- A `fn` can declare a global of its own. The app passes `width` in the first argument of ``iso(`fn(id: PetId, width: Number @global) => pet(id) { Banner(width) }`)``. `Banner` has an ordinary parameter, so the selection passes `width` to it.
+- In the literal that declares it, a global is a parameter like the others, so a selection of that literal can pass it as an argument.
+- A `fn` can declare a global of its own. The app passes `width` in the first argument of ``iso(`fn(id: PetId, width: Number @global) => pet(id) { Banner(width) }`)``. The selection passes `width` on to `Banner`, whose parameter has no `@global`.
