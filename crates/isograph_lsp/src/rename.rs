@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fmt::Display;
 
 use common_lang_types::{
@@ -451,12 +452,12 @@ fn check_entity_name<TProfile: CompilationProfile>(
         .filter(|(other, _)| other.dereference() != name)
         .map(drop);
     let parameter = new_name.unchecked_conversion::<TypeParameterName>();
-    let parameters = type_parameters_in_project(db, client)
-        .filter(|other| other.dereference() == parameter)
-        .map(drop);
+    let same_parameter = type_parameters_in_project(db, client)
+        .contains(parameter.reference())
+        .to_option();
     check_free_name(
         new_name,
-        same_name.chain(other_case).chain(parameters),
+        same_name.chain(other_case).chain(same_parameter),
         undefined_uses(new_name, entity_uses(db, client, new_name)),
     )
 }
@@ -742,18 +743,20 @@ fn check_one_parameter<T: PartialEq + Copy + Display>(
 
 /// The names of the type parameters in the project. Those of a declaration with
 /// `@readonly` are left out, because they can be the name of an entity.
+#[memo]
 fn type_parameters_in_project<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> impl Iterator<Item = TypeParameterName> {
+) -> BTreeSet<TypeParameterName> {
     source_file_paths(db, client)
         .iter()
-        .flat_map(move |path| iso_literals_in_file(db, client, path.dereference()))
+        .flat_map(|path| iso_literals_in_file(db, client, path.dereference()))
         .flatten()
-        .map(move |literal| parsed_iso_literal(db, literal.iso_literal_text.clone()))
+        .map(|literal| parsed_iso_literal(db, literal.iso_literal_text.clone()))
         .filter(|parsed| read_only_declaration(parsed).is_none())
         .flat_map(type_parameter_scopes)
         .map(|(name, _)| name)
+        .collect()
 }
 
 fn check_parent_type<TProfile: CompilationProfile>(
