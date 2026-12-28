@@ -82,7 +82,7 @@ type FieldIdentity = { readonly name: string; readonly equal: ReadonlyArray<Equa
 The runtime asks the store exactly when `identity` is not `null`. The planner decides it and stores the text of `written_field_name` in `ExecutionPlanStep.identity: Option<WrittenFieldName>`:
 
 - A field with a function of the author has an identity if neither the field nor its parent has a type parameter. The name then states the type of the record: `Term.Card` with the ID 26 is not `Invoice.Card` with the ID 26, and `Page<Number>.sum` is not `Page<String>.sum`. Upstream uses the type, the ID, the field and the variables too (`libs/isograph-react/src/core/FragmentReference.ts:75`).
-- A field with a type parameter has `identity: null`, and each page constructs it. One plan of `field<T> Page<T>.Title` runs on a `Page<Term>` and on a `Page<President>`, so its step cannot state the type of the record. With an identity, `draft<TermNumber>(5)` and `draft<Year>(5)` of `field Root.draft<T>(initial: T)` would share one value.
+- A field with a type parameter has `identity: null`, and each page constructs it. One plan of `field<T> Page<T>.Title` runs on a `Page<Term>` and on a `Page<President>`, so its step cannot state the type of the record. With an identity, `draft<TermId>(5)` and `draft<Year>(5)` of `field Root.draft<T>(initial: T)` would share one value.
 - A step that only reads another value of its page has `identity: null`: a member of a struct, a variant, the object of a selection set, and a field that takes its record out of the value of the step beside it. Its result belongs to this page. The step that it reads can have an identity. For example, a request whose text depends on the page is a step of its own, with the text and the variables as `args`.
 - The step of a `fn` has no `identity`. Each page has its own function, and the fields in its plan ask the store.
 
@@ -159,7 +159,7 @@ The function of a field must not throw. If it does, the store has no entry for i
 The type of the parameter decides it, as the reader AST does for a result upstream (`libs/isograph-react/src/core/areEqualWithDeepComparison.ts`).
 
 - A `struct` or an `enum`: the members, or the variant and its payload, are equal by their own types.
-- A wrapper of a `String`, `Number` or `Boolean`, such as `TermNumber`, is this primitive value in TypeScript, so its comparison is `Object.is`.
+- A wrapper of a `String`, `Number` or `Boolean`, such as `TermId`, is this primitive value in TypeScript, so its comparison is `Object.is`.
 - An opaque entity: the author gives the comparison with the type. Without one, it has the default comparison of the host language, which is `Object.is` in TypeScript.
 - A built-in entity: `String`, `Number`, `Boolean`, `Root` and `Unit` have the default comparison too. `Array<T>` is the only one that needs its own: the host language compares the items in order with the comparison of `T`.
 - A type parameter of a generic entity: the comparison of the type argument. A type parameter of a field: the field has no identity, so nothing is compared.
