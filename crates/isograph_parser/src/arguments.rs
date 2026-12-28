@@ -1138,7 +1138,7 @@ mod tests {
                 .map(|error| (error.item, error.location))
                 .collect::<Vec<_>>(),
             (
-                "Expected a value, found error.".to_owned(),
+                "Expected a value, found unsupported character.".to_owned(),
                 span_of(text, "$")
             )
                 .wrap_vec()

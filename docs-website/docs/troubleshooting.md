@@ -45,7 +45,7 @@ Two literals declare the field, or `Pet` has a member with this name. A selectio
 
 Two selections are on one line. Write each selection on its own line, or put a comma between them.
 
-### `Expected a selection, found error.`
+### `Expected a selection, found unsupported character.`
 
 The literal contains a character that the language does not have, such as `$`.
 

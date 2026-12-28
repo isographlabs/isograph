@@ -3469,7 +3469,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             vec![
                 (
-                    "Expected a comma, a line break, or ')', found error.".to_owned(),
+                    "Expected a comma, a line break, or ')', found unsupported character.".to_owned(),
                     span_of(text, "!")
                 ),
                 (
@@ -3780,7 +3780,8 @@ mod tests {
                 .map(|error| (error.item, error.location))
                 .collect::<Vec<_>>(),
             (
-                "Expected a variable declaration, like 'id: ID', found error.".to_owned(),
+                "Expected a variable declaration, like 'id: ID', found unsupported character."
+                    .to_owned(),
                 span_of(text, "$")
             )
                 .wrap_vec()
@@ -3883,7 +3884,7 @@ mod tests {
                 .map(|error| (error.item, error.location))
                 .collect::<Vec<_>>(),
             (
-                "Expected a comma, a line break, or ')', found error.".to_owned(),
+                "Expected a comma, a line break, or ')', found unsupported character.".to_owned(),
                 span_of(text, "=")
             )
                 .wrap_vec()

@@ -19,7 +19,7 @@ pub(crate) enum IsographLangTokenKind {
     #[regex(r"//[^\r\n]*", |lexer| skip_comment(lexer, Comment::Closed))]
     #[token("/*", skip_block_comment)]
     #[error]
-    #[display("error")]
+    #[display("unsupported character")]
     Error,
 
     #[regex(r"\r\n|\n|\r")]
