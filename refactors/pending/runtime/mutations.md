@@ -4,7 +4,7 @@ This document was written before [store.md](store.md) was agreed. Nothing in it 
 
 - i2 will have a normalized store, the Pico store. The recommendation to leave one to a GraphQL plugin, and the cost that option 5 states for an application, no longer hold.
 - With the Pico store, a component receives new data without a remount, because `data` is a cell and the store replaces its object.
-- After step 2 of store.md, `self` is the ID and holds no data. The fields that read `self.name` or put `refetch` on `self` then do not work.
+- `self` is the ID and holds no data. The fields that read `self.name` or put `refetch` on `self` do not work.
 - The code uses `get`, `noSelectionSet` and `loadable`. `get` is now `getUnsafe`, `noSelectionSet` is gone, and `loadable` is `fn() =>`.
 
 What stays open is how an application names the requests to repeat after a mutation, above all for lists.
@@ -226,7 +226,7 @@ export const name = iso(`
 
 ## The map
 
-This is the whole of option 2 outside the application. The names are provisional. `ReadonlyCell` is a `Cell` without `set`, and `mapCell` returns the same object until its source changes. Neither is on i2 yet.
+This is the whole of option 2 outside the application. The names are provisional. `ReadonlyCell` is a `Cell` without `set`, and `mapCell` returns the same object until its source changes. `ReadonlyCell` is in `@isograph/runtime`, and `mapCell` is not on i2 yet.
 
 ```ts
 // a sketch, tested but not in the repository
