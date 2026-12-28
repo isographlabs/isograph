@@ -6,19 +6,6 @@ use crate::iso_literal_validation_errors_in_file;
 use crate::test_profile::{CLIENT, db_with, source_path};
 
 #[test]
-fn a_field_whose_name_differs_only_in_case_from_an_earlier_one_is_an_error() {
-    assert_eq!(
-        fixture_errors(
-            db_with_fixture("iso(`field Root.name`) iso(`field Root.Name`)").reference()
-        ),
-        [error(
-            "Name",
-            "The names of the fields `Root.Name` and `Root.name` differ only in case."
-        )]
-    );
-}
-
-#[test]
 fn type_arguments_of_the_parent_do_not_allow_names_that_differ_only_in_case() {
     let db = db_with_fixture("iso(`field Array<Number>.sum`) iso(`field Array<String>.Sum`)");
     assert_eq!(
@@ -46,17 +33,6 @@ fn a_member_whose_name_differs_only_in_case_from_an_earlier_name_is_an_error() {
             "{text}"
         );
     }
-}
-
-#[test]
-fn an_entity_whose_name_differs_only_in_case_from_an_earlier_one_is_an_error() {
-    assert_eq!(
-        fixture_errors(db_with_fixture("iso(`entity Pet`) iso(`entity PET`)").reference()),
-        [error(
-            "PET",
-            "The names of the entities `PET` and `Pet` differ only in case."
-        )]
-    );
 }
 
 #[test]

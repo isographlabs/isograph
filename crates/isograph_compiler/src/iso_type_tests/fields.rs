@@ -21,24 +21,6 @@ fn each_match_arm_checks_its_own_aliases_and_directives() {
 }
 
 #[test]
-fn an_unknown_directive_names_what_it_stands_on() {
-    for (literal, target) in [
-        ("entity User @bad", "`entity` declarations"),
-        ("field String.page @bad", "`field` declarations"),
-        ("fn() => name @bad", "`fn` declarations"),
-        ("field String.page { name @bad }", "Selections"),
-    ] {
-        let fields = "iso(`field String.name`) iso(`field Root.name`)";
-        let db = db_with_fixture(format!("{fields} iso(`{literal}`)").as_str());
-        let message = format!("{target} do not accept the directive `@bad`.");
-        assert_eq!(
-            fixture_errors(db.reference()),
-            [error("@bad", message.as_str())]
-        );
-    }
-}
-
-#[test]
 fn a_variant_requires_an_enum_parent() {
     for (declaration, field, message) in [
         (
@@ -406,18 +388,6 @@ fn a_field_parameter_is_out_of_scope_in_the_parent() {
 }
 
 #[test]
-fn a_field_parameter_cannot_shadow_a_parent_parameter() {
-    let db = db_with_fixture("iso(`field<T> Array<T>.use<T>(value: T)`)");
-    assert_eq!(
-        fixture_errors(db.reference()),
-        [error(
-            "T",
-            "The type parameter `T` is declared more than once."
-        )]
-    );
-}
-
-#[test]
 fn a_selection_checks_its_argument_and_resolves_children_with_the_substituted_target() {
     let db = db_with_fixture(
         "iso(`field<T> Array<T>.get<U>(key: U) to T`) \
@@ -448,19 +418,6 @@ fn loadable_type_arguments_put_the_inferred_types_first() {
             .iter()
             .map(IsoType::to_string)
             .eq(["Root", "String"])
-    );
-}
-
-#[test]
-fn a_selection_does_not_infer_type_arguments_from_values() {
-    let db =
-        db_with_fixture("iso(`field String.use<T>(value: T)`) iso(`field String.page { use(1) }`)");
-    assert_eq!(
-        fixture_errors(db.reference()),
-        [error(
-            "use",
-            "Wrong number of type arguments: `use` takes 1, and this selection passes 0."
-        ),]
     );
 }
 

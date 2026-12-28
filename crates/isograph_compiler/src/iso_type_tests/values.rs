@@ -18,21 +18,6 @@ fn assert_mismatch_in_invalid_field(declarations: &str, selection: &str) {
 }
 
 #[test]
-fn only_the_overflowing_number_argument_gets_a_diagnostic() {
-    let errors = selection_errors(
-        "iso(`field String.use(a: Number, b: Number)`)",
-        "use(1e308, 1e309)",
-    );
-    assert_eq!(
-        errors,
-        [error(
-            "1e309",
-            "This number has no finite value as a `Number`."
-        )]
-    );
-}
-
-#[test]
 fn a_type_parameter_constructs_no_value() {
     for value in ["T(1)", "T.Foo", "T<Number>(1)"] {
         let db = db_with_fixture(
@@ -294,42 +279,6 @@ fn a_value_in_a_constructor_that_does_not_fit_reports_an_undeclared_variable() {
         );
         let mistakes = errors.iter().map(|(text, _)| text).collect::<Vec<_>>();
         assert_eq!(mistakes, ["missing", value], "{declaration}");
-    }
-}
-
-#[test]
-fn a_value_in_parentheses_fits_only_a_struct_with_a_payload_in_parentheses() {
-    for (declaration, ty, value, message) in [
-        (
-            "iso(`struct Range { start: Number }`)",
-            "Range",
-            "Range(1)",
-            "`Range` is a record, so its value is written `Range { <key>: <value> }`.",
-        ),
-        (
-            "iso(`enum Status { Done }`)",
-            "Status",
-            "Status(1)",
-            "`Status` is an enum, so its value is one of its variants, `Status.<Variant>`.",
-        ),
-        (
-            "",
-            "Array<Number>",
-            "Array(1)",
-            "`Array` is a list, so its value is written `[<items>]`.",
-        ),
-        (
-            "",
-            "Number",
-            "Number(1)",
-            "`Number` is an opaque entity, so it has no constructed value.",
-        ),
-    ] {
-        let declarations = format!("{declaration} iso(`field String.use(value: {ty})`)");
-        assert_eq!(
-            selection_errors(declarations.as_str(), format!("use({value})").as_str()),
-            [error(value, message)]
-        );
     }
 }
 

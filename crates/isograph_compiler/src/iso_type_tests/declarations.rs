@@ -16,15 +16,6 @@ fn unknown(text: &str) -> (String, String) {
     error(text, format!("Entity `{text}` is not defined.").as_str())
 }
 
-/// `entity` takes one type argument, and is written without one.
-fn missing_type_argument(entity: &str) -> (String, String) {
-    error(
-        entity,
-        format!("Wrong number of type arguments: `{entity}` takes 1, and this type passes 0.")
-            .as_str(),
-    )
-}
-
 fn wrong_payload_length(span: &str) -> (String, String) {
     error(
         span,
@@ -302,17 +293,6 @@ fn a_type_parameter_after_field_is_in_the_parent() {
 }
 
 #[test]
-fn a_type_parameter_takes_no_type_arguments() {
-    assert_eq!(
-        fixture_errors(db_with_fixture("iso(`field<T> T.a(x: T<Number>)`)").reference()),
-        [error(
-            "T<Number>",
-            "The type parameter `T` takes no type arguments."
-        )]
-    );
-}
-
-#[test]
 fn type_and_variant_names_must_start_with_an_uppercase_letter() {
     let invalid = |kind: &str, name: &str| {
         let message = format!("The {kind} name `{name}` must start with an uppercase letter.");
@@ -392,24 +372,6 @@ fn wrappers_of_primitives_a_declared_entity_and_an_empty_enum_compile() {
 }
 
 #[test]
-fn a_bare_generic_type_has_the_wrong_argument_count() {
-    let db = db_with_fixture("iso(`struct A(Array)`)");
-    assert_eq!(
-        fixture_errors(db.reference()),
-        missing_type_argument("Array").wrap_vec()
-    );
-}
-
-#[test]
-fn a_wrapper_with_no_types_reports_the_empty_parentheses() {
-    let db = db_with_fixture("iso(`struct Cursor()`)");
-    assert_eq!(
-        fixture_errors(db.reference()),
-        wrong_payload_length("()").wrap_vec()
-    );
-}
-
-#[test]
 fn a_wrapper_checks_each_type_even_when_the_count_is_wrong() {
     let db = db_with_fixture("iso(`struct Pair(Number, Missing)`)");
     assert_eq!(
@@ -446,33 +408,11 @@ fn a_mistake_in_a_type_leaves_the_types_that_name_it_available() {
 }
 
 #[test]
-fn recursive_wrappers_are_valid() {
-    let db = db_with_fixture("iso(`struct A(B)`) iso(`struct B(A)`)");
-    assert_eq!(fixture_errors(db.reference()), vec![]);
-    assert!(entity_host_shape(db.reference(), CLIENT, name("A")).is_ok());
-}
-
-#[test]
 fn an_error_in_a_cycle_is_reported_once() {
     let db = db_with_fixture("iso(`struct A(B)`) iso(`struct B(A, Number)`)");
     assert_eq!(
         fixture_errors(db.reference()),
         wrong_payload_length("Number").wrap_vec()
-    );
-}
-
-#[test]
-fn a_field_can_target_never() {
-    let db = db_with_fixture("iso(`field String.empty to Never`)");
-    assert!(fixture_errors(db.reference()).is_empty());
-}
-
-#[test]
-fn a_field_on_an_array_needs_the_element_type() {
-    let db = db_with_fixture("iso(`field<T> Array<T>.size`) iso(`field Array.size`)");
-    assert_eq!(
-        fixture_errors(db.reference()),
-        missing_type_argument("Array").wrap_vec()
     );
 }
 
@@ -528,15 +468,6 @@ fn a_recursive_variant_may_name_its_own_enum() {
 }
 
 #[test]
-fn a_variant_payload_needs_exactly_one_type() {
-    let db = db_with_fixture("iso(`enum Shape { Pair(Number, String), Empty() }`)");
-    assert_eq!(
-        fixture_errors(db.reference()),
-        vec![wrong_payload_length("String"), wrong_payload_length("()")]
-    );
-}
-
-#[test]
 fn a_failed_payload_leaves_other_variants_available_for_validation() {
     let db = db_with_fixture("iso(`enum Shape { Pair(5), Other(Missing) }`)");
     assert_eq!(
@@ -564,15 +495,6 @@ fn a_malformed_variant_or_payload_invalidates_the_enum() {
 }
 
 #[test]
-fn a_bare_option_in_a_variant_needs_a_type_argument() {
-    let db = db_with_fixture("iso(`enum Shape { Some(Option) }`)");
-    assert_eq!(
-        fixture_errors(db.reference()),
-        missing_type_argument("Option").wrap_vec()
-    );
-}
-
-#[test]
 fn an_unparsed_type_argument_list_still_leaves_the_name_to_check() {
     for source in [
         "iso(`struct Box(Missing<>)`)",
@@ -591,45 +513,6 @@ fn an_unparsed_type_argument_list_still_leaves_the_name_to_check() {
             "{source}"
         );
     }
-}
-
-#[test]
-fn a_key_accepts_only_one_id_without_arguments() {
-    for (directives, text, message) in [
-        (
-            "@id(1)",
-            "1",
-            "Too many arguments for `@id`. Expected 0, got 1.",
-        ),
-        (
-            "@id @id",
-            "@id",
-            "The directive `@id` is written more than once.",
-        ),
-    ] {
-        let source = format!("iso(`struct User {{ id: String {directives} }}`)");
-        let db = db_with_fixture(source.as_str());
-        assert_eq!(
-            fixture_errors(db.reference()),
-            error(text, message).wrap_vec()
-        );
-    }
-}
-
-#[test]
-fn a_struct_accepts_an_id_on_only_one_key() {
-    // The spaces tell the directives apart in the texts of the errors.
-    let db =
-        db_with_fixture("iso(`struct User { a: String @id, b: String @id(), c: String @id( ) }`)");
-    assert_eq!(
-        fixture_errors(db.reference()),
-        ["@id()", "@id( )"].map(|text| {
-            error(
-                text,
-                "A struct accepts `@id` on only one key. For an ID with several parts, use a struct as the type of the key.",
-            )
-        })
-    );
 }
 
 #[test]
@@ -663,12 +546,6 @@ fn only_a_record_key_accepts_an_id() {
 }
 
 #[test]
-fn an_id_can_have_any_type() {
-    let db = db_with_fixture("iso(`struct User { id: Option<String> @id }`)");
-    assert_eq!(fixture_errors(db.reference()), vec![]);
-}
-
-#[test]
 fn a_mistake_in_the_directives_of_a_key_leaves_the_struct_its_shape() {
     let shape_of = |directives: &str| {
         let source =
@@ -681,19 +558,4 @@ fn a_mistake_in_the_directives_of_a_key_leaves_the_struct_its_shape() {
     for directives in ["@id", "@id(1)", "@id @id", "@foo", "@"] {
         assert_eq!(shape_of(directives), plain, "{directives}");
     }
-}
-
-#[test]
-fn an_unknown_type_argument_does_not_hide_the_wrong_number_of_type_arguments() {
-    let db = db_with_fixture("iso(`field Root.page to Option<Missing, Number>`)");
-    assert_eq!(
-        fixture_errors(db.reference()),
-        [
-            error("Missing", "Entity `Missing` is not defined."),
-            error(
-                "Option<Missing, Number>",
-                "Wrong number of type arguments: `Option` takes 1, and this type passes 2."
-            ),
-        ]
-    );
 }

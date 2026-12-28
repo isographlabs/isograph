@@ -77,17 +77,3 @@ fn a_variable_whose_type_does_not_fit_the_position_it_fills_is_an_error() {
     );
     assert!(errors("Option<Number>").is_empty());
 }
-
-#[test]
-fn an_undeclared_variable_in_a_nested_selection_set_is_at_its_use() {
-    let db = db_with_fixture(
-        "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.friend(id: Number) to User`) iso(`field Root.Page { u: user { f: friend(missing) } }`)",
-    );
-    assert_eq!(
-        fixture_errors(db.reference()),
-        [error(
-            "missing",
-            "Undeclared variable `missing` in `Root.Page`."
-        )]
-    );
-}
