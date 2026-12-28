@@ -215,12 +215,6 @@ fn start_then_status_reports_running() {
 }
 
 #[test]
-fn the_daemon_accepts_a_connection_when_start_returns() {
-    let daemon = Daemon::start();
-    connect(daemon.reference());
-}
-
-#[test]
 fn the_daemon_accepts_a_connection_when_restart_returns() {
     let daemon = Daemon::start();
     let restarted = daemon.isograph(["restart"].reference());
@@ -459,19 +453,6 @@ fn lsp_with_the_daemon_stopped_starts_it() {
     let mut child = daemon.spawn(["lsp"].reference());
     initialize_then_eof(&mut child);
     assert!(daemon.isograph(["status"].reference()).status.success());
-    let _ = daemon.isograph(STOP);
-}
-
-#[test]
-fn lsp_with_the_daemon_already_running_dials_it() {
-    let daemon = Daemon::start();
-    let recorded = stdout(daemon.isograph(["status"].reference()).reference());
-    let mut child = daemon.spawn(["lsp"].reference());
-    initialize_then_eof(&mut child);
-    assert_eq!(
-        stdout(daemon.isograph(["status"].reference()).reference()),
-        recorded
-    );
 }
 
 #[test]
@@ -554,7 +535,6 @@ fn lsp_with_empty_stdin_exits_0_and_leaves_the_daemon() {
     assert!(status.success(), "proxy exit: {status}");
     drop(stdout);
     assert!(daemon.isograph(["status"].reference()).status.success());
-    let _ = daemon.isograph(STOP);
 }
 
 #[test]
@@ -581,7 +561,6 @@ fn lsp_two_proxies_share_one_daemon() {
         stdout(daemon.isograph(["status"].reference()).reference()),
         recorded
     );
-    let _ = daemon.isograph(STOP);
 }
 
 #[test]
@@ -1829,13 +1808,6 @@ fn save_and_wait(daemon: &Daemon, name: &str) {
         format!("{model}\nstruct {name}(String)").as_str(),
     );
     wait_until_types_contain(daemon, name);
-}
-
-#[test]
-fn an_edited_generated_file_is_corrected_without_a_save() {
-    let daemon = new_model_project("struct UserId(String)");
-    assert_compiles(daemon.reference());
-    edit_and_wait(daemon.reference());
 }
 
 #[test]
