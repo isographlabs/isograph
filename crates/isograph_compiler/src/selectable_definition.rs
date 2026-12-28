@@ -215,11 +215,7 @@ impl<'db> SelectableDefinition<'db> {
     }
 
     pub(crate) fn description(self) -> Option<DescriptionValue> {
-        let directive_set = match self {
-            Self::Field(field) => field.directive_set.as_ref(),
-            Self::Member((_, member)) => member.directive_set.as_ref(),
-        };
-        written_description(directive_set)
+        written_description(self.directive_set())
     }
 
     pub(crate) fn selection_set(self) -> Option<&'db WithSpan<SelectionSet>> {
