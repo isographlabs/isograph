@@ -16,6 +16,7 @@ isograph_extract_typescript = { path = "../isograph_extract_typescript" }
 
 [dev-dependencies]
 dunce = { workspace = true }
+freddie_single_instance = { git = "https://github.com/freddiehg/freddie", rev = "abec8fa2d44a05baa3db6cd03649915c189aade3" }
 lsp-server = { workspace = true }
 lsp-types = { workspace = true }
 notify = { workspace = true }

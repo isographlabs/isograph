@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use lsp_server::{Message, Request, RequestId};
 use lsp_types::notification::{DidOpenTextDocument, Initialized, Notification, ShowMessage};
@@ -109,17 +109,6 @@ impl Daemon {
 impl Drop for Daemon {
     fn drop(&mut self) {
         let _ = self.isograph(["stop", "--force"].reference());
-    }
-}
-
-fn poll<T>(mut f: impl FnMut() -> Option<T>) -> T {
-    let start = Instant::now();
-    loop {
-        if let Some(value) = f() {
-            return value;
-        }
-        assert!(start.elapsed() < DEADLINE, "deadline passed");
-        std::thread::sleep(Duration::from_millis(50));
     }
 }
 
@@ -744,12 +733,13 @@ fn stop_then_status_reports_not_running() {
         stdout(stopped.reference()),
         stderr(stopped.reference())
     );
-    poll(|| (!daemon.isograph(["status"].reference()).status.success()).to_option());
-    poll(|| daemon.log_text().contains("kill: exiting").to_option());
+    assert!(!daemon.isograph(["status"].reference()).status.success());
+    let log = daemon.log_text();
+    assert!(log.contains("kill: exiting"), "{log}");
     #[cfg(windows)]
-    assert!(!daemon.log_text().contains("SIGTERM: quitting"));
+    assert!(!log.contains("SIGTERM: quitting"), "{log}");
     #[cfg(not(windows))]
-    assert!(daemon.log_text().contains("SIGTERM: quitting"));
+    assert!(log.contains("SIGTERM: quitting"), "{log}");
 }
 
 /// `isograph stop` sends this message on Windows.
@@ -777,7 +767,7 @@ fn a_quit_message_stops_the_daemon() {
 fn stop_when_not_running_exits_0() {
     let daemon = Daemon::start();
     assert!(daemon.isograph(STOP).status.success());
-    poll(|| (!daemon.isograph(["status"].reference()).status.success()).to_option());
+    assert!(!daemon.isograph(["status"].reference()).status.success());
     let again = daemon.isograph(STOP);
     assert!(
         again.status.success(),
@@ -813,7 +803,7 @@ fn stop_with_no_port_exits_1_and_force_destroys() {
         stdout(forced.reference()),
         stderr(forced.reference())
     );
-    poll(|| (!daemon.isograph(["status"].reference()).status.success()).to_option());
+    assert!(!daemon.isograph(["status"].reference()).status.success());
 }
 
 #[test]
@@ -854,17 +844,18 @@ fn watch_interns_matching_files_and_skips_the_rest() {
         );
         daemon
     };
-    poll(|| {
-        let log = daemon.log_text();
-        (log.contains("disk present") && log.contains("Home.ts")).to_option()
-    });
+    let mut watch = daemon.spawn(["errors", "--watch"].reference());
+    let mut lines = BufReader::new(watch.stdout.take().expect("the test pipes stdout"))
+        .lines()
+        .map(|line| line.expect("the output is UTF-8"));
+    assert!(lines.any(|line| line.contains("Home.ts:1:")));
     let src = daemon.0.path().join("src");
     std::fs::write(
         src.join("Other.ts"),
         "export const Other = iso(`fn() => Other`)\n",
     )
     .expect("a test can write Other.ts");
-    poll(|| daemon.log_text().contains("Other.ts").to_option());
+    assert!(lines.any(|line| line.contains("Other.ts:1:")));
     std::fs::write(src.join("skip.rs"), "fn skip() {}\n").expect("a test can write skip.rs");
     std::fs::write(
         src.join("Home.test.ts"),
@@ -878,15 +869,16 @@ fn watch_interns_matching_files_and_skips_the_rest() {
         "export const Later = iso(`fn() => Later`)\n",
     )
     .expect("a test can write Later.ts");
-    let log = poll(|| {
-        let log = daemon.log_text();
-        log.contains("Later.ts").to_option().map(|()| log)
-    });
+    assert!(lines.any(|line| line.contains("Later.ts:1:")));
+    let log = daemon.log_text();
+    assert!(log.contains("Later.ts"), "{log}");
     assert!(!log.contains("skip.rs"), "skip.rs should not intern: {log}");
     assert!(
         !log.contains("Home.test.ts"),
         "Home.test.ts should not intern: {log}"
     );
+    watch.kill().expect("the test owns the process");
+    watch.wait().expect("the process ends");
 }
 
 #[test]
@@ -1477,6 +1469,7 @@ fn the_proxy_starts_a_crashed_daemon_4_times_and_then_shows_a_message() {
         answer_refresh(&mut stdin, &mut stdout);
     }
     assert!(!semantic_tokens(&mut stdin, &mut stdout, uri.as_str(), 6).is_empty());
+    let lock = port_file_path(daemon.reference()).with_extension("lock");
     crash(daemon.reference());
 
     let message = read_shown_message(&mut stdout);
@@ -1484,13 +1477,11 @@ fn the_proxy_starts_a_crashed_daemon_4_times_and_then_shows_a_message() {
         message.contains("crashed or did not start 5 times in 3 minutes"),
         "{message}"
     );
-    let status = poll(|| child.try_wait().expect("the proxy is a child"));
+    let status = child.wait().expect("the proxy is a child");
     assert!(!status.success());
     // The connections of a dying process can close before its lock is free.
-    poll(|| {
-        let status = daemon.isograph(["status"].reference()).status;
-        (!status.success()).to_option()
-    });
+    freddie_single_instance::await_free_at(lock.as_path()).expect("a test can open the lock");
+    assert!(!daemon.isograph(["status"].reference()).status.success());
 }
 
 fn write_project_file(daemon: &Daemon, relative: &str, contents: &str) {
@@ -1550,13 +1541,15 @@ fn an_edit_of_the_config_changes_the_source_files() {
     let config = "isograph.config.json";
     write_project_file(daemon.reference(), config, r#"{"source_files":[]}"#);
     start(daemon.reference());
-    assert_eq!(errors_text(daemon.reference()), "0 errors\n");
+    let mut watch = daemon.spawn(["errors", "--watch"].reference());
+    let mut lines = BufReader::new(watch.stdout.take().expect("the test pipes stdout"))
+        .lines()
+        .map(|line| line.expect("the output is UTF-8"));
+    assert_eq!(lines.next(), "0 errors".to_owned().wrap_some());
     write_project_file(daemon.reference(), config, r#"{"source_files":["src/**"]}"#);
-    poll(|| {
-        errors_text(daemon.reference())
-            .contains("a.ts:1:")
-            .to_option()
-    });
+    assert!(lines.any(|line| line.contains("a.ts:1:")));
+    watch.kill().expect("the test owns the process");
+    watch.wait().expect("the process ends");
 }
 
 #[test]
@@ -1583,13 +1576,14 @@ fn an_edit_of_the_output_directory_writes_every_file_to_the_new_folder() {
         r#"{"source_files":["src/**"],"output_directory":"one"}"#,
     );
     start(daemon.reference());
-    let one = poll(|| generated("one"));
+    wait_until(daemon.0.path(), || generated("one").is_some());
+    let one = generated("one");
     write_project_file(
         daemon.reference(),
         config,
         r#"{"source_files":["src/**"],"output_directory":"two"}"#,
     );
-    assert_eq!(poll(|| generated("two")), one);
+    wait_until(daemon.0.path(), || generated("two") == one);
 }
 
 #[test]
@@ -1613,7 +1607,7 @@ fs.writeFileSync("running", "");
 Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20000);
 export default { source_files: [] };"#,
     );
-    poll(|| daemon.0.path().join("running").exists().to_option());
+    wait_until(daemon.0.path(), || daemon.0.path().join("running").exists());
     let stopped = daemon.isograph(STOP);
     assert!(stopped.status.success(), "{}", stderr(stopped.reference()));
 }
@@ -1625,13 +1619,7 @@ fn errors_prints_the_invalid_config_of_a_running_daemon() {
     write_project_file(daemon.reference(), config, r#"{"source_files":[]}"#);
     start(daemon.reference());
     write_project_file(daemon.reference(), config, "{}");
-    let output = poll(|| {
-        let output = daemon.isograph(["errors"].reference());
-        (output.status.code() == 1.wrap_some())
-            .to_option()
-            .map(|()| output)
-    });
-    let text = stdout(output.reference());
+    let text = errors_text(daemon.reference());
     assert!(text.contains("missing field `source_files`"), "{text}");
 }
 
@@ -1668,11 +1656,13 @@ fs.writeFileSync("ran", "");
 export default { source_files: [] };"#,
     );
     start(daemon.reference());
-    poll(|| {
-        errors_text(daemon.reference())
-            .contains("a.ts:1:")
-            .to_option()
-    });
+    let mut watch = daemon.spawn(["errors", "--watch"].reference());
+    let mut lines = BufReader::new(watch.stdout.take().expect("the test pipes stdout"))
+        .lines()
+        .map(|line| line.expect("the output is UTF-8"));
+    assert!(lines.any(|line| line.contains("a.ts:1:")));
+    watch.kill().expect("the test owns the process");
+    watch.wait().expect("the process ends");
 }
 
 #[test]
@@ -1699,11 +1689,8 @@ export default ran ? {} : { source_files: [] };"#,
         config,
         r#"export default { source_files: ["src/**"] };"#,
     );
-    poll(|| {
-        errors_text(daemon.reference())
-            .contains("a.ts:1:")
-            .to_option()
-    });
+    let text = errors_text(daemon.reference());
+    assert!(text.contains("a.ts:1:"), "{text}");
 }
 
 /// Returns a project whose daemon is not running.
@@ -1766,14 +1753,14 @@ struct ProjectChanges {
 }
 
 impl ProjectChanges {
-    fn new(daemon: &Daemon) -> Self {
+    fn new(folder: &Path) -> Self {
         use notify::Watcher;
 
         let (sender, changes) = std::sync::mpsc::channel();
         let mut watcher = notify::recommended_watcher(sender).expect("a test can create a watcher");
         watcher
-            .watch(daemon.0.path(), notify::RecursiveMode::Recursive)
-            .expect("the project exists");
+            .watch(folder, notify::RecursiveMode::Recursive)
+            .expect("the folder exists");
         Self {
             _watcher: watcher,
             changes,
@@ -1789,11 +1776,11 @@ impl ProjectChanges {
     }
 }
 
-/// Watches the project anew before each check. On Linux, a watcher does not
+/// Watches `folder` anew before each check. On Linux, a watcher does not
 /// report the files that a new folder already has when the watch of it starts.
-fn wait_until(daemon: &Daemon, condition: impl Fn() -> bool) {
+fn wait_until(folder: &Path, condition: impl Fn() -> bool) {
     loop {
-        let project = ProjectChanges::new(daemon);
+        let project = ProjectChanges::new(folder);
         if condition() {
             return;
         }
@@ -1821,7 +1808,7 @@ fn generated_files(daemon: &Daemon) -> BTreeMap<PathBuf, String> {
 
 fn wait_until_types_contain(daemon: &Daemon, name: &str) {
     let types = daemon.0.path().join("__isograph/types.ts");
-    wait_until(daemon, || {
+    wait_until(daemon.0.path(), || {
         std::fs::read_to_string(types.reference()).is_ok_and(|text| text.contains(name))
     });
 }
@@ -1830,7 +1817,7 @@ fn wait_until_types_contain(daemon: &Daemon, name: &str) {
 fn edit_and_wait(daemon: &Daemon) {
     let generated = generated_files(daemon);
     write_project_file(daemon, "__isograph/iso.ts", "edited");
-    wait_until(daemon, || generated_files(daemon) == generated);
+    wait_until(daemon.0.path(), || generated_files(daemon) == generated);
 }
 
 /// Adds a type to the model, and returns when the daemon has written it.
@@ -1867,7 +1854,7 @@ fn an_edited_generated_file_outside_the_project_is_corrected_without_a_save() {
     let read = || std::fs::read_to_string(file.reference()).ok();
     let generated = read();
     std::fs::write(file.reference(), "edited").expect("compile wrote the folder");
-    poll(|| (read() == generated).to_option());
+    wait_until(parent.path(), || read() == generated);
 }
 
 #[test]
@@ -1876,7 +1863,7 @@ fn a_deleted_generated_folder_comes_back_without_a_save() {
     assert_compiles(daemon.reference());
     let generated = generated_files(daemon.reference());
     std::fs::remove_dir_all(daemon.0.path().join("__isograph")).expect("compile wrote the folder");
-    wait_until(daemon.reference(), || {
+    wait_until(daemon.0.path(), || {
         generated_files(daemon.reference()) == generated
     });
 }
@@ -1894,7 +1881,7 @@ fn a_deleted_built_ins_file_comes_back_in_a_project_with_errors() {
     assert_eq!(compile(daemon.reference()).status.code(), 1.wrap_some());
     std::fs::remove_file(daemon.0.path().join("__isograph/sources/built_ins.iso"))
         .expect("compile wrote the file");
-    wait_until(daemon.reference(), || {
+    wait_until(daemon.0.path(), || {
         generated_files(daemon.reference()) == generated
     });
 }
@@ -1907,7 +1894,7 @@ fn the_types_of_a_new_source_folder_go_away_with_it() {
     write_project_file(daemon.reference(), "new/post.iso", "struct PostId(String)");
     wait_until_types_contain(daemon.reference(), "PostId");
     std::fs::remove_dir_all(daemon.0.path().join("new")).expect("the test wrote the folder");
-    wait_until(daemon.reference(), || {
+    wait_until(daemon.0.path(), || {
         generated_files(daemon.reference()) == generated
     });
 }
@@ -1951,7 +1938,7 @@ fn a_formatter_of_the_generated_files_stops_the_writes_until_the_next_save() {
 
     for _ in 0..2 {
         write_project_file(daemon.reference(), "__isograph/iso.ts", "formatted");
-        wait_until(daemon.reference(), || {
+        wait_until(daemon.0.path(), || {
             generated_files(daemon.reference()) == generated
         });
     }
