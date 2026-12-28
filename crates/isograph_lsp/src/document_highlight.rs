@@ -7,8 +7,8 @@ use crate::hover::{ast_at_lsp_position, file_span_of_literal_span};
 use crate::line_index::iso_literal_line_index;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum TokenUnderCursor<TLocation> {
-    Token(TLocation),
+pub enum TokenUnderCursor {
+    Token(lsp_types::Range),
     BetweenTokens,
 }
 
@@ -18,7 +18,7 @@ pub fn token_range_at_lsp_position<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
-) -> Option<TokenUnderCursor<lsp_types::Range>> {
+) -> Option<TokenUnderCursor> {
     let (literal_id, parsed, cursor) = ast_at_lsp_position(db, client, path, position)?;
     let Some(token) = semantic_token_span_at(parsed.tokens.as_slice(), cursor) else {
         return TokenUnderCursor::BetweenTokens.wrap_some();
