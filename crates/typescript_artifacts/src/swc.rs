@@ -160,11 +160,8 @@ fn module_item(item: &TypeScriptItem) -> impl Iterator<Item = ModuleItem> {
                 specifiers: ExportSpecifier::Named(ExportNamedSpecifier {
                     span: DUMMY_SP,
                     orig: ModuleExportName::Ident(ident(renamed.alias.name)),
-                    exported: ModuleExportName::Ident(Ident::new_no_ctxt(
-                        renamed.exported.as_str().to(),
-                        DUMMY_SP,
-                    ))
-                    .wrap_some(),
+                    exported: ModuleExportName::Ident(ident_name(renamed.exported).to())
+                        .wrap_some(),
                     is_type_only: false,
                 })
                 .wrap_vec(),
@@ -388,11 +385,7 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                     .iter()
                     .map(|member| TsTupleElement {
                         span: DUMMY_SP,
-                        label: Pat::Ident(BindingIdent {
-                            id: ident(member.name),
-                            type_ann: None,
-                        })
-                        .wrap_some(),
+                        label: Pat::Ident(ident(member.name).to()).wrap_some(),
                         ty: ts_type(member.type_.reference()),
                     })
                     .collect(),
@@ -700,10 +693,7 @@ fn expr(expression: &Expression) -> Box<Expr> {
             expr: Expr::Assign(AssignExpr {
                 span: DUMMY_SP,
                 op: AssignOp::NullishAssign,
-                left: AssignTarget::Simple(SimpleAssignTarget::Ident(BindingIdent {
-                    id: ident(assign.target),
-                    type_ann: None,
-                })),
+                left: AssignTarget::Simple(SimpleAssignTarget::Ident(ident(assign.target).to())),
                 right: expr(assign.value.reference()),
             })
             .boxed(),
