@@ -1,4 +1,4 @@
-// `fakeEndpoint.ts` holds the presidents and terms, in place of a server.
+// `responses.ts` holds the presidents and terms, in place of a server.
 
 // Each of these types wraps a string or a number. TypeScript tells them apart,
 // so a `Year` where a `TermNumber` belongs is an error.
@@ -23,7 +23,7 @@ struct Year(Number) @description("A calendar year, such as 1789.")
   `when`, as `PresidentRef.fetch` does, the value must have the shape that
   Isograph expects, such as `{ kind: 'PresidentRef.Id', value: … }`. If a REST
   endpoint answers in another shape, transform its response into this one. The
-  responses of `fakeEndpoint.ts` already have it.
+  responses in `responses.ts` already have it.
 */
 
 enum PresidentRef @description(

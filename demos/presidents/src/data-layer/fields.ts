@@ -1,5 +1,6 @@
 import {
   applyDirectly,
+  mapPromiseWrapper,
   wrapPromise,
   wrapResolvedValue,
 } from '@isograph/runtime';
@@ -216,17 +217,19 @@ export const presidents = iso(`
   field Root.presidents(
     ids: Array<PresidentId>
   ) to President @disposable @description(
-    "One request returns the presidents and their terms in presidential order."
+    "The endpoint returns everyone, and only the presidents with these IDs stay."
   )
 `)(({ parameters: [ids] }) => {
   const subject = `Root.presidents([${ids.join(', ')}])`;
   log('constructing', subject);
-  const query = new URLSearchParams(ids.map((id) => ['id', id]));
-  const [wrapper, cancel] = fetchWithCache<ReadonlyArray<President>>(
-    `/presidents?${query}`,
-  );
+  const [wrapper, cancel] =
+    fetchWithCache<ReadonlyArray<President>>('/presidents');
   return [
-    promisedRecords(wrapper),
+    promisedRecords(
+      mapPromiseWrapper(wrapper, (everyone) =>
+        everyone.filter(({ id }) => ids.includes(id)),
+      ),
+    ),
     function cleanup() {
       log('destroying', subject);
       cancel();
