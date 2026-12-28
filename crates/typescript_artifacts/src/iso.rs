@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, LoadableText};
+use common_lang_types::{Diagnostic, DiagnosticResult, EntityName};
 use intern::Lookup;
 use iso_calls::ISO;
 use iso_types::{EntityType, IsoType};
@@ -85,21 +85,27 @@ where
     let loadables = loadable_literals(db, client)
         .iter()
         .map(|text| {
-            LoadableOverload {
-                text: text.dereference(),
-                returns: imports.loadable_type(loadable_hash(text.dereference()))?,
-            }
-            .wrap_ok()
+            (
+                RuntimeTypeName::MatchesExactString,
+                TypeScriptType::TemplateLiteral(text.lookup().to_owned()),
+                imports.loadable_type(loadable_hash(text.dereference()))?,
+            )
+                .wrap_ok()
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
     let file = GeneratedModule::Iso;
     let items = declarations
         .into_iter()
-        .map(Overload::Declaration)
-        .chain(loadables.into_iter().map(Overload::Loadable))
-        .map(|overload| {
-            overload
-                .signature(&mut imports)
+        .map(|DeclarationOverload { header, returns }| {
+            (
+                RuntimeTypeName::MatchesWhitespaceAndString,
+                TypeScriptType::StringLiteral(header),
+                returns,
+            )
+        })
+        .chain(loadables)
+        .map(|(matches, text, returns)| {
+            overload_signature(matches, text, returns, &mut imports)
                 .map(TypeScriptItem::ExportedFunctionOverload)
         })
         .chain(std::iter::once(
@@ -128,55 +134,32 @@ where
     .wrap_ok()
 }
 
-enum Overload {
-    Declaration(DeclarationOverload),
-    Loadable(LoadableOverload),
-}
-
-/// `iso<T>(literal: T & MatchesWhitespaceAndString<'<header>', T>)`
 struct DeclarationOverload {
     header: String,
     returns: TypeScriptType,
 }
 
-/// ``iso<T>(literal: T & MatchesExactString<`<text>`, T>)``
-struct LoadableOverload {
-    text: LoadableText,
+/// `iso<T>(literal: T & matches<text, T>): returns`
+fn overload_signature(
+    matches: RuntimeTypeName,
+    text: TypeScriptType,
     returns: TypeScriptType,
-}
-
-impl Overload {
-    fn signature(self, imports: &mut ModuleImports) -> Result<FunctionSignature, IdentifierError> {
-        let (matches, text, returns) = match self {
-            Self::Declaration(DeclarationOverload { header, returns }) => (
-                RuntimeTypeName::MatchesWhitespaceAndString,
-                TypeScriptType::StringLiteral(header),
-                returns,
-            ),
-            Self::Loadable(LoadableOverload { text, returns }) => (
-                RuntimeTypeName::MatchesExactString,
-                TypeScriptType::TemplateLiteral(text.lookup().to_owned()),
-                returns,
-            ),
-        };
-        let literal = imports.identifier(LocalName::Generated(LITERAL_TYPE_PARAM))?;
-        let matches = imports
-            .generic_runtime_type(matches, vec![text, TypeScriptType::reference(literal)])?;
-        FunctionSignature {
-            name: imports.identifier(LocalName::Generated(ISO))?,
-            type_params: TypeParam::unconstrained(literal).wrap_vec(),
-            params: TypedName {
-                name: imports.identifier(LocalName::Generated("literal"))?,
-                type_: TypeScriptType::Intersection(vec![
-                    TypeScriptType::reference(literal),
-                    matches,
-                ]),
-            }
-            .wrap_vec(),
-            return_type: returns,
+    imports: &mut ModuleImports,
+) -> Result<FunctionSignature, IdentifierError> {
+    let literal = imports.identifier(LocalName::Generated(LITERAL_TYPE_PARAM))?;
+    let matches =
+        imports.generic_runtime_type(matches, vec![text, TypeScriptType::reference(literal)])?;
+    FunctionSignature {
+        name: imports.identifier(LocalName::Generated(ISO))?,
+        type_params: TypeParam::unconstrained(literal).wrap_vec(),
+        params: TypedName {
+            name: imports.identifier(LocalName::Generated("literal"))?,
+            type_: TypeScriptType::Intersection(vec![TypeScriptType::reference(literal), matches]),
         }
-        .wrap_ok()
+        .wrap_vec(),
+        return_type: returns,
     }
+    .wrap_ok()
 }
 
 fn field_overload(
