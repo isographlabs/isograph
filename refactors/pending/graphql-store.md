@@ -54,7 +54,7 @@ For the plan of `fn() => Foo`, the plugin returns one step, and core puts it bes
 ```ts
 // generated in the record plan of the `fn`, with an existing kind of step
 { kind: 'ConstructDisposableOpaqueField', field: checkOrFetch(operation), selfKey: null, data: null,
-  args: { graphqlStore: { kind: 'Global', name: 'graphqlStore' }, graphqlFetch: { kind: 'Global', name: 'graphqlFetch' } } },
+  args: [['graphqlStore', { kind: 'Global', name: 'graphqlStore' }], ['graphqlFetch', { kind: 'Global', name: 'graphqlFetch' }]] },
 // operation = { text: 'query { currentUser { id name email } }', normalizationAst: [{ kind: 'Linked', field: 'currentUser', selections: [/* id, name, email */] }] }
 ```
 
@@ -65,8 +65,9 @@ For the plan of `fn() => Foo`, the plugin returns one step, and core puts it bes
 // from crates/iso_value_check/src/plugin.rs. `Plugin` gets `pub steps: fn(&serde_json::Value, &[PluginFile<'_>], &PlanRecords) -> Result<Vec<AddedStep>, Diagnostic<()>>`.
 /// What the plan of one `fn` constructs on one record, as the author wrote it: the fields of the author and of every plugin, and no step that a plugin added. Selections that the plan merges are one.
 pub struct PlanRecords { pub fields: Vec<PlanSelection>, pub variants: BTreeMap<(EntityName, VariantName), PlanRecords> }
-pub struct PlanSelection { pub parent: EntityName, pub field: SelectableName, pub arguments: BTreeMap<VariableName, ArgumentValue<PlanVariable>>, pub records: PlanRecords }
-pub struct AddedStep { pub function: LibraryFunction, pub globals: BTreeMap<VariableName, EntityName>, pub variables: BTreeMap<VariableName, PlanVariable>, pub constant: serde_json::Value } // the generator prints `function(constant)` as the function of the step
+pub struct PlanSelection { pub parent: EntityName, pub field: SelectableName, pub arguments: Vec<(VariableName, ArgumentValue<PlanVariable>)>, pub records: PlanRecords } // `arguments` is in the order of the declaration
+pub struct AddedStep { pub function: LibraryFunction, pub arguments: Vec<(VariableName, AddedArgument)>, pub constant: serde_json::Value } // the generator prints `function(constant)` as the function of the step, and `arguments` as its `args`, in this order
+pub enum AddedArgument { Global(EntityName), Variable(PlanVariable) } // a global of the app with its entity, or a variable of the `fn`
 ```
 
 - Each plugin receives the same `PlanRecords` and returns only steps to add. A plugin never receives the steps of another plugin, and core adds the steps in the order of the plugins in the config. The globals of an added step count as globals of the `fn`, so TypeScript requires `graphqlFetch` where the app starts it.
@@ -93,8 +94,6 @@ One store: PageA sends its request. The check of PageB finds no `email` and send
 ## Open
 
 - The declared type of a scalar field. Its reader gets a cell of a `PromiseWrapper` of a `String`, and no declaration says that yet.
-- A link that changes after its first value. A page keeps the record that it first got.
-- A `fn` in a selection set on a record other than `Root`. The check works from any record. The text of the request needs a field of `Root` that returns the record, such as `node(id)`.
-- Loading again, also after an error that the store keeps. `errors` beside `data` are not kept.
-- A field of the plugin on a record that an author's field supplied, and a selection that selects itself without an end. The check does not reach the first, so its field waits forever. The second has no finite text.
+- A link that changes after its first value. A page keeps the record that it first got. Loading a record again is also open, also after an error that the store keeps, and `errors` beside `data` are not kept.
+- A `fn` in a selection set on a record other than `Root`. The check works from any record. The text of the request needs a field of `Root` that returns the record, such as `node(id)`.- A field of the plugin on a record that an author's field supplied, and a selection that selects itself without an end. The check does not reach the first, so its field waits forever. The second has no finite text.
 - A record without an ID has one key for every answer. `latestPrice { ticker }` and `latestPrice { price }` from two requests put the ticker of one answer beside the price of another. An older answer that arrives late overwrites newer values.
