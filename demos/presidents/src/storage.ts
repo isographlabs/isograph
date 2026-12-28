@@ -19,5 +19,5 @@ export function favoriteIds() {
         localStorage.getItem(key) === 'true',
     )
     .sort()
-    .map((key) => brand<PresidentId>(key.slice(favoritePrefix.length)));
+    .map((key) => brand<PresidentId>(Number(key.slice(favoritePrefix.length))));
 }

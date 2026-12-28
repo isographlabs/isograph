@@ -81,7 +81,7 @@ export type President = {
 } & {
   readonly [nominal]: readonly ['President'];
 };
-export type PresidentId = string & {
+export type PresidentId = number & {
   readonly [nominal]: readonly ['PresidentId'];
 };
 export type PresidentRef = {

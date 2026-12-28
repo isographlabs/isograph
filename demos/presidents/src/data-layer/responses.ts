@@ -44,7 +44,8 @@ const term1 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'George Washington',
+      // The IDs of presidents start at 101, so none is also the ID of a term.
+      id: 101,
       name: 'George Washington',
       portraitUrl: washingtonPortrait,
       portraitCredit: 'Painted by Gilbert Stuart in 1803',
@@ -61,7 +62,7 @@ const term2 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'John Adams',
+      id: 102,
       name: 'John Adams',
       portraitUrl: adamsPortrait,
       portraitCredit: 'Painted by Gilbert Stuart, about 1800 to 1815',
@@ -78,7 +79,7 @@ const term3 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Thomas Jefferson',
+      id: 103,
       name: 'Thomas Jefferson',
       portraitUrl: jeffersonPortrait,
       portraitCredit: 'Painted by Rembrandt Peale in 1800',
@@ -95,7 +96,7 @@ const term4 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'James Madison',
+      id: 104,
       name: 'James Madison',
       portraitUrl: madisonPortrait,
       portraitCredit: 'Painted by John Vanderlyn in 1816',
@@ -112,7 +113,7 @@ const term5 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'James Monroe',
+      id: 105,
       name: 'James Monroe',
       portraitUrl: monroePortrait,
       portraitCredit: 'Painted by Samuel F. B. Morse, about 1819',
@@ -129,7 +130,7 @@ const term6 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'John Quincy Adams',
+      id: 106,
       name: 'John Quincy Adams',
       portraitUrl: quincyAdamsPortrait,
       portraitCredit: 'Painted by George P. A. Healy in 1858',
@@ -146,7 +147,7 @@ const term7 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Andrew Jackson',
+      id: 107,
       name: 'Andrew Jackson',
       portraitUrl: jacksonPortrait,
       portraitCredit: 'Painted by Ralph E. W. Earl',
@@ -163,7 +164,7 @@ const term8 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Martin Van Buren',
+      id: 108,
       name: 'Martin Van Buren',
       portraitUrl: vanBurenPortrait,
       portraitCredit: 'Painted by George P. A. Healy in 1858',
@@ -190,7 +191,7 @@ const term9 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'William Henry Harrison',
+      id: 109,
       name: 'William Henry Harrison',
       portraitUrl: harrisonPortrait,
       portraitCredit: 'Painted by Albert Gallatin Hoit in 1840',
@@ -207,7 +208,7 @@ const term10 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'John Tyler',
+      id: 110,
       name: 'John Tyler',
       portraitUrl: tylerPortrait,
       portraitCredit: 'Painted by George P. A. Healy in 1859',
@@ -224,7 +225,7 @@ const term11 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'James K. Polk',
+      id: 111,
       name: 'James K. Polk',
       portraitUrl: polkPortrait,
       portraitCredit:
@@ -252,7 +253,7 @@ const term12 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Zachary Taylor',
+      id: 112,
       name: 'Zachary Taylor',
       portraitUrl: taylorPortrait,
       portraitCredit: 'Painted by Joseph Henry Bush in 1848',
@@ -269,7 +270,7 @@ const term13 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Millard Fillmore',
+      id: 113,
       name: 'Millard Fillmore',
       portraitUrl: fillmorePortrait,
       portraitCredit: 'Painted by George P. A. Healy in 1857',
@@ -286,7 +287,7 @@ const term14 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Franklin Pierce',
+      id: 114,
       name: 'Franklin Pierce',
       portraitUrl: piercePortrait,
       portraitCredit: 'Painted by George P. A. Healy in 1858',
@@ -303,7 +304,7 @@ const term15 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'James Buchanan',
+      id: 115,
       name: 'James Buchanan',
       portraitUrl: buchananPortrait,
       portraitCredit: 'Painted by George P. A. Healy in 1859',
@@ -330,7 +331,7 @@ const term16 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Abraham Lincoln',
+      id: 116,
       name: 'Abraham Lincoln',
       portraitUrl: lincolnPortrait,
       portraitCredit: 'Painted by George P. A. Healy in 1869',
@@ -347,7 +348,7 @@ const term17 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Andrew Johnson',
+      id: 117,
       name: 'Andrew Johnson',
       portraitUrl: johnsonPortrait,
       portraitCredit: 'Painted by Washington Bogart Cooper, after 1866',
@@ -364,7 +365,7 @@ const term18 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Ulysses S. Grant',
+      id: 118,
       name: 'Ulysses S. Grant',
       portraitUrl: grantPortrait,
       portraitCredit: 'Painted by Thomas Le Clear, between 1875 and 1885',
@@ -381,7 +382,7 @@ const term19 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Rutherford B. Hayes',
+      id: 119,
       name: 'Rutherford B. Hayes',
       portraitUrl: hayesPortrait,
       portraitCredit: 'Painted by Daniel Huntington in 1884',
@@ -408,7 +409,7 @@ const term20 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'James A. Garfield',
+      id: 120,
       name: 'James A. Garfield',
       portraitUrl: garfieldPortrait,
       portraitCredit: 'Painted by Calvin Curtis in 1881',
@@ -425,7 +426,7 @@ const term21 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Chester A. Arthur',
+      id: 121,
       name: 'Chester A. Arthur',
       portraitUrl: arthurPortrait,
       portraitCredit: 'Painted by Daniel Huntington in 1885',
@@ -442,7 +443,7 @@ const term22 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Grover Cleveland',
+      id: 122,
       name: 'Grover Cleveland',
       portraitUrl: clevelandPortrait,
       portraitCredit: 'Painted by Eastman Johnson in 1884',
@@ -462,7 +463,7 @@ const term23 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Benjamin Harrison',
+      id: 123,
       name: 'Benjamin Harrison',
       portraitUrl: benjaminHarrisonPortrait,
       portraitCredit: 'Painted by Eastman Johnson in 1895',
@@ -479,7 +480,7 @@ const term24 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Grover Cleveland',
+      id: 122,
       name: 'Grover Cleveland',
       portraitUrl: clevelandPortrait,
       portraitCredit: 'Painted by Eastman Johnson in 1884',
@@ -509,7 +510,7 @@ const term25 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'William McKinley',
+      id: 124,
       name: 'William McKinley',
       portraitUrl: mckinleyPortrait,
       portraitCredit: 'Painted by Harriet Anderson Stubbs Murphy in 1902',
@@ -526,7 +527,7 @@ const term26 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Theodore Roosevelt',
+      id: 125,
       name: 'Theodore Roosevelt',
       portraitUrl: rooseveltPortrait,
       portraitCredit: 'Painted by John Singer Sargent in 1903',
@@ -543,7 +544,7 @@ const term27 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'William Howard Taft',
+      id: 126,
       name: 'William Howard Taft',
       portraitUrl: taftPortrait,
       portraitCredit: 'Painted by Anders Zorn in 1911',
@@ -560,7 +561,7 @@ const term28 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Woodrow Wilson',
+      id: 127,
       name: 'Woodrow Wilson',
       portraitUrl: wilsonPortrait,
       portraitCredit: 'Painted by Frank Graham Cootes in 1913',
@@ -587,7 +588,7 @@ const term29 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Warren G. Harding',
+      id: 128,
       name: 'Warren G. Harding',
       portraitUrl: hardingPortrait,
       portraitCredit: 'Painted by Edmund Hodgson Smart in June 1922',
@@ -604,7 +605,7 @@ const term30 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Calvin Coolidge',
+      id: 129,
       name: 'Calvin Coolidge',
       portraitUrl: coolidgePortrait,
       portraitCredit: 'Painted by Philip de László in 1926',
@@ -621,7 +622,7 @@ const term31 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Herbert Hoover',
+      id: 130,
       name: 'Herbert Hoover',
       portraitUrl: hooverPortrait,
       portraitCredit: 'Painted by Edmund Charles Tarbell in 1921',
@@ -648,7 +649,7 @@ const term32 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Franklin D. Roosevelt',
+      id: 131,
       name: 'Franklin D. Roosevelt',
       portraitUrl: franklinRooseveltPortrait,
       portraitCredit: 'Painted by Douglas Chandor in 1945',
@@ -665,7 +666,7 @@ const term33 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Harry S. Truman',
+      id: 132,
       name: 'Harry S. Truman',
       portraitUrl: trumanPortrait,
       portraitCredit: 'Painted by Greta Kempton in 1947',
@@ -682,7 +683,7 @@ const term34 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Dwight D. Eisenhower',
+      id: 133,
       name: 'Dwight D. Eisenhower',
       portraitUrl: eisenhowerPortrait,
       portraitCredit: 'Painted by Thomas Edgar Stephens in 1947',
@@ -709,7 +710,7 @@ const term35 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'John F. Kennedy',
+      id: 134,
       name: 'John F. Kennedy',
       portraitUrl: kennedyPortrait,
       portraitCredit: 'Painted by Aaron Shikler in 1970',
@@ -726,7 +727,7 @@ const term36 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Lyndon B. Johnson',
+      id: 135,
       name: 'Lyndon B. Johnson',
       portraitUrl: lyndonJohnsonPortrait,
       portraitCredit: 'Painted by Elizabeth Shoumatoff in 1968',
@@ -750,7 +751,7 @@ const term37 = {
   president: {
     kind: 'PresidentRef.Record',
     value: {
-      id: 'Richard Nixon',
+      id: 136,
       name: 'Richard Nixon',
       portraitUrl: nixonPortrait,
       portraitCredit: 'Painted by James Anthony Wills in 1984',
@@ -800,7 +801,7 @@ export const terms = [
 ];
 
 const washington = {
-  id: 'George Washington',
+  id: 101,
   name: 'George Washington',
   portraitUrl: washingtonPortrait,
   portraitCredit: 'Painted by Gilbert Stuart in 1803',
@@ -812,14 +813,14 @@ const washington = {
         start: 1789,
         end: 1797,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'George Washington' },
+        president: { kind: 'PresidentRef.Id', value: 101 },
       },
     },
   ],
 };
 
 const adams = {
-  id: 'John Adams',
+  id: 102,
   name: 'John Adams',
   portraitUrl: adamsPortrait,
   portraitCredit: 'Painted by Gilbert Stuart, about 1800 to 1815',
@@ -831,14 +832,14 @@ const adams = {
         start: 1797,
         end: 1801,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'John Adams' },
+        president: { kind: 'PresidentRef.Id', value: 102 },
       },
     },
   ],
 };
 
 const jefferson = {
-  id: 'Thomas Jefferson',
+  id: 103,
   name: 'Thomas Jefferson',
   portraitUrl: jeffersonPortrait,
   portraitCredit: 'Painted by Rembrandt Peale in 1800',
@@ -850,14 +851,14 @@ const jefferson = {
         start: 1801,
         end: 1809,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Thomas Jefferson' },
+        president: { kind: 'PresidentRef.Id', value: 103 },
       },
     },
   ],
 };
 
 const madison = {
-  id: 'James Madison',
+  id: 104,
   name: 'James Madison',
   portraitUrl: madisonPortrait,
   portraitCredit: 'Painted by John Vanderlyn in 1816',
@@ -869,14 +870,14 @@ const madison = {
         start: 1809,
         end: 1817,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'James Madison' },
+        president: { kind: 'PresidentRef.Id', value: 104 },
       },
     },
   ],
 };
 
 const monroe = {
-  id: 'James Monroe',
+  id: 105,
   name: 'James Monroe',
   portraitUrl: monroePortrait,
   portraitCredit: 'Painted by Samuel F. B. Morse, about 1819',
@@ -888,14 +889,14 @@ const monroe = {
         start: 1817,
         end: 1825,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'James Monroe' },
+        president: { kind: 'PresidentRef.Id', value: 105 },
       },
     },
   ],
 };
 
 const quincyAdams = {
-  id: 'John Quincy Adams',
+  id: 106,
   name: 'John Quincy Adams',
   portraitUrl: quincyAdamsPortrait,
   portraitCredit: 'Painted by George P. A. Healy in 1858',
@@ -907,14 +908,14 @@ const quincyAdams = {
         start: 1825,
         end: 1829,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'John Quincy Adams' },
+        president: { kind: 'PresidentRef.Id', value: 106 },
       },
     },
   ],
 };
 
 const jackson = {
-  id: 'Andrew Jackson',
+  id: 107,
   name: 'Andrew Jackson',
   portraitUrl: jacksonPortrait,
   portraitCredit: 'Painted by Ralph E. W. Earl',
@@ -926,14 +927,14 @@ const jackson = {
         start: 1829,
         end: 1837,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Andrew Jackson' },
+        president: { kind: 'PresidentRef.Id', value: 107 },
       },
     },
   ],
 };
 
 const vanBuren = {
-  id: 'Martin Van Buren',
+  id: 108,
   name: 'Martin Van Buren',
   portraitUrl: vanBurenPortrait,
   portraitCredit: 'Painted by George P. A. Healy in 1858',
@@ -945,14 +946,14 @@ const vanBuren = {
         start: 1837,
         end: 1841,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Martin Van Buren' },
+        president: { kind: 'PresidentRef.Id', value: 108 },
       },
     },
   ],
 };
 
 const harrison = {
-  id: 'William Henry Harrison',
+  id: 109,
   name: 'William Henry Harrison',
   portraitUrl: harrisonPortrait,
   portraitCredit: 'Painted by Albert Gallatin Hoit in 1840',
@@ -974,14 +975,14 @@ const harrison = {
             },
           },
         },
-        president: { kind: 'PresidentRef.Id', value: 'William Henry Harrison' },
+        president: { kind: 'PresidentRef.Id', value: 109 },
       },
     },
   ],
 };
 
 const tyler = {
-  id: 'John Tyler',
+  id: 110,
   name: 'John Tyler',
   portraitUrl: tylerPortrait,
   portraitCredit: 'Painted by George P. A. Healy in 1859',
@@ -993,14 +994,14 @@ const tyler = {
         start: 1841,
         end: 1845,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'John Tyler' },
+        president: { kind: 'PresidentRef.Id', value: 110 },
       },
     },
   ],
 };
 
 const polk = {
-  id: 'James K. Polk',
+  id: 111,
   name: 'James K. Polk',
   portraitUrl: polkPortrait,
   portraitCredit: 'Painted by George P. A. Healy in January and February 1846',
@@ -1012,14 +1013,14 @@ const polk = {
         start: 1845,
         end: 1849,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'James K. Polk' },
+        president: { kind: 'PresidentRef.Id', value: 111 },
       },
     },
   ],
 };
 
 const taylor = {
-  id: 'Zachary Taylor',
+  id: 112,
   name: 'Zachary Taylor',
   portraitUrl: taylorPortrait,
   portraitCredit: 'Painted by Joseph Henry Bush in 1848',
@@ -1041,14 +1042,14 @@ const taylor = {
             },
           },
         },
-        president: { kind: 'PresidentRef.Id', value: 'Zachary Taylor' },
+        president: { kind: 'PresidentRef.Id', value: 112 },
       },
     },
   ],
 };
 
 const fillmore = {
-  id: 'Millard Fillmore',
+  id: 113,
   name: 'Millard Fillmore',
   portraitUrl: fillmorePortrait,
   portraitCredit: 'Painted by George P. A. Healy in 1857',
@@ -1060,14 +1061,14 @@ const fillmore = {
         start: 1850,
         end: 1853,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Millard Fillmore' },
+        president: { kind: 'PresidentRef.Id', value: 113 },
       },
     },
   ],
 };
 
 const pierce = {
-  id: 'Franklin Pierce',
+  id: 114,
   name: 'Franklin Pierce',
   portraitUrl: piercePortrait,
   portraitCredit: 'Painted by George P. A. Healy in 1858',
@@ -1079,14 +1080,14 @@ const pierce = {
         start: 1853,
         end: 1857,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Franklin Pierce' },
+        president: { kind: 'PresidentRef.Id', value: 114 },
       },
     },
   ],
 };
 
 const buchanan = {
-  id: 'James Buchanan',
+  id: 115,
   name: 'James Buchanan',
   portraitUrl: buchananPortrait,
   portraitCredit: 'Painted by George P. A. Healy in 1859',
@@ -1098,14 +1099,14 @@ const buchanan = {
         start: 1857,
         end: 1861,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'James Buchanan' },
+        president: { kind: 'PresidentRef.Id', value: 115 },
       },
     },
   ],
 };
 
 const lincoln = {
-  id: 'Abraham Lincoln',
+  id: 116,
   name: 'Abraham Lincoln',
   portraitUrl: lincolnPortrait,
   portraitCredit: 'Painted by George P. A. Healy in 1869',
@@ -1127,14 +1128,14 @@ const lincoln = {
             },
           },
         },
-        president: { kind: 'PresidentRef.Id', value: 'Abraham Lincoln' },
+        president: { kind: 'PresidentRef.Id', value: 116 },
       },
     },
   ],
 };
 
 const johnson = {
-  id: 'Andrew Johnson',
+  id: 117,
   name: 'Andrew Johnson',
   portraitUrl: johnsonPortrait,
   portraitCredit: 'Painted by Washington Bogart Cooper, after 1866',
@@ -1146,14 +1147,14 @@ const johnson = {
         start: 1865,
         end: 1869,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Andrew Johnson' },
+        president: { kind: 'PresidentRef.Id', value: 117 },
       },
     },
   ],
 };
 
 const grant = {
-  id: 'Ulysses S. Grant',
+  id: 118,
   name: 'Ulysses S. Grant',
   portraitUrl: grantPortrait,
   portraitCredit: 'Painted by Thomas Le Clear, between 1875 and 1885',
@@ -1165,14 +1166,14 @@ const grant = {
         start: 1869,
         end: 1877,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Ulysses S. Grant' },
+        president: { kind: 'PresidentRef.Id', value: 118 },
       },
     },
   ],
 };
 
 const hayes = {
-  id: 'Rutherford B. Hayes',
+  id: 119,
   name: 'Rutherford B. Hayes',
   portraitUrl: hayesPortrait,
   portraitCredit: 'Painted by Daniel Huntington in 1884',
@@ -1184,14 +1185,14 @@ const hayes = {
         start: 1877,
         end: 1881,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Rutherford B. Hayes' },
+        president: { kind: 'PresidentRef.Id', value: 119 },
       },
     },
   ],
 };
 
 const garfield = {
-  id: 'James A. Garfield',
+  id: 120,
   name: 'James A. Garfield',
   portraitUrl: garfieldPortrait,
   portraitCredit: 'Painted by Calvin Curtis in 1881',
@@ -1213,14 +1214,14 @@ const garfield = {
             },
           },
         },
-        president: { kind: 'PresidentRef.Id', value: 'James A. Garfield' },
+        president: { kind: 'PresidentRef.Id', value: 120 },
       },
     },
   ],
 };
 
 const arthur = {
-  id: 'Chester A. Arthur',
+  id: 121,
   name: 'Chester A. Arthur',
   portraitUrl: arthurPortrait,
   portraitCredit: 'Painted by Daniel Huntington in 1885',
@@ -1232,14 +1233,14 @@ const arthur = {
         start: 1881,
         end: 1885,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Chester A. Arthur' },
+        president: { kind: 'PresidentRef.Id', value: 121 },
       },
     },
   ],
 };
 
 const cleveland = {
-  id: 'Grover Cleveland',
+  id: 122,
   name: 'Grover Cleveland',
   portraitUrl: clevelandPortrait,
   portraitCredit: 'Painted by Eastman Johnson in 1884',
@@ -1251,7 +1252,7 @@ const cleveland = {
         start: 1885,
         end: 1889,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Grover Cleveland' },
+        president: { kind: 'PresidentRef.Id', value: 122 },
       },
     },
     {
@@ -1261,14 +1262,14 @@ const cleveland = {
         start: 1893,
         end: 1897,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Grover Cleveland' },
+        president: { kind: 'PresidentRef.Id', value: 122 },
       },
     },
   ],
 };
 
 const benjaminHarrison = {
-  id: 'Benjamin Harrison',
+  id: 123,
   name: 'Benjamin Harrison',
   portraitUrl: benjaminHarrisonPortrait,
   portraitCredit: 'Painted by Eastman Johnson in 1895',
@@ -1280,14 +1281,14 @@ const benjaminHarrison = {
         start: 1889,
         end: 1893,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Benjamin Harrison' },
+        president: { kind: 'PresidentRef.Id', value: 123 },
       },
     },
   ],
 };
 
 const mckinley = {
-  id: 'William McKinley',
+  id: 124,
   name: 'William McKinley',
   portraitUrl: mckinleyPortrait,
   portraitCredit: 'Painted by Harriet Anderson Stubbs Murphy in 1902',
@@ -1309,14 +1310,14 @@ const mckinley = {
             },
           },
         },
-        president: { kind: 'PresidentRef.Id', value: 'William McKinley' },
+        president: { kind: 'PresidentRef.Id', value: 124 },
       },
     },
   ],
 };
 
 const roosevelt = {
-  id: 'Theodore Roosevelt',
+  id: 125,
   name: 'Theodore Roosevelt',
   portraitUrl: rooseveltPortrait,
   portraitCredit: 'Painted by John Singer Sargent in 1903',
@@ -1328,14 +1329,14 @@ const roosevelt = {
         start: 1901,
         end: 1909,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Theodore Roosevelt' },
+        president: { kind: 'PresidentRef.Id', value: 125 },
       },
     },
   ],
 };
 
 const taft = {
-  id: 'William Howard Taft',
+  id: 126,
   name: 'William Howard Taft',
   portraitUrl: taftPortrait,
   portraitCredit: 'Painted by Anders Zorn in 1911',
@@ -1347,14 +1348,14 @@ const taft = {
         start: 1909,
         end: 1913,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'William Howard Taft' },
+        president: { kind: 'PresidentRef.Id', value: 126 },
       },
     },
   ],
 };
 
 const wilson = {
-  id: 'Woodrow Wilson',
+  id: 127,
   name: 'Woodrow Wilson',
   portraitUrl: wilsonPortrait,
   portraitCredit: 'Painted by Frank Graham Cootes in 1913',
@@ -1366,14 +1367,14 @@ const wilson = {
         start: 1913,
         end: 1921,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Woodrow Wilson' },
+        president: { kind: 'PresidentRef.Id', value: 127 },
       },
     },
   ],
 };
 
 const harding = {
-  id: 'Warren G. Harding',
+  id: 128,
   name: 'Warren G. Harding',
   portraitUrl: hardingPortrait,
   portraitCredit: 'Painted by Edmund Hodgson Smart in June 1922',
@@ -1395,14 +1396,14 @@ const harding = {
             },
           },
         },
-        president: { kind: 'PresidentRef.Id', value: 'Warren G. Harding' },
+        president: { kind: 'PresidentRef.Id', value: 128 },
       },
     },
   ],
 };
 
 const coolidge = {
-  id: 'Calvin Coolidge',
+  id: 129,
   name: 'Calvin Coolidge',
   portraitUrl: coolidgePortrait,
   portraitCredit: 'Painted by Philip de László in 1926',
@@ -1414,14 +1415,14 @@ const coolidge = {
         start: 1923,
         end: 1929,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Calvin Coolidge' },
+        president: { kind: 'PresidentRef.Id', value: 129 },
       },
     },
   ],
 };
 
 const hoover = {
-  id: 'Herbert Hoover',
+  id: 130,
   name: 'Herbert Hoover',
   portraitUrl: hooverPortrait,
   portraitCredit: 'Painted by Edmund Charles Tarbell in 1921',
@@ -1433,14 +1434,14 @@ const hoover = {
         start: 1929,
         end: 1933,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Herbert Hoover' },
+        president: { kind: 'PresidentRef.Id', value: 130 },
       },
     },
   ],
 };
 
 const franklinRoosevelt = {
-  id: 'Franklin D. Roosevelt',
+  id: 131,
   name: 'Franklin D. Roosevelt',
   portraitUrl: franklinRooseveltPortrait,
   portraitCredit: 'Painted by Douglas Chandor in 1945',
@@ -1462,14 +1463,14 @@ const franklinRoosevelt = {
             },
           },
         },
-        president: { kind: 'PresidentRef.Id', value: 'Franklin D. Roosevelt' },
+        president: { kind: 'PresidentRef.Id', value: 131 },
       },
     },
   ],
 };
 
 const truman = {
-  id: 'Harry S. Truman',
+  id: 132,
   name: 'Harry S. Truman',
   portraitUrl: trumanPortrait,
   portraitCredit: 'Painted by Greta Kempton in 1947',
@@ -1481,14 +1482,14 @@ const truman = {
         start: 1945,
         end: 1953,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Harry S. Truman' },
+        president: { kind: 'PresidentRef.Id', value: 132 },
       },
     },
   ],
 };
 
 const eisenhower = {
-  id: 'Dwight D. Eisenhower',
+  id: 133,
   name: 'Dwight D. Eisenhower',
   portraitUrl: eisenhowerPortrait,
   portraitCredit: 'Painted by Thomas Edgar Stephens in 1947',
@@ -1500,14 +1501,14 @@ const eisenhower = {
         start: 1953,
         end: 1961,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Dwight D. Eisenhower' },
+        president: { kind: 'PresidentRef.Id', value: 133 },
       },
     },
   ],
 };
 
 const kennedy = {
-  id: 'John F. Kennedy',
+  id: 134,
   name: 'John F. Kennedy',
   portraitUrl: kennedyPortrait,
   portraitCredit: 'Painted by Aaron Shikler in 1970',
@@ -1529,14 +1530,14 @@ const kennedy = {
             },
           },
         },
-        president: { kind: 'PresidentRef.Id', value: 'John F. Kennedy' },
+        president: { kind: 'PresidentRef.Id', value: 134 },
       },
     },
   ],
 };
 
 const lyndonJohnson = {
-  id: 'Lyndon B. Johnson',
+  id: 135,
   name: 'Lyndon B. Johnson',
   portraitUrl: lyndonJohnsonPortrait,
   portraitCredit: 'Painted by Elizabeth Shoumatoff in 1968',
@@ -1548,14 +1549,14 @@ const lyndonJohnson = {
         start: 1963,
         end: 1969,
         termEnd: { kind: 'TermEnd.Completed', value: null },
-        president: { kind: 'PresidentRef.Id', value: 'Lyndon B. Johnson' },
+        president: { kind: 'PresidentRef.Id', value: 135 },
       },
     },
   ],
 };
 
 const nixon = {
-  id: 'Richard Nixon',
+  id: 136,
   name: 'Richard Nixon',
   portraitUrl: nixonPortrait,
   portraitCredit: 'Painted by James Anthony Wills in 1984',
@@ -1574,7 +1575,7 @@ const nixon = {
               'https://www.archives.gov/files/historical-docs/doc-content/images/nixon-resignation-letter.pdf',
           },
         },
-        president: { kind: 'PresidentRef.Id', value: 'Richard Nixon' },
+        president: { kind: 'PresidentRef.Id', value: 136 },
       },
     },
   ],
@@ -1736,319 +1737,314 @@ export const responses: Readonly<Record<string, unknown>> = {
     lyndonJohnson,
     nixon,
   ],
-  '/presidents/George%20Washington': washington,
-  '/presidents/John%20Adams': adams,
-  '/presidents/Thomas%20Jefferson': jefferson,
-  '/presidents/James%20Madison': madison,
-  '/presidents/James%20Monroe': monroe,
-  '/presidents/John%20Quincy%20Adams': quincyAdams,
-  '/presidents/Andrew%20Jackson': jackson,
-  '/presidents/Martin%20Van%20Buren': vanBuren,
-  '/presidents/William%20Henry%20Harrison': harrison,
-  '/presidents/John%20Tyler': tyler,
-  '/presidents/James%20K.%20Polk': polk,
-  '/presidents/Zachary%20Taylor': taylor,
-  '/presidents/Millard%20Fillmore': fillmore,
-  '/presidents/Franklin%20Pierce': pierce,
-  '/presidents/James%20Buchanan': buchanan,
-  '/presidents/Abraham%20Lincoln': lincoln,
-  '/presidents/Andrew%20Johnson': johnson,
-  '/presidents/Ulysses%20S.%20Grant': grant,
-  '/presidents/Rutherford%20B.%20Hayes': hayes,
-  '/presidents/James%20A.%20Garfield': garfield,
-  '/presidents/Chester%20A.%20Arthur': arthur,
-  '/presidents/Grover%20Cleveland': cleveland,
-  '/presidents/Benjamin%20Harrison': benjaminHarrison,
-  '/presidents/William%20McKinley': mckinley,
-  '/presidents/Theodore%20Roosevelt': roosevelt,
-  '/presidents/William%20Howard%20Taft': taft,
-  '/presidents/Woodrow%20Wilson': wilson,
-  '/presidents/Warren%20G.%20Harding': harding,
-  '/presidents/Calvin%20Coolidge': coolidge,
-  '/presidents/Herbert%20Hoover': hoover,
-  '/presidents/Franklin%20D.%20Roosevelt': franklinRoosevelt,
-  '/presidents/Harry%20S.%20Truman': truman,
-  '/presidents/Dwight%20D.%20Eisenhower': eisenhower,
-  '/presidents/John%20F.%20Kennedy': kennedy,
-  '/presidents/Lyndon%20B.%20Johnson': lyndonJohnson,
-  '/presidents/Richard%20Nixon': nixon,
+  '/presidents/101': washington,
+  '/presidents/102': adams,
+  '/presidents/103': jefferson,
+  '/presidents/104': madison,
+  '/presidents/105': monroe,
+  '/presidents/106': quincyAdams,
+  '/presidents/107': jackson,
+  '/presidents/108': vanBuren,
+  '/presidents/109': harrison,
+  '/presidents/110': tyler,
+  '/presidents/111': polk,
+  '/presidents/112': taylor,
+  '/presidents/113': fillmore,
+  '/presidents/114': pierce,
+  '/presidents/115': buchanan,
+  '/presidents/116': lincoln,
+  '/presidents/117': johnson,
+  '/presidents/118': grant,
+  '/presidents/119': hayes,
+  '/presidents/120': garfield,
+  '/presidents/121': arthur,
+  '/presidents/122': cleveland,
+  '/presidents/123': benjaminHarrison,
+  '/presidents/124': mckinley,
+  '/presidents/125': roosevelt,
+  '/presidents/126': taft,
+  '/presidents/127': wilson,
+  '/presidents/128': harding,
+  '/presidents/129': coolidge,
+  '/presidents/130': hoover,
+  '/presidents/131': franklinRoosevelt,
+  '/presidents/132': truman,
+  '/presidents/133': eisenhower,
+  '/presidents/134': kennedy,
+  '/presidents/135': lyndonJohnson,
+  '/presidents/136': nixon,
 
-  '/fun-fact?id=George+Washington':
+  '/fun-fact?id=101':
     'George Washington is the only president whom the electors chose unanimously.',
-  '/fun-fact?id=John+Adams':
+  '/fun-fact?id=102':
     'John Adams was the first president to live in the White House.',
-  '/fun-fact?id=Thomas+Jefferson':
+  '/fun-fact?id=103':
     'Thomas Jefferson wrote his own epitaph, and it does not mention that he was president.',
-  '/fun-fact?id=James+Madison':
+  '/fun-fact?id=104':
     'James Madison, at five feet four inches, was the shortest president.',
-  '/fun-fact?id=James+Monroe':
+  '/fun-fact?id=105':
     'James Monroe was the third president to die on Independence Day.',
-  '/fun-fact?id=John+Quincy+Adams':
+  '/fun-fact?id=106':
     'John Quincy Adams was the first president whose father had also been president.',
-  '/fun-fact?id=Andrew+Jackson':
+  '/fun-fact?id=107':
     'Andrew Jackson killed Charles Dickinson in a duel in 1806.',
-  '/fun-fact?id=Martin+Van+Buren':
+  '/fun-fact?id=108':
     'Martin Van Buren is the only president whose first language was not English. He grew up speaking Dutch.',
-  '/fun-fact?id=William+Henry+Harrison':
+  '/fun-fact?id=109':
     'William Henry Harrison died after 31 days in office, the shortest presidency.',
-  '/fun-fact?id=John+Tyler':
+  '/fun-fact?id=110':
     'John Tyler had 15 children, more than any other president.',
-  '/fun-fact?id=James+K.+Polk':
+  '/fun-fact?id=111':
     'James K. Polk promised to serve only one term, and he kept the promise.',
-  '/fun-fact?id=Zachary+Taylor':
+  '/fun-fact?id=112':
     'Zachary Taylor had never voted before 1848, the year he was elected president.',
-  '/fun-fact?id=Millard+Fillmore':
+  '/fun-fact?id=113':
     'Millard Fillmore was the last president who belonged to the Whig Party while in office.',
-  '/fun-fact?id=Franklin+Pierce':
+  '/fun-fact?id=114':
     'Franklin Pierce was the first president to deliver his inaugural address from memory.',
-  '/fun-fact?id=James+Buchanan':
-    'James Buchanan is the only president who never married.',
-  '/fun-fact?id=Abraham+Lincoln':
+  '/fun-fact?id=115': 'James Buchanan is the only president who never married.',
+  '/fun-fact?id=116':
     'Abraham Lincoln is the only president who held a patent. It covered a device that floats riverboats over shallow water.',
-  '/fun-fact?id=Andrew+Johnson':
+  '/fun-fact?id=117':
     'Andrew Johnson worked as a tailor before he entered politics.',
-  '/fun-fact?id=Ulysses+S.+Grant':
-    'Ulysses S. Grant was born Hiram Ulysses Grant.',
-  '/fun-fact?id=Rutherford+B.+Hayes':
+  '/fun-fact?id=118': 'Ulysses S. Grant was born Hiram Ulysses Grant.',
+  '/fun-fact?id=119':
     'Rutherford B. Hayes was the first president to take the oath of office in the White House.',
-  '/fun-fact?id=James+A.+Garfield':
+  '/fun-fact?id=120':
     'James A. Garfield published his own proof of the Pythagorean theorem in 1876.',
-  '/fun-fact?id=Chester+A.+Arthur':
+  '/fun-fact?id=121':
     'Chester A. Arthur had the White House remodeled, with a fifty-foot glass screen by Louis Comfort Tiffany.',
-  '/fun-fact?id=Grover+Cleveland':
+  '/fun-fact?id=122':
     'Grover Cleveland married in the Blue Room of the White House in 1886, during his first term.',
-  '/fun-fact?id=Benjamin+Harrison':
+  '/fun-fact?id=123':
     'Benjamin Harrison brought electricity to the White House, but he and his wife feared the light switches.',
-  '/fun-fact?id=William+McKinley':
+  '/fun-fact?id=124':
     'William McKinley campaigned in 1896 from his front porch in Canton, Ohio.',
-  '/fun-fact?id=Theodore+Roosevelt':
+  '/fun-fact?id=125':
     'Theodore Roosevelt won the 1906 Nobel Peace Prize for helping to end the Russo-Japanese War.',
-  '/fun-fact?id=William+Howard+Taft':
+  '/fun-fact?id=126':
     'William Howard Taft is the only person to have been both president and chief justice.',
-  '/fun-fact?id=Woodrow+Wilson':
-    'Woodrow Wilson is the only president who earned a PhD.',
-  '/fun-fact?id=Warren+G.+Harding':
+  '/fun-fact?id=127': 'Woodrow Wilson is the only president who earned a PhD.',
+  '/fun-fact?id=128':
     'Warren G. Harding was the first sitting senator elected president.',
-  '/fun-fact?id=Calvin+Coolidge':
+  '/fun-fact?id=129':
     'Calvin Coolidge is the only president born on Independence Day.',
-  '/fun-fact?id=Herbert+Hoover':
+  '/fun-fact?id=130':
     'Herbert Hoover developed gold mines in China before he entered politics.',
-  '/fun-fact?id=Franklin+D.+Roosevelt':
+  '/fun-fact?id=131':
     'Franklin D. Roosevelt is the only president who served more than two terms.',
-  '/fun-fact?id=Harry+S.+Truman':
+  '/fun-fact?id=132':
     'The S in Harry S. Truman does not stand for any one name.',
-  '/fun-fact?id=Dwight+D.+Eisenhower':
+  '/fun-fact?id=133':
     'Dwight D. Eisenhower had golf balls painted black so that he could see them against snow.',
-  '/fun-fact?id=John+F.+Kennedy':
+  '/fun-fact?id=134':
     'John F. Kennedy, at 43, was the youngest person elected president.',
-  '/fun-fact?id=Lyndon+B.+Johnson':
+  '/fun-fact?id=135':
     'Lyndon B. Johnson took the oath of office aboard Air Force One.',
-  '/fun-fact?id=Richard+Nixon':
-    'Richard Nixon was the first president to visit Israel.',
+  '/fun-fact?id=136': 'Richard Nixon was the first president to visit Israel.',
 
-  '/birthplace?id=George+Washington': 'Westmoreland County, Virginia',
-  '/birthplace?id=John+Adams': 'Braintree, Massachusetts',
-  '/birthplace?id=Thomas+Jefferson': 'Shadwell, Virginia',
-  '/birthplace?id=James+Madison': 'Port Conway, Virginia',
-  '/birthplace?id=James+Monroe': 'Westmoreland County, Virginia',
-  '/birthplace?id=John+Quincy+Adams': 'Braintree, Massachusetts',
-  '/birthplace?id=Andrew+Jackson':
-    'the Waxhaws, on the border of the Carolinas',
-  '/birthplace?id=Martin+Van+Buren': 'Kinderhook, New York',
-  '/birthplace?id=William+Henry+Harrison': 'Charles City County, Virginia',
-  '/birthplace?id=John+Tyler': 'Charles City County, Virginia',
-  '/birthplace?id=James+K.+Polk': 'Pineville, North Carolina',
-  '/birthplace?id=Zachary+Taylor': 'Orange County, Virginia',
-  '/birthplace?id=Millard+Fillmore': 'Cayuga County, New York',
-  '/birthplace?id=Franklin+Pierce': 'Hillsborough, New Hampshire',
-  '/birthplace?id=James+Buchanan': 'Cove Gap, Pennsylvania',
-  '/birthplace?id=Abraham+Lincoln': 'Hodgenville, Kentucky',
-  '/birthplace?id=Andrew+Johnson': 'Raleigh, North Carolina',
-  '/birthplace?id=Ulysses+S.+Grant': 'Point Pleasant, Ohio',
-  '/birthplace?id=Rutherford+B.+Hayes': 'Delaware, Ohio',
-  '/birthplace?id=James+A.+Garfield': 'Moreland Hills, Ohio',
-  '/birthplace?id=Chester+A.+Arthur': 'Fairfield, Vermont',
-  '/birthplace?id=Grover+Cleveland': 'Caldwell, New Jersey',
-  '/birthplace?id=Benjamin+Harrison': 'North Bend, Ohio',
-  '/birthplace?id=William+McKinley': 'Niles, Ohio',
-  '/birthplace?id=Theodore+Roosevelt': 'New York City',
-  '/birthplace?id=William+Howard+Taft': 'Cincinnati, Ohio',
-  '/birthplace?id=Woodrow+Wilson': 'Staunton, Virginia',
-  '/birthplace?id=Warren+G.+Harding': 'Blooming Grove, Ohio',
-  '/birthplace?id=Calvin+Coolidge': 'Plymouth Notch, Vermont',
-  '/birthplace?id=Herbert+Hoover': 'West Branch, Iowa',
-  '/birthplace?id=Franklin+D.+Roosevelt': 'Hyde Park, New York',
-  '/birthplace?id=Harry+S.+Truman': 'Lamar, Missouri',
-  '/birthplace?id=Dwight+D.+Eisenhower': 'Denison, Texas',
-  '/birthplace?id=John+F.+Kennedy': 'Brookline, Massachusetts',
-  '/birthplace?id=Lyndon+B.+Johnson': 'Stonewall, Texas',
-  '/birthplace?id=Richard+Nixon': 'Yorba Linda, California',
+  '/birthplace?id=101': 'Westmoreland County, Virginia',
+  '/birthplace?id=102': 'Braintree, Massachusetts',
+  '/birthplace?id=103': 'Shadwell, Virginia',
+  '/birthplace?id=104': 'Port Conway, Virginia',
+  '/birthplace?id=105': 'Westmoreland County, Virginia',
+  '/birthplace?id=106': 'Braintree, Massachusetts',
+  '/birthplace?id=107': 'the Waxhaws, on the border of the Carolinas',
+  '/birthplace?id=108': 'Kinderhook, New York',
+  '/birthplace?id=109': 'Charles City County, Virginia',
+  '/birthplace?id=110': 'Charles City County, Virginia',
+  '/birthplace?id=111': 'Pineville, North Carolina',
+  '/birthplace?id=112': 'Orange County, Virginia',
+  '/birthplace?id=113': 'Cayuga County, New York',
+  '/birthplace?id=114': 'Hillsborough, New Hampshire',
+  '/birthplace?id=115': 'Cove Gap, Pennsylvania',
+  '/birthplace?id=116': 'Hodgenville, Kentucky',
+  '/birthplace?id=117': 'Raleigh, North Carolina',
+  '/birthplace?id=118': 'Point Pleasant, Ohio',
+  '/birthplace?id=119': 'Delaware, Ohio',
+  '/birthplace?id=120': 'Moreland Hills, Ohio',
+  '/birthplace?id=121': 'Fairfield, Vermont',
+  '/birthplace?id=122': 'Caldwell, New Jersey',
+  '/birthplace?id=123': 'North Bend, Ohio',
+  '/birthplace?id=124': 'Niles, Ohio',
+  '/birthplace?id=125': 'New York City',
+  '/birthplace?id=126': 'Cincinnati, Ohio',
+  '/birthplace?id=127': 'Staunton, Virginia',
+  '/birthplace?id=128': 'Blooming Grove, Ohio',
+  '/birthplace?id=129': 'Plymouth Notch, Vermont',
+  '/birthplace?id=130': 'West Branch, Iowa',
+  '/birthplace?id=131': 'Hyde Park, New York',
+  '/birthplace?id=132': 'Lamar, Missouri',
+  '/birthplace?id=133': 'Denison, Texas',
+  '/birthplace?id=134': 'Brookline, Massachusetts',
+  '/birthplace?id=135': 'Stonewall, Texas',
+  '/birthplace?id=136': 'Yorba Linda, California',
 
-  '/facts?id=George+Washington': {
+  '/facts?id=101': {
     birthplace: 'Westmoreland County, Virginia',
     funFact:
       'George Washington is the only president whom the electors chose unanimously.',
   },
-  '/facts?id=John+Adams': {
+  '/facts?id=102': {
     birthplace: 'Braintree, Massachusetts',
     funFact: 'John Adams was the first president to live in the White House.',
   },
-  '/facts?id=Thomas+Jefferson': {
+  '/facts?id=103': {
     birthplace: 'Shadwell, Virginia',
     funFact:
       'Thomas Jefferson wrote his own epitaph, and it does not mention that he was president.',
   },
-  '/facts?id=James+Madison': {
+  '/facts?id=104': {
     birthplace: 'Port Conway, Virginia',
     funFact:
       'James Madison, at five feet four inches, was the shortest president.',
   },
-  '/facts?id=James+Monroe': {
+  '/facts?id=105': {
     birthplace: 'Westmoreland County, Virginia',
     funFact: 'James Monroe was the third president to die on Independence Day.',
   },
-  '/facts?id=John+Quincy+Adams': {
+  '/facts?id=106': {
     birthplace: 'Braintree, Massachusetts',
     funFact:
       'John Quincy Adams was the first president whose father had also been president.',
   },
-  '/facts?id=Andrew+Jackson': {
+  '/facts?id=107': {
     birthplace: 'the Waxhaws, on the border of the Carolinas',
     funFact: 'Andrew Jackson killed Charles Dickinson in a duel in 1806.',
   },
-  '/facts?id=Martin+Van+Buren': {
+  '/facts?id=108': {
     birthplace: 'Kinderhook, New York',
     funFact:
       'Martin Van Buren is the only president whose first language was not English. He grew up speaking Dutch.',
   },
-  '/facts?id=William+Henry+Harrison': {
+  '/facts?id=109': {
     birthplace: 'Charles City County, Virginia',
     funFact:
       'William Henry Harrison died after 31 days in office, the shortest presidency.',
   },
-  '/facts?id=John+Tyler': {
+  '/facts?id=110': {
     birthplace: 'Charles City County, Virginia',
     funFact: 'John Tyler had 15 children, more than any other president.',
   },
-  '/facts?id=James+K.+Polk': {
+  '/facts?id=111': {
     birthplace: 'Pineville, North Carolina',
     funFact:
       'James K. Polk promised to serve only one term, and he kept the promise.',
   },
-  '/facts?id=Zachary+Taylor': {
+  '/facts?id=112': {
     birthplace: 'Orange County, Virginia',
     funFact:
       'Zachary Taylor had never voted before 1848, the year he was elected president.',
   },
-  '/facts?id=Millard+Fillmore': {
+  '/facts?id=113': {
     birthplace: 'Cayuga County, New York',
     funFact:
       'Millard Fillmore was the last president who belonged to the Whig Party while in office.',
   },
-  '/facts?id=Franklin+Pierce': {
+  '/facts?id=114': {
     birthplace: 'Hillsborough, New Hampshire',
     funFact:
       'Franklin Pierce was the first president to deliver his inaugural address from memory.',
   },
-  '/facts?id=James+Buchanan': {
+  '/facts?id=115': {
     birthplace: 'Cove Gap, Pennsylvania',
     funFact: 'James Buchanan is the only president who never married.',
   },
-  '/facts?id=Abraham+Lincoln': {
+  '/facts?id=116': {
     birthplace: 'Hodgenville, Kentucky',
     funFact:
       'Abraham Lincoln is the only president who held a patent. It covered a device that floats riverboats over shallow water.',
   },
-  '/facts?id=Andrew+Johnson': {
+  '/facts?id=117': {
     birthplace: 'Raleigh, North Carolina',
     funFact: 'Andrew Johnson worked as a tailor before he entered politics.',
   },
-  '/facts?id=Ulysses+S.+Grant': {
+  '/facts?id=118': {
     birthplace: 'Point Pleasant, Ohio',
     funFact: 'Ulysses S. Grant was born Hiram Ulysses Grant.',
   },
-  '/facts?id=Rutherford+B.+Hayes': {
+  '/facts?id=119': {
     birthplace: 'Delaware, Ohio',
     funFact:
       'Rutherford B. Hayes was the first president to take the oath of office in the White House.',
   },
-  '/facts?id=James+A.+Garfield': {
+  '/facts?id=120': {
     birthplace: 'Moreland Hills, Ohio',
     funFact:
       'James A. Garfield published his own proof of the Pythagorean theorem in 1876.',
   },
-  '/facts?id=Chester+A.+Arthur': {
+  '/facts?id=121': {
     birthplace: 'Fairfield, Vermont',
     funFact:
       'Chester A. Arthur had the White House remodeled, with a fifty-foot glass screen by Louis Comfort Tiffany.',
   },
-  '/facts?id=Grover+Cleveland': {
+  '/facts?id=122': {
     birthplace: 'Caldwell, New Jersey',
     funFact:
       'Grover Cleveland married in the Blue Room of the White House in 1886, during his first term.',
   },
-  '/facts?id=Benjamin+Harrison': {
+  '/facts?id=123': {
     birthplace: 'North Bend, Ohio',
     funFact:
       'Benjamin Harrison brought electricity to the White House, but he and his wife feared the light switches.',
   },
-  '/facts?id=William+McKinley': {
+  '/facts?id=124': {
     birthplace: 'Niles, Ohio',
     funFact:
       'William McKinley campaigned in 1896 from his front porch in Canton, Ohio.',
   },
-  '/facts?id=Theodore+Roosevelt': {
+  '/facts?id=125': {
     birthplace: 'New York City',
     funFact:
       'Theodore Roosevelt won the 1906 Nobel Peace Prize for helping to end the Russo-Japanese War.',
   },
-  '/facts?id=William+Howard+Taft': {
+  '/facts?id=126': {
     birthplace: 'Cincinnati, Ohio',
     funFact:
       'William Howard Taft is the only person to have been both president and chief justice.',
   },
-  '/facts?id=Woodrow+Wilson': {
+  '/facts?id=127': {
     birthplace: 'Staunton, Virginia',
     funFact: 'Woodrow Wilson is the only president who earned a PhD.',
   },
-  '/facts?id=Warren+G.+Harding': {
+  '/facts?id=128': {
     birthplace: 'Blooming Grove, Ohio',
     funFact:
       'Warren G. Harding was the first sitting senator elected president.',
   },
-  '/facts?id=Calvin+Coolidge': {
+  '/facts?id=129': {
     birthplace: 'Plymouth Notch, Vermont',
     funFact: 'Calvin Coolidge is the only president born on Independence Day.',
   },
-  '/facts?id=Herbert+Hoover': {
+  '/facts?id=130': {
     birthplace: 'West Branch, Iowa',
     funFact:
       'Herbert Hoover developed gold mines in China before he entered politics.',
   },
-  '/facts?id=Franklin+D.+Roosevelt': {
+  '/facts?id=131': {
     birthplace: 'Hyde Park, New York',
     funFact:
       'Franklin D. Roosevelt is the only president who served more than two terms.',
   },
-  '/facts?id=Harry+S.+Truman': {
+  '/facts?id=132': {
     birthplace: 'Lamar, Missouri',
     funFact: 'The S in Harry S. Truman does not stand for any one name.',
   },
-  '/facts?id=Dwight+D.+Eisenhower': {
+  '/facts?id=133': {
     birthplace: 'Denison, Texas',
     funFact:
       'Dwight D. Eisenhower had golf balls painted black so that he could see them against snow.',
   },
-  '/facts?id=John+F.+Kennedy': {
+  '/facts?id=134': {
     birthplace: 'Brookline, Massachusetts',
     funFact:
       'John F. Kennedy, at 43, was the youngest person elected president.',
   },
-  '/facts?id=Lyndon+B.+Johnson': {
+  '/facts?id=135': {
     birthplace: 'Stonewall, Texas',
     funFact: 'Lyndon B. Johnson took the oath of office aboard Air Force One.',
   },
-  '/facts?id=Richard+Nixon': {
+  '/facts?id=136': {
     birthplace: 'Yorba Linda, California',
     funFact: 'Richard Nixon was the first president to visit Israel.',
   },

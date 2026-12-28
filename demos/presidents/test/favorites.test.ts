@@ -13,7 +13,7 @@ test('Root.presidents keeps only the presidents with the given IDs', async ({
   onTestFinished(() => {
     vi.useRealTimers();
   });
-  const id = brand<PresidentId>('Grover Cleveland');
+  const id = brand<PresidentId>(122);
   const [field] = presidents({
     data: null,
     parameters: [[id]],

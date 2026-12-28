@@ -3,8 +3,8 @@
 // Each of these types wraps a string or a number. TypeScript tells them apart,
 // so a `Year` where a `TermId` belongs is an error.
 
-struct PresidentId(String) @description(
-  "A president keeps the same ID across terms and changes to the display name."
+struct PresidentId(Number) @description(
+  "Washington is 101 and Nixon is 136. Cleveland is 122 in both of his terms."
 )
 
 struct Name(String) @description(
