@@ -812,7 +812,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
 }
 
 /// The names of `enclosing` count as declared.
-pub(crate) fn duplicate_argument_definition_errors<'a>(
+fn duplicate_argument_definition_errors<'a>(
     owner: SelectionOwner<'a>,
     enclosing: &[ArgumentDefinition],
     variables: Option<&'a WithSpan<VariableDeclarationList>>,
@@ -833,7 +833,7 @@ pub(crate) fn duplicate_argument_definition_errors<'a>(
     })
 }
 
-pub(crate) fn literal_argument_name_errors(
+fn literal_argument_name_errors(
     variables: Option<&WithSpan<VariableDeclarationList>>,
 ) -> impl Iterator<Item = Diagnostic<LiteralSpan>> + '_ {
     parsed_variables(variables).filter_map(|variable| {
