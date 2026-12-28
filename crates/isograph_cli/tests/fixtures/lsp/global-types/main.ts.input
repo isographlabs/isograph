@@ -1,0 +1,10 @@
+export const next = iso(`field Root.next to Root`)(f);
+export const show = iso(`field Root.show(value: Number)`)(f);
+export const count = iso(`field Root.count(cache: Number @global)`)(f);
+export const text = iso(`field Root.text(cache: String @global)`)(f);
+export const both = iso(`field Root.both { count(1), load: fn() => next { text("a") }, missing }`)(f);
+export const first = iso(`field Root.first { count(1), next { second } }`)(f);
+export const second = iso(`field Root.second { text("a"), next { first } }`)(f);
+export const own = iso(`field Root.own { load: fn(size: Number @global) => show(size) }`)(f);
+iso(`fn(size: String @global) => { text(size), own }`);
+iso(`fn(size: Number @global) => { count(size), own }`);

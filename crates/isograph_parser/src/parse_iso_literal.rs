@@ -14,12 +14,12 @@ use crate::{
     IsographSemanticToken, NonBracketTokenKind, RecordDeclaration, RecordedToken, Selection,
     SelectionItem, SelectionItemParent, SelectionSet, Slot, Spacing, TypeAnnotation,
     TypeAnnotationPath, TypeParameterList, UNCLOSED_COMMENT, UnparsedChunkItems,
-    UnparsedChunkItemsParent, VariableDeclarationList, VariantList, VariantSelection, WrappedType,
-    chunk, comments, consume_directives, consume_selection_set, consume_type_parameter_list,
-    consume_variable_declaration_list, consume_wrapped_type, declaration_keyword, first_token,
-    match_brackets, parse_record_declaration, parse_selection_item, parse_stream,
-    parse_type_annotation, parse_variant_list, require_arrow, require_interned_identifier,
-    tokenize,
+    UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList, VariantList,
+    VariantSelection, WrappedType, chunk, comments, consume_directives, consume_selection_set,
+    consume_type_parameter_list, consume_variable_declaration_list, consume_wrapped_type,
+    declaration_keyword, first_token, items_that_parsed, match_brackets, parse_record_declaration,
+    parse_selection_item, parse_stream, parse_type_annotation, parse_variant_list, require_arrow,
+    require_interned_identifier, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -232,6 +232,35 @@ impl ParsedIsoLiteral {
             IsoLiteralItem::Loadable(declaration) => declaration.wrap_some(),
             IsoLiteralItem::Entity(_) | IsoLiteralItem::Selectable(_) => None,
         }
+    }
+
+    /// The parameters of the declaration and of each `fn` in it.
+    pub fn parameters(&self) -> impl Iterator<Item = &VariableDeclaration> {
+        let (own, nested): (_, Box<dyn Iterator<Item = &SelectionItem>>) = match self.declaration()
+        {
+            Some(IsoLiteralItem::Selectable(field)) => {
+                let sets = field.selection_set.iter();
+                (
+                    field.variable_definitions.as_ref(),
+                    sets.flat_map(|set| set.item.nested_items()).boxed(),
+                )
+            }
+            Some(IsoLiteralItem::Loadable(loadable)) => (
+                loadable.variable_definitions.as_ref().ok(),
+                loadable.nested_items().boxed(),
+            ),
+            Some(IsoLiteralItem::Entity(_)) | None => (None, std::iter::empty().boxed()),
+        };
+        let nested = nested.filter_map(|item| match item {
+            SelectionItem::Loadable(loadable) => loadable.variable_definitions.as_ref().ok(),
+            SelectionItem::Field(_)
+            | SelectionItem::Variant(_)
+            | SelectionItem::SelectionSet(_) => None,
+        });
+        own.into_iter()
+            .chain(nested)
+            .flat_map(|list| items_that_parsed(list.item.0.reference()))
+            .map(|parameter| parameter.item.reference())
     }
 
     /// The items after the declaration that did not parse.

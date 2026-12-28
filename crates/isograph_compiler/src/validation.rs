@@ -25,7 +25,7 @@ use indexmap::IndexSet;
 use indexmap::set::Slice;
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
-use iso_types::{OpaqueBuiltIn, TypeParameterName, root_type};
+use iso_types::{IsoType, OpaqueBuiltIn, TypeParameterName, root_type};
 use iso_value_check::MemberNames;
 use isograph_parser::{
     AliasedSelection, ArmPattern, Boolean, EntityDeclaration, EntityNameWrapper, IsoLiteralItem,
@@ -47,8 +47,9 @@ use crate::declaration_index::{
 };
 use crate::directive_set::{is_global, provided_directive_of, readonly_directive_of};
 use crate::entity_definition::declared_body;
-use crate::field_declaration::{argument_definitions, field_header_check, mentions};
+use crate::field_declaration::{argument_definitions, field_header_check, field_literal, mentions};
 use crate::field_key::FieldOwner;
+use crate::globals::{global_type, reachable_globals};
 use crate::growing_argument::growing_argument_errors;
 use crate::resolve_selection::{
     definitions_on, earlier_definitions, enum_variants, field_key, resolve_selection,
@@ -294,6 +295,13 @@ fn loadable_errors<TProfile: CompilationProfile>(
         &mut |error| problems.push(error),
     );
     unused_parameter_errors(parsed, &mut |error| problems.push(error));
+    problems.extend(global_type_errors(
+        db,
+        literal,
+        text,
+        SelectionOwner::Loadable,
+        declaration.keyword.location,
+    ));
     let directives = declaration
         .selection
         .as_ref()
@@ -309,6 +317,62 @@ fn loadable_errors<TProfile: CompilationProfile>(
         );
     }
     problems.into_iter()
+}
+
+/// Reports at `location` each global that `owner`, the declaration in the
+/// literal, reaches with more than one type.
+fn global_type_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    text: &str,
+    owner: SelectionOwner<'_>,
+    location: Span,
+) -> impl Iterator<Item = Diagnostic<LiteralSpan>> {
+    let client = literal.client;
+    let place = move |field: Option<SelectableKey>| match field {
+        Some(field) => format!("`{}`", written_field_name(db, client, field)),
+        None => format!("`{owner}`"),
+    };
+    let parameter = move |name: VariableName, type_: &IsoType, field: Option<SelectableKey>| {
+        let (literal, text) = match field {
+            Some(field) => field_literal(db, client, field).map(|field| (field.id, field.text))?,
+            None => (literal, text),
+        };
+        let parameter = parsed_iso_literal(db, text.to_owned())
+            .parameters()
+            .filter(|parameter| parameter.name.item.0 == name)
+            .find(|parameter| global_type(db, client, parameter).as_ref() == type_.wrap_some())?;
+        RelatedInformation {
+            message: "A parameter with one of the types.",
+            literal,
+            span: LiteralSpan(parameter.name.location),
+        }
+        .wrap_some()
+    };
+    reachable_globals(db, client, text.to_owned())
+        .iter()
+        .filter_map(move |(name, types)| {
+            let mut types = types.iter();
+            let (first, first_field) = types.next()?;
+            let (second, second_field) = types.next()?;
+            Diagnostic {
+                related_information: [(first, first_field), (second, second_field)]
+                    .into_iter()
+                    .filter_map(|(type_, field)| {
+                        parameter(name.dereference(), type_, field.dereference())
+                    })
+                    .collect(),
+                ..Diagnostic::new(
+                    format!(
+                        "The global `{name}` has the type `{first}` in {} and the type `{second}` in {}. A field or a `fn` can reach only one type for each global.",
+                        place(first_field.dereference()),
+                        place(second_field.dereference())
+                    ),
+                    LiteralSpan(location),
+                )
+            }
+            .wrap_some()
+        })
 }
 
 /// The text around a selection, which decides how a quick fix may edit it.
@@ -715,6 +779,13 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     };
     undeclared_variable_errors(owner, parsed, &mut |error| problems.push(error));
     unused_parameter_errors(parsed, &mut |error| problems.push(error));
+    problems.extend(global_type_errors(
+        db,
+        literal,
+        text,
+        owner,
+        declaration.name.location,
+    ));
     if let Some(parent) = parent {
         let variables = argument_definitions(
             db,
@@ -801,8 +872,8 @@ pub(crate) fn literal_argument_name_errors(
 }
 
 /// Reports each parameter with `@global` whose type contains one of
-/// `type_parameters`. A global has one type in a page, so its type cannot
-/// depend on a selection or a call.
+/// `type_parameters`. A page has one value for each global, so the type of a
+/// global cannot depend on a selection or a call.
 fn generic_global_errors(
     parameters: Option<&WithSpan<VariableDeclarationList>>,
     type_parameters: &Slice<TypeParameterName>,

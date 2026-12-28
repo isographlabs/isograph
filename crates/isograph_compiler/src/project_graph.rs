@@ -123,6 +123,19 @@ pub fn project_graph<TProfile: CompilationProfile>(
     }
 }
 
+/// The fields that the selections of a literal name at any depth.
+#[memo]
+pub(crate) fn selected_fields<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    iso_literal_text: String,
+) -> BTreeSet<SelectableKey> {
+    let mut fields = Vec::new();
+    let selections = graph_selections(db, client, iso_literal_text.as_str());
+    add_selected_fields(selections.as_slice(), &mut fields);
+    fields.into_iter().collect()
+}
+
 /// Adds the fields that `selections` name at any depth.
 fn add_selected_fields(selections: &[GraphSelection], fields: &mut Vec<SelectableKey>) {
     fields.extend(

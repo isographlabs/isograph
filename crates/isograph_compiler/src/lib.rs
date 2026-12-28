@@ -12,6 +12,7 @@ mod expected_type;
 mod field_declaration;
 mod field_key;
 mod file_span;
+mod globals;
 mod growing_argument;
 mod host_language;
 mod iso_literals;

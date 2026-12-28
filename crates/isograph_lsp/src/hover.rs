@@ -174,7 +174,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
             ID_DIRECTIVE => "Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. The function of a field on the struct receives the ID as `self`. A struct has at most one key with `@id`."
                 .to_owned()
                 .wrap_some(),
-            GLOBAL_DIRECTIVE => "Only parameters accept `@global`. It takes no arguments. It has no effect yet."
+            GLOBAL_DIRECTIVE => "Only parameters accept `@global`. It takes no arguments. The type cannot contain a type parameter. If a field or a `fn` reaches two such parameters with one name, they must have one type. A selection still passes the value."
                 .to_owned()
                 .wrap_some(),
             DESCRIPTION_DIRECTIVE => "A `field`, `entity`, `struct` or `enum` declaration, a record key, an enum variant and a parameter accept `@description`. It takes one string. The editor shows the string on hover."

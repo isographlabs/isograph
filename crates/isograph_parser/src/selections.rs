@@ -15,7 +15,7 @@ use crate::{
     IsographSemanticToken, LoadableDeclaration, LoadableDeclarationParent, LoadableDeclarationPath,
     LoadableKeyword, NonBracketToken, NonBracketTokenKind, Slot, TypeArgumentList,
     UnparsedChunkItems, VariantNameWrapper, consume_argument_list, consume_directives,
-    require_interned_identifier,
+    items_that_parsed, require_interned_identifier,
 };
 
 const MATCH: &str = "match";
@@ -29,6 +29,14 @@ pub struct SelectionSet(
     /// enclosing group or the literal ends.
     pub Option<WithSpan<CloseBracket>>,
 );
+
+impl SelectionSet {
+    /// The selections at any depth, each in front of the ones in it.
+    pub(crate) fn nested_items(&self) -> impl Iterator<Item = &SelectionItem> {
+        items_that_parsed(self.0.reference())
+            .flat_map(|selection| selection.item.item.item.with_nested_items())
+    }
+}
 
 /// A selection in a selection set, and the alias of its value there.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
@@ -60,6 +68,26 @@ pub enum SelectionItem {
 }
 
 impl SelectionItem {
+    /// This selection and those in it, each in front of the ones in it.
+    fn with_nested_items(&self) -> Box<dyn Iterator<Item = &Self> + '_> {
+        let nested: Box<dyn Iterator<Item = &Self>> = match self {
+            Self::Field(field) => field
+                .selection_set
+                .iter()
+                .flatten()
+                .flat_map(|body| body.item.nested_items())
+                .boxed(),
+            Self::Variant(variant) => variant
+                .selection_set
+                .iter()
+                .flat_map(|set| set.item.nested_items())
+                .boxed(),
+            Self::SelectionSet(set) => set.nested_items().boxed(),
+            Self::Loadable(loadable) => loadable.nested_items().boxed(),
+        };
+        std::iter::once(self).chain(nested).boxed()
+    }
+
     /// The name of the value when the selection has no alias.
     pub fn default_name(&self) -> Option<WithSpan<SelectionNameWrapper>> {
         match self {
@@ -143,6 +171,27 @@ pub struct Selection {
 pub enum SelectionBody {
     Fields(#[parent_variant(Selection)] SelectionSet),
     Match(MatchArms),
+}
+
+impl SelectionBody {
+    fn nested_items(&self) -> Box<dyn Iterator<Item = &SelectionItem> + '_> {
+        match self {
+            Self::Fields(set) => set.nested_items().boxed(),
+            Self::Match(arms) => items_that_parsed(arms.0.reference())
+                .flat_map(|arm| arm.item.body.iter())
+                .flat_map(|body| body.item.nested_items())
+                .boxed(),
+        }
+    }
+}
+
+impl LoadableDeclaration {
+    /// The selections at any depth, each in front of the ones in it.
+    pub(crate) fn nested_items(&self) -> impl Iterator<Item = &SelectionItem> {
+        self.selection
+            .iter()
+            .flat_map(|selection| selection.item.with_nested_items())
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
