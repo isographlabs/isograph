@@ -1,3 +1,4 @@
+import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { createCell } from './data-layer/cell';
 
 // Each entry is stamped with the milliseconds since this module was
@@ -38,4 +39,20 @@ export function log(kind: LogKind, subject: string): void {
   const ms = Math.round(performance.now() - start);
   console.log(`[${ms} ms] ${logKindLabels[kind]} ${subject}`);
   logEntries.set([...logEntries.getUnsafe(), { ms, kind, subject }]);
+}
+
+/** Writes an entry for the construction of a field and one for its cleanup. */
+export function logLifetime<T>(
+  subject: string,
+  construct: () => ItemCleanupPair<T>,
+): ItemCleanupPair<T> {
+  log('constructing', subject);
+  const [value, cleanup] = construct();
+  return [
+    value,
+    () => {
+      log('destroying', subject);
+      cleanup();
+    },
+  ];
 }

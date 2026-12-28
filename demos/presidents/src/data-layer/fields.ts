@@ -6,7 +6,7 @@ import {
 } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type { Connection, Option, President, Term } from '../__isograph/types';
-import { log } from '../log';
+import { log, logLifetime } from '../log';
 import { favorite } from '../storage';
 import { createCell } from './cell';
 import { promisedRecord, promisedRecords } from './promisedRecord';
@@ -52,18 +52,11 @@ export const funFact = iso(`
   ) @disposable @description(
     "Each construction sends its own request, unless the fetch cache is on."
   )
-`)(({ parameters: { cache }, self }) => {
-  const subject = `President(${self}).funFact`;
-  log('constructing', subject);
-  const [request, cancel] = sendRequest<string>(cache, `/fun-fact?id=${self}`);
-  return [
-    request,
-    function cleanup() {
-      log('destroying', subject);
-      cancel();
-    },
-  ];
-});
+`)(({ parameters: { cache }, self }) =>
+  logLifetime(`President(${self}).funFact`, () =>
+    sendRequest<string>(cache, `/fun-fact?id=${self}`),
+  ),
+);
 
 export const birthplace = iso(`
   field President.birthplace(
@@ -71,21 +64,11 @@ export const birthplace = iso(`
   ) @disposable @description(
     "Each construction sends its own request, unless the fetch cache is on."
   )
-`)(({ parameters: { cache }, self }) => {
-  const subject = `President(${self}).birthplace`;
-  log('constructing', subject);
-  const [request, cancel] = sendRequest<string>(
-    cache,
-    `/birthplace?id=${self}`,
-  );
-  return [
-    request,
-    function cleanup() {
-      log('destroying', subject);
-      cancel();
-    },
-  ];
-});
+`)(({ parameters: { cache }, self }) =>
+  logLifetime(`President(${self}).birthplace`, () =>
+    sendRequest<string>(cache, `/birthplace?id=${self}`),
+  ),
+);
 
 type Facts = { readonly birthplace: string; readonly funFact: string };
 
@@ -93,18 +76,11 @@ export const facts = iso(`
   field President.facts(cache: ResponseCache @global) @disposable @description(
     "One request returns the birthplace and the fun fact."
   )
-`)(({ parameters: { cache }, self }) => {
-  const subject = `President(${self}).facts`;
-  log('constructing', subject);
-  const [request, cancel] = sendRequest<Facts>(cache, `/facts?id=${self}`);
-  return [
-    request,
-    function cleanup() {
-      log('destroying', subject);
-      cancel();
-    },
-  ];
-});
+`)(({ parameters: { cache }, self }) =>
+  logLifetime(`President(${self}).facts`, () =>
+    sendRequest<Facts>(cache, `/facts?id=${self}`),
+  ),
+);
 
 export const asString = iso(`
   field Name.asString to String @description(
@@ -140,18 +116,12 @@ export const fetchPresidentWithId = iso(`
   ) to President @disposable @description(
     "One request returns the president and his terms."
   )
-`)(({ parameters: { cache }, self }) => {
-  const subject = `PresidentId(${self}).fetch`;
-  log('constructing', subject);
-  const [wrapper, cancel] = cache.fetch<President>(`/presidents/${self}`);
-  return [
-    promisedRecord(wrapper),
-    function cleanup() {
-      log('destroying', subject);
-      cancel();
-    },
-  ];
-});
+`)(({ parameters: { cache }, self }) =>
+  logLifetime(`PresidentId(${self}).fetch`, () => {
+    const [wrapper, cancel] = cache.fetch<President>(`/presidents/${self}`);
+    return [promisedRecord(wrapper), cancel];
+  }),
+);
 
 export const fetchPresident = iso(`
   field PresidentRef.fetch to President @description(
@@ -177,25 +147,22 @@ export const fetchTermWithId = iso(`
   ) to Term @disposable @description(
     "The promise rejects if no term has the ID, such as 38."
   )
-`)(({ parameters: { cache }, self }) => {
-  const subject = `TermId(${self}).fetch`;
-  log('constructing', subject);
-  const [wrapper, cancel] = cache.fetch<Option<Term>>(`/terms/${self}`);
-  return [
-    promisedRecord(
-      wrapPromise(
-        wrapper.promise.then(({ value }) => {
-          if (value == null) throw new Error(`There is no term ${self}.`);
-          return value;
-        }),
+`)(({ parameters: { cache }, self }) =>
+  logLifetime(`TermId(${self}).fetch`, () => {
+    const [wrapper, cancel] = cache.fetch<Option<Term>>(`/terms/${self}`);
+    return [
+      promisedRecord(
+        wrapPromise(
+          wrapper.promise.then(({ value }) => {
+            if (value == null) throw new Error(`There is no term ${self}.`);
+            return value;
+          }),
+        ),
       ),
-    ),
-    function cleanup() {
-      log('destroying', subject);
-      cancel();
-    },
-  ];
-});
+      cancel,
+    ];
+  }),
+);
 
 export const fetchTerm = iso(`
   field TermRef.fetch to Term @description(
@@ -222,23 +189,20 @@ export const presidents = iso(`
   ) to President @disposable @description(
     "The endpoint returns everyone, and only the presidents with these IDs stay."
   )
-`)(({ parameters: { ids, cache } }) => {
-  const subject = `Root.presidents([${ids.join(', ')}])`;
-  log('constructing', subject);
-  const [wrapper, cancel] =
-    cache.fetch<ReadonlyArray<President>>('/presidents');
-  return [
-    promisedRecords(
-      mapPromiseWrapper(wrapper, (everyone) =>
-        everyone.filter(({ id }) => ids.includes(id)),
+`)(({ parameters: { ids, cache } }) =>
+  logLifetime(`Root.presidents([${ids.join(', ')}])`, () => {
+    const [wrapper, cancel] =
+      cache.fetch<ReadonlyArray<President>>('/presidents');
+    return [
+      promisedRecords(
+        mapPromiseWrapper(wrapper, (everyone) =>
+          everyone.filter(({ id }) => ids.includes(id)),
+        ),
       ),
-    ),
-    function cleanup() {
-      log('destroying', subject);
-      cancel();
-    },
-  ];
-});
+      cancel,
+    ];
+  }),
+);
 
 export const presidentsConnection = iso(`
   field Root.presidentsConnection(
@@ -248,22 +212,16 @@ export const presidentsConnection = iso(`
   ) to Connection<Term> @disposable @description(
     "The terms after the cursor. None starts with Washington."
   )
-`)(({ parameters: { first, after, cache } }) => {
-  const subject = `Root.presidentsConnection(${first}, ${after.value})`;
-  log('constructing', subject);
-  const query = new URLSearchParams({
-    ...(after.value == null ? {} : { after: after.value }),
-    first: String(first),
-  });
-  const [wrapper, cancel] = cache.fetch<Connection<Term>>(`/terms?${query}`);
-  return [
-    promisedRecord(wrapper),
-    function cleanup() {
-      log('destroying', subject);
-      cancel();
-    },
-  ];
-});
+`)(({ parameters: { first, after, cache } }) =>
+  logLifetime(`Root.presidentsConnection(${first}, ${after.value})`, () => {
+    const query = new URLSearchParams({
+      ...(after.value == null ? {} : { after: after.value }),
+      first: String(first),
+    });
+    const [wrapper, cancel] = cache.fetch<Connection<Term>>(`/terms?${query}`);
+    return [promisedRecord(wrapper), cancel];
+  }),
+);
 
 export const term = iso(`
   field Root.term(
@@ -272,18 +230,12 @@ export const term = iso(`
   ) to Option<Term> @disposable @description(
     "The demo ends with Nixon (37). Looking up 38 returns None."
   )
-`)(({ parameters: { termId, cache } }) => {
-  const subject = `Root.term(${termId})`;
-  log('constructing', subject);
-  const [wrapper, cancel] = cache.fetch<Option<Term>>(`/terms/${termId}`);
-  return [
-    promisedRecord(wrapper),
-    function cleanup() {
-      log('destroying', subject);
-      cancel();
-    },
-  ];
-});
+`)(({ parameters: { termId, cache } }) =>
+  logLifetime(`Root.term(${termId})`, () => {
+    const [wrapper, cancel] = cache.fetch<Option<Term>>(`/terms/${termId}`);
+    return [promisedRecord(wrapper), cancel];
+  }),
+);
 
 export const neighbor = iso(`
   field Root.neighbor(
@@ -293,22 +245,16 @@ export const neighbor = iso(`
   ) to Option<Term> @disposable @description(
     "The demo returns None before Washington and after Nixon."
   )
-`)(({ parameters: { termId, side, cache } }) => {
-  const subject = `Root.neighbor(${termId}, ${side.kind})`;
-  log('constructing', subject);
-  const path =
-    side.kind === 'Neighbor.Predecessor' ? 'predecessor' : 'successor';
-  const [wrapper, cancel] = cache.fetch<Option<Term>>(
-    `/terms/${termId}/${path}`,
-  );
-  return [
-    promisedRecord(wrapper),
-    function cleanup() {
-      log('destroying', subject);
-      cancel();
-    },
-  ];
-});
+`)(({ parameters: { termId, side, cache } }) =>
+  logLifetime(`Root.neighbor(${termId}, ${side.kind})`, () => {
+    const path =
+      side.kind === 'Neighbor.Predecessor' ? 'predecessor' : 'successor';
+    const [wrapper, cancel] = cache.fetch<Option<Term>>(
+      `/terms/${termId}/${path}`,
+    );
+    return [promisedRecord(wrapper), cancel];
+  }),
+);
 
 export const predecessor = iso(`
   field Term.predecessor(
@@ -316,17 +262,11 @@ export const predecessor = iso(`
   ) to Option<Term> @disposable @description(
     "Washington has no predecessor, so the lookup returns None."
   )
-`)(({ parameters: { cache }, self }) => {
-  const subject = `Term(${self}).predecessor`;
-  log('constructing', subject);
-  const [wrapper, cancel] = cache.fetch<Option<Term>>(
-    `/terms/${self}/predecessor`,
-  );
-  return [
-    promisedRecord(wrapper),
-    function cleanup() {
-      log('destroying', subject);
-      cancel();
-    },
-  ];
-});
+`)(({ parameters: { cache }, self }) =>
+  logLifetime(`Term(${self}).predecessor`, () => {
+    const [wrapper, cancel] = cache.fetch<Option<Term>>(
+      `/terms/${self}/predecessor`,
+    );
+    return [promisedRecord(wrapper), cancel];
+  }),
+);
