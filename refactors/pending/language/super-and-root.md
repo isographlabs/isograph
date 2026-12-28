@@ -143,4 +143,4 @@ field Album.Card {
 
 Removing `heading: title` would produce an error at the inner `title`. Adding a different reader that selects `title` cannot change whether `Card` compiles.
 
-A [`fn`](../../past/language/fn.md) in a selection set runs later than its parent. It cannot be called after its parent was cleaned up, and [captured-values.md](../runtime/captured-values.md) lets it read values that its parent constructed. An upward selection inside a `fn` could use the same mechanism. That is not designed, so v0 rejects it.
+A [`fn`](../../past/language/fn.md) in a selection set runs later than its parent. It cannot be called after its parent was cleaned up, and [captured-values.md](../../past/runtime/captured-values.md) lets it read values that its parent constructed. An upward selection inside a `fn` could use the same mechanism. That is not designed, so v0 rejects it.

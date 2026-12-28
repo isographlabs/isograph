@@ -61,7 +61,7 @@ return applyCell(data, ({ start, end }) => (start === end ? String(start) : `${s
 
 ## The three stores
 
-- The no-op store shares nothing and changes nothing. Each call of a `fn` constructs everything, except the values that a `fn` in a selection set [captures](captured-values.md).
+- The no-op store shares nothing and changes nothing. Each call of a `fn` constructs everything, except the values that a `fn` in a selection set [captures](../../past/runtime/captured-values.md).
 - The get-or-create store shares a value while something uses it. Two pages that select a field on one record with equal arguments get one value. After the last use has ended, it cleans up the value, immediately or after a time that the app chooses.
 - The Pico store also replaces data. It has one node for each record and distinct selection set. A node lists the nodes that it reads when it is created.
 

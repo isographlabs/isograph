@@ -1,6 +1,6 @@
 # What a plan captures
 
-This doc compares two designs. Nothing in it is approved, and [captured-values.md](../../pending/runtime/captured-values.md) does not wait for it.
+This doc compares two designs. Nothing in it is approved, and [captured-values.md](captured-values.md) does not wait for it.
 
 A plan is a list of steps that run on one record. This doc is about what a plan reads from the plan around it.
 
