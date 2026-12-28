@@ -20,6 +20,10 @@ export default (): NestedPlan => (recordPlan ??= {
           kind: 'Variable',
           index: 1 as VariableIndex,
         },
+        cache: {
+          kind: 'Global',
+          name: 'cache',
+        },
         first: {
           kind: 'Variable',
           index: 0 as VariableIndex,

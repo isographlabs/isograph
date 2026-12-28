@@ -97,7 +97,12 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableField',
       field: Term__predecessor__resolver,
       selfKey: 'id',
-      args: {},
+      args: {
+        cache: {
+          kind: 'Global',
+          name: 'cache',
+        },
+      },
       data: null,
       nested: record_plan__711de49424620742,
     },

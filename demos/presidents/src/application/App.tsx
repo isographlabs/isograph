@@ -5,6 +5,7 @@ import { Suspense, useEffect, useState } from 'react';
 import { brand } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import type { TermId } from '../__isograph/types';
+import { noCache, type ResponseCache } from '../data-layer/fetchCache';
 import { log } from '../log';
 import { favoriteIds } from '../storage';
 import { Log } from './Log';
@@ -28,18 +29,24 @@ const tabs: ReadonlyArray<{
   { kind: 'Timeline', label: 'Timeline' },
 ];
 
-function load(route: Route) {
+function load(route: Route, cache: ResponseCache) {
   switch (route.kind) {
     case 'Gallery':
-      return iso(`fn(termId: TermId) => GalleryPage(termId)`)({}, route.termId);
+      return iso(`
+        fn(termId: TermId) => GalleryPage(termId)
+      `)({ cache }, route.termId);
     case 'Lineage':
-      return iso(`fn(termId: TermId) => LineagePage(termId)`)({}, route.termId);
+      return iso(`
+        fn(termId: TermId) => LineagePage(termId)
+      `)({ cache }, route.termId);
     case 'MountRushmore':
-      return iso(`fn() => MountRushmorePage`)({});
+      return iso(`fn() => MountRushmorePage`)({ cache });
     case 'Favorites':
-      return loadFavoritesPage(favoriteIds());
+      return loadFavoritesPage(cache, favoriteIds());
     case 'Timeline':
-      return iso(`fn(pageSize: Number) => TimelinePage(pageSize)`)({}, 10);
+      return iso(`
+        fn(pageSize: Number) => TimelinePage(pageSize)
+      `)({ cache }, 10);
   }
 }
 
@@ -136,17 +143,18 @@ function tabRoute(kind: Route['kind'], current: Route): Route {
   }
 }
 
-function loadAddress() {
+function loadAddress(cache: ResponseCache) {
   const route = routeOf(window.location.hash);
   log('navigating', describe(route));
-  const [Page, cleanup] = load(route);
+  const [Page, cleanup] = load(route, cache);
   return { route, Page, cleanup };
 }
 
-const initiallyLoaded = loadAddress();
+const initiallyLoaded = loadAddress(noCache);
 
 export function App() {
   const [{ route, Page, cleanup }, setLoaded] = useState(initiallyLoaded);
+  const [nextCache, setNextCache] = useState(noCache);
 
   // When the next route replaces this one, the cleanup destroys every field
   // that this route's function constructed and cancels each request still
@@ -154,10 +162,10 @@ export function App() {
   useEffect(() => cleanup, [cleanup]);
 
   useEffect(() => {
-    const onHashChange = (): void => setLoaded(loadAddress());
+    const onHashChange = (): void => setLoaded(loadAddress(nextCache));
     window.addEventListener('hashchange', onHashChange);
     return () => window.removeEventListener('hashchange', onHashChange);
-  }, []);
+  }, [nextCache]);
 
   const navigate = (next: Route): void => {
     window.location.hash = pathOf(next);
@@ -215,7 +223,7 @@ export function App() {
           </div>
         </div>
       </div>
-      <Log />
+      <Log nextCache={nextCache} setNextCache={setNextCache} />
     </div>
   );
 }

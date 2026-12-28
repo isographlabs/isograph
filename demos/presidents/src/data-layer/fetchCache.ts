@@ -1,7 +1,7 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type { PromiseWrapper } from '@isograph/runtime';
+import { iso } from '../__isograph/iso';
 import { log } from '../log';
-import { createCell } from './cell';
 import { fetchDisposable } from './fakeEndpoint';
 
 type CachedRequest = {
@@ -10,54 +10,57 @@ type CachedRequest = {
   callers: number;
 };
 
-const requests = new Map<string, CachedRequest>();
+export type ResponseCache = {
+  readonly fetch: <T>(url: string) => ItemCleanupPair<PromiseWrapper<T>>;
+};
 
-export const fetchCacheEnabled = createCell(false);
+export const ResponseCache = iso(`
+  entity ResponseCache
+`)<ResponseCache>();
 
-export function setFetchCacheEnabled(enabled: boolean): void {
-  requests.clear();
-  fetchCacheEnabled.set(enabled);
-}
+/** Each call sends its own request. */
+export const noCache: ResponseCache = { fetch: fetchDisposable };
 
 /**
- * With the cache on, all calls with one URL share one request, and its response
- * stays in memory. A request is cancelled when every caller has run its cleanup
- * before the response arrives. A failed response is not kept.
+ * All calls with one URL share one request, and its response stays in memory.
+ * A request is cancelled when every caller has run its cleanup before the
+ * response arrives. A failed response is not kept.
  */
-export function fetchWithCache<T>(
-  url: string,
-): ItemCleanupPair<PromiseWrapper<T>> {
-  if (!fetchCacheEnabled.getUnsafe()) {
-    return fetchDisposable<T>(url);
+export function createGetOrCreateCache(): ResponseCache {
+  const requests = new Map<string, CachedRequest>();
+
+  function startRequest(url: string): CachedRequest {
+    const [wrapper, cancel] = fetchDisposable<unknown>(url);
+    const request = { wrapper, cancel, callers: 0 };
+    requests.set(url, request);
+    wrapper.promise.catch(() => forget(url, request));
+    return request;
   }
-  const cached = requests.get(url);
-  if (cached != null) {
-    log('request-cached', url);
+
+  function forget(url: string, request: CachedRequest): void {
+    if (requests.get(url) === request) {
+      requests.delete(url);
+    }
   }
-  const request = cached ?? startRequest(url);
-  request.callers++;
-  return [
-    request.wrapper as PromiseWrapper<T>,
-    function cleanup() {
-      request.callers--;
-      if (request.callers === 0 && request.wrapper.result == null) {
-        request.cancel();
-        forget(url, request);
+
+  return {
+    fetch<T>(url: string): ItemCleanupPair<PromiseWrapper<T>> {
+      const cached = requests.get(url);
+      if (cached != null) {
+        log('request-cached', url);
       }
+      const request = cached ?? startRequest(url);
+      request.callers++;
+      return [
+        request.wrapper as PromiseWrapper<T>,
+        function cleanup() {
+          request.callers--;
+          if (request.callers === 0 && request.wrapper.result == null) {
+            request.cancel();
+            forget(url, request);
+          }
+        },
+      ];
     },
-  ];
-}
-
-function startRequest(url: string): CachedRequest {
-  const [wrapper, cancel] = fetchDisposable<unknown>(url);
-  const request = { wrapper, cancel, callers: 0 };
-  requests.set(url, request);
-  wrapper.promise.catch(() => forget(url, request));
-  return request;
-}
-
-function forget(url: string, request: CachedRequest): void {
-  if (requests.get(url) === request) {
-    requests.delete(url);
-  }
+  };
 }

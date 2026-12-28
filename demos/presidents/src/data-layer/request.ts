@@ -1,7 +1,7 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type { PromiseWrapper, ReadonlyCell } from '@isograph/runtime';
 import { createCell } from './cell';
-import { fetchWithCache } from './fetchCache';
+import type { ResponseCache } from './fetchCache';
 
 /** A request that can be sent again after it failed. */
 export type Request<T> = {
@@ -9,15 +9,18 @@ export type Request<T> = {
   readonly retry: () => void;
 };
 
-export function sendRequest<T>(url: string): ItemCleanupPair<Request<T>> {
-  let [wrapper, cancel] = fetchWithCache<T>(url);
+export function sendRequest<T>(
+  cache: ResponseCache,
+  url: string,
+): ItemCleanupPair<Request<T>> {
+  let [wrapper, cancel] = cache.fetch<T>(url);
   const latest = createCell(wrapper);
   return [
     {
       latest,
       retry() {
         cancel();
-        [wrapper, cancel] = fetchWithCache<T>(url);
+        [wrapper, cancel] = cache.fetch<T>(url);
         latest.set(wrapper);
       },
     },

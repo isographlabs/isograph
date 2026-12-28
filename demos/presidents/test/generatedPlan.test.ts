@@ -2,6 +2,7 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { expect, test, vi } from 'vitest';
 import type { Root__TimelinePage__param } from '../src/__isograph/entities/Root/fields/TimelinePage/param_type';
 import { iso } from '../src/__isograph/iso';
+import { noCache } from '../src/data-layer/fetchCache';
 
 type TimelineData = ReturnType<Root__TimelinePage__param['data']['getUnsafe']>;
 
@@ -28,9 +29,10 @@ test('the generated plan of the timeline loads two pages of the same size', asyn
     return { ids: edges.map(({ node }) => node.id), pageInfo };
   };
 
-  const [page, disposePage] = iso(
-    `fn(pageSize: Number) => TimelinePage(pageSize)`,
-  )({}, 2) as unknown as ItemCleanupPair<TimelineData>;
+  // `App.tsx` has a literal with this exact text.
+  const [page, disposePage] = iso(`
+        fn(pageSize: Number) => TimelinePage(pageSize)
+      `)({ cache: noCache }, 2) as unknown as ItemCleanupPair<TimelineData>;
   onTestFinished(disposePage);
   const first = await load(page.firstPage);
   expect(first.ids).toEqual([1, 2]);

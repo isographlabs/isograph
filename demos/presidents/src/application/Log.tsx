@@ -1,14 +1,19 @@
-import { useCell } from '@isograph/react';
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import {
-  fetchCacheEnabled,
-  setFetchCacheEnabled,
+  createGetOrCreateCache,
+  noCache,
+  type ResponseCache,
 } from '../data-layer/fetchCache';
 import { clearLog, logEntries, logKindLabels, subscribeToLog } from '../log';
 
-export function Log() {
+export function Log({
+  nextCache,
+  setNextCache,
+}: {
+  readonly nextCache: ResponseCache;
+  readonly setNextCache: (cache: ResponseCache) => void;
+}) {
   const entries = useSyncExternalStore(subscribeToLog, logEntries);
-  const cacheEnabled = useCell(fetchCacheEnabled);
   const list = useRef<HTMLOListElement>(null);
   useEffect(() => {
     const element = list.current;
@@ -39,10 +44,14 @@ export function Log() {
         <label className="log-setting">
           <input
             type="checkbox"
-            checked={cacheEnabled}
-            onChange={(event) => setFetchCacheEnabled(event.target.checked)}
+            checked={nextCache !== noCache}
+            onChange={(event) =>
+              setNextCache(
+                event.target.checked ? createGetOrCreateCache() : noCache,
+              )
+            }
           />
-          Keep responses in a fetch cache
+          Keep responses in a fetch cache, from the next page on
         </label>
       </header>
       <ol className="log-entries" ref={list}>

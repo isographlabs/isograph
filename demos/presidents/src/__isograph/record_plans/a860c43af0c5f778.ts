@@ -12,14 +12,24 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructDisposableOpaqueField',
       field: President__birthplace__resolver,
       selfKey: 'id',
-      args: {},
+      args: {
+        cache: {
+          kind: 'Global',
+          name: 'cache',
+        },
+      },
       data: null,
     },
     {
       kind: 'ConstructDisposableOpaqueField',
       field: President__funFact__resolver,
       selfKey: 'id',
-      args: {},
+      args: {
+        cache: {
+          kind: 'Global',
+          name: 'cache',
+        },
+      },
       data: null,
     },
     {

@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { iso } from '../../__isograph/iso';
 import type { PresidentId } from '../../__isograph/types';
+import type { ResponseCache } from '../../data-layer/fetchCache';
 import { log } from '../../log';
 import type { Component, SelectProps } from '../component';
 import { PendingFrame } from '../components/Frame';
@@ -22,9 +23,10 @@ const loadFavorites = iso(`
 
 /** Each favorite has a card for each of their terms. */
 export function loadFavoritesPage(
+  cache: ResponseCache,
   ids: ReadonlyArray<PresidentId>,
 ): ItemCleanupPair<Component<SelectProps>> {
-  const [data, cleanup] = loadFavorites({}, ids);
+  const [data, cleanup] = loadFavorites({ cache }, ids);
   log('constructing', `the favorites page with [${ids.join(', ')}]`);
   function FavoritesPageComponent({ onSelect }: SelectProps) {
     return (

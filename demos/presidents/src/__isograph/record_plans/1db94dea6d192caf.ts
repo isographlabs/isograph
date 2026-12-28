@@ -22,6 +22,10 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__neighbor__resolver,
       selfKey: null,
       args: {
+        cache: {
+          kind: 'Global',
+          name: 'cache',
+        },
         side: {
           kind: 'Object',
           value: [
@@ -54,6 +58,10 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__neighbor__resolver,
       selfKey: null,
       args: {
+        cache: {
+          kind: 'Global',
+          name: 'cache',
+        },
         side: {
           kind: 'Object',
           value: [
@@ -107,6 +115,10 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__term__resolver,
       selfKey: null,
       args: {
+        cache: {
+          kind: 'Global',
+          name: 'cache',
+        },
         termId: {
           kind: 'Variable',
           index: 0 as VariableIndex,

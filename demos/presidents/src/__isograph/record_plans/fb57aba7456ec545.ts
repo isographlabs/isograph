@@ -16,6 +16,10 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__presidents__resolver,
       selfKey: null,
       args: {
+        cache: {
+          kind: 'Global',
+          name: 'cache',
+        },
         ids: {
           kind: 'Variable',
           index: 0 as VariableIndex,

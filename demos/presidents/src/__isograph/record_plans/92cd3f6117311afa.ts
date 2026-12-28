@@ -12,6 +12,10 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__term__resolver,
       selfKey: null,
       args: {
+        cache: {
+          kind: 'Global',
+          name: 'cache',
+        },
         termId: {
           kind: 'Literal',
           value: 3,
@@ -25,6 +29,10 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__term__resolver,
       selfKey: null,
       args: {
+        cache: {
+          kind: 'Global',
+          name: 'cache',
+        },
         termId: {
           kind: 'Literal',
           value: 16,
@@ -38,6 +46,10 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__term__resolver,
       selfKey: null,
       args: {
+        cache: {
+          kind: 'Global',
+          name: 'cache',
+        },
         termId: {
           kind: 'Literal',
           value: 26,
@@ -51,6 +63,10 @@ export default (): NestedPlan => (recordPlan ??= {
       field: Root__term__resolver,
       selfKey: null,
       args: {
+        cache: {
+          kind: 'Global',
+          name: 'cache',
+        },
         termId: {
           kind: 'Literal',
           value: 1,

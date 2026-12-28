@@ -1,4 +1,5 @@
 import type { nominal } from '@isograph/runtime';
+import type { ResponseCache as ResponseCache__entity } from '../data-layer/fetchCache.ts';
 
 export type Assassination = {
   readonly assassin: Name;
@@ -97,6 +98,7 @@ export type Resignation = {
 } & {
   readonly [nominal]: readonly ['Resignation'];
 };
+export type ResponseCache = typeof ResponseCache__entity;
 export type Result<$3$T, E> =
   & ({
     readonly kind: 'Result.Err';

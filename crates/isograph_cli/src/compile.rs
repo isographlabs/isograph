@@ -1587,6 +1587,10 @@ mod generation_tests {
                 include_str!("../../../demos/presidents/src/data-layer/connection.iso"),
             ),
             (
+                "/tmp/proj/src/data-layer/fetchCache.ts",
+                include_str!("../../../demos/presidents/src/data-layer/fetchCache.ts"),
+            ),
+            (
                 "/tmp/proj/src/data-layer/fields.ts",
                 include_str!("../../../demos/presidents/src/data-layer/fields.ts"),
             ),
@@ -1676,9 +1680,9 @@ mod generation_tests {
         let written = paths(files.reference());
         for path in [
             "iso.ts",
-            "loadables/108f2bd260eae3c5/loadable.ts",
+            "loadables/5be8c618c78dd44f/loadable.ts",
             "entities/Root/fields/GalleryPage/parameters_type.ts",
-            "loadables/08c2036814789e76/loadable.ts",
+            "loadables/0e3b3cbaf1cd6076/loadable.ts",
             "entities/Root/fields/term/parameters_type.ts",
             "entities/Root/fields/neighbor/parameters_type.ts",
             "entities/Root/fields/Stepper/parameters_type.ts",
