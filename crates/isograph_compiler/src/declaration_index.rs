@@ -8,6 +8,7 @@ use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::directive_set::readonly_directive_of;
+use crate::entity_definition::EntityDefinitionId;
 use crate::plugin::{plugin_definitions, plugin_field, plugin_field_names, plugin_names};
 use crate::selectable_definition::{
     SelectableDefinition, SelectableDefinitionId, definitions_in_item,
@@ -18,20 +19,19 @@ use crate::{
 };
 
 /// The literals that define each name, in path order and then in the order of
-/// the file. The definitions of an entity with `@readonly` are before the
-/// others. A struct defines its own name and the names of its members. Only the
-/// first definition of a struct defines members.
+/// the file. The definitions of an entity are in the order of
+/// `EntityDefinitionId`. A struct defines its own name and the names of its
+/// members. Only the first definition of a struct defines members.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct DeclarationIndex {
-    pub entities: BTreeMap<EntityName, Vec<LiteralId>>,
+    pub entities: BTreeMap<EntityName, BTreeSet<EntityDefinitionId>>,
     pub fields: BTreeMap<FieldOwner, BTreeMap<SelectableName, BTreeSet<LiteralId>>>,
     pub loadables: BTreeSet<LiteralId>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 struct DeclarationsInFile {
-    read_only_entities: Vec<(EntityName, LiteralId)>,
-    other_entities: Vec<(EntityName, LiteralId)>,
+    entities: Vec<(EntityName, EntityDefinitionId)>,
     fields: Vec<(FieldOwner, SelectableName, LiteralId)>,
     members: Vec<(EntityName, SelectableName, LiteralId)>,
     loadables: Vec<LiteralId>,
@@ -48,13 +48,11 @@ pub(crate) fn declaration_index<TProfile: CompilationProfile>(
         .iter()
         .map(|path| declarations_in_file(db, client, path.dereference()))
         .collect::<Vec<_>>();
-    let read_only = files.iter().flat_map(|file| file.read_only_entities.iter());
-    let others = files.iter().flat_map(|file| file.other_entities.iter());
-    read_only.chain(others).for_each(|(name, literal)| {
-        let literals = index.entities.entry(name.dereference()).or_default();
-        literals.push(literal.dereference());
-    });
     for file in files {
+        file.entities.iter().for_each(|(name, definition)| {
+            let definitions = index.entities.entry(name.dereference()).or_default();
+            definitions.insert(definition.dereference());
+        });
         file.fields.iter().for_each(|(owner, name, literal)| {
             let names = index.fields.entry(owner.dereference()).or_default();
             let literals = names.entry(name.dereference()).or_default();
@@ -65,7 +63,8 @@ pub(crate) fn declaration_index<TProfile: CompilationProfile>(
     }
     for (entity, name, literal) in members {
         let definitions = index.entities.get(entity.reference());
-        if definitions.and_then(|literals| literals.first()) == literal.reference().wrap_some() {
+        let first = definitions.and_then(BTreeSet::first);
+        if first.and_then(|first| first.literal()) == literal.wrap_some() {
             let names = index.fields.entry(FieldOwner::Entity(entity)).or_default();
             names.entry(name).or_default().insert(literal);
         }
@@ -74,11 +73,11 @@ pub(crate) fn declaration_index<TProfile: CompilationProfile>(
 }
 
 #[memo]
-pub(crate) fn literals_declaring_entity<TProfile: CompilationProfile>(
+pub(crate) fn definitions_of_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> Vec<LiteralId> {
+) -> BTreeSet<EntityDefinitionId> {
     declaration_index(db, client)
         .entities
         .get(name.reference())
@@ -267,12 +266,12 @@ fn declarations_in_file<TProfile: CompilationProfile>(
             match item {
                 IsoLiteralItem::Entity(declaration) => {
                     let entity = declaration.name.item.0;
-                    let entities = if readonly_directive_of(declaration).is_some() {
-                        &mut declarations.read_only_entities
+                    let definition = if readonly_directive_of(declaration).is_some() {
+                        EntityDefinitionId::ReadOnly(id)
                     } else {
-                        &mut declarations.other_entities
+                        EntityDefinitionId::Literal(id)
                     };
-                    entities.push((entity, id));
+                    declarations.entities.push((entity, definition));
                     let members = definitions_in_item(item);
                     declarations
                         .members

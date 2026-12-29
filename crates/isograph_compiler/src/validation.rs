@@ -42,9 +42,9 @@ use crate::check_value::{
 };
 use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_with};
 use crate::declaration_index::{
-    entity_names_ignoring_case, field_names_ignoring_case, literals_declaring_entity,
+    definitions_of_entity, entity_names_ignoring_case, field_names_ignoring_case,
 };
-use crate::directive_set::{is_global, provided_directive_of, readonly_directive_of};
+use crate::directive_set::{is_global, provided_directive_of};
 use crate::entity_definition::declared_body;
 use crate::field_declaration::{argument_definitions, field_header_check, field_literal, mentions};
 use crate::field_key::FieldOwner;
@@ -55,9 +55,7 @@ use crate::resolve_selection::{
     definitions_of_field, definitions_on, earlier_definitions, enum_variants, field_key,
     resolve_selection, resolve_variant, wildcard_payload,
 };
-use crate::schema::{
-    EntityKeyword, SourceIsoLiteralItem, keyword_of, literal_context, literal_item,
-};
+use crate::schema::{EntityKeyword, keyword_of, literal_context, literal_item};
 use crate::selectable_definition::{
     SelectableDefinitionId, definition_with_id, definitions_in_item,
 };
@@ -557,8 +555,8 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     literal: LiteralId,
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<Diagnostic<LiteralSpan>> {
-    let literals = literals_declaring_entity(db, literal.client, name.item.0);
-    let first = literals.first()?.dereference();
+    let definitions = definitions_of_entity(db, literal.client, name.item.0);
+    let first = definitions.first()?.literal()?;
     if first == literal {
         return None;
     }
@@ -574,29 +572,23 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The definitions of entities whose names are `name` when case is ignored:
-/// those with `@readonly`, and then the others in the order of the project.
-/// Empty when none of them differs from `name`.
+/// The literals that define entities whose names are `name` when case is
+/// ignored, in the order of the definitions. Empty when no entity has such a
+/// name that differs from `name`.
 pub fn entities_ignoring_case<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
 ) -> impl Iterator<Item = (EntityName, LiteralId)> {
-    let definitions = entity_names_ignoring_case(db, client, name)
+    entity_names_ignoring_case(db, client, name)
         .iter()
         .flat_map(move |name| {
-            let literals = literals_declaring_entity(db, client, name.dereference());
-            literals.iter().map(move |literal| (literal, name))
+            let definitions = definitions_of_entity(db, client, name.dereference());
+            definitions.iter().map(move |definition| (definition, name))
         })
-        .collect::<BTreeMap<_, _>>()
+        .collect::<BTreeSet<_>>()
         .into_iter()
-        .map(|(literal, name)| (name.dereference(), literal.dereference()));
-    let (read_only, others) = definitions.partition::<Vec<_>, _>(|(_, literal)| {
-        literal_item(db, literal.dereference())
-            .and_then(SourceIsoLiteralItem::entity)
-            .is_some_and(|source| readonly_directive_of(source.item).is_some())
-    });
-    read_only.into_iter().chain(others)
+        .filter_map(|(definition, name)| (name.dereference(), definition.literal()?).wrap_some())
 }
 
 /// The definitions of fields on `entity` whose names are `name` when case is

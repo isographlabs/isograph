@@ -13,10 +13,27 @@ use prelude::Postfix;
 use span::WithSpan;
 
 use crate::declaration::{resolve_type_with, resolve_wrapper, type_parameter_names};
-use crate::declaration_index::literals_declaring_entity;
+use crate::declaration_index::definitions_of_entity;
 use crate::directive_set::written_description;
 use crate::schema::{EntityKeyword, EntityLiteral, keyword_of, literal_item, record_keys};
-use crate::{ClientId, CompilationProfile, IsographDb};
+use crate::{ClientId, CompilationProfile, IsographDb, LiteralId};
+
+/// Where an entity is defined. The order is the order of the definitions: the
+/// first one of a name counts, and each later one is an error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum EntityDefinitionId {
+    /// A literal with `@readonly`.
+    ReadOnly(LiteralId),
+    Literal(LiteralId),
+}
+
+impl EntityDefinitionId {
+    pub(crate) fn literal(self) -> Option<LiteralId> {
+        match self {
+            Self::ReadOnly(literal) | Self::Literal(literal) => literal.wrap_some(),
+        }
+    }
+}
 
 /// The first definition of an entity, without its description and without the
 /// types of its members.
@@ -103,16 +120,16 @@ pub(crate) fn written_type(payload: &WrappedType) -> Option<String> {
     })
 }
 
-/// Every definition of `name`, the first definition first.
+/// The literals that define `name`, the first definition first.
 pub(crate) fn entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
 ) -> impl Iterator<Item = EntitySource<'_>> {
-    literals_declaring_entity(db, client, name)
+    definitions_of_entity(db, client, name)
         .iter()
-        .filter_map(move |literal| {
-            let literal = literal_item(db, literal.dereference())?.entity()?;
+        .filter_map(|definition| {
+            let literal = literal_item(db, definition.literal()?)?.entity()?;
             let declaration = literal.item;
             EntitySource {
                 literal,

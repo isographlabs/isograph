@@ -680,7 +680,7 @@ mod tests {
         entity_definition_locations, id_member, loadable_literals, loadable_text,
         selectable_definition_locations, selectable_kind,
     };
-    use crate::declaration_index::literals_declaring_entity;
+    use crate::declaration_index::definitions_of_entity;
     use crate::entity_definition::named_type_head;
     use crate::test_profile::{CLIENT, DEMO, DEMO_LOADABLE, db_with, key, source_path};
     use crate::{ClientId, CompilationProfile, IsographDb, entity_definition};
@@ -789,8 +789,9 @@ mod tests {
             .map(|error| &text[error.location.0.as_usize_range()])
             .collect::<Vec<_>>();
             assert_eq!(keywords, ["entity"], "{text}");
-            let definitions = literals_declaring_entity(db.reference(), CLIENT, name.intern().to())
+            let definitions = definitions_of_entity(db.reference(), CLIENT, name.intern().to())
                 .iter()
+                .filter_map(|definition| definition.literal())
                 .filter(|literal| literal.path == path)
                 .count();
             assert_eq!(definitions, 1, "{text}");
