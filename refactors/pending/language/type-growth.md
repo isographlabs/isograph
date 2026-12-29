@@ -31,7 +31,7 @@ The owner deferred the fix because only a deep chain of fields that repeat their
 
 ### Share applied types in Rust
 
-[`EntityType`](../../../crates/iso_types/src/iso_type.rs#L10-L23) currently owns a vector of complete child types. The compiler could intern one immutable node per entity name and ordered list of arguments. Each `IsoType` would hold a node handle or a type parameter name. [`EntityHead::apply`](../../../crates/iso_types/src/iso_type.rs#L51-L101) would still check arity. `map_arguments` would use the same constructor. The second pair would store the first pair’s handle in both positions.
+[`EntityType`](../../../crates/iso_types/src/iso_type.rs#L10-L23) currently owns a vector of complete child types. The compiler could intern one immutable node per entity name and ordered list of arguments. Each `IsoType` would hold a node handle or a type parameter name. [`EntityHead::apply`](../../../crates/iso_types/src/iso_type.rs#L51-L101) would still check arity. The second pair would store the first pair’s handle in both positions.
 
 Today [`bind`](../../../crates/iso_types/src/matching.rs#L21-L38), [`instantiate`](../../../crates/isograph_compiler/src/resolve_selection.rs#L416-L456) and [`IsoType::substitute`](../../../crates/iso_types/src/iso_type.rs#L131-L147) clone entire trees. They would copy handles instead. [`resolve_selection`](../../../crates/isograph_compiler/src/resolve_selection.rs#L520-L566) would still substitute the exact parameter and target types. Equality and hashing could use handles within the same database. When order matters, the compiler must order types by their contents, never by allocation order.
 
@@ -39,7 +39,7 @@ Today [`bind`](../../../crates/iso_types/src/matching.rs#L21-L38), [`instantiate
 
 [`check_parent_type` during rename](../../../crates/isograph_lsp/src/rename.rs#L762-L775) would still descend twice through every pair. Each check should visit each node once per request. Substitution can reuse a result only under the same bindings. A structural comparison can reuse results for pairs of nodes.
 
-[Completion](../../../crates/isograph_compiler/src/schema.rs#L555-L580), [hover](../../../crates/isograph_lsp/src/hover.rs#L495-L517) and diagnostics should stop formatting after a fixed amount of work and show an ellipsis. The [overlap check](../../../crates/iso_types/src/matching.rs#L67-L96) already limits the displayed example while preserving the exact answer.
+[Completion](../../../crates/isograph_compiler/src/schema.rs#L555-L580), [hover](../../../crates/isograph_lsp/src/hover.rs#L495-L517) and diagnostics should stop formatting after a fixed amount of work and show an ellipsis.
 
 ### Generate aliases before building the TypeScript tree
 

@@ -147,12 +147,12 @@ fn a_field_with_the_name_of_a_member_of_the_same_record_is_defined_twice() {
         (
             "field Edge<Term>.node",
             "node",
-            "Field `Edge<Term>.node` is defined more than once, and a record of type `Edge<Term>` matches this declaration and the earlier one.",
+            "Field `Edge<Term>.node` is defined more than once.",
         ),
         (
             "field<T> T.portrait",
             "portrait",
-            "Field `T.portrait` is defined more than once, and a record of type `President` matches this declaration and the earlier one.",
+            "Field `T.portrait` is defined more than once.",
         ),
     ] {
         assert_eq!(errors_with(&[field]), [error(name, message)], "{field}");
@@ -167,7 +167,7 @@ fn a_field_on_a_type_parameter_and_a_member_are_compared_in_path_order() {
     let on_struct = |name: &str| {
         error(
             "id",
-            format!("Field `{name}.id` is defined more than once, and a record of type `{name}` matches this declaration and the earlier one.").as_str(),
+            format!("Field `{name}.id` is defined more than once.").as_str(),
         )
     };
     let (every, s, o) = (
@@ -177,10 +177,7 @@ fn a_field_on_a_type_parameter_and_a_member_are_compared_in_path_order() {
     );
     assert_eq!(
         errors_with(&[s, every, o]),
-        [error(
-            "id",
-            "Field `T.id` is defined more than once, and a record of type `S` matches this declaration and the earlier one."
-        )]
+        [error("id", "Field `T.id` is defined more than once.")]
     );
     assert_eq!(
         errors_with(&[every, s, o]),
@@ -198,7 +195,7 @@ fn a_member_after_a_field_on_one_of_its_records_is_defined_twice() {
         errors_with(&["field Pair<Number>.first", "struct Pair<T> { first: T }"]),
         [error(
             "first",
-            "Field `Pair<T>.first` is defined more than once, and a record of type `Pair<Number>` matches this declaration and the earlier one."
+            "Field `Pair<T>.first` is defined more than once."
         )]
     );
 }

@@ -281,15 +281,13 @@ pub(crate) fn definitions_of_field<TProfile: CompilationProfile>(
 }
 
 /// The definitions before `literal` that exclude its definition of `name` on
-/// `parent`. Each comes with the record that both match, or `None` when the two
-/// have the same key.
+/// `parent`.
 pub(crate) fn earlier_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     parent: &IsoType,
     name: SelectableName,
-) -> impl Iterator<Item = (SelectableDefinitionId, Option<iso_types::CommonRecord>)> {
-    let key = field_key(name, parent);
+) -> impl Iterator<Item = SelectableDefinitionId> {
     let client = literal.client;
     owners_beside(db, client, parent.to(), name)
         .into_iter()
@@ -300,11 +298,8 @@ pub(crate) fn earlier_definitions<TProfile: CompilationProfile>(
         .collect::<BTreeMap<_, _>>()
         .into_iter()
         .take_while(move |(earlier, _)| *earlier < SelectableDefinitionId::Literal(literal))
-        .filter_map(move |(earlier, first)| {
-            let record = iso_types::common_record(first, parent)?;
-            let same_key = field_key(name, first) == key;
-            (earlier, if same_key { None } else { record.wrap_some() }).wrap_some()
-        })
+        .filter(|(_, first)| iso_types::common_record(first, parent).is_some())
+        .map(|(earlier, _)| earlier)
 }
 
 /// The location of each definition of `name` that a record of the field `key`

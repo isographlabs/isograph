@@ -678,9 +678,8 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
             },
         };
     let duplicates = earlier_definitions(db, literal, parent.reference(), name)
-        .map(|(earlier, record)| {
-            let record = common_record_text(record.as_ref());
-            let message = format!("Field `{definition}` is defined more than once{record}.");
+        .map(|earlier| {
+            let message = format!("Field `{definition}` is defined more than once.");
             error(message, earlier, name)
         })
         .collect::<Vec<_>>();
@@ -731,33 +730,6 @@ fn earlier_declaration(
         literal,
         span: LiteralSpan(name),
     }
-}
-
-fn common_record_text(record: Option<&iso_types::CommonRecord>) -> impl std::fmt::Display + '_ {
-    std::fmt::from_fn(move |f| match record {
-        None => ().wrap_ok(),
-        Some(iso_types::CommonRecord::Exact(record)) => write!(
-            f,
-            ", and a record of type `{}`{} matches this declaration and the earlier one",
-            record.type_,
-            earlier_names_text(record.earlier_names.reference())
-        ),
-        Some(iso_types::CommonRecord::Large | iso_types::CommonRecord::SharedName) => {
-            f.write_str(", and the same record can match this declaration and the earlier one")
-        }
-    })
-}
-
-fn earlier_names_text(names: &[TypeParameterName]) -> impl std::fmt::Display + '_ {
-    std::fmt::from_fn(move |f| {
-        let Some((first, others)) = names.split_first() else {
-            return ().wrap_ok();
-        };
-        write!(f, " (`{first}`")?;
-        others.iter().try_for_each(|name| write!(f, ", `{name}`"))?;
-        let verb = if others.is_empty() { "is" } else { "are" };
-        write!(f, " {verb} from the earlier declaration)")
-    })
 }
 
 fn selectable_declaration_errors<TProfile: CompilationProfile>(

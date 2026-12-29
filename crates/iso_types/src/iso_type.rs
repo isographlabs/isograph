@@ -92,13 +92,6 @@ impl EntityType {
     pub fn arguments(&self) -> &[IsoType] {
         self.arguments.as_slice()
     }
-
-    pub(crate) fn map_arguments<'a>(&'a self, map: impl FnMut(&'a IsoType) -> IsoType) -> Self {
-        Self {
-            name: self.name,
-            arguments: self.arguments.iter().map(map).collect(),
-        }
-    }
 }
 
 impl IsoType {

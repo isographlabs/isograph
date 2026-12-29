@@ -47,55 +47,16 @@ fn matching_arguments<'a>(
     left.arguments().iter().zip(right.arguments()).wrap_some()
 }
 
-/// The most general finite record that matches both parents.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum CommonRecord {
-    Exact(ExactRecord),
-    Large,
-    /// Two of its type parameters have the same name, one in each parent.
-    SharedName,
-}
-
-/// A type parameter that both parents name has its name in the later parent.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ExactRecord {
-    pub type_: IsoType,
-    /// The type parameters of `type_` that only the earlier parent names.
-    pub earlier_names: Vec<TypeParameterName>,
-}
-
-pub fn common_record(earlier: &IsoType, later: &IsoType) -> Option<CommonRecord> {
+/// `Some` when a finite record matches both parents.
+pub fn common_record(earlier: &IsoType, later: &IsoType) -> Option<()> {
     let mut unifier = Unifier::default();
-    let left = unifier.term(Parent::Earlier, earlier);
-    let right = unifier.term(Parent::Later, later);
-    unifier.unify(left, right)?;
-    // Repeated parameters can make a finite witness exponentially larger
-    // than its two parents. The bound applies only to the diagnostic.
-    let mut remaining = 1024;
-    let mut free = BTreeSet::new();
-    if unifier.fits(left, &mut remaining, &mut free).is_none() {
-        return CommonRecord::Large.wrap_some();
-    }
-    let names = free
-        .iter()
-        .map(|parameter| parameter.1)
-        .collect::<BTreeSet<_>>();
-    if names.len() == free.len() {
-        CommonRecord::Exact(ExactRecord {
-            type_: unifier.applied(left),
-            earlier_names: free
-                .iter()
-                .filter(|(parent, _)| *parent == Parent::Earlier)
-                .map(|parameter| parameter.1)
-                .collect(),
-        })
-    } else {
-        CommonRecord::SharedName
-    }
-    .wrap_some()
+    unifier.unify(
+        Term::new(Parent::Earlier, earlier),
+        Term::new(Parent::Later, later),
+    )
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Parent {
     Earlier,
     Later,
@@ -104,7 +65,16 @@ enum Parent {
 #[derive(Clone, Copy)]
 enum Term<'a> {
     Entity(Application<'a>),
-    Position(usize),
+    Parameter(WrittenParameter),
+}
+
+impl<'a> Term<'a> {
+    fn new(parent: Parent, ty: &'a IsoType) -> Self {
+        match ty {
+            IsoType::Entity(entity) => Self::Entity((entity, parent)),
+            IsoType::Parameter(name) => Self::Parameter((parent, name.dereference())),
+        }
+    }
 }
 
 type WrittenParameter = (Parent, TypeParameterName);
@@ -113,24 +83,14 @@ type Application<'a> = (&'a EntityType, Parent);
 
 #[derive(Default)]
 struct Unifier<'a> {
-    positions: IndexSet<WrittenParameter>,
-    bindings: BTreeMap<usize, Term<'a>>,
+    bindings: BTreeMap<WrittenParameter, Term<'a>>,
     compared: BTreeSet<(Application<'a>, Application<'a>)>,
 }
 
 impl<'a> Unifier<'a> {
-    fn term(&mut self, parent: Parent, ty: &'a IsoType) -> Term<'a> {
-        match ty {
-            IsoType::Entity(entity) => Term::Entity((entity, parent)),
-            IsoType::Parameter(name) => {
-                Term::Position(self.positions.insert_full((parent, name.dereference())).0)
-            }
-        }
-    }
-
     fn bound(&self, mut term: Term<'a>) -> Term<'a> {
-        while let Term::Position(position) = term
-            && let Some(replacement) = self.bindings.get(position.reference())
+        while let Term::Parameter(parameter) = term
+            && let Some(replacement) = self.bindings.get(parameter.reference())
         {
             term = replacement.dereference();
         }
@@ -139,21 +99,16 @@ impl<'a> Unifier<'a> {
 
     fn unify(&mut self, left: Term<'a>, right: Term<'a>) -> Option<()> {
         match (self.bound(left), self.bound(right)) {
-            (Term::Position(a), Term::Position(b)) => {
+            (Term::Parameter(a), Term::Parameter(b)) => {
                 if a != b {
-                    let (kept, replaced) = if self.positions[a].0 == Parent::Later {
-                        (a, b)
-                    } else {
-                        (b, a)
-                    };
-                    self.bindings.insert(replaced, Term::Position(kept));
+                    self.bindings.insert(a, Term::Parameter(b));
                 }
                 ().wrap_some()
             }
-            (Term::Position(position), entity @ Term::Entity(_))
-            | (entity @ Term::Entity(_), Term::Position(position)) => {
-                self.occurs_check(position, entity, &mut BTreeSet::new())?;
-                self.bindings.insert(position, entity);
+            (Term::Parameter(parameter), entity @ Term::Entity(_))
+            | (entity @ Term::Entity(_), Term::Parameter(parameter)) => {
+                self.occurs_check(parameter, entity, &mut BTreeSet::new())?;
+                self.bindings.insert(parameter, entity);
                 ().wrap_some()
             }
             (Term::Entity(left), Term::Entity(right)) => {
@@ -168,8 +123,8 @@ impl<'a> Unifier<'a> {
                 }
                 let ((a, first), (b, second)) = (left, right);
                 matching_arguments(a, b)?.try_for_each(|(x, y)| {
-                    let left = self.term(first, x);
-                    let right = self.term(second, y);
+                    let left = Term::new(first, x);
+                    let right = Term::new(second, y);
                     self.unify(left, right)
                 })
             }
@@ -177,57 +132,27 @@ impl<'a> Unifier<'a> {
     }
 
     fn occurs_check(
-        &mut self,
-        position: usize,
+        &self,
+        parameter: WrittenParameter,
         term: Term<'a>,
-        visited: &mut BTreeSet<usize>,
+        visited: &mut BTreeSet<WrittenParameter>,
     ) -> Option<()> {
         match term {
-            Term::Position(other) if other == position => None,
-            Term::Position(other) => {
+            Term::Parameter(other) if other == parameter => None,
+            Term::Parameter(other) => {
                 // A shared binding can occur exponentially often in its
                 // expansion. Its descendants stay fixed during this check.
                 if visited.insert(other)
                     && let Some(value) = self.bindings.get(other.reference()).copied()
                 {
-                    return self.occurs_check(position, value, visited);
+                    return self.occurs_check(parameter, value, visited);
                 }
                 ().wrap_some()
             }
             Term::Entity((entity, parent)) => entity.arguments().iter().try_for_each(|argument| {
-                let child = self.term(parent, argument);
-                self.occurs_check(position, child, visited)
+                let child = Term::new(parent, argument);
+                self.occurs_check(parameter, child, visited)
             }),
-        }
-    }
-
-    /// Adds each type parameter that is left in `term` to `free`.
-    fn fits(
-        &mut self,
-        term: Term<'a>,
-        remaining: &mut usize,
-        free: &mut BTreeSet<WrittenParameter>,
-    ) -> Option<()> {
-        *remaining = remaining.checked_sub(1)?;
-        match self.bound(term) {
-            Term::Position(position) => {
-                free.insert(self.positions[position]);
-                ().wrap_some()
-            }
-            Term::Entity((entity, parent)) => entity.arguments().iter().try_for_each(|argument| {
-                let child = self.term(parent, argument);
-                self.fits(child, remaining, free)
-            }),
-        }
-    }
-
-    fn applied(&mut self, term: Term<'a>) -> IsoType {
-        match self.bound(term) {
-            Term::Position(position) => IsoType::Parameter(self.positions[position].1),
-            Term::Entity((entity, parent)) => IsoType::Entity(entity.map_arguments(|argument| {
-                let child = self.term(parent, argument);
-                self.applied(child)
-            })),
         }
     }
 }
@@ -315,9 +240,7 @@ mod tests {
 
     use prelude::Postfix;
 
-    use super::{
-        CommonRecord, ExactRecord, ParentKeyKind, common_record, match_parent, parent_key,
-    };
+    use super::{ParentKeyKind, common_record, match_parent, parent_key};
     use crate::IsoType;
     use crate::test_types::{
         array, entity, entity_name, number, parameter, string, type_parameter,
@@ -333,14 +256,6 @@ mod tests {
 
     fn result(ok: IsoType, err: IsoType) -> IsoType {
         entity("Result", vec![ok, err])
-    }
-
-    fn exact(type_: IsoType, earlier_names: &[&str]) -> Option<CommonRecord> {
-        CommonRecord::Exact(ExactRecord {
-            type_,
-            earlier_names: earlier_names.iter().copied().map(type_parameter).collect(),
-        })
-        .wrap_some()
     }
 
     #[test]
@@ -428,16 +343,16 @@ mod tests {
     }
 
     #[test]
-    fn a_generic_and_a_specific_parent_overlap_on_the_specific_parent() {
+    fn a_generic_and_a_specific_parent_overlap() {
         let generic = option(parameter("T"));
         let specific = option(cursor());
         assert_eq!(
             common_record(generic.reference(), specific.reference()),
-            exact(option(cursor()), &[])
+            ().wrap_some()
         );
         assert_eq!(
             common_record(specific.reference(), generic.reference()),
-            exact(option(cursor()), &[])
+            ().wrap_some()
         );
     }
 
@@ -459,7 +374,7 @@ mod tests {
                 result(parameter("T"), string()).reference(),
                 result(number(), parameter("U")).reference()
             ),
-            exact(result(number(), string()), &[])
+            ().wrap_some()
         );
     }
 
@@ -475,24 +390,13 @@ mod tests {
     }
 
     #[test]
-    fn a_type_parameter_alone_overlaps_any_parent_on_that_parent() {
+    fn a_type_parameter_alone_overlaps_any_parent() {
         assert_eq!(
             common_record(
                 parameter("T").reference(),
                 entity("User", Vec::new()).reference()
             ),
-            exact(entity("User", Vec::new()), &[])
-        );
-    }
-
-    #[test]
-    fn a_parameter_of_both_parents_has_the_name_of_the_later_one() {
-        assert_eq!(
-            common_record(
-                result(parameter("T"), parameter("T")).reference(),
-                result(parameter("U"), parameter("U")).reference()
-            ),
-            exact(result(parameter("U"), parameter("U")), &[])
+            ().wrap_some()
         );
     }
 
@@ -503,49 +407,7 @@ mod tests {
                 option(array(parameter("T"))).reference(),
                 option(parameter("T")).reference()
             ),
-            exact(option(array(parameter("T"))), &["T"])
-        );
-    }
-
-    #[test]
-    fn a_common_record_with_two_parameters_of_one_name_is_not_written() {
-        let record = common_record(
-            result(parameter("U"), option(parameter("T"))).reference(),
-            result(option(parameter("T")), parameter("V")).reference(),
-        );
-        assert_eq!(record, CommonRecord::SharedName.wrap_some());
-    }
-
-    #[test]
-    fn a_parameter_has_the_name_of_the_later_parent_even_through_another_binding() {
-        let triple = |arguments| entity("Triple", arguments);
-        assert_eq!(
-            common_record(
-                triple(vec![parameter("T"), parameter("U"), parameter("U")]).reference(),
-                triple(vec![
-                    parameter("Y"),
-                    option(parameter("X")),
-                    option(parameter("Y"))
-                ])
-                .reference()
-            ),
-            exact(
-                triple(vec![
-                    parameter("X"),
-                    option(parameter("X")),
-                    option(parameter("X"))
-                ]),
-                &[]
-            )
-        );
-    }
-
-    #[test]
-    fn a_large_common_record_still_counts_as_an_overlap() {
-        let parent = (0..10).fold(number(), |ty, _| result(ty.clone(), ty));
-        assert_eq!(
-            common_record(parameter("T").reference(), parent.reference()),
-            CommonRecord::Large.wrap_some()
+            ().wrap_some()
         );
     }
 

@@ -220,7 +220,7 @@ fn a_distinct_variant_alias_frees_the_variant_name_for_a_field() {
 }
 
 #[test]
-fn only_a_partial_overlap_reports_a_common_record() {
+fn a_partial_overlap_is_an_error() {
     let db = db_with_fixture(
         "iso(`field<T> Result<T, String>.value`) \
          iso(`field<U> Result<U, String>.value`) \
@@ -235,37 +235,10 @@ fn only_a_partial_overlap_reports_a_common_record() {
             ),
             error(
                 "value",
-                "Field `Result<Number, U>.value` is defined more than once, and a record of type `Result<Number, String>` matches this declaration and the earlier one."
+                "Field `Result<Number, U>.value` is defined more than once."
             ),
         ]
     );
-}
-
-#[test]
-fn an_overlap_says_which_type_parameters_are_from_the_earlier_declaration() {
-    for (literals, record) in [
-        (
-            "iso(`field<T> Result<T, Number>.a`) iso(`field<U, V> Result<Option<U>, V>.a`)",
-            "`Result<Option<U>, Number>`",
-        ),
-        (
-            "iso(`field<T, S> Result<T, Option<S>>.a`) iso(`field<U, V> Result<Option<U>, V>.a`)",
-            "`Result<Option<U>, Option<S>>` (`S` is from the earlier declaration)",
-        ),
-        (
-            "iso(`field<R, S> Result<Number, Result<R, S>>.a`) iso(`field<U, V> Result<U, V>.a`)",
-            "`Result<Number, Result<R, S>>` (`R`, `S` are from the earlier declaration)",
-        ),
-    ] {
-        let errors = fixture_errors(db_with_fixture(literals).reference());
-        let [(_, message)] = errors.as_slice() else {
-            panic!("the fixture has one error: {errors:?}")
-        };
-        assert!(
-            message.contains(format!("a record of type {record} matches").as_str()),
-            "{message}"
-        );
-    }
 }
 
 #[test]
@@ -350,7 +323,7 @@ fn a_rejected_overlap_does_not_hide_a_later_disjoint_field() {
         fixture_errors(db.reference()),
         [error(
             "first",
-            "Field `Array<T>.first` is defined more than once, and a record of type `Array<Number>` matches this declaration and the earlier one."
+            "Field `Array<T>.first` is defined more than once."
         ),]
     );
 }
@@ -362,10 +335,7 @@ fn a_rejected_field_on_a_type_parameter_does_not_exclude_a_field_on_another_enti
     );
     assert_eq!(
         fixture_errors(db.reference()),
-        [error(
-            "first",
-            "Field `T.first` is defined more than once, and a record of type `String` matches this declaration and the earlier one."
-        )]
+        [error("first", "Field `T.first` is defined more than once.")]
     );
 }
 
@@ -758,7 +728,7 @@ fn a_literal_cannot_define_the_field_of_a_plugin() {
             r#"{ "a": [["Root", "silly"]] }"#,
             "field<T> T.silly",
             "silly",
-            "Field `T.silly` is defined more than once, and a record of type `Root` matches this declaration and the earlier one. The earlier definition is in the plugin `a`.",
+            "Field `T.silly` is defined more than once. The earlier definition is in the plugin `a`.",
         ),
     ] {
         assert_eq!(
