@@ -370,7 +370,7 @@ mod tests {
         let at = position_of(selecting, "silly");
         assert_eq!(
             hover_text(&db, "src/x.ts", at).as_deref(),
-            "field **Root.silly**".wrap_some()
+            "field **Root.silly**: **String**".wrap_some()
         );
         assert_eq!(definition(&db, "src/x.ts", at), []);
     }

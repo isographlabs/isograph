@@ -7,7 +7,7 @@ use common_lang_types::{
 use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, ConfigFile, ConfigText, Field, FieldOwner, IsographDb, Plugin,
-    root_type,
+    root_type, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -65,7 +65,7 @@ fn set_files(db: &mut IsographDb<TestProfile>, files: &[(&str, &str)]) {
     }
 }
 
-/// The plugin `silly` defines the field `Root.silly`.
+/// The plugin `silly` defines the field `Root.silly to String`.
 #[derive(Debug)]
 struct SillyPlugin;
 
@@ -87,6 +87,7 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
     ) -> Option<Field<TypeScriptHostLanguage>> {
         (name.lookup() == "silly").to_option().map(|()| Field {
             parent: root_type(),
+            target: string_type().wrap_some(),
             function: TypeScriptArtifact {
                 name: name.unchecked_conversion(),
                 contents: String::new(),

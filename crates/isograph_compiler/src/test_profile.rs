@@ -164,10 +164,16 @@ fn set_files(db: &mut IsographDb<TestProfile>, files: &[(&str, &str)]) {
     }
 }
 
-/// The parent and the name of each field of the plugin. The parent `T` is a
-/// type parameter. Another parent is an entity with at most one type argument.
+/// The parent and the name of each field of the plugin. The name can have a
+/// target, as in `silly to String`. The type `T` is a type parameter. Another
+/// type is an entity with at most one type argument.
 #[derive(Deserialize)]
 pub(crate) struct TestFields(Vec<(String, String)>);
+
+fn name_and_target(text: &str) -> (&str, Option<&str>) {
+    text.split_once(" to ")
+        .map_or((text, None), |(name, target)| (name, target.wrap_some()))
+}
 
 fn parent_type(text: &str) -> IsoType {
     let parameter = "T".intern().to();
@@ -213,14 +219,17 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
         name: SelectableName,
     ) -> Option<Field<TestHostLanguage>> {
         PLUGIN_LOOKUPS.set(PLUGIN_LOOKUPS.get() + 1);
-        let fields = config.0.iter().filter(|(_, other)| other == name.lookup());
-        fields
-            .map(|(parent, _)| parent_type(parent))
-            .min_by_key(|parent| FieldOwner::from(parent) != owner)
-            .map(|parent| Field {
-                parent,
+        config
+            .0
+            .iter()
+            .map(|(parent, text)| (parent, name_and_target(text)))
+            .filter(|(_, (other, _))| *other == name.lookup())
+            .map(|(parent, (_, target))| Field {
+                parent: parent_type(parent),
+                target: target.map(parent_type),
                 function: (),
             })
+            .min_by_key(|field| FieldOwner::from(field.parent.reference()) != owner)
     }
 
     fn field_names<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
@@ -232,7 +241,7 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
         config
             .0
             .iter()
-            .map(|(_, name)| name.intern().to())
+            .map(|(_, text)| name_and_target(text).0.intern().to())
             .collect()
     }
 }

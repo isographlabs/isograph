@@ -85,7 +85,9 @@ pub use iso_literals::{
     iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal, standalone_iso_literals,
 };
 use iso_literals::{errors_around_iso_literals_in_file, iso_literal, iso_literal_start};
-pub use iso_types::{ARRAY, BOOLEAN, IsoType, NUMBER, ParentKey, ParentKeyKind, STRING, root_type};
+pub use iso_types::{
+    ARRAY, BOOLEAN, IsoType, NUMBER, ParentKey, ParentKeyKind, STRING, root_type, string_type,
+};
 pub use iso_value_check::ConstructorShape;
 pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
 pub use plugin::{AnyPlugin, Field, Plugin, PluginName, Plugins, plugin_function};
@@ -109,7 +111,7 @@ pub use schema::{
     selectables_for_record, variant_definitions, variant_signature,
     variant_signature_of_declaration, variants_for_entity, variants_for_record,
 };
-pub use selectable_definition::{SelectableDefinition, SelectableFunction};
+pub use selectable_definition::{PluginField, SelectableDefinition, SelectableFunction};
 pub use selectable_for_path::{
     LiteralRecords, RecordStep, entity_for_match_arms_path, entity_for_selection_set_path,
     for_each_path_with_records, item_context, item_context_with, parameter_for_argument,

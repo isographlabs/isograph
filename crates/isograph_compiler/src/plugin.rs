@@ -13,10 +13,14 @@ use prelude::Postfix;
 use serde::de::DeserializeOwned;
 
 use crate::database::DiskFile;
+use crate::declaration::check_type;
 use crate::declaration_index::{lowercase, names_by_key};
+use crate::field_declaration::field_parameters;
 use crate::project_config::{compiler_config, config_directory};
 use crate::resolve_selection::definition_with_key;
-use crate::selectable_definition::SelectableDefinitionId;
+use crate::selectable_definition::{
+    SelectableDefinition, SelectableDefinitionId, definition_with_id,
+};
 use crate::{
     ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, SelectableKey, entity_names,
 };
@@ -52,7 +56,8 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         name: SelectableName,
     ) -> Option<Field<THostLanguage>>;
 
-    /// The names of the fields on `owner`.
+    /// Every name for which `field` returns a field on `owner`. The compiler
+    /// finds conflicts and wrong targets only in the fields with these names.
     fn field_names<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -62,15 +67,19 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
 }
 
 /// A field that a plugin adds to the project. A selection reads it like a
-/// `field` without parameters and without `to`.
+/// `field` without parameters.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Field<THostLanguage: HostLanguage> {
     pub parent: IsoType,
+    /// The type after `to` in a `field` literal.
+    pub target: Option<IsoType>,
     /// The function that constructs the value of the field. It receives an
     /// object with three keys. `self` is the ID of the record if the entity has
     /// a key with `@id`, and otherwise the record. `data` is `null`, and
     /// `parameters` is `{}`. TypeScript does not check that the function accepts
-    /// this object.
+    /// this object. With a `target`, it returns what the function of a literal
+    /// with `to` returns, such as `applyDirectly(value)`. Neither the compiler
+    /// nor TypeScript checks that it returns a record of the type `target`.
     pub function: THostLanguage::Artifact,
 }
 
@@ -445,6 +454,38 @@ pub(crate) fn plugin_conflicts<TProfile: CompilationProfile>(
             (message, fields.into_values().flatten().collect())
         })
         .collect()
+}
+
+/// The first error in the target of each field of a plugin, and the plugin. A
+/// field on an entity that no literal declares is not checked.
+pub(crate) fn plugin_target_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> impl Iterator<Item = (PluginName, String)> {
+    let entities = entity_names(db, client).iter().copied();
+    entities
+        .map(FieldOwner::Entity)
+        .chain([FieldOwner::EveryType])
+        .flat_map(|owner| plugin_names(db).map(move |plugin| PluginFieldId { plugin, owner }))
+        .flat_map(move |id| {
+            let names = plugin_field_names(db, client, id.plugin, id.owner).iter();
+            names.map(move |name| (id, name.dereference()))
+        })
+        .filter_map(move |(id, name)| {
+            let plugin = id.plugin;
+            let id = SelectableDefinitionId::Plugin(id);
+            let definition = definition_with_id(db, client, id, name)?;
+            let SelectableDefinition::Plugin(field) = definition else {
+                return None;
+            };
+            let target = field.target?;
+            let parameters = field_parameters(definition);
+            let error = check_type(db, client, parameters.as_slice(), target).err()??;
+            let message = format!(
+                "The plugin `{plugin}` gives the field `{definition}` the target `{target}`. {error}"
+            );
+            (plugin, message).wrap_some()
+        })
 }
 
 #[cfg(test)]

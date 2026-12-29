@@ -391,6 +391,35 @@ pub(crate) fn resolve_entity_type_with<TProfile: CompilationProfile>(
         })?
 }
 
+/// `type_`, which no literal writes, or the message of its first error. The
+/// message is `None` when the error is in the declaration of an entity.
+pub(crate) fn check_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
+    type_: &IsoType,
+) -> Result<IsoType, Option<String>> {
+    let entity = match type_ {
+        IsoType::Parameter(name) => {
+            return scoped_type_parameter(type_parameters, name.unchecked_conversion())
+                .map(IsoType::Parameter)
+                .ok_or_else(|| format!("The parent has no type parameter `{name}`.").wrap_some());
+        }
+        IsoType::Entity(entity) => entity,
+    };
+    let head = named_type_head(db, client, entity.name())
+        .ok_or_else(|| unknown_entity_message(entity.name()).wrap_some())?;
+    let arguments = entity
+        .arguments()
+        .iter()
+        .map(|argument| check_type(db, client, type_parameters, argument).map(Ok))
+        .collect::<Result<Vec<_>, _>>()?;
+    head.map_err(|()| None)?
+        .apply(arguments)
+        .map_err(|error| error.to_string().wrap_some())?
+        .map(IsoType::Entity)
+}
+
 /// `None` when the shorter of both lists can hold more than its number says.
 pub(crate) fn shorter_list_is_complete(
     passed: usize,

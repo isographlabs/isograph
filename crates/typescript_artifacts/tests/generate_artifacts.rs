@@ -52,6 +52,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         let (function, contents) = config.get(format!("{entity}.{name}").as_str())?;
         Field {
             parent: IsoType::Entity(EntityType::declared(entity, Slice::new())),
+            target: None,
             function: TypeScriptArtifact {
                 name: function.intern().to(),
                 contents: contents.clone(),

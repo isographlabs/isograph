@@ -1,3 +1,16 @@
-import type { silly as resolver } from '../../../../plugins/test/75239bf999997718/silly';
+import type {
+  CheckedConstructedField,
+  ConstructedOnRecord,
+} from '@isograph/runtime';
+import type { silly as resolver } from '../../../../plugins/test/aa4e57a5fb8c5b18/silly';
 
-export type Root__silly__output_type = ReturnType<typeof resolver>;
+export declare function Root__silly__constructed_field(
+  constructedField: ReturnType<typeof resolver>,
+): CheckedConstructedField<
+  typeof constructedField,
+  typeof constructedField.mergedSelectionSet<ConstructedOnRecord>,
+  typeof constructedField.readerSelectionSet<ConstructedOnRecord, unknown>
+>;
+export declare function Root__silly__read<TRead>(
+  constructedField: ReturnType<typeof resolver>,
+): ReturnType<typeof constructedField.readerSelectionSet<unknown, TRead>>;

@@ -29,7 +29,9 @@ export const MountRushmorePage = iso(`
         Card
       }
     }
-    silly
+    silly {
+      uppercase
+    }
   }
 `)(({ data }) => {
   log('constructing', 'Root.MountRushmorePage');
@@ -65,7 +67,7 @@ export const MountRushmorePage = iso(`
             ))}
           </ol>
         </div>
-        <p>{silly}</p>
+        <p>{silly.uppercase}</p>
       </main>
     );
   };

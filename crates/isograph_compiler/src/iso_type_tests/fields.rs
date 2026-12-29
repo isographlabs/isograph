@@ -1,11 +1,11 @@
 use super::{FIXTURE, db_with, db_with_fixture, error, fixture_errors, related_starts};
 use crate::resolve_selection::field_key;
-use crate::test_profile::{CLIENT, TestProfile, db_with_plugins, file, unmarked};
+use crate::test_profile::{CLIENT, TestProfile, db_with_plugins, file, key, unmarked};
 use crate::{
-    IsographDb, ReaderSelectionItem, anonymous_field, config_errors, field_header, loadable_text,
-    root_type, selectables_for_record,
+    IsographDb, ReaderSelectionItem, SelectableKind, anonymous_field, config_errors, field_header,
+    loadable_text, root_type, selectable_kind, selectables_for_record,
 };
-use common_lang_types::Diagnostic;
+use common_lang_types::{Diagnostic, EntityName};
 use intern::string_key::Intern;
 use iso_types::IsoType;
 use prelude::Postfix;
@@ -579,6 +579,69 @@ fn a_selection_finds_the_field_of_a_plugin() {
         &["field Root.Page { silly, generic }"],
     );
     assert_eq!(fixture_errors(db.reference()), []);
+}
+
+#[test]
+fn a_selection_set_on_a_field_of_a_plugin_reads_its_target() {
+    let db = plugin_db(
+        r#"{ "a": [["Root", "silly to Name"]] }"#,
+        &[
+            "entity Name",
+            "field Name.x",
+            "field Root.Page { silly { x } }",
+        ],
+    );
+    assert_eq!(fixture_errors(db.reference()), []);
+    let kind = selectable_kind(db.reference(), CLIENT, key("Root", "silly"));
+    let target = "Name".intern().to::<EntityName>();
+    assert_eq!(kind, &SelectableKind::To(target.wrap_some()).wrap_ok());
+}
+
+#[test]
+fn a_target_of_a_field_of_a_plugin_can_name_the_type_parameter_of_the_parent() {
+    let db = plugin_db(
+        r#"{ "a": [["T", "same to T"]] }"#,
+        &["field Root.Page { same { missing } }"],
+    );
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error("missing", "Field `Root.missing` is not defined.")]
+    );
+}
+
+#[test]
+fn a_selection_set_on_a_field_with_an_invalid_target_has_no_error() {
+    let db = plugin_db(
+        r#"{ "a": [["Root", "silly to Edge"]] }"#,
+        &["entity Edge<T>", "field Root.Page { silly { node } }"],
+    );
+    assert_eq!(fixture_errors(db.reference()), []);
+}
+
+#[test]
+fn an_error_in_the_target_of_a_field_is_at_the_plugin_in_the_config() {
+    for (field, message) in [
+        (
+            r#"["Root", "silly to Missing"]"#,
+            "The plugin `a` gives the field `Root.silly` the target `Missing`. Entity `Missing` is not defined.",
+        ),
+        (
+            r#"["T", "silly to String<T>"]"#,
+            "The plugin `a` gives the field `T.silly` the target `String<T>`. Wrong number of type arguments: `String` takes 0, and this type passes 1.",
+        ),
+        (
+            r#"["Root", "silly to String<T>"]"#,
+            "The plugin `a` gives the field `Root.silly` the target `String<T>`. The parent has no type parameter `T`.",
+        ),
+    ] {
+        let plugins = format!(r#"{{ "a": ^[{field}]^, "b": [] }}"#);
+        let (config, spans) = unmarked(config_with(plugins.as_str()).as_str());
+        let db = db_with_plugins(config.as_str(), &[]);
+        assert_eq!(
+            config_errors(db.reference(), CLIENT),
+            &[Diagnostic::new(message, spans.first().copied())]
+        );
+    }
 }
 
 #[test]

@@ -12,7 +12,9 @@ use serde::Deserialize;
 use serde_json::value::RawValue;
 use span::Span;
 
-use crate::plugin::{files_of_plugin, plugin_conflicts, plugin_names, unreadable_plugin_files};
+use crate::plugin::{
+    files_of_plugin, plugin_conflicts, plugin_names, plugin_target_errors, unreadable_plugin_files,
+};
 use crate::{ClientId, CompilationProfile, IsographDb, PatternIndex, Plugins, ProjectGlobs};
 
 /// The config file as the daemon last read it.
@@ -195,9 +197,9 @@ pub fn errors_in_config<TProfile: CompilationProfile>(
 }
 
 /// The errors of `errors_in_config`, then an error for each file of a plugin
-/// that cannot be read from disk, and then the conflicts between fields of
-/// plugins. A conflict is at the value of the plugin that is later in the
-/// config.
+/// that cannot be read from disk, then the errors in the targets of the fields
+/// of plugins, and then the conflicts between these fields. A conflict is at
+/// the value of the plugin that is later in the config.
 #[memo]
 pub fn config_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -215,6 +217,8 @@ pub fn config_errors<TProfile: CompilationProfile>(
         let span = spans.get(plugin.reference()).copied();
         unreadable_plugin_files(db, plugin).map(move |message| Diagnostic::new(message, span))
     });
+    let targets = plugin_target_errors(db, client)
+        .map(|(plugin, message)| Diagnostic::new(message, spans.get(plugin.reference()).copied()));
     let conflicts = plugin_conflicts(db, client)
         .iter()
         .map(|(message, plugins)| {
@@ -225,6 +229,7 @@ pub fn config_errors<TProfile: CompilationProfile>(
     errors_in_config(file, directory, db.plugins())
         .into_iter()
         .chain(unreadable)
+        .chain(targets)
         .chain(conflicts)
         .collect()
 }

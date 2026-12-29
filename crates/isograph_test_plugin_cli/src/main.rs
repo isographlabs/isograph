@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use common_lang_types::SelectableName;
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ClientId, CompilationProfile, Field, FieldOwner, IsographDb, Plugin, root_type,
+    ClientId, CompilationProfile, Field, FieldOwner, IsographDb, Plugin, root_type, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::Postfix;
@@ -17,7 +17,7 @@ impl CompilationProfile for TypeScript {
     type HostLanguage = TypeScriptHostLanguage;
 }
 
-/// Defines the field `Root.silly`.
+/// Defines the field `Root.silly to String`.
 #[derive(Debug)]
 struct TestPlugin;
 
@@ -42,9 +42,10 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
     ) -> Option<Field<TypeScriptHostLanguage>> {
         (name == "silly").to_option().map(|()| Field {
             parent: root_type(),
+            target: string_type().wrap_some(),
             function: TypeScriptArtifact {
                 name: name.unchecked_conversion(),
-                contents: "export const silly = () => 'silly';\n".to_owned(),
+                contents: "import { applyDirectly } from '@isograph/runtime';\n\nexport const silly = () => applyDirectly('silly');\n".to_owned(),
             },
         })
     }

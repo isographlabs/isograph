@@ -30,6 +30,7 @@ use crate::resolve_selection::{
 };
 use crate::selectable_definition::{
     SelectableDefinition, SelectableDefinitionId, SelectableFunction, definitions_in_item,
+    written_name,
 };
 use crate::validation::SelectableKey;
 use crate::{
@@ -657,7 +658,10 @@ pub(crate) fn selectable_kind_of_declaration(
         SelectableDefinition::Member((_, member)) => {
             SelectableKind::To(member.type_.item.name.item.0.wrap_some())
         }
-        SelectableDefinition::Plugin(_) => SelectableKind::Opaque,
+        SelectableDefinition::Plugin(field) => match field.target {
+            None => SelectableKind::Opaque,
+            Some(target) => SelectableKind::To(written_name(target).wrap_some()),
+        },
     }
 }
 
