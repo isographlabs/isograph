@@ -28,6 +28,7 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [],
       data: null,
       nested: wholeRecord,
+      additions: [],
     },
     {
       kind: 'ConstructField',
@@ -36,6 +37,7 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [],
       data: null,
       nested: wholeRecord,
+      additions: [],
     },
     {
       kind: 'ConstructField',
@@ -44,6 +46,7 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [],
       data: null,
       nested: wholeRecord,
+      additions: [],
     },
     {
       kind: 'ConstructOpaqueField',

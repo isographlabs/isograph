@@ -13,6 +13,7 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [],
       data: null,
       nested: record_plan__157b52db2832560d,
+      additions: [],
     },
     {
       kind: 'ConstructField',
@@ -21,6 +22,7 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [],
       data: null,
       nested: record_plan__ebfe63faa1317ad2,
+      additions: [],
     },
   ],
   selectionSets: [

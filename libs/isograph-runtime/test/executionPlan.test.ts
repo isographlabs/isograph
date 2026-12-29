@@ -463,12 +463,14 @@ describe('execute', () => {
             steps: [step],
             selectionSets: [readFields([select('received', 0)])],
           }),
+          additions: [],
         },
         {
           kind: 'Loadable',
           plan: () => ({ steps: [step], selectionSets: [] }),
           capturedVariables: [],
           capturedValues: [],
+          additions: [],
         },
         {
           kind: 'ConstructOpaqueField',
@@ -482,7 +484,7 @@ describe('execute', () => {
         readonly cache: unknown;
         readonly list: ReadonlyArray<unknown>;
       };
-      const [value] = executeWithGlobals(plan, [], { cache }, null);
+      const [value] = executeWithGlobals(plan, [], { cache }, null, []);
       const { own, nested, later } = value as {
         readonly own: Received;
         readonly nested: { readonly received: Received };
@@ -535,6 +537,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: wholeRecord,
+          additions: [],
         },
       ];
       const president = { name: 'Grace' };
@@ -561,6 +564,7 @@ describe('execute', () => {
             ],
             selectionSets: [readFields([select('card', 0)])],
           }),
+          additions: [],
         },
       ];
       const [value, dispose] = execute(plan, [], { terms: [22, 24] });
@@ -589,6 +593,7 @@ describe('execute', () => {
             ],
             selectionSets: [readRecord, readFields([select('card', 0)])],
           }),
+          additions: [],
         },
         {
           kind: 'ConstructOpaqueField',
@@ -646,6 +651,7 @@ describe('execute', () => {
             ],
             selectionSets: [readFields([select('child', 0)])],
           }),
+          additions: [],
         },
       ];
       const [value] = execute(plan, [], {
@@ -677,6 +683,7 @@ describe('execute', () => {
             readFields([select('b', 0)]),
           ],
         }),
+        additions: [],
       },
       {
         kind: 'ConstructOpaqueField',
@@ -727,6 +734,7 @@ describe('execute', () => {
         args: [],
         data: null,
         nested: empty,
+        additions: [],
       },
       {
         kind: 'ConstructField',
@@ -735,6 +743,7 @@ describe('execute', () => {
         args: [],
         data: null,
         nested: some,
+        additions: [],
       },
     ];
 
@@ -764,6 +773,7 @@ describe('execute', () => {
             })),
             selectionSets: [readOption, readFields([select('Some', 1)])],
           }),
+          additions: [],
         },
         {
           kind: 'ConstructOpaqueField',
@@ -804,6 +814,7 @@ describe('execute', () => {
             })),
             selectionSets: [readOption],
           }),
+          additions: [],
         },
       ];
       const [value] = execute(plan, [], {
@@ -851,6 +862,7 @@ describe('execute', () => {
           ],
           selectionSets: [readFields([select('name', 0)])],
         }),
+        additions: [],
       },
     ];
 
@@ -920,6 +932,7 @@ describe('execute', () => {
             readFields([select('b', 1)]),
           ],
         }),
+        additions: [],
       },
       {
         kind: 'ConstructOpaqueField',
@@ -976,10 +989,12 @@ describe('execute', () => {
                   ],
                   selectionSets: [readFields([select('upper', 0)])],
                 }),
+                additions: [],
               },
             ],
             selectionSets: [readFields([select('name', 0)])],
           }),
+          additions: [],
         },
         {
           kind: 'ConstructOpaqueField',
@@ -1019,6 +1034,7 @@ describe('execute', () => {
             ],
             selectionSets: [readFields([select('language', 0)])],
           }),
+          additions: [],
         },
       ];
       const [value] = execute(plan, ['en'], null);
@@ -1063,6 +1079,7 @@ describe('execute', () => {
             ],
             selectionSets: [readFields([select('friend', 1)])],
           }),
+          additions: [],
         },
       ];
       execute(plan, [], null);
@@ -1092,6 +1109,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: recordWithName,
+          additions: [],
         },
         {
           kind: 'ConstructField',
@@ -1100,6 +1118,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: recordWithName,
+          additions: [],
         },
         {
           kind: 'ConstructOpaqueField',
@@ -1167,6 +1186,7 @@ describe('execute', () => {
             args: [],
             data: null,
             nested: bestFriendWithCardAndFoo,
+            additions: [],
           },
         ],
         selectionSets: [
@@ -1182,6 +1202,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: userWithFooAndBestFriend,
+          additions: [],
         },
         // value 1
         {
@@ -1212,6 +1233,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: () => ({ steps: [], selectionSets: [readFields([])] }),
+          additions: [],
         },
         {
           kind: 'ConstructOpaqueField',
@@ -1239,6 +1261,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: wholeRecord,
+          additions: [],
         },
       ];
       const [value] = execute(plan, [], null);
@@ -1272,6 +1295,7 @@ describe('execute', () => {
             ],
             selectionSets: [readFields([select('name', 0)])],
           }),
+          additions: [],
         },
         // value 1
         {
@@ -1330,6 +1354,7 @@ describe('execute', () => {
               readFields([select('b', 1)]),
             ],
           }),
+          additions: [],
         },
         {
           kind: 'ConstructOpaqueField',
@@ -1393,10 +1418,12 @@ describe('execute', () => {
                   ],
                   selectionSets: [readFields([select('name', 0)])],
                 }),
+                additions: [],
               },
             ],
             selectionSets: [readFields([select('bestFriend', 0)])],
           }),
+          additions: [],
         },
         {
           kind: 'ConstructOpaqueField',
@@ -1455,6 +1482,7 @@ describe('execute', () => {
             ],
             selectionSets: [readFields([select('value', 0)])],
           }),
+          additions: [],
         },
         {
           kind: 'ConstructField',
@@ -1474,6 +1502,7 @@ describe('execute', () => {
             ],
             selectionSets: [readFields([select('value', 0)])],
           }),
+          additions: [],
         },
         {
           kind: 'ConstructOpaqueField',
@@ -1524,6 +1553,7 @@ describe('execute', () => {
             ],
             selectionSets: [readFields([select('name', 0)])],
           }),
+          additions: [],
         },
         {
           kind: 'ConstructOpaqueField',
@@ -1565,6 +1595,7 @@ describe('execute', () => {
           ],
           selectionSets: [readFields([select('name', 0)])],
         }),
+        additions: [],
       },
     ];
 
@@ -1581,6 +1612,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: wholeRecord,
+          additions: [],
         },
       ];
       const [value] = execute(plan, [], null);
@@ -1656,6 +1688,7 @@ describe('execute', () => {
             ],
             selectionSets: [readFields([select('name', 0)])],
           }),
+          additions: [],
         },
       ];
       const [value] = execute(plan, [], null);
@@ -1714,6 +1747,7 @@ describe('execute', () => {
             args: [],
             data: null,
             nested: recordWithCard,
+            additions: [],
           },
           // value 2
           {
@@ -1735,6 +1769,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: recordWithCard,
+          additions: [],
         },
         // value 1
         {
@@ -1804,6 +1839,7 @@ describe('execute', () => {
             args: [],
             data: null,
             nested: folderWithTree,
+            additions: [],
           },
           {
             kind: 'ConstructOpaqueField',
@@ -1823,6 +1859,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: folderWithTree,
+          additions: [],
         },
         {
           kind: 'ConstructOpaqueField',
@@ -1890,6 +1927,7 @@ describe('execute', () => {
             args: [],
             data: null,
             nested: recordWithCard,
+            additions: [],
           },
           {
             kind: 'ConstructOpaqueField',
@@ -1909,6 +1947,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: recordWithCard,
+          additions: [],
         },
         {
           kind: 'ConstructOpaqueField',
@@ -1975,6 +2014,7 @@ describe('execute', () => {
             args: [],
             data: null,
             nested: recordWithB,
+            additions: [],
           },
           {
             kind: 'ConstructOpaqueField',
@@ -2005,6 +2045,7 @@ describe('execute', () => {
             args: [],
             data: null,
             nested: recordWithA,
+            additions: [],
           },
           {
             kind: 'ConstructOpaqueField',
@@ -2024,6 +2065,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: recordWithA,
+          additions: [],
         },
         {
           kind: 'ConstructOpaqueField',
@@ -2079,6 +2121,7 @@ describe('execute', () => {
             args: [],
             data: null,
             nested: recordWithCard,
+            additions: [],
           },
           {
             kind: 'ConstructDisposableOpaqueField',
@@ -2098,6 +2141,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: recordWithCard,
+          additions: [],
         },
       ];
       const [, cleanup] = execute(plan, [], null);
@@ -2209,6 +2253,7 @@ describe('execute', () => {
       plan: () => ({ steps, selectionSets: [] }),
       capturedVariables: [],
       capturedValues: capturedValues.map((index) => index as ValueIndex),
+      additions: [],
     });
 
     test('each call constructs the field on the record that the function was read from, and the cleanup of the page disposes the calls before the record', () => {
@@ -2232,6 +2277,7 @@ describe('execute', () => {
                 ),
                 capturedVariables: [],
                 capturedValues: [],
+                additions: [],
               },
             ],
             selectionSets: [
@@ -2239,6 +2285,7 @@ describe('execute', () => {
               readFields([select('later', 0)]),
             ],
           }),
+          additions: [],
         },
         {
           kind: 'ConstructOpaqueField',
@@ -2281,6 +2328,7 @@ describe('execute', () => {
         ),
         capturedVariables: [],
         capturedValues: [],
+        additions: [],
       });
       const [value, dispose] = execute(
         [
@@ -2351,6 +2399,7 @@ describe('execute', () => {
           }),
           capturedVariables: [],
           capturedValues: [],
+          additions: [],
         },
       ];
       const [later] = execute(plan, [], { id: 'washington', name: 'George' });
@@ -2365,6 +2414,7 @@ describe('execute', () => {
             plan: () => ({ steps: [], selectionSets: [] }),
             capturedVariables: [],
             capturedValues: [],
+            additions: [],
           },
         ],
         [],
@@ -2389,6 +2439,7 @@ describe('execute', () => {
           ),
           capturedVariables: [1 as VariableIndex],
           capturedValues: [],
+          additions: [],
         },
       ];
       const [firstPage] = execute(plan, ['other', 20], null);
@@ -2496,6 +2547,7 @@ describe('execute', () => {
               ],
               selectionSets: [readFields([select('name', 0)])],
             }),
+            additions: [],
           },
         ],
         selectionSets: [readFields([select('value', 0)])],
@@ -2507,6 +2559,7 @@ describe('execute', () => {
             plan: () => user,
             capturedVariables: [],
             capturedValues: [],
+            additions: [],
           },
         ],
         [],
@@ -2535,6 +2588,7 @@ describe('execute', () => {
             plan: () => results,
             capturedVariables: [],
             capturedValues: [],
+            additions: [],
           },
           {
             kind: 'ConstructOpaqueField',
@@ -2558,6 +2612,98 @@ describe('execute', () => {
       const [third] = second.nextPage(3);
       const [fourth] = third.nextPage(4);
       expect([second.page, third.page, fourth.page]).toEqual([2, 3, 4]);
+    });
+  });
+
+  describe('additions to a plan', () => {
+    const addition = (name: string) => () => {
+      log.push(`create ${name}`);
+      return () => log.push(`destroy ${name}`);
+    };
+
+    const constructA: ExecutionPlan[number] = {
+      kind: 'ConstructDisposableOpaqueField',
+      field: disposableOpaque('a', () => 'a'),
+      selfKey: null,
+      args: [],
+      data: null,
+    };
+
+    test('they run before the first step, and their cleanups run in reverse order after those of the steps', () => {
+      const [, dispose] = executeWithGlobals([constructA], [], {}, null, [
+        addition('first'),
+        addition('second'),
+      ]);
+      dispose();
+      expect(log).toEqual([
+        'create first',
+        'create second',
+        'construct a',
+        'dispose a',
+        'destroy second',
+        'destroy first',
+      ]);
+    });
+
+    test('an addition receives the variables of the call, captured ones first, the globals and the record', () => {
+      const received: unknown[] = [];
+      const plan: ExecutionPlan = [
+        {
+          kind: 'Loadable',
+          plan: () => ({ steps: [constructA], selectionSets: [] }),
+          capturedVariables: [1 as VariableIndex],
+          capturedValues: [],
+          additions: [
+            (variables: unknown, globals: unknown, record: unknown) => {
+              received.push(variables, globals, record);
+              return () => {};
+            },
+          ],
+        },
+      ];
+      const globals = { user: 'user' };
+      const [load] = executeWithGlobals(
+        plan,
+        ['other', 'captured'],
+        globals,
+        'record',
+        [],
+      ) as ItemCleanupPair<(argument: string) => unknown>;
+      load('argument');
+      expect(received).toEqual([['captured', 'argument'], globals, 'record']);
+    });
+
+    test('an addition of a field runs on each record of the field, and is cleaned up with the record', () => {
+      const plan: ExecutionPlan = [
+        {
+          kind: 'ConstructField',
+          field: list('friends', ['1', '2']),
+          selfKey: null,
+          args: [],
+          data: null,
+          nested: () => ({
+            steps: [constructA],
+            selectionSets: [readFields([])],
+          }),
+          additions: [
+            (_variables: unknown, _globals: unknown, record: string) =>
+              addition(record)(),
+          ],
+        },
+      ];
+      const [, dispose] = execute(plan, [], null);
+      dispose();
+      expect(log).toEqual([
+        'construct friends',
+        'create 1',
+        'construct a',
+        'create 2',
+        'construct a',
+        'dispose a',
+        'destroy 2',
+        'dispose a',
+        'destroy 1',
+      ]);
     });
   });
 
@@ -2658,6 +2804,7 @@ describe('execute', () => {
             ],
             selectionSets: [readFields([select('name', 0)])],
           }),
+          additions: [],
         },
         {
           kind: 'ConstructDisposableOpaqueField',
@@ -2702,6 +2849,7 @@ describe('execute', () => {
             args: [],
             data: null,
             nested,
+            additions: [],
           },
         ];
         const [, cleanup] = execute(plan, [], null);
@@ -2731,6 +2879,7 @@ describe('execute', () => {
             ],
             selectionSets: [readFields([select('name', 0)])],
           }),
+          additions: [],
         },
       ];
       const [, cleanup] = execute(plan, [], null);
@@ -2757,6 +2906,7 @@ describe('execute', () => {
           ],
           selectionSets: [readFields([select('name', 0)])],
         }),
+        additions: [],
       },
     ];
 
@@ -2836,6 +2986,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: wholeRecord,
+          additions: [],
         },
       ],
       selectionSets: [readFields([select('uppercase', 0)])],
@@ -2849,6 +3000,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: stringWithUppercase,
+          additions: [],
         },
       ],
       selectionSets: [readRecord, readFields([select('asString', 0)])],
@@ -2862,6 +3014,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: wholeRecord,
+          additions: [],
         },
       ],
       selectionSets: [readFields([select('name', 0)])],
@@ -2878,6 +3031,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: wholeRecord,
+          additions: [],
         },
         {
           kind: 'ConstructField',
@@ -2886,6 +3040,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: nameWithAsString,
+          additions: [],
         },
         {
           kind: 'ConstructField',
@@ -2897,6 +3052,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: wholeRecord,
+          additions: [],
         },
         {
           kind: 'ConstructDisposableField',
@@ -2908,6 +3064,7 @@ describe('execute', () => {
           args: [],
           data: [select('number', 3)],
           nested: presidentWithName,
+          additions: [],
         },
         {
           kind: 'ConstructDisposableField',
@@ -2922,6 +3079,7 @@ describe('execute', () => {
           args: [],
           data: null,
           nested: presidentWithName,
+          additions: [],
         },
       ],
       selectionSets: [
@@ -2944,6 +3102,7 @@ describe('execute', () => {
         args: [],
         data: null,
         nested: presidentOfHeaderAndHomePage,
+        additions: [],
       },
       {
         kind: 'ConstructDisposableOpaqueField',

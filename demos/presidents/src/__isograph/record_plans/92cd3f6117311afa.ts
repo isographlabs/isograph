@@ -30,6 +30,7 @@ export default (): NestedPlan => (recordPlan ??= {
       ],
       data: null,
       nested: record_plan__4c7af8e9933121ad,
+      additions: [],
     },
     {
       kind: 'ConstructDisposableField',
@@ -53,6 +54,7 @@ export default (): NestedPlan => (recordPlan ??= {
       ],
       data: null,
       nested: record_plan__4c7af8e9933121ad,
+      additions: [],
     },
     {
       kind: 'ConstructDisposableField',
@@ -76,6 +78,7 @@ export default (): NestedPlan => (recordPlan ??= {
       ],
       data: null,
       nested: record_plan__4c7af8e9933121ad,
+      additions: [],
     },
     {
       kind: 'ConstructOpaqueField',
@@ -106,6 +109,7 @@ export default (): NestedPlan => (recordPlan ??= {
       ],
       data: null,
       nested: record_plan__4c7af8e9933121ad,
+      additions: [],
     },
     {
       kind: 'ConstructOpaqueField',

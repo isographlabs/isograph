@@ -24,10 +24,10 @@ type ExecutionPlanStep =
  * The function returns a `ConstructedField`.
  *
  * `nested` returns the plan of the records that the field points to. The step
- * calls `mergedSelectionSet` once, with a `constructRecord` that runs that
- * plan's `steps` on one record. The step then calls `readerSelectionSet` once
- * for each entry of that plan's `selectionSets` and appends each result in
- * order.
+ * calls `mergedSelectionSet` once, with a `constructRecord` that runs
+ * `additions` and then that plan's `steps` on one record. The step then calls
+ * `readerSelectionSet` once for each entry of that plan's `selectionSets` and
+ * appends each result in order.
  */
 type ConstructFieldStep = {
   readonly kind: 'ConstructField';
@@ -40,6 +40,7 @@ type ConstructFieldStep = {
   readonly args: Args;
   readonly data: SelectionSet | null;
   readonly nested: () => NestedPlan;
+  readonly additions: ReadonlyArray<Addition>;
 };
 
 /**
@@ -53,6 +54,7 @@ type ConstructDisposableFieldStep = {
   readonly args: Args;
   readonly data: SelectionSet | null;
   readonly nested: () => NestedPlan;
+  readonly additions: ReadonlyArray<Addition>;
 };
 
 /**
@@ -95,7 +97,17 @@ type LoadableStep = {
   readonly plan: () => NestedPlan;
   readonly capturedVariables: ReadonlyArray<VariableIndex>;
   readonly capturedValues: ReadonlyArray<ValueIndex>;
+  /** What each call runs in addition to `plan`. */
+  readonly additions: ReadonlyArray<Addition>;
 };
+
+/**
+ * A function that runs on a record before the steps of the record's plan. It
+ * receives the variables and the globals of these steps and the record, and
+ * returns its cleanup. This type accepts any parameter types, so the compiler
+ * must generate only additions that fit what they receive.
+ */
+type Addition = (variables: never, globals: never, record: never) => CleanupFn;
 
 /**
  * `steps` runs on each record that a field declared with `to` points to.
@@ -338,16 +350,20 @@ type DisposableOpaqueFieldFn<TInput> = (
 ) => ItemCleanupPair<unknown>;
 
 /**
- * Runs the plan of a `fn` on `record`. The caller must run the returned cleanup
- * exactly once. A field or reader that throws during construction prevents the
- * caller from receiving the cleanup for earlier steps. A cleanup that throws
- * stops the reverse walk.
+ * Runs `additions` in order and then the plan of a `fn` on `record`. The caller
+ * must run the returned cleanup exactly once. It runs the cleanups of
+ * `additions` last. The additions of a record that arrives after that run
+ * later, and its fields are constructed and disposed later. An addition, field
+ * or reader that throws during construction prevents the caller from receiving
+ * the cleanup for what ran before. A cleanup that throws stops the reverse
+ * walk.
  */
 export function execute(
   plan: ExecutionPlan,
   variables: Variables,
   globals: Globals,
   record: unknown,
+  additions: ReadonlyArray<Addition>,
   capturedValues: ReadonlyArray<unknown> = [],
 ): ItemCleanupPair<unknown> {
   const [{ values }, dispose] = runPlan(
@@ -355,6 +371,7 @@ export function execute(
     variables,
     globals,
     record,
+    additions,
     capturedValues,
   );
   if (values.length === 0) {
@@ -364,15 +381,16 @@ export function execute(
 }
 
 /**
- * Runs each step of `plan` on `record`. The cleanup in the returned pair
- * disposes, in reverse order of construction, everything that the steps and the
- * calls of the plan's `fn`s constructed.
+ * Runs `additions` and then each step of `plan` on `record`. The cleanup in the
+ * returned pair disposes, in reverse order of construction, everything that the
+ * additions, the steps and the calls of the plan's `fn`s constructed.
  */
 function runPlan(
   plan: ExecutionPlan,
   variables: Variables,
   globals: Globals,
   record: unknown,
+  additions: ReadonlyArray<Addition>,
   capturedValues: ReadonlyArray<unknown>,
 ): ItemCleanupPair<
   ConstructedRecord & { readonly values: ReadonlyArray<unknown> }
@@ -382,6 +400,17 @@ function runPlan(
   // Two steps can return the same function, and the set must hold both.
   const addCleanup = (cleanup: CleanupFn) => cleanups.add(() => cleanup());
   let isCleanedUp = false;
+  for (const addition of additions) {
+    addCleanup(
+      (
+        addition as (
+          variables: Variables,
+          globals: Globals,
+          record: unknown,
+        ) => CleanupFn
+      )(variables, globals, record),
+    );
+  }
   for (const step of plan) {
     if (step.kind === 'Loadable') {
       values.push(
@@ -494,7 +523,7 @@ function pushSelectionSetResults(
 ): CleanupFn {
   const { steps, selectionSets } = step.nested();
   const [constructed, dispose] = constructedField.mergedSelectionSet((record) =>
-    runPlan(steps, variables, globals, record, []),
+    runPlan(steps, variables, globals, record, step.additions, []),
   );
   for (const read of selectionSets) {
     mutableValues.push(constructedField.readerSelectionSet(constructed, read));
@@ -527,6 +556,7 @@ function constructLoadable(
       [...capturedVariables, ...parameters],
       globals,
       record,
+      step.additions,
       capturedValues,
     );
     const disposeOnce: CleanupFn = () => {

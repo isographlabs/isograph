@@ -12,4 +12,5 @@ export default (globals: {
     parameters,
     globals,
     null,
+    [],
   ) as ItemCleanupPair<Root__GalleryPage__output_type>;

@@ -12,4 +12,5 @@ export default (globals: {
     parameters,
     globals,
     null,
+    [],
   ) as ItemCleanupPair<Root__TimelinePage__output_type>;

@@ -14,6 +14,7 @@ export default (globals: {
     parameters,
     globals,
     null,
+    [],
   ) as ItemCleanupPair<{
     /** The endpoint returns everyone, and only the presidents with these IDs stay. */
     readonly presidents: ReturnType<

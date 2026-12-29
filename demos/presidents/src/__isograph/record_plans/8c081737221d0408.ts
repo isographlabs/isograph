@@ -33,6 +33,7 @@ export default (): NestedPlan => (recordPlan ??= {
       ],
       data: null,
       nested: record_plan__0c660c765a03fea1,
+      additions: [],
     },
     {
       kind: 'ConstructOpaqueField',

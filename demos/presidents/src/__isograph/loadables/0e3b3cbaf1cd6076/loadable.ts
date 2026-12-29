@@ -12,4 +12,5 @@ export default (globals: {
     parameters,
     globals,
     null,
+    [],
   ) as ItemCleanupPair<Root__LineagePage__output_type>;

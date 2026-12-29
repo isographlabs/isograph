@@ -679,7 +679,7 @@ fn the_step_of_a_loadable_in_a_field_holds_the_plan_of_the_field_under_it() {
         .and_then(|rest| rest.split(',').next())
         .expect("the plan has a step for the `fn`");
     let step = format!(
-        "{{kind:'Loadable',plan:record_plan__{hash},capturedVariables:[0asVariableIndex,],capturedValues:[],}}"
+        "{{kind:'Loadable',plan:record_plan__{hash},capturedVariables:[0asVariableIndex,],capturedValues:[],additions:[],}}"
     );
     assert!(plan.contains(step.as_str()), "{plan}");
     let record_plan = without_whitespace(record_plan(artifacts.as_slice(), hash));
@@ -1212,7 +1212,7 @@ fn a_loadable_passes_an_empty_list_of_variables() {
     let loadable = without_whitespace(loadable);
     for expected in [
         "exportdefault(globals:{})=>execute(",
-        "().steps,[],globals,null,)",
+        "().steps,[],globals,null,[],)",
     ] {
         assert!(loadable.contains(expected), "{loadable}");
     }
@@ -1419,7 +1419,7 @@ fn a_parameter_of_a_loadable_does_not_shadow_the_globals() {
     let loadable = without_whitespace(loadable);
     for expected in [
         "(globals:{},...parameters:readonly[globals:Int])=>execute(record_plan__",
-        "().steps,parameters,globals,null,)",
+        "().steps,parameters,globals,null,[],)",
     ] {
         assert!(loadable.contains(expected), "{loadable}");
     }
@@ -2057,7 +2057,7 @@ fn the_step_of_a_member_calls_a_function_of_the_runtime() {
         .map(|(_, text)| without_whitespace(text))
         .collect::<String>();
     for expected in [
-        "{kind:'ConstructField',field:selectMember('cursor'),selfKey:null,args:[],data:null,nested:wholeRecord,}",
+        "{kind:'ConstructField',field:selectMember('cursor'),selfKey:null,args:[],data:null,nested:wholeRecord,additions:[],}",
         "{kind:'ConstructField',field:selectListMember('edges'),selfKey:null,args:[],data:null,nested:record_plan__",
         "{kind:'ConstructField',field:selectMember('node'),selfKey:null,args:[],data:null,nested:record_plan__",
     ] {

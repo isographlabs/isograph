@@ -74,6 +74,7 @@ where
             Expression::Identifier(parameters),
         )
     };
+    let additions = Expression::Array(Vec::new());
     let executed = Expression::Call(
         CallExpression {
             callee: imports.runtime_function(RuntimeFunctionName::Execute)?,
@@ -88,6 +89,7 @@ where
                 arguments,
                 Expression::Identifier(globals.name),
                 ROOT_VALUE,
+                additions,
             ],
         }
         .boxed(),

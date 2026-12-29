@@ -157,6 +157,7 @@ export default (): NestedPlan =>
         ],
         data: null,
         nested: record_plan__fb78d64ed65e9e96,
+        additions: [],
       },
       {
         kind: 'ConstructOpaqueField',
@@ -190,15 +191,17 @@ export default (): NestedPlan =>
   });
 ```
 
-The first step constructs `Root.pet`. `args` is a list with one pair of a name and a value for each parameter of the field, in the order of the declaration. Here `id` is the variable with the index 0, which is the first parameter of the `fn` literal. A value can also name a global, as in `{ kind: 'Global', name: 'cache' }`. The runtime reads such a value from the object of [globals](../parameters.md#globals). `nested` is the plan for the pet. The second step constructs `Root.PetPage`, whose `data` has the value of the first step under the key `pet`. `selfKey` is the name of the member with `@id`, or `null` if `self` is the whole record.
+The first step constructs `Root.pet`. `args` is a list with one pair of a name and a value for each parameter of the field, in the order of the declaration. Here `id` is the variable with the index 0, which is the first parameter of the `fn` literal. A value can also name a global, as in `{ kind: 'Global', name: 'cache' }`. The runtime reads such a value from the object of [globals](../parameters.md#globals). `nested` is the plan for the pet. `additions` is a list of functions that run on the pet before the steps of its plan. The second step constructs `Root.PetPage`, whose `data` has the value of the first step under the key `pet`. `selfKey` is the name of the member with `@id`, or `null` if `self` is the whole record.
 
 There are five kinds of steps:
 
 - `ConstructField` and `ConstructDisposableField` are for fields with `to`. A `ConstructField` step also reads a member of a struct.
 - `ConstructOpaqueField` and `ConstructDisposableOpaqueField` are for fields without `to`.
-- `Loadable` is for a selection with `fn` in front. It constructs the function that the component receives.
+- `Loadable` is for a selection with `fn` in front. It constructs the function that the component receives. Each call runs the functions in `additions` before the steps of the plan.
 
 The two `Disposable` kinds are for fields with `@disposable`.
+
+Each function in `additions` receives the variables, the globals and the record, and returns a cleanup. The cleanup of the record runs these cleanups last. If a record arrives after the cleanup of the page, the runtime runs its additions, constructs its fields and disposes them then. The compiler always writes empty lists.
 
 A plan imports the function of each field from your source file, with the extension of the file. It imports the function of a field that a plugin defines from the folder `plugins`. TypeScript needs [an option](../quickstart.md#allow-imports-with-a-typescript-extension) for such an import.
 
@@ -213,10 +216,13 @@ export default (globals: {}, ...parameters: readonly [id: PetId]) =>
     parameters,
     globals,
     null,
+    [],
   ) as ItemCleanupPair<Root__PetPage__output_type>;
 ```
 
 The type of `globals` has one property for each [global](../parameters.md#globals) that the page reaches. This page has none.
+
+The last argument of `execute` is the list `additions` of the `fn`. Its functions run before the steps of the plan, on the same record.
 
 The name of the folder is the first 16 hexadecimal digits of the SHA-256 hash of the text of the literal. A change of whitespace changes the hash.
 

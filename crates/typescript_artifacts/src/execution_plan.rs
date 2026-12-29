@@ -176,6 +176,7 @@ fn loadable_step_expression<TProfile: CompilationProfile>(
         property("plan", plan)?,
         property("capturedVariables", Expression::Array(captured_variables))?,
         property("capturedValues", Expression::Array(captured_values))?,
+        property("additions", Expression::Array(Vec::new()))?,
     ])
     .wrap_ok()
 }
@@ -254,10 +255,14 @@ fn step_object(
         property("args", Expression::Array(args))?,
         property("data", data)?,
     ];
-    let nested = nested
-        .map(|nested| property("nested", nested))
-        .transpose()?;
-    Expression::Object(common.into_iter().chain(nested).collect()).wrap_ok()
+    let of_records = match nested {
+        None => Vec::new(),
+        Some(nested) => vec![
+            property("nested", nested)?,
+            property("additions", Expression::Array(Vec::new()))?,
+        ],
+    };
+    Expression::Object(common.into_iter().chain(of_records).collect()).wrap_ok()
 }
 
 fn argument_value_expression(

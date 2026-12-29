@@ -12,4 +12,5 @@ export default (globals: {
     [],
     globals,
     null,
+    [],
   ) as ItemCleanupPair<Root__MountRushmorePage__output_type>;

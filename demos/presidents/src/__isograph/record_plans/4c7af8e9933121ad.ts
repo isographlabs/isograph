@@ -12,6 +12,7 @@ export default (): NestedPlan => (recordPlan ??= {
       args: [],
       data: null,
       nested: record_plan__9b0090841737cd6b,
+      additions: [],
     },
   ],
   selectionSets: [
