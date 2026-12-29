@@ -19,7 +19,10 @@ use crate::field_declaration::{field_parameters, parameter_names, parent_paramet
 use crate::plugin::{FieldParameter, PluginFieldId, plugin_field};
 use crate::resolve_selection::record_type;
 use crate::schema::{declared_keys, literal_item};
-use crate::{ClientId, CompilationProfile, FieldOwner, IsographDb, LiteralId};
+use crate::{
+    ClientId, CompilationProfile, FieldOwner, IsographDb, LiteralId,
+    SelectableDeclarationDirectiveSet,
+};
 
 /// Where a selectable is defined. The order is the order of the definitions:
 /// the first one of a name counts, and each later one is an error. A plugin is
@@ -49,6 +52,7 @@ pub struct PluginField<'db> {
     pub parent: &'db IsoType,
     pub parameters: &'db [FieldParameter],
     pub target: Option<&'db IsoType>,
+    pub directive_set: SelectableDeclarationDirectiveSet,
 }
 
 /// The function that constructs the value of a selectable.
@@ -79,6 +83,7 @@ pub(crate) fn definition_with_id<TProfile: CompilationProfile>(
                 parent: field.parent.reference(),
                 parameters: field.parameters.as_slice(),
                 target: field.target.as_ref(),
+                directive_set: field.directive_set,
             })
             .wrap_some()
         }

@@ -22,8 +22,9 @@ use crate::host_language::{
 };
 use crate::validation::SelectableKey;
 use crate::{
-    ArtifactPath, ClientId, ConfigFile, ConfigText, Field, FieldOwner, FieldParameter, FileSpan,
-    IsoLiteralStartIndex, IsographDb, LiteralSpan, ParameterSource, Plugin, PluginError,
+    ArtifactPath, ClientId, ConfigFile, ConfigText, DisposableDirectiveSet, EmptyDirectiveSet,
+    Field, FieldOwner, FieldParameter, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralSpan,
+    ParameterSource, Plugin, PluginError, SelectableDeclarationDirectiveSet,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -164,16 +165,29 @@ fn set_files(db: &mut IsographDb<TestProfile>, files: &[(&str, &str)]) {
 }
 
 /// The parent and the header of each field of the plugin. The header has the
-/// name, the parameters and the target, as in
-/// `silly(x: String, y: Number @global) to String`. The type `T` is a type
-/// parameter. Another type is an entity with at most one type argument.
+/// name, the parameters, the target and the directive, as in
+/// `silly(x: String, y: Number @global) to String @disposable`. The type `T` is
+/// a type parameter. Another type is an entity with at most one type argument.
 #[derive(Deserialize)]
 pub(crate) struct TestFields(Vec<(String, String)>);
 
 fn test_field((parent, header): &(String, String)) -> (SelectableName, Field<TestHostLanguage>) {
+    let (header, directive_set) = header.strip_suffix(" @disposable").map_or(
+        (
+            header.as_str(),
+            SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+        ),
+        |header| {
+            let disposable = DisposableDirectiveSet::default();
+            (
+                header,
+                SelectableDeclarationDirectiveSet::Disposable(disposable),
+            )
+        },
+    );
     let (header, target) = header
         .split_once(" to ")
-        .map_or((header.as_str(), None), |(header, target)| {
+        .map_or((header, None), |(header, target)| {
             (header, target.wrap_some())
         });
     let (name, parameters) = header.split_once('(').unwrap_or((header, ")"));
@@ -197,6 +211,7 @@ fn test_field((parent, header): &(String, String)) -> (SelectableName, Field<Tes
         parent: parent_type(parent),
         parameters: parameters.collect(),
         target: target.map(parent_type),
+        directive_set,
         function: (),
     };
     (name.intern().to(), field)

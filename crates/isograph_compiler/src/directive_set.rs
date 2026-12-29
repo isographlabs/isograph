@@ -20,6 +20,7 @@ use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
 use span::WithSpan;
 
 use crate::field_declaration::field_definition;
+use crate::selectable_definition::SelectableDefinition;
 use crate::{ArgumentDefinition, ClientId, CompilationProfile, IsographDb};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::IntoStaticStr)]
@@ -146,6 +147,9 @@ pub fn field_directive_set<TProfile: CompilationProfile>(
     field: crate::SelectableKey,
 ) -> DiagnosticResult<SelectableDeclarationDirectiveSet> {
     let definition = field_definition(db, client, field)?;
+    if let SelectableDefinition::Plugin(field) = definition {
+        return field.directive_set.wrap_ok();
+    }
     let Some(list) = definition.directive_set() else {
         return SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok();
     };

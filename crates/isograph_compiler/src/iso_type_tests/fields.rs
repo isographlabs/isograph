@@ -2,9 +2,10 @@ use super::{FIXTURE, db_with, db_with_fixture, error, fixture_errors, related_st
 use crate::resolve_selection::field_key;
 use crate::test_profile::{CLIENT, TestProfile, db_with_plugins, file, key, source_path, unmarked};
 use crate::{
-    IsographDb, QuickFix, ReaderSelectionItem, SelectableKind, anonymous_field, config_errors,
-    field_header, iso_literal_validation_errors_in_file, loadable_text, root_type, selectable_kind,
-    selectables_for_record,
+    DisposableDirectiveSet, IsographDb, QuickFix, ReaderSelectionItem,
+    SelectableDeclarationDirectiveSet, SelectableKind, anonymous_field, config_errors,
+    field_directive_set, field_header, iso_literal_validation_errors_in_file, loadable_text,
+    root_type, selectable_kind, selectables_for_record,
 };
 use common_lang_types::{Diagnostic, EntityName};
 use intern::Lookup;
@@ -671,6 +672,15 @@ fn a_selection_passes_its_arguments_to_the_field_of_a_plugin() {
         let db = plugin_db(plugins, &["entity Edge<T>", page.as_str()]);
         assert_eq!(fixture_errors(db.reference()), errors, "{selection}");
     }
+}
+
+#[test]
+fn a_field_of_a_plugin_can_be_disposable() {
+    let db = plugin_db(r#"{ "a": [["Root", "silly to String @disposable"]] }"#, &[]);
+    assert_eq!(
+        field_directive_set(db.reference(), CLIENT, key("Root", "silly")),
+        &SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default()).wrap_ok()
+    );
 }
 
 #[test]

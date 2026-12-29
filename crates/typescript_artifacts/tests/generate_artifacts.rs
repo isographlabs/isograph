@@ -10,8 +10,9 @@ use indexmap::set::Slice;
 use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText, Field, FieldOwner,
-    FieldParameter, HostLanguage, IsoType, IsographDb, ParameterSource, Plugin, PluginError,
+    ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText, EmptyDirectiveSet, Field,
+    FieldOwner, FieldParameter, HostLanguage, IsoType, IsographDb, ParameterSource, Plugin,
+    PluginError, SelectableDeclarationDirectiveSet,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -70,6 +71,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             parent: IsoType::Entity(EntityType::declared(entity, Slice::new())),
             parameters: parameters.collect(),
             target: None,
+            directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
             function: TypeScriptArtifact {
                 name: function.intern().to(),
                 contents: contents.clone(),

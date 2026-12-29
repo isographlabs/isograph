@@ -24,7 +24,7 @@ use crate::selectable_definition::{
 };
 use crate::{
     ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, ParameterSource,
-    SelectableKey, entity_names,
+    SelectableDeclarationDirectiveSet, SelectableKey, entity_names,
 };
 
 /// An extension of the compiler that is compiled into the binary.
@@ -92,6 +92,8 @@ pub struct Field<THostLanguage: HostLanguage> {
     pub parameters: Vec<FieldParameter>,
     /// The type after `to` in a `field` literal.
     pub target: Option<IsoType>,
+    /// `Disposable` is `@disposable` in a `field` literal.
+    pub directive_set: SelectableDeclarationDirectiveSet,
     /// The function that constructs the value of the field. It receives an
     /// object with three keys. `self` is the ID of the record if the entity has
     /// a key with `@id`, and otherwise the record. `data` is `null`, and
@@ -99,7 +101,8 @@ pub struct Field<THostLanguage: HostLanguage> {
     /// does not check that the function accepts this object. With a `target`,
     /// it returns what the function of a literal with `to` returns, such as
     /// `applyDirectly(value)`. Neither the compiler nor TypeScript checks that
-    /// it returns a record of the type `target`.
+    /// it returns a record of the type `target`. The function of a disposable
+    /// field returns a pair of that value and a cleanup function.
     pub function: THostLanguage::Artifact,
 }
 

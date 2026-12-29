@@ -7,8 +7,9 @@ use common_lang_types::{
 use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ClientId, CompilationProfile, ConfigFile, ConfigText, Field, FieldOwner, FieldParameter,
-    IsographDb, ParameterSource, Plugin, PluginError, root_type, string_type,
+    ClientId, CompilationProfile, ConfigFile, ConfigText, EmptyDirectiveSet, Field, FieldOwner,
+    FieldParameter, IsographDb, ParameterSource, Plugin, PluginError,
+    SelectableDeclarationDirectiveSet, root_type, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -96,6 +97,7 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
             }
             .wrap_vec(),
             target: string_type().wrap_some(),
+            directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
             function: TypeScriptArtifact {
                 name: name.unchecked_conversion(),
                 contents: String::new(),

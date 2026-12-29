@@ -3,7 +3,7 @@ import { readFields, wholeRecord } from '@isograph/runtime';
 import { MountRushmorePage as Root__MountRushmorePage__resolver } from '../../application/pages/MountRushmorePage.tsx';
 import { term as Root__term__resolver } from '../../data-layer/fields.ts';
 import { silly as Root__silly__resolver } from '../plugins/test/2493be80d421beda/silly';
-import { log as every_type__log__resolver } from '../plugins/test/3a905162f91f1929/log';
+import { log as every_type__log__resolver } from '../plugins/test/7554e59e384484b0/log';
 import record_plan__33efc6a34a6ce80e from './33efc6a34a6ce80e';
 import record_plan__4c7af8e9933121ad from './4c7af8e9933121ad';
 
@@ -57,7 +57,7 @@ export default (): NestedPlan => (recordPlan ??= {
       nested: record_plan__4c7af8e9933121ad,
     },
     {
-      kind: 'ConstructField',
+      kind: 'ConstructDisposableField',
       field: every_type__log__resolver,
       selfKey: null,
       args: [

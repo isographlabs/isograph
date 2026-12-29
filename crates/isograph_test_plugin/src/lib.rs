@@ -3,9 +3,10 @@ use std::path::PathBuf;
 use common_lang_types::{Diagnostic, SelectableName};
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, Field, FieldOwner, FieldParameter, FileSpan,
-    IsoType, IsographDb, ParameterSource, Plugin, PluginError, file_contents, plugin_file,
-    root_type, string_type,
+    ClientId, CompilationProfile, DefinitionLocation, DisposableDirectiveSet, EmptyDirectiveSet,
+    Field, FieldOwner, FieldParameter, FileSpan, IsoType, IsographDb, ParameterSource, Plugin,
+    PluginError, SelectableDeclarationDirectiveSet, file_contents, plugin_file, root_type,
+    string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::Postfix;
@@ -19,13 +20,17 @@ type Input = { readonly parameters: { readonly text: string } };
 
 export const log = ({ parameters: { text } }: Input) => {
   console.log(`created ${text}`);
-  return applyDirectly(text);
+  return [
+    applyDirectly(text),
+    () => console.log(`destroyed ${text}`),
+  ] as const;
 };
 ";
 
 /// Defines the field `Root.silly to String`, whose value is the text of a file,
-/// and the field `T.log(text: String) to String`, which prints its argument.
-/// Each `!` in the file is an error.
+/// and the field `T.log(text: String) to String @disposable`, which prints its
+/// argument when it is constructed and at its cleanup. Each `!` in the file is
+/// an error.
 #[derive(Debug)]
 pub struct TestPlugin;
 
@@ -60,6 +65,9 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                 }
                 .wrap_vec(),
                 target: string_type().wrap_some(),
+                directive_set: SelectableDeclarationDirectiveSet::Disposable(
+                    DisposableDirectiveSet::default(),
+                ),
                 function: TypeScriptArtifact {
                     name: name.unchecked_conversion(),
                     contents: LOG.to_owned(),
@@ -77,6 +85,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                 parent: root_type(),
                 parameters: Vec::new(),
                 target: string_type().wrap_some(),
+                directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
                 function: TypeScriptArtifact {
                     name: name.unchecked_conversion(),
                     contents: format!(
