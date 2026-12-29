@@ -41,10 +41,18 @@ impl std::ops::Drop for RetainedQuery {
 }
 
 pub fn retain<Db: Database, T>(db: &Db, memo_ref: MemoRef<T>) -> RetainedQuery {
-    *db.get_storage()
+    match db
+        .get_storage()
         .retained_calls
         .entry(memo_ref.derived_node_id)
-        .or_insert(0) += 1;
+    {
+        Entry::Occupied(mut occupied_entry) => {
+            (*occupied_entry.get_mut()) += 1;
+        }
+        Entry::Vacant(vacant_entry) => {
+            vacant_entry.insert(1);
+        }
+    }
     RetainedQuery {
         derived_node_id: memo_ref.derived_node_id,
         cleared: false,

@@ -18,11 +18,11 @@ pub enum NodeKind {
 pub struct TrackedDependencies {
     pub dependencies: Vec<Dependency>,
     pub max_time_updated: Epoch,
-    derived_node_id: DerivedNodeId,
+    pub derived_node_id: DerivedNodeId,
 }
 
 impl TrackedDependencies {
-    fn new(derived_node_id: DerivedNodeId) -> Self {
+    pub fn new(derived_node_id: DerivedNodeId) -> Self {
         Self {
             dependencies: vec![],
             max_time_updated: Epoch::new(),
@@ -30,7 +30,7 @@ impl TrackedDependencies {
         }
     }
 
-    fn push(&mut self, dependency: Dependency, time_updated: Epoch) {
+    pub fn push(&mut self, dependency: Dependency, time_updated: Epoch) {
         self.max_time_updated = std::cmp::max(time_updated, self.max_time_updated);
         if let Some(last_dependency) = self.dependencies.last_mut()
             && last_dependency.node_to == dependency.node_to
@@ -73,6 +73,10 @@ impl Frame {
 pub struct DependencyStack(RefCell<Vec<Frame>>);
 
 impl DependencyStack {
+    pub fn new() -> Self {
+        Self(RefCell::new(Vec::new()))
+    }
+
     /// Runs `function` while the memo is on the stack as a memo whose function is running.
     /// Returns what `function` returned and what it read.
     pub fn with_invoking_frame<T>(

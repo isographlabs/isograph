@@ -1,3 +1,4 @@
+use dashmap::Entry;
 use prelude::Postfix;
 use tracing::{Level, debug_span, event, trace_span};
 
@@ -34,7 +35,8 @@ pub enum DidRecalculate {
 ///
 /// **Checking whether we can reuse a previous invocation**:
 ///   - This is done by checking:
-///     - whether the dependency was verified in the current epoch, or
+///     - whether the dependency was
+///       [verified in the current epoch][crate::DatabaseStorage::node_verified_in_current_epoch], or
 ///     - whether [any dependency has changed][any_dependency_changed]
 ///       since this [`DerivedNode`] was last verified.
 ///   - Memoized functions are assumed to be pure functions of their params
@@ -72,7 +74,11 @@ pub fn execute_memoized_function<Db: Database>(
         .internal
         .get_derived_node_and_revision(derived_node_id)
     {
-        if revision.time_verified == db.get_storage().internal.current_epoch {
+        if db
+            .get_storage()
+            .internal
+            .node_verified_in_current_epoch(derived_node_id)
+        {
             event!(Level::TRACE, "epoch not changed");
             (DidRecalculate::ReusedMemoizedValue, revision.time_updated)
         } else {
@@ -142,17 +148,20 @@ fn update_derived_node<Db: Database>(
 ) -> (DidRecalculate, Epoch) {
     match invoke_with_dependency_tracking(db, derived_node_id, inner_fn) {
         Some((value, tracked_dependencies)) => {
-            let mut rev = db
+            let Entry::Occupied(mut occupied) = db
                 .get_storage()
                 .internal
                 .derived_node_id_to_revision
-                .get_mut(&derived_node_id)
-                .expect("Expected derived_node_id_to_revision to not be empty at this time");
+                .entry(derived_node_id)
+            else {
+                panic!("Expected derived_node_id_to_revision to not be empty at this time");
+            };
 
             let dependency_index = db
                 .get_storage()
                 .internal
                 .insert_dependencies(tracked_dependencies.dependencies);
+            let rev = occupied.get_mut();
             rev.dependency_index = dependency_index;
             rev.time_verified = db.get_storage().internal.current_epoch;
 
@@ -211,28 +220,36 @@ fn derived_node_changed_since<Db: Database>(
     derived_node_id: DerivedNodeId,
     since: Epoch,
 ) -> bool {
-    let Some((derived_node, rev)) = db
-        .get_storage()
-        .internal
-        .get_derived_node_and_revision(derived_node_id)
-    else {
+    let inner_fn = if let Some(derived_node) =
+        db.get_storage().internal.get_derived_node(derived_node_id)
+    {
+        if let Some(rev) = db
+            .get_storage()
+            .internal
+            .get_derived_node_revision(derived_node_id)
+        {
+            if rev.time_updated > since {
+                return true;
+            }
+            // a derived node produced by `intern_ref` call does not have
+            // dependencies and its `inner_fn` should never be called
+            if db
+                .get_storage()
+                .internal
+                .get_dependencies(derived_node_id)
+                .expect("Expected dependencies to be present. This is indicative of a bug in Pico.")
+                .is_empty()
+            {
+                return false;
+            }
+        } else {
+            return true;
+        }
+        derived_node.inner_fn
+    } else {
         return true;
     };
-    if rev.time_updated > since {
-        return true;
-    }
-    // a derived node produced by `intern_ref` call does not have
-    // dependencies and its `inner_fn` should never be called
-    if db
-        .get_storage()
-        .internal
-        .get_dependencies(derived_node_id)
-        .expect("Expected dependencies to be present. This is indicative of a bug in Pico.")
-        .is_empty()
-    {
-        return false;
-    }
-    let did_recalculate = execute_memoized_function(db, derived_node_id, derived_node.inner_fn);
+    let did_recalculate = execute_memoized_function(db, derived_node_id, inner_fn);
     matches!(
         did_recalculate,
         DidRecalculate::Recalculated | DidRecalculate::Error

@@ -202,7 +202,7 @@ enum ArgType {
 }
 
 impl ArgType {
-    fn parse(ty: &syn::Type) -> Self {
+    pub fn parse(ty: &syn::Type) -> Self {
         if type_is(ty, "SourceId") {
             return ArgType::Source;
         }
