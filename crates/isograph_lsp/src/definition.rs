@@ -194,7 +194,9 @@ mod tests {
     use span::Span;
 
     use super::{DefinitionTarget, definition_at_lsp_position};
-    use crate::test_profile::{TestProfile, client, db_with, hover_text, source_path};
+    use crate::test_profile::{
+        TestProfile, client, db_with, db_with_silly_plugin, hover_text, source_path,
+    };
     use crate::{ReferencesUnderCursor, references_at_lsp_position};
 
     const PET: &str = "iso(`entity Pet`)";
@@ -359,6 +361,18 @@ mod tests {
             definition(&db, "src/x.ts", pet),
             located("src/Pet.ts", PET, "Pet").wrap_vec()
         );
+    }
+
+    #[test]
+    fn a_field_of_a_plugin_has_a_hover_text_and_no_definition() {
+        let selecting = "iso(`field Root.x { silly }`)";
+        let db = db_with_silly_plugin(&[("src/x.ts", selecting)]);
+        let at = position_of(selecting, "silly");
+        assert_eq!(
+            hover_text(&db, "src/x.ts", at).as_deref(),
+            "field **Root.silly**".wrap_some()
+        );
+        assert_eq!(definition(&db, "src/x.ts", at), []);
     }
 
     #[test]
@@ -821,6 +835,24 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    #[test]
+    fn the_references_of_a_field_of_a_plugin_are_its_selections() {
+        let selecting = "iso(`field Root.x { silly }`)";
+        let db = db_with_silly_plugin(&[("src/x.ts", selecting)]);
+        let at = position_of(selecting, "silly");
+        assert_eq!(
+            references_at_lsp_position(db.reference(), client(), source_path("src/x.ts"), at),
+            ReferencesUnderCursor::Target(crate::References {
+                declarations: Vec::new(),
+                references: std::collections::BTreeMap::from([(
+                    source_path("src/x.ts"),
+                    lsp_types::Range::new(at, position_of(selecting, " }`")).wrap_vec()
+                )]),
+            })
+            .wrap_some()
+        );
     }
 
     #[test]

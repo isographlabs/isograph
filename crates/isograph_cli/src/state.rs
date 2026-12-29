@@ -3678,7 +3678,10 @@ mod tests {
             let uri = "file:///tmp/proj/isograph.config.json";
 
             let armed = handle(&mut state, invalid());
-            let sent = published(fire(&mut state, armed).as_slice(), sender.reference());
+            let sent = published(
+                fire_project(&mut state, armed).as_slice(),
+                sender.reference(),
+            );
             assert_eq!(uris(sent.reference()), HashSet::from([uri]));
             let [error] = sent[uri].as_slice() else {
                 panic!("the config has one error");
@@ -3697,9 +3700,23 @@ mod tests {
                 valid(&["src/**"], "one", DiskScanEvent::default()),
             );
             assert_eq!(
-                published(fire(&mut state, armed).as_slice(), sender.reference()),
+                published(
+                    fire_project(&mut state, armed).as_slice(),
+                    sender.reference()
+                ),
                 HashMap::from([(uri.to_owned(), Vec::new())])
             );
+        }
+
+        #[test]
+        fn the_short_timer_keeps_the_error_of_an_open_config() {
+            let mut state = state();
+            let (client, _) = diagnostics_client(&mut state);
+            let armed = handle(&mut state, invalid());
+            fire_project(&mut state, armed);
+            let uri = "file:///tmp/proj/isograph.config.json";
+            let armed = handle(&mut state, did_open(client, uri, "{}"));
+            assert!(fire(&mut state, armed).is_empty());
         }
 
         #[test]

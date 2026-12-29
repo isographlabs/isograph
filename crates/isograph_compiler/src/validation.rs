@@ -50,6 +50,7 @@ use crate::field_declaration::{argument_definitions, field_header_check, field_l
 use crate::field_key::FieldOwner;
 use crate::globals::{global_type, reachable_globals};
 use crate::growing_argument::growing_argument_errors;
+use crate::plugin::PluginFieldId;
 use crate::resolve_selection::{
     definitions_of_field, definitions_on, earlier_definitions, enum_variants, field_key,
     resolve_selection, resolve_variant, wildcard_payload,
@@ -146,16 +147,18 @@ fn removal(span: Span, title: StringKey) -> QuickFix {
     })
 }
 
-/// `None` when `field` has several definitions, or when text of its header or
-/// after its declaration did not parse. That text can hold a parameter or the
-/// type after `to`.
+/// `None` when `field` has several definitions, when a plugin defines it, or
+/// when text of its header or after its declaration did not parse. That text can
+/// hold a parameter or the type after `to`.
 pub(crate) fn unique_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
 ) -> Option<SelectableLiteral<'_>> {
     let mut definitions = definitions_of_field(db, client, field).into_iter();
-    let SelectableDefinitionId::Literal(literal) = definitions.next()?;
+    let SelectableDefinitionId::Literal(literal) = definitions.next()? else {
+        return None;
+    };
     let source = literal_item(db, literal)?.selectable(field.selectable)?;
     let header = source.item.item.selection_set().map_or(source.text, |set| {
         &source.text[..set.location.as_usize_range().start]
@@ -611,16 +614,20 @@ pub fn fields_ignoring_case<TProfile: CompilationProfile>(
         .copied()
         .flat_map(|name| {
             definitions_on(db, client, entity, name).filter_map(move |(id, parent)| {
-                let SelectableDefinitionId::Literal(literal) = id;
-                let definition = literal_item(db, literal)?.selectable(name)?.item;
-                let start = definition.location.start;
-                ((id, start), field_key(name, parent)).wrap_some()
+                let start = match id {
+                    SelectableDefinitionId::Plugin(_) => None,
+                    SelectableDefinitionId::Literal(literal) => {
+                        let definition = literal_item(db, literal)?.selectable(name)?.item;
+                        definition.location.start.wrap_some()
+                    }
+                };
+                ((id, start, name), field_key(name, parent)).wrap_some()
             })
         })
         .filter(|(_, key)| key.entity() == entity)
         .collect::<BTreeMap<_, _>>()
         .into_iter()
-        .map(|((id, _), key)| (key, id))
+        .map(|((id, _, _), key)| (key, id))
 }
 
 /// The error of a declaration whose name differs only in case from the name of
@@ -660,13 +667,17 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
         return Vec::new();
     };
     let key = field_key(name, parent.reference());
-    let error = |message: String, earlier: SelectableDefinitionId, name: SelectableName| {
-        let SelectableDefinitionId::Literal(earlier) = earlier;
-        Diagnostic {
-            related_information: earlier_selectable(db, earlier, name).into_iter().collect(),
-            ..Diagnostic::new(message, location)
-        }
-    };
+    let error =
+        |message: String, earlier: SelectableDefinitionId, name: SelectableName| match earlier {
+            SelectableDefinitionId::Plugin(PluginFieldId { plugin, .. }) => Diagnostic::new(
+                format!("{message} The earlier definition is in the plugin `{plugin}`."),
+                location,
+            ),
+            SelectableDefinitionId::Literal(earlier) => Diagnostic {
+                related_information: earlier_selectable(db, earlier, name).into_iter().collect(),
+                ..Diagnostic::new(message, location)
+            },
+        };
     let duplicates = earlier_definitions(db, literal, parent.reference(), name)
         .map(|(earlier, record)| {
             let record = common_record_text(record.as_ref());

@@ -8,6 +8,7 @@ use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::directive_set::readonly_directive_of;
+use crate::plugin::{plugin_definitions, plugin_field, plugin_field_names, plugin_names};
 use crate::selectable_definition::{
     SelectableDefinition, SelectableDefinitionId, definitions_in_item,
 };
@@ -94,18 +95,36 @@ pub(crate) fn definitions_of_name<TProfile: CompilationProfile>(
     name: SelectableName,
 ) -> BTreeSet<SelectableDefinitionId> {
     let index = declaration_index(db, client);
-    [owner, FieldOwner::EveryType]
+    let literals = [owner, FieldOwner::EveryType]
         .into_iter()
         .filter_map(|owner| index.fields.get(owner.reference())?.get(name.reference()))
         .flatten()
         .copied()
-        .map(SelectableDefinitionId::Literal)
+        .map(SelectableDefinitionId::Literal);
+    plugin_definitions(db, owner, name)
+        .map(SelectableDefinitionId::Plugin)
+        .chain(literals)
         .collect()
 }
 
 /// The names of the fields on `owner`.
 #[memo]
 pub(crate) fn field_names<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: FieldOwner,
+) -> BTreeSet<SelectableName> {
+    let in_plugins = plugin_names(db).flat_map(|plugin| plugin_field_names(db, plugin, owner));
+    field_names_in_literals(db, client, owner)
+        .iter()
+        .chain(in_plugins)
+        .copied()
+        .collect()
+}
+
+/// The names of the fields that literals define on `owner`.
+#[memo]
+pub(crate) fn field_names_in_literals<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     owner: FieldOwner,
@@ -118,7 +137,7 @@ pub(crate) fn field_names<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// What has at least one field.
+/// What has at least one field that a literal defines.
 #[memo]
 pub(crate) fn field_owners<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -128,27 +147,37 @@ pub(crate) fn field_owners<TProfile: CompilationProfile>(
     fields.keys().copied().collect()
 }
 
-/// What has a field called `name`.
+/// What has a field called `name`. Asks each plugin about each declared entity.
 #[memo]
 pub(crate) fn owners_defining<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: SelectableName,
 ) -> BTreeSet<FieldOwner> {
-    let fields = declaration_index(db, client).fields.iter();
-    fields
+    let index = declaration_index(db, client);
+    let in_literals = index
+        .fields
+        .iter()
         .filter(|(_, names)| names.contains_key(name.reference()))
-        .map(|(owner, _)| owner.dereference())
+        .map(|(owner, _)| owner.dereference());
+    let entities = index.entities.keys().copied().map(FieldOwner::Entity);
+    entities
+        .chain([FieldOwner::EveryType])
+        .filter(|owner| {
+            plugin_names(db)
+                .any(|plugin| plugin_field(db, plugin, owner.dereference(), name).is_some())
+        })
+        .chain(in_literals)
         .collect()
 }
 
 /// The grammar allows only ASCII characters in a name, so two names with the
 /// same lowercase form are one name to a file system that ignores case.
-fn lowercase<TName: Lookup + From<StringKey>>(name: TName) -> TName {
+pub(crate) fn lowercase<TName: Lookup + From<StringKey>>(name: TName) -> TName {
     name.lookup().to_ascii_lowercase().intern().to()
 }
 
-fn names_by_key<TKey: Ord, TName: Ord>(
+pub(crate) fn names_by_key<TKey: Ord, TName: Ord>(
     names: impl Iterator<Item = (TKey, TName)>,
 ) -> BTreeMap<TKey, BTreeSet<TName>> {
     let mut index = BTreeMap::<_, BTreeSet<_>>::new();
@@ -194,12 +223,10 @@ pub(crate) fn entity_names_ignoring_case<TProfile: CompilationProfile>(
 fn field_names_by_lowercase_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> BTreeMap<(FieldOwner, SelectableName), BTreeSet<SelectableName>> {
-    let fields = declaration_index(db, client).fields.iter();
-    names_by_key(fields.flat_map(|(owner, names)| {
-        let names = names.keys().copied();
-        names.map(|name| ((owner.dereference(), lowercase(name)), name))
-    }))
+    owner: FieldOwner,
+) -> BTreeMap<SelectableName, BTreeSet<SelectableName>> {
+    let names = field_names(db, client, owner).iter().copied();
+    names_by_key(names.map(|name| (lowercase(name), name)))
 }
 
 /// The names of the fields on `owner` that are `name` when case is ignored.
@@ -211,8 +238,8 @@ pub(crate) fn field_names_ignoring_case<TProfile: CompilationProfile>(
     owner: FieldOwner,
     name: SelectableName,
 ) -> BTreeSet<SelectableName> {
-    let names = field_names_by_lowercase_name(db, client);
-    ignoring_case(names.get((owner, lowercase(name)).reference()), name)
+    let names = field_names_by_lowercase_name(db, client, owner);
+    ignoring_case(names.get(lowercase(name).reference()), name)
 }
 
 #[memo]

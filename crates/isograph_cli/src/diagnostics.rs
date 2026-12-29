@@ -14,14 +14,13 @@ use crate::event::LiveSession;
 use crate::state::IsographState;
 use crate::timer::{TimerPayload, Timers};
 
-/// The files whose diagnostics are computed and sent. The errors of the config
-/// are sent with both.
+/// The files whose diagnostics are computed and sent.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum DiagnosticsScope {
-    /// The files that the client has open. What was sent for other files
-    /// stays.
+    /// The files that the client has open. What was sent for the config and for
+    /// other files stays.
     OpenFiles,
-    /// Every source file, and the open Markdown documents.
+    /// The config, every source file, and the open Markdown documents.
     Project,
 }
 
@@ -56,7 +55,6 @@ pub(crate) fn publish_diagnostics<TProfile: CompilationProfile>(
 ) -> Vec<IsographEffect> {
     let db = state.db.reference();
     let config_path = state.config_path.path();
-    let config_errors = config_reports(db, state.config_path.reference());
     state
         .live_sessions
         .0
@@ -65,22 +63,26 @@ pub(crate) fn publish_diagnostics<TProfile: CompilationProfile>(
             let client = client.dereference();
             let capabilities = diagnostics_capabilities(session.capabilities.reference())?;
             let mut current = client_diagnostics(db, client, capabilities, scope);
-            if let DiagnosticsScope::OpenFiles = scope {
-                let open = open_paths(db, client);
-                let not_open = session
-                    .published_diagnostics
-                    .0
-                    .iter()
-                    .filter(|(path, _)| *path != config_path && !open.contains(*path))
-                    .map(|(path, sent)| (path.clone(), sent.clone()));
-                current.extend(not_open);
-            }
-            for error in config_errors.as_slice() {
-                // A pattern of the config can include the config itself.
-                current
-                    .entry(error.path.clone())
-                    .or_default()
-                    .push(config_diagnostic(error));
+            match scope {
+                DiagnosticsScope::OpenFiles => {
+                    let open = open_paths(db, client);
+                    let not_computed = session
+                        .published_diagnostics
+                        .0
+                        .iter()
+                        .filter(|(path, _)| *path == config_path || !open.contains(*path))
+                        .map(|(path, sent)| (path.clone(), sent.clone()));
+                    current.extend(not_computed);
+                }
+                DiagnosticsScope::Project => {
+                    for error in config_reports(db, client, state.config_path.reference()) {
+                        // A pattern of the config can include the config itself.
+                        current
+                            .entry(error.path.clone())
+                            .or_default()
+                            .push(config_diagnostic(error.reference()));
+                    }
+                }
             }
             publish_to_client(session, current)
         })

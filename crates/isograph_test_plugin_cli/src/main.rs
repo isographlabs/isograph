@@ -1,6 +1,7 @@
 use std::process::ExitCode;
 
-use isograph_compiler::{CompilationProfile, Plugin};
+use common_lang_types::SelectableName;
+use isograph_compiler::{CompilationProfile, Field, FieldOwner, Plugin};
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use serde::Deserialize;
 
@@ -21,6 +22,14 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
     const NAME: &'static str = "test";
 
     type Config = TestConfig;
+
+    fn field(_: &TestConfig, _: FieldOwner, _: SelectableName) -> Option<Field> {
+        None
+    }
+
+    fn field_names(_: &TestConfig, _: FieldOwner) -> Vec<SelectableName> {
+        Vec::new()
+    }
 }
 
 fn main() -> ExitCode {

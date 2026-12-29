@@ -1,14 +1,20 @@
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use common_lang_types::{
     AbsolutePath, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, EntityName, LoadableText,
     RelativePathToSourceFile, SelectableName, relative_path_from_absolute_and_working_directory,
 };
+use indexmap::IndexSet;
+use indexmap::set::Slice;
+use intern::Lookup;
 use intern::string_key::Intern;
+use iso_types::{EntityType, IsoType};
 use iso_value_check::{ArgumentValue, finite_number};
 use isograph_parser::NumberValue;
 use pico::Database;
 use prelude::Postfix;
+use serde::Deserialize;
 use span::Span;
 
 use crate::host_language::{
@@ -16,7 +22,10 @@ use crate::host_language::{
     IsoLiteralExtraction,
 };
 use crate::validation::SelectableKey;
-use crate::{ArtifactPath, ClientId, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralSpan};
+use crate::{
+    ArtifactPath, ClientId, ConfigFile, ConfigText, Field, FieldOwner, FileSpan,
+    IsoLiteralStartIndex, IsographDb, LiteralSpan, Plugin,
+};
 
 pub(crate) struct TestHostLanguage;
 
@@ -142,10 +151,78 @@ pub(crate) fn source_path(path: &str) -> RelativePathToSourceFile {
 
 pub(crate) fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
     let mut db = IsographDb::<TestProfile>::default();
+    set_files(&mut db, files);
+    db
+}
+
+fn set_files(db: &mut IsographDb<TestProfile>, files: &[(&str, &str)]) {
     db.set(config_directory());
     for (path, contents) in files {
         db.insert_disk_file(source_path(path), contents.dereference().to_owned());
     }
+}
+
+/// The parent and the name of each field of the plugin. The parent `T` is a
+/// type parameter. Another parent is an entity with at most one type argument.
+#[derive(Deserialize)]
+pub(crate) struct TestFields(Vec<(String, String)>);
+
+fn parent_type(text: &str) -> IsoType {
+    let parameter = "T".intern().to();
+    if text == "T" {
+        return IsoType::Parameter(parameter);
+    }
+    let Some((entity, argument)) = text.trim_end_matches('>').split_once('<') else {
+        return IsoType::Entity(EntityType::declared(text.intern().to(), Slice::new()));
+    };
+    let parameters = IndexSet::from([parameter]);
+    IsoType::Entity(EntityType::declared(
+        entity.intern().to(),
+        parameters.as_slice(),
+    ))
+    .with_arguments(parameters.as_slice(), &[parent_type(argument)])
+    .expect("there is one type parameter and one argument")
+}
+
+thread_local! {
+    /// How often this thread asked a `TestPlugin` about a field.
+    pub(crate) static PLUGIN_LOOKUPS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// The plugin `a`, or the plugin `b`. If it has no field on the owner that it is
+/// asked about, it returns a field on another owner.
+#[derive(Debug)]
+struct TestPlugin<const IS_B: bool>;
+
+impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
+    const NAME: &'static str = if IS_B { "b" } else { "a" };
+
+    type Config = TestFields;
+
+    fn field(config: &TestFields, owner: FieldOwner, name: SelectableName) -> Option<Field> {
+        PLUGIN_LOOKUPS.set(PLUGIN_LOOKUPS.get() + 1);
+        let fields = config.0.iter().filter(|(_, other)| other == name.lookup());
+        fields
+            .map(|(parent, _)| parent_type(parent))
+            .min_by_key(|parent| FieldOwner::from(parent) != owner)
+            .map(|parent| Field { parent })
+    }
+
+    fn field_names(config: &TestFields, _: FieldOwner) -> Vec<SelectableName> {
+        config
+            .0
+            .iter()
+            .map(|(_, name)| name.intern().to())
+            .collect()
+    }
+}
+
+/// The compiler has the plugins `a` and `b`. The value of each is a
+/// `TestFields`.
+pub(crate) fn db_with_plugins(config: &str, files: &[(&str, &str)]) -> IsographDb<TestProfile> {
+    let mut db = IsographDb::<TestProfile>::new(&[&TestPlugin::<false>, &TestPlugin::<true>]);
+    set_files(&mut db, files);
+    db.set(ConfigFile::Readable(ConfigText::Json(config.to_owned())));
     db
 }
 

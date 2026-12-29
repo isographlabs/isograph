@@ -16,6 +16,7 @@ use crate::declaration::{
 use crate::declaration_index::{definitions_of_name, owners_defining};
 use crate::entity_definition::{entity_definition, variant_payload};
 use crate::field_declaration::{field_definition, selected_target, selected_type};
+use crate::plugin::{plugin_config, plugin_names};
 use crate::schema::selectable_name_locations;
 use crate::selectable_definition::{SelectableDefinitionId, definition_with_id};
 use crate::validation::{
@@ -306,18 +307,24 @@ pub(crate) fn earlier_definitions<TProfile: CompilationProfile>(
         })
 }
 
+/// The location of each definition of `name` that a record of the field `key`
+/// can match. `None` for a definition in a plugin.
 pub fn overlapping_field_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     key: SelectableKey,
     name: SelectableName,
-) -> impl Iterator<Item = DefinitionLocation> {
+) -> impl Iterator<Item = Option<DefinitionLocation>> {
     field_parent(db, client, key)
         .iter()
         .flat_map(move |parent| overlapping_definitions(db, client, parent, name))
-        .flat_map(move |(id, _)| {
-            let SelectableDefinitionId::Literal(literal) = id;
-            selectable_name_locations(db, literal, name)
+        .flat_map(move |(id, _)| match id {
+            SelectableDefinitionId::Plugin(_) => None.wrap_vec(),
+            SelectableDefinitionId::Literal(literal) => {
+                selectable_name_locations(db, literal, name)
+                    .map(Some)
+                    .collect::<Vec<_>>()
+            }
         })
 }
 
@@ -331,7 +338,8 @@ pub(crate) fn record_type<TProfile: CompilationProfile>(
 }
 
 /// `None` when a declaration that can match the record or define its member has
-/// an error, which is reported where it is written.
+/// an error, which is reported where it is written. `None` also when a plugin
+/// has no fields because of an error in the config.
 fn unmatched<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -359,6 +367,9 @@ fn unmatched<TProfile: CompilationProfile>(
             })
     });
     if incomplete {
+        return None;
+    }
+    if plugin_names(db).any(|plugin| plugin_config(db, plugin).is_err()) {
         return None;
     }
     format!("Field `{record}.{field}` is not defined.").wrap_some()

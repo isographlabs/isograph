@@ -229,7 +229,13 @@ fn selectable_places<TProfile: CompilationProfile>(
     let definition = one_definition(
         written_field_name(db, client, field),
         overlapping_field_definitions(db, client, field, field.selectable),
-    )?;
+    )?
+    .ok_or_else(|| {
+        LSPRuntimeError::RequestFailed(format!(
+            "Cannot rename `{}`, because a plugin defines it.",
+            written_field_name(db, client, field)
+        ))
+    })?;
     let uses = selectable_uses(db, client, field);
     let places = places_in_project(db, client, definition, uses)?;
     check_selections(db, client, uses)?;
@@ -827,6 +833,7 @@ fn unique_field_definition<TProfile: CompilationProfile>(
         key,
         key.selectable,
     ))
+    .flatten()
 }
 
 /// The selections and the keys of values that use `new_name` without a

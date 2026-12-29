@@ -73,8 +73,8 @@ pub use field_declaration::{
     ReaderVariant, RecordId, SelectedTarget, VariantArgumentValue, WrapperArgumentValue,
     field_argument_definitions, field_argument_names, field_declaration_diagnostic, field_function,
     field_header, field_literal_context, field_parent, field_self, field_target, field_type,
-    field_type_parameters, field_value_parameters, parameter_descriptions, record_id_type,
-    selectable_reader_selection_set, target_detail_of_declaration,
+    field_type_parameters, field_value_parameters, parameter_descriptions, plugin_field_diagnostic,
+    record_id_type, selectable_reader_selection_set, target_detail_of_declaration,
 };
 pub use field_key::{FieldOwner, WrittenFieldName, written_field_name};
 pub use file_span::{FileOffset, LiteralOffset, WithFileSpan};
@@ -88,7 +88,7 @@ use iso_literals::{errors_around_iso_literals_in_file, iso_literal, iso_literal_
 pub use iso_types::{ARRAY, BOOLEAN, IsoType, NUMBER, ParentKey, ParentKeyKind, STRING, root_type};
 pub use iso_value_check::ConstructorShape;
 pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
-pub use plugin::{AnyPlugin, Plugin, Plugins};
+pub use plugin::{AnyPlugin, Field, Plugin, Plugins};
 pub use project_config::{
     ConfigFile, ConfigResult, ConfigText, artifact_folder, config_errors, config_globs,
     errors_in_config, project_globs,

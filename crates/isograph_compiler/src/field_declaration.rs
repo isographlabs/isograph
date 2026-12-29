@@ -48,7 +48,9 @@ pub(crate) fn field_literal<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> Option<SelectableLiteral<'_>> {
-    let SelectableDefinitionId::Literal(literal) = definition_with_key(db, client, field)?;
+    let SelectableDefinitionId::Literal(literal) = definition_with_key(db, client, field)? else {
+        return None;
+    };
     literal_item(db, literal)?.selectable(field.selectable)
 }
 
@@ -75,6 +77,19 @@ pub fn field_declaration_diagnostic(field: SelectableKey) -> Diagnostic {
     Diagnostic::new(
         format!(
             "Field `{}.{}` is not defined.",
+            field.entity(),
+            field.selectable
+        ),
+        None,
+    )
+}
+
+/// The error of generated code that needs the function of `field`, which a
+/// plugin defines.
+pub fn plugin_field_diagnostic(field: SelectableKey) -> Diagnostic {
+    Diagnostic::new(
+        format!(
+            "The compiler cannot generate code for the field `{}.{}`, because a plugin defines it.",
             field.entity(),
             field.selectable
         ),
@@ -365,6 +380,7 @@ pub fn field_self<TProfile: CompilationProfile>(
         SelectableFunction::SelectMember | SelectableFunction::SelectListMember => {
             return FieldSelf::Record(record).wrap_ok();
         }
+        SelectableFunction::Plugin => return plugin_field_diagnostic(field).wrap_err(),
         SelectableFunction::Attached => {}
     }
     match id_member(db, client, record.name())
@@ -984,6 +1000,9 @@ fn reader_selection<TProfile: CompilationProfile>(
     )
     .and_then(|(field, resolved)| (field, resolved?).wrap_some())
     .ok_or_else(|| unresolved_selection(scope.owner, problem))?;
+    if field_function(db, client, field).clone_err()? == SelectableFunction::Plugin.reference() {
+        return plugin_field_diagnostic(field).wrap_err();
+    }
     let record = resolved.record?;
     let arguments = check_arguments(
         db,

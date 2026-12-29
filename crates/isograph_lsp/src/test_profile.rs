@@ -1,10 +1,14 @@
 use std::path::PathBuf;
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, RelativePathToSourceFile,
+    AbsolutePath, CurrentWorkingDirectory, RelativePathToSourceFile, SelectableName,
     relative_path_from_absolute_and_working_directory,
 };
-use isograph_compiler::{ClientId, CompilationProfile, IsographDb};
+use intern::Lookup;
+use isograph_compiler::{
+    ClientId, CompilationProfile, ConfigFile, ConfigText, Field, FieldOwner, IsographDb, Plugin,
+    root_type,
+};
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
 use prelude::Postfix;
@@ -49,9 +53,41 @@ pub(crate) fn hover_text(
 
 pub(crate) fn db_with(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
     let mut db = IsographDb::<TestProfile>::default();
+    set_files(&mut db, files);
+    db
+}
+
+fn set_files(db: &mut IsographDb<TestProfile>, files: &[(&str, &str)]) {
     db.set(config_directory());
     for (file, contents) in files {
         db.insert_disk_file(source_path(file), contents.dereference().to_owned());
     }
+}
+
+/// The plugin `silly` defines the field `Root.silly`.
+#[derive(Debug)]
+struct SillyPlugin;
+
+impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
+    const NAME: &'static str = "silly";
+
+    type Config = ();
+
+    fn field((): &(), _: FieldOwner, name: SelectableName) -> Option<Field> {
+        (name.lookup() == "silly").to_option().map(|()| Field {
+            parent: root_type(),
+        })
+    }
+
+    fn field_names((): &(), _: FieldOwner) -> Vec<SelectableName> {
+        Vec::new()
+    }
+}
+
+pub(crate) fn db_with_silly_plugin(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
+    let mut db = IsographDb::<TestProfile>::new(&[&SillyPlugin]);
+    set_files(&mut db, files);
+    let config = r#"{ "source_files": ["src/**"], "plugins": { "silly": null } }"#;
+    db.set(ConfigFile::Readable(ConfigText::Json(config.to_owned())));
     db
 }

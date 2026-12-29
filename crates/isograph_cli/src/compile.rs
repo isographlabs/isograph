@@ -463,7 +463,7 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
         location: None,
         related_information: Vec::new(),
     });
-    config_reports(input.db, input.config_path)
+    config_reports(input.db, input.client, input.config_path)
         .into_iter()
         .chain(artifact_cycle)
         .chain(reports)
@@ -473,28 +473,37 @@ pub(crate) fn project_errors<TProfile: CompilationProfile>(
 
 pub(crate) fn config_reports<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
+    client: ClientId,
     config_path: &ConfigPath,
 ) -> Vec<CompilerErrorReport> {
-    config_errors(db)
+    let location = db.get_singleton::<ConfigFile>().map(config_location);
+    config_errors(db, client)
         .iter()
         .map(|error| CompilerErrorReport {
             path: config_path.path().clone(),
             message: error.message.to_string(),
             location: error
                 .location
-                .zip(db.get_singleton::<ConfigFile>())
-                .map(|(span, config)| config_location(config, span)),
+                .zip(location.as_ref())
+                .map(|(span, location)| location(span)),
             related_information: Vec::new(),
         })
         .collect()
 }
 
-pub(crate) fn config_location(config: &ConfigFile, span: FileSpan) -> ErrorLocation {
-    let ConfigFile::Readable(ConfigText::Json(text)) = config else {
-        unreachable!("only an error in the text of a `.json` config has a location");
+/// Returns the function that finds the location of an error in the config.
+pub(crate) fn config_location(config: &ConfigFile) -> impl Fn(FileSpan) -> ErrorLocation {
+    let text = match config {
+        ConfigFile::Readable(ConfigText::Json(text)) => (text, LineIndex::new(text)).wrap_some(),
+        ConfigFile::Readable(ConfigText::ScriptOutput(_)) | ConfigFile::Unreadable(_) => None,
     };
-    ErrorLocation::new(text, LineIndex::new(text).reference(), span)
-        .expect("the location of an error in the config is in its text")
+    move |span| {
+        let (text, line_index) = text
+            .as_ref()
+            .expect("only an error in the text of a `.json` config has a location");
+        ErrorLocation::new(text, line_index, span)
+            .expect("the location of an error in the config is in its text")
+    }
 }
 
 /// The reports of each source file that has errors. This function is a memo

@@ -1,6 +1,12 @@
 use super::{FIXTURE, db_with, db_with_fixture, error, fixture_errors, related_starts};
-use crate::test_profile::CLIENT;
-use crate::{ReaderSelectionItem, anonymous_field, loadable_text};
+use crate::resolve_selection::field_key;
+use crate::test_profile::{CLIENT, TestProfile, db_with_plugins, file, key, unmarked};
+use crate::{
+    IsographDb, ReaderSelectionItem, anonymous_field, config_errors, field_header, loadable_text,
+    root_type, selectable_reader_selection_set, selectables_for_record,
+};
+use common_lang_types::Diagnostic;
+use intern::string_key::Intern;
 use iso_types::IsoType;
 use prelude::Postfix;
 
@@ -553,4 +559,182 @@ fn a_repeated_name_is_an_error_below_each_field_that_is_defined() {
             .count();
         assert_eq!(count, 1, "{selection}");
     }
+}
+
+fn config_with(plugins: &str) -> String {
+    format!(r#"{{ "source_files": ["src/**"], "plugins": {plugins} }}"#)
+}
+
+fn plugin_db(plugins: &str, literals: &[&str]) -> IsographDb<TestProfile> {
+    db_with_plugins(
+        config_with(plugins).as_str(),
+        &[(FIXTURE, file(literals).as_str())],
+    )
+}
+
+#[test]
+fn a_selection_finds_the_field_of_a_plugin() {
+    let db = plugin_db(
+        r#"{ "a": [["Root", "silly"], ["T", "generic"]] }"#,
+        &["field Root.Page { silly, generic }"],
+    );
+    assert_eq!(fixture_errors(db.reference()), []);
+}
+
+#[test]
+fn completion_offers_the_field_of_a_plugin() {
+    let db = plugin_db(r#"{ "a": [["Root", "silly"]] }"#, &[]);
+    assert_eq!(
+        selectables_for_record(db.reference(), CLIENT, root_type())
+            .iter()
+            .map(|candidate| candidate.name.to_string())
+            .collect::<Vec<_>>(),
+        ["silly"]
+    );
+}
+
+#[test]
+fn a_literal_cannot_define_the_field_of_a_plugin() {
+    for (plugins, literal, span, message) in [
+        (
+            r#"{ "a": [["Root", "silly"]] }"#,
+            "field Root.silly",
+            "silly",
+            "Field `Root.silly` is defined more than once. The earlier definition is in the plugin `a`.",
+        ),
+        (
+            r#"{ "a": [["Root", "silly"]] }"#,
+            "field Root.Silly",
+            "Silly",
+            "The names of the fields `Root.Silly` and `Root.silly` differ only in case. The earlier definition is in the plugin `a`.",
+        ),
+        (
+            r#"{ "a": [["Name", "first"]] }"#,
+            "struct Name { first: String }",
+            "first",
+            "Field `Name.first` is defined more than once. The earlier definition is in the plugin `a`.",
+        ),
+        (
+            r#"{ "a": [["Root", "silly"]] }"#,
+            "field<T> T.silly",
+            "silly",
+            "Field `T.silly` is defined more than once, and a record of type `Root` matches this declaration and the earlier one. The earlier definition is in the plugin `a`.",
+        ),
+    ] {
+        assert_eq!(
+            fixture_errors(plugin_db(plugins, &[literal]).reference()),
+            [error(span, message)]
+        );
+    }
+}
+
+/// The names are in both orders, because the order of interned names decides
+/// which of two definitions with the same ID replaces the other.
+#[test]
+fn a_literal_conflicts_with_one_of_two_fields_that_a_plugin_has_on_an_entity() {
+    for (name, other) in [("loud", "Loud"), ("Loud", "loud")] {
+        let db = plugin_db(
+            format!(r#"{{ "a": [["Edge<String>", "{name}"], ["Edge<Number>", "{other}"]] }}"#)
+                .as_str(),
+            &[
+                "entity Edge<T>",
+                format!("field Edge<Number>.{name}").as_str(),
+            ],
+        );
+        let message = format!(
+            "The names of the fields `Edge<Number>.{name}` and `Edge<Number>.{other}` differ only in case. The earlier definition is in the plugin `a`."
+        );
+        assert_eq!(
+            fixture_errors(db.reference()),
+            [error(name, message.as_str())]
+        );
+    }
+}
+
+#[test]
+fn a_conflict_between_fields_of_plugins_is_an_error_at_the_later_plugin_in_the_config() {
+    for (plugins, message) in [
+        (
+            r#"{ "a": [["Root", "silly"]], "b": ^[["Root", "silly"]]^ }"#,
+            "Field `Root.silly` is defined more than once, by the plugin `a` and by the plugin `b`.",
+        ),
+        (
+            r#"{ "b": [["T", "silly"]], "a": ^[["Root", "silly"], ["String", "silly"]]^ }"#,
+            "These fields have the same name, and a record can match more than one of them: `Root.silly` by the plugin `a`, `String.silly` by the plugin `a`, `T.silly` by the plugin `b`.",
+        ),
+        (
+            r#"{ "a": ^[["T", "silly"], ["Root", "silly"]]^ }"#,
+            "These fields have the same name, and a record can match more than one of them: `Root.silly` by the plugin `a`, `T.silly` by the plugin `a`.",
+        ),
+        (
+            r#"{ "a": [["Root", "x"], ["Root", "X"]], "b": ^[["Root", "x"], ["Root", "X"]]^ }"#,
+            "The names of these fields differ only in case: `Root.X` by the plugin `a` and by the plugin `b`, `Root.x` by the plugin `a` and by the plugin `b`.",
+        ),
+    ] {
+        let (config, spans) = unmarked(config_with(plugins).as_str());
+        let db = db_with_plugins(config.as_str(), &[]);
+        let [span] = spans.as_slice() else {
+            panic!("the test marks one value");
+        };
+        assert_eq!(
+            config_errors(db.reference(), CLIENT),
+            &[Diagnostic::new(message, span.dereference().wrap_some())]
+        );
+    }
+}
+
+#[test]
+fn fields_of_plugins_without_a_common_record_do_not_conflict() {
+    let db = plugin_db(
+        r#"{ "a": [["Edge<String>", "node"]], "b": [["Edge<Number>", "node"]] }"#,
+        &["entity Edge<T>"],
+    );
+    assert_eq!(config_errors(db.reference(), CLIENT), &[]);
+}
+
+#[test]
+fn a_selection_of_a_field_that_two_plugins_define_has_no_error() {
+    let db = plugin_db(
+        r#"{ "a": [["Root", "silly"]], "b": [["Root", "silly"]] }"#,
+        &["field Root.Page { silly }"],
+    );
+    assert_eq!(fixture_errors(db.reference()), []);
+}
+
+#[test]
+fn a_field_is_not_undefined_while_the_config_of_a_plugin_has_an_error() {
+    let selection = file(&["field Root.Page { silly }"]);
+    for config in [config_with(r#"{ "a": 1 }"#), "{}".to_owned()] {
+        let db = db_with_plugins(config.as_str(), &[(FIXTURE, selection.as_str())]);
+        assert_eq!(fixture_errors(db.reference()), [], "{config}");
+    }
+}
+
+#[test]
+fn the_header_of_a_field_of_a_plugin_has_its_type_parameters() {
+    let db = plugin_db(r#"{ "a": [["T", "generic"]] }"#, &[]);
+    let parent = IsoType::Parameter("T".intern().to());
+    let field = field_key("generic".intern().to(), parent.reference());
+    assert_eq!(
+        field_header(db.reference(), CLIENT, field),
+        &"field<T> T.generic".to_owned().wrap_ok()
+    );
+}
+
+#[test]
+fn code_generation_fails_for_a_selected_field_of_a_plugin() {
+    let db = plugin_db(
+        r#"{ "a": [["Root", "silly"]] }"#,
+        &["field Root.Page { silly }"],
+    );
+    let selection = selectable_reader_selection_set(db.reference(), CLIENT, key("Root", "Page"));
+    assert_eq!(
+        selection
+            .as_ref()
+            .err()
+            .map(|error| error.message.to_string()),
+        "The compiler cannot generate code for the field `Root.silly`, because a plugin defines it."
+            .to_owned()
+            .wrap_some()
+    );
 }

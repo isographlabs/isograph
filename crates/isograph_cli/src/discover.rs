@@ -227,11 +227,10 @@ fn invalid_config(
     file: &ConfigFile,
     errors: Vec<Diagnostic<Option<FileSpan>>>,
 ) -> LoadError {
+    let location = config_location(file);
     let errors = errors.into_iter().map(|error| InvalidConfig {
         path: config_path.path().as_path().to_owned(),
-        position: error
-            .location
-            .map(|span| config_location(file, span).range.start),
+        position: error.location.map(|span| location(span).range.start),
         message: error.message.to_string(),
     });
     LoadError::Invalid(errors.collect())

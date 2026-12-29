@@ -1,6 +1,8 @@
+use std::collections::BTreeMap;
+
 use common_lang_types::{DescriptionValue, DiagnosticResult, EntityName, SelectableName};
 use indexmap::IndexSet;
-use iso_types::{ARRAY, EntityType, IsoType, TypeParameterName};
+use iso_types::{ARRAY, EntityType, IsoType, TypeParameterName, match_parent};
 use isograph_parser::{
     EntityDeclaration, IsoLiteralItem, IsographFieldDirectiveList, RecordKeyDeclaration,
     SelectableDeclaration, SelectionSet, TypeAnnotation, TypeParameterList,
@@ -14,14 +16,17 @@ use crate::declaration::{type_parameter_names, unparsed_type};
 use crate::directive_set::written_description;
 use crate::entity_definition::declared_type_parameters;
 use crate::field_declaration::{field_parameters, parameter_names, parent_parameters};
+use crate::plugin::{Field, PluginFieldId, plugin_field};
 use crate::resolve_selection::record_type;
 use crate::schema::{declared_keys, literal_item};
 use crate::{ClientId, CompilationProfile, FieldOwner, IsographDb, LiteralId};
 
 /// Where a selectable is defined. The order is the order of the definitions:
-/// the first one of a name counts, and each later one is an error.
+/// the first one of a name counts, and each later one is an error. A plugin is
+/// first, so the error is at the literal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SelectableDefinitionId {
+    Plugin(PluginFieldId),
     Literal(LiteralId),
 }
 
@@ -34,6 +39,8 @@ pub enum SelectableDefinition<'db> {
     Field(&'db SelectableDeclaration),
     /// A member of a `struct`.
     Member((&'db EntityDeclaration, &'db RecordKeyDeclaration)),
+    /// The name and the field of a plugin.
+    Plugin((SelectableName, &'db Field)),
 }
 
 /// The function that constructs the value of a selectable.
@@ -45,6 +52,8 @@ pub enum SelectableFunction {
     SelectMember,
     /// Reads the member. Each item of its value is a record.
     SelectListMember,
+    /// A function of the plugin.
+    Plugin,
 }
 
 /// The definition of `name` with the ID `id`.
@@ -53,9 +62,16 @@ pub(crate) fn definition_with_id<TProfile: CompilationProfile>(
     id: SelectableDefinitionId,
     name: SelectableName,
 ) -> Option<SelectableDefinition<'_>> {
-    let SelectableDefinitionId::Literal(literal) = id;
-    let source = literal_item(db, literal)?.selectable(name)?;
-    source.item.item.wrap_some()
+    match id {
+        SelectableDefinitionId::Plugin(id) => {
+            let field = plugin_field(db, id.plugin, id.owner, name).as_ref()?;
+            SelectableDefinition::Plugin((name, field)).wrap_some()
+        }
+        SelectableDefinitionId::Literal(literal) => {
+            let source = literal_item(db, literal)?.selectable(name)?;
+            source.item.item.wrap_some()
+        }
+    }
 }
 
 /// The definitions in a literal, in its order, each at the location of its
@@ -83,6 +99,7 @@ impl<'db> SelectableDefinition<'db> {
         match self {
             Self::Field(field) => field.name.item.0,
             Self::Member((_, member)) => member.key.item.0.unchecked_conversion(),
+            Self::Plugin((name, _)) => name,
         }
     }
 
@@ -90,6 +107,10 @@ impl<'db> SelectableDefinition<'db> {
         match self {
             Self::Field(field) => field.parent_name().item.0,
             Self::Member((entity, _)) => entity.name.item.0,
+            Self::Plugin((_, field)) => match field.parent.reference() {
+                IsoType::Entity(entity) => entity.name(),
+                IsoType::Parameter(name) => name.unchecked_conversion(),
+            },
         }
     }
 
@@ -102,6 +123,7 @@ impl<'db> SelectableDefinition<'db> {
                 FieldOwner::EveryType
             }
             Self::Field(_) | Self::Member(_) => FieldOwner::Entity(name),
+            Self::Plugin((_, field)) => field.parent.reference().to(),
         }
     }
 
@@ -126,6 +148,7 @@ impl<'db> SelectableDefinition<'db> {
                 ))
                 .wrap_ok()
             }
+            Self::Plugin((_, field)) => field.parent.clone().wrap_ok(),
         }
     }
 
@@ -134,6 +157,7 @@ impl<'db> SelectableDefinition<'db> {
         match self {
             Self::Field(field) => canonical_type(field.parent_type.item.reference()),
             Self::Member((entity, _)) => canonical_entity_name(entity),
+            Self::Plugin((_, field)) => field.parent.to_string(),
         }
     }
 
@@ -151,6 +175,19 @@ impl<'db> SelectableDefinition<'db> {
                     });
                 format!("field{parameters} {self}")
             }
+            Self::Plugin(_) => {
+                let names = self
+                    .parent_type_parameters()
+                    .unwrap_or_default()
+                    .iter()
+                    .map(TypeParameterName::to_string)
+                    .collect::<Vec<_>>();
+                if names.is_empty() {
+                    format!("field {self}")
+                } else {
+                    format!("field<{}> {self}", names.join(", "))
+                }
+            }
         }
     }
 
@@ -167,6 +204,15 @@ impl<'db> SelectableDefinition<'db> {
                     .map(|list| list.item.reference())
                     .ok_or(())
             }),
+            Self::Plugin((_, field)) => {
+                // A type matches itself with each of its type parameters bound.
+                let bindings = match_parent(field.parent.reference(), field.parent.reference());
+                return bindings
+                    .into_iter()
+                    .flat_map(BTreeMap::into_keys)
+                    .collect::<IndexSet<_>>()
+                    .wrap_ok();
+            }
         };
         type_parameter_names(list).map_err(|()| parameter_names(list).collect())
     }
@@ -175,14 +221,14 @@ impl<'db> SelectableDefinition<'db> {
     pub(crate) fn type_parameters(self) -> Option<Result<&'db TypeParameterList, ()>> {
         match self {
             Self::Field(field) => boxed_type_parameters(field.type_parameters.as_ref()),
-            Self::Member(_) => None,
+            Self::Member(_) | Self::Plugin(_) => None,
         }
     }
 
     pub(crate) fn variable_definitions(self) -> Option<&'db WithSpan<VariableDeclarationList>> {
         match self {
             Self::Field(field) => field.variable_definitions.as_ref(),
-            Self::Member(_) => None,
+            Self::Member(_) | Self::Plugin(_) => None,
         }
     }
 
@@ -198,6 +244,7 @@ impl<'db> SelectableDefinition<'db> {
                 Some(target) => target.as_ref().map_err(|()| unparsed_type())?,
             },
             Self::Member((_, member)) => member.type_.reference(),
+            Self::Plugin(_) => return None.wrap_ok(),
         };
         record_type(db, client, field_parameters(self).as_slice(), annotation).map(Some)
     }
@@ -216,7 +263,7 @@ impl<'db> SelectableDefinition<'db> {
                 let item = item.ok_or_else(unparsed_type)?;
                 record_type(db, client, field_parameters(self).as_slice(), item).map(Some)
             }
-            Self::Field(_) | Self::Member(_) => self.type_(db, client),
+            Self::Field(_) | Self::Member(_) | Self::Plugin(_) => self.type_(db, client),
         }
     }
 
@@ -227,6 +274,7 @@ impl<'db> SelectableDefinition<'db> {
                 SelectableFunction::SelectListMember
             }
             Self::Member(_) => SelectableFunction::SelectMember,
+            Self::Plugin(_) => SelectableFunction::Plugin,
         }
     }
 
@@ -234,6 +282,7 @@ impl<'db> SelectableDefinition<'db> {
         match self {
             Self::Field(field) => field.directive_set.as_ref(),
             Self::Member((_, member)) => member.directive_set.as_ref(),
+            Self::Plugin(_) => None,
         }
     }
 
@@ -244,7 +293,7 @@ impl<'db> SelectableDefinition<'db> {
     pub(crate) fn selection_set(self) -> Option<&'db WithSpan<SelectionSet>> {
         match self {
             Self::Field(field) => field.selection_set.as_ref(),
-            Self::Member(_) => None,
+            Self::Member(_) | Self::Plugin(_) => None,
         }
     }
 }

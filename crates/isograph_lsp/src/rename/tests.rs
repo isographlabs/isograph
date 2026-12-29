@@ -5,7 +5,7 @@ use lsp_types::{Position, Range};
 use prelude::Postfix;
 
 use super::{LSPRuntimeError, prepare_rename, rename};
-use crate::test_profile::{db_with, source_path};
+use crate::test_profile::{db_with, db_with_silly_plugin, source_path};
 
 const CLIENT: ClientId = ClientId(1);
 const FIELD: &str = "src/page.ts";
@@ -778,4 +778,18 @@ fn a_selection_under_a_member_requires_an_editable_key() {
         ),
         Err(LSPRuntimeError::RequestFailed(message)) if message.contains("src/term.ts")
     ));
+}
+
+#[test]
+fn a_field_of_a_plugin_cannot_be_renamed() {
+    let text = "iso(`field Root.page { silly }`)";
+    let db = db_with_silly_plugin(&[(FIELD, text)]);
+    let cursor = occurrence(text, "silly", 0).start;
+    assert_eq!(
+        rename(db.reference(), CLIENT, source_path(FIELD), cursor, "other"),
+        LSPRuntimeError::RequestFailed(
+            "Cannot rename `Root.silly`, because a plugin defines it.".to_owned()
+        )
+        .wrap_err()
+    );
 }

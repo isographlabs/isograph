@@ -1296,6 +1296,7 @@ dependencies = [
 name = "isograph_test_plugin_cli"
 version = "0.5.3"
 dependencies = [
+ "common_lang_types",
  "isograph_cli",
  "isograph_compiler",
  "isograph_extract_typescript",

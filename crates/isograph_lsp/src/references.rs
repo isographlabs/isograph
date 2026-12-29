@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use common_lang_types::{EntityName, RelativePathToSourceFile, VariantName};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, IsographDb, LiteralId, LiteralSpan,
-    SelectableKey, entity_definition_locations, selectable_definition_locations,
+    SelectableKey, entity_definition_locations, field_parent, selectable_definition_locations,
     selectable_for_selectable_name_path, type_parameter_for_path, variable_for_path,
     variant_definitions,
 };
@@ -137,15 +137,20 @@ fn entity_references<TProfile: CompilationProfile>(
     references_to(db, client, definitions, entity_uses(db, client, name))
 }
 
+/// `None` when nothing defines `field`. A field of a plugin has no declaration.
 #[memo]
 fn selectable_references<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
 ) -> Option<References> {
-    let definitions = selectable_definition_locations(db, client, field);
+    field_parent(db, client, field).as_ref().ok()?;
     let uses = selectable_uses(db, client, field);
-    references_to(db, client, definitions, uses)
+    References {
+        declarations: selectable_definition_locations(db, client, field).collect(),
+        references: ranges_by_file(db, client, uses.iter())?,
+    }
+    .wrap_some()
 }
 
 #[memo]

@@ -6,7 +6,7 @@ use isograph_compiler::{
     LocalOrGlobal, MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep,
     PlanVariable, RecordPlanKey, RecordPlanReader, SelectableDeclarationDirectiveSet,
     SelectableFunction, SelectableKey, ValueIndex, VariantStep, field_function, nested_record_plan,
-    received_values,
+    plugin_field_diagnostic, received_values,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -186,6 +186,7 @@ fn function_expression<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Expression> {
     let name = match field_function(db, client, field).clone_err()? {
         SelectableFunction::Attached => return imports.resolver(field)?.wrap_ok(),
+        SelectableFunction::Plugin => return plugin_field_diagnostic(field).wrap_err(),
         SelectableFunction::SelectMember => RuntimeFunctionName::SelectMember,
         SelectableFunction::SelectListMember => RuntimeFunctionName::SelectListMember,
     };

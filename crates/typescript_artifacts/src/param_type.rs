@@ -6,7 +6,8 @@ use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, FieldSelf, HostLanguage, IsographDb,
     NestedSelectionSet, ReaderBody, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
     SelectableFunction, SelectableKey, SelectedTarget, field_argument_names, field_function,
-    field_self, record_id_type, selectable_named, selectable_reader_selection_set,
+    field_self, plugin_field_diagnostic, record_id_type, selectable_named,
+    selectable_reader_selection_set,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -250,6 +251,7 @@ fn read_type<TProfile: CompilationProfile>(
             imports.identifier(LocalName::Generated("ReadonlyArray"))?,
             on_record(imports)?.wrap_vec(),
         ),
+        SelectableFunction::Plugin => return plugin_field_diagnostic(selection.name).wrap_err(),
         SelectableFunction::Attached => {
             let mut args = imports.type_arguments(owner, selection.type_arguments.as_slice())?;
             args.push(on_record(imports)?);

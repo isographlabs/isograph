@@ -9,6 +9,7 @@ name = "isograph-test-plugin"
 path = "src/main.rs"
 
 [dependencies]
+common_lang_types = { path = "../common_lang_types" }
 isograph_cli = { path = "../isograph_cli" }
 isograph_compiler = { path = "../isograph_compiler" }
 isograph_extract_typescript = { path = "../isograph_extract_typescript" }

@@ -17,7 +17,9 @@ use prelude::{ErrClone, Postfix};
 use span::{Span, WithSpan};
 
 use crate::declaration::unknown_entity_message;
-use crate::declaration_index::{declaration_index, field_names, field_owners};
+use crate::declaration_index::{
+    declaration_index, field_names, field_names_in_literals, field_owners,
+};
 use crate::directive_set::{RecordKeyDirectiveSet, record_key_directive_set, written_description};
 use crate::entity_definition::{
     EntitySource, declared_body, declared_type, entity_definitions, variant_payload, written_type,
@@ -81,6 +83,7 @@ pub fn entity_definition_locations<TProfile: CompilationProfile>(
     })
 }
 
+/// The location of each definition in a literal, the first one first.
 pub fn selectable_definition_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -88,7 +91,10 @@ pub fn selectable_definition_locations<TProfile: CompilationProfile>(
 ) -> impl Iterator<Item = DefinitionLocation> {
     definitions_of_field(db, client, key)
         .into_iter()
-        .map(|SelectableDefinitionId::Literal(literal)| literal)
+        .filter_map(|id| match id {
+            SelectableDefinitionId::Plugin(_) => None,
+            SelectableDefinitionId::Literal(literal) => literal.wrap_some(),
+        })
         .flat_map(move |literal| selectable_name_locations(db, literal, key.selectable))
 }
 
@@ -361,7 +367,7 @@ pub fn declared_field_keys<TProfile: CompilationProfile>(
         .iter()
         .copied()
         .flat_map(|owner| {
-            field_names(db, client, owner)
+            field_names_in_literals(db, client, owner)
                 .iter()
                 .copied()
                 .flat_map(move |name| {
@@ -651,6 +657,7 @@ pub(crate) fn selectable_kind_of_declaration(
         SelectableDefinition::Member((_, member)) => {
             SelectableKind::To(member.type_.item.name.item.0.wrap_some())
         }
+        SelectableDefinition::Plugin(_) => SelectableKind::Opaque,
     }
 }
 

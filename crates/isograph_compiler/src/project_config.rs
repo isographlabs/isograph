@@ -11,8 +11,10 @@ use serde::Deserialize;
 use serde_json::value::RawValue;
 use span::Span;
 
-use crate::plugin::plugin_config_errors;
-use crate::{CompilationProfile, HostLanguage, IsographDb, PatternIndex, Plugins, ProjectGlobs};
+use crate::plugin::{plugin_config_errors, plugin_conflicts, plugin_names};
+use crate::{
+    ClientId, CompilationProfile, HostLanguage, IsographDb, PatternIndex, Plugins, ProjectGlobs,
+};
 
 /// The config file as the daemon last read it.
 #[derive(Clone, Debug, PartialEq, Eq, Singleton)]
@@ -122,7 +124,7 @@ fn config_file<TProfile: CompilationProfile>(
 }
 
 #[memo]
-fn compiler_config<TProfile: CompilationProfile>(
+pub(crate) fn compiler_config<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
 ) -> ConfigResult<IsographProjectConfig> {
     config_file(db)?.parse()
@@ -164,12 +166,28 @@ pub fn errors_in_config<THostLanguage: HostLanguage>(
         .collect()
 }
 
+/// The errors of `errors_in_config`, and then the conflicts between fields of
+/// plugins. A conflict is at the value of the plugin that is later in the
+/// config.
 #[memo]
 pub fn config_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
+    client: ClientId,
 ) -> Vec<Diagnostic<Option<FileSpan>>> {
     config_file(db).map_or_else(Postfix::wrap_vec, |file| {
-        errors_in_config(file, db.plugins())
+        let spans = plugin_names(db)
+            .filter_map(|plugin| (plugin, file.plugin_config_span(plugin.0)?).wrap_some())
+            .collect::<BTreeMap<_, _>>();
+        let conflicts = plugin_conflicts(db, client)
+            .iter()
+            .map(|(message, plugins)| {
+                let spans = plugins.iter().filter_map(|plugin| spans.get(plugin));
+                let latest = spans.copied().max_by_key(|span| span.0.start);
+                Diagnostic::new(message, latest)
+            });
+        let mut errors = errors_in_config(file, db.plugins());
+        errors.extend(conflicts);
+        errors
     })
 }
 
@@ -193,7 +211,7 @@ mod tests {
     use std::path::Path;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use common_lang_types::{ArtifactFolder, Diagnostic};
+    use common_lang_types::{ArtifactFolder, Diagnostic, SelectableName};
     use intern::Lookup;
     use pico::Database;
     use pico_macros::memo;
@@ -204,7 +222,7 @@ mod tests {
         ConfigFile, ConfigText, artifact_folder, compiler_config, errors_in_config, project_globs,
     };
     use crate::test_profile::{TestHostLanguage, TestProfile, config_directory};
-    use crate::{IsographDb, Plugin};
+    use crate::{Field, FieldOwner, IsographDb, Plugin};
 
     fn db_with_config(config: ConfigFile) -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
@@ -297,6 +315,14 @@ mod tests {
         const NAME: &'static str = "test";
 
         type Config = BTreeMap<String, Vec<TestConfig>>;
+
+        fn field(_: &Self::Config, _: FieldOwner, _: SelectableName) -> Option<Field> {
+            None
+        }
+
+        fn field_names(_: &Self::Config, _: FieldOwner) -> Vec<SelectableName> {
+            Vec::new()
+        }
     }
 
     fn assert_plugin_errors(plugin: &str, value: &str, messages: &[&str]) {
