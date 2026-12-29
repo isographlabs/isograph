@@ -2419,6 +2419,33 @@ describe('execute', () => {
       });
     });
 
+    test('a step of a field that no selection reads does not change the value of a function', () => {
+      const [later] = execute(
+        [
+          constant('name'),
+          capturing(
+            [
+              {
+                kind: 'ConstructDisposableField',
+                field: disposable(
+                  'unread',
+                  direct('unread', () => null),
+                ),
+                selfKey: null,
+                args: [],
+                data: null,
+                nested: () => ({ steps: [], selectionSets: [] }),
+              },
+            ],
+            [0],
+          ),
+        ],
+        [],
+        null,
+      );
+      expect((later as Later)()[0]).toBe('name');
+    });
+
     test('a function in a function captures a value that the outer one captured', () => {
       const [outer] = execute(
         [constant('name'), capturing([capturing([], [0])], [0])],

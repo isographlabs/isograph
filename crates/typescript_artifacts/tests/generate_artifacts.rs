@@ -1015,6 +1015,57 @@ fn the_record_plan_file_of_a_field_that_selects_itself_imports_its_own_default_e
 }
 
 #[test]
+fn a_field_that_selects_itself_has_a_finite_number_of_record_plan_files() {
+    for (fields, literal, count) in [
+        (
+            "
+                export const next = iso(`field<T> Box<T>.next to Box<Option<T>>`)(read);
+                export const List = iso(`field<T> Box<T>.List { next { List } }`)(read);
+            ",
+            "fn() => box { List }",
+            2,
+        ),
+        (
+            "export const Tree = iso(`field Node.Tree(paths: Array<Number>, path: Number) { children { Tree(paths, path) } }`)(read);",
+            "fn() => root { Tree([], 1) }",
+            2,
+        ),
+        (
+            "export const Tree = iso(`field Node.Tree(paths: Array<Number>, path: Number) { children { Tree([path], path) } }`)(read);",
+            "fn() => root { Tree([], 1) }",
+            3,
+        ),
+        (
+            "export const Results = iso(`field Root.Results(after: Number) { nextPage: fn(next: Number) => Results(next) }`)(read);",
+            "fn(after: Number) => Results(after)",
+            1,
+        ),
+        (
+            "export const Results = iso(`field Root.Results(all: Array<Number>, after: Number) { nextPage: fn(next: Number) => Results([next], after) }`)(read);",
+            "fn(after: Number) => Results([], after)",
+            2,
+        ),
+    ] {
+        let source = format!(
+            "
+                iso(`struct Box<T>(T)`);
+                export const box = iso(`field Root.box to Box<String>`)(read);
+                export const Node = iso(`entity Node`)<null>();
+                export const root = iso(`field Root.root to Node`)(read);
+                export const children = iso(`field Node.children to Node`)(read);
+                {fields}
+                iso(`{literal}`);
+            "
+        );
+        let artifacts = generated(&[(HOME_PAGE, source.as_str())]);
+        let plans = artifacts
+            .iter()
+            .filter(|(path, _)| path.as_str().starts_with("record_plans/"));
+        assert_eq!(plans.count(), count, "{fields}");
+    }
+}
+
+#[test]
 fn a_selection_without_a_selection_set_has_no_record_plan_file() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     assert_eq!(
@@ -1798,6 +1849,25 @@ fn a_field_that_selects_a_field_that_is_not_defined_is_an_error() {
     assert_eq!(
         error_message(db.reference()),
         "Field `Root.nope` is not defined."
+    );
+}
+
+#[test]
+fn an_error_of_a_plan_two_levels_below_a_loadable_is_an_error() {
+    let db = project(&[(
+        HOME_PAGE,
+        "
+            export const User = iso(`entity User`)<null>();
+            export const user = iso(`field Root.user to User`)(() => null);
+            export const bestFriend = iso(`field User.bestFriend to User`)(() => null);
+            export const name = iso(`field User.name`)(() => null);
+            export const Page = iso(`field Root.Page { user { bestFriend { name(1) } } }`)(() => null);
+            iso(`fn() => Page`);
+        ",
+    )]);
+    assert_eq!(
+        error_message(db.reference()),
+        "A selection in the declaration of `Root.Page` passes arguments that have an error."
     );
 }
 
