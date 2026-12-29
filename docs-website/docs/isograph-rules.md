@@ -139,7 +139,7 @@ export const Banner = iso(`
 
 ### Enums
 
-- `match stay { ... }` has one arm for each variant. The value has a `kind` and a `value`. The `value` of the arm `{}` is an empty object. `_ => {}` as the last arm covers the variants that remain.
+- `match stay { ... }` has one arm for each variant. The value has a `kind` and a `value`. The `value` of the arm `{}` is an empty object. `_ => {}` covers the variants that have no arm.
 - `when Some { ... }` selects from one variant. Its key is the name of the variant, `Some`. The value under the key is `null` if the record is another variant.
 
 [Enums and `match`](./match.md) has an example of each.

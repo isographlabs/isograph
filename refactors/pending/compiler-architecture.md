@@ -163,7 +163,7 @@ pub fn resolved_loadable(text: String) -> Option<ResolvedSelections<ReaderLoadab
 - The key is the text, as it is for the parse. What a selection refers to does not depend on the file that contains it. The same function therefore serves a literal in a Markdown document.
 - `check_arguments` already works like this. It returns the values and reports the errors in one pass, and the new pass calls it for each selection.
 - The payload of `_` is a type parameter of that arm. Its body can select the fields that are on every type. The pass walks the body once and puts the payload of each variant in place of the parameter.
-- An arm names its variant wherever it stands, also after `_`. The errors, the plan and the editor each have a different rule for this today.
+- An arm names its variant wherever it stands, also after `_`.
 
 `value` has no positions and states each case exactly:
 
@@ -195,7 +195,7 @@ A selection set on a field without `to` cannot be written in this type. The pass
 
 Each error belongs to the first group that has the facts to find it. A later group that misses the same fact returns no answer and reports nothing, so each mistake is reported once.
 
-1. **The text alone**: syntax, an undeclared variable, an unused parameter, a repeated parameter or key in the header, an unknown directive, a directive in the wrong place, a wrong argument of a directive, and an arm after `_`.
+1. **The text alone**: syntax, an undeclared variable, an unused parameter, a repeated parameter or key in the header, an unknown directive, a directive in the wrong place, and a wrong argument of a directive.
 2. **The names in the header**: an unknown type, and a wrong number of type arguments.
 3. **The selections**: `errors` of `resolved_field` and `resolved_loadable`. These are every other mistake in a selection set, such as an unknown field or variant, a repeated or missing alias, a wrong argument, a missing arm, and a selection set on a field without `to`.
 4. **Several literals**: a second definition of a name, names that differ only in case, a field that selects itself on the same record, an argument that grows. The last two read `own_record` and `fields`, and walk no selection set.

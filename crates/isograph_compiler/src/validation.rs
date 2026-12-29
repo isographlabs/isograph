@@ -1303,8 +1303,7 @@ fn validate_body<TProfile: CompilationProfile>(
     check_coverage(arms.with_span(body.location), variants, report);
 }
 
-/// Reports each arm that repeats a variant and each wildcard in front of
-/// another arm.
+/// Reports each arm that repeats a pattern.
 fn arm_errors(
     literal: LiteralId,
     arms: &MatchArms,
@@ -1313,12 +1312,12 @@ fn arm_errors(
     let mut first_locations = BTreeMap::new();
     items_that_parsed(arms.0.reference()).for_each(|arm| {
         let pattern = arm.item.pattern.reference();
-        let ArmPattern::Variant(name) = pattern.item.reference() else {
-            return;
+        let name = match pattern.item.reference() {
+            ArmPattern::Variant(name) => name.0,
+            ArmPattern::Wildcard(_) => "_".intern().to(),
         };
-        let variant = name.0;
         let first = first_locations
-            .entry(variant)
+            .entry(name)
             .or_insert(pattern.location)
             .dereference();
         if first == pattern.location {
@@ -1332,26 +1331,16 @@ fn arm_errors(
             }
             .wrap_vec(),
             ..Diagnostic::new(
-                format!("This match already has an arm for `{variant}`."),
+                format!("This match already has an arm for `{name}`."),
                 LiteralSpan(pattern.location),
             )
         });
     });
-    let slots = arms.0.as_slice();
-    let (prefix, _) = slots.split_at(slots.len().saturating_sub(1));
-    items_that_parsed(prefix)
-        .filter(|arm| matches!(arm.item.pattern.item, ArmPattern::Wildcard(_)))
-        .for_each(|arm| {
-            report(Diagnostic::new(
-                "The wildcard must be the last arm of the match.",
-                LiteralSpan(arm.item.pattern.location),
-            ));
-        });
 }
 
 /// Reports each variant without an arm. Reports the wildcard if no variant is
-/// left for it, unless another arm follows it. Reports nothing if text of the
-/// arms or of the variants did not parse.
+/// left for it. Reports nothing if text of the arms or of the variants did not
+/// parse.
 fn check_coverage(
     arms: WithSpan<&MatchArms>,
     variants: &MemberNames<VariantName, Option<()>>,
@@ -1368,22 +1357,23 @@ fn check_coverage(
         })
         .collect::<BTreeSet<_>>();
     let mut uncovered = names.keys().filter(|name| !covered.contains(*name));
-    let mut patterns = items_that_parsed(slots).map(|arm| arm.item.pattern.reference());
-    let wildcard = patterns.find(|pattern| matches!(pattern.item, ArmPattern::Wildcard(_)));
-    match (wildcard, patterns.next()) {
-        (None, _) => uncovered.for_each(|variant| {
+    let wildcard = items_that_parsed(slots)
+        .map(|arm| arm.item.pattern.reference())
+        .find(|pattern| matches!(pattern.item, ArmPattern::Wildcard(_)));
+    match wildcard {
+        None => uncovered.for_each(|variant| {
             report(Diagnostic::new(
                 format!("This match needs an arm for `{variant}`."),
                 LiteralSpan(arms.location),
             ));
         }),
-        (Some(wildcard), None) if uncovered.next().is_none() => {
+        Some(wildcard) if uncovered.next().is_none() => {
             report(Diagnostic::new(
                 "No variant is left for this wildcard.",
                 LiteralSpan(wildcard.location),
             ));
         }
-        (Some(_), _) => {}
+        Some(_) => {}
     }
 }
 

@@ -35,14 +35,6 @@ export const c7 = iso(`
     }
   }
 `)(f);
-export const c8 = iso(`
-  field Root.last {
-    match event {
-      _ => {}
-      None => {}
-    }
-  }
-`)(f);
 export const c9 = iso(`
   field Root.unknown {
     match event {

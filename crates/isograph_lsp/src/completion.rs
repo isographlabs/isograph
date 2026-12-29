@@ -72,7 +72,7 @@ fn completion_items<TProfile: CompilationProfile>(
         },
         IsographResolutionNode::VariantNameWrapper(name) => match name.parent.reference() {
             VariantNameWrapperParent::MatchArm(arm) => {
-                match_items(db, client, arm.parent.parent.reference(), before.len())
+                match_items(db, client, arm.parent.parent.reference())
             }
             VariantNameWrapperParent::Selection(variant) => {
                 variant_items(db, client, variant.parent.reference())
@@ -220,24 +220,16 @@ fn match_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     arms: &MatchArmsPath<'_>,
-    caret: usize,
 ) -> Option<Vec<lsp_types::CompletionItem>> {
     let IsoType::Entity(record) = entity_for_match_arms_path(db, client, arms).ok()? else {
         return None;
     };
-    let mut taken = BTreeSet::new();
-    for arm in items_that_parsed(arms.inner.0.reference()) {
-        let pattern = arm.item.pattern.reference();
-        match pattern.item.reference() {
-            ArmPattern::Wildcard(_) if pattern.location.as_usize_range().end < caret => {
-                return None;
-            }
-            ArmPattern::Wildcard(_) => {}
-            ArmPattern::Variant(name) => {
-                taken.insert(name.0);
-            }
-        }
-    }
+    let taken = items_that_parsed(arms.inner.0.reference())
+        .filter_map(|arm| match arm.item.pattern.item.reference() {
+            ArmPattern::Wildcard(_) => None,
+            ArmPattern::Variant(name) => name.0.wrap_some(),
+        })
+        .collect::<BTreeSet<_>>();
     variants_for_record(db, client, record.reference())
         .iter()
         .filter(|candidate| !taken.contains(&candidate.name))
@@ -631,16 +623,6 @@ mod tests {
             );
             assert_eq!(labels_at(source.as_str()), labels(&["Some"]));
         }
-    }
-
-    #[test]
-    fn match_completion_stops_after_a_wildcard() {
-        assert_eq!(
-            labels_at(
-                "iso(`field Pet.result to Option<Pet>`) iso(`field Pet.card { match result { _ => {}, | } }`)"
-            ),
-            labels(&[]),
-        );
     }
 
     #[test]

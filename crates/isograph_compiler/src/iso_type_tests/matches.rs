@@ -35,25 +35,6 @@ fn duplicate_and_unknown_arms_are_reported_even_with_a_wildcard() {
 }
 
 #[test]
-fn a_wildcard_must_come_last() {
-    let not_last = || error("_", "The wildcard must be the last arm of the match.");
-    for arms in ["_ => {}, Some => {}", "_ => {}, _ => {}"] {
-        assert_eq!(errors("", "Option<String>", arms), [not_last()]);
-    }
-    assert_eq!(
-        errors("", "Option<String>", "_ => {}, _ => {}, Some => {}"),
-        [not_last(), not_last()]
-    );
-    assert_eq!(
-        errors("", "Option<String>", "_ => {}, _ => { value }"),
-        [
-            not_last(),
-            error("value", "Field `_.value` is not defined.")
-        ]
-    );
-}
-
-#[test]
 fn a_wildcard_that_no_variant_is_left_for_is_an_error() {
     assert_eq!(
         errors("", "Option<String>", "None => {}, Some => {}, _ => {}"),
@@ -213,25 +194,17 @@ fn a_field_that_is_not_an_enum_does_not_hide_a_mistake_in_the_arms() {
         "pet",
         "`pet` has type `Pet`, and `Pet` is an opaque entity, so it has no variants to match.",
     );
-    for (arms, mistake) in [
-        (
-            "A => {}, A => {}",
+    let db = db_with_fixture(
+        "iso(`entity Pet`) iso(`field Root.pet to Pet`) \
+         iso(`field Root.page { match pet { A => {}, A => {} } }`)",
+    );
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [
             error("A", "This match already has an arm for `A`."),
-        ),
-        (
-            "_ => {}, A => {}",
-            error("_", "The wildcard must be the last arm of the match."),
-        ),
-    ] {
-        let page = format!("iso(`field Root.page {{ match pet {{ {arms} }} }}`)");
-        let db = db_with_fixture(
-            format!("iso(`entity Pet`) iso(`field Root.pet to Pet`) {page}").as_str(),
-        );
-        assert_eq!(
-            fixture_errors(db.reference()),
-            [mistake, not_an_enum.clone()]
-        );
-    }
+            not_an_enum
+        ]
+    );
 }
 
 #[test]

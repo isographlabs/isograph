@@ -75,7 +75,7 @@ A group of selections needs a key, for example `details: { name }`.
 
 ### ``This match needs an arm for `None`.``
 
-A `match` needs one arm for each variant. `_ => {}` as the last arm covers the variants that remain.
+A `match` needs one arm for each variant. `_ => {}` covers the variants that have no arm.
 
 ### `... selects itself on the same record`
 

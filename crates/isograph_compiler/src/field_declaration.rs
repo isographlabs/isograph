@@ -782,25 +782,20 @@ fn reader_body<TProfile: CompilationProfile>(
         return invalid().wrap_err();
     };
     let slots = arms.0.as_slice();
-    let wildcard = slots
-        .iter()
-        .position(|slot| {
-            slot.item
-                .as_ref()
-                .is_ok_and(|slot| matches!(slot.item.item.pattern.item, ArmPattern::Wildcard(_)))
-        })
-        .unwrap_or(slots.len());
-    let (before_wildcard, from_wildcard) = slots.split_at(wildcard);
     let mut named = BTreeMap::new();
-    items_that_parsed(before_wildcard).for_each(|arm| {
-        if let ArmPattern::Variant(name) = arm.item.pattern.item.reference() {
+    let mut wildcard = None;
+    items_that_parsed(slots).for_each(|arm| match arm.item.pattern.item.reference() {
+        ArmPattern::Variant(name) => {
             named.entry(name.0).or_insert(arm);
         }
+        ArmPattern::Wildcard(_) => {
+            wildcard.get_or_insert(arm);
+        }
     });
-    // Text before `_` that did not parse can be the arm of any variant.
+    // Text that did not parse can be the arm of any variant.
     let arm_of_wildcard = || {
-        if complete(before_wildcard).is_some() {
-            items_that_parsed(from_wildcard).next().ok_or_else(invalid)
+        if complete(slots).is_some() {
+            wildcard.ok_or_else(invalid)
         } else {
             unparsed_selection(scope.owner).wrap_err()
         }
@@ -1320,12 +1315,10 @@ mod tests {
     fn a_later_arm_of_a_variant_is_not_read() {
         let expected = reader_of_match("None => {}, Some => { a }");
         assert!(expected.is_ok());
-        for arms in [
-            "None => {}, Some => { a }, Some => { b }",
-            "None => {}, _ => { a }, Some => { b }",
-        ] {
-            assert_eq!(reader_of_match(arms), expected, "{arms}");
-        }
+        assert_eq!(
+            reader_of_match("None => {}, Some => { a }, Some => { b }"),
+            expected
+        );
     }
 
     #[test]

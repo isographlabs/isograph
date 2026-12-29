@@ -7,7 +7,6 @@ export const c4 = iso(`field<T> Array<T>.first to T`)(f);
 export const c5 = iso(`field Root.plain`)(f);
 export const c6 = iso(`field Root.missing { match event { Some => {} } }`)(f);
 export const c7 = iso(`field Root.again { match event { Some => {}, Some => {}, None => {} } }`)(f);
-export const c8 = iso(`field Root.last { match event { _ => {}, None => {} } }`)(f);
 export const c9 = iso(`field Root.unknown { match event { Nope => {}, _ => {} } }`)(f);
 export const c10 = iso(`field Root.onList { match names { A => {} } }`)(f);
 export const c11 = iso(`field Root.onTag { match tag { A => {} } }`)(f);
