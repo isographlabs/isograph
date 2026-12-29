@@ -302,8 +302,18 @@ fn whole_project() -> BTreeMap<RelativePathToSourceFile, SourceFileEvent> {
     )])
 }
 
+/// Reads the source files that `events` can have changed.
+pub(crate) fn scan_changes<TProfile: CompilationProfile>(
+    events: &[DebouncedEvent],
+    globs: &ProjectGlobs,
+    config_path: &ConfigPath,
+) -> DiskScanEvent {
+    let changes = categorize_and_filter_events(events, globs, config_path);
+    scan::<TProfile>(config_path, globs, changes, warn_unreadable)
+}
+
 /// Reads what changed at the paths of `changes`.
-pub(crate) fn scan<TProfile: CompilationProfile>(
+fn scan<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
     globs: &ProjectGlobs,
     changes: BTreeMap<RelativePathToSourceFile, SourceFileEvent>,
@@ -331,17 +341,54 @@ pub(crate) fn scan<TProfile: CompilationProfile>(
     scan
 }
 
-pub(crate) fn categorize_and_filter_events(
+/// `None` if such an event changes no text and no path, like the events that
+/// reading a file causes.
+fn change_of(kind: EventKind) -> Option<SourceFileEvent> {
+    match kind {
+        EventKind::Access(_)
+        | EventKind::Other
+        | EventKind::Modify(
+            ModifyKind::Metadata(
+                MetadataKind::AccessTime
+                | MetadataKind::WriteTime
+                | MetadataKind::Extended
+                | MetadataKind::Other,
+            )
+            | ModifyKind::Other,
+        ) => None,
+        // A replacement can change a directory into a file even when the new
+        // file does not match a source glob.
+        EventKind::Any
+        | EventKind::Create(_)
+        | EventKind::Remove(_)
+        | EventKind::Modify(ModifyKind::Name(_) | ModifyKind::Any) => {
+            SourceFileEvent::Rescan.wrap_some()
+        }
+        // `Any` is what macOS and Linux report for new permissions, which can
+        // make a file readable.
+        EventKind::Modify(
+            ModifyKind::Data(_)
+            | ModifyKind::Metadata(
+                MetadataKind::Any | MetadataKind::Permissions | MetadataKind::Ownership,
+            ),
+        ) => SourceFileEvent::ReadFile.wrap_some(),
+    }
+}
+
+fn categorize_and_filter_events(
     events: &[DebouncedEvent],
     globs: &ProjectGlobs,
     config_path: &ConfigPath,
-) -> Option<BTreeMap<RelativePathToSourceFile, SourceFileEvent>> {
+) -> BTreeMap<RelativePathToSourceFile, SourceFileEvent> {
     let directory = config_path.directory();
     if events.iter().any(|event| event.need_rescan()) {
-        return whole_project().wrap_some();
+        return whole_project();
     }
     let mut changes = BTreeMap::new();
     for event in events {
+        let Some(change) = change_of(event.kind) else {
+            continue;
+        };
         for path in &event.paths {
             let Ok(path) = AbsolutePath::try_from(path.clone()) else {
                 continue;
@@ -357,47 +404,19 @@ pub(crate) fn categorize_and_filter_events(
             else {
                 continue;
             };
-            match event.kind {
-                EventKind::Access(_)
-                | EventKind::Other
-                | EventKind::Modify(
-                    ModifyKind::Metadata(
-                        MetadataKind::AccessTime
-                        | MetadataKind::WriteTime
-                        | MetadataKind::Extended
-                        | MetadataKind::Other,
-                    )
-                    | ModifyKind::Other,
-                ) => continue,
-                // A replacement can change a directory into a file even
-                // when the new file does not match a source glob.
-                EventKind::Any
-                | EventKind::Create(_)
-                | EventKind::Remove(_)
-                | EventKind::Modify(ModifyKind::Name(_) | ModifyKind::Any) => {
+            match change {
+                SourceFileEvent::Rescan => {
                     changes.insert(relative, SourceFileEvent::Rescan);
                 }
-                // `Any` is what macOS and Linux report for new permissions,
-                // which can make a file readable.
-                EventKind::Modify(
-                    ModifyKind::Data(_)
-                    | ModifyKind::Metadata(
-                        MetadataKind::Any | MetadataKind::Permissions | MetadataKind::Ownership,
-                    ),
-                ) => {
-                    if !globs.matches_source_files(path.reference(), directory) {
-                        continue;
+                SourceFileEvent::ReadFile => {
+                    if globs.matches_source_files(path.reference(), directory) {
+                        changes.entry(relative).or_insert(SourceFileEvent::ReadFile);
                     }
-                    changes.entry(relative).or_insert(SourceFileEvent::ReadFile);
                 }
             }
         }
     }
-    if changes.is_empty() {
-        None
-    } else {
-        changes.wrap_some()
-    }
+    changes
 }
 
 /// Returns `None` if nothing changed in the artifact folder.
@@ -862,7 +881,7 @@ mod tests {
                 self.globs.reference(),
                 self.config_path.reference(),
             );
-            self.ingest(changes.unwrap_or_default());
+            self.ingest(changes);
         }
 
         fn ingest_file(&mut self, file: &str) {
@@ -934,7 +953,7 @@ mod tests {
             h.globs.reference(),
             h.config_path.reference(),
         );
-        assert!(changes.is_none());
+        assert!(changes.is_empty());
     }
 
     #[test]
@@ -1196,9 +1215,10 @@ mod tests {
             &[DebouncedEvent::new(edit, Instant::now())],
             h.globs.reference(),
             h.config_path.reference(),
-        )
-        .expect("the edited file is a source");
-        assert!(h.scan(changes).complete_subtrees.is_empty());
+        );
+        let scan = h.scan(changes);
+        assert_eq!(scan.files.len(), 1);
+        assert!(scan.complete_subtrees.is_empty());
     }
 
     #[test]
@@ -1223,8 +1243,7 @@ mod tests {
             events.as_slice(),
             h.globs.reference(),
             h.config_path.reference(),
-        )
-        .expect("the directories are inside the project");
+        );
         let scan = h.scan(changes);
         assert_eq!(scan.files.len(), 1);
         handle(&mut h.state, scan.to());
@@ -1271,8 +1290,7 @@ mod tests {
             &[debounced],
             h.globs.reference(),
             h.config_path.reference(),
-        )
-        .expect("rescan produces a walk");
+        );
         h.ingest(events);
         assert!(contents(h.state.reference(), "src/stale.in").is_none());
         assert_eq!(
@@ -1428,7 +1446,7 @@ mod tests {
                 h.globs.reference(),
                 h.config_path.reference(),
             );
-            h.ingest(changes.unwrap_or_default());
+            h.ingest(changes);
         }
     }
 

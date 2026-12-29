@@ -19,10 +19,7 @@ use crate::effect::IsographEffect;
 use crate::event::IsographEvent;
 use crate::state::{IsographState, handle};
 use crate::test_profile::TestProfile;
-use crate::watch::{
-    categorize_and_filter_events, changed_artifacts, config_edit, read_project, scan,
-    warn_unreadable,
-};
+use crate::watch::{changed_artifacts, config_edit, read_project, scan_changes, warn_unreadable};
 use crate::write_artifacts::ArtifactWriter;
 
 const CONFIG: &str = "isograph.config.json";
@@ -64,17 +61,8 @@ impl Daemon {
         let Some(globs) = self.globs.clone() else {
             return;
         };
-        if let Some(changes) =
-            categorize_and_filter_events(events, globs.reference(), config_path.reference())
-        {
-            let scan = scan::<TestProfile>(
-                config_path.reference(),
-                globs.reference(),
-                changes,
-                warn_unreadable,
-            );
-            self.handle(scan.to());
-        }
+        let scan = scan_changes::<TestProfile>(events, globs.reference(), config_path.reference());
+        self.handle(scan.to());
         if let Some(changed) = changed_artifacts(events, globs.reference(), config_path.reference())
         {
             self.handle(changed.to());

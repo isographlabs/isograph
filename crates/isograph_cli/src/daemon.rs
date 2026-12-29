@@ -251,20 +251,13 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
         let Some(globs) = globs.as_ref() else {
             continue;
         };
-        if let Some(changes) = crate::watch::categorize_and_filter_events(
+        let scan = crate::watch::scan_changes::<TProfile>(
             events.as_slice(),
             globs,
             config_path.reference(),
-        ) {
-            let scan = crate::watch::scan::<TProfile>(
-                config_path.reference(),
-                globs,
-                changes,
-                crate::watch::warn_unreadable,
-            );
-            if !scan.complete_subtrees.is_empty() || !scan.files.is_empty() {
-                let _ = event_tx.send(scan.to());
-            }
+        );
+        if !scan.complete_subtrees.is_empty() || !scan.files.is_empty() {
+            let _ = event_tx.send(scan.to());
         }
         let changed = watcher
             .watch_output_directory(globs, events.as_slice())
