@@ -1,12 +1,12 @@
 use std::ops::ControlFlow;
 
 use freddie_timer::TimerEffect;
-use isograph_compiler::{CompilationProfile, Plugins, ProjectGlobs};
+use isograph_compiler::{CompilationProfile, Plugins};
 use prelude::Postfix;
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tokio::sync::oneshot::error::TryRecvError;
 
-use crate::discover::{ConfigPath, PortFilePath};
+use crate::discover::{ConfigPath, PortFilePath, ProjectFiles};
 use crate::effect::{
     IsographEffect, PublishDiagnosticsEffect, WriteArtifactsEffect, WriteBuiltInsEffect,
 };
@@ -16,7 +16,7 @@ use crate::event::{
 use crate::lsp_socket::{ClientIdSource, accept_loop};
 use crate::state::{IsographState, ProjectVersion, handle};
 use crate::timer::TimerPayload;
-use crate::watch::{DiskRequest, ReadProjectError, Watcher};
+use crate::watch::{DiskRequest, ReadProjectError, Watcher, read_plugin_files};
 use crate::write_artifacts::{ArtifactWriter, ComparedArtifacts, WriteArtifactsError};
 
 pub fn run<TProfile: CompilationProfile>(
@@ -114,15 +114,16 @@ async fn serve<TProfile: CompilationProfile>(
     tracing::info!(config = %config_path.path().as_path().display(), port, "isograph daemon up");
 
     // The watcher runs before this read, so a later edit is an event.
-    let (change, globs) = crate::watch::read_project::<TProfile>(
+    let (mut change, files) = crate::watch::read_project::<TProfile>(
         config_path.reference(),
+        plugins,
         crate::watch::warn_unreadable,
     );
     // Nothing is written before the event loop runs, so there is nothing to
     // compare yet.
-    if let Ok(globs) = globs.as_ref() {
-        let _ = watcher.watch_output_directory(globs, &[]);
-    }
+    let _ = watcher.watch_outside(files.reference(), &[]);
+    let config_directory = config_path.directory();
+    read_plugin_files(&mut change.scan, files.reference(), config_directory);
     // `accept_loop` is first polled inside `select!`, so the events of every
     // session queue behind this event.
     let _ = event_tx.send(change.to());
@@ -171,7 +172,8 @@ async fn serve<TProfile: CompilationProfile>(
             disk_rx,
             event_tx,
             config_path,
-            globs.ok(),
+            plugins,
+            files,
         ) => {}
     }
     // The session threads keep their connections open until the process
@@ -186,8 +188,10 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
     mut disk_rx: UnboundedReceiver<DiskRequest>,
     event_tx: UnboundedSender<IsographEvent>,
     config_path: ConfigPath,
-    mut globs: Option<ProjectGlobs>,
+    plugins: Plugins<TProfile>,
+    mut files: ProjectFiles,
 ) {
+    let config_directory = config_path.directory();
     while let Some(request) = disk_rx.recv().await {
         let events = match request {
             DiskRequest::PathsChanged(events) => events,
@@ -195,12 +199,13 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
                 let path = config_path.clone();
                 let read = match request.reference() {
                     ProjectRequest::Compile(_) => tokio::task::spawn_blocking(move || {
-                        crate::watch::try_read_project::<TProfile>(path.reference())
+                        crate::watch::try_read_project::<TProfile>(path.reference(), plugins)
                     }),
                     ProjectRequest::Errors(_) | ProjectRequest::Graph(_) => {
                         tokio::task::spawn_blocking(move || {
                             crate::watch::read_project::<TProfile>(
                                 path.reference(),
+                                plugins,
                                 crate::watch::warn_unreadable,
                             )
                             .wrap_ok()
@@ -208,13 +213,12 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
                     }
                 };
                 let read = match read.await {
-                    Ok(Ok((change, new_globs))) => {
-                        if let Ok(globs) = new_globs.as_ref()
-                            && let Some(changed) = watcher.watch_output_directory(globs, &[])
-                        {
+                    Ok(Ok((mut change, new_files))) => {
+                        files = new_files.or_globs(files.globs);
+                        if let Some(changed) = watcher.watch_outside(files.reference(), &[]) {
                             let _ = event_tx.send(changed.to());
                         }
-                        globs = new_globs.ok().or(globs);
+                        read_plugin_files(&mut change.scan, files.reference(), config_directory);
                         change.wrap_ok()
                     }
                     Ok(Err(error)) => error.wrap_err(),
@@ -230,40 +234,38 @@ async fn run_disk_reader<TProfile: CompilationProfile>(
             let read = tokio::task::spawn_blocking(move || {
                 crate::watch::read_project::<TProfile>(
                     path.reference(),
+                    plugins,
                     crate::watch::warn_unreadable,
                 )
             });
             match read.await {
-                Ok((change, new_globs)) => {
+                Ok((mut change, new_files)) => {
+                    let every_file_was_read = new_files.globs.is_some();
+                    files = new_files.or_globs(files.globs);
                     // `ConfigChanged` compares the whole folder.
-                    if let Ok(globs) = new_globs.as_ref() {
-                        let _ = watcher.watch_output_directory(globs, events.as_slice());
-                    }
+                    let _ = watcher.watch_outside(files.reference(), events.as_slice());
+                    read_plugin_files(&mut change.scan, files.reference(), config_directory);
                     let _ = event_tx.send(change.to());
-                    if let Ok(new_globs) = new_globs {
-                        globs = new_globs.wrap_some();
+                    if every_file_was_read {
                         continue;
                     }
                 }
                 Err(error) => tracing::error!(%error, "could not read the project"),
             }
         }
-        let Some(globs) = globs.as_ref() else {
-            continue;
-        };
+        let new_watch = watcher.watch_outside(files.reference(), events.as_slice());
         let scan = crate::watch::scan_changes::<TProfile>(
             events.as_slice(),
-            globs,
+            files.reference(),
             config_path.reference(),
         );
         if !scan.complete_subtrees.is_empty() || !scan.files.is_empty() {
             let _ = event_tx.send(scan.to());
         }
-        let changed = watcher
-            .watch_output_directory(globs, events.as_slice())
-            .or_else(|| {
-                crate::watch::changed_artifacts(events.as_slice(), globs, config_path.reference())
-            });
+        let changed = new_watch.or_else(|| {
+            let globs = files.globs.as_ref()?;
+            crate::watch::changed_artifacts(events.as_slice(), globs, config_path.reference())
+        });
         if let Some(changed) = changed {
             let _ = event_tx.send(changed.to());
         }
@@ -444,18 +446,20 @@ fn schedule_timer(timer: TimerEffect<TimerPayload>, event_tx: &UnboundedSender<I
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::time::Duration;
 
     use super::{perform, run_effect_loop, run_event_loop};
     use crate::discover::{
-        absolute_path_for_test, artifact_folder_for_test, config_path_for_test, port_file,
+        ProjectFiles, absolute_path_for_test, artifact_folder_for_test, config_path_for_test,
+        port_file,
     };
     use crate::effect::IsographEffect;
     use crate::event::{
         AfterCompute, InternalEvent, IsographEvent, LiveSession, LiveSessions, ProjectRequest,
     };
     use crate::state::IsographState;
-    use crate::test_profile::{TestProfile, source_path};
+    use crate::test_profile::{PLUGINS, TestProfile, source_path};
     use crate::timer::TimerPayload;
     use crate::watch::DiskRequest;
     use isograph_compiler::ClientId;
@@ -544,7 +548,11 @@ mod tests {
             disk_rx,
             event_tx,
             config_path,
-            crate::discover::globs_for_test(source_files, ".").wrap_some(),
+            &[],
+            ProjectFiles {
+                globs: crate::discover::globs_for_test(source_files, ".").wrap_some(),
+                plugin_files: BTreeSet::new(),
+            },
         )
         .await;
         event_rx
@@ -647,13 +655,18 @@ mod tests {
             let (event_tx, event_rx) = unbounded_channel();
             let mut watcher =
                 crate::watch::start(disk_tx, config_path.directory()).expect("the watcher starts");
-            let _ = watcher.watch_output_directory(globs.reference(), &[]);
+            let files = ProjectFiles {
+                globs: globs.wrap_some(),
+                plugin_files: BTreeSet::new(),
+            };
+            let _ = watcher.watch_outside(files.reference(), &[]);
             tokio::spawn(super::run_disk_reader::<TestProfile>(
                 watcher,
                 disk_rx,
                 event_tx,
                 config_path,
-                globs.wrap_some(),
+                PLUGINS,
+                files,
             ));
             Self {
                 root,
@@ -720,6 +733,65 @@ mod tests {
                 .expect("the test owns the folder");
             self.wait_for_artifact(file.as_str()).await;
         }
+    }
+
+    impl WatchedProject {
+        async fn set_plugin_file(&mut self, file: &str) {
+            let config = format!(r#"{{"source_files":[],"plugins":{{"file":"{file}"}}}}"#);
+            std::fs::write(self.root.join("config/isograph.config.json"), config)
+                .expect("the test owns the project");
+            self.wait_for(|event| matches!(event, IsographEvent::ConfigChanged(_)))
+                .await;
+        }
+
+        async fn assert_reads_edits(&mut self, file: &str, path_on_disk: &str) {
+            for text in ["one", "two"] {
+                std::fs::write(self.root.join(path_on_disk), text)
+                    .expect("the test owns the folder");
+                let read = (source_path(file), text.to_owned().wrap_ok());
+                self.wait_for(|event| match event {
+                    IsographEvent::DiskScan(scan) => scan.files.contains(read.reference()),
+                    _ => false,
+                })
+                .await;
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn the_file_of_a_plugin_is_watched() {
+        let mut project = WatchedProject::new(&[], ".");
+        project.set_plugin_file("a.txt").await;
+        project.assert_reads_edits("a.txt", "config/a.txt").await;
+    }
+
+    #[tokio::test]
+    async fn the_file_of_a_plugin_outside_the_config_directory_is_watched() {
+        let mut project = WatchedProject::new(&["backend"], ".");
+        project.set_plugin_file("../backend/a.txt").await;
+        project
+            .assert_reads_edits("../backend/a.txt", "backend/a.txt")
+            .await;
+    }
+
+    #[tokio::test]
+    async fn the_file_of_a_plugin_in_a_folder_that_is_created_later_is_watched() {
+        let mut project = WatchedProject::new(&[], ".");
+        project.set_plugin_file("../a/backend/a.txt").await;
+        create_folder(project.root.join("a/backend").as_path());
+        project
+            .assert_reads_edits("../a/backend/a.txt", "a/backend/a.txt")
+            .await;
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn the_target_of_a_link_that_a_plugin_needs_is_watched() {
+        let mut project = WatchedProject::new(&["backend"], ".");
+        std::os::unix::fs::symlink("../backend/a.txt", project.root.join("config/a.txt"))
+            .expect("the test owns the folder");
+        project.set_plugin_file("a.txt").await;
+        project.assert_reads_edits("a.txt", "backend/a.txt").await;
     }
 
     fn create_folder(folder: &std::path::Path) {
@@ -796,13 +868,16 @@ mod tests {
         let dir = tempfile::tempdir().expect("a test can create a temporary directory");
         let root = dunce::canonicalize(dir.path()).expect("the test made the directory");
         create_folder(root.join("config").as_path());
-        let globs = crate::discover::globs_for_test(&[], "../generated");
+        let files = ProjectFiles {
+            globs: crate::discover::globs_for_test(&[], "../generated").wrap_some(),
+            plugin_files: BTreeSet::from([source_path("../schema.txt")]),
+        };
         let mut watcher = crate::watch::start(
             unbounded_channel().0,
             config_path_for_test(root.join("config").as_path()).directory(),
         )
         .expect("the watcher starts");
-        let mut watch = || watcher.watch_output_directory(globs.reference(), &[]);
+        let mut watch = || watcher.watch_outside(files.reference(), &[]);
         assert!(watch().is_some());
         assert!(watch().is_none());
     }

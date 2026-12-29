@@ -91,7 +91,7 @@ pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
 pub use plugin::{AnyPlugin, Field, Plugin, PluginName, Plugins, plugin_function};
 pub use project_config::{
     ConfigFile, ConfigResult, ConfigText, artifact_folder, config_errors, config_globs,
-    errors_in_config, project_globs,
+    errors_in_config, plugin_files, project_globs,
 };
 pub use project_globs::{DirectoryWalk, PatternIndex, ProjectGlobs};
 pub use project_graph::{

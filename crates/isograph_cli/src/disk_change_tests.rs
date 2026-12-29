@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use isograph_compiler::{ClientId, ProjectGlobs};
+use isograph_compiler::ClientId;
 use notify::event::{DataChange, ModifyKind};
 use notify::{Event, EventKind};
 use notify_debouncer_full::DebouncedEvent;
@@ -14,34 +14,36 @@ use tokio::sync::mpsc::unbounded_channel;
 
 use crate::compile::{CompilerErrorReport, project_errors};
 use crate::daemon::perform;
-use crate::discover::{ConfigPath, config_path};
+use crate::discover::{ConfigPath, ProjectFiles, config_path};
 use crate::effect::IsographEffect;
 use crate::event::IsographEvent;
 use crate::state::{IsographState, handle};
-use crate::test_profile::TestProfile;
-use crate::watch::{changed_artifacts, config_edit, read_project, scan_changes, warn_unreadable};
+use crate::test_profile::{PLUGINS, TestProfile};
+use crate::watch::{
+    changed_artifacts, config_edit, read_plugin_files, read_project, scan_changes, warn_unreadable,
+};
 use crate::write_artifacts::ArtifactWriter;
 
 const CONFIG: &str = "isograph.config.json";
 
-/// The state, the globs and the writer of a daemon, without its watcher and its
+/// The state, the files and the writer of a daemon, without its watcher and its
 /// timers.
 struct Daemon {
     state: IsographState<TestProfile>,
-    globs: Option<ProjectGlobs>,
+    files: ProjectFiles,
     writer: ArtifactWriter,
 }
 
 impl Daemon {
     fn start(config_path: ConfigPath) -> Self {
+        let (mut change, files) =
+            read_project::<TestProfile>(config_path.reference(), PLUGINS, warn_unreadable);
+        read_plugin_files(&mut change.scan, files.reference(), config_path.directory());
         let mut daemon = Self {
-            state: IsographState::new(config_path, ClientId(0), &[]),
-            globs: None,
+            state: IsographState::new(config_path, ClientId(0), PLUGINS),
+            files,
             writer: ArtifactWriter::default(),
         };
-        let (change, globs) =
-            read_project::<TestProfile>(daemon.state.config_path.reference(), warn_unreadable);
-        daemon.globs = globs.ok();
         daemon.handle(change.to());
         daemon
     }
@@ -50,21 +52,23 @@ impl Daemon {
     fn paths_changed(&mut self, events: &[DebouncedEvent]) {
         let config_path = self.state.config_path.clone();
         if config_edit(events, config_path.reference()) {
-            let (change, globs) =
-                read_project::<TestProfile>(config_path.reference(), warn_unreadable);
+            let (mut change, files) =
+                read_project::<TestProfile>(config_path.reference(), PLUGINS, warn_unreadable);
+            read_plugin_files(&mut change.scan, files.reference(), config_path.directory());
             self.handle(change.to());
-            if let Ok(globs) = globs {
-                self.globs = globs.wrap_some();
+            let every_file_was_read = files.globs.is_some();
+            self.files = files.or_globs(self.files.globs.take());
+            if every_file_was_read {
                 return;
             }
         }
-        let Some(globs) = self.globs.clone() else {
+        let scan =
+            scan_changes::<TestProfile>(events, self.files.reference(), config_path.reference());
+        self.handle(scan.to());
+        let Some(globs) = self.files.globs.as_ref() else {
             return;
         };
-        let scan = scan_changes::<TestProfile>(events, globs.reference(), config_path.reference());
-        self.handle(scan.to());
-        if let Some(changed) = changed_artifacts(events, globs.reference(), config_path.reference())
-        {
+        if let Some(changed) = changed_artifacts(events, globs, config_path.reference()) {
             self.handle(changed.to());
         }
     }
@@ -158,7 +162,7 @@ impl Project {
         let files = files(self.folder.path());
         let restarted = Daemon::start(config_path);
         // Without a valid config, only the running daemon knows source files.
-        if restarted.globs.is_some() {
+        if restarted.files.globs.is_some() {
             assert_eq!(self.daemon.errors(), restarted.errors(), "{changes:?}");
         }
         assert_eq!(files, self::files(self.folder.path()), "{changes:?}");
@@ -277,6 +281,27 @@ fn a_file_that_changes_while_the_config_is_invalid_is_read() {
     project.write("src/user.iso", "struct User { id: String }");
     project.write(CONFIG, r#"{"source_files":["src/**"]}"#);
     assert_eq!(project.messages(), NO_NAME);
+}
+
+#[test]
+fn a_missing_file_of_a_plugin_is_an_error_until_it_exists() {
+    let mut project = Project::new(&[]);
+    project.write(CONFIG, r#"{"source_files":[],"plugins":{"file":"a.txt"}}"#);
+    let missing = ["The plugin `file` needs the file `a.txt`, which does not exist."];
+    assert_eq!(project.messages(), missing);
+    project.write("a.txt", "");
+    assert_eq!(project.messages(), NO_ERRORS);
+    project.delete("a.txt");
+    assert_eq!(project.messages(), missing);
+}
+
+#[test]
+fn a_file_of_a_plugin_is_not_a_source_file_while_the_config_is_invalid() {
+    let mut project = Project::new(&[("a.txt", "iso(`x`)")]);
+    project.write(CONFIG, r#"{"source_files":[],"plugins":{"file":"a.txt"}}"#);
+    project.write(CONFIG, "{");
+    let [error] = project.daemon.errors().try_into().expect("one error");
+    assert!(error.path.as_path().ends_with(CONFIG));
 }
 
 #[test]

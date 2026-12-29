@@ -8,7 +8,7 @@ use common_lang_types::{
     relative_path_from_absolute_and_working_directory,
 };
 use isograph_compiler::{
-    ArtifactFolder, CompilationProfile, ConfigResult, DirectoryWalk, IncludeFile, ProjectGlobs,
+    ArtifactFolder, CompilationProfile, DirectoryWalk, IncludeFile, Plugins, ProjectGlobs,
 };
 use notify::event::{EventAttributes, MetadataKind, ModifyKind};
 use notify::{
@@ -22,7 +22,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tracing::{debug, error, info, warn};
 
 use crate::deletable_folder::{FolderId, folder_id};
-use crate::discover::ConfigPath;
+use crate::discover::{ConfigPath, ProjectFiles};
 use crate::event::{ArtifactsChangedEvent, ConfigChangedEvent, DiskScanEvent, ProjectRequest};
 
 const DEBOUNCE: Duration = Duration::from_millis(100);
@@ -90,10 +90,10 @@ impl notify::Watcher for UntrackedMoves {
 pub struct Watcher {
     debouncer: Debouncer<UntrackedMoves, NoCache>,
     config_directory: CurrentWorkingDirectory,
-    outside: Option<OutsideFolder>,
+    outside: BTreeMap<PathBuf, OutsideFolder>,
 }
 
-/// The folder that is watched in addition to the config directory.
+/// A folder that is watched in addition to the config directory.
 #[derive(PartialEq)]
 struct OutsideFolder {
     path: PathBuf,
@@ -103,72 +103,136 @@ struct OutsideFolder {
 }
 
 impl OutsideFolder {
-    /// The output directory, or the closest folder above it if it does not
-    /// exist. `None` if the watch of the config directory covers that folder.
-    fn find(config_directory: CurrentWorkingDirectory, output_directory: &Path) -> Option<Self> {
-        let closest = closest_folder(output_directory)?;
-        if AbsolutePath::canonicalize(closest)
-            .is_ok_and(|path| path.as_path().starts_with(config_directory.as_path()))
-        {
+    /// `folder`, or the closest folder above it if it does not exist, with the
+    /// path that has no links. `None` if the watch of the config directory
+    /// covers that folder.
+    fn find(
+        config_directory: CurrentWorkingDirectory,
+        folder: &Path,
+        mode: RecursiveMode,
+    ) -> Option<(PathBuf, Self)> {
+        let closest = closest_folder(folder)?;
+        let resolved = AbsolutePath::canonicalize(closest)
+            .map_or_else(|_| closest.to_owned(), |path| path.as_path().to_owned());
+        if resolved.starts_with(config_directory.as_path()) {
             return None;
         }
-        OutsideFolder {
+        let outside = OutsideFolder {
             path: closest.to_owned(),
-            mode: if closest == output_directory {
-                RecursiveMode::Recursive
+            mode: if closest == folder {
+                mode
             } else {
                 RecursiveMode::NonRecursive
             },
             id: folder_id(closest).ok(),
-        }
-        .wrap_some()
+        };
+        (resolved, outside).wrap_some()
     }
 }
 
+/// The output directory and the folders of the files of the plugins, if they
+/// are outside the config directory. `notify` has one watch for each path
+/// without links, so that path is the key.
+fn outside_folders(
+    config_directory: CurrentWorkingDirectory,
+    output_directory: Option<&Path>,
+    plugin_files: &BTreeSet<RelativePathToSourceFile>,
+) -> BTreeMap<PathBuf, OutsideFolder> {
+    let plugin_folders = plugin_files
+        .iter()
+        .flat_map(|file| linked_paths(config_directory.join(file.dereference())))
+        .filter_map(|path| {
+            OutsideFolder::find(
+                config_directory,
+                path.parent()?,
+                RecursiveMode::NonRecursive,
+            )
+        });
+    // The last entry of a key wins, and the output directory needs its mode.
+    plugin_folders
+        .chain(output_directory.and_then(|folder| {
+            OutsideFolder::find(config_directory, folder, RecursiveMode::Recursive)
+        }))
+        .collect()
+}
+
+/// `path`, and if it is a link, its target, which can be another link.
+fn linked_paths(path: AbsolutePath) -> impl Iterator<Item = PathBuf> {
+    // Linux follows at most 40 links.
+    std::iter::successors(path.as_path().to_owned().wrap_some(), |path| {
+        let target = std::fs::read_link(path).ok()?;
+        path.parent()?.join(target).wrap_some()
+    })
+    .take(41)
+}
+
 impl Watcher {
-    /// Watches the output directory if it is outside the config directory.
-    /// Returns the whole artifact folder if a new watch starts, because a
-    /// change before that has no event.
+    /// Watches the output directory and the folders of the files of the plugins
+    /// that are outside the config directory. Returns the whole artifact folder
+    /// if a new watch starts, because a change before that has no event. For
+    /// the same reason, the files of the plugins have to be read after this.
     ///
     /// The system does not report that a link has another target, and Linux
     /// does not report that a folder above a watched one is moved.
-    pub(crate) fn watch_output_directory(
+    pub(crate) fn watch_outside(
         &mut self,
-        globs: &ProjectGlobs,
+        files: &ProjectFiles,
         events: &[DebouncedEvent],
     ) -> Option<ArtifactsChangedEvent> {
-        let folder = globs.absolute_artifact_folder(self.config_directory);
-        let output_directory = folder
-            .as_path()
-            .parent()
-            .expect("the artifact folder is `__isograph` in the output directory");
-        let find = || OutsideFolder::find(self.config_directory, output_directory);
-        let mut outside = find();
-        if outside == self.outside && !is_replaced(events, output_directory) {
+        let config_directory = self.config_directory;
+        let artifact_folder = files
+            .globs
+            .as_ref()
+            .map(|globs| globs.absolute_artifact_folder(config_directory));
+        let output_directory = artifact_folder.as_ref().map(|folder| {
+            folder
+                .as_path()
+                .parent()
+                .expect("the artifact folder is `__isograph` in the output directory")
+        });
+        let find = || {
+            outside_folders(
+                config_directory,
+                output_directory,
+                files.plugin_files.reference(),
+            )
+        };
+        let mut wanted = find();
+        let replaced = output_directory
+            .into_iter()
+            .chain(self.outside.values().map(|folder| folder.path.as_path()))
+            .any(|folder| is_replaced(events, folder));
+        if wanted == self.outside && !replaced {
             return None;
         }
-        if let Some(previous) = self.outside.take() {
-            // On Linux and Windows, the watch of a deleted folder has ended.
-            let _ = self.debouncer.unwatch(previous.path);
-        }
-        while let Some(wanted) = outside {
-            let watched = self.debouncer.watch(wanted.path.as_path(), wanted.mode);
+        loop {
+            for (key, folder) in std::mem::take(&mut self.outside) {
+                // macOS has the watch under the path without links. If a link
+                // has a new target, `unwatch` cannot find it by `folder.path`.
+                // Linux and Windows have it under `folder.path`, and there the
+                // watch of a deleted folder has ended.
+                if self.debouncer.unwatch(key).is_err() {
+                    let _ = self.debouncer.unwatch(folder.path);
+                }
+            }
+            let mut failed = Vec::new();
+            for (key, folder) in wanted.reference() {
+                if let Err(error) = self.debouncer.watch(folder.path.as_path(), folder.mode) {
+                    failed.push((key.clone(), error));
+                }
+            }
+            self.outside = wanted;
             // A folder that was created before the watch started has no event.
-            outside = find();
-            if outside.as_ref() == wanted.reference().wrap_some() {
-                match watched {
-                    Ok(()) => self.outside = outside,
-                    Err(error) => error!(
-                        %error,
-                        path = %wanted.path.display(),
-                        "could not watch the output directory"
-                    ),
+            wanted = find();
+            if wanted == self.outside {
+                for (path, error) in failed {
+                    error!(%error, path = %path.display(), "could not watch the folder");
+                    self.outside.remove(path.as_path());
                 }
                 break;
             }
-            let _ = self.debouncer.unwatch(wanted.path);
         }
-        whole_artifact_folder(folder).wrap_some()
+        artifact_folder.map(whole_artifact_folder)
     }
 }
 
@@ -215,7 +279,7 @@ pub(crate) fn start(
     Watcher {
         debouncer,
         config_directory,
-        outside: None,
+        outside: BTreeMap::new(),
     }
     .wrap_ok()
 }
@@ -247,18 +311,21 @@ fn is_replaced(events: &[DebouncedEvent], folder: &Path) -> bool {
     })
 }
 
-/// Reads the config and every source file that its globs match.
+/// Reads the config and every source file that its globs match. The files of
+/// the plugins are not read, because the watch of their folders has to start
+/// first.
 pub(crate) fn read_project<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
+    plugins: Plugins<TProfile>,
     on_unreadable: impl FnMut(UnreadableFileError),
-) -> (ConfigChangedEvent, ConfigResult<ProjectGlobs>) {
+) -> (ConfigChangedEvent, ProjectFiles) {
     let config = crate::discover::read_config(config_path);
-    let globs = isograph_compiler::config_globs(config.reference());
-    let scan = match globs.as_ref() {
-        Ok(globs) => scan_project::<TProfile>(config_path, globs, on_unreadable),
-        Err(_) => DiskScanEvent::default(),
-    };
-    (ConfigChangedEvent { config, scan }, globs)
+    let files = ProjectFiles::new(config.reference(), config_path.directory(), plugins);
+    let scan = files
+        .globs
+        .as_ref()
+        .map_or_default(|globs| scan_project::<TProfile>(config_path, globs, on_unreadable));
+    (ConfigChangedEvent { config, scan }, files)
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -273,9 +340,10 @@ pub(crate) enum ReadProjectError {
 /// path of a source file is not UTF-8. An invalid config is not a failure.
 pub(crate) fn try_read_project<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
-) -> Result<(ConfigChangedEvent, ConfigResult<ProjectGlobs>), ReadProjectError> {
+    plugins: Plugins<TProfile>,
+) -> Result<(ConfigChangedEvent, ProjectFiles), ReadProjectError> {
     let mut first_error = None;
-    let project = read_project::<TProfile>(config_path, |error| {
+    let project = read_project::<TProfile>(config_path, plugins, |error| {
         first_error.get_or_insert(error);
     });
     match first_error {
@@ -302,14 +370,44 @@ fn whole_project() -> BTreeMap<RelativePathToSourceFile, SourceFileEvent> {
     )])
 }
 
-/// Reads the source files that `events` can have changed.
+/// Reads the source files that `events` can have changed, and every file of a
+/// plugin if one of `events` changes something.
 pub(crate) fn scan_changes<TProfile: CompilationProfile>(
     events: &[DebouncedEvent],
-    globs: &ProjectGlobs,
+    files: &ProjectFiles,
     config_path: &ConfigPath,
 ) -> DiskScanEvent {
-    let changes = categorize_and_filter_events(events, globs, config_path);
-    scan::<TProfile>(config_path, globs, changes, warn_unreadable)
+    let mut result = files.globs.as_ref().map_or_default(|globs| {
+        let changes = categorize_and_filter_events(events, globs, config_path);
+        scan::<TProfile>(config_path, globs, changes, warn_unreadable)
+    });
+    if events
+        .iter()
+        .any(|event| event.need_rescan() || change_of(event.kind).is_some())
+    {
+        read_plugin_files(&mut result, files, config_path.directory());
+    }
+    result
+}
+
+pub(crate) fn read_plugin_files(
+    scan: &mut DiskScanEvent,
+    files: &ProjectFiles,
+    config_directory: CurrentWorkingDirectory,
+) {
+    for file in files.plugin_files.iter().copied() {
+        let path = config_directory.join(file);
+        match std::fs::read_to_string(path.as_path()) {
+            Ok(text) => scan.files.push((file, text.wrap_ok())),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                scan.complete_subtrees.insert(file);
+            }
+            Err(error) => {
+                let error = UnreadableFileError { path, error };
+                scan.files.push((file, error.diagnostic().wrap_err()));
+            }
+        }
+    }
 }
 
 /// Reads what changed at the paths of `changes`.
@@ -710,7 +808,9 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Instant;
 
-    use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
+    use common_lang_types::{
+        AbsolutePath, RelativePathToSourceFile, relative_path_from_absolute_and_working_directory,
+    };
     use isograph_compiler::{
         CompilationProfile, ExtractedIsoLiterals, HostLanguage, IncludeFile, ProjectGlobs,
     };
@@ -727,7 +827,7 @@ mod tests {
         DiskRequest, SourceFileEvent, categorize_and_filter_events, changed_artifacts, scan,
         scan_project, start, warn_unreadable,
     };
-    use crate::discover::{ConfigPath, absolute_path_for_test};
+    use crate::discover::{ConfigPath, ProjectFiles, absolute_path_for_test};
     use crate::event::DiskScanEvent;
     use crate::state::{IsographState, handle};
     use crate::test_profile::source_path;
@@ -1474,6 +1574,44 @@ mod tests {
         std::fs::rename(h.abs("src/old"), h.abs("src/new")).expect("the folder exists");
         write_and_ingest(&mut h, &mut disk_rx, "src/later.in");
         assert_eq!(contents(h.state.reference(), "src/old/a.in"), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_watch_of_a_link_ends_when_the_link_has_a_new_target() {
+        let h = Harness::new(&[]);
+        let shared = tempfile::tempdir().expect("a test can create a temp directory");
+        let link = shared.path().join("link");
+        let files = ProjectFiles {
+            globs: None,
+            plugin_files: BTreeSet::from([relative_path_from_absolute_and_working_directory(
+                h.config_path.directory(),
+                absolute_path_for_test(link.join("a.txt").as_path()).reference(),
+            )
+            .expect("the path is UTF-8")]),
+        };
+        let (disk_tx, mut disk_rx) = unbounded_channel();
+        let mut watcher = start(disk_tx, h.config_path.directory()).expect("the watcher starts");
+        for target in ["one", "two"] {
+            std::fs::create_dir(shared.path().join(target)).expect("the test owns the folder");
+            let _ = std::fs::remove_file(link.reference());
+            std::os::unix::fs::symlink(target, link.reference()).expect("the test owns the folder");
+            let _ = watcher.watch_outside(files.reference(), &[]);
+        }
+        for file in ["one/old.txt", "two/new.txt"] {
+            std::fs::write(shared.path().join(file), "").expect("the test owns the folder");
+        }
+        let mut reported = BTreeSet::new();
+        while !reported.contains("new.txt") {
+            let Some(DiskRequest::PathsChanged(events)) = disk_rx.blocking_recv() else {
+                unreachable!("nobody requests a read of the project");
+            };
+            let paths = events.iter().flat_map(|event| event.paths.iter());
+            reported.extend(
+                paths.filter_map(|path| path.file_name()?.to_str()?.to_owned().wrap_some()),
+            );
+        }
+        assert!(!reported.contains("old.txt"));
     }
 
     /// If `notify` follows links, Linux reports a folder with two paths only

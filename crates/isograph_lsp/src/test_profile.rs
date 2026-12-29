@@ -74,6 +74,10 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
 
     type Config = ();
 
+    fn files((): &()) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
     fn field<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
         _: &IsographDb<TProfile>,
         _: ClientId,

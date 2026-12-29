@@ -109,10 +109,15 @@ impl ProjectGlobs {
         {
             return IncludeFile::Skip;
         }
-        match IsoSourceKind::of_path(relative) {
-            IsoSourceKind::Standalone => IncludeFile::Include,
-            IsoSourceKind::Embedded => TProfile::HostLanguage::should_include_source_file(relative),
-        }
+        can_hold_literals::<TProfile>(relative)
+    }
+}
+
+/// Whether the name of the file is one of a source file.
+pub(crate) fn can_hold_literals<TProfile: CompilationProfile>(relative: &Path) -> IncludeFile {
+    match IsoSourceKind::of_path(relative) {
+        IsoSourceKind::Standalone => IncludeFile::Include,
+        IsoSourceKind::Embedded => TProfile::HostLanguage::should_include_source_file(relative),
     }
 }
 

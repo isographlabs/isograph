@@ -1,3 +1,4 @@
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use common_lang_types::SelectableName;
@@ -27,6 +28,10 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
     const NAME: &'static str = "test";
 
     type Config = TestConfig;
+
+    fn files(_: &TestConfig) -> Vec<PathBuf> {
+        Vec::new()
+    }
 
     fn field<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
         _: &IsographDb<TProfile>,

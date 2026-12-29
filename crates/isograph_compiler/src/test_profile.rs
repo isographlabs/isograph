@@ -201,6 +201,10 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
 
     type Config = TestFields;
 
+    fn files(_: &TestFields) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
     fn field<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
         _: &IsographDb<TProfile>,
         _: ClientId,

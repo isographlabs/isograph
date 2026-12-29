@@ -531,7 +531,8 @@ fn answer_after_read<TProfile: CompilationProfile>(
     effects
 }
 
-/// Follows each change of a source file on disk or of the config.
+/// Follows each change on disk of a source file, of a file of a plugin or of
+/// the config.
 fn schedule_diagnostics_and_compile<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {

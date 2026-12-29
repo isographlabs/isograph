@@ -1,14 +1,20 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::Debug;
+use std::fmt::{Debug, Display};
+use std::path::{Path, PathBuf};
 
-use common_lang_types::SelectableName;
+use common_lang_types::{
+    AbsolutePath, CurrentWorkingDirectory, RelativePathToSourceFile, SelectableName,
+    relative_path_from_absolute_and_working_directory,
+};
 use iso_types::IsoType;
+use pico::Database;
 use pico_macros::memo;
 use prelude::Postfix;
 use serde::de::DeserializeOwned;
 
+use crate::database::DiskFile;
 use crate::declaration_index::{lowercase, names_by_key};
-use crate::project_config::compiler_config;
+use crate::project_config::{compiler_config, config_directory};
 use crate::resolve_selection::definition_with_key;
 use crate::selectable_definition::SelectableDefinitionId;
 use crate::{
@@ -20,7 +26,7 @@ use crate::{
 /// The functions of a plugin must not look up fields, neither directly nor
 /// through another function, because Pico panics on the cycle. They can read
 /// the text of files, `entity_names` and `entity_definition`.
-pub trait Plugin<THostLanguage: HostLanguage>: Debug {
+pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     /// The key of the plugin in the section `plugins` of the config. A plugin
     /// without a key in the config is off.
     const NAME: &'static str;
@@ -30,6 +36,10 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug {
     /// compiler does not find such a key in a type with `#[serde(flatten)]`, in
     /// an untagged enum and in an internally tagged enum.
     type Config: DeserializeOwned;
+
+    /// The files that the plugin needs. The compiler reads and watches them. A
+    /// relative path starts at the folder of the config.
+    fn files(config: &Self::Config) -> Vec<PathBuf>;
 
     /// The field `name` on `owner`. The parent of the field belongs to `owner`:
     /// it is a type of that entity, or a type parameter for `EveryType`. The
@@ -77,11 +87,11 @@ pub struct PluginFieldId {
 
 /// A `Plugin` of any type, so that different plugins can be in one list. Every
 /// `Plugin` implements it.
-pub trait AnyPlugin<TProfile: CompilationProfile>: Debug {
+pub trait AnyPlugin<TProfile: CompilationProfile>: Debug + Sync {
     fn name(&self) -> &'static str;
 
-    /// Returns the reasons why `config` is not a valid `Plugin::Config`.
-    fn check_config(&self, config: &serde_json::Value) -> Vec<String>;
+    /// Fails with the reasons why `config` is not a valid `Plugin::Config`.
+    fn files(&self, config: &serde_json::Value) -> Result<Vec<PathBuf>, Vec<String>>;
 
     /// `None` also if `config` is not a valid `Plugin::Config`.
     fn field(
@@ -110,10 +120,9 @@ impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile> AnyP
         TPlugin::NAME
     }
 
-    fn check_config(&self, config: &serde_json::Value) -> Vec<String> {
+    fn files(&self, config: &serde_json::Value) -> Result<Vec<PathBuf>, Vec<String>> {
         deserialize_config::<TPlugin::Config>(config)
-            .err()
-            .unwrap_or_default()
+            .map(|config| <TPlugin as Plugin<TProfile::HostLanguage>>::files(config.reference()))
     }
 
     fn field(
@@ -178,19 +187,45 @@ fn plugin_with_name<TProfile: CompilationProfile>(
     plugins.iter().copied().find(|plugin| plugin.name() == name)
 }
 
-pub(crate) fn plugin_config_errors<TProfile: CompilationProfile>(
+/// The files of the plugin `name`, or the messages of the errors in its config.
+pub(crate) fn files_of_plugin<TProfile: CompilationProfile>(
     plugins: Plugins<TProfile>,
     name: &str,
     config: &serde_json::Value,
-) -> Vec<String> {
+    config_directory: CurrentWorkingDirectory,
+) -> Result<Vec<RelativePathToSourceFile>, Vec<String>> {
     let Some(plugin) = plugin_with_name(plugins, name) else {
-        return format!("This compiler has no plugin `{name}`.").wrap_vec();
+        return format!("This compiler has no plugin `{name}`.")
+            .wrap_vec()
+            .wrap_err();
     };
-    plugin
-        .check_config(config)
-        .into_iter()
-        .map(|error| format!("The config of the plugin `{name}` is not valid: {error}"))
-        .collect()
+    let files = plugin.files(config).map_err(|errors| {
+        errors
+            .into_iter()
+            .map(|error| format!("The config of the plugin `{name}` is not valid: {error}"))
+            .collect::<Vec<_>>()
+    })?;
+    files
+        .iter()
+        .map(|file| plugin_file(name, file, config_directory))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(Postfix::wrap_vec)
+}
+
+/// Fails with a message if the plugin `name` cannot have the file `file`.
+fn plugin_file(
+    name: &str,
+    file: &Path,
+    config_directory: CurrentWorkingDirectory,
+) -> Result<RelativePathToSourceFile, String> {
+    let error = |reason: &dyn Display| {
+        let file = file.display();
+        format!("The plugin `{name}` cannot read `{file}`, because {reason}.")
+    };
+    let path = AbsolutePath::try_from(config_directory.as_path().join(file))
+        .map_err(|not_absolute| error(not_absolute.reference()))?;
+    relative_path_from_absolute_and_working_directory(config_directory, path.reference())
+        .map_err(|no_relative_path| error(no_relative_path.reference()))
 }
 
 /// The plugins of the compiler, also those that the config does not have.
@@ -200,21 +235,60 @@ pub(crate) fn plugin_names<TProfile: CompilationProfile>(
     db.plugins().iter().map(|plugin| PluginName(plugin.name()))
 }
 
-/// The value of the plugin in the config. `Err` when the config or this value is
-/// not valid, which is an error of the config.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct PluginConfig {
+    value: serde_json::Value,
+    files: Vec<RelativePathToSourceFile>,
+}
+
+/// `None` if the plugin is off. `Err` when the config or the value of the
+/// plugin is not valid, which is an error of the config.
 #[memo]
 pub(crate) fn plugin_config<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     plugin: PluginName,
-) -> Result<Option<serde_json::Value>, ()> {
+) -> Result<Option<PluginConfig>, ()> {
     let config = compiler_config(db).as_ref().map_err(|_| ())?;
-    let value = config.plugins.get(plugin.0);
-    let errors = value.map_or_default(|value| plugin_config_errors(db.plugins(), plugin.0, value));
-    if errors.is_empty() {
-        value.cloned().wrap_ok()
-    } else {
-        ().wrap_err()
-    }
+    let directory = config_directory(db).map_err(|_| ())?;
+    config
+        .plugins
+        .get(plugin.0)
+        .map(|value| {
+            let files = files_of_plugin(db.plugins(), plugin.0, value, directory)?;
+            PluginConfig {
+                value: value.clone(),
+                files,
+            }
+            .wrap_ok()
+        })
+        .transpose()
+        .map_err(|_: Vec<String>| ())
+}
+
+/// The messages about the files of `plugin` that cannot be read from disk.
+pub(crate) fn unreadable_plugin_files<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    plugin: PluginName,
+) -> impl Iterator<Item = String> {
+    plugin_config(db, plugin)
+        .iter()
+        .flatten()
+        .flat_map(|config| config.files.iter().copied())
+        .filter_map(move |path| {
+            match db.try_get(DiskFile::id_for_key(path.reference())) {
+                Some(file) => {
+                    let error = file.contents.as_ref().err()?;
+                    format!(
+                        "The plugin `{plugin}` cannot read `{path}`. {}",
+                        error.message
+                    )
+                }
+                None => {
+                    format!("The plugin `{plugin}` needs the file `{path}`, which does not exist.")
+                }
+            }
+            .wrap_some()
+        })
 }
 
 /// The field `name` that `plugin` defines on `owner`.
@@ -228,7 +302,7 @@ pub(crate) fn plugin_field<TProfile: CompilationProfile>(
 ) -> Option<Field<TProfile::HostLanguage>> {
     let config = plugin_config(db, plugin).as_ref().ok()?.as_ref()?;
     plugin_with_name(db.plugins(), plugin.0)?
-        .field(db, client, config, owner, name)
+        .field(db, client, config.value.reference(), owner, name)
         .filter(|field| FieldOwner::from(field.parent.reference()) == owner)
 }
 
@@ -245,7 +319,9 @@ pub(crate) fn plugin_field_names<TProfile: CompilationProfile>(
         .flatten()
         .next()
         .zip(plugin_with_name(db.plugins(), plugin.0))
-        .map_or_default(|(config, plugin)| plugin.field_names(db, client, config, owner))
+        .map_or_default(|(config, plugin)| {
+            plugin.field_names(db, client, config.value.reference(), owner)
+        })
 }
 
 /// The fields `name` that plugins define on `owner` or on a type parameter.

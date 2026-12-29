@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::fs;
 use std::io;
 use std::net::{Ipv4Addr, TcpStream};
@@ -7,11 +8,12 @@ use std::process::Command;
 
 use common_lang_types::{
     AbsolutePath, ConfigDirectoryNotUtf8, CurrentWorkingDirectory, Diagnostic, FileSpan,
+    RelativePathToSourceFile,
 };
 use freddie_cli::Instance;
 use isograph_compiler::{
     CompilationProfile, ConfigFile, ConfigText, Plugins, ProjectGlobs, config_globs,
-    errors_in_config,
+    errors_in_config, plugin_files,
 };
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
@@ -215,7 +217,7 @@ pub(crate) fn check_config<TProfile: CompilationProfile>(
     plugins: Plugins<TProfile>,
 ) -> Result<(), LoadError> {
     let file = checked_config(config_path, config_json(config_path)?);
-    let errors = errors_in_config(file.reference(), plugins);
+    let errors = errors_in_config(file.reference(), config_path.directory(), plugins);
     if errors.is_empty() {
         ().wrap_ok()
     } else {
@@ -235,6 +237,34 @@ fn invalid_config(
         message: error.message.to_string(),
     });
     LoadError::Invalid(errors.collect())
+}
+
+/// The files that the daemon reads and watches.
+pub(crate) struct ProjectFiles {
+    /// `None` if the config or a pattern of it is not valid.
+    pub globs: Option<ProjectGlobs>,
+    pub plugin_files: BTreeSet<RelativePathToSourceFile>,
+}
+
+impl ProjectFiles {
+    pub(crate) fn new<TProfile: CompilationProfile>(
+        file: &ConfigFile,
+        directory: CurrentWorkingDirectory,
+        plugins: Plugins<TProfile>,
+    ) -> Self {
+        Self {
+            globs: config_globs(file).ok(),
+            plugin_files: plugin_files(file, directory, plugins),
+        }
+    }
+
+    /// Without valid globs, the daemon still follows the known source files.
+    pub(crate) fn or_globs(self, previous: Option<ProjectGlobs>) -> Self {
+        Self {
+            globs: self.globs.or(previous),
+            ..self
+        }
+    }
 }
 
 /// Reads the config file, or runs it if it is a script.

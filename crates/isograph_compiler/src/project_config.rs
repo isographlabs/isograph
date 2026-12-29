@@ -1,7 +1,8 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     ArtifactFolder, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, FileSpan,
+    RelativePathToSourceFile,
 };
 use isograph_config::IsographProjectConfig;
 use pico::Database;
@@ -11,7 +12,7 @@ use serde::Deserialize;
 use serde_json::value::RawValue;
 use span::Span;
 
-use crate::plugin::{plugin_config_errors, plugin_conflicts, plugin_names};
+use crate::plugin::{files_of_plugin, plugin_conflicts, plugin_names, unreadable_plugin_files};
 use crate::{ClientId, CompilationProfile, IsographDb, PatternIndex, Plugins, ProjectGlobs};
 
 /// The config file as the daemon last read it.
@@ -142,18 +143,47 @@ pub fn project_globs<TProfile: CompilationProfile>(
     config_globs(config_file(db)?)
 }
 
+/// The name of each plugin in the config, with its files or with the messages
+/// of the errors in its value.
+fn files_by_plugin<TProfile: CompilationProfile>(
+    config: &IsographProjectConfig,
+    directory: CurrentWorkingDirectory,
+    plugins: Plugins<TProfile>,
+) -> impl Iterator<Item = (&str, Result<Vec<RelativePathToSourceFile>, Vec<String>>)> {
+    config.plugins.iter().map(move |(name, value)| {
+        let files = files_of_plugin(plugins, name, value, directory);
+        (name.as_str(), files)
+    })
+}
+
+/// The files of each plugin whose value in the config has no error.
+pub fn plugin_files<TProfile: CompilationProfile>(
+    file: &ConfigFile,
+    directory: CurrentWorkingDirectory,
+    plugins: Plugins<TProfile>,
+) -> BTreeSet<RelativePathToSourceFile> {
+    file.parse()
+        .iter()
+        .flat_map(|config| files_by_plugin(config, directory, plugins))
+        .filter_map(|(_, files)| files.ok())
+        .flatten()
+        .collect()
+}
+
 /// The error of the config as a whole or of `source_files`, and then the errors
 /// of the section `plugins`.
 pub fn errors_in_config<TProfile: CompilationProfile>(
     file: &ConfigFile,
+    directory: CurrentWorkingDirectory,
     plugins: Plugins<TProfile>,
 ) -> Vec<Diagnostic<Option<FileSpan>>> {
     let config = file.parse();
     let plugin_errors = config
         .iter()
-        .flat_map(|config| config.plugins.iter())
-        .flat_map(|(name, config)| {
-            plugin_config_errors(plugins, name, config)
+        .flat_map(|config| files_by_plugin(config, directory, plugins))
+        .filter_map(|(name, files)| (name, files.err()?).wrap_some())
+        .flat_map(|(name, errors)| {
+            errors
                 .into_iter()
                 .map(|message| Diagnostic::new(message, file.plugin_config_span(name)))
         });
@@ -164,7 +194,8 @@ pub fn errors_in_config<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The errors of `errors_in_config`, and then the conflicts between fields of
+/// The errors of `errors_in_config`, then an error for each file of a plugin
+/// that cannot be read from disk, and then the conflicts between fields of
 /// plugins. A conflict is at the value of the plugin that is later in the
 /// config.
 #[memo]
@@ -172,21 +203,38 @@ pub fn config_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> Vec<Diagnostic<Option<FileSpan>>> {
-    config_file(db).map_or_else(Postfix::wrap_vec, |file| {
-        let spans = plugin_names(db)
-            .filter_map(|plugin| (plugin, file.plugin_config_span(plugin.0)?).wrap_some())
-            .collect::<BTreeMap<_, _>>();
-        let conflicts = plugin_conflicts(db, client)
-            .iter()
-            .map(|(message, plugins)| {
-                let spans = plugins.iter().filter_map(|plugin| spans.get(plugin));
-                let latest = spans.copied().max_by_key(|span| span.0.start);
-                Diagnostic::new(message, latest)
-            });
-        let mut errors = errors_in_config(file, db.plugins());
-        errors.extend(conflicts);
-        errors
-    })
+    let (file, directory) = match (config_file(db), config_directory(db)) {
+        (Ok(file), Ok(directory)) => (file, directory),
+        (Err(error), _) => return error.wrap_vec(),
+        (_, Err(error)) => return error.map_location(|_| None).wrap_vec(),
+    };
+    let spans = plugin_names(db)
+        .filter_map(|plugin| (plugin, file.plugin_config_span(plugin.0)?).wrap_some())
+        .collect::<BTreeMap<_, _>>();
+    let unreadable = plugin_names(db).flat_map(|plugin| {
+        let span = spans.get(plugin.reference()).copied();
+        unreadable_plugin_files(db, plugin).map(move |message| Diagnostic::new(message, span))
+    });
+    let conflicts = plugin_conflicts(db, client)
+        .iter()
+        .map(|(message, plugins)| {
+            let spans = plugins.iter().filter_map(|plugin| spans.get(plugin));
+            let latest = spans.copied().max_by_key(|span| span.0.start);
+            Diagnostic::new(message, latest)
+        });
+    errors_in_config(file, directory, db.plugins())
+        .into_iter()
+        .chain(unreadable)
+        .chain(conflicts)
+        .collect()
+}
+
+pub(crate) fn config_directory<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+) -> DiagnosticResult<CurrentWorkingDirectory> {
+    db.get_singleton::<CurrentWorkingDirectory>()
+        .copied()
+        .ok_or_else(|| Diagnostic::new("The database has no config directory.", None))
 }
 
 /// Fails if the config is not valid.
@@ -197,8 +245,7 @@ pub fn artifact_folder<TProfile: CompilationProfile>(
     let config = compiler_config(db)
         .clone_err()
         .map_err(|error| error.map_location(|_| None))?;
-    db.get_singleton::<CurrentWorkingDirectory>()
-        .ok_or_else(|| Diagnostic::new("The database has no config directory.", None))?
+    config_directory(db)?
         .join_artifact_folder(config.artifact_folder.reference())
         .wrap_ok()
 }
@@ -206,7 +253,7 @@ pub fn artifact_folder<TProfile: CompilationProfile>(
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use common_lang_types::{ArtifactFolder, Diagnostic, SelectableName};
@@ -217,9 +264,12 @@ mod tests {
     use serde::Deserialize;
 
     use super::{
-        ConfigFile, ConfigText, artifact_folder, compiler_config, errors_in_config, project_globs,
+        ConfigFile, ConfigText, artifact_folder, compiler_config, config_errors, errors_in_config,
+        project_globs,
     };
-    use crate::test_profile::{TestHostLanguage, TestProfile, config_directory};
+    use crate::test_profile::{
+        CLIENT, TestHostLanguage, TestProfile, config_directory, source_path,
+    };
     use crate::{ClientId, CompilationProfile, Field, FieldOwner, IsographDb, Plugin};
 
     fn db_with_config(config: ConfigFile) -> IsographDb<TestProfile> {
@@ -303,6 +353,7 @@ mod tests {
         assert_eq!(error.location, None);
     }
 
+    /// Each key of the config is a file.
     #[derive(Debug)]
     struct TestPlugin;
 
@@ -312,7 +363,11 @@ mod tests {
     impl Plugin<TestHostLanguage> for TestPlugin {
         const NAME: &'static str = "test";
 
-        type Config = BTreeMap<String, Vec<TestConfig>>;
+        type Config = BTreeMap<PathBuf, Vec<TestConfig>>;
+
+        fn files(config: &Self::Config) -> Vec<PathBuf> {
+            config.keys().cloned().collect()
+        }
 
         fn field<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
             _: &IsographDb<TProfile>,
@@ -337,14 +392,15 @@ mod tests {
     fn assert_plugin_errors(plugin: &str, value: &str, messages: &[&str]) {
         let text = format!(r#"{{ "source_files": [], "plugins": {{ "{plugin}": {value} }} }}"#);
         let file = ConfigFile::Readable(ConfigText::Json(text.clone()));
-        let errors = errors_in_config::<TestProfile>(file.reference(), &[&TestPlugin])
-            .into_iter()
-            .map(|error| {
-                let span = error.location.expect("the text is the file").0;
-                assert_eq!(&text[span.as_usize_range()], value);
-                error.message.lookup()
-            })
-            .collect::<Vec<_>>();
+        let errors =
+            errors_in_config::<TestProfile>(file.reference(), config_directory(), &[&TestPlugin])
+                .into_iter()
+                .map(|error| {
+                    let span = error.location.expect("the text is the file").0;
+                    assert_eq!(&text[span.as_usize_range()], value);
+                    error.message.lookup()
+                })
+                .collect::<Vec<_>>();
         assert_eq!(errors, messages);
     }
 
@@ -362,6 +418,35 @@ mod tests {
                 "The config of the plugin `test` is not valid: invalid type: integer `1`, expected a map",
             ],
         );
+    }
+
+    #[test]
+    fn a_file_of_a_plugin_that_cannot_be_read_is_an_error() {
+        let value = r#"{ "a.txt": [] }"#;
+        let text = format!(r#"{{ "source_files": [], "plugins": {{ "test": {value} }} }}"#);
+        let mut db = IsographDb::<TestProfile>::new(&[&TestPlugin]);
+        db.set(config_directory());
+        db.set(ConfigFile::Readable(ConfigText::Json(text.clone())));
+        let errors = |db: &IsographDb<TestProfile>| {
+            config_errors(db, CLIENT)
+                .iter()
+                .map(|error| {
+                    let span = error.location.expect("the text is the file").0;
+                    (&text[span.as_usize_range()], error.message.lookup())
+                })
+                .collect::<Vec<_>>()
+        };
+        let path = source_path("a.txt");
+        db.set_disk_file(path, Diagnostic::new("It is a folder.", None).wrap_err());
+        assert_eq!(
+            errors(db.reference()),
+            [(
+                value,
+                "The plugin `test` cannot read `a.txt`. It is a folder."
+            )]
+        );
+        db.insert_disk_file(path, String::new());
+        assert_eq!(errors(db.reference()), []);
     }
 
     #[test]

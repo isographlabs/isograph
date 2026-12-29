@@ -35,6 +35,10 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
 
     type Config = BTreeMap<String, (String, String)>;
 
+    fn files(_: &Self::Config) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
     fn field<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
         _: &IsographDb<TProfile>,
         _: ClientId,
