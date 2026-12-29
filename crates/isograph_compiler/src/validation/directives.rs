@@ -21,7 +21,7 @@ impl DirectiveTarget {
                 Directive::Disposable,
                 Directive::Source,
             ],
-            Self::RecordKey => &[Directive::Description, Directive::Id, Directive::Source],
+            Self::RecordKey => &[Directive::Description, Directive::Id],
             Self::Entity(EntityKeyword::Entity) => &[
                 Directive::Description,
                 Directive::Provided,
@@ -202,11 +202,11 @@ mod tests {
     }
 
     #[test]
-    fn a_declaration_a_key_and_a_variant_accept_a_source() {
+    fn a_declaration_and_a_variant_accept_a_source() {
         let source = r#"@source("a.txt", Option.None)"#;
         for text in [
             format!("entity A {source}"),
-            format!("struct A {source} {{ a: Number {source} }}"),
+            format!("struct A {source} {{}}"),
             format!("struct A(Number) {source}"),
             format!("enum A {source} {{ B {source}, C(Number) {source} }}"),
             format!("field String.a {source}"),

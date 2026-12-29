@@ -5,7 +5,7 @@ A plugin provides entities and fields, and a project can use several plugins at 
 ```iso
 // printed by the compiler, in src/__isograph/sources/graphql.iso
 struct Pet @readonly @source("schema.graphql", Option.Some(SourcePosition { line: 7, column: 6 })) {
-  id: String @id @source("schema.graphql", Option.Some(…))
+  id: String @id
 }
 
 field Pet.name to String @readonly @provided @source("schema.graphql", …)
@@ -310,7 +310,7 @@ pub struct SourcePosition { pub line: f64, pub column: f64 }
 impl LineIndex { pub fn range(&self, span: FileSpan) -> lsp_types::Range; }
 ```
 
-- `entity`, `struct`, `enum` and `field` accept both directives. A key of a struct and a variant accept `@source`. A parameter, a `fn` and a selection accept neither. The grammar does not change.
+- `entity`, `struct`, `enum` and `field` accept both directives. A variant accepts `@source`. A key of a struct, a parameter, a `fn` and a selection accept neither. The grammar does not change.
 - The path is relative to the folder of the config. If only the file is known, the second argument is `Option.None`, as in `@source("schema.graphql", Option.None)`, because a directive has no default values. A line and a column are ordinary numbers, so `line: 0` and `line: 1.5` are not errors. Go to definition opens line 1 for both, because it drops the fraction and takes a number below 1 as the first line.
 - Only go to definition reads `@source`. The compiler does not check that the file or the position exists, because the path can name a file that it does not read. With a wrong path or position, the editor opens a missing file or a wrong place.
 - `@source` itself does not need `LineIndex` (#2225 to #2227). The plugin does, because the parser of the schema gives offsets, and the plugin cannot depend on `isograph_lsp`, which depends on core.
@@ -391,7 +391,7 @@ PRs 1 to 4 are open. PRs 12 to 16 need only PRs 3 and 6, so they can be built at
 
 1. `@provided` on an `entity` (#2222), and `@readonly` in every file (#2223).
 2. The compiler can read every constant value in the arguments of a directive (#2225).
-3. `built_ins.iso` declares `SourcePosition`, and declarations, keys and variants accept `@source` (#2226).
+3. `built_ins.iso` declares `SourcePosition`, and declarations and variants accept `@source` (#2226).
 4. Go to definition on the name in a declaration opens the place of its `@source` (#2227). #2164 is closed.
 5. `WriteProvidedFilesEffect` replaces `WriteBuiltInsEffect`, still with one file.
 6. #2204 changes: `ProvidedDeclarations` has the entities and the fields as Rust values, and `LibraryFunction` has only the name. #2205 (the config), #2206 (the files) and #2207 (the release job) stay as they are.

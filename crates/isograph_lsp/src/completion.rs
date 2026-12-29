@@ -1361,7 +1361,7 @@ mod tests {
     fn a_directive_that_the_place_accepts_is_offered() {
         let of_entity = ["description", "readonly", "source"].as_slice();
         let of_field = ["description", "disposable", "source"].as_slice();
-        let of_key = ["description", "id", "source"].as_slice();
+        let of_key = ["description", "id"].as_slice();
         let of_parameter = ["description", "global"].as_slice();
         let of_variant = ["description", "source"].as_slice();
         for (marked, names) in [

@@ -18,7 +18,7 @@ use crate::reference_index::{literal_references_by_id, member_of_value_key};
 /// The answer of go to definition.
 #[derive(Debug, PartialEq)]
 pub enum DefinitionTarget<'a> {
-    /// The `@source` of the declaration, key or variant whose name is at the
+    /// The `@source` of the declaration or variant whose name is at the
     /// position.
     Source(SourceDirective<'a>),
     Definitions(Vec<DefinitionLocation>),
@@ -52,12 +52,6 @@ fn source_of_declared_name<'a>(node: &Node<'a>) -> Option<SourceDirective<'a>> {
             EntityNameWrapperParent::TypeAnnotation(_) => None,
         },
         Node::SelectableNameWrapper(name) => name.parent.inner.directive_set.as_ref(),
-        Node::ValueKeyNameWrapper(name) => match name.parent.reference() {
-            ValueKeyNameWrapperParent::RecordKeyDeclaration(key) => {
-                key.inner.directive_set.as_ref()
-            }
-            ValueKeyNameWrapperParent::ObjectEntry(_) => None,
-        },
         Node::VariantNameWrapper(name) => match name.parent.reference() {
             VariantNameWrapperParent::Declaration(variant) => variant.inner.directive_set.as_ref(),
             VariantNameWrapperParent::Value(_)

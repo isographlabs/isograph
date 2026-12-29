@@ -2,11 +2,7 @@ struct User @source(
   "schema.graphql"
   Option.Some(SourcePosition { line: 1, column: 6 })
 ) {
-  id: String @id @source(
-    "schema.graphql"
-    Option.Some(SourcePosition { line: 2, column: 3 })
-  )
-  name: String
+  id: String
 }
 
 enum Size @source("schema.graphql", Option.None) {
