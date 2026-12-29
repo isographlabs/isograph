@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "iso": "../../target/debug/isograph",
+    "iso": "../../target/debug/isograph-test-plugin",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

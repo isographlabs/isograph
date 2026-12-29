@@ -88,7 +88,7 @@ The tests of the plugin need the file. The development server, the tests and the
 
 ## The presidents demo
 
-The generated files of the demo are in the repository. If a change of the compiler changes them, commit them with the change. The demo has the scripts `dev`, `typecheck`, `test` and `build`. `pnpm --filter presidents-demo iso` runs the compiler from `target/debug` in the folder of the demo, for example `pnpm --filter presidents-demo iso compile`.
+The generated files of the demo are in the repository. If a change of the compiler changes them, commit them with the change. The demo has the scripts `dev`, `typecheck`, `test` and `build`. `pnpm --filter presidents-demo iso` runs `target/debug/isograph-test-plugin` in the folder of the demo, for example `pnpm --filter presidents-demo iso compile`.
 
 `scripts/regenerate-demo-graphs.sh` writes the two diagrams of the demo, `graph.mmd` and `graph.dot`.
 

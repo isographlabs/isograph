@@ -150,7 +150,7 @@ A command could search below the folder, but `start` would then start daemons th
 - VS Code: no code changes. Its one client already sends the files of every workspace folder. The descriptions of the settings change.
 - `pathToConfig` stays in both extensions and `--config` stays in `isograph lsp`. It makes one config answer for every file in the window. It serves a config with another file name, and a user who wants hover in Markdown files that are above the project.
 - `isograph.rootDirectory` stays in VS Code. It says where to look for the binary, and it no longer affects the config.
-- `.vscode/settings.json` in this repository loses `rootDirectory`, and `pathToIsograph` becomes `target/debug/isograph`.
+- `.vscode/settings.json` in this repository loses `rootDirectory`, and `pathToIsograph` becomes `target/debug/isograph-test-plugin`.
 
 ## Alternatives
 

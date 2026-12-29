@@ -25,10 +25,10 @@ pnpm install
 ## Build the compiler
 
 ```sh
-cargo build --bin isograph
+cargo build --bin isograph --bin isograph-test-plugin
 ```
 
-The program is `target/debug/isograph`. Add the folder `target/debug` to your `PATH`, or write the path of the program in each command.
+The compiler is `target/debug/isograph`. `target/debug/isograph-test-plugin` is the compiler with a plugin that does nothing, and the presidents demo uses it. Add the folder `target/debug` to your `PATH`, or write the path of the program in each command.
 
 ## Build the Babel plugin
 
@@ -44,7 +44,7 @@ pnpm --filter @isograph/babel-plugin build
 The [presidents demo](./presidents-demo.md) is a React app in the folder `demos/presidents`. Start the compiler for it, and then the development server:
 
 ```sh
-target/debug/isograph start --config demos/presidents/isograph.config.json
+target/debug/isograph-test-plugin start --config demos/presidents/isograph.config.json
 pnpm --filter presidents-demo dev
 ```
 
@@ -98,7 +98,7 @@ After you save the file, TypeScript knows that `president.initials` is a string.
 The Gallery now shows the initials on the cards of the predecessor and the successor. If you make a mistake in a literal, this command prints the error:
 
 ```sh
-target/debug/isograph errors --config demos/presidents/isograph.config.json
+target/debug/isograph-test-plugin errors --config demos/presidents/isograph.config.json
 ```
 
 To see errors, completion and hover in the editor, set up the extension for [VS Code](./development-workflow.md#the-vs-code-extension) or [Zed](./development-workflow.md#the-zed-extension).
@@ -106,15 +106,15 @@ To see errors, completion and hover in the editor, set up the extension for [VS 
 When you are done, stop the compiler:
 
 ```sh
-target/debug/isograph stop --config demos/presidents/isograph.config.json
+target/debug/isograph-test-plugin stop --config demos/presidents/isograph.config.json
 ```
 
 ## Start a project of your own
 
 Because the packages are private, the project has to be in the repository. Each folder in `demos` is a package of the pnpm workspace. Create a folder there, for example `demos/my-app`, and copy these files of `demos/presidents` into it:
 
-- `package.json`. Change the `name`. The entries with `workspace:*` refer to the packages in the folder `libs`.
-- `isograph.config.json`. [The config page](./isograph-config.md) describes it.
+- `package.json`. Change the `name`, and change the script `iso` to `../../target/debug/isograph`. The entries with `workspace:*` refer to the packages in the folder `libs`.
+- `isograph.config.json`. Remove the key `plugins`, because `isograph` has no plugins. [The config page](./isograph-config.md) describes it.
 - `vite.config.ts`. It adds [the Babel plugin](./how-isograph-works/babel-plugin.md) to Vite.
 - `tsconfig.json`
 

@@ -39,15 +39,15 @@ From the i2 repo root:
 pnpm open-presidents-demo
 ```
 
-This command runs `scripts/open-presidents-demo.sh`. The script builds `target/debug/isograph` with `cargo build -p ts_graphql_react_isograph_cli`, builds `out/extension.js` once with `npm run esbuild`, restarts the presidents demo daemon if one is running, and opens `demos/presidents` in VS Code with `--extensionDevelopmentPath` set to `vscode-extension`. VS Code loads the extension from source; nothing is installed. The script uses `code` from PATH if present, otherwise `/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code`. It requires `npm install` in `vscode-extension` to have run once.
+This command runs `scripts/open-presidents-demo.sh`. The script builds `target/debug/isograph-test-plugin` with `cargo build -p isograph_test_plugin_cli`, builds `out/extension.js` once with `npm run esbuild`, restarts the presidents demo daemon if one is running, and opens `demos/presidents` in VS Code with `--extensionDevelopmentPath` set to `vscode-extension`. VS Code loads the extension from source; nothing is installed. The script uses `code` from PATH if present, otherwise `/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code`. It requires `npm install` in `vscode-extension` to have run once.
 
-The extension runs the binary named by `isograph.pathToIsograph` in `demos/presidents/.vscode/settings.json`, which is `../../target/debug/isograph`.
+The extension runs the binary named by `isograph.pathToIsograph` in `demos/presidents/.vscode/settings.json`, which is `../../target/debug/isograph-test-plugin`.
 
 The alternative is F5 in the i2 repo: the `Isograph VS Code extension` configuration in `.vscode/launch.json` runs `npm run esbuild` and opens an Extension Development Host, in which you open `demos/presidents`. F5 does not build the Rust binary.
 
 ## Restarting
 
-Run `pnpm watch` at the repo root. It rebuilds the compiler, the libs and this extension. After each successful build of the compiler, the job (`scripts/watch-build.sh`) runs `isograph restart --config demos/presidents/isograph.config.json` if `isograph status` reports that daemon running. A failed build of the compiler does not restart it, and the job never starts a daemon that is not running. Only the presidents demo daemon is restarted; a daemon for another config keeps running the old binary, and commands from the new binary fail for that config until you run `isograph restart --config <that config>`.
+Run `pnpm watch` at the repo root. It rebuilds the compiler, the libs and this extension. After each successful build of the compiler, the job (`scripts/watch-build.sh`) runs `isograph-test-plugin restart --config demos/presidents/isograph.config.json` if `isograph-test-plugin status` reports that daemon running. A failed build of the compiler does not restart it, and the job never starts a daemon that is not running. Only the presidents demo daemon is restarted; a daemon for another config keeps running the old binary, and commands from the new binary fail for that config until you run `isograph restart --config <that config>`.
 
 Then "Developer: Reload Window" in the Extension Development Host picks up both the new `out/extension.js` (rebuilt by `pnpm watch`) and the new daemon. The old `isograph lsp` process ends with the old window. The reloaded window starts a new `isograph lsp`, which connects to the restarted daemon.
 

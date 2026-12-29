@@ -1441,7 +1441,7 @@ The demo changes as section "The demo" shows: the new file `application/componen
 
 These commands verify it.
 
-- `cargo build -p ts_graphql_react_isograph_cli`, then `target/debug/isograph start --config demos/presidents/isograph.config.json`, then `target/debug/isograph logs --config demos/presidents/isograph.config.json` until it prints a line with `compiled errors=0`, then `target/debug/isograph stop --config demos/presidents/isograph.config.json`. `git status` then lists the generated files that section "The demo" names.
+- `cargo build -p isograph_test_plugin_cli`, then `target/debug/isograph-test-plugin start --config demos/presidents/isograph.config.json`, then `target/debug/isograph-test-plugin logs --config demos/presidents/isograph.config.json` until it prints a line with `compiled errors=0`, then `target/debug/isograph-test-plugin stop --config demos/presidents/isograph.config.json`. `git status` then lists the generated files that section "The demo" names.
 - `cargo test -p isograph_cli the_presidents_demo_has_no_errors_and_generates_its_artifacts`
 - `pnpm compile-libs`
 - `pnpm --filter @isograph/react test`

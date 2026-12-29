@@ -120,7 +120,7 @@ jobs:
         if: steps.passed.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          isograph=target/debug/isograph
+          isograph=target/debug/isograph-test-plugin
           project=$(mktemp -d)
           config=$project/demos/presidents/isograph.config.json
           trap '"$isograph" stop --config "$config" || true; rm -rf "$project"' EXIT

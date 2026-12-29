@@ -243,5 +243,5 @@
   },
   "editor.rename.enablePreview": false,
   "isograph.rootDirectory": "./demos/presidents",
-  "isograph.pathToIsograph": "../../target/debug/isograph"
+  "isograph.pathToIsograph": "../../target/debug/isograph-test-plugin"
 }
