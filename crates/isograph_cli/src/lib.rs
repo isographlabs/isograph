@@ -174,6 +174,7 @@ struct Isograph<TProfile>(PhantomData<TProfile>);
 impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
     type Id = ConfigFlag;
     type DaemonArgs = freddie_cli::NoArgs;
+    type Context = ();
 
     const NAME: &'static str = PROGRAM_NAME;
 
@@ -191,7 +192,7 @@ impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
         ().wrap_ok()
     }
 
-    fn run_daemon(id: &ConfigFlag, _args: &freddie_cli::NoArgs) {
+    fn run_daemon((): (), id: &ConfigFlag, _args: &freddie_cli::NoArgs) {
         let (path, instance) = match discover::instance_for_config_path(id.config.as_deref()) {
             Ok(pair) => pair,
             Err(e) => {

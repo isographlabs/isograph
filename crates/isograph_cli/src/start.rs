@@ -24,7 +24,7 @@ pub fn run<TProfile: CompilationProfile>(
         Verb::Start(args) => &args.id,
         Verb::Restart(args) => &args.id,
         _ => {
-            return freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches);
+            return freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches, ());
         }
     };
     let loaded =
@@ -42,7 +42,7 @@ pub fn run<TProfile: CompilationProfile>(
     if let Err(e) = loaded {
         clap::Error::raw(ErrorKind::ValueValidation, format!("{e}\n")).exit();
     }
-    freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches)
+    freddie_cli::run_lifecycle_verb::<Isograph<TProfile>>(verb, matches, ())
 }
 
 #[derive(Debug, thiserror::Error)]
