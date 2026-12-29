@@ -1292,6 +1292,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "isograph_test_plugin_cli"
+version = "0.5.3"
+dependencies = [
+ "isograph_cli",
+ "isograph_compiler",
+ "isograph_extract_typescript",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"

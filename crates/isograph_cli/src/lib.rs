@@ -5,7 +5,7 @@ use std::process::ExitCode;
 use clap::{CommandFactory, FromArgMatches, Parser};
 use freddie_cli::{App, Instance};
 use freddie_single_instance::Pid;
-use isograph_compiler::CompilationProfile;
+use isograph_compiler::{CompilationProfile, Plugins};
 use prelude::Postfix;
 
 mod adapter;
@@ -46,7 +46,7 @@ mod write_artifacts;
 mod write_file;
 
 #[expect(clippy::print_stderr)]
-pub fn run<TProfile: CompilationProfile>() -> ExitCode {
+pub fn run<TProfile: CompilationProfile>(plugins: Plugins<TProfile::HostLanguage>) -> ExitCode {
     // The arguments are parsed first, so `--help` prints and a bad flag exits
     // before the lock is taken. The matches are kept next to the parsed `Cli`
     // because `run_lifecycle_verb` reads the arguments as written from the
@@ -66,7 +66,9 @@ pub fn run<TProfile: CompilationProfile>() -> ExitCode {
     }
 
     match verb {
-        CliVerb::Lifecycle(verb) => crate::start::run::<TProfile>(verb, matches.reference()),
+        CliVerb::Lifecycle(verb) => {
+            crate::start::run::<TProfile>(verb, matches.reference(), plugins)
+        }
         CliVerb::Compile(id) => errors::compile(id.reference()),
         CliVerb::Errors(args) => errors::run(args.reference()),
         CliVerb::Graph(args) => graph::run(args.reference()),
@@ -174,7 +176,7 @@ struct Isograph<TProfile>(PhantomData<TProfile>);
 impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
     type Id = ConfigFlag;
     type DaemonArgs = freddie_cli::NoArgs;
-    type Context = ();
+    type Context = Plugins<TProfile::HostLanguage>;
 
     const NAME: &'static str = PROGRAM_NAME;
 
@@ -192,7 +194,7 @@ impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
         ().wrap_ok()
     }
 
-    fn run_daemon((): (), id: &ConfigFlag, _args: &freddie_cli::NoArgs) {
+    fn run_daemon(plugins: Self::Context, id: &ConfigFlag, _args: &freddie_cli::NoArgs) {
         let (path, instance) = match discover::instance_for_config_path(id.config.as_deref()) {
             Ok(pair) => pair,
             Err(e) => {
@@ -205,7 +207,7 @@ impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
         };
         let port_path = discover::port_file(instance.lock_file());
         let _ = std::fs::remove_file(port_path.as_path());
-        crate::daemon::run::<TProfile>(path, port_path);
+        crate::daemon::run::<TProfile>(path, port_path, plugins);
     }
 
     #[cfg(windows)]

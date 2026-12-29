@@ -20,13 +20,16 @@ The building blocks are `Database`, `Source`, `Memo`, and `Key`.
 ## Database
 
 ```rust
-#[derive(Debug, Db)]
+#[derive(Db)]
 struct IsographDb<TProfile: CompilationProfile> {
     storage: Storage<Self>,
     #[tracked]
     disk_file_map: DiskFileMap,
     #[tracked]
     editor_buffer_map: EditorBufferMap,
+    /// A memo can read this field, although Pico does not track it, because
+    /// its value never changes after the database is created.
+    plugins: Plugins<TProfile::HostLanguage>,
     phantom_data: PhantomData<TProfile>,
 }
 ```

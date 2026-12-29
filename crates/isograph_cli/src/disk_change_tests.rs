@@ -38,7 +38,7 @@ struct Daemon {
 impl Daemon {
     fn start(config_path: ConfigPath) -> Self {
         let mut daemon = Self {
-            state: IsographState::new(config_path, ClientId(0)),
+            state: IsographState::new(config_path, ClientId(0), &[]),
             globs: None,
             writer: ArtifactWriter::default(),
         };

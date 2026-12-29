@@ -1,0 +1,17 @@
+[package]
+name = "isograph_test_plugin_cli"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+
+[[bin]]
+name = "isograph-test-plugin"
+path = "src/main.rs"
+
+[dependencies]
+isograph_cli = { path = "../isograph_cli" }
+isograph_compiler = { path = "../isograph_compiler" }
+isograph_extract_typescript = { path = "../isograph_extract_typescript" }
+
+[lints]
+workspace = true
