@@ -139,30 +139,7 @@ impl EntitySource<'_> {
     /// The key with `@id`. `None` when no key has it. `Err` when no key has it
     /// and a part that could declare it did not parse.
     pub(crate) fn id_key(self) -> DiagnosticResult<Option<ValueKeyName>> {
-        let unparsed = || {
-            Diagnostic::new(
-                format!("A key of `{}` did not parse.", self.declaration.name.item.0),
-                None,
-            )
-        };
-        let record = match self.declaration.body.as_ref() {
-            None | Some(Err(MissingBody::Enum)) => return None.wrap_ok(),
-            Some(Err(MissingBody::Struct)) => return unparsed().wrap_err(),
-            Some(Ok(body)) => match body.item.reference() {
-                EntityBody::Record(record) => record,
-                EntityBody::Wrapper(_) | EntityBody::Enum(_) => return None.wrap_ok(),
-            },
-        };
-        let id = items_that_parsed(record.0.reference())
-            .map(|key| key.item.reference())
-            .find(|key| matches!(record_key_directive_set(key), Ok(RecordKeyDirectiveSet::Id)));
-        if let Some(id) = id {
-            return id.key.item.0.wrap_some().wrap_ok();
-        }
-        complete(record.0.reference()).ok_or_else(unparsed)?;
-        items_that_parsed(record.0.reference())
-            .try_for_each(|key| record_key_directive_set(key.item.reference()).map(|_| ()))?;
-        None.wrap_ok()
+        declared_id_key(self.declaration)
     }
 
     /// The keys that a value writes, by name, with the types as they are
@@ -183,25 +160,7 @@ impl EntitySource<'_> {
 
     /// The variants, by name, with the payloads as they are written.
     pub(crate) fn variants(self) -> Vec<VariantCandidate> {
-        let Ok(ConstructorShape::Enum(
-            MemberNames::Complete(payloads) | MemberNames::Incomplete(payloads),
-        )) = declared_body(self.declaration)
-        else {
-            return Vec::new();
-        };
-        payloads
-            .into_iter()
-            .map(|(name, payload)| VariantCandidate {
-                candidate: CompletionCandidate {
-                    name,
-                    description: variants(self.declaration, name)
-                        .next()
-                        .and_then(|variant| written_description(variant.directive_set.as_ref())),
-                    detail: payload.and_then(written_type),
-                },
-                payload: payload.map(|_| ()),
-            })
-            .collect()
+        declared_variants(self.declaration)
     }
 
     fn wrapper_type<TProfile: CompilationProfile>(
@@ -212,7 +171,7 @@ impl EntitySource<'_> {
         let Ok(ConstructorShape::Wrapper(payload)) = declared_body(self.declaration) else {
             return ().wrap_err();
         };
-        self.resolve_payload(db, client, payload)
+        resolve_payload(db, client, self.declaration, payload)
     }
 
     fn variant_type<TProfile: CompilationProfile>(
@@ -225,7 +184,7 @@ impl EntitySource<'_> {
             return ().wrap_err();
         };
         match variants.declared(variant.reference()).ok_or(())? {
-            Some(payload) => self.resolve_payload(db, client, payload),
+            Some(payload) => resolve_payload(db, client, self.declaration, payload),
             None => unit_type().wrap_ok(),
         }
     }
@@ -238,37 +197,86 @@ impl EntitySource<'_> {
     ) -> Result<IsoType, ()> {
         let mut keys = declared_keys(self.declaration);
         let entry = keys.find(|entry| entry.key.item.0 == key).ok_or(())?;
-        self.resolve_member(db, client, entry.type_.reference())
+        resolve_member(db, client, self.declaration, entry.type_.reference())
     }
+}
 
-    fn resolve_payload<TProfile: CompilationProfile>(
-        self,
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        payload: &WrappedType,
-    ) -> Result<IsoType, ()> {
-        resolve_wrapper(payload, &|annotation| {
-            self.resolve_member(db, client, annotation).ok()
-        })
-        .ok_or(())
-    }
-
-    fn resolve_member<TProfile: CompilationProfile>(
-        self,
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        annotation: &WithSpan<TypeAnnotation>,
-    ) -> Result<IsoType, ()> {
-        let type_parameters = self.type_parameters()?;
-        resolve_type_with(
-            db,
-            client,
-            type_parameters.reference(),
-            annotation,
-            &mut |_| {},
+fn declared_id_key(declaration: &EntityDeclaration) -> DiagnosticResult<Option<ValueKeyName>> {
+    let unparsed = || {
+        Diagnostic::new(
+            format!("A key of `{}` did not parse.", declaration.name.item.0),
+            None,
         )
-        .map_err(|_| ())
+    };
+    let record = match declaration.body.as_ref() {
+        None | Some(Err(MissingBody::Enum)) => return None.wrap_ok(),
+        Some(Err(MissingBody::Struct)) => return unparsed().wrap_err(),
+        Some(Ok(body)) => match body.item.reference() {
+            EntityBody::Record(record) => record,
+            EntityBody::Wrapper(_) | EntityBody::Enum(_) => return None.wrap_ok(),
+        },
+    };
+    let id = items_that_parsed(record.0.reference())
+        .map(|key| key.item.reference())
+        .find(|key| matches!(record_key_directive_set(key), Ok(RecordKeyDirectiveSet::Id)));
+    if let Some(id) = id {
+        return id.key.item.0.wrap_some().wrap_ok();
     }
+    complete(record.0.reference()).ok_or_else(unparsed)?;
+    items_that_parsed(record.0.reference())
+        .try_for_each(|key| record_key_directive_set(key.item.reference()).map(|_| ()))?;
+    None.wrap_ok()
+}
+
+fn declared_variants(declaration: &EntityDeclaration) -> Vec<VariantCandidate> {
+    let Ok(ConstructorShape::Enum(
+        MemberNames::Complete(payloads) | MemberNames::Incomplete(payloads),
+    )) = declared_body(declaration)
+    else {
+        return Vec::new();
+    };
+    payloads
+        .into_iter()
+        .map(|(name, payload)| VariantCandidate {
+            candidate: CompletionCandidate {
+                name,
+                description: variants(declaration, name)
+                    .next()
+                    .and_then(|variant| written_description(variant.directive_set.as_ref())),
+                detail: payload.and_then(written_type),
+            },
+            payload: payload.map(|_| ()),
+        })
+        .collect()
+}
+
+fn resolve_payload<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &EntityDeclaration,
+    payload: &WrappedType,
+) -> Result<IsoType, ()> {
+    resolve_wrapper(payload, &|annotation| {
+        resolve_member(db, client, declaration, annotation).ok()
+    })
+    .ok_or(())
+}
+
+fn resolve_member<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &EntityDeclaration,
+    annotation: &WithSpan<TypeAnnotation>,
+) -> Result<IsoType, ()> {
+    let type_parameters = declared_type_parameters(declaration)?;
+    resolve_type_with(
+        db,
+        client,
+        type_parameters.reference(),
+        annotation,
+        &mut |_| {},
+    )
+    .map_err(|_| ())
 }
 
 /// The type in the parentheses of a wrapper or of a variant, as the definition

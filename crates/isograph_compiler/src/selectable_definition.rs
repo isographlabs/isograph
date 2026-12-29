@@ -5,9 +5,8 @@ use indexmap::IndexSet;
 use iso_types::{ARRAY, EntityType, IsoType, TypeParameterName, match_parent};
 use isograph_parser::{
     EntityDeclaration, IsoLiteralItem, IsographFieldDirectiveList, RecordKeyDeclaration,
-    SelectableDeclaration, SelectionSet, TypeAnnotation, TypeParameterList,
-    VariableDeclarationList, canonical_entity_name, canonical_header, canonical_type,
-    canonical_type_parameters, every_item,
+    SelectableDeclaration, SelectionSet, TypeParameterList, VariableDeclarationList,
+    canonical_entity_name, canonical_header, canonical_type, canonical_type_parameters,
 };
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
@@ -279,16 +278,16 @@ impl<'db> SelectableDefinition<'db> {
         db: &IsographDb<TProfile>,
         client: ClientId,
     ) -> DiagnosticResult<Option<IsoType>> {
-        match self {
-            Self::Member((_, member))
-                if self.function() == SelectableFunction::SelectListMember =>
-            {
-                let item = only_type_argument(member.type_.reference());
-                let item = item.ok_or_else(unparsed_type)?;
-                record_type(db, client, field_parameters(self).as_slice(), item).map(Some)
-            }
-            Self::Field(_) | Self::Member(_) | Self::Plugin(_) => self.type_(db, client),
+        let type_ = self.type_(db, client)?;
+        if self.function() != SelectableFunction::SelectListMember {
+            return type_.wrap_ok();
         }
+        match type_ {
+            // `Array` has one type parameter.
+            Some(IsoType::Entity(list)) => list.arguments().first().cloned(),
+            Some(IsoType::Parameter(_)) | None => None,
+        }
+        .wrap_ok()
     }
 
     pub(crate) fn function(self) -> SelectableFunction {
@@ -334,14 +333,4 @@ fn boxed_type_parameters(
     list: Option<&Result<WithSpan<Box<TypeParameterList>>, ()>>,
 ) -> Option<Result<&TypeParameterList, ()>> {
     list.map(|list| list.as_ref().ok().map(|list| list.item.as_ref()).ok_or(()))
-}
-
-/// `X` of `Array<X>`.
-fn only_type_argument(annotation: &WithSpan<TypeAnnotation>) -> Option<&WithSpan<TypeAnnotation>> {
-    let list = annotation.item.arguments.as_ref()?.as_ref().ok()?;
-    let arguments = every_item(list.item.0.iter())?;
-    let [argument] = arguments.as_slice() else {
-        return None;
-    };
-    argument.dereference().wrap_some()
 }
