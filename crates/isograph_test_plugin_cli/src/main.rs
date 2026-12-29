@@ -2,7 +2,9 @@ use std::process::ExitCode;
 
 use common_lang_types::SelectableName;
 use intern::string_key::Intern;
-use isograph_compiler::{CompilationProfile, Field, FieldOwner, Plugin, root_type};
+use isograph_compiler::{
+    ClientId, CompilationProfile, Field, FieldOwner, IsographDb, Plugin, root_type,
+};
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::Postfix;
 use serde::Deserialize;
@@ -26,7 +28,9 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
 
     type Config = TestConfig;
 
-    fn field(
+    fn field<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
         _: &TestConfig,
         _: FieldOwner,
         name: SelectableName,
@@ -40,7 +44,12 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         })
     }
 
-    fn field_names(_: &TestConfig, owner: FieldOwner) -> Vec<SelectableName> {
+    fn field_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        _: &TestConfig,
+        owner: FieldOwner,
+    ) -> Vec<SelectableName> {
         if owner == FieldOwner::from(root_type().reference()) {
             "silly".intern().to::<SelectableName>().wrap_vec()
         } else {

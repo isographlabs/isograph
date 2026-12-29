@@ -46,7 +46,7 @@ mod write_artifacts;
 mod write_file;
 
 #[expect(clippy::print_stderr)]
-pub fn run<TProfile: CompilationProfile>(plugins: Plugins<TProfile::HostLanguage>) -> ExitCode {
+pub fn run<TProfile: CompilationProfile>(plugins: Plugins<TProfile>) -> ExitCode {
     // The arguments are parsed first, so `--help` prints and a bad flag exits
     // before the lock is taken. The matches are kept next to the parsed `Cli`
     // because `run_lifecycle_verb` reads the arguments as written from the
@@ -176,7 +176,7 @@ struct Isograph<TProfile>(PhantomData<TProfile>);
 impl<TProfile: CompilationProfile> App for Isograph<TProfile> {
     type Id = ConfigFlag;
     type DaemonArgs = freddie_cli::NoArgs;
-    type Context = Plugins<TProfile::HostLanguage>;
+    type Context = Plugins<TProfile>;
 
     const NAME: &'static str = PROGRAM_NAME;
 

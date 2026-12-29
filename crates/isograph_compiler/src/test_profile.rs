@@ -201,7 +201,9 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
 
     type Config = TestFields;
 
-    fn field(
+    fn field<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
         config: &TestFields,
         owner: FieldOwner,
         name: SelectableName,
@@ -217,7 +219,12 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
             })
     }
 
-    fn field_names(config: &TestFields, _: FieldOwner) -> Vec<SelectableName> {
+    fn field_names<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        config: &TestFields,
+        _: FieldOwner,
+    ) -> Vec<SelectableName> {
         config
             .0
             .iter()

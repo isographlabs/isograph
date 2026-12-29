@@ -45,7 +45,7 @@ impl<TProfile: CompilationProfile> IsographState<TProfile> {
     pub(crate) fn new(
         config_path: ConfigPath,
         compiler_client: ClientId,
-        plugins: Plugins<TProfile::HostLanguage>,
+        plugins: Plugins<TProfile>,
     ) -> Self {
         let mut db = IsographDb::new(plugins);
         db.set(config_path.directory());

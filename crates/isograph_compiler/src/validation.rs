@@ -694,7 +694,7 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
         .find(|(other, _)| other.selectable != name)
         .and_then(|(other, earlier)| {
             let name = other.selectable;
-            let other = definition_with_id(db, earlier, name)?;
+            let other = definition_with_id(db, literal.client, earlier, name)?;
             let message = format!(
                 "The names of the fields `{definition}` and `{other}` differ only in case."
             );

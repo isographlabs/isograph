@@ -22,7 +22,7 @@ use crate::write_artifacts::{ArtifactWriter, ComparedArtifacts, WriteArtifactsEr
 pub fn run<TProfile: CompilationProfile>(
     config_path: ConfigPath,
     port_path: PortFilePath,
-    plugins: Plugins<TProfile::HostLanguage>,
+    plugins: Plugins<TProfile>,
 ) {
     unwind_panics_on_this_thread();
     let runtime = match tokio::runtime::Builder::new_current_thread()
@@ -63,7 +63,7 @@ fn unwind_panics_on_this_thread() {
 async fn serve<TProfile: CompilationProfile>(
     config_path: ConfigPath,
     port_path: PortFilePath,
-    plugins: Plugins<TProfile::HostLanguage>,
+    plugins: Plugins<TProfile>,
 ) {
     let (event_tx, event_rx) = unbounded_channel::<IsographEvent>();
     let (effect_tx, effect_rx) = unbounded_channel::<IsographEffect>();

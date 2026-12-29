@@ -10,7 +10,8 @@ use common_lang_types::{
 };
 use freddie_cli::Instance;
 use isograph_compiler::{
-    ConfigFile, ConfigText, HostLanguage, Plugins, ProjectGlobs, config_globs, errors_in_config,
+    CompilationProfile, ConfigFile, ConfigText, Plugins, ProjectGlobs, config_globs,
+    errors_in_config,
 };
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
@@ -209,9 +210,9 @@ pub(crate) fn load_project(config_path: &ConfigPath) -> Result<ProjectGlobs, Loa
 }
 
 /// Fails with all errors of the config.
-pub(crate) fn check_config<THostLanguage: HostLanguage>(
+pub(crate) fn check_config<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
-    plugins: Plugins<THostLanguage>,
+    plugins: Plugins<TProfile>,
 ) -> Result<(), LoadError> {
     let file = checked_config(config_path, config_json(config_path)?);
     let errors = errors_in_config(file.reference(), plugins);

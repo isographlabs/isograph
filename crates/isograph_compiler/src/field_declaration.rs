@@ -61,7 +61,7 @@ pub(crate) fn field_definition<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<SelectableDefinition<'_>> {
     definition_with_key(db, client, field)
-        .and_then(|id| definition_with_id(db, id, field.selectable))
+        .and_then(|id| definition_with_id(db, client, id, field.selectable))
         .ok_or_else(|| field_declaration_diagnostic(field))
 }
 

@@ -107,7 +107,7 @@ pub(crate) fn field_parents<TProfile: CompilationProfile>(
     definitions_of_name(db, client, owner, name)
         .iter()
         .map(|id| {
-            let definition = definition_with_id(db, id.dereference(), name)?;
+            let definition = definition_with_id(db, client, id.dereference(), name)?;
             definition.parent(db, client).ok()
         })
         .collect()

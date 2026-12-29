@@ -12,9 +12,7 @@ use serde_json::value::RawValue;
 use span::Span;
 
 use crate::plugin::{plugin_config_errors, plugin_conflicts, plugin_names};
-use crate::{
-    ClientId, CompilationProfile, HostLanguage, IsographDb, PatternIndex, Plugins, ProjectGlobs,
-};
+use crate::{ClientId, CompilationProfile, IsographDb, PatternIndex, Plugins, ProjectGlobs};
 
 /// The config file as the daemon last read it.
 #[derive(Clone, Debug, PartialEq, Eq, Singleton)]
@@ -146,9 +144,9 @@ pub fn project_globs<TProfile: CompilationProfile>(
 
 /// The error of the config as a whole or of `source_files`, and then the errors
 /// of the section `plugins`.
-pub fn errors_in_config<THostLanguage: HostLanguage>(
+pub fn errors_in_config<TProfile: CompilationProfile>(
     file: &ConfigFile,
-    plugins: Plugins<THostLanguage>,
+    plugins: Plugins<TProfile>,
 ) -> Vec<Diagnostic<Option<FileSpan>>> {
     let config = file.parse();
     let plugin_errors = config
@@ -222,7 +220,7 @@ mod tests {
         ConfigFile, ConfigText, artifact_folder, compiler_config, errors_in_config, project_globs,
     };
     use crate::test_profile::{TestHostLanguage, TestProfile, config_directory};
-    use crate::{Field, FieldOwner, IsographDb, Plugin};
+    use crate::{ClientId, CompilationProfile, Field, FieldOwner, IsographDb, Plugin};
 
     fn db_with_config(config: ConfigFile) -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
@@ -316,7 +314,9 @@ mod tests {
 
         type Config = BTreeMap<String, Vec<TestConfig>>;
 
-        fn field(
+        fn field<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
+            _: &IsographDb<TProfile>,
+            _: ClientId,
             _: &Self::Config,
             _: FieldOwner,
             _: SelectableName,
@@ -324,7 +324,12 @@ mod tests {
             None
         }
 
-        fn field_names(_: &Self::Config, _: FieldOwner) -> Vec<SelectableName> {
+        fn field_names<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
+            _: &IsographDb<TProfile>,
+            _: ClientId,
+            _: &Self::Config,
+            _: FieldOwner,
+        ) -> Vec<SelectableName> {
             Vec::new()
         }
     }
@@ -332,7 +337,7 @@ mod tests {
     fn assert_plugin_errors(plugin: &str, value: &str, messages: &[&str]) {
         let text = format!(r#"{{ "source_files": [], "plugins": {{ "{plugin}": {value} }} }}"#);
         let file = ConfigFile::Readable(ConfigText::Json(text.clone()));
-        let errors = errors_in_config::<TestHostLanguage>(file.reference(), &[&TestPlugin])
+        let errors = errors_in_config::<TestProfile>(file.reference(), &[&TestPlugin])
             .into_iter()
             .map(|error| {
                 let span = error.location.expect("the text is the file").0;

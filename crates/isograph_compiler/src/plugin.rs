@@ -16,6 +16,10 @@ use crate::{
 };
 
 /// An extension of the compiler that is compiled into the binary.
+///
+/// The functions of a plugin must not look up fields, neither directly nor
+/// through another function, because Pico panics on the cycle. They can read
+/// the text of files, `entity_names` and `entity_definition`.
 pub trait Plugin<THostLanguage: HostLanguage>: Debug {
     /// The key of the plugin in the section `plugins` of the config. A plugin
     /// without a key in the config is off.
@@ -30,14 +34,21 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug {
     /// The field `name` on `owner`. The parent of the field belongs to `owner`:
     /// it is a type of that entity, or a type parameter for `EveryType`. The
     /// compiler ignores a field with another parent.
-    fn field(
+    fn field<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
         config: &Self::Config,
         owner: FieldOwner,
         name: SelectableName,
     ) -> Option<Field<THostLanguage>>;
 
     /// The names of the fields on `owner`.
-    fn field_names(config: &Self::Config, owner: FieldOwner) -> Vec<SelectableName>;
+    fn field_names<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &Self::Config,
+        owner: FieldOwner,
+    ) -> Vec<SelectableName>;
 }
 
 /// A field that a plugin adds to the project. A selection reads it like a
@@ -66,7 +77,7 @@ pub struct PluginFieldId {
 
 /// A `Plugin` of any type, so that different plugins can be in one list. Every
 /// `Plugin` implements it.
-pub trait AnyPlugin<THostLanguage: HostLanguage>: Debug {
+pub trait AnyPlugin<TProfile: CompilationProfile>: Debug {
     fn name(&self) -> &'static str;
 
     /// Returns the reasons why `config` is not a valid `Plugin::Config`.
@@ -75,16 +86,24 @@ pub trait AnyPlugin<THostLanguage: HostLanguage>: Debug {
     /// `None` also if `config` is not a valid `Plugin::Config`.
     fn field(
         &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
         config: &serde_json::Value,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field<THostLanguage>>;
+    ) -> Option<Field<TProfile::HostLanguage>>;
 
     /// Empty also if `config` is not a valid `Plugin::Config`.
-    fn field_names(&self, config: &serde_json::Value, owner: FieldOwner) -> Vec<SelectableName>;
+    fn field_names(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &serde_json::Value,
+        owner: FieldOwner,
+    ) -> Vec<SelectableName>;
 }
 
-impl<TPlugin: Plugin<THostLanguage>, THostLanguage: HostLanguage> AnyPlugin<THostLanguage>
+impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile> AnyPlugin<TProfile>
     for TPlugin
 {
     fn name(&self) -> &'static str {
@@ -99,17 +118,36 @@ impl<TPlugin: Plugin<THostLanguage>, THostLanguage: HostLanguage> AnyPlugin<THos
 
     fn field(
         &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
         config: &serde_json::Value,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field<THostLanguage>> {
+    ) -> Option<Field<TProfile::HostLanguage>> {
         let config = deserialize_config::<TPlugin::Config>(config).ok()?;
-        <TPlugin as Plugin<THostLanguage>>::field(config.reference(), owner, name)
+        <TPlugin as Plugin<TProfile::HostLanguage>>::field(
+            db,
+            client,
+            config.reference(),
+            owner,
+            name,
+        )
     }
 
-    fn field_names(&self, config: &serde_json::Value, owner: FieldOwner) -> Vec<SelectableName> {
+    fn field_names(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &serde_json::Value,
+        owner: FieldOwner,
+    ) -> Vec<SelectableName> {
         deserialize_config::<TPlugin::Config>(config).map_or_default(|config| {
-            <TPlugin as Plugin<THostLanguage>>::field_names(config.reference(), owner)
+            <TPlugin as Plugin<TProfile::HostLanguage>>::field_names(
+                db,
+                client,
+                config.reference(),
+                owner,
+            )
         })
     }
 }
@@ -131,17 +169,17 @@ fn deserialize_config<TConfig: DeserializeOwned>(
     }
 }
 
-pub type Plugins<THostLanguage> = &'static [&'static dyn AnyPlugin<THostLanguage>];
+pub type Plugins<TProfile> = &'static [&'static dyn AnyPlugin<TProfile>];
 
-fn plugin_with_name<THostLanguage: HostLanguage>(
-    plugins: Plugins<THostLanguage>,
+fn plugin_with_name<TProfile: CompilationProfile>(
+    plugins: Plugins<TProfile>,
     name: &str,
-) -> Option<&'static dyn AnyPlugin<THostLanguage>> {
+) -> Option<&'static dyn AnyPlugin<TProfile>> {
     plugins.iter().copied().find(|plugin| plugin.name() == name)
 }
 
-pub(crate) fn plugin_config_errors<THostLanguage: HostLanguage>(
-    plugins: Plugins<THostLanguage>,
+pub(crate) fn plugin_config_errors<TProfile: CompilationProfile>(
+    plugins: Plugins<TProfile>,
     name: &str,
     config: &serde_json::Value,
 ) -> Vec<String> {
@@ -183,13 +221,14 @@ pub(crate) fn plugin_config<TProfile: CompilationProfile>(
 #[memo]
 pub(crate) fn plugin_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
+    client: ClientId,
     plugin: PluginName,
     owner: FieldOwner,
     name: SelectableName,
 ) -> Option<Field<TProfile::HostLanguage>> {
     let config = plugin_config(db, plugin).as_ref().ok()?.as_ref()?;
     plugin_with_name(db.plugins(), plugin.0)?
-        .field(config, owner, name)
+        .field(db, client, config, owner, name)
         .filter(|field| FieldOwner::from(field.parent.reference()) == owner)
 }
 
@@ -197,6 +236,7 @@ pub(crate) fn plugin_field<TProfile: CompilationProfile>(
 #[memo]
 pub(crate) fn plugin_field_names<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
+    client: ClientId,
     plugin: PluginName,
     owner: FieldOwner,
 ) -> Vec<SelectableName> {
@@ -205,19 +245,20 @@ pub(crate) fn plugin_field_names<TProfile: CompilationProfile>(
         .flatten()
         .next()
         .zip(plugin_with_name(db.plugins(), plugin.0))
-        .map_or_default(|(config, plugin)| plugin.field_names(config, owner))
+        .map_or_default(|(config, plugin)| plugin.field_names(db, client, config, owner))
 }
 
 /// The fields `name` that plugins define on `owner` or on a type parameter.
 pub(crate) fn plugin_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
+    client: ClientId,
     owner: FieldOwner,
     name: SelectableName,
 ) -> impl Iterator<Item = PluginFieldId> {
     [owner, FieldOwner::EveryType]
         .into_iter()
         .flat_map(|owner| plugin_names(db).map(move |plugin| PluginFieldId { plugin, owner }))
-        .filter(move |id| plugin_field(db, id.plugin, id.owner, name).is_some())
+        .filter(move |id| plugin_field(db, client, id.plugin, id.owner, name).is_some())
 }
 
 /// The function of `field` and the plugin that defines `field`. `None` if no
@@ -233,7 +274,7 @@ pub fn plugin_function<TProfile: CompilationProfile>(
     let SelectableDefinitionId::Plugin(id) = definition_with_key(db, client, field)? else {
         return None;
     };
-    let definition = plugin_field(db, id.plugin, id.owner, field.selectable).as_ref()?;
+    let definition = plugin_field(db, client, id.plugin, id.owner, field.selectable).as_ref()?;
     (id.plugin, definition.function.reference()).wrap_some()
 }
 
@@ -281,14 +322,16 @@ pub(crate) fn plugin_conflicts<TProfile: CompilationProfile>(
         .chain([FieldOwner::EveryType])
     {
         let names = plugin_names(db)
-            .flat_map(|plugin| plugin_field_names(db, plugin, owner))
+            .flat_map(|plugin| plugin_field_names(db, client, plugin, owner))
             .map(|name| (lowercase(name.dereference()), name.dereference()));
         for (lowercase_name, names) in names_by_key(names) {
             let fields = names
                 .into_iter()
-                .flat_map(|name| plugin_definitions(db, owner, name).map(move |id| (id, name)))
+                .flat_map(|name| {
+                    plugin_definitions(db, client, owner, name).map(move |id| (id, name))
+                })
                 .filter_map(|(id, name)| {
-                    let field = plugin_field(db, id.plugin, id.owner, name).as_ref()?;
+                    let field = plugin_field(db, client, id.plugin, id.owner, name).as_ref()?;
                     (id, name, field.parent.reference()).wrap_some()
                 })
                 .collect::<Vec<_>>();
@@ -374,6 +417,7 @@ mod tests {
         assert_eq!(
             plugin_field(
                 db.reference(),
+                CLIENT,
                 PluginName("a"),
                 key.entity(),
                 key.selectable

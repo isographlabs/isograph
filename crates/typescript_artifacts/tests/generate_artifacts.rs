@@ -35,7 +35,9 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
 
     type Config = BTreeMap<String, (String, String)>;
 
-    fn field(
+    fn field<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
         config: &Self::Config,
         owner: FieldOwner,
         name: SelectableName,
@@ -54,7 +56,12 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         .wrap_some()
     }
 
-    fn field_names(_: &Self::Config, _: FieldOwner) -> Vec<SelectableName> {
+    fn field_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        _: &Self::Config,
+        _: FieldOwner,
+    ) -> Vec<SelectableName> {
         Vec::new()
     }
 }

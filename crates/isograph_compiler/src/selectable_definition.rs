@@ -59,12 +59,13 @@ pub enum SelectableFunction {
 /// The definition of `name` with the ID `id`.
 pub(crate) fn definition_with_id<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
+    client: ClientId,
     id: SelectableDefinitionId,
     name: SelectableName,
 ) -> Option<SelectableDefinition<'_>> {
     match id {
         SelectableDefinitionId::Plugin(id) => {
-            let field = plugin_field(db, id.plugin, id.owner, name).as_ref()?;
+            let field = plugin_field(db, client, id.plugin, id.owner, name).as_ref()?;
             SelectableDefinition::Plugin((name, field.parent.reference())).wrap_some()
         }
         SelectableDefinitionId::Literal(literal) => {

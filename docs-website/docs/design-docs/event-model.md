@@ -254,8 +254,7 @@ struct IsographDb<TProfile: CompilationProfile> {
     editor_buffer_map: EditorBufferMap,
     /// A memo can read this field, although Pico does not track it, because
     /// its value never changes after the database is created.
-    plugins: Plugins<TProfile::HostLanguage>,
-    phantom_data: PhantomData<TProfile>,
+    plugins: Plugins<TProfile>,
 }
 
 struct DiskFileMap(pub BTreeMap<RelativePathToSourceFile, SourceId<DiskFile>>);

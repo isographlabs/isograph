@@ -74,7 +74,9 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
 
     type Config = ();
 
-    fn field(
+    fn field<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
         (): &(),
         _: FieldOwner,
         name: SelectableName,
@@ -88,7 +90,12 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         })
     }
 
-    fn field_names((): &(), _: FieldOwner) -> Vec<SelectableName> {
+    fn field_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        (): &(),
+        _: FieldOwner,
+    ) -> Vec<SelectableName> {
         Vec::new()
     }
 }

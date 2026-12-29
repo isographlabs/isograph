@@ -101,7 +101,7 @@ pub(crate) fn definitions_of_name<TProfile: CompilationProfile>(
         .flatten()
         .copied()
         .map(SelectableDefinitionId::Literal);
-    plugin_definitions(db, owner, name)
+    plugin_definitions(db, client, owner, name)
         .map(SelectableDefinitionId::Plugin)
         .chain(literals)
         .collect()
@@ -114,7 +114,8 @@ pub(crate) fn field_names<TProfile: CompilationProfile>(
     client: ClientId,
     owner: FieldOwner,
 ) -> BTreeSet<SelectableName> {
-    let in_plugins = plugin_names(db).flat_map(|plugin| plugin_field_names(db, plugin, owner));
+    let in_plugins =
+        plugin_names(db).flat_map(|plugin| plugin_field_names(db, client, plugin, owner));
     field_names_in_literals(db, client, owner)
         .iter()
         .chain(in_plugins)
@@ -165,7 +166,7 @@ pub(crate) fn owners_defining<TProfile: CompilationProfile>(
         .chain([FieldOwner::EveryType])
         .filter(|owner| {
             plugin_names(db)
-                .any(|plugin| plugin_field(db, plugin, owner.dereference(), name).is_some())
+                .any(|plugin| plugin_field(db, client, plugin, owner.dereference(), name).is_some())
         })
         .chain(in_literals)
         .collect()

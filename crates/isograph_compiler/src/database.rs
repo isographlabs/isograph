@@ -1,6 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::hash::Hash;
-use std::marker::PhantomData;
 
 use common_lang_types::{
     ClientId, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, RelativePathToSourceFile,
@@ -21,8 +20,7 @@ pub struct IsographDb<TProfile: CompilationProfile> {
     editor_buffer_map: EditorBufferMap,
     /// A memo can read this field, although Pico does not track it, because
     /// its value never changes after the database is created.
-    plugins: Plugins<TProfile::HostLanguage>,
-    phantom_data: PhantomData<TProfile>,
+    plugins: Plugins<TProfile>,
 }
 
 impl<TProfile: CompilationProfile> Default for IsographDb<TProfile> {
@@ -32,17 +30,16 @@ impl<TProfile: CompilationProfile> Default for IsographDb<TProfile> {
 }
 
 impl<TProfile: CompilationProfile> IsographDb<TProfile> {
-    pub fn new(plugins: Plugins<TProfile::HostLanguage>) -> Self {
+    pub fn new(plugins: Plugins<TProfile>) -> Self {
         Self {
             storage: Storage::default(),
             disk_file_map: DiskFileMap::default(),
             editor_buffer_map: EditorBufferMap::default(),
             plugins,
-            phantom_data: PhantomData,
         }
     }
 
-    pub fn plugins(&self) -> Plugins<TProfile::HostLanguage> {
+    pub fn plugins(&self) -> Plugins<TProfile> {
         self.plugins
     }
 }

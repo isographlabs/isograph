@@ -19,7 +19,7 @@ const DEADLINE: Duration = Duration::from_secs(5);
 pub fn run<TProfile: CompilationProfile>(
     verb: Verb<Isograph<TProfile>>,
     matches: &ArgMatches,
-    plugins: Plugins<TProfile::HostLanguage>,
+    plugins: Plugins<TProfile>,
 ) -> ExitCode {
     let id = match &verb {
         Verb::Start(args) => &args.id,
