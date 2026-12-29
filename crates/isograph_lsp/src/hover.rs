@@ -6,8 +6,8 @@ use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, BOOLEAN, ClientId, CompilationProfile, Directive, DocumentLanguage,
     EntityKeyword, FileOffset, FileSpan, HostLanguage, IsoType, IsographDb, KeySignature,
-    LiteralId, LiteralSpan, NUMBER, ParentKeyKind, STRING, SelectableDefinition, anonymous_field,
-    document_language, entity_definition, entity_description, entity_for_match_arms_path,
+    LiteralId, LiteralSpan, NUMBER, ParentKeyKind, STRING, anonymous_field, document_language,
+    entity_definition, entity_description, entity_for_match_arms_path,
     entity_for_selection_set_path, field_header, field_type, field_type_parameters,
     field_value_parameters, item_context, key_signature, key_signature_of_declaration,
     keyword_of_declaration, literal_context, loadable_literals, loadable_text,
@@ -345,7 +345,7 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
     name: &SelectableNameWrapperPath<'_>,
 ) -> Option<String> {
     let field = name.parent.inner;
-    let target = target_detail_of_declaration(db, client, SelectableDefinition::Field(field));
+    let target = target_detail_of_declaration(db, client, field);
     let description = written_description(field.directive_set.as_ref());
     let parameters = field
         .variable_definitions

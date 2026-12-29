@@ -1,4 +1,5 @@
 use common_lang_types::{DescriptionValue, DiagnosticResult, EntityName, SelectableName};
+use indexmap::IndexSet;
 use iso_types::{ARRAY, EntityType, IsoType, TypeParameterName};
 use isograph_parser::{
     EntityDeclaration, IsoLiteralItem, IsographFieldDirectiveList, RecordKeyDeclaration,
@@ -9,10 +10,10 @@ use isograph_parser::{
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::declaration::unparsed_type;
+use crate::declaration::{type_parameter_names, unparsed_type};
 use crate::directive_set::written_description;
 use crate::entity_definition::declared_type_parameters;
-use crate::field_declaration::parent_parameters;
+use crate::field_declaration::{field_parameters, parameter_names, parent_parameters};
 use crate::resolve_selection::record_type;
 use crate::schema::declared_keys;
 use crate::{ClientId, CompilationProfile, FieldOwner, IsographDb};
@@ -131,19 +132,24 @@ impl<'db> SelectableDefinition<'db> {
     pub(crate) fn header(self) -> String {
         match self {
             Self::Field(field) => canonical_header(field),
-            Self::Member(_) => {
-                let parameters = self
-                    .parent_type_parameters()
-                    .and_then(Result::ok)
-                    .map_or_else(String::new, canonical_type_parameters);
+            Self::Member((entity, _)) => {
+                let list = entity.type_parameters.as_ref();
+                let parameters = list
+                    .and_then(|list| list.as_ref().ok())
+                    .map_or_else(String::new, |list| {
+                        canonical_type_parameters(list.item.reference())
+                    });
                 format!("field{parameters} {self}")
             }
         }
     }
 
-    /// `Err` when the list did not parse.
-    pub(crate) fn parent_type_parameters(self) -> Option<Result<&'db TypeParameterList, ()>> {
-        match self {
+    /// The names of the type parameters of the parent. `Err` has the names that
+    /// parsed when a part of the list did not.
+    pub(crate) fn parent_type_parameters(
+        self,
+    ) -> Result<IndexSet<TypeParameterName>, IndexSet<TypeParameterName>> {
+        let list = match self {
             Self::Field(field) => boxed_type_parameters(field.parent_type_parameters.as_ref()),
             Self::Member((entity, _)) => entity.type_parameters.as_ref().map(|list| {
                 list.as_ref()
@@ -151,7 +157,8 @@ impl<'db> SelectableDefinition<'db> {
                     .map(|list| list.item.reference())
                     .ok_or(())
             }),
-        }
+        };
+        type_parameter_names(list).map_err(|()| parameter_names(list).collect())
     }
 
     /// The type parameters after the name. `Err` when the list did not parse.
@@ -169,26 +176,37 @@ impl<'db> SelectableDefinition<'db> {
         }
     }
 
-    /// The type after `to`, or the type of the member. `Err` when it did not
-    /// parse.
-    pub(crate) fn type_(self) -> Option<Result<&'db WithSpan<TypeAnnotation>, ()>> {
-        match self {
-            Self::Field(field) => field
-                .target_type
-                .as_ref()
-                .map(|target| target.as_ref().ok().ok_or(())),
-            Self::Member((_, member)) => member.type_.reference().wrap_ok().wrap_some(),
-        }
+    /// The type after `to`, or the type of the member.
+    pub(crate) fn type_<TProfile: CompilationProfile>(
+        self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+    ) -> DiagnosticResult<Option<IsoType>> {
+        let annotation = match self {
+            Self::Field(field) => match field.target_type.as_ref() {
+                None => return None.wrap_ok(),
+                Some(target) => target.as_ref().map_err(|()| unparsed_type())?,
+            },
+            Self::Member((_, member)) => member.type_.reference(),
+        };
+        record_type(db, client, field_parameters(self).as_slice(), annotation).map(Some)
     }
 
-    /// The type of the records that a nested selection reads. `Err` when it did
-    /// not parse.
-    pub(crate) fn target_type(self) -> Option<Result<&'db WithSpan<TypeAnnotation>, ()>> {
-        match self.function() {
-            SelectableFunction::Attached | SelectableFunction::SelectMember => self.type_(),
-            SelectableFunction::SelectListMember => {
-                self.type_().map(|list| only_type_argument(list?).ok_or(()))
+    /// The type of the records that a nested selection reads.
+    pub(crate) fn target_type<TProfile: CompilationProfile>(
+        self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+    ) -> DiagnosticResult<Option<IsoType>> {
+        match self {
+            Self::Member((_, member))
+                if self.function() == SelectableFunction::SelectListMember =>
+            {
+                let item = only_type_argument(member.type_.reference());
+                let item = item.ok_or_else(unparsed_type)?;
+                record_type(db, client, field_parameters(self).as_slice(), item).map(Some)
             }
+            Self::Field(_) | Self::Member(_) => self.type_(db, client),
         }
     }
 

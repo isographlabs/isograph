@@ -26,7 +26,7 @@ use crate::check_value::{
     Callee, EnclosingSets, FieldCallee, Scope, SelectionOwner, check_arguments,
 };
 use crate::declaration::{
-    check_type_parameter, invalid_type, resolve_type_with, type_parameter_names, unparsed_type,
+    check_type_parameter, invalid_type, resolve_type_with, type_parameter_names,
 };
 use crate::directive_set::{is_global, written_description};
 use crate::entity_definition::record_key_type;
@@ -87,7 +87,7 @@ pub struct FieldTypeParameters {
     pub own: Box<Slice<TypeParameterName>>,
 }
 
-fn parameter_names(
+pub(crate) fn parameter_names(
     list: Option<Result<&TypeParameterList, ()>>,
 ) -> impl Iterator<Item = TypeParameterName> {
     list.into_iter()
@@ -99,15 +99,16 @@ fn parameter_names(
 pub(crate) fn parent_parameters(
     definition: SelectableDefinition<'_>,
 ) -> IndexSet<TypeParameterName> {
-    parameter_names(definition.parent_type_parameters()).collect()
+    let (Ok(names) | Err(names)) = definition.parent_type_parameters();
+    names
 }
 
 pub(crate) fn field_parameters(
     definition: SelectableDefinition<'_>,
 ) -> IndexSet<TypeParameterName> {
-    parameter_names(definition.parent_type_parameters())
-        .chain(parameter_names(definition.type_parameters()))
-        .collect()
+    let mut names = parent_parameters(definition);
+    names.extend(parameter_names(definition.type_parameters()));
+    names
 }
 
 #[memo]
@@ -154,16 +155,16 @@ pub fn field_type_parameters<TProfile: CompilationProfile>(
     key: SelectableKey,
 ) -> DiagnosticResult<FieldTypeParameters> {
     let definition = field_definition(db, client, key)?;
-    let names = |list: Option<Result<&TypeParameterList, ()>>| {
-        type_parameter_names(list).map_err(|()| {
-            Diagnostic::new(
-                format!("A type parameter list of `{definition}` did not parse."),
-                None,
-            )
-        })
+    let unparsed = || {
+        Diagnostic::new(
+            format!("A type parameter list of `{definition}` did not parse."),
+            None,
+        )
     };
-    let parent = names(definition.parent_type_parameters())?;
-    let mut own = names(definition.type_parameters())?;
+    let parent = definition.parent_type_parameters();
+    let parent = parent.map_err(|_| unparsed())?;
+    let own = type_parameter_names(definition.type_parameters());
+    let mut own = own.map_err(|()| unparsed())?;
     own.retain(|name| !parent.contains(name));
     FieldTypeParameters {
         parent: parent.into_boxed_slice(),
@@ -284,12 +285,11 @@ pub enum LocalOrGlobal {
 pub fn target_detail_of_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    definition: SelectableDefinition<'_>,
+    declaration: &SelectableDeclaration,
 ) -> Option<String> {
-    let target = definition.type_()?.ok()?;
+    let target = declaration.target_type.as_ref()?.as_ref().ok()?;
     if let Some(Ok(_)) = target.item.arguments.as_ref()
-        && let Ok(resolved) =
-            record_type(db, client, field_parameters(definition).as_slice(), target)
+        && let Ok(Some(resolved)) = SelectableDefinition::Field(declaration).type_(db, client)
     {
         return resolved.to_string().wrap_some();
     }
@@ -306,7 +306,7 @@ pub fn field_target<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> Option<DiagnosticResult<IsoType>> {
     field_definition(db, client, field)
-        .and_then(|definition| resolve_field_type(db, client, definition, definition.target_type()))
+        .and_then(|definition| definition.target_type(db, client))
         .transpose()
 }
 
@@ -319,22 +319,8 @@ pub fn field_type<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> Option<DiagnosticResult<IsoType>> {
     field_definition(db, client, field)
-        .and_then(|definition| resolve_field_type(db, client, definition, definition.type_()))
+        .and_then(|definition| definition.type_(db, client))
         .transpose()
-}
-
-fn resolve_field_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    definition: SelectableDefinition<'_>,
-    annotation: Option<Result<&WithSpan<TypeAnnotation>, ()>>,
-) -> DiagnosticResult<Option<IsoType>> {
-    let Some(annotation) = annotation else {
-        return None.wrap_ok();
-    };
-    let annotation = annotation.map_err(|()| unparsed_type())?;
-    let parameters = field_parameters(definition);
-    record_type(db, client, parameters.as_slice(), annotation).map(Some)
 }
 
 #[memo]

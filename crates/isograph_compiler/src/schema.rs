@@ -650,10 +650,15 @@ fn selectable_of_declaration(
 pub(crate) fn selectable_kind_of_declaration(
     definition: SelectableDefinition<'_>,
 ) -> SelectableKind {
-    match definition.type_() {
-        None => SelectableKind::Opaque,
-        Some(target) => {
-            SelectableKind::To(target.ok().map(|annotation| annotation.item.name.item.0))
+    match definition {
+        SelectableDefinition::Field(field) => match field.target_type.as_ref() {
+            None => SelectableKind::Opaque,
+            Some(target) => {
+                SelectableKind::To(target.as_ref().ok().map(|target| target.item.name.item.0))
+            }
+        },
+        SelectableDefinition::Member((_, member)) => {
+            SelectableKind::To(member.type_.item.name.item.0.wrap_some())
         }
     }
 }
