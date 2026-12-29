@@ -11,6 +11,7 @@ use syn::{
 #[derive(Default, deluxe::ParseMetaItem)]
 #[deluxe(default)]
 struct LegacyMemoArgs {
+    #[deluxe(default)]
     raw: bool,
 }
 
