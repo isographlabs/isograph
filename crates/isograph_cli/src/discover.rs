@@ -414,12 +414,6 @@ fn slug(config: &ConfigPath) -> String {
     format!("isograph-{:.16x}", Sha256::digest(path.as_encoded_bytes()))
 }
 
-enum ConfigSyntax {
-    Json,
-    JavaScript,
-    TypeScript,
-}
-
 /// A program that evaluates a `.js` or `.ts` config.
 enum JsRuntime {
     Bun,
@@ -452,11 +446,6 @@ impl JsRuntime {
 }
 
 #[derive(Debug)]
-pub struct UnknownSyntax {
-    pub path: PathBuf,
-}
-
-#[derive(Debug)]
 pub struct NoJsRuntime {
     pub path: PathBuf,
 }
@@ -479,8 +468,6 @@ pub struct JsIo {
 pub enum LoadError {
     #[error("could not read {}: {}", .0.path.display(), .0.source)]
     Unreadable(ConfigNotReadable),
-    #[error("{} is not .json, .js, or .ts", .0.path.display())]
-    UnknownSyntax(UnknownSyntax),
     #[error(
         "loading {} requires {}, {}, or {}",
         .0.path.display(),
@@ -496,15 +483,6 @@ pub enum LoadError {
     /// All errors of the config. Each is on its own line.
     #[error("{}", .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))]
     Invalid(Vec<InvalidConfig>),
-}
-
-fn syntax(path: &Path) -> Option<ConfigSyntax> {
-    match path.extension().and_then(std::ffi::OsStr::to_str) {
-        Some("json") => ConfigSyntax::Json.wrap_some(),
-        Some("js") => ConfigSyntax::JavaScript.wrap_some(),
-        Some("ts") => ConfigSyntax::TypeScript.wrap_some(),
-        _ => None,
-    }
 }
 
 fn on_path(program: &str) -> bool {
@@ -535,33 +513,28 @@ fn first_runtime(config: &Path) -> Option<JsRuntime> {
 const EXPORT_TO_JSON: &str = include_str!("export_to_json.js");
 
 /// Returns the config as JSON text. A `.js` or `.ts` config is evaluated with a
-/// JavaScript runtime.
+/// JavaScript runtime, and every other file is JSON.
 pub fn config_json(config: &ConfigPath) -> Result<ConfigText, LoadError> {
     let path = config.path().as_path();
-    match syntax(path) {
-        Some(ConfigSyntax::Json) => {
-            std::fs::read_to_string(path)
-                .map(ConfigText::Json)
-                .map_err(|source| {
-                    LoadError::Unreadable(ConfigNotReadable {
-                        path: path.to_owned(),
-                        source,
-                    })
-                })
-        }
-        Some(ConfigSyntax::JavaScript | ConfigSyntax::TypeScript) => {
-            let runtime = first_runtime(path).ok_or_else(|| {
-                LoadError::NoJsRuntime(NoJsRuntime {
-                    path: path.to_owned(),
-                })
-            })?;
-            run_js(runtime.reference(), config).map(ConfigText::ScriptOutput)
-        }
-        None => LoadError::UnknownSyntax(UnknownSyntax {
-            path: path.to_owned(),
-        })
-        .wrap_err(),
+    if path
+        .extension()
+        .is_some_and(|extension| extension == "js" || extension == "ts")
+    {
+        let runtime = first_runtime(path).ok_or_else(|| {
+            LoadError::NoJsRuntime(NoJsRuntime {
+                path: path.to_owned(),
+            })
+        })?;
+        return run_js(runtime.reference(), config).map(ConfigText::ScriptOutput);
     }
+    std::fs::read_to_string(path)
+        .map(ConfigText::Json)
+        .map_err(|source| {
+            LoadError::Unreadable(ConfigNotReadable {
+                path: path.to_owned(),
+                source,
+            })
+        })
 }
 
 fn run_js(runtime: &JsRuntime, config: &ConfigPath) -> Result<String, LoadError> {
@@ -932,32 +905,6 @@ mod tests {
         };
         assert_eq!(failed.path, path);
         assert!(failed.stderr.contains("nope"), "{}", failed.stderr);
-    }
-
-    #[test]
-    fn config_json_unknown_extension_is_unknown_syntax() {
-        let dir = temp();
-        let path = dir.path().join("isograph.config.txt");
-        write_file(path.reference(), "{}\n");
-        let err = config_json(config_at(path.reference()).reference())
-            .expect_err("txt is not a config syntax");
-        let LoadError::UnknownSyntax(inner) = err else {
-            panic!("expected UnknownSyntax, got {err}");
-        };
-        assert_eq!(inner.path, path);
-    }
-
-    #[test]
-    fn config_json_no_extension_is_unknown_syntax() {
-        let dir = temp();
-        let path = dir.path().join("isograph.config");
-        write_file(path.reference(), "{}\n");
-        let err = config_json(config_at(path.reference()).reference())
-            .expect_err("no extension is not a config syntax");
-        let LoadError::UnknownSyntax(inner) = err else {
-            panic!("expected UnknownSyntax, got {err}");
-        };
-        assert_eq!(inner.path, path);
     }
 
     #[test]

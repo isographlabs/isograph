@@ -22,7 +22,7 @@ With this config, the compiler reads the `iso` literals of the files in `src` an
 
 The file is named `isograph.config.json`, `isograph.config.js` or `isograph.config.ts`. If one folder contains several of them, the first name in this list wins.
 
-A command uses the nearest config in the current folder or a folder above it. `isograph config-path` prints the path of that config. The flag `--config <path>` names another file. Its name can be different, but its extension must be `.json`, `.js` or `.ts`. The Babel plugin finds only the three standard names.
+A command uses the nearest config in the current folder or a folder above it. `isograph config-path` prints the path of that config. The flag `--config <path>` names another file. Its name can be different. A `.js` or `.ts` file is evaluated, and every other file is read as JSON. The Babel plugin finds only the three standard names.
 
 ## Keys
 
