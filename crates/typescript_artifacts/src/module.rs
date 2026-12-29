@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::NumberLiteralText;
+use common_lang_types::{DescriptionValue, NumberLiteralText};
 use isograph_parser::Boolean;
 
 use crate::identifier::{Identifier, PropertyName};
@@ -130,7 +130,7 @@ pub(crate) enum TypeScriptType {
     /// `A | B`
     Union(Vec<TypeScriptType>),
     /// `{ readonly <name>: <type>; ... }`. A key is the name of a member.
-    Object(BTreeMap<MemberKey, TypeScriptType>),
+    Object(BTreeMap<MemberKey, Member>),
     /// `typeof <a>.<b><Args>`
     TypeofQuery(TypeofQuery),
     /// `<object>[<index>]`
@@ -163,6 +163,22 @@ pub(crate) struct FunctionType {
 pub(crate) enum MemberKey {
     Named(PropertyName),
     Computed(Identifier),
+}
+
+/// A description prints as a JSDoc comment above the member.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Member {
+    pub description: Option<DescriptionValue>,
+    pub type_: TypeScriptType,
+}
+
+impl Member {
+    pub(crate) fn undescribed(type_: TypeScriptType) -> Self {
+        Self {
+            description: None,
+            type_,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

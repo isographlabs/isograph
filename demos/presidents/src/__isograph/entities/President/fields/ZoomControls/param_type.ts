@@ -4,6 +4,7 @@ import type { PresidentId } from '../../../../types';
 
 export type President__ZoomControls__param = {
   readonly data: ReadonlyCell<{
+    /** Reopening the portrait restores its original size. */
     readonly zoom: President__zoom__output_type;
   }>;
   readonly parameters: {};

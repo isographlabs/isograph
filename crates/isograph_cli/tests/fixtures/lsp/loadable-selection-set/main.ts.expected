@@ -8,7 +8,7 @@ export const friend = iso(`
   field User.friend(id: Number) to User
 `)(read);
 export const name = iso(`
-  field User.name
+  field User.name @description("The full name.")
 `)(read);
 iso(`
   fn(id: Number) => match user(id) {

@@ -4,7 +4,7 @@
 mod tests;
 mod type_aliases;
 
-use common_lang_types::{Diagnostic, DiagnosticResult};
+use common_lang_types::{DescriptionValue, Diagnostic, DiagnosticResult};
 use intern::Lookup;
 use isograph_parser::Boolean;
 use prelude::Postfix;
@@ -28,6 +28,7 @@ use swc_ecma_ast::{
 };
 use swc_ecma_codegen::text_writer::JsWriter;
 use swc_ecma_codegen::{Config, Emitter, Node};
+use swc_ecma_visit::{VisitMut, VisitMutWith};
 
 use crate::identifier::{Identifier, PropertyName};
 use crate::module::{
@@ -69,9 +70,23 @@ pub(crate) fn print(module: &mut TypeScriptModule) -> DiagnosticResult<String> {
     })
 }
 
+/// The text of a type has no descriptions.
 pub(crate) fn type_text(type_: &TypeScriptType) -> DiagnosticResult<String> {
-    emitted(ts_type(type_).reference())
+    let mut type_ = ts_type(type_);
+    type_.visit_mut_with(&mut RemoveDescriptions);
+    emitted(type_.reference())
         .map_err(|error| Diagnostic::new(format!("A type could not be printed: {error}"), None))
+}
+
+/// Removes the comments of `member_head`, which end with a line break.
+struct RemoveDescriptions;
+
+impl VisitMut for RemoveDescriptions {
+    fn visit_mut_ident(&mut self, name: &mut Ident) {
+        if let Some((_, head)) = name.sym.rsplit_once('\n') {
+            name.sym = head.to();
+        }
+    }
 }
 
 fn emitted(node: &impl Node) -> std::io::Result<String> {
@@ -329,22 +344,19 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
                     .collect(),
             }))
         }
-        TypeScriptType::Object(properties) => TsType::TsTypeLit(TsTypeLit {
+        TypeScriptType::Object(members) => TsType::TsTypeLit(TsTypeLit {
             span: DUMMY_SP,
-            members: properties
+            members: members
                 .iter()
-                .map(|(name, type_)| {
+                .map(|(key, member)| {
                     TsTypeElement::TsPropertySignature(TsPropertySignature {
                         span: DUMMY_SP,
-                        readonly: true,
-                        key: Expr::Ident(match name {
-                            MemberKey::Named(property) => ident_name(property.dereference()).to(),
-                            MemberKey::Computed(key) => ident(key.dereference()),
-                        })
-                        .boxed(),
-                        computed: matches!(name, MemberKey::Computed(_)),
+                        readonly: false,
+                        key: Expr::Ident(member_head(key.dereference(), member.description))
+                            .boxed(),
+                        computed: false,
                         optional: false,
-                        type_ann: type_annotation(type_).wrap_some(),
+                        type_ann: type_annotation(member.type_.reference()).wrap_some(),
                     })
                 })
                 .collect(),
@@ -410,6 +422,34 @@ fn ts_type(ty: &TypeScriptType) -> Box<TsType> {
         }),
     }
     .boxed()
+}
+
+/// The text in front of the `:` of a member, as one identifier. SWC prints an
+/// identifier unchanged, but it prints no line break after a block comment.
+/// `extract_shared_types` compares the text, so equal members share a type.
+fn member_head(key: MemberKey, description: Option<DescriptionValue>) -> Ident {
+    let comment = description.map_or_else(String::new, js_doc);
+    let head = match key {
+        MemberKey::Named(property) => format!("{comment}readonly {}", property.as_str()),
+        MemberKey::Computed(key) => format!("{comment}readonly [{}]", key.as_str()),
+    };
+    Ident::new_no_ctxt(head.to(), DUMMY_SP)
+}
+
+fn js_doc(description: DescriptionValue) -> String {
+    // `*/` ends a comment, and an `@` after whitespace starts a JSDoc tag.
+    // Markdown does not show the `\` in front of `/` or `@`.
+    let text = description
+        .lookup()
+        .replace("*/", "*\\/")
+        .split_inclusive(char::is_whitespace)
+        .flat_map(|word| [if word.starts_with('@') { "\\" } else { "" }, word])
+        .collect::<String>();
+    if text.contains('\n') {
+        format!("/**\n * {}\n */\n", text.replace('\n', "\n * "))
+    } else {
+        format!("/** {text} */\n")
+    }
 }
 
 fn type_args(args: &[TypeScriptType]) -> Option<Box<TsTypeParamInstantiation>> {

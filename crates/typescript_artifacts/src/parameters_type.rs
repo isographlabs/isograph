@@ -8,7 +8,7 @@ use common_lang_types::DiagnosticResult;
 use intern::Lookup;
 use isograph_compiler::{
     ArgumentDefinition, ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb,
-    SelectableKey, field_argument_definitions, field_argument_names,
+    SelectableKey, field_argument_definitions, field_argument_names, parameter_descriptions,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -52,9 +52,11 @@ where
     TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
 {
     let mut imports = ModuleImports::default();
+    let descriptions = parameter_descriptions(db, client, field);
     let parameters = definitions.iter().map(|definition| {
         let name = definition.name.lookup().parse::<PropertyName>()?;
-        (name, definition.type_.clone_err()?).wrap_ok()
+        let description = descriptions.get(definition.name.reference()).copied();
+        (name, description, definition.type_.clone_err()?).wrap_ok()
     });
     let name = imports.identifier(LocalName::FieldType((field, FieldArtifact::ParametersType)))?;
     let aliased = typescript_parameters(field, parameters, &mut imports)?;

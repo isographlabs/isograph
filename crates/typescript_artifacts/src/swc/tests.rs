@@ -1,5 +1,7 @@
 use std::collections::BTreeMap;
 
+use common_lang_types::DescriptionValue;
+use intern::string_key::Intern;
 use prelude::Postfix;
 
 use super::print;
@@ -7,8 +9,8 @@ use crate::identifier::{Identifier, PropertyName};
 use crate::imports::{LocalName, ResolvedImports};
 use crate::module::{
     AsExpression, ConditionalType, Expression, FunctionSignature, FunctionType, Import,
-    ImportClause, ImportKind, IndexedAccess, MemberKey, ThrowingFunction, TypeAlias, TypeParam,
-    TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
+    ImportClause, ImportKind, IndexedAccess, Member, MemberKey, ThrowingFunction, TypeAlias,
+    TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
 };
 use crate::names::GeneratedModule;
 
@@ -174,6 +176,26 @@ fn a_deep_type_used_once_splits_without_losing_any_layers() {
 }
 
 #[test]
+fn the_text_of_a_description_neither_ends_its_comment_nor_starts_a_tag() {
+    let name = MemberKey::Named("name".parse::<PropertyName>().expect("name is a legal key"));
+    let member = Member {
+        description: "Not */, @id or `@id`.\n* An item"
+            .intern()
+            .to::<DescriptionValue>()
+            .wrap_some(),
+        type_: named("A"),
+    };
+    let object = TypeScriptType::Object(BTreeMap::from([(name, member)]));
+    let (_, output) =
+        crate::printed(module("Result", vec![], object)).expect("the test module prints");
+
+    assert_eq!(
+        output,
+        "export type Result = {\n  /**\n   * Not *\\/, \\@id or `@id`.\n   * * An item\n   */\n  readonly name: A;\n};\n"
+    );
+}
+
+#[test]
 fn the_artifact_formatter_preserves_75_nested_selection_sets() {
     let next = MemberKey::Named("next".parse::<PropertyName>().expect("next is a legal key"));
     let label = MemberKey::Named(
@@ -183,11 +205,12 @@ fn the_artifact_formatter_preserves_75_nested_selection_sets() {
     );
     let leaf = TypeScriptType::Object(BTreeMap::from([(
         label,
-        TypeScriptType::Keyword(TypeScriptKeyword::String),
+        Member::undescribed(TypeScriptType::Keyword(TypeScriptKeyword::String)),
     )]));
     let data = (0..75).fold(leaf, |inner, _| {
         let reader = TypeScriptType::typeof_query(id("read"), vec![], inner.wrap_vec());
-        TypeScriptType::Object(BTreeMap::from([(next, apply("ReturnType", reader))]))
+        let member = Member::undescribed(apply("ReturnType", reader));
+        TypeScriptType::Object(BTreeMap::from([(next, member)]))
     });
     let (_, output) = crate::printed(module("Data", vec![], data))
         .expect("the nested selection type is valid TypeScript");

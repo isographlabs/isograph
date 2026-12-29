@@ -81,6 +81,7 @@ This file has a TypeScript type for each entity. [Types and fields](../fields.md
 ```ts title="src/__isograph/types.ts"
 export type Kennel = {
   readonly number: number;
+  /** The date in the format 2026-12-31. */
   readonly pickup: string;
 } & {
   readonly [nominal]: readonly ['Kennel'];
@@ -109,6 +110,8 @@ export type Pet__Avatar__param = {
 ```
 
 `parameters_type.ts` has the type of the parameters. It exists only for a field that has parameters.
+
+As in `types.ts`, a key has its `@description` as a comment above it. A key of `data` has the description of the field that it selects, so TypeScript shows it on hover of `name` in `useCell(data).name`. A key in `parameters_type.ts` has the description of its parameter.
 
 `output_type.ts` has the type that a selection of the field receives. The compiler does not know what a function returns, so the file imports the function and lets TypeScript infer the type.
 

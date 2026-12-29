@@ -1059,6 +1059,50 @@ fn the_members_of_an_object_type_are_in_byte_order_of_their_names() {
 }
 
 #[test]
+fn a_key_has_the_description_of_the_field_the_parameter_or_the_record_key() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        r#"
+            iso(`struct User { name: String @description("A name.") }`);
+            export const user = iso(`
+                field Root.user(id: Number @description("An ID.")) to User @description("A user.")
+            `)(() => null);
+            export const Page = iso(`field Root.Page { friend: user(1) { name } }`)(() => null);
+            iso(`fn() => { user(1) }`);
+        "#,
+    )]);
+    let loadable = in_loadable("fn() => { user(1) }", "loadable.ts");
+    for (path, comment, key) in [
+        (
+            "entities/Root/fields/Page/param_type.ts",
+            "/** A user. */",
+            "friend",
+        ),
+        (
+            "entities/Root/fields/Page/param_type.ts",
+            "/** A name. */",
+            "name",
+        ),
+        (loadable.as_str(), "/** A user. */", "user"),
+        (
+            "entities/Root/fields/user/parameters_type.ts",
+            "/** An ID. */",
+            "id",
+        ),
+        ("types.ts", "/** A name. */", "name"),
+    ] {
+        let text = text_at(artifacts.as_slice(), path);
+        let mut lines = text.lines().map(str::trim_start);
+        assert!(lines.any(|line| line == comment), "{text}");
+        let member = lines.next().expect("a member follows the comment");
+        assert!(
+            member.starts_with(format!("readonly {key}: ").as_str()),
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn a_selection_set_with_one_selection_is_a_cell_of_an_object_type_with_one_member() {
     let artifacts = generated(&[(
         HOME_PAGE,

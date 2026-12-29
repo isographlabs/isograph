@@ -7,8 +7,8 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile, SelectionName,
-    VariableName, VariantName,
+    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile,
+    SelectionName, VariableName, VariantName,
 };
 use indexmap::{IndexSet, set::Slice};
 use intern::string_key::Intern;
@@ -29,7 +29,7 @@ use crate::check_value::{
 use crate::declaration::{
     check_type_parameter, invalid_type, resolve_type_with, type_parameter_names, unparsed_type,
 };
-use crate::directive_set::is_global;
+use crate::directive_set::{is_global, written_description};
 use crate::entity_definition::record_key_type;
 use crate::resolve_selection::{
     SelectedField, enum_variants, field_key, field_parents, literal_with_key, record_type,
@@ -129,6 +129,23 @@ pub fn field_value_parameters<TProfile: CompilationProfile>(
     let literal = field_literal(db, client, key)?;
     let list = literal.item.variable_definitions()?;
     list.item.reference().wrap_some()
+}
+
+#[memo]
+pub fn parameter_descriptions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> BTreeMap<VariableName, DescriptionValue> {
+    field_value_parameters(db, client, field)
+        .into_iter()
+        .flat_map(|list| items_that_parsed(list.0.reference()))
+        .filter_map(|parameter| {
+            let parameter = parameter.item.reference();
+            let description = written_description(parameter.directive_set.as_ref())?;
+            (parameter.name.item.0, description).wrap_some()
+        })
+        .collect()
 }
 
 #[memo]

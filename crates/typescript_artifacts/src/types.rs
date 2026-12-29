@@ -1,7 +1,9 @@
+use std::collections::BTreeMap;
+
 use common_lang_types::{Diagnostic, DiagnosticResult};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, entity_host_shape,
-    entity_names,
+    entity_names, keys_for_entity,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -28,7 +30,17 @@ where
         .filter(|name| native_type(name.dereference()).is_none())
         .map(|name| {
             let entity = entity_host_shape(db, client, name)?;
-            iso_type_alias(name, entity.reference(), &mut imports).map_err(Diagnostic::from)
+            let key_descriptions = keys_for_entity(db, client, name)
+                .iter()
+                .filter_map(|key| (key.name, key.description?).wrap_some())
+                .collect::<BTreeMap<_, _>>();
+            iso_type_alias(
+                name,
+                entity.reference(),
+                key_descriptions.reference(),
+                &mut imports,
+            )
+            .map_err(Diagnostic::from)
         })
         .collect::<DiagnosticResult<Vec<_>>>()?;
     let file = GeneratedModule::Types;

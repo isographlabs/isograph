@@ -6,10 +6,13 @@ import type { Term__Lineage__output_type } from './output_type';
 
 export type Term__Lineage__param = {
   readonly data: ReadonlyCell<{
+    /** Selecting the portrait opens that president’s gallery. */
     readonly Card: Term__Card__output_type;
+    /** Washington has no predecessor, so the lookup returns None. */
     readonly predecessor: ReturnType<
       typeof Term__predecessor__read<{
         readonly Some: {
+          /** Each card loads its predecessor, one at a time, back to Washington. */
           readonly Lineage: Term__Lineage__output_type;
         } | null;
       }>

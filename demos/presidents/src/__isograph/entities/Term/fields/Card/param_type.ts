@@ -7,17 +7,25 @@ import type { Name, President, Term, TermId } from '../../../../types';
 
 export type Term__Card__param = {
   readonly data: ReadonlyCell<{
+    /** Washington is 1. The two Cleveland presidencies are 22 and 24. */
     readonly id: TermId;
+    /** Picked once for each record, so it stays the same while the page is open. */
     readonly luckyNumber: every_type__luckyNumber__output_type<Term>;
+    /** Cleveland held office as the 22nd and 24th president. */
     readonly president: {
+      /** Only an ID sends a request. A record is there at once. */
       readonly fetch: ReturnType<
         typeof PresidentRef__fetch__read<{
+          /** The image stays hidden until it has finished loading. */
           readonly Portrait: President__Portrait__output_type;
+          /** Picked once for each record, so it stays the same while the page is open. */
           readonly luckyNumber: every_type__luckyNumber__output_type<President>;
+          /** The gallery and browser tab use the same name. */
           readonly name: Name;
         }>
       >;
     };
+    /** Washington’s term reads 1789–1797. Garfield’s reads 1881. */
     readonly yearsInOffice: ReturnType<
       typeof Term__yearsInOffice__read<string>
     >;

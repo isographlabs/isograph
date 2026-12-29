@@ -15,11 +15,15 @@ export default (globals: {
     globals,
     null,
   ) as ItemCleanupPair<{
+    /** The endpoint returns everyone, and only the presidents with these IDs stay. */
     readonly presidents: ReturnType<
       typeof Root__presidents__read<{
+        /** Cleveland has two, 22 and 24. Everyone else in the collection has one. */
         readonly terms: ReadonlyArray<{
+          /** Only an ID sends a request. A record is there at once. */
           readonly fetch: ReturnType<
             typeof TermRef__fetch__read<{
+              /** Selecting the portrait opens that president’s gallery. */
               readonly Card: Term__Card__output_type;
             }>
           >;

@@ -2,11 +2,13 @@ import type { nominal } from '@isograph/runtime';
 import type { ResponseCache as ResponseCache__entity } from '../data-layer/fetchCache.ts';
 
 export type Assassination = {
+  /** The person who shot the president. */
   readonly assassin: Name;
 } & {
   readonly [nominal]: readonly ['Assassination'];
 };
 export type Connection<T> = {
+  /** The edges stay in the order of the list. */
   readonly edges: ReadonlyArray<Edge<T>>;
   readonly pageInfo: PageInfo;
 } & {
@@ -16,8 +18,11 @@ export type Cursor = string & {
   readonly [nominal]: readonly ['Cursor'];
 };
 export type Death = {
+  /** Garfield died on September 19, 1881. Arthur took office the next day. */
   readonly date: string;
+  /** Garfield died from a gunshot wound more than two months after the shooting. */
   readonly reason: DeathReason;
+  /** The vice president who took office. */
   readonly successorName: Name;
 } & {
   readonly [nominal]: readonly ['Death'];
@@ -36,6 +41,7 @@ export type Edge<$T> = {
   readonly [nominal]: readonly ['Edge', (value: $T) => $T];
 };
 export type Medical = {
+  /** Harding’s cause of death appears as “Likely a heart attack”. */
   readonly reason: string;
 } & {
   readonly [nominal]: readonly ['Medical'];
@@ -66,7 +72,9 @@ export type Option<$2$T> =
     readonly [nominal]: readonly ['Option', (value: $2$T) => $2$T];
   };
 export type PageInfo = {
+  /** The next page starts after this cursor. An empty page has none. */
   readonly endCursor: Option<Cursor>;
+  /** False on the last page. */
   readonly hasNextPage: boolean;
   readonly hasPreviousPage: boolean;
   readonly startCursor: Option<Cursor>;
@@ -75,9 +83,13 @@ export type PageInfo = {
 };
 export type President = {
   readonly id: PresidentId;
+  /** The gallery and browser tab use the same name. */
   readonly name: Name;
+  /** A full phrase, such as Painted by Gilbert Stuart in 1803. */
   readonly portraitCredit: string;
+  /** The URL points to the WebP portrait bundled with the demo. */
   readonly portraitUrl: string;
+  /** Cleveland has two, 22 and 24. Everyone else in the collection has one. */
   readonly terms: ReadonlyArray<TermRef>;
 } & {
   readonly [nominal]: readonly ['President'];
@@ -93,7 +105,9 @@ export type PresidentRef = {
   readonly value: President;
 };
 export type Resignation = {
+  /** The resignation took effect the day after Nixon announced it. */
   readonly effectiveDate: string;
+  /** The National Archives hosts a scan of the signed letter. */
   readonly letterUrl: string;
 } & {
   readonly [nominal]: readonly ['Resignation'];
@@ -122,9 +136,12 @@ export type SourcePosition = {
 };
 export type Term = {
   readonly end: Year;
+  /** Washington is 1. The two Cleveland presidencies are 22 and 24. */
   readonly id: TermId;
+  /** Cleveland held office as the 22nd and 24th president. */
   readonly president: PresidentRef;
   readonly start: Year;
+  /** Winning reelection continues the same term in this collection. */
   readonly termEnd: TermEnd;
 } & {
   readonly [nominal]: readonly ['Term'];

@@ -26,8 +26,13 @@ fn printed(item: TypeScriptItem) -> String {
 }
 
 fn alias(name: &str, entity: &NamedEntity) -> String {
-    let item = iso_type_alias(name.intern().to(), entity, &mut ModuleImports::default())
-        .expect("the fixture uses valid member and type names");
+    let item = iso_type_alias(
+        name.intern().to(),
+        entity,
+        &BTreeMap::new(),
+        &mut ModuleImports::default(),
+    )
+    .expect("the fixture uses valid member and type names");
     printed(item)
 }
 
@@ -270,6 +275,7 @@ fn parameter_alias(parameters: &[Parameter]) -> String {
     let parameters = parameters.iter().map(|parameter| {
         (
             parameter.name.lookup().parse::<PropertyName>()?,
+            None,
             parameter.type_.reference(),
         )
             .wrap_ok()

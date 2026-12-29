@@ -6,7 +6,7 @@ use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, FieldSelf, HostLanguage, IsographDb,
     NestedSelectionSet, ReaderBody, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
     SelectableFunction, SelectableKey, SelectedTarget, field_argument_names, field_function,
-    field_self, record_id_type, selectable_reader_selection_set,
+    field_self, record_id_type, selectable_named, selectable_reader_selection_set,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -16,7 +16,7 @@ use crate::imports::{ImportedName, LocalName, ModuleImports, RuntimeTypeName, Ty
 use crate::iso_type::typescript_entity_type;
 use crate::loadable::loadable_function_type;
 use crate::module::{
-    MemberKey, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
+    Member, MemberKey, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
     TypeScriptType,
 };
 use crate::names::{FieldArtifact, GeneratedModule, PROPERTY_KEY, RECORD, RETURN_TYPE};
@@ -78,9 +78,9 @@ where
         type_params,
         name,
         aliased: TypeScriptType::Object(BTreeMap::from([
-            property("data", data_type)?,
-            property("parameters", parameters_type)?,
-            property("self", self_type)?,
+            property("data", Member::undescribed(data_type))?,
+            property("parameters", Member::undescribed(parameters_type))?,
+            property("self", Member::undescribed(self_type))?,
         ])),
     })
     .wrap_vec();
@@ -126,8 +126,18 @@ fn object_type<TProfile: CompilationProfile>(
             .0
             .iter()
             .map(|(alias, selection)| {
+                let description = match selection {
+                    ReaderSelectionItem::Field(field) => {
+                        selectable_named(db, client, field.name)
+                            .clone_err()?
+                            .description
+                    }
+                    ReaderSelectionItem::Variant(_)
+                    | ReaderSelectionItem::SelectionSet(_)
+                    | ReaderSelectionItem::Loadable(_) => None,
+                };
                 let type_ = item_type(db, client, owner, selection, imports)?;
-                property(alias.lookup(), type_).map_err(Diagnostic::from)
+                property(alias.lookup(), Member { description, type_ }).map_err(Diagnostic::from)
             })
             .collect::<DiagnosticResult<BTreeMap<_, _>>>()?,
     )
@@ -174,11 +184,8 @@ fn empty_object(imports: &mut ModuleImports) -> Result<TypeScriptType, Identifie
     .wrap_ok()
 }
 
-fn property(
-    name: &str,
-    type_: TypeScriptType,
-) -> Result<(MemberKey, TypeScriptType), NotIdentifierNameError> {
-    (MemberKey::Named(name.parse::<PropertyName>()?), type_).wrap_ok()
+fn property(name: &str, member: Member) -> Result<(MemberKey, Member), NotIdentifierNameError> {
+    (MemberKey::Named(name.parse::<PropertyName>()?), member).wrap_ok()
 }
 
 fn nested_type<TProfile: CompilationProfile>(

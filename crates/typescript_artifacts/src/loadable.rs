@@ -13,8 +13,9 @@ use crate::built_in::ROOT_VALUE;
 use crate::identifier::{Identifier, PropertyName};
 use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, TypeOwner};
 use crate::module::{
-    ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, MemberExpression,
-    MemberKey, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType, TypedName,
+    ArrowFunction, AsExpression, CallExpression, Expression, FunctionType, Member,
+    MemberExpression, MemberKey, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType,
+    TypedName,
 };
 use crate::names::{GeneratedFile, GeneratedModule, STEPS, loadable_hash, record_plan_hash};
 use crate::param_type::item_type;
@@ -156,7 +157,7 @@ fn globals_parameter<TProfile: CompilationProfile>(
             };
             (
                 MemberKey::Named(name.lookup().parse::<PropertyName>()?),
-                imports.iso_type(TypeOwner::Loadable, type_)?,
+                Member::undescribed(imports.iso_type(TypeOwner::Loadable, type_)?),
             )
                 .wrap_ok()
         })

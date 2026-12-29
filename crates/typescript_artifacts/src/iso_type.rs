@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::DiagnosticResult;
+use common_lang_types::{DescriptionValue, DiagnosticResult};
 use intern::Lookup;
 use iso_types::{
     EntityName, EntityType, IsoType, NamedEntity, Payload, Shape, ValueKeyName, VariantName,
@@ -11,7 +11,7 @@ use crate::built_in::{NativeType, native_type};
 use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
 use crate::imports::{LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
 use crate::module::{
-    FunctionType, MemberKey, RenamedTypeAlias, TypeAlias, TypeParam, TypeScriptItem,
+    FunctionType, Member, MemberKey, RenamedTypeAlias, TypeAlias, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptType, TypedName,
 };
 use crate::names::{READONLY_ARRAY, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE, variant_tag};
@@ -69,6 +69,7 @@ pub(crate) fn wrapper_form(payload: Option<EntityName>) -> WrapperForm {
 pub(crate) fn iso_type_alias(
     name: EntityName,
     entity: &NamedEntity,
+    key_descriptions: &BTreeMap<ValueKeyName, DescriptionValue>,
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptItem, IdentifierError> {
     let owner = TypeOwner::Entity(name);
@@ -98,10 +99,10 @@ pub(crate) fn iso_type_alias(
                     WrapperForm::BrandedPrimitive => imports.iso_type(owner, ty)?,
                     WrapperForm::Object => TypeScriptType::Object(BTreeMap::from([(
                         MemberKey::Named(WRAPPER_VALUE.parse::<PropertyName>()?),
-                        imports.iso_type(owner, ty)?,
+                        Member::undescribed(imports.iso_type(owner, ty)?),
                     )])),
                 },
-                Payload::Record(fields) => record(fields, owner, imports)?,
+                Payload::Record(fields) => record(fields, key_descriptions, owner, imports)?,
             };
             branded(name, type_params.as_slice(), body, imports)?
         }
@@ -137,11 +138,11 @@ fn tagged_value(
     TypeScriptType::Object(BTreeMap::from([
         (
             MemberKey::Named(VARIANT_KIND.parse::<PropertyName>()?),
-            TypeScriptType::StringLiteral(tag),
+            Member::undescribed(TypeScriptType::StringLiteral(tag)),
         ),
         (
             MemberKey::Named(VARIANT_VALUE.parse::<PropertyName>()?),
-            value,
+            Member::undescribed(value),
         ),
     ]))
     .wrap_ok()
@@ -149,14 +150,19 @@ fn tagged_value(
 
 fn record(
     fields: &BTreeMap<ValueKeyName, IsoType>,
+    descriptions: &BTreeMap<ValueKeyName, DescriptionValue>,
     owner: TypeOwner,
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {
     fields
         .iter()
         .map(|(key, ty)| {
+            let member = Member {
+                description: descriptions.get(key).copied(),
+                type_: imports.iso_type(owner, ty)?,
+            };
             let key = MemberKey::Named(key.lookup().parse::<PropertyName>()?);
-            (key, imports.iso_type(owner, ty)?).wrap_ok()
+            (key, member).wrap_ok()
         })
         .collect::<Result<_, _>>()
         .map(TypeScriptType::Object)
@@ -223,21 +229,23 @@ fn branded(
     })?;
     let brand = TypeScriptType::Object(BTreeMap::from([(
         MemberKey::Computed(imports.runtime_type_identifier(RuntimeTypeName::Nominal)?),
-        TypeScriptType::UnlabelledTuple(tuple),
+        Member::undescribed(TypeScriptType::UnlabelledTuple(tuple)),
     )]));
     TypeScriptType::Intersection(vec![body, brand]).wrap_ok()
 }
 
 pub(crate) fn typescript_parameters<'a>(
     field: isograph_compiler::SelectableKey,
-    parameters: impl Iterator<Item = DiagnosticResult<(PropertyName, &'a IsoType)>>,
+    parameters: impl Iterator<
+        Item = DiagnosticResult<(PropertyName, Option<DescriptionValue>, &'a IsoType)>,
+    >,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
     parameters
         .map(|parameter| {
-            let (name, type_) = parameter?;
+            let (name, description, type_) = parameter?;
             let type_ = imports.iso_type(TypeOwner::Field(field), type_)?;
-            (MemberKey::Named(name), type_).wrap_ok()
+            (MemberKey::Named(name), Member { description, type_ }).wrap_ok()
         })
         .collect::<Result<_, _>>()
         .map(TypeScriptType::Object)

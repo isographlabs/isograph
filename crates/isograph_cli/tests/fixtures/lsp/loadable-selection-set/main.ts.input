@@ -1,7 +1,7 @@
 export const User = iso(`entity User`)<null>();
 export const user = iso(`field Root.user(id: Number) to Option<User>`)(read);
 export const friend = iso(`field User.friend(id: Number) to User`)(read);
-export const name = iso(`field User.name`)(read);
+export const name = iso(`field User.name @description("The full name.")`)(read);
 iso(`fn( id:Number )=>match user( id ) { Some => { friend( id ) { name } }, None => {} }`);
 iso(`fn(id: Number) => user(id) { when Some { name,  } }`);
 iso(`fn( id:Number )=>{ user( id ) { when Some { name } }, me: user( 1 ) }`);

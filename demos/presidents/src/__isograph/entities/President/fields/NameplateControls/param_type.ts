@@ -4,6 +4,7 @@ import type { PresidentId } from '../../../../types';
 
 export type President__NameplateControls__param = {
   readonly data: ReadonlyCell<{
+    /** Both terms of the same president share one favorite. */
     readonly isFavorite: President__isFavorite__output_type;
   }>;
   readonly parameters: {};
