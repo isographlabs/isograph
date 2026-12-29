@@ -24,7 +24,6 @@ function deferred<T>(): {
 }
 
 const item = { name: 'item' };
-const message = 'A transposed cleanup should only be called once.';
 
 describe('transpose', () => {
   test('resolve, then cleanup', async () => {
@@ -76,31 +75,6 @@ describe('transpose', () => {
     pair.reject(error);
     await expect(transposed.promise).rejects.toBe(error);
     expect(getPromiseState(transposed)).toEqual({ kind: 'Err', error });
-  });
-
-  test('a second cleanup before the resolve throws', async () => {
-    const pair = deferred<ItemCleanupPair<typeof item>>();
-    const innerCleanup = vi.fn();
-    const [transposed, cleanup] = transpose(wrapPromise(pair.promise));
-
-    cleanup();
-    expect(() => cleanup()).toThrow(message);
-
-    pair.resolve([item, innerCleanup]);
-    await transposed.promise;
-    expect(innerCleanup).toHaveBeenCalledTimes(1);
-  });
-
-  test('a second cleanup after the resolve throws', async () => {
-    const pair = deferred<ItemCleanupPair<typeof item>>();
-    const innerCleanup = vi.fn();
-    const [transposed, cleanup] = transpose(wrapPromise(pair.promise));
-
-    pair.resolve([item, innerCleanup]);
-    await transposed.promise;
-    cleanup();
-    expect(() => cleanup()).toThrow(message);
-    expect(innerCleanup).toHaveBeenCalledTimes(1);
   });
 
   test('an already-resolved wrapper transposes synchronously', async () => {

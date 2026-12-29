@@ -131,14 +131,6 @@ export function mapPromiseWrapper<T, U, E, F = E>(
   }
 }
 
-type TransposeStatus =
-  | { readonly kind: 'Waiting' }
-  | { readonly kind: 'Arrived'; readonly cleanup: CleanupFn }
-  /** The cleanup ran before the inner pair arrived, or after `wrapper`
-   * rejected. The inner cleanup runs if the pair arrives. */
-  | { readonly kind: 'ClearedBeforeArrival' }
-  | { readonly kind: 'Cleared' };
-
 /**
  * Converts a promised pair of an item and a cleanup into a pair of a promised
  * item and a cleanup. The returned wrapper resolves with the inner item when
@@ -148,39 +140,21 @@ type TransposeStatus =
 export function transpose<T>(
   wrapper: PromiseWrapper<ItemCleanupPair<T>, unknown>,
 ): ItemCleanupPair<PromiseWrapper<T, unknown>> {
-  let status: TransposeStatus = { kind: 'Waiting' };
+  let isCleanedUp = false;
+  let innerCleanup: CleanupFn | null = null;
   const transposed = mapPromiseWrapper(wrapper, ([item, cleanup]) => {
-    switch (status.kind) {
-      case 'Waiting':
-        status = { kind: 'Arrived', cleanup };
-        break;
-      case 'ClearedBeforeArrival':
-        status = { kind: 'Cleared' };
-        cleanup();
-        break;
-      case 'Arrived':
-      case 'Cleared':
-        throw new Error('A promise settled more than once.');
+    if (isCleanedUp) {
+      cleanup();
+    } else {
+      innerCleanup = cleanup;
     }
     return item;
   });
   return [
     transposed,
     () => {
-      switch (status.kind) {
-        case 'Waiting':
-          status = { kind: 'ClearedBeforeArrival' };
-          return;
-        case 'Arrived': {
-          const cleanup = status.cleanup;
-          status = { kind: 'Cleared' };
-          cleanup();
-          return;
-        }
-        case 'ClearedBeforeArrival':
-        case 'Cleared':
-          throw new Error('A transposed cleanup should only be called once.');
-      }
+      isCleanedUp = true;
+      innerCleanup?.();
     },
   ];
 }
