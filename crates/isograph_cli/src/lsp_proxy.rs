@@ -338,20 +338,12 @@ fn record_notification(state: &mut ProxyState, notification: &Notification) {
     }
 }
 
-/// Applies a full-sync change: one content change with no range. The daemon
-/// ignores any other change, and so does this.
+/// With full sync, each change has the whole text.
 fn record_change(state: &mut ProxyState, params: lsp_types::DidChangeTextDocumentParams) {
-    let Ok([change]) =
-        <[lsp_types::TextDocumentContentChangeEvent; 1]>::try_from(params.content_changes)
-    else {
-        return;
-    };
-    if change.range.is_some() {
-        return;
-    }
-    if let Some(document) = state
-        .documents
-        .get_mut(params.text_document.uri.reference())
+    if let Some(change) = params.content_changes.into_iter().next_back()
+        && let Some(document) = state
+            .documents
+            .get_mut(params.text_document.uri.reference())
     {
         document.version = params.text_document.version;
         document.text = change.text;

@@ -298,7 +298,7 @@ The compiler reads through `file_contents` as its own client, `compiler_client`,
 
 ## Dispatch
 
-`DiskScan` calls `set_disk_file` for each file whose text changed, and `remove_disk_file` for each file that disappeared. `DidOpenTextDocument` calls `open_editor_buffer` with the language of the document, and `DidChangeTextDocument` (one change, no range) calls `set_editor_buffer`, both for the notification's client. `DidCloseTextDocument` calls `remove_editor_buffer`. `ClientConnectionEvent::Gone` calls `remove_editor_buffers_of_client`. An LSP notification carries the `ClientId` of its connection. `handle` drops a notification from a client not in `LiveSessions`. `Quit` returns `Kill`.
+`DiskScan` calls `set_disk_file` for each file whose text changed, and `remove_disk_file` for each file that disappeared. `DidOpenTextDocument` calls `open_editor_buffer` with the language of the document, and `DidChangeTextDocument` calls `set_editor_buffer` with the text of its last change, both for the notification's client. `DidCloseTextDocument` calls `remove_editor_buffer`. `ClientConnectionEvent::Gone` calls `remove_editor_buffers_of_client`. An LSP notification carries the `ClientId` of its connection. `handle` drops a notification from a client not in `LiveSessions`. `Quit` returns `Kill`.
 
 ## Watch and batch
 

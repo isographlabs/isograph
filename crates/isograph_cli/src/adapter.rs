@@ -329,16 +329,6 @@ pub(crate) fn document_highlight_response<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq, thiserror::Error)]
-pub(crate) enum DidChangeError {
-    #[error("didChange carried {0} content changes; full document sync sends exactly one")]
-    NotOneChange(usize),
-    #[error("didChange carried a ranged change; full document sync sends the whole text")]
-    RangedChange,
-    #[error("{0}")]
-    Uri(#[from] UriPathError),
-}
-
 pub(crate) fn on_did_open<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     client: ClientId,
@@ -399,15 +389,12 @@ fn did_change<TProfile: CompilationProfile>(
     db: &mut IsographDb<TProfile>,
     client: ClientId,
     params: lsp_types::DidChangeTextDocumentParams,
-) -> Result<(), DidChangeError> {
-    let [change] =
-        <[lsp_types::TextDocumentContentChangeEvent; 1]>::try_from(params.content_changes)
-            .map_err(|changes| DidChangeError::NotOneChange(changes.len()))?;
-    if change.range.is_some() {
-        return DidChangeError::RangedChange.wrap_err();
-    }
+) -> Result<(), UriPathError> {
     let path = relative_from_uri(db, params.text_document.uri.reference())?;
-    db.set_editor_buffer(client, path, change.text);
+    // Each change has the whole text.
+    if let Some(change) = params.content_changes.into_iter().next_back() {
+        db.set_editor_buffer(client, path, change.text);
+    }
     ().wrap_ok()
 }
 

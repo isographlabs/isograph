@@ -1023,33 +1023,6 @@ mod tests {
     }
 
     #[test]
-    fn did_change_that_is_not_one_full_change_leaves_the_buffer() {
-        let mut state = with_disk_x();
-        let client_1 = started(&mut state);
-        handle(&mut state, did_open(client_1, X_URI, "open"));
-        let ranged = serde_json::json!([{
-            "range": {
-                "start": { "line": 0, "character": 0 },
-                "end": { "line": 0, "character": 1 }
-            },
-            "text": "ranged"
-        }]);
-        for changes in [
-            serde_json::json!([]),
-            serde_json::json!([{ "text": "first" }, { "text": "second" }]),
-            ranged,
-        ] {
-            let effects = handle(&mut state, did_change(client_1, X_URI, changes.clone()));
-            assert!(effects.is_empty(), "{changes}");
-            assert_eq!(
-                read(state.reference(), client_1, "src/x.ts"),
-                some("open"),
-                "{changes}"
-            );
-        }
-    }
-
-    #[test]
     fn did_close_falls_back_to_disk() {
         let mut state = with_disk_x();
         let client_1 = started(&mut state);
