@@ -37,7 +37,7 @@ struct Pet {
 - A value of an enum is `{ kind: 'Stay.Boarding', value }` in TypeScript. A variant without a payload has `value: null`.
 - `@id` marks the member that identifies a record. A struct has at most one.
 - A description is the directive `@description("...")`. It goes at the end of a member, a variant or a parameter. In a declaration, it goes at the end too, but before the opening brace if the declaration has one.
-- `//` and `/* */` are comments. In a `.iso` file they can stand before, between and after the declarations. Do not write a comment in a declaration or in an `iso` literal.
+- `//` and `/* */` are comments. In a `.iso` file they can stand before, between and after the declarations. In an `iso` literal they can stand only in front of a top-level `fn`.
 
 [Types and fields](./fields.md) explains the declarations.
 
@@ -52,10 +52,9 @@ export const pickupTime = iso(`
 ```
 
 - A literal selects a member of a struct by its name. Do not declare a field for it. A field with the name of a member is an error.
-- Declare a field for everything that a function computes or requests.
 - A `field` literal must be exported: `export const x = iso(...)(...)`.
 - The function must follow the literal directly.
-- The name of the export can differ from the name of the field. Use the same name if the file has no other export with it.
+- The name of the export can differ from the name of the field.
 - A page, and a request that needs no record, go on `Root`. Every other field goes on the type of its record.
 - Two fields of a type must not differ only in case, such as `Pet.card` and `Pet.Card`.
 - A field cannot select itself on the same record. It can select itself on another record. If the type of its value then depends on the selected value, add a return type to the function.
@@ -71,7 +70,7 @@ The function is not a component. Do not call hooks in it.
 
 ### With `to`
 
-- `to Pet` means that other literals can select from the pet. Write `to` for every field that leads to a type of the project.
+- `to Pet` means that other literals can select from the pet.
 - If the function has the record already, it returns `applyDirectly(record)`.
 - If the record arrives later, or if there are several records, the function returns an object with `mergedSelectionSet` and `readerSelectionSet`. Use the functions `promisedRecord` and `promisedRecords` from [Fetching data](./external-data-sources.md#a-field-that-leads-to-a-record).
 
@@ -102,7 +101,6 @@ export const Avatar = iso(`
 ```
 
 - A component is a field without `to`. The function returns the component.
-- Give the inner function a name that ends in `Component`.
 - The inner function can use hooks and can take props.
 - Do not pass data from a parent to a child as props if the child can select it. Use props for things that only the parent knows, such as a width or an event handler.
 - In a list, give each child a `key`.
@@ -130,7 +128,7 @@ export const Banner = iso(`
 });
 ```
 
-- Write one selection on each line. Two selections on one line need a comma.
+- Two selections on one line need a comma.
 - `small: croppedPhotoUrl(...)` gives the selection an alias. Two selections in one set must not have the same key. The keys `then` and `__proto__` are errors.
 - Arguments go by position. `pet(id)` is right. `pet(id: id)` and `pet($id)` are errors.
 - An argument is a parameter of the enclosing declaration or a constant such as `PetId("p1")` or `3`. A selection in a `fn` can use the parameters of that `fn` and of the field around it. [Parameters](./parameters.md#passing-arguments) lists all forms.
@@ -174,7 +172,6 @@ const loadPetPage = iso(`fn(id: PetId) => PetPage(id)`);
 
 - Wrap a promise with `wrapPromise(promise)`. Return the wrapper as the value of the field.
 - Read the wrapper with `readPromise(wrapper)` in a component inside a `<Suspense>`. It suspends while the promise is pending and throws the error if the promise rejected.
-- Do not `await` in the function of a field.
 
 ## The literal itself
 
