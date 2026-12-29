@@ -11,7 +11,9 @@ use isograph_compiler::{
     ArtifactFolder, CompilationProfile, ConfigResult, DirectoryWalk, IncludeFile, ProjectGlobs,
 };
 use notify::event::{EventAttributes, MetadataKind, ModifyKind};
-use notify::{Event, EventHandler, EventKind, RecommendedWatcher, RecursiveMode, WatcherKind};
+use notify::{
+    Event, EventHandler, EventKind, EventKindMask, RecommendedWatcher, RecursiveMode, WatcherKind,
+};
 use notify_debouncer_full::{
     Config, DebounceEventResult, DebouncedEvent, Debouncer, NoCache, new_debouncer_opt,
 };
@@ -188,7 +190,11 @@ pub(crate) fn start(
     // On macOS, a cache of file IDs loses the old path of a folder that is
     // moved shortly after its creation.
     let mut debouncer = new_debouncer_opt::<_, UntrackedMoves, _>(
-        Config::default().with_timeout(DEBOUNCE),
+        Config::default().with_timeout(DEBOUNCE).with_notify_config(
+            notify::Config::default()
+                .with_event_kinds(EventKindMask::CORE)
+                .with_follow_symlinks(false),
+        ),
         move |result: DebounceEventResult| match result {
             Ok(events) => {
                 let _ = disk_tx.send(DiskRequest::PathsChanged(events));
@@ -437,19 +443,12 @@ pub(crate) fn changed_artifacts(
     }
 }
 
-#[derive(Clone, Copy)]
-pub(crate) enum Symlinks {
-    Follow,
-    Skip,
-}
-
 /// Visits the source paths in `folder`, which is the config directory or a
-/// folder in it.
+/// folder in it. A link is not a source path, and the walk does not enter it.
 pub(crate) fn visit_source_paths(
     config_path: &ConfigPath,
     folder: &AbsolutePath,
     globs: &ProjectGlobs,
-    symlinks: Symlinks,
     mut visit: impl FnMut(Result<AbsolutePath, ReadFileError>),
 ) {
     let config_directory = config_path.directory();
@@ -459,39 +458,18 @@ pub(crate) fn visit_source_paths(
     ) {
         return;
     }
-    let walked = match folder.as_path().canonicalize() {
-        Ok(canonical) => WalkedDirectory {
-            canonical,
-            parent: None,
-        },
-        Err(error) => return visit(folder_read_error(folder, error).wrap_err()),
-    };
-    visit_directory(
-        folder,
-        walked.reference(),
-        config_directory,
-        globs,
-        symlinks,
-        &mut |result| {
-            let path = match result {
-                Ok(path) => path,
-                Err(error) => return visit(error.wrap_err()),
-            };
-            if path != *config_path.path()
-                && !globs.is_in_artifact_folder(path.reference(), config_directory)
-                && globs.matches_source_files(path.reference(), config_directory)
-            {
-                visit(path.wrap_ok());
-            }
-        },
-    );
-}
-
-/// A directory on the current walk, and the directories the walk entered to
-/// reach it.
-struct WalkedDirectory<'a> {
-    canonical: PathBuf,
-    parent: Option<&'a WalkedDirectory<'a>>,
+    visit_directory(folder, config_directory, globs, &mut |result| {
+        let path = match result {
+            Ok(path) => path,
+            Err(error) => return visit(error.wrap_err()),
+        };
+        if path != *config_path.path()
+            && !globs.is_in_artifact_folder(path.reference(), config_directory)
+            && globs.matches_source_files(path.reference(), config_directory)
+        {
+            visit(path.wrap_ok());
+        }
+    });
 }
 
 /// The order in which a file system lists a folder differs between computers.
@@ -503,10 +481,8 @@ fn entries_by_name(entries: ReadDir) -> impl Iterator<Item = std::io::Result<Dir
 
 fn visit_directory(
     dir: &AbsolutePath,
-    walked: &WalkedDirectory<'_>,
     config_directory: CurrentWorkingDirectory,
     globs: &ProjectGlobs,
-    symlinks: Symlinks,
     visit: &mut dyn FnMut(Result<AbsolutePath, ReadFileError>),
 ) {
     let entries = match std::fs::read_dir(dir.as_path()) {
@@ -519,14 +495,10 @@ fn visit_directory(
             Err(error) => return visit(folder_read_error(dir, error).wrap_err()),
         };
         let path = dir.entry(entry.reference());
-        if matches!(symlinks, Symlinks::Skip) && path.as_path().is_symlink() {
-            return;
-        }
-        // `is_dir` fails in a folder that can be listed but not searched.
-        let is_folder =
-            entry.file_type().is_ok_and(|kind| kind.is_dir()) || path.as_path().is_dir();
-        if !is_folder {
-            return visit(path.wrap_ok());
+        match entry.file_type() {
+            Ok(kind) if kind.is_symlink() => return,
+            Ok(kind) if kind.is_dir() => {}
+            Ok(_) | Err(_) => return visit(path.wrap_ok()),
         }
         if matches!(
             globs.directory_walk(path.reference(), config_directory),
@@ -534,34 +506,7 @@ fn visit_directory(
         ) {
             return;
         }
-        let canonical = if path.as_path().is_symlink() {
-            match path.as_path().canonicalize() {
-                Ok(target) => target,
-                Err(error) => {
-                    return visit(folder_read_error(path.reference(), error).wrap_err());
-                }
-            }
-        } else {
-            walked.canonical.join(entry.file_name())
-        };
-        // Entering a directory that is already on the walk would never end.
-        if std::iter::successors(walked.wrap_some(), |directory| directory.parent)
-            .any(|directory| directory.canonical == canonical)
-        {
-            return;
-        }
-        let child = WalkedDirectory {
-            canonical,
-            parent: walked.wrap_some(),
-        };
-        visit_directory(
-            path.reference(),
-            child.reference(),
-            config_directory,
-            globs,
-            symlinks,
-            visit,
-        );
+        visit_directory(path.reference(), config_directory, globs, visit);
     });
 }
 
@@ -577,6 +522,12 @@ fn rescan<TProfile: CompilationProfile>(
     let path = config_directory.join(relative);
     if matches!(action, SourceFileEvent::Rescan) {
         scan.complete_subtrees.insert(relative);
+    }
+    if relative
+        .ancestors()
+        .any(|path| config_directory.join(path).as_path().is_symlink())
+    {
+        return;
     }
     let mut read = |entry: Result<AbsolutePath, ReadFileError>| {
         let file = entry.and_then(|file| {
@@ -619,7 +570,7 @@ fn rescan<TProfile: CompilationProfile>(
         }
     };
     if matches!(action, SourceFileEvent::Rescan) && path.as_path().is_dir() {
-        visit_source_paths(config_path, path.reference(), globs, Symlinks::Follow, read);
+        visit_source_paths(config_path, path.reference(), globs, read);
     } else {
         read(path.wrap_ok());
     }
@@ -683,13 +634,14 @@ pub(crate) fn warn_unreadable(error: UnreadableFileError) {
 }
 
 pub(crate) struct SourceFile {
-    /// Every link is resolved.
+    /// Has the letter case of the disk.
     pub path: AbsolutePath,
     pub relative: RelativePathToSourceFile,
     pub text: String,
 }
 
-/// Returns `None` when `path` is not a source file.
+/// Returns `None` when `path` is not a source file. No part of `path` below the
+/// config directory is a link.
 pub(crate) fn read_source_file<TProfile: CompilationProfile>(
     config_directory: CurrentWorkingDirectory,
     globs: &ProjectGlobs,
@@ -1408,40 +1360,6 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_symlink_loop_outside_the_globs_does_not_hide_a_deleted_file() {
-        let mut h = Harness::new(&["src/**/*.in"]);
-        h.write("src/a.in", "a");
-        h.ingest_event(Event::new(EventKind::Any).add_path(h.abs("src")));
-        assert!(contents(h.state.reference(), "src/a.in").is_some());
-        let link = h.abs("src/loop");
-        std::os::unix::fs::symlink(link.reference(), link.reference())
-            .expect("a test can create a symlink");
-        std::fs::remove_file(h.abs("src/a.in")).expect("the test wrote src/a.in");
-        h.ingest_event(Event::new(EventKind::Any).add_path(h.abs("src")));
-        assert!(contents(h.state.reference(), "src/a.in").is_none());
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn a_link_to_itself_that_matches_the_globs_has_a_read_error() {
-        let mut h = Harness::new(&["src/**/*.in"]);
-        h.write("src/a.in", "a");
-        let link = h.abs("src/loop.in");
-        std::os::unix::fs::symlink(link.reference(), link.reference())
-            .expect("a test can create a symlink");
-        h.ingest_event(Event::new(EventKind::Any).add_path(h.abs("src")));
-        assert!(matches!(
-            isograph_compiler::compiler_errors_in_file(
-                h.state.db.reference(),
-                isograph_compiler::ClientId(1),
-                interned("src/loop.in"),
-            ),
-            Some(Err(_))
-        ));
-    }
-
-    #[cfg(unix)]
-    #[test]
     fn an_unreadable_folder_without_source_files_does_not_hide_a_deleted_file() {
         use std::fs::{Permissions, set_permissions};
         use std::os::unix::fs::PermissionsExt;
@@ -1469,32 +1387,27 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn a_link_back_to_a_folder_on_the_walk_is_skipped() {
-        let h = Harness::new(&["src/**/*.in"]);
-        h.write("src/a.in", "a");
-        std::os::unix::fs::symlink(".", h.abs("src/loop")).expect("the test owns the project");
-        assert_eq!(
-            h.scan_project().files,
-            [(interned("src/a.in"), "a".to_owned().wrap_ok())]
-        );
+    fn a_file_outside_the_project_is_not_a_source_file_through_a_link() {
+        let shared = tempfile::tempdir().expect("a test can create a temp directory");
+        std::fs::write(shared.path().join("a.in"), "a").expect("a test can write a file");
+        let h = Harness::new(&["**/*.in"]);
+        std::os::unix::fs::symlink(shared.path(), h.abs("link"))
+            .expect("the test owns the project");
+        assert_eq!(h.scan_project().files, []);
     }
 
     #[cfg(unix)]
     #[test]
-    fn a_pattern_that_starts_with_two_dots_matches_a_linked_folder() {
+    fn a_source_file_is_gone_after_its_folder_is_replaced_by_a_link() {
         let shared = tempfile::tempdir().expect("a test can create a temp directory");
-        std::fs::write(shared.path().join("a.in"), "a").expect("a test can write a file");
-        let name = shared.path().file_name().and_then(|name| name.to_str());
-        let relative = format!("../{}", name.expect("the name is ASCII"));
-        let h = Harness::new(&["src/*", format!("{relative}/*.in").as_str()]);
-        std::os::unix::fs::symlink(shared.path(), h.abs("src")).expect("the test owns the project");
-        assert_eq!(
-            h.scan_project().files,
-            [(
-                interned(format!("{relative}/a.in").as_str()),
-                "a".to_owned().wrap_ok()
-            )]
-        );
+        let mut h = Harness::new(&["**/*.in"]);
+        h.write("src/a.in", "a");
+        h.ingest_file("src/a.in");
+        std::fs::rename(h.abs("src"), shared.path().join("src")).expect("the folder exists");
+        std::os::unix::fs::symlink(shared.path().join("src"), h.abs("src"))
+            .expect("the test owns the project");
+        h.ingest_event(Event::new(EventKind::Any).add_path(h.abs("src/a.in")));
+        assert!(h.state.db.get_disk_file_map().untracked().0.is_empty());
     }
 
     /// Writes the file, and ingests what the watcher reports until it reports
@@ -1541,5 +1454,22 @@ mod tests {
         std::fs::rename(h.abs("src/old"), h.abs("src/new")).expect("the folder exists");
         write_and_ingest(&mut h, &mut disk_rx, "src/later.in");
         assert_eq!(contents(h.state.reference(), "src/old/a.in"), None);
+    }
+
+    /// If `notify` follows links, Linux reports a folder with two paths only
+    /// under the path that was found last.
+    #[cfg(unix)]
+    #[test]
+    fn a_new_file_in_a_folder_that_a_link_also_leads_to_is_read() {
+        let mut h = Harness::new(&["**/*.in"]);
+        let (disk_tx, mut disk_rx) = unbounded_channel();
+        let _watcher = start(disk_tx, h.config_path.directory()).expect("the watcher starts");
+        write_and_ingest(&mut h, &mut disk_rx, "src/a.in");
+        let folder = tempfile::tempdir().expect("a test can create a temp directory");
+        std::os::unix::fs::symlink(h.abs("src"), folder.path().join("link"))
+            .expect("the test owns the folder");
+        std::fs::rename(folder.path(), h.abs("folder")).expect("the test owns both folders");
+        write_and_ingest(&mut h, &mut disk_rx, "later.in");
+        write_and_ingest(&mut h, &mut disk_rx, "src/b.in");
     }
 }

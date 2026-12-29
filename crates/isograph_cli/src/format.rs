@@ -58,7 +58,6 @@ pub(crate) fn format_project<TProfile: CompilationProfile>(
         config_path.reference(),
         AbsolutePath::from(directory).reference(),
         globs.reference(),
-        watch::Symlinks::Skip,
         |file| {
             let source = file.and_then(|path| {
                 watch::read_source_file::<TProfile>(directory, globs.reference(), path.reference())

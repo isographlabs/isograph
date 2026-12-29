@@ -37,6 +37,7 @@ This key is required. It is a list of patterns, relative to the folder of the co
 - A pattern that starts with `!` excludes files. If several patterns match a file, the last one decides.
 - A source file has the extension `.iso`, `.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs` or `.cjs`. The compiler ignores other files, even if a pattern matches them.
 - The compiler ignores files outside the folder of the config, and the files in `__isograph`.
+- The compiler skips symbolic links, so it does not read a file that only a link leads to.
 
 ### `output_directory`
 

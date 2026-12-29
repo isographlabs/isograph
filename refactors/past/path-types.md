@@ -43,7 +43,7 @@ The steps below fix these:
 The steps do not fix these. In both, one path to a file contains a link and the other does not, and both paths are absolute:
 
 - `crates/isograph_cli/src/adapter.rs:436` computes the key of an open file from the editor's URI. The config directory has no links, and the URI can have one. If the editor opens the project through a link, the key of `src/a.ts` starts with `..`, the globs exclude it, and the editor shows no diagnostics. The same happens on macOS if the URI has a folder name in another letter case than the disk. `handle` does not read the disk, so it cannot resolve the link. The fix belongs in the thread that reads the editor's messages and needs its own doc.
-- `crates/isograph_cli/src/watch.rs:391` removes the path that the watcher reports, and `watch.rs:491` stores a file under the path without links. After the link `src/shared.ts` to a file outside the project is deleted, `isograph errors` still reports the errors of that file until `isograph compile` runs. [file-watcher.md](file-watcher.md) proposes the fix under "How should we handle symbolic links?".
+- `crates/isograph_cli/src/watch.rs:391` removes the path that the watcher reports, and `watch.rs:491` stores a file under the path without links. After the link `src/shared.ts` to a file outside the project is deleted, `isograph errors` still reports the errors of that file until `isograph compile` runs. The compiler has skipped links since then, as [file-watcher.md](file-watcher.md) describes, so this can no longer occur.
 
 These follow from reading the code and were not run:
 
