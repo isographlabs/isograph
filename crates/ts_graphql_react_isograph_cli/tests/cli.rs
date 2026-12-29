@@ -333,6 +333,29 @@ fn a_command_of_another_build_than_the_running_daemon_exits_2() {
 }
 
 #[test]
+fn a_message_names_a_command_of_the_executable_that_was_started() {
+    let daemon = Daemon::start();
+    std::fs::write(
+        port_file_path(daemon.reference()),
+        serde_json::json!({
+            "port": daemon_port(daemon.reference()),
+            "pid": 1,
+            "build": "another-build",
+        })
+        .to_string(),
+    )
+    .expect("a test can write the port file");
+    let executable = daemon
+        .0
+        .path()
+        .join(format!("other-name{}", std::env::consts::EXE_SUFFIX));
+    install_isograph(executable.as_path());
+    let output = daemon.isograph_at(executable.as_path(), ["errors"].reference());
+    let text = stderr(output.reference());
+    assert!(text.contains("Run `other-name restart --config"), "{text}");
+}
+
+#[test]
 fn restart_ignores_a_leftover_port_that_another_program_has_taken() {
     let daemon = Daemon::start();
     let path = port_file_path(daemon.reference());

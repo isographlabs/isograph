@@ -1,4 +1,5 @@
 use std::marker::PhantomData;
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{CommandFactory, FromArgMatches, Parser};
@@ -75,8 +76,19 @@ pub fn run<TProfile: CompilationProfile>() -> ExitCode {
     }
 }
 
-/// The name of the executable and of the folder of its logs.
+/// The name of the compiler in `--version`, and of the folder of its logs.
 const PROGRAM_NAME: &str = "isograph";
+
+/// The name under which the executable was started, for a message that names a
+/// command. `current_exe` is not used, because on Linux its path ends in
+/// ` (deleted)` after a new build has replaced the file.
+fn executable_name() -> String {
+    std::env::args_os()
+        .next()
+        .map(PathBuf::from)
+        .and_then(|path| path.file_stem()?.to_str().map(str::to_owned))
+        .unwrap_or_else(|| PROGRAM_NAME.to_owned())
+}
 
 #[derive(Parser)]
 #[command(name = PROGRAM_NAME, version, about = "The isograph compiler.", long_about = None)]

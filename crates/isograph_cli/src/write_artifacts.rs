@@ -386,7 +386,8 @@ pub(crate) fn changed_after_each_write() -> String {
          {WRITES_WITH_REACTION} writes, so Isograph stopped writing the \
          generated files. Exclude this folder from that program. Isograph writes \
          again after the next change of a source file or of the config, or after \
-         `isograph compile`."
+         `{} compile`.",
+        crate::executable_name()
     )
 }
 

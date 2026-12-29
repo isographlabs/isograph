@@ -11,6 +11,7 @@ use lsp_types::request::{Initialize, Request};
 use prelude::Postfix;
 
 use crate::discover::{DiscoverError, PortError, PortFilePath};
+use crate::executable_name;
 
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum LspError {
@@ -18,7 +19,7 @@ pub(crate) enum LspError {
     Discover(#[from] DiscoverError),
     #[error("could not find this executable: {0}")]
     CurrentExe(io::Error),
-    #[error("could not spawn isograph start: {0}")]
+    #[error("could not spawn {name} start: {0}", name = executable_name())]
     Spawn(io::Error),
     #[error("{0}")]
     Start(StartFailed),
@@ -29,7 +30,7 @@ pub(crate) enum LspError {
 }
 
 #[derive(Debug, thiserror::Error)]
-#[error("isograph start failed ({status}): {}", .stderr.trim_end())]
+#[error("{} start failed ({status}): {}", executable_name(), .stderr.trim_end())]
 pub(crate) struct StartFailed {
     status: ExitStatus,
     stderr: String,

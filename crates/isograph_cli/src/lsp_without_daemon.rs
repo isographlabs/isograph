@@ -7,6 +7,7 @@ use lsp_types::request::{Initialize, Request as _, Shutdown};
 use lsp_types::{InitializeResult, MessageType, ShowMessageParams};
 use prelude::Postfix;
 
+use crate::executable_name;
 use crate::lsp_client::{DaemonNotRunning, LspError};
 use crate::lsp_proxy::{CRASH_PERIOD, MAX_RESTARTS};
 
@@ -18,17 +19,19 @@ pub(crate) enum NoDaemon {
     #[error(
         "Isograph could not start its daemon, so its editor features do not work.\n\
          {0}\n\
-         `isograph logs`, run in the project folder, shows its log.\n\
-         To start it again, {RESTART}."
+         `{name} logs`, run in the project folder, shows its log.\n\
+         To start it again, {RESTART}.",
+        name = executable_name()
     )]
     NotRunning(DaemonNotRunning),
     #[error(
         "The isograph daemon crashed or did not start {} times in {} minutes, so Isograph does not \
          start it again and its editor features do not work.\n\
-         `isograph logs`, run in the project folder, shows its log.\n\
+         `{} logs`, run in the project folder, shows its log.\n\
          To start it again, {RESTART}.",
         MAX_RESTARTS + 1,
-        CRASH_PERIOD.as_secs() / 60
+        CRASH_PERIOD.as_secs() / 60,
+        executable_name()
     )]
     CrashedRepeatedly,
 }
@@ -40,10 +43,11 @@ fn not_connected(error: &LspError) -> String {
         LspError::Discover(_)
         | LspError::CurrentExe(_)
         | LspError::Spawn(_)
-        | LspError::Start(_) => ("start", "Correct this error"),
-        LspError::Port(_) | LspError::Clone(_) => {
-            ("connect to", "Run `isograph restart` in the project folder")
-        }
+        | LspError::Start(_) => ("start", "Correct this error".to_owned()),
+        LspError::Port(_) | LspError::Clone(_) => (
+            "connect to",
+            format!("Run `{} restart` in the project folder", executable_name()),
+        ),
     };
     format!(
         "Isograph could not {failed} its daemon, so its editor features do not work.\n\
