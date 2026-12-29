@@ -36,7 +36,6 @@ export const matches = iso(`field Pet.matches { match friend {
 
 
  None => {}
- _ => {}
 
 } }`)(read);
 export const nested = iso(`field Pet.nested<T>(id: T){owner:match find<T>(id){Some=>match{Ok=>{name},Err=>{}},_=>{}}}`)(read);

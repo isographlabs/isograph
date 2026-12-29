@@ -14,10 +14,9 @@ use prelude::Postfix;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::declaration_index::declaration_index;
-use crate::field_declaration::{field_literal, split_arms};
+use crate::field_declaration::field_literal;
 use crate::iso_literals::iso_literal;
-use crate::resolve_selection::{enum_variants, selected_field};
-use crate::validation::{EnumSelection, ParentType};
+use crate::resolve_selection::selected_field;
 use crate::{
     ClientId, CompilationProfile, EntityDefinition, IsographDb, SelectableKey, entity_definition,
     for_each_path_with_records, parsed_iso_literal,
@@ -239,8 +238,7 @@ fn field_selections<TProfile: CompilationProfile>(
 /// do not resolve either. A `_` arm is not a selection of the graph, so what it
 /// contains is in the selection around it. The same holds for a selection set
 /// without a field and without a name. A set directly after `fn() =>` belongs
-/// to the `fn`, and any other set without a name is an error. The execution plan
-/// has no `_` arm that no variant uses, so what such an arm contains is left out.
+/// to the `fn`, and any other set without a name is an error.
 fn graph_selections<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -254,11 +252,7 @@ fn graph_selections<TProfile: CompilationProfile>(
     };
     let parsed = parsed_iso_literal(db, iso_literal_text.to_owned());
     let mut items = Vec::new();
-    let mut unused_arm = None::<Span>;
     for_each_path_with_records(parsed, |path, records| {
-        if unused_arm.is_some_and(|arm| arm.contains(path.location)) {
-            return;
-        }
         let item = match path.item {
             Node::LoadableDeclaration(loadable) => match loadable.parent.reference() {
                 LoadableDeclarationParent::Literal(_) => None,
@@ -294,24 +288,7 @@ fn graph_selections<TProfile: CompilationProfile>(
                     .ok()
                     .filter(|record| has_variant(record, variant.0))
                     .map(|_| GraphSelectionItem::Variant(variant.0)),
-                ArmPattern::Wildcard(_) => {
-                    let arms = arm.parent.parent.reference();
-                    let record = records.body_context(db, client, arms.parent.reference());
-                    let variants = record.as_ref().ok().and_then(|record| {
-                        let target = ParentType {
-                            type_: record,
-                            type_source: None,
-                        };
-                        enum_variants(db, client, target, EnumSelection::Match, &mut |_| {})
-                    });
-                    if let Some(MemberNames::Complete(variants)) = variants
-                        && let named = split_arms(arms.inner).named
-                        && variants.keys().all(|variant| named.contains_key(variant))
-                    {
-                        unused_arm = path.location.wrap_some();
-                    }
-                    None
-                }
+                ArmPattern::Wildcard(_) => None,
             },
             _ => None,
         };
@@ -528,19 +505,6 @@ mod tests {
         assert_eq!(
             entry_points(project_graph(db.reference(), CLIENT).reference()),
             ["fn() => { Root.maybe { when Some { User.name } } }"]
-        );
-    }
-
-    #[test]
-    fn a_wildcard_arm_that_no_variant_uses_is_not_in_the_graph() {
-        let db = project(&[
-            "field<T> T.x",
-            "field Root.maybe to Option<String>",
-            "fn() => match maybe { None => {}, Some => {}, _ => { x } }",
-        ]);
-        assert_eq!(
-            entry_points(project_graph(db.reference(), CLIENT).reference()),
-            ["fn() => { Root.maybe { when None, when Some } }"]
         );
     }
 

@@ -98,7 +98,6 @@ export const matches = iso(`
       Some => {}
 
       None => {}
-      _ => {}
     }
   }
 `)(read);

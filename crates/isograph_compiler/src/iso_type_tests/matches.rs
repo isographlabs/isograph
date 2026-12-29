@@ -54,6 +54,14 @@ fn a_wildcard_must_come_last() {
 }
 
 #[test]
+fn a_wildcard_that_no_variant_is_left_for_is_an_error() {
+    assert_eq!(
+        errors("", "Option<String>", "None => {}, Some => {}, _ => {}"),
+        [error("_", "No variant is left for this wildcard.")]
+    );
+}
+
+#[test]
 fn the_arm_of_a_variant_without_a_payload_selects_the_fields_of_unit() {
     assert_eq!(
         errors(

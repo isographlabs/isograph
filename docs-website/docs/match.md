@@ -109,7 +109,7 @@ export const plan = iso(`
 
 ### The wildcard
 
-`_` stands for every variant that has no arm. It has to be the last arm.
+`_` stands for every variant that has no arm. It has to be the last arm. A wildcard is an error if every variant already has an arm.
 
 ```ts title="src/pets/isBoarding.ts"
 import { iso } from '../__isograph/iso';

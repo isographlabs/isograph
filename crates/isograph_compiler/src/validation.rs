@@ -1313,34 +1313,42 @@ fn arm_errors(
         });
 }
 
-/// Reports each variant without an arm. Reports nothing if the match has a
-/// wildcard, or if text of the arms or of the variants did not parse.
+/// Reports each variant without an arm. Reports the wildcard if no variant is
+/// left for it, unless another arm follows it. Reports nothing if text of the
+/// arms or of the variants did not parse.
 fn check_coverage(
     arms: WithSpan<&MatchArms>,
     variants: &MemberNames<VariantName, Option<()>>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
     let slots = arms.item.0.as_slice();
+    let (MemberNames::Complete(names), Some(())) = (variants, complete(slots)) else {
+        return;
+    };
     let covered = items_that_parsed(slots)
-        .map(|arm| match arm.item.pattern.item.reference() {
+        .filter_map(|arm| match arm.item.pattern.item.reference() {
             ArmPattern::Variant(name) => name.0.wrap_some(),
             ArmPattern::Wildcard(_) => None,
         })
-        .collect::<Option<BTreeSet<_>>>();
-    let (MemberNames::Complete(names), Some(()), Some(covered)) =
-        (variants, complete(slots), covered)
-    else {
-        return;
-    };
-    names
-        .keys()
-        .filter(|name| !covered.contains(*name))
-        .for_each(|variant| {
+        .collect::<BTreeSet<_>>();
+    let mut uncovered = names.keys().filter(|name| !covered.contains(*name));
+    let mut patterns = items_that_parsed(slots).map(|arm| arm.item.pattern.reference());
+    let wildcard = patterns.find(|pattern| matches!(pattern.item, ArmPattern::Wildcard(_)));
+    match (wildcard, patterns.next()) {
+        (None, _) => uncovered.for_each(|variant| {
             report(Diagnostic::new(
                 format!("This match needs an arm for `{variant}`."),
                 LiteralSpan(arms.location),
             ));
-        });
+        }),
+        (Some(wildcard), None) if uncovered.next().is_none() => {
+            report(Diagnostic::new(
+                "No variant is left for this wildcard.",
+                LiteralSpan(wildcard.location),
+            ));
+        }
+        (Some(_), _) => {}
+    }
 }
 
 #[cfg(test)]
