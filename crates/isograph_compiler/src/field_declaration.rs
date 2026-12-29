@@ -16,7 +16,7 @@ use iso_types::{EntityType, IsoType, TypeParameterName};
 use isograph_parser::{
     ArmPattern, LoadableDeclaration, SelectableDeclaration, Selection, SelectionBody,
     SelectionItem, SelectionSet, TypeAnnotation, TypeParameterList, VariableDeclaration,
-    VariableDeclarationList, complete, every_item, items_that_parsed,
+    VariableDeclarationList, canonical_type, complete, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -125,31 +125,46 @@ pub fn field_header<TProfile: CompilationProfile>(
     definition.header().wrap_ok()
 }
 
-pub fn field_value_parameters<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    key: SelectableKey,
-) -> Option<&VariableDeclarationList> {
-    let literal = field_literal(db, client, key)?;
-    let list = literal.item.item.variable_definitions()?;
-    list.item.reference().wrap_some()
+/// A parameter as its declaration writes it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParameterSignature {
+    pub name: VariableName,
+    pub type_: String,
+    pub source: DiagnosticResult<ParameterSource>,
+    pub description: Option<DescriptionValue>,
 }
 
+pub fn parameter_signature(parameter: &VariableDeclaration) -> ParameterSignature {
+    ParameterSignature {
+        name: parameter.name.item.0,
+        type_: canonical_type(parameter.type_.item.reference()),
+        source: parameter_source(parameter),
+        description: written_description(parameter.directive_set.as_ref()),
+    }
+}
+
+/// One item for each parameter, in order. `Err` when it did not parse.
+pub fn parameter_signatures(list: &VariableDeclarationList) -> Vec<Result<ParameterSignature, ()>> {
+    list.0
+        .iter()
+        .map(|slot| {
+            let slot = slot.item.as_ref().map_err(|_| ())?;
+            parameter_signature(slot.item.item.reference()).wrap_ok()
+        })
+        .collect()
+}
+
+/// `parameter_signatures` of the first definition of `field`.
 #[memo]
-pub fn parameter_descriptions<TProfile: CompilationProfile>(
+pub fn field_parameter_signatures<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> BTreeMap<VariableName, DescriptionValue> {
-    field_value_parameters(db, client, field)
-        .into_iter()
-        .flat_map(|list| items_that_parsed(list.0.reference()))
-        .filter_map(|parameter| {
-            let parameter = parameter.item.reference();
-            let description = written_description(parameter.directive_set.as_ref())?;
-            (parameter.name.item.0, description).wrap_some()
-        })
-        .collect()
+) -> Vec<Result<ParameterSignature, ()>> {
+    field_definition(db, client, field)
+        .ok()
+        .and_then(SelectableDefinition::variable_definitions)
+        .map_or_else(Vec::new, |list| parameter_signatures(list.item.reference()))
 }
 
 #[memo]
@@ -519,7 +534,7 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
 
 /// The parameters in front of the first one that can be a global but is not
 /// known to be one. Text that did not parse can hold `@global`.
-pub(crate) fn positioned_parameters(
+fn positioned_parameters(
     list: &VariableDeclarationList,
 ) -> impl Iterator<Item = &WithSpan<VariableDeclaration>> {
     items_that_parsed(
@@ -532,7 +547,8 @@ pub(crate) fn positioned_parameters(
 
 /// Returns the argument definitions of `field entity.selectable` whose position
 /// is known, in the order of the declaration. `Err` when the field is not
-/// defined.
+/// defined. Each is the parameter at the same index in
+/// `field_parameter_signatures`, which can have more items.
 #[memo]
 pub fn field_argument_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -596,16 +612,14 @@ pub fn field_argument_names<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> DiagnosticResult<Vec<(VariableName, ParameterSource)>> {
-    let definition = field_definition(db, client, field)?;
-    let lists = definition.variable_definitions().into_iter();
-    let slots = lists.flat_map(|list| list.item.0.iter());
-    complete(slots.clone())
-        .ok_or_else(|| unparsed_argument_definition(SelectionOwner::Field(definition)))?;
-    items_that_parsed(slots)
-        .map(|definition| {
-            let definition = definition.item.reference();
-            (definition.name.item.0, parameter_source(definition)?).wrap_ok()
-        })
+    let definitions = field_argument_definitions(db, client, field).clone_err()?;
+    if definitions.len() != field_parameter_signatures(db, client, field).len() {
+        let owner = SelectionOwner::Field(field_definition(db, client, field)?);
+        return unparsed_argument_definition(owner).wrap_err();
+    }
+    definitions
+        .iter()
+        .map(|definition| (definition.name, definition.source.clone()?).wrap_ok())
         .collect()
 }
 

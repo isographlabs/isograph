@@ -68,12 +68,13 @@ pub use execution_plan::{
 pub use expected_type::{entities_for_value, expected_type, variables_for_value};
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, CapturedVariable, FieldSelf, FieldTypeParameters,
-    LocalOrGlobal, NestedSelectionSet, ObjectArgumentValue, PlanVariable, ReaderBody,
-    ReaderLoadable, ReaderMatch, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
-    ReaderVariant, RecordId, SelectedTarget, VariantArgumentValue, WrapperArgumentValue,
-    field_argument_definitions, field_argument_names, field_declaration_diagnostic, field_function,
-    field_header, field_literal_context, field_parent, field_self, field_target, field_type,
-    field_type_parameters, field_value_parameters, parameter_descriptions, record_id_type,
+    LocalOrGlobal, NestedSelectionSet, ObjectArgumentValue, ParameterSignature, ParameterSource,
+    PlanVariable, ReaderBody, ReaderLoadable, ReaderMatch, ReaderSelection, ReaderSelectionItem,
+    ReaderSelectionSet, ReaderVariant, RecordId, SelectedTarget, VariantArgumentValue,
+    WrapperArgumentValue, field_argument_definitions, field_argument_names,
+    field_declaration_diagnostic, field_function, field_header, field_literal_context,
+    field_parameter_signatures, field_parent, field_self, field_target, field_type,
+    field_type_parameters, parameter_signature, parameter_signatures, record_id_type,
     selectable_reader_selection_set, target_detail_of_declaration,
 };
 pub use field_key::{FieldOwner, WrittenFieldName, written_field_name};

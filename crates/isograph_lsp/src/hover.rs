@@ -6,24 +6,24 @@ use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, BOOLEAN, ClientId, CompilationProfile, Directive, DocumentLanguage,
     EntityKeyword, FileOffset, FileSpan, HostLanguage, IsoType, IsographDb, KeySignature,
-    LiteralId, LiteralSpan, NUMBER, ParentKeyKind, STRING, anonymous_field, document_language,
-    entity_definition, entity_description, entity_for_match_arms_path,
-    entity_for_selection_set_path, field_header, field_type, field_type_parameters,
-    field_value_parameters, item_context, key_signature, key_signature_of_declaration,
-    keyword_of_declaration, literal_context, loadable_literals, loadable_text,
-    parameter_for_argument, reachable_globals, selection_hover, target_detail_of_declaration,
-    type_of_variant_value, variable_for_path, variant_signature, variant_signature_of_declaration,
-    written_description, written_field_name,
+    LiteralId, LiteralSpan, NUMBER, ParameterSignature, ParameterSource, ParentKeyKind, STRING,
+    anonymous_field, document_language, entity_definition, entity_description,
+    entity_for_match_arms_path, entity_for_selection_set_path, field_header,
+    field_parameter_signatures, field_type, field_type_parameters, item_context, key_signature,
+    key_signature_of_declaration, keyword_of_declaration, literal_context, loadable_literals,
+    loadable_text, parameter_for_argument, parameter_signature, parameter_signatures,
+    reachable_globals, selection_hover, target_detail_of_declaration, type_of_variant_value,
+    variable_for_path, variant_signature, variant_signature_of_declaration, written_description,
+    written_field_name,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
     DeclarationKeyword, EntityNameWrapperParent, EntityNameWrapperPath, IsographResolutionNode,
     LoadableDeclaration, LoadableDeclarationParent, NonConstantValueParent, ParsedIsoLiteral,
     SelectableNameWrapperPath, SelectionItem, SelectionNameWrapperParent, SelectionPath,
-    TypeAnnotationParent, ValueKeyNameWrapperParent, VariableDeclaration, VariableDeclarationList,
-    VariableNameWrapperParent, VariantNameWrapperParent, canonical_header, canonical_parameters,
-    canonical_type, canonical_type_parameters, items_that_parsed, resolve_offset,
-    selected_field_path,
+    TypeAnnotationParent, ValueKeyNameWrapperParent, VariableNameWrapperParent,
+    VariantNameWrapperParent, canonical_header, canonical_type_parameters, items_that_parsed,
+    resolve_offset, selected_field_path,
 };
 use prelude::Postfix;
 
@@ -157,7 +157,8 @@ fn hover_markdown<TProfile: CompilationProfile>(
             variant_hover_markdown(name.inner.0, signature.reference()).wrap_some()
         }
         IsographResolutionNode::VariableNameWrapper(name) => {
-            let hover = parameter_hover_markdown(variable_for_path(name)?);
+            let hover =
+                parameter_hover_markdown(parameter_signature(variable_for_path(name)?).reference());
             match name.parent.reference() {
                 VariableNameWrapperParent::Declaration(_) => hover,
                 VariableNameWrapperParent::Usage(parent) => {
@@ -265,13 +266,11 @@ fn loadable_header(loadable: &LoadableDeclaration) -> String {
         .variable_definitions
         .as_ref()
         .ok()
-        .map(|list| list.item.reference());
-    let arguments = parameters
-        .and_then(|list| canonical_parameters(list, Directive::Global.into_str()))
-        .unwrap_or_else(|| "()".to_owned());
+        .map_or_else(Vec::new, |list| parameter_signatures(list.item.reference()));
+    let arguments = parameters_text(parameters.as_slice()).unwrap_or_else(|| "()".to_owned());
     let keyword = DeclarationKeyword::Fn.into_str();
     let mut header = format!("```iso\n{keyword}{type_parameters}{arguments}\n```");
-    push_parameter_descriptions(&mut header, parameters);
+    push_parameter_descriptions(&mut header, parameters.as_slice());
     header
 }
 
@@ -350,9 +349,8 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
     let parameters = field
         .variable_definitions
         .as_ref()
-        .map(|list| list.item.reference());
-    let arguments =
-        parameters.and_then(|list| canonical_parameters(list, Directive::Global.into_str()));
+        .map_or_else(Vec::new, |list| parameter_signatures(list.item.reference()));
+    let arguments = parameters_text(parameters.as_slice());
     if field.parent_type.item.arguments.is_some()
         || field.parent_type_parameters.is_some()
         || field.type_parameters.is_some()
@@ -371,7 +369,7 @@ fn selectable_name_hover<TProfile: CompilationProfile>(
             target,
             description,
         );
-        push_parameter_descriptions(&mut text, parameters);
+        push_parameter_descriptions(&mut text, parameters.as_slice());
         return text.wrap_some();
     }
     selectable_hover_markdown(
@@ -393,11 +391,15 @@ fn key_hover_markdown(key: ValueKeyName, signature: &KeySignature) -> String {
     format!("key **{key}** of `{parent}`, of type `{type_}`{description}")
 }
 
-fn parameter_hover_markdown(parameter: &VariableDeclaration) -> String {
-    let name = parameter.name.item.0;
-    let ty = canonical_type(parameter.type_.item.reference());
-    let description = description_paragraph(written_description(parameter.directive_set.as_ref()));
-    format!("`{name}: {ty}`{description}")
+fn parameter_hover_markdown(parameter: &ParameterSignature) -> String {
+    let ParameterSignature {
+        name,
+        type_,
+        source: _,
+        description,
+    } = parameter;
+    let description = description_paragraph(description.dereference());
+    format!("`{name}: {type_}`{description}")
 }
 
 fn value_hover_markdown<TProfile: CompilationProfile>(
@@ -409,9 +411,15 @@ fn value_hover_markdown<TProfile: CompilationProfile>(
     let NonConstantValueParent::Argument(argument) = parent else {
         return value;
     };
-    match parameter_for_argument(db, client, argument) {
-        Some((_, field, parameter)) => format!(
-            "{value}\n\nparameter of `{field}`: {}",
+    let parameter = parameter_for_argument(db, client, argument).and_then(|(field, _, index)| {
+        let signatures = field_parameter_signatures(db, client, field);
+        let parameter = signatures.get(index)?.as_ref().ok()?;
+        (field, parameter).wrap_some()
+    });
+    match parameter {
+        Some((field, parameter)) => format!(
+            "{value}\n\nparameter of `{}`: {}",
+            written_field_name(db, client, field),
             parameter_hover_markdown(parameter)
         ),
         None => value,
@@ -437,17 +445,32 @@ fn constructed_value_parent<'p, 'a>(
     }
 }
 
-fn push_parameter_descriptions(text: &mut String, parameters: Option<&VariableDeclarationList>) {
-    parameters
-        .into_iter()
-        .flat_map(|list| items_that_parsed(list.0.reference()))
-        .for_each(|parameter| {
-            let parameter = parameter.item.reference();
-            if let Some(description) = written_description(parameter.directive_set.as_ref()) {
-                let name = parameter.name.item.0;
-                text.push_str(format!("\n\n`{name}`: {description}").as_str());
-            }
-        });
+/// `None` when the declaration has no parameters. The text has no directive but
+/// `@global`, and `?` for a parameter that did not parse.
+fn parameters_text(parameters: &[Result<ParameterSignature, ()>]) -> Option<String> {
+    (!parameters.is_empty()).to_option()?;
+    let parameters = parameters
+        .iter()
+        .map(|parameter| match parameter {
+            Ok(ParameterSignature {
+                name,
+                type_,
+                source: Ok(ParameterSource::Global),
+                ..
+            }) => format!("{name}: {type_} @{}", Directive::Global.into_str()),
+            Ok(ParameterSignature { name, type_, .. }) => format!("{name}: {type_}"),
+            Err(()) => "?".to_owned(),
+        })
+        .collect::<Vec<_>>();
+    format!("({})", parameters.join(", ")).wrap_some()
+}
+
+fn push_parameter_descriptions(text: &mut String, parameters: &[Result<ParameterSignature, ()>]) {
+    parameters.iter().flatten().for_each(|parameter| {
+        if let Some(description) = parameter.description {
+            text.push_str(format!("\n\n`{}`: {description}", parameter.name).as_str());
+        }
+    });
 }
 
 fn variant_hover_markdown(
@@ -482,9 +505,8 @@ fn selection_hover_markdown<TProfile: CompilationProfile>(
             .map_or_else(|| name.to_string(), ToString::to_string)
             .wrap_some()
     };
-    let value_parameters = field_value_parameters(db, client, key);
-    let arguments =
-        value_parameters.and_then(|list| canonical_parameters(list, Directive::Global.into_str()));
+    let value_parameters = field_parameter_signatures(db, client, key);
+    let arguments = parameters_text(value_parameters);
     let mut text = if (arguments.is_some()
         || matches!(key.parent().kind(), ParentKeyKind::Specific(_))
         || (details.is_none()

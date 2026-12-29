@@ -5,8 +5,7 @@ use span::Span;
 use crate::layout::{Group, Layout};
 use crate::{
     DeclarationKeyword, EntityDeclaration, LineEnding, ParsedIsoLiteral, RecordedToken,
-    SelectableDeclaration, TypeAnnotation, TypeParameterList, VariableDeclarationList,
-    items_that_parsed,
+    SelectableDeclaration, TypeAnnotation, TypeParameterList, items_that_parsed,
 };
 
 /// The formatted prefix through the field name.
@@ -44,38 +43,6 @@ fn push_type_parameters(text: &mut String, parameters: &TypeParameterList) {
             text.push_str(parameter.item.0.lookup());
         },
     );
-}
-
-/// Writes the directive called `directive` after the type of each parameter
-/// that has it, and leaves out every other directive.
-pub fn canonical_parameters(list: &VariableDeclarationList, directive: &str) -> Option<String> {
-    if list.0.is_empty() {
-        return None;
-    }
-    let mut text = String::from("(");
-    list.0.iter().enumerate().for_each(|(index, parameter)| {
-        if index != 0 {
-            text.push_str(", ");
-        }
-        let Ok(slot) = parameter.item.as_ref() else {
-            text.push('?');
-            return;
-        };
-        let parameter = slot.item.item.reference();
-        text.push_str(parameter.name.item.0.lookup());
-        text.push_str(": ");
-        push_type(&mut text, parameter.type_.item.reference());
-        let mut directives = parameter
-            .directive_set
-            .iter()
-            .flat_map(|list| list.item.0.iter().flatten());
-        if directives.any(|written| written.item.name.item.0.lookup() == directive) {
-            text.push_str(" @");
-            text.push_str(directive);
-        }
-    });
-    text.push(')');
-    text.wrap_some()
 }
 
 pub fn canonical_type(annotation: &TypeAnnotation) -> String {

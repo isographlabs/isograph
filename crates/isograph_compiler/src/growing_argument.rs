@@ -151,8 +151,8 @@ fn receiver<TProfile: CompilationProfile>(
     client: ClientId,
     argument: &ArgumentPath<'_>,
 ) -> Option<FieldParameter> {
-    let (field, _, parameter) = parameter_for_argument(db, client, argument)?;
-    let name = parameter.name.item.0;
+    let (field, parameter, _) = parameter_for_argument(db, client, argument)?;
+    let name = parameter.name;
     FieldParameter { field, name }.wrap_some()
 }
 

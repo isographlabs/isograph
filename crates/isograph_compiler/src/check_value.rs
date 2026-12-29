@@ -2,11 +2,10 @@ use crate::declaration::{resolve_entity_type_with, scoped_type_parameter, unknow
 use crate::entity_definition::{
     entity_definition, record_key_type, variant_payload, wrapper_payload,
 };
-use crate::field_declaration::positioned_parameters;
 use crate::validation::{extra_argument_removal, unique_declaration};
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb, LiteralSpan,
-    SelectableDefinition, SelectableKey, field_value_parameters, written_field_name,
+    SelectableDefinition, SelectableKey, field_argument_names, written_field_name,
 };
 use common_lang_types::{Diagnostic, IsographDirectiveName, VariableName};
 use indexmap::set::Slice;
@@ -184,9 +183,9 @@ fn value_diagnostic<TProfile: CompilationProfile>(
             format!("Missing argument `{parameter}` for `@{directive}`.")
         }
         (ValueError::TooManyFieldArguments((declared, passed)), Callee::Field(callee)) => {
-            if let Some(parameters) = field_value_parameters(db, client, callee.field) {
-                (positioned_parameters(parameters).count() == parameters.0.len()).to_option()?;
-            }
+            field_argument_names(db, client, callee.field)
+                .as_ref()
+                .ok()?;
             let message = format!(
                 "Too many arguments for `{}`. Expected {declared}, got {passed}.",
                 written_field_name(db, client, callee.field)

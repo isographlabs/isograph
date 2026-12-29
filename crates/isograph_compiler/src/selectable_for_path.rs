@@ -7,28 +7,25 @@ use isograph_parser::{
     ArgumentListParent, ArgumentPath, ArmPattern, IsographResolutionNode, MatchArmPath,
     MatchArmsPath, ParsedIsoLiteral, SelectableNameWrapperPath, SelectionBodyParent,
     SelectionItemParent, SelectionPath, SelectionSet, SelectionSetParent, SelectionSetPath,
-    VariableDeclaration, VariantValuePath, positioned_items,
+    VariantValuePath, positioned_items,
 };
 use prelude::Postfix;
 use span::WithSpan;
 
 use crate::declaration::resolve_type_with;
-use crate::directive_set::{Directive, is_global};
+use crate::directive_set::Directive;
 use crate::entity_definition::declared_type;
-use crate::field_declaration::{
-    field_declaration_diagnostic, field_literal, field_parameters, positioned_parameters,
-    selected_target,
-};
+use crate::field_declaration::{field_declaration_diagnostic, selected_target};
 use crate::resolve_selection::{
-    SelectedField, SelectionDetails, bind_written_arguments, field_key, record_type,
-    resolve_variant, selected_field, selection_details, wildcard_payload,
+    SelectedField, SelectionDetails, bind_written_arguments, field_key, resolve_variant,
+    selected_field, selection_details, wildcard_payload,
 };
 use crate::selectable_definition::SelectableDefinition;
 use crate::type_parameter_for_path::{type_parameters_around_value, type_parameters_in_scope};
 use crate::validation::{ParentType, SelectableKey, no_target_message};
 use crate::{
-    ClientId, CompilationProfile, IsographDb, Selectable, field_parent, selectable_named,
-    written_field_name,
+    ArgumentDefinition, ClientId, CompilationProfile, IsographDb, ParameterSource, Selectable,
+    field_argument_definitions, field_parent, selectable_named, written_field_name,
 };
 
 fn require_payload<TProfile: CompilationProfile>(
@@ -344,17 +341,14 @@ pub fn selection_hover<'db, TProfile: CompilationProfile>(
     (selectable, details).wrap_some()
 }
 
-/// The field that receives `argument`, its definition, and its parameter for
-/// `argument`.
+/// The field that receives `argument`, its parameter for `argument`, and the
+/// index of the parameter in `field_argument_definitions`. A selection passes
+/// no argument for a global.
 pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
     argument: &ArgumentPath<'_>,
-) -> Option<(
-    SelectableKey,
-    SelectableDefinition<'db>,
-    &'db VariableDeclaration,
-)> {
+) -> Option<(SelectableKey, &'db ArgumentDefinition, usize)> {
     let list = argument.parent.parent.reference();
     let ArgumentListParent::Selection(selection) = list.parent.reference() else {
         return None;
@@ -363,9 +357,15 @@ pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
     let field = LiteralRecords::new()
         .selected_field(db, client, selection)?
         .field;
-    let definition = field_literal(db, client, field)?.item.item;
-    let parameter = parameter_at(definition, index)?;
-    (field, definition, parameter).wrap_some()
+    let definitions = field_argument_definitions(db, client, field)
+        .as_ref()
+        .ok()?;
+    let (index, definition) = definitions
+        .iter()
+        .enumerate()
+        .filter(|(_, definition)| matches!(definition.source, Ok(ParameterSource::Caller)))
+        .nth(index)?;
+    (field, definition, index).wrap_some()
 }
 
 /// `None` when text that did not parse is in front of `argument`.
@@ -373,19 +373,6 @@ fn argument_index(argument: &ArgumentPath<'_>) -> Option<usize> {
     let list = argument.parent.parent.inner;
     let location = argument.parent.inner.item.location;
     positioned_items(list.0.as_slice()).position(|argument| argument.location == location)
-}
-
-/// The parameter that receives the argument at `index`. A selection passes no
-/// argument for a global.
-fn parameter_at(
-    definition: SelectableDefinition<'_>,
-    index: usize,
-) -> Option<&VariableDeclaration> {
-    let parameters = definition.variable_definitions()?;
-    positioned_parameters(parameters.item.reference())
-        .map(|parameter| parameter.item.reference())
-        .filter(|parameter| matches!(is_global(parameter), Ok(false)))
-        .nth(index)
 }
 
 /// The type of the parameter for `argument`, with the type arguments of the
@@ -405,14 +392,8 @@ pub(crate) fn argument_type<TProfile: CompilationProfile>(
             return parameter.type_.ok();
         }
     };
-    let (_, definition, parameter) = parameter_for_argument(db, client, argument)?;
+    let (_, parameter, _) = parameter_for_argument(db, client, argument)?;
     let selected = LiteralRecords::new().selected_field(db, client, selection)?;
-    let declared = record_type(
-        db,
-        client,
-        field_parameters(definition).as_slice(),
-        parameter.type_.reference(),
-    );
     let selected = bind_written_arguments(
         db,
         client,
@@ -420,7 +401,7 @@ pub(crate) fn argument_type<TProfile: CompilationProfile>(
         selected,
         selection.inner.type_arguments.as_ref(),
     );
-    selected.substitute(declared.reference()).ok()
+    selected.substitute(parameter.type_.reference()).ok()
 }
 
 pub fn selectable_for_selectable_name_path<TProfile: CompilationProfile>(

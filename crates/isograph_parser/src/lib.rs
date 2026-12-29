@@ -53,8 +53,8 @@ pub use directives::{
     IsographFieldDirectivePath,
 };
 pub use format::{
-    canonical_entity_name, canonical_header, canonical_parameters, canonical_type,
-    canonical_type_parameters, format_on_one_line, format_recorded, format_standalone_declaration,
+    canonical_entity_name, canonical_header, canonical_type, canonical_type_parameters,
+    format_on_one_line, format_recorded, format_standalone_declaration,
 };
 pub use isograph_resolution_node::IsographResolutionNode;
 pub use layout::{LineEnding, line_width};
