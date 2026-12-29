@@ -1,0 +1,17 @@
+[package]
+name = "isograph_test_plugin"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+
+[dependencies]
+common_lang_types = { path = "../common_lang_types" }
+intern = { path = "../../relay-crates/intern" }
+isograph_compiler = { path = "../isograph_compiler" }
+isograph_extract_typescript = { path = "../isograph_extract_typescript" }
+prelude = { path = "../prelude" }
+serde = { workspace = true, features = ["derive"] }
+typescript_artifacts = { path = "../typescript_artifacts" }
+
+[lints]
+workspace = true

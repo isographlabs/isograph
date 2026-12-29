@@ -9,14 +9,10 @@ name = "isograph-test-plugin"
 path = "src/main.rs"
 
 [dependencies]
-common_lang_types = { path = "../common_lang_types" }
-intern = { path = "../../relay-crates/intern" }
 isograph_cli = { path = "../isograph_cli" }
 isograph_compiler = { path = "../isograph_compiler" }
 isograph_extract_typescript = { path = "../isograph_extract_typescript" }
-prelude = { path = "../prelude" }
-serde = { workspace = true, features = ["derive"] }
-typescript_artifacts = { path = "../typescript_artifacts" }
+isograph_test_plugin = { path = "../isograph_test_plugin" }
 
 [dev-dependencies]
 tempfile = "3"
