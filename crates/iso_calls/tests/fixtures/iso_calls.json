@@ -127,36 +127,6 @@
     ]
   },
   {
-    "source": "export const X = iso(`struct X { a: Number }`);",
-    "literals": [
-      "struct X { a: Number }"
-    ],
-    "ignored": [],
-    "mistakes": [
-      "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);"
-    ]
-  },
-  {
-    "source": "iso(`struct X { a: Number }`)();",
-    "literals": [
-      "struct X { a: Number }"
-    ],
-    "ignored": [],
-    "mistakes": [
-      "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);"
-    ]
-  },
-  {
-    "source": "export const f = () => iso(`enum X { A }`);",
-    "literals": [
-      "enum X { A }"
-    ],
-    "ignored": [],
-    "mistakes": [
-      "Invalid iso tag usage. An enum literal must be a statement like iso(`enum Name { A, B }`);"
-    ]
-  },
-  {
     "source": "export const x = iso(`field Root.x`);",
     "literals": [
       "field Root.x"
@@ -277,16 +247,6 @@
     "ignored": [],
     "mistakes": [
       "Only template literals are allowed in iso fragments."
-    ]
-  },
-  {
-    "source": "(iso(`struct X(String)`));",
-    "literals": [
-      "struct X(String)"
-    ],
-    "ignored": [],
-    "mistakes": [
-      "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);"
     ]
   },
   {

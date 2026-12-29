@@ -69,7 +69,7 @@ export const pickupTime = ({ data }) =>
 
 ### Type declarations
 
-An `entity` literal becomes `void 0`. A `struct` or `enum` literal is a statement of its own, and the plugin removes the statement.
+An `entity`, `struct` or `enum` literal becomes `void 0`.
 
 ## What the plugin accepts
 
@@ -77,7 +77,6 @@ The plugin stops the build with an error if a call breaks one of these rules. `i
 
 - `iso` must be a named import with the name `iso`. `import { iso as other }` is an error.
 - The argument must be one template literal without `${...}`.
-- The result of a `struct` or `enum` literal cannot be assigned to a variable.
 
 ## The SWC plugin
 

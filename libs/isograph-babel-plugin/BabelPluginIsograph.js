@@ -168,9 +168,6 @@ function replaceCalls(t, program, code, calls) {
           case 'Undefined':
             call.replaceWith(call.scope.buildUndefinedNode());
             break;
-          case 'NoStatement':
-            removeStatement(t, call.parentPath);
-            break;
           case 'Argument':
             call.replaceWith(
               /** @type {babel.types.Expression} */ (call.node.arguments[0]),
@@ -214,23 +211,6 @@ function replaceCalls(t, program, code, calls) {
       missing.call,
       'The Isograph Babel plugin cannot find this call in the syntax tree of Babel. Another plugin changed the file before it.',
     );
-  }
-}
-
-/**
- * @param {typeof babel.types} t
- * @param {babel.NodePath} statement
- */
-function removeStatement(t, statement) {
-  // A string after the removed statement would become a directive.
-  const next = statement.key === 0 ? statement.getNextSibling().node : null;
-  if (
-    !statement.inList ||
-    (t.isExpressionStatement(next) && t.isStringLiteral(next.expression))
-  ) {
-    statement.replaceWith(t.blockStatement([]));
-  } else {
-    statement.remove();
   }
 }
 

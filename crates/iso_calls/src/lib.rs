@@ -12,8 +12,8 @@ use isograph_config::ISOGRAPH_FOLDER;
 use prelude::Postfix;
 use swc_common::{Span, SyntaxContext};
 use swc_ecma_ast::{
-    CallExpr, Callee, Decl, Expr, ExprOrSpread, ExprStmt, Module, ModuleDecl, ModuleExportName,
-    ModuleItem, Program, TplElement, VarDeclKind,
+    CallExpr, Callee, Decl, Expr, ExprOrSpread, Module, ModuleDecl, ModuleExportName, ModuleItem,
+    Program, TplElement, VarDeclKind,
 };
 use swc_ecma_visit::{Visit, VisitWith};
 
@@ -37,13 +37,7 @@ pub struct IsoLiteral<'a> {
 }
 
 /// A call of `iso` that has a literal.
-pub enum IsoCall<'a> {
-    /// A statement that declares a `struct` or an `enum`.
-    Declaration(IsoLiteral<'a>),
-    Expression(IsoExpression<'a>),
-}
-
-pub struct IsoExpression<'a> {
+pub struct IsoCall<'a> {
     pub literal: IsoLiteral<'a>,
     /// The name with which the file exports the value of the call.
     pub export: Option<&'a str>,
@@ -51,6 +45,7 @@ pub struct IsoExpression<'a> {
 
 /// What a correct call of `iso` gives at run time.
 pub enum IsoValue<'a> {
+    /// `undefined`, because the literal declares only a type.
     Entity,
     /// The function of the field.
     Field(&'a ExprOrSpread),
@@ -244,14 +239,6 @@ impl<F: FnMut(Result<IsoCall<'_>, IsoMistake>)> Visit for IsoCalls<'_, F> {
         module.body.iter().for_each(|item| self.module_item(item));
     }
 
-    fn visit_expr_stmt(&mut self, statement: &ExprStmt) {
-        if let Some(literal) = iso_declaration(statement, self.context) {
-            (self.visit)(IsoCall::Declaration(literal).wrap_ok());
-        } else {
-            statement.visit_children_with(self);
-        }
-    }
-
     fn visit_expr(&mut self, expr: &Expr) {
         self.expression(expr, None);
     }
@@ -301,7 +288,7 @@ impl<F: FnMut(Result<IsoCall<'_>, IsoMistake>)> IsoCalls<'_, F> {
         match literal {
             Ok(literal) => {
                 let mistake = literal.value().and_then(Result::err);
-                (self.visit)(IsoCall::Expression(IsoExpression { literal, export }).wrap_ok());
+                (self.visit)(IsoCall { literal, export }.wrap_ok());
                 if let Some(mistake) = mistake {
                     (self.visit)(mistake.wrap_err());
                 }
@@ -322,8 +309,7 @@ impl<'a> IsoLiteral<'a> {
                 Some([]) => IsoValue::Entity.wrap_ok(),
                 None | Some(_) => "Invalid iso tag usage. An entity literal must be called with no arguments: iso(`entity Name`)<BackingType>().".wrap_err(),
             },
-            Keyword::Struct => "Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);".wrap_err(),
-            Keyword::Enum => "Invalid iso tag usage. An enum literal must be a statement like iso(`enum Name { A, B }`);".wrap_err(),
+            Keyword::Struct | Keyword::Enum => IsoValue::Entity.wrap_ok(),
             Keyword::Field => match arguments {
                 Some([function]) => IsoValue::Field(function).wrap_ok(),
                 None => "Isograph literals must be immediately called, and passed a function".wrap_err(),
@@ -336,15 +322,6 @@ impl<'a> IsoLiteral<'a> {
             message: Cow::Borrowed(message),
         })
         .wrap_some()
-    }
-}
-
-/// The literal of a statement that declares a `struct` or an `enum`.
-pub fn iso_declaration(statement: &ExprStmt, iso: SyntaxContext) -> Option<IsoLiteral<'_>> {
-    let literal = iso_literal(statement.expr.reference(), iso)?.ok()?;
-    match (literal.outer_call, Keyword::of(literal.text.raw.as_str())?) {
-        (None, Keyword::Struct | Keyword::Enum) => literal.wrap_some(),
-        _ => None,
     }
 }
 

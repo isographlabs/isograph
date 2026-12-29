@@ -52,18 +52,11 @@ fn visit_program(
 ) {
     visit_unmarked_iso_calls(program, |call| {
         visit(
-            call.map(|call| match call {
-                IsoCall::Declaration(literal) => (
-                    file_span(literal.text.span),
-                    TypeScriptLiteralContext::NotExported,
-                ),
-                IsoCall::Expression(call) => (
-                    file_span(call.literal.text.span),
-                    call.export
-                        .map_or(TypeScriptLiteralContext::NotExported, |name| {
-                            TypeScriptLiteralContext::Exported(name.intern().to())
-                        }),
-                ),
+            call.map(|IsoCall { literal, export }| {
+                let context = export.map_or(TypeScriptLiteralContext::NotExported, |name| {
+                    TypeScriptLiteralContext::Exported(name.intern().to())
+                });
+                (file_span(literal.text.span), context)
             })
             .map_err(diagnostic),
         );

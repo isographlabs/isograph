@@ -1,6 +1,6 @@
 use iso_calls::{
-    ArtifactPathUnavailable, IsoCall, IsoLiteral, IsoMistake, IsoValue, LoadableHash,
-    UNKNOWN_KEYWORD, iso_context, iso_declaration, iso_literal, visit_iso_calls,
+    ArtifactPathUnavailable, IsoLiteral, IsoMistake, IsoValue, LoadableHash, UNKNOWN_KEYWORD,
+    iso_context, iso_literal, visit_iso_calls,
 };
 use isograph_config::IsographProjectConfig;
 use prelude::Postfix;
@@ -15,7 +15,7 @@ use swc_core::{
     },
     ecma::{
         ast::*,
-        utils::{ExprFactory, StmtLike, prepend_stmts, quote_ident},
+        utils::{ExprFactory, prepend_stmts, quote_ident},
         visit::{Fold, FoldWith, fold_pass, noop_fold_type},
     },
     plugin::{plugin_transform, proxies::TransformPluginProgramMetadata},
@@ -113,8 +113,7 @@ impl Fold for IsoLiteralPass<'_> {
             program.reference(),
             self.unresolved_ctxt,
             |call| match call {
-                Ok(IsoCall::Declaration(_)) => {}
-                Ok(IsoCall::Expression(call)) => {
+                Ok(call) => {
                     if call.literal.value().is_none() {
                         mistakes.push(IsoMistake {
                             span: call.literal.span,
@@ -276,39 +275,8 @@ impl IsoLiteralCompilerVisitor<'_> {
     }
 }
 
-fn erase_declarations<T: StmtLike>(items: &mut Vec<T>, iso_ctxt: SyntaxContext) {
-    let directive = |item: &T| item.as_stmt().is_some_and(Stmt::can_precede_directive);
-    let prologue = items.iter().take_while(|item| directive(item)).count();
-    items.retain(|item| {
-        item.as_stmt()
-            .and_then(Stmt::as_expr)
-            .and_then(|statement| iso_declaration(statement, iso_ctxt))
-            .is_none()
-    });
-    if items.get(prologue).is_some_and(directive) {
-        items.insert(prologue, Stmt::Block(BlockStmt::default()).to());
-    }
-}
-
 impl Fold for IsoLiteralCompilerVisitor<'_> {
     noop_fold_type!();
-
-    fn fold_stmts(&mut self, mut statements: Vec<Stmt>) -> Vec<Stmt> {
-        erase_declarations(&mut statements, self.iso_ctxt);
-        statements
-            .into_iter()
-            .map(|statement| statement.fold_children_with(self))
-            .collect()
-    }
-
-    fn fold_stmt(&mut self, statement: Stmt) -> Stmt {
-        if let Stmt::Expr(expression) = statement.reference()
-            && iso_declaration(expression, self.iso_ctxt).is_some()
-        {
-            return Stmt::Block(BlockStmt::default());
-        }
-        statement.fold_children_with(self)
-    }
 
     fn fold_expr(&mut self, expr: Expr) -> Expr {
         if let Some(Ok(literal)) = iso_literal(expr.reference(), self.iso_ctxt)
@@ -327,12 +295,8 @@ impl Fold for IsoLiteralCompilerVisitor<'_> {
         expr.fold_children_with(self)
     }
 
-    fn fold_module_items(&mut self, mut items: Vec<ModuleItem>) -> Vec<ModuleItem> {
-        erase_declarations(&mut items, self.iso_ctxt);
-        let mut items = items
-            .into_iter()
-            .map(|item| item.fold_children_with(self))
-            .collect::<Vec<_>>();
+    fn fold_module_items(&mut self, items: Vec<ModuleItem>) -> Vec<ModuleItem> {
+        let mut items = items.fold_children_with(self);
 
         if let ArtifactReference::Import(imports) = self.artifact_reference.reference() {
             prepend_stmts(

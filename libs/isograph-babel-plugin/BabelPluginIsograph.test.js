@@ -281,33 +281,6 @@ describe('Babel plugin Isograph', () => {
     ).toBe('const A = void 0;');
   });
 
-  test('should remove a struct statement', () => {
-    const code =
-      'iso(`struct Cursor(String)`); const a = 1; function f() { iso(`struct Range(Number)`); }';
-
-    expect(transformIn(code, project)).toBe(
-      ['const a = 1;', 'function f() {}'].join('\n'),
-    );
-  });
-
-  test('should replace a struct statement that is the body of another statement with an empty block', () => {
-    expect(transformIn('if (x) iso(`struct Cursor(String)`);', project)).toBe(
-      'if (x) {}',
-    );
-  });
-
-  test('should remove an enum statement', () => {
-    const code = 'iso(`  enum Size { Compact, Full }`); const a = 1;';
-
-    expect(transformIn(code, project)).toBe('const a = 1;');
-  });
-
-  test('should replace an enum statement that is the body of another statement with an empty block', () => {
-    expect(transformIn('if (x) iso(`enum Void {}`);', project)).toBe(
-      'if (x) {}',
-    );
-  });
-
   test('should reject an unknown keyword', () => {
     const code = 'const a = iso(`unknown Root.HomeRoute`);';
 

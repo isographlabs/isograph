@@ -2,17 +2,19 @@ src/first-and-last-line.iso:1:10: Entity `Missing` is not defined.
 struct A(Missing)
          ^^^^^^^
 
-src/page.ts:1:21: Invalid iso tag usage. A struct literal must be a statement like iso(`struct Name(String)`);
-export const size = iso(`
-                    ^^^^^
+src/page.ts:4:20: Isograph literals must be immediately called, and passed a function
 	struct Size { width: Number, height: Number }
-^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+`);
+export const box = iso(`
+                   ^^^^^
+	field Root.box(width: Number)
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 `);
 ^^
-export const box = iso(`field Root.box(width: Number)`)(() => null);
 export const page = iso(`
+	field Root.page {
 
-src/page.ts:7:7: A value of `Size` does not fit `Number`.
+src/page.ts:9:7: A value of `Size` does not fit `Number`.
 export const page = iso(`
 	field Root.page {
 		box(Size {

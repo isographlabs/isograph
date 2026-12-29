@@ -6,7 +6,6 @@ const path = require('path');
 /**
  * @typedef {{ readonly start: number, readonly end: number }} Range
  * @typedef {| { readonly kind: 'Undefined' }
- *   | { readonly kind: 'NoStatement' }
  *   | { readonly kind: 'Argument' }
  *   | { readonly kind: 'Identity' }
  *   | { readonly kind: 'Loadable', readonly value: string }

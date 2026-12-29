@@ -8,8 +8,8 @@ use std::borrow::Cow;
 use std::path::Path;
 
 use iso_calls::{
-    IsoCall, IsoLiteral, IsoMistake, IsoValue, LoadableHash, UNKNOWN_KEYWORD, parse_file,
-    parser_panicked, visit_unmarked_iso_calls,
+    IsoLiteral, IsoMistake, IsoValue, LoadableHash, UNKNOWN_KEYWORD, parse_file, parser_panicked,
+    visit_unmarked_iso_calls,
 };
 use isograph_config::IsographProjectConfig;
 use prelude::Postfix;
@@ -49,8 +49,6 @@ pub struct ReplacedCall {
 #[serde(tag = "kind", content = "value")]
 pub enum Replacement {
     Undefined,
-    /// The statement that is the call is removed.
-    NoStatement,
     /// The first argument of the call.
     Argument,
     /// `x => x`
@@ -112,13 +110,7 @@ fn replaced_calls(
     let mut calls = Vec::new();
     let mut first_mistake = None;
     visit_unmarked_iso_calls(program, |call| {
-        let replaced = call.and_then(|call| match call {
-            IsoCall::Declaration(literal) => (literal.span, Replacement::NoStatement).wrap_ok(),
-            IsoCall::Expression(call) => {
-                replaced_expression(call.literal.reference(), file, config)
-            }
-        });
-        match replaced {
+        match call.and_then(|call| replaced_expression(call.literal.reference(), file, config)) {
             Ok((span, replacement)) => calls.push(ReplacedCall {
                 call: utf16_range(span, text),
                 replacement,
