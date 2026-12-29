@@ -5,9 +5,13 @@ use std::num::NonZeroU16;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use common_lang_types::{AbsolutePath, ConfigDirectoryNotUtf8, CurrentWorkingDirectory};
+use common_lang_types::{
+    AbsolutePath, ConfigDirectoryNotUtf8, CurrentWorkingDirectory, Diagnostic, FileSpan,
+};
 use freddie_cli::Instance;
-use isograph_compiler::{ConfigFile, ConfigResult, ConfigText, ProjectGlobs};
+use isograph_compiler::{
+    ConfigFile, ConfigText, HostLanguage, Plugins, ProjectGlobs, config_globs, errors_in_config,
+};
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
@@ -137,7 +141,8 @@ fn nearest_config(start: &Path) -> Option<PathBuf> {
     })
 }
 
-#[derive(Debug)]
+#[derive(Debug, thiserror::Error)]
+#[error("{}{}: {message}", .path.display(), self.position_after_path())]
 pub struct InvalidConfig {
     pub path: PathBuf,
     /// The first position of the error. `None` if it is not known.
@@ -198,23 +203,38 @@ pub(crate) fn globs_for_test(source_files: &[&str], output_directory: &str) -> P
 
 /// Returns the globs of the config, which must be valid.
 pub(crate) fn load_project(config_path: &ConfigPath) -> Result<ProjectGlobs, LoadError> {
-    let config = checked_config(config_path, config_json(config_path)?);
-    config_globs(config.reference()).map_err(|error| {
-        LoadError::Invalid(InvalidConfig {
-            path: config_path.path().as_path().to_owned(),
-            position: error
-                .location
-                .map(|span| config_location(config.reference(), span).range.start),
-            message: error.message.to_string(),
-        })
-    })
+    let file = checked_config(config_path, config_json(config_path)?);
+    config_globs(file.reference())
+        .map_err(|error| invalid_config(config_path, file.reference(), error.wrap_vec()))
 }
 
-pub(crate) fn config_globs(config: &ConfigFile) -> ConfigResult<ProjectGlobs> {
-    config.parse().and_then(|settings| {
-        ProjectGlobs::new(settings.reference())
-            .map_err(|error| error.map_location(|pattern| config.pattern_span(pattern)))
-    })
+/// Fails with all errors of the config.
+pub(crate) fn check_config<THostLanguage: HostLanguage>(
+    config_path: &ConfigPath,
+    plugins: Plugins<THostLanguage>,
+) -> Result<(), LoadError> {
+    let file = checked_config(config_path, config_json(config_path)?);
+    let errors = errors_in_config(file.reference(), plugins);
+    if errors.is_empty() {
+        ().wrap_ok()
+    } else {
+        invalid_config(config_path, file.reference(), errors).wrap_err()
+    }
+}
+
+fn invalid_config(
+    config_path: &ConfigPath,
+    file: &ConfigFile,
+    errors: Vec<Diagnostic<Option<FileSpan>>>,
+) -> LoadError {
+    let errors = errors.into_iter().map(|error| InvalidConfig {
+        path: config_path.path().as_path().to_owned(),
+        position: error
+            .location
+            .map(|span| config_location(file, span).range.start),
+        message: error.message.to_string(),
+    });
+    LoadError::Invalid(errors.collect())
 }
 
 /// Reads the config file, or runs it if it is a script.
@@ -443,8 +463,9 @@ pub enum LoadError {
     JsFailed(JsFailed),
     #[error("could not run {} on {}: {}", .0.program, .0.path.display(), .0.source)]
     JsIo(JsIo),
-    #[error("{}{}: {}", .0.path.display(), .0.position_after_path(), .0.message)]
-    Invalid(InvalidConfig),
+    /// All errors of the config. Each is on its own line.
+    #[error("{}", .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))]
+    Invalid(Vec<InvalidConfig>),
 }
 
 fn syntax(path: &Path) -> Option<ConfigSyntax> {
@@ -937,7 +958,7 @@ mod tests {
         let LoadError::Invalid(inner) = err else {
             panic!("expected Invalid, got {err}");
         };
-        assert_eq!(inner.path, path);
+        assert_eq!(inner[0].path, path);
     }
 
     #[test]

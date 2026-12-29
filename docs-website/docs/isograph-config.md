@@ -26,7 +26,7 @@ A command uses the nearest config in the current folder or a folder above it. `i
 
 ## Keys
 
-The config has three keys. The compiler rejects any other key.
+The config has four keys. The compiler rejects any other key.
 
 ### `source_files`
 
@@ -46,6 +46,10 @@ This key is optional. It is a path relative to the folder of the config. The com
 :::warning
 The compiler deletes every file in `__isograph` that it did not generate from this config. Do not put your own files there, and use another `output_directory` for each config.
 :::
+
+### `plugins`
+
+This key is optional. It contains one key for each plugin that the project uses, and the plugin decides what the value can be. A key in the value that the plugin does not know is an error. A plugin is compiled into the compiler, and a name that the compiler does not have is an error. The compiler `isograph` has no plugins.
 
 ### `$schema`
 
@@ -75,7 +79,7 @@ pnpm add --save-dev tsx
 The daemon reads the config again when the file changes. If the new config is not valid, `isograph errors` prints the reason, for example for the key `output_dir`:
 
 ```text
-isograph.config.json:1:47: The config is not valid: unknown field `output_dir`, expected one of `$schema`, `source_files`, `output_directory` at line 1 column 47
+isograph.config.json:1:47: The config is not valid: unknown field `output_dir`, expected one of `$schema`, `source_files`, `output_directory`, `plugins` at line 1 column 47
 { "source_files": ["src/**/*.ts"], "output_dir": "src" }
                                               ^
 

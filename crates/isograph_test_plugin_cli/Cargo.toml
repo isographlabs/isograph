@@ -12,6 +12,10 @@ path = "src/main.rs"
 isograph_cli = { path = "../isograph_cli" }
 isograph_compiler = { path = "../isograph_compiler" }
 isograph_extract_typescript = { path = "../isograph_extract_typescript" }
+serde = { workspace = true, features = ["derive"] }
+
+[dev-dependencies]
+tempfile = "3"
 
 [lints]
 workspace = true

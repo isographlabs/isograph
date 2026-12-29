@@ -1,14 +1,18 @@
+use std::collections::BTreeMap;
+
 use common_lang_types::{
     ArtifactFolder, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, FileSpan,
 };
 use isograph_config::IsographProjectConfig;
+use pico::Database;
 use pico_macros::{Singleton, memo};
 use prelude::{ErrClone, Postfix};
 use serde::Deserialize;
 use serde_json::value::RawValue;
 use span::Span;
 
-use crate::{CompilationProfile, IsographDb, PatternIndex, ProjectGlobs};
+use crate::plugin::plugin_config_errors;
+use crate::{CompilationProfile, HostLanguage, IsographDb, PatternIndex, Plugins, ProjectGlobs};
 
 /// The config file as the daemon last read it.
 #[derive(Clone, Debug, PartialEq, Eq, Singleton)]
@@ -42,21 +46,36 @@ impl ConfigFile {
 
     /// The location of a pattern of `source_files`. `None` if the text of the
     /// config is not in the file.
-    pub fn pattern_span(&self, PatternIndex(index): PatternIndex) -> Option<FileSpan> {
+    fn pattern_span(&self, PatternIndex(index): PatternIndex) -> Option<FileSpan> {
+        self.value_span(|written| written.source_files.get(index).copied())
+    }
+
+    /// The location of the value under the key of a plugin. `None` if the text
+    /// of the config is not in the file.
+    fn plugin_config_span(&self, name: &str) -> Option<FileSpan> {
+        self.value_span(|written| written.plugins.get(name).copied())
+    }
+
+    fn value_span(
+        &self,
+        value: impl for<'a> FnOnce(&WrittenConfig<'a>) -> Option<&'a RawValue>,
+    ) -> Option<FileSpan> {
         let ConfigFile::Readable(ConfigText::Json(text)) = self else {
             return None;
         };
-        let written = serde_json::from_str::<WrittenPatterns>(text).ok()?;
-        let range = text.substr_range(written.source_files.get(index)?.get())?;
+        let written = serde_json::from_str::<WrittenConfig>(text).ok()?;
+        let range = text.substr_range(value(written.reference())?.get())?;
         FileSpan(Span::from_usize(range.start, range.end)).wrap_some()
     }
 }
 
-/// The part of a config that has the patterns, as slices of its text.
+/// The parts of a config that an error can be at, as slices of its text.
 #[derive(Deserialize)]
-struct WrittenPatterns<'a> {
+struct WrittenConfig<'a> {
     #[serde(borrow)]
     source_files: Vec<&'a RawValue>,
+    #[serde(borrow, default)]
+    plugins: BTreeMap<String, &'a RawValue>,
 }
 
 impl ConfigText {
@@ -95,21 +114,62 @@ fn error_span(text: &str, error: &serde_json::Error) -> FileSpan {
     ))
 }
 
+fn config_file<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+) -> ConfigResult<&ConfigFile> {
+    db.get_singleton::<ConfigFile>()
+        .ok_or_else(|| Diagnostic::new("The database has no config.", None))
+}
+
 #[memo]
 fn compiler_config<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
 ) -> ConfigResult<IsographProjectConfig> {
-    db.get_singleton::<ConfigFile>()
-        .ok_or_else(|| Diagnostic::new("The database has no config.", None))?
-        .parse()
+    config_file(db)?.parse()
+}
+
+pub fn config_globs(file: &ConfigFile) -> ConfigResult<ProjectGlobs> {
+    file.parse().and_then(|config| {
+        ProjectGlobs::new(config.reference())
+            .map_err(|error| error.map_location(|pattern| file.pattern_span(pattern)))
+    })
 }
 
 #[memo]
 pub fn project_globs<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
 ) -> ConfigResult<ProjectGlobs> {
-    ProjectGlobs::new(compiler_config(db).clone_err()?).map_err(|error| {
-        error.map_location(|pattern| db.get_singleton::<ConfigFile>()?.pattern_span(pattern))
+    config_globs(config_file(db)?)
+}
+
+/// The error of the config as a whole or of `source_files`, and then the errors
+/// of the section `plugins`.
+pub fn errors_in_config<THostLanguage: HostLanguage>(
+    file: &ConfigFile,
+    plugins: Plugins<THostLanguage>,
+) -> Vec<Diagnostic<Option<FileSpan>>> {
+    let config = file.parse();
+    let plugin_errors = config
+        .iter()
+        .flat_map(|config| config.plugins.iter())
+        .flat_map(|(name, config)| {
+            plugin_config_errors(plugins, name, config)
+                .into_iter()
+                .map(|message| Diagnostic::new(message, file.plugin_config_span(name)))
+        });
+    config_globs(file)
+        .err()
+        .into_iter()
+        .chain(plugin_errors)
+        .collect()
+}
+
+#[memo]
+pub fn config_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+) -> Vec<Diagnostic<Option<FileSpan>>> {
+    config_file(db).map_or_else(Postfix::wrap_vec, |file| {
+        errors_in_config(file, db.plugins())
     })
 }
 
@@ -129,6 +189,7 @@ pub fn artifact_folder<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
     use std::path::Path;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -137,10 +198,13 @@ mod tests {
     use pico::Database;
     use pico_macros::memo;
     use prelude::Postfix;
+    use serde::Deserialize;
 
-    use super::{ConfigFile, ConfigText, artifact_folder, compiler_config, project_globs};
-    use crate::IsographDb;
-    use crate::test_profile::{TestProfile, config_directory};
+    use super::{
+        ConfigFile, ConfigText, artifact_folder, compiler_config, errors_in_config, project_globs,
+    };
+    use crate::test_profile::{TestHostLanguage, TestProfile, config_directory};
+    use crate::{IsographDb, Plugin};
 
     fn db_with_config(config: ConfigFile) -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
@@ -221,6 +285,60 @@ mod tests {
             .parse()
             .expect_err("the config has no source files");
         assert_eq!(error.location, None);
+    }
+
+    #[derive(Debug)]
+    struct TestPlugin;
+
+    #[derive(Deserialize)]
+    struct TestConfig {}
+
+    impl Plugin<TestHostLanguage> for TestPlugin {
+        const NAME: &'static str = "test";
+
+        type Config = BTreeMap<String, Vec<TestConfig>>;
+    }
+
+    fn assert_plugin_errors(plugin: &str, value: &str, messages: &[&str]) {
+        let text = format!(r#"{{ "source_files": [], "plugins": {{ "{plugin}": {value} }} }}"#);
+        let file = ConfigFile::Readable(ConfigText::Json(text.clone()));
+        let errors = errors_in_config::<TestHostLanguage>(file.reference(), &[&TestPlugin])
+            .into_iter()
+            .map(|error| {
+                let span = error.location.expect("the text is the file").0;
+                assert_eq!(&text[span.as_usize_range()], value);
+                error.message.lookup()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(errors, messages);
+    }
+
+    #[test]
+    fn an_unknown_plugin_is_an_error() {
+        assert_plugin_errors("é", "{}", &["This compiler has no plugin `é`."]);
+    }
+
+    #[test]
+    fn a_value_that_a_plugin_cannot_deserialize_is_an_error() {
+        assert_plugin_errors(
+            "test",
+            "1",
+            &[
+                "The config of the plugin `test` is not valid: invalid type: integer `1`, expected a map",
+            ],
+        );
+    }
+
+    #[test]
+    fn each_key_that_the_config_of_a_plugin_does_not_read_is_an_error() {
+        assert_plugin_errors(
+            "test",
+            r#"{ "list": [{}, { "a": 1, "b": 2 }] }"#,
+            &[
+                "The config of the plugin `test` is not valid: unknown key `list.1.a`.",
+                "The config of the plugin `test` is not valid: unknown key `list.1.b`.",
+            ],
+        );
     }
 
     static GLOBS_READER_RUNS: AtomicUsize = AtomicUsize::new(0);
