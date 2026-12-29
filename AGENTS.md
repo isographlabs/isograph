@@ -29,7 +29,7 @@ Reviewers also use `~/code/pico/plan-iso/i2/review-standards.md`.
 - "LGTM" or a checked box is the approval. Land it without asking again. "I won't review it" means that the owner is away, and the PR waits.
 - The first line of a PR is `behavior-preserving refactor`, `behavior-preserving addition` or `not behavior-preserving`. Then `## What` and `## Why`, for someone who has not read the chat.
 - A bug fix has a test that fails without it, and says whether a better architecture would have made the bug impossible. That architecture is the next PR.
-- Everything new that the demo and the tests can exercise, they do, in the first PR where that is possible, also a new ability of plugins. The demo is `demos/presidents`, and its plugin is `isograph_test_plugin_cli`. The demo change is part of that PR.
+- Everything new that the demo and the tests can exercise, they do, in the first PR where that is possible, also a new ability of plugins. The demo is `demos/presidents`, and its plugin is `isograph_test_plugin`. The demo change is part of that PR.
 - Before a push that reorders stacked PRs, retarget them to a base that contains none of their heads. Otherwise GitHub closes them as merged.
 
 ## Reviews
