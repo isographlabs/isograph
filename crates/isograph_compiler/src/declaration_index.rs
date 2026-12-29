@@ -8,7 +8,9 @@ use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::directive_set::readonly_directive_of;
-use crate::selectable_definition::{SelectableDefinition, definitions_in_item};
+use crate::selectable_definition::{
+    SelectableDefinition, SelectableDefinitionId, definitions_in_item,
+};
 use crate::{
     ClientId, CompilationProfile, FieldOwner, IsographDb, LiteralId, iso_literals_in_file,
     parsed_iso_literal, source_file_paths,
@@ -83,20 +85,21 @@ pub(crate) fn literals_declaring_entity<TProfile: CompilationProfile>(
         .unwrap_or_default()
 }
 
-/// The literals that define `name` on `owner` or on a type parameter.
+/// The definitions of `name` on `owner` or on a type parameter.
 #[memo]
-pub(crate) fn literals_defining<TProfile: CompilationProfile>(
+pub(crate) fn definitions_of_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     owner: FieldOwner,
     name: SelectableName,
-) -> BTreeSet<LiteralId> {
+) -> BTreeSet<SelectableDefinitionId> {
     let index = declaration_index(db, client);
     [owner, FieldOwner::EveryType]
         .into_iter()
         .filter_map(|owner| index.fields.get(owner.reference())?.get(name.reference()))
         .flatten()
         .copied()
+        .map(SelectableDefinitionId::Literal)
         .collect()
 }
 
@@ -266,21 +269,22 @@ mod tests {
     use pico_macros::memo;
     use prelude::Postfix;
 
-    use super::{declarations_in_file, literals_defining};
+    use super::{declarations_in_file, definitions_of_name};
+    use crate::selectable_definition::SelectableDefinitionId;
     use crate::test_profile::{CLIENT, TestProfile, db_with, key, source_path};
     use crate::{ClientId, CompilationProfile, IsographDb, LiteralId, SelectableKey};
 
-    fn literal(path: &str, index: usize) -> LiteralId {
-        LiteralId {
+    fn literal(path: &str, index: usize) -> SelectableDefinitionId {
+        SelectableDefinitionId::Literal(LiteralId {
             client: CLIENT,
             path: source_path(path),
             index,
-        }
+        })
     }
 
-    fn literals_of_field(db: &IsographDb<TestProfile>, name: &str) -> Vec<LiteralId> {
+    fn definitions(db: &IsographDb<TestProfile>, name: &str) -> Vec<SelectableDefinitionId> {
         let key = key("Root", name);
-        literals_defining(db, CLIENT, key.entity(), key.selectable)
+        definitions_of_name(db, CLIENT, key.entity(), key.selectable)
             .iter()
             .copied()
             .collect()
@@ -317,7 +321,7 @@ mod tests {
         key: SelectableKey,
     ) -> usize {
         LITERAL_READS.fetch_add(1, Ordering::SeqCst);
-        literals_defining(db, client, key.entity(), key.selectable).len()
+        definitions_of_name(db, client, key.entity(), key.selectable).len()
     }
 
     #[test]
@@ -337,7 +341,7 @@ mod tests {
             ("src/a.ts", "iso(`field Root.a`) iso(`field Root.a`)"),
         ]);
         assert_eq!(
-            literals_of_field(db.reference(), "a"),
+            definitions(db.reference(), "a"),
             [
                 literal("src/a.ts", 0),
                 literal("src/a.ts", 1),
@@ -349,9 +353,6 @@ mod tests {
     #[test]
     fn a_literal_that_did_not_parse_counts_in_the_index_of_the_next_one() {
         let db = db_with(&[("src/a.ts", "iso(`junk`) iso(`field Root.a`)")]);
-        assert_eq!(
-            literals_of_field(db.reference(), "a"),
-            [literal("src/a.ts", 1)]
-        );
+        assert_eq!(definitions(db.reference(), "a"), [literal("src/a.ts", 1)]);
     }
 }

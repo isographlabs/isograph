@@ -13,10 +13,11 @@ use span::WithSpan;
 use crate::declaration::{
     invalid_type, resolve_type_arguments, resolve_type_with, shorter_list_is_complete,
 };
-use crate::declaration_index::{literals_defining, owners_defining};
+use crate::declaration_index::{definitions_of_name, owners_defining};
 use crate::entity_definition::{entity_definition, variant_payload};
 use crate::field_declaration::{field_definition, selected_target, selected_type};
-use crate::schema::{literal_item, selectable_name_locations};
+use crate::schema::selectable_name_locations;
+use crate::selectable_definition::{SelectableDefinitionId, definition_with_id};
 use crate::validation::{
     EnumSelection, NonEnumType, ParentType, ReplaceableSelection, expected_enum_message,
     field_to_create, selections_in_other_fields,
@@ -102,11 +103,11 @@ pub(crate) fn field_parents<TProfile: CompilationProfile>(
     owner: FieldOwner,
     name: SelectableName,
 ) -> Vec<Option<IsoType>> {
-    literals_defining(db, client, owner, name)
+    definitions_of_name(db, client, owner, name)
         .iter()
-        .map(|literal| {
-            let source = literal_item(db, literal.dereference())?.selectable(name)?;
-            source.item.item.parent(db, client).ok()
+        .map(|id| {
+            let definition = definition_with_id(db, id.dereference(), name)?;
+            definition.parent(db, client).ok()
         })
         .collect()
 }
@@ -153,12 +154,12 @@ pub(crate) fn definitions_on<TProfile: CompilationProfile>(
     client: ClientId,
     owner: FieldOwner,
     name: SelectableName,
-) -> impl Iterator<Item = (LiteralId, &IsoType)> {
-    literals_defining(db, client, owner, name)
+) -> impl Iterator<Item = (SelectableDefinitionId, &IsoType)> {
+    definitions_of_name(db, client, owner, name)
         .iter()
         .copied()
         .zip(field_parents(db, client, owner, name))
-        .filter_map(|(literal, parent)| (literal, parent.as_ref()?).wrap_some())
+        .filter_map(|(id, parent)| (id, parent.as_ref()?).wrap_some())
 }
 
 /// The parent of the first definition of `name` in the project, when it is a
@@ -237,7 +238,7 @@ pub(crate) fn overlapping_definitions<'db, TProfile: CompilationProfile>(
     client: ClientId,
     parent: &IsoType,
     name: SelectableName,
-) -> BTreeMap<LiteralId, &'db IsoType> {
+) -> BTreeMap<SelectableDefinitionId, &'db IsoType> {
     owners_beside(db, client, parent.to(), name)
         .into_iter()
         .flat_map(|owner| definitions_on(db, client, owner, name))
@@ -245,36 +246,36 @@ pub(crate) fn overlapping_definitions<'db, TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The literal of the first definition with the key `key`.
-pub(crate) fn literal_with_key<TProfile: CompilationProfile>(
+/// The first definition with the key `key`.
+pub(crate) fn definition_with_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     key: SelectableKey,
-) -> Option<LiteralId> {
+) -> Option<SelectableDefinitionId> {
     definitions_on(db, client, key.entity(), key.selectable)
         .find(|(_, parent)| field_key(key.selectable, parent) == key)
-        .map(|(literal, _)| literal)
+        .map(|(id, _)| id)
 }
 
-/// The literals that define the field of `key`, the first definition first. A
-/// field that an earlier one excludes has no further definitions.
-pub(crate) fn literals_of_field<TProfile: CompilationProfile>(
+/// The definitions of the field of `key`, the first one first. A field that an
+/// earlier one excludes has no further definitions.
+pub(crate) fn definitions_of_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     key: SelectableKey,
-) -> Vec<LiteralId> {
+) -> Vec<SelectableDefinitionId> {
     let name = key.selectable;
     let Ok(parent) = field_parent(db, client, key) else {
         return Vec::new();
     };
-    let mut literals = overlapping_definitions(db, client, parent, name)
+    let mut definitions = overlapping_definitions(db, client, parent, name)
         .into_iter()
         .skip_while(|(_, parent)| field_key(name, parent) != key)
-        .map(|(literal, _)| literal);
+        .map(|(id, _)| id);
     if first_field_parents(db, client, parent.to(), name).any(|first| first == parent) {
-        literals.collect()
+        definitions.collect()
     } else {
-        literals.next().into_iter().collect()
+        definitions.next().into_iter().collect()
     }
 }
 
@@ -286,7 +287,7 @@ pub(crate) fn earlier_definitions<TProfile: CompilationProfile>(
     literal: LiteralId,
     parent: &IsoType,
     name: SelectableName,
-) -> impl Iterator<Item = (LiteralId, Option<iso_types::CommonRecord>)> {
+) -> impl Iterator<Item = (SelectableDefinitionId, Option<iso_types::CommonRecord>)> {
     let key = field_key(name, parent);
     let client = literal.client;
     owners_beside(db, client, parent.to(), name)
@@ -297,7 +298,7 @@ pub(crate) fn earlier_definitions<TProfile: CompilationProfile>(
         })
         .collect::<BTreeMap<_, _>>()
         .into_iter()
-        .take_while(move |(earlier, _)| *earlier < literal)
+        .take_while(move |(earlier, _)| *earlier < SelectableDefinitionId::Literal(literal))
         .filter_map(move |(earlier, first)| {
             let record = iso_types::common_record(first, parent)?;
             let same_key = field_key(name, first) == key;
@@ -314,7 +315,10 @@ pub fn overlapping_field_definitions<TProfile: CompilationProfile>(
     field_parent(db, client, key)
         .iter()
         .flat_map(move |parent| overlapping_definitions(db, client, parent, name))
-        .flat_map(move |(literal, _)| selectable_name_locations(db, literal, name))
+        .flat_map(move |(id, _)| {
+            let SelectableDefinitionId::Literal(literal) = id;
+            selectable_name_locations(db, literal, name)
+        })
 }
 
 pub(crate) fn record_type<TProfile: CompilationProfile>(

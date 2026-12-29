@@ -31,13 +31,15 @@ use crate::declaration::{
 use crate::directive_set::{is_global, written_description};
 use crate::entity_definition::record_key_type;
 use crate::resolve_selection::{
-    SelectedField, enum_variants, field_key, field_parents, literal_with_key, record_type,
+    SelectedField, definition_with_key, enum_variants, field_key, field_parents, record_type,
     resolve_selection, resolve_variant,
 };
 use crate::schema::{
     LiteralContextOf, SelectableLiteral, id_member, literal_context, literal_item,
 };
-use crate::selectable_definition::{SelectableDefinition, SelectableFunction};
+use crate::selectable_definition::{
+    SelectableDefinition, SelectableDefinitionId, SelectableFunction, definition_with_id,
+};
 use crate::validation::{EnumSelection, ParentType, SelectableKey, TypeSource, no_target_message};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, written_field_name};
 
@@ -46,7 +48,7 @@ pub(crate) fn field_literal<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> Option<SelectableLiteral<'_>> {
-    let literal = literal_with_key(db, client, field)?;
+    let SelectableDefinitionId::Literal(literal) = definition_with_key(db, client, field)?;
     literal_item(db, literal)?.selectable(field.selectable)
 }
 
@@ -56,8 +58,8 @@ pub(crate) fn field_definition<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> DiagnosticResult<SelectableDefinition<'_>> {
-    field_literal(db, client, field)
-        .map(|literal| literal.item.item)
+    definition_with_key(db, client, field)
+        .and_then(|id| definition_with_id(db, id, field.selectable))
         .ok_or_else(|| field_declaration_diagnostic(field))
 }
 

@@ -51,14 +51,16 @@ use crate::field_key::FieldOwner;
 use crate::globals::{global_type, reachable_globals};
 use crate::growing_argument::growing_argument_errors;
 use crate::resolve_selection::{
-    definitions_on, earlier_definitions, enum_variants, field_key, resolve_selection,
-    resolve_variant, wildcard_payload,
+    definitions_of_field, definitions_on, earlier_definitions, enum_variants, field_key,
+    resolve_selection, resolve_variant, wildcard_payload,
 };
 use crate::schema::{
     EntityKeyword, SelectableLiteral, SourceIsoLiteralItem, keyword_of, literal_context,
-    literal_item, source_selectable_definitions,
+    literal_item,
 };
-use crate::selectable_definition::definitions_in_item;
+use crate::selectable_definition::{
+    SelectableDefinitionId, definition_with_id, definitions_in_item,
+};
 use crate::self_selection::self_selection_errors;
 use crate::type_parameter_for_path::{
     parameter_uses, parameters, parsed_variables, undeclared_variable,
@@ -144,7 +146,7 @@ fn removal(span: Span, title: StringKey) -> QuickFix {
     })
 }
 
-/// `None` when several literals declare `field`, or when text of its header or
+/// `None` when `field` has several definitions, or when text of its header or
 /// after its declaration did not parse. That text can hold a parameter or the
 /// type after `to`.
 pub(crate) fn unique_declaration<TProfile: CompilationProfile>(
@@ -152,12 +154,13 @@ pub(crate) fn unique_declaration<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> Option<SelectableLiteral<'_>> {
-    let mut declarations = source_selectable_definitions(db, client, field);
-    let source = declarations.next()?;
+    let mut definitions = definitions_of_field(db, client, field).into_iter();
+    let SelectableDefinitionId::Literal(literal) = definitions.next()?;
+    let source = literal_item(db, literal)?.selectable(field.selectable)?;
     let header = source.item.item.selection_set().map_or(source.text, |set| {
         &source.text[..set.location.as_usize_range().start]
     });
-    (declarations.next().is_none()
+    (definitions.next().is_none()
         && parsed_iso_literal(db, source.text.to_owned())
             .extra()
             .is_none()
@@ -602,21 +605,22 @@ pub fn fields_ignoring_case<TProfile: CompilationProfile>(
     client: ClientId,
     entity: FieldOwner,
     name: SelectableName,
-) -> impl Iterator<Item = (SelectableKey, LiteralId)> {
+) -> impl Iterator<Item = (SelectableKey, SelectableDefinitionId)> {
     field_names_ignoring_case(db, client, entity, name)
         .iter()
         .copied()
         .flat_map(|name| {
-            definitions_on(db, client, entity, name).filter_map(move |(literal, parent)| {
+            definitions_on(db, client, entity, name).filter_map(move |(id, parent)| {
+                let SelectableDefinitionId::Literal(literal) = id;
                 let definition = literal_item(db, literal)?.selectable(name)?.item;
                 let start = definition.location.start;
-                ((literal, start), field_key(name, parent)).wrap_some()
+                ((id, start), field_key(name, parent)).wrap_some()
             })
         })
         .filter(|(_, key)| key.entity() == entity)
         .collect::<BTreeMap<_, _>>()
         .into_iter()
-        .map(|((literal, _), key)| (key, literal))
+        .map(|((id, _), key)| (key, id))
 }
 
 /// The error of a declaration whose name differs only in case from the name of
@@ -656,38 +660,53 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
         return Vec::new();
     };
     let key = field_key(name, parent.reference());
-    let error = |message: String, earlier: &SelectableLiteral<'_>| {
-        let text = earlier.item.item.earlier_declaration_text();
-        let related = earlier_declaration(text, earlier.id, earlier.item.location);
+    let error = |message: String, earlier: SelectableDefinitionId, name: SelectableName| {
+        let SelectableDefinitionId::Literal(earlier) = earlier;
         Diagnostic {
-            related_information: related.wrap_vec(),
+            related_information: earlier_selectable(db, earlier, name).into_iter().collect(),
             ..Diagnostic::new(message, location)
         }
     };
     let duplicates = earlier_definitions(db, literal, parent.reference(), name)
-        .filter_map(|(earlier, record)| {
-            let earlier = literal_item(db, earlier)?.selectable(name)?;
+        .map(|(earlier, record)| {
             let record = common_record_text(record.as_ref());
             let message = format!("Field `{definition}` is defined more than once{record}.");
-            error(message, earlier.reference()).wrap_some()
+            error(message, earlier, name)
         })
         .collect::<Vec<_>>();
     if !duplicates.is_empty() {
         return duplicates;
     }
+    let id = SelectableDefinitionId::Literal(literal);
     fields_ignoring_case(db, literal.client, key.entity(), name)
-        .take_while(|definition| definition.dereference() != (key, literal))
+        .take_while(|definition| definition.dereference() != (key, id))
         .find(|(other, _)| other.selectable != name)
-        .and_then(|(other, earlier)| literal_item(db, earlier)?.selectable(other.selectable))
-        .map(|earlier| {
+        .and_then(|(other, earlier)| {
+            let name = other.selectable;
+            let other = definition_with_id(db, earlier, name)?;
             let message = format!(
-                "The names of the fields `{definition}` and `{}` differ only in case.",
-                earlier.item.item
+                "The names of the fields `{definition}` and `{other}` differ only in case."
             );
-            error(message, earlier.reference())
+            error(message, earlier, name).wrap_some()
         })
         .into_iter()
         .collect()
+}
+
+/// The definition of the selectable `name` in `literal`.
+fn earlier_selectable<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+    name: SelectableName,
+) -> Option<RelatedInformation> {
+    let source = literal_item(db, literal)?;
+    let message = if matches!(source.item, IsoLiteralItem::Entity(_)) {
+        "The earlier declaration, a member of a struct."
+    } else {
+        "The earlier declaration, a `field` literal."
+    };
+    let location = source.selectable(name)?.item.location;
+    earlier_declaration(message, literal, location).wrap_some()
 }
 
 const EARLIER_ENTITY: &str = "The earlier declaration.";

@@ -15,8 +15,15 @@ use crate::directive_set::written_description;
 use crate::entity_definition::declared_type_parameters;
 use crate::field_declaration::{field_parameters, parameter_names, parent_parameters};
 use crate::resolve_selection::record_type;
-use crate::schema::declared_keys;
-use crate::{ClientId, CompilationProfile, FieldOwner, IsographDb};
+use crate::schema::{declared_keys, literal_item};
+use crate::{ClientId, CompilationProfile, FieldOwner, IsographDb, LiteralId};
+
+/// Where a selectable is defined. The order is the order of the definitions:
+/// the first one of a name counts, and each later one is an error.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SelectableDefinitionId {
+    Literal(LiteralId),
+}
 
 /// A definition of a selectable. Its text is the parent and the name as they
 /// are written, like `Edge<T>.node`.
@@ -38,6 +45,17 @@ pub enum SelectableFunction {
     SelectMember,
     /// Reads the member. Each item of its value is a record.
     SelectListMember,
+}
+
+/// The definition of `name` with the ID `id`.
+pub(crate) fn definition_with_id<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    id: SelectableDefinitionId,
+    name: SelectableName,
+) -> Option<SelectableDefinition<'_>> {
+    let SelectableDefinitionId::Literal(literal) = id;
+    let source = literal_item(db, literal)?.selectable(name)?;
+    source.item.item.wrap_some()
 }
 
 /// The definitions in a literal, in its order, each at the location of its
@@ -65,14 +83,6 @@ impl<'db> SelectableDefinition<'db> {
         match self {
             Self::Field(field) => field.name.item.0,
             Self::Member((_, member)) => member.key.item.0.unchecked_conversion(),
-        }
-    }
-
-    /// Describes this definition in the error of a later one.
-    pub(crate) fn earlier_declaration_text(self) -> &'static str {
-        match self {
-            Self::Field(_) => "The earlier declaration, a `field` literal.",
-            Self::Member(_) => "The earlier declaration, a member of a struct.",
         }
     }
 

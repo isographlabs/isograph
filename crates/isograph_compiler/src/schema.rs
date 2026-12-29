@@ -24,9 +24,11 @@ use crate::entity_definition::{
 };
 use crate::field_declaration::{field_definition, field_function, field_type, selected_type};
 use crate::resolve_selection::{
-    SelectedField, field_key, first_field_parents, literals_of_field, selected_field,
+    SelectedField, definitions_of_field, field_key, first_field_parents, selected_field,
 };
-use crate::selectable_definition::{SelectableDefinition, SelectableFunction, definitions_in_item};
+use crate::selectable_definition::{
+    SelectableDefinition, SelectableDefinitionId, SelectableFunction, definitions_in_item,
+};
 use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, LiteralId, iso_literal,
@@ -84,8 +86,9 @@ pub fn selectable_definition_locations<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> impl Iterator<Item = DefinitionLocation> {
-    literals_of_field(db, client, key)
+    definitions_of_field(db, client, key)
         .into_iter()
+        .map(|SelectableDefinitionId::Literal(literal)| literal)
         .flat_map(move |literal| selectable_name_locations(db, literal, key.selectable))
 }
 
@@ -573,18 +576,6 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
 }
 
 pub(crate) type EntityLiteral<'db> = SourceIsoLiteralItem<'db, &'db EntityDeclaration>;
-
-/// The definitions of the field of `key`, the first one first. A definition
-/// whose parent does not resolve has no key.
-pub(crate) fn source_selectable_definitions<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    key: SelectableKey,
-) -> impl Iterator<Item = SelectableLiteral<'_>> {
-    literals_of_field(db, client, key)
-        .into_iter()
-        .filter_map(move |literal| literal_item(db, literal)?.selectable(key.selectable))
-}
 
 pub(crate) struct SourceIsoLiteralItem<'db, TItem = &'db IsoLiteralItem> {
     pub id: LiteralId,
