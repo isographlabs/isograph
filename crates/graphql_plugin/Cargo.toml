@@ -1,0 +1,22 @@
+[package]
+name = "graphql_plugin"
+version = { workspace = true }
+edition = { workspace = true }
+license = { workspace = true }
+
+[dependencies]
+common_lang_types = { path = "../common_lang_types" }
+graphql_schema_parser = { path = "../graphql_schema_parser" }
+isograph_compiler = { path = "../isograph_compiler" }
+pico = { path = "../pico" }
+pico_macros = { path = "../pico_macros" }
+prelude = { path = "../prelude" }
+serde = { workspace = true, features = ["derive"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+isograph_extract_typescript = { path = "../isograph_extract_typescript" }
+span = { path = "../span" }
+
+[lints]
+workspace = true

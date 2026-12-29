@@ -847,6 +847,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "graphql_plugin"
+version = "0.5.3"
+dependencies = [
+ "common_lang_types",
+ "graphql_schema_parser",
+ "isograph_compiler",
+ "isograph_extract_typescript",
+ "pico",
+ "pico_macros",
+ "prelude",
+ "serde",
+ "span",
+ "tracing",
+]
+
+[[package]]
 name = "graphql_schema_parser"
 version = "0.5.3"
 dependencies = [
@@ -1313,6 +1329,7 @@ dependencies = [
 name = "isograph_test_plugin_cli"
 version = "0.5.3"
 dependencies = [
+ "graphql_plugin",
  "isograph_cli",
  "isograph_compiler",
  "isograph_extract_typescript",
@@ -2858,6 +2875,7 @@ version = "0.5.3"
 dependencies = [
  "dunce",
  "freddie_single_instance",
+ "graphql_plugin",
  "isograph_cli",
  "isograph_compiler",
  "isograph_extract_typescript",

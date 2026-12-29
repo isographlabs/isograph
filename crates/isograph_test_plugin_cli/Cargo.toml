@@ -9,6 +9,7 @@ name = "isograph-test-plugin"
 path = "src/main.rs"
 
 [dependencies]
+graphql_plugin = { path = "../graphql_plugin" }
 isograph_cli = { path = "../isograph_cli" }
 isograph_compiler = { path = "../isograph_compiler" }
 isograph_extract_typescript = { path = "../isograph_extract_typescript" }

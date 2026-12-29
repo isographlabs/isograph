@@ -49,7 +49,7 @@ The compiler deletes every file in `__isograph` that it did not generate from th
 
 ### `plugins`
 
-This key is optional. It contains one key for each plugin that the project uses, and the plugin decides what the value can be. A key in the value that the plugin does not know is an error. A plugin is compiled into the compiler, and a name that the compiler does not have is an error. The compiler `isograph` has no plugins.
+This key is optional. It contains one key for each plugin that the project uses, and the plugin decides what the value can be. A key in the value that the plugin does not know is an error. A plugin is compiled into the compiler, and a name that the compiler does not have is an error. The compiler `isograph` has the plugin [`graphql`](#the-plugin-graphql).
 
 A plugin can need files, such as a schema. A relative path of such a file starts at the folder of the config.
 
@@ -58,6 +58,25 @@ A plugin can need files, such as a schema. A relative path of such a file starts
 - Do not put such a file in `__isograph`. The compiler deletes every file there that it did not generate.
 - The file can be outside the folder of the config, and it can be a link. The running compiler notices a change of it there too.
 - `isograph format` does not change the files of plugins.
+
+#### The plugin `graphql`
+
+This plugin reads a GraphQL schema and reports the first syntax error of each definition. It does not define types or fields yet.
+
+```json
+{
+  "source_files": ["src/**/*.ts", "src/**/*.tsx"],
+  "plugins": {
+    "graphql": {
+      "schema": "schema.graphql",
+      "schema_extensions": ["schema-extension.graphql"]
+    }
+  }
+}
+```
+
+- `schema` is required. It is the path of the schema in the GraphQL schema language.
+- `schema_extensions` is optional. It is a list of paths of files that add to the schema, for example with `extend type`.
 
 ### `$schema`
 

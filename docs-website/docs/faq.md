@@ -10,7 +10,7 @@ No. The function of a field sends the request, with `fetch` or with any other li
 
 ## Does Isograph need GraphQL?
 
-No. The compiler reads no GraphQL schema and generates no queries. A field can send a GraphQL query itself, like any other request.
+No. The compiler generates no queries. The plugin [`graphql`](./isograph-config.md#the-plugin-graphql) checks the syntax of a GraphQL schema, and it is off unless the config names it. A field can send a GraphQL query itself, like any other request.
 
 ## Where do I add an access token to a request?
 

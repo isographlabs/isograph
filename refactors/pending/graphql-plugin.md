@@ -140,9 +140,9 @@ export const HomePage = iso(`
 ## 2. The architecture
 
 - Core is the crates `isograph_compiler`, `isograph_lsp` and `isograph_cli`. It knows entities, fields, selections and the plan. It knows a plugin as a name and a few functions that take and return data. It does not know GraphQL or TypeScript.
-- The plugin is the crate `graphql_plugin`. It knows the GraphQL schema, the types and the names of iso, and the names of the functions in its library. It writes no iso text. It does not know TypeScript, SWC, the plan or the project's files. It depends on `common_lang_types`, `graphql_schema_parser`, `iso_types`, `isograph_parser` and `line_index` and not on core, so it cannot call core.
+- The plugin is the crate `graphql_plugin`. It knows the GraphQL schema, the types and the names of iso, and the names of the functions in its library. It writes no iso text. It does not know TypeScript, SWC, the plan or the project's files. It depends on `common_lang_types`, `graphql_schema_parser`, `iso_types`, `isograph_parser` and `line_index`, and on `isograph_compiler`, whose trait `Plugin` it implements.
 - The generator of the host language is `typescript_artifacts`. It knows the plan and TypeScript. For a plugin it knows only the npm package of the library.
-- A binary passes its plugins to `isograph_cli::run`. The binary `isograph` passes none. The binary `isograph-graphql`, from the crate `isograph_graphql_cli`, passes the plugin `graphql`. Its `main.rs` is the only file that names the plugin, the generator and the package together.
+- A binary passes its plugins to `isograph_cli::run`. The binary `isograph`, from the crate `ts_graphql_react_isograph_cli`, passes the plugin `graphql`. Its `main.rs` names the plugin, the generator and the package together.
 - Only plain data goes in and out of a plugin: the config, the contents of files, the names of the built-in entities, declarations and errors. A plugin never receives the database or a callback. It can therefore call a WebAssembly module in the binary.
 - The library of the plugin is `@isograph/graphql`. A second host language needs its own library with functions of the same names. The runtime `@isograph/runtime` does not know plugins.
 
@@ -405,7 +405,7 @@ PRs 1 to 4 are open. PRs 12 to 16 need only PRs 3 and 6, so they can be built at
 14. The crate provides enums, unions, fields with arguments and input objects, and interfaces (#2252), in one PR each.
 15. The package `@isograph/graphql` has the store, `checkOrFetch` and the functions of the fields (#2332).
 16. `demos/pets` has its schema and a local GraphQL server, which answers every query of the schema.
-17. `demos/pets` has its pages. CI compiles them with the binary `isograph-graphql`, compares the generated files with the checked-in ones, and checks the types. The pages run when the pull requests of `graphql-store.md` are built. The GraphQL example in `mental-model.md` gets the types of its fields. The sentences there that a provided entity or field is not a declaration change in PRs 7 and 10.
+17. `demos/pets` has its pages. CI compiles them with the binary `isograph`, compares the generated files with the checked-in ones, and checks the types. The pages run when the pull requests of `graphql-store.md` are built. The GraphQL example in `mental-model.md` gets the types of its fields. The sentences there that a provided entity or field is not a declaration change in PRs 7 and 10.
 18. The VS Code extension sends the unsaved text of a schema.
 
 ## Open questions

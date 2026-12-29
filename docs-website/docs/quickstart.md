@@ -114,7 +114,7 @@ target/debug/isograph-test-plugin stop --config demos/presidents/isograph.config
 Because the packages are private, the project has to be in the repository. Each folder in `demos` is a package of the pnpm workspace. Create a folder there, for example `demos/my-app`, and copy these files of `demos/presidents` into it:
 
 - `package.json`. Change the `name`, and change the script `iso` to `../../target/debug/isograph`. The entries with `workspace:*` refer to the packages in the folder `libs`.
-- `isograph.config.json`. Remove the key `plugins`, because `isograph` has no plugins. [The config page](./isograph-config.md) describes it.
+- `isograph.config.json`. Remove the key `plugins`, because `isograph` does not have the plugin `test`, and your project has no GraphQL schema for the plugin `graphql`. [The config page](./isograph-config.md) describes it.
 - `vite.config.ts`. It adds [the Babel plugin](./how-isograph-works/babel-plugin.md) to Vite.
 - `tsconfig.json`
 

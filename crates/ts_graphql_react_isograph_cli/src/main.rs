@@ -1,5 +1,6 @@
 use std::process::ExitCode;
 
+use graphql_plugin::GraphQLPlugin;
 use isograph_compiler::CompilationProfile;
 use isograph_extract_typescript::TypeScriptHostLanguage;
 
@@ -10,5 +11,5 @@ impl CompilationProfile for TypeScriptGraphQL {
 }
 
 fn main() -> ExitCode {
-    isograph_cli::run::<TypeScriptGraphQL>(&[])
+    isograph_cli::run::<TypeScriptGraphQL>(&[&GraphQLPlugin])
 }

@@ -1,0 +1,8 @@
+type Query {
+  vicePresidents: [VicePresident!]!
+}
+
+type VicePresident {
+  id: ID!
+  name: String!
+}

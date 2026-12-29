@@ -1623,6 +1623,24 @@ fn errors_prints_the_invalid_config_of_a_running_daemon() {
 }
 
 #[test]
+fn errors_prints_a_mistake_in_an_extension_of_the_graphql_schema() {
+    let daemon = new_project();
+    write_project_file(
+        daemon.reference(),
+        "isograph.config.json",
+        r#"{"source_files":[],"plugins":{"graphql":{"schema":"schema.graphql","schema_extensions":["extension.graphql"]}}}"#,
+    );
+    write_project_file(daemon.reference(), "schema.graphql", "scalar Date");
+    write_project_file(
+        daemon.reference(),
+        "extension.graphql",
+        "extend type Pet { id }",
+    );
+    let text = errors_text(daemon.reference());
+    assert!(text.contains("extension.graphql:1:22: "), "{text}");
+}
+
+#[test]
 fn restart_with_an_invalid_config_leaves_the_daemon_running() {
     let daemon = new_project();
     let config = "isograph.config.json";
