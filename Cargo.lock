@@ -1176,6 +1176,7 @@ dependencies = [
  "isograph_extract_typescript",
  "isograph_lsp",
  "isograph_parser",
+ "isograph_test_plugin",
  "lsp-server",
  "lsp-types",
  "nonempty",
@@ -1303,6 +1304,8 @@ dependencies = [
  "isograph_extract_typescript",
  "prelude",
  "serde",
+ "serde_json",
+ "span",
  "typescript_artifacts",
 ]
 

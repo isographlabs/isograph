@@ -286,8 +286,11 @@ fn a_file_that_changes_while_the_config_is_invalid_is_read() {
 #[test]
 fn a_missing_file_of_a_plugin_is_an_error_until_it_exists() {
     let mut project = Project::new(&[]);
-    project.write(CONFIG, r#"{"source_files":[],"plugins":{"file":"a.txt"}}"#);
-    let missing = ["The plugin `file` needs the file `a.txt`, which does not exist."];
+    project.write(
+        CONFIG,
+        r#"{"source_files":[],"plugins":{"test":{"file":"a.txt"}}}"#,
+    );
+    let missing = ["The plugin `test` needs the file `a.txt`, which does not exist."];
     assert_eq!(project.messages(), missing);
     project.write("a.txt", "");
     assert_eq!(project.messages(), NO_ERRORS);
@@ -296,9 +299,45 @@ fn a_missing_file_of_a_plugin_is_an_error_until_it_exists() {
 }
 
 #[test]
+fn an_edit_of_the_file_of_a_plugin_changes_the_errors_in_it() {
+    let mut project = Project::new(&[("a.txt", "")]);
+    project.write(
+        CONFIG,
+        r#"{"source_files":[],"plugins":{"test":{"file":"a.txt"}}}"#,
+    );
+    assert_eq!(project.messages(), NO_ERRORS);
+    project.write("a.txt", "\na!");
+    let [error] = project.daemon.errors().try_into().expect("one error");
+    assert!(error.path.as_path().ends_with("a.txt"));
+    assert_eq!(
+        error.location.map(|location| location.range),
+        lsp_types::Range::new(
+            lsp_types::Position::new(1, 1),
+            lsp_types::Position::new(1, 2)
+        )
+        .wrap_some()
+    );
+    project.write("a.txt", "a");
+    assert_eq!(project.messages(), NO_ERRORS);
+}
+
+#[test]
+fn a_literal_in_a_file_of_a_plugin_is_not_checked() {
+    let mut project = Project::new(&[("a.txt", "!iso(`x`)")]);
+    project.write(
+        CONFIG,
+        r#"{"source_files":[],"plugins":{"test":{"file":"a.txt"}}}"#,
+    );
+    assert_eq!(project.messages(), ["Unexpected `!`."]);
+}
+
+#[test]
 fn a_file_of_a_plugin_is_not_a_source_file_while_the_config_is_invalid() {
     let mut project = Project::new(&[("a.txt", "iso(`x`)")]);
-    project.write(CONFIG, r#"{"source_files":[],"plugins":{"file":"a.txt"}}"#);
+    project.write(
+        CONFIG,
+        r#"{"source_files":[],"plugins":{"test":{"file":"a.txt"}}}"#,
+    );
     project.write(CONFIG, "{");
     let [error] = project.daemon.errors().try_into().expect("one error");
     assert!(error.path.as_path().ends_with(CONFIG));

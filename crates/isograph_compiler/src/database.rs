@@ -11,6 +11,7 @@ use pico_macros::{Db, Source, memo};
 use prelude::Postfix;
 
 use crate::built_ins_file::{self, built_ins_path};
+use crate::compiler_errors::checked_files;
 use crate::project_globs::can_hold_literals;
 use crate::{CompilationProfile, IncludeFile, Plugins, project_globs};
 
@@ -265,7 +266,7 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
         &self,
         client: ClientId,
     ) -> BTreeSet<RelativePathToSourceFile> {
-        source_file_paths(self, client)
+        checked_files(self, client)
             .intersection(self.all_editor_buffer_paths_of_client(client).reference())
             .copied()
             .collect()

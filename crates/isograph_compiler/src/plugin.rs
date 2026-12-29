@@ -1,10 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet};
-use std::fmt::{Debug, Display};
+use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, RelativePathToSourceFile, SelectableName,
-    relative_path_from_absolute_and_working_directory,
+    AbsolutePath, CurrentWorkingDirectory, DefinitionLocation, Diagnostic, FileSpan,
+    RelativePathToSourceFile, SelectableName, relative_path_from_absolute_and_working_directory,
 };
 use iso_types::IsoType;
 use pico::Database;
@@ -27,9 +27,12 @@ use crate::{
 
 /// An extension of the compiler that is compiled into the binary.
 ///
-/// The functions of a plugin must not look up fields, neither directly nor
+/// `field` and `field_names` must not look up fields, neither directly nor
 /// through another function, because Pico panics on the cycle. They can read
-/// the text of files, `entity_names` and `entity_definition`.
+/// the text of files, `entity_names` and `entity_definition`. `errors` can also
+/// look up fields. It must not read the errors of the project, neither directly
+/// nor through another function, because that is a cycle too. Examples are
+/// `compiler_errors_in_file` and `IsographDb::editor_buffer_paths_of_client`.
 pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     /// The key of the plugin in the section `plugins` of the config. A plugin
     /// without a key in the config is off.
@@ -64,7 +67,19 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         config: &Self::Config,
         owner: FieldOwner,
     ) -> Vec<SelectableName>;
+
+    /// The errors in the files of the plugin. The compiler asks for them only
+    /// when it collects the errors of files, and not to resolve a selection.
+    fn errors<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &Self::Config,
+    ) -> Vec<PluginError>;
 }
+
+/// An error at a place in a file of the plugin. `file_contents` must return a
+/// text for the path, and the span is in that text.
+pub type PluginError = Diagnostic<DefinitionLocation>;
 
 /// A field that a plugin adds to the project. A selection reads it like a
 /// `field` without parameters.
@@ -120,6 +135,14 @@ pub trait AnyPlugin<TProfile: CompilationProfile>: Debug + Sync {
         config: &serde_json::Value,
         owner: FieldOwner,
     ) -> Vec<SelectableName>;
+
+    /// Empty also if `config` is not a valid `Plugin::Config`.
+    fn errors(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &serde_json::Value,
+    ) -> Vec<PluginError>;
 }
 
 impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile> AnyPlugin<TProfile>
@@ -166,6 +189,17 @@ impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile> AnyP
                 config.reference(),
                 owner,
             )
+        })
+    }
+
+    fn errors(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &serde_json::Value,
+    ) -> Vec<PluginError> {
+        deserialize_config::<TPlugin::Config>(config).map_or_default(|config| {
+            <TPlugin as Plugin<TProfile::HostLanguage>>::errors(db, client, config.reference())
         })
     }
 }
@@ -216,25 +250,40 @@ pub(crate) fn files_of_plugin<TProfile: CompilationProfile>(
     })?;
     files
         .iter()
-        .map(|file| plugin_file(name, file, config_directory))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(Postfix::wrap_vec)
+        .map(|file| {
+            resolved_plugin_file(config_directory, file).map_err(|reason| {
+                let file = file.display();
+                format!("The plugin `{name}` cannot read `{file}`, because {reason}.").wrap_vec()
+            })
+        })
+        .collect()
 }
 
-/// Fails with a message if the plugin `name` cannot have the file `file`.
-fn plugin_file(
-    name: &str,
+/// The path under which the database has `file`, which `Plugin::files`
+/// returned. Panics if there is no such path. The compiler reports such a file
+/// as an error of the config and does not call the other functions of the
+/// plugin.
+pub fn plugin_file<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
     file: &Path,
-    config_directory: CurrentWorkingDirectory,
-) -> Result<RelativePathToSourceFile, String> {
-    let error = |reason: &dyn Display| {
+) -> RelativePathToSourceFile {
+    let directory = config_directory(db)
+        .expect("the compiler calls a plugin only if the database has the config directory");
+    resolved_plugin_file(directory, file).unwrap_or_else(|reason| {
         let file = file.display();
-        format!("The plugin `{name}` cannot read `{file}`, because {reason}.")
-    };
+        panic!("A plugin cannot read `{file}`, because {reason}.")
+    })
+}
+
+/// Fails with the reason why the database cannot have `file`.
+fn resolved_plugin_file(
+    config_directory: CurrentWorkingDirectory,
+    file: &Path,
+) -> Result<RelativePathToSourceFile, String> {
     let path = AbsolutePath::try_from(config_directory.as_path().join(file))
-        .map_err(|not_absolute| error(not_absolute.reference()))?;
+        .map_err(|error| error.to_string())?;
     relative_path_from_absolute_and_working_directory(config_directory, path.reference())
-        .map_err(|no_relative_path| error(no_relative_path.reference()))
+        .map_err(|error| error.to_string())
 }
 
 /// The plugins of the compiler, also those that the config does not have.
@@ -331,6 +380,30 @@ pub(crate) fn plugin_field_names<TProfile: CompilationProfile>(
         .map_or_default(|(config, plugin)| {
             plugin.field_names(db, client, config.value.reference(), owner)
         })
+}
+
+/// The errors that the plugins found in their files.
+#[memo]
+pub(crate) fn plugin_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeMap<RelativePathToSourceFile, Vec<Diagnostic<FileSpan>>> {
+    let mut errors = BTreeMap::<_, Vec<_>>::new();
+    db.plugins()
+        .iter()
+        .flat_map(|plugin| {
+            plugin_config(db, PluginName(plugin.name()))
+                .iter()
+                .flatten()
+                .flat_map(|config| plugin.errors(db, client, config.value.reference()))
+        })
+        .for_each(|error| {
+            errors
+                .entry(error.location.path)
+                .or_default()
+                .push(error.map_location(|location| location.span));
+        });
+    errors
 }
 
 /// The fields `name` that plugins define on `owner` or on a type parameter.

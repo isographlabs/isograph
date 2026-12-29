@@ -7,7 +7,7 @@ use common_lang_types::{
 use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, ConfigFile, ConfigText, Field, FieldOwner, IsographDb, Plugin,
-    root_type, string_type,
+    PluginError, root_type, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -101,6 +101,14 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         (): &(),
         _: FieldOwner,
     ) -> Vec<SelectableName> {
+        Vec::new()
+    }
+
+    fn errors<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        (): &(),
+    ) -> Vec<PluginError> {
         Vec::new()
     }
 }

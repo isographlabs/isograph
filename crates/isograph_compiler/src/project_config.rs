@@ -275,7 +275,7 @@ mod tests {
     use crate::test_profile::{
         CLIENT, TestHostLanguage, TestProfile, config_directory, source_path,
     };
-    use crate::{ClientId, CompilationProfile, Field, FieldOwner, IsographDb, Plugin};
+    use crate::{ClientId, CompilationProfile, Field, FieldOwner, IsographDb, Plugin, PluginError};
 
     fn db_with_config(config: ConfigFile) -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
@@ -390,6 +390,14 @@ mod tests {
             _: &Self::Config,
             _: FieldOwner,
         ) -> Vec<SelectableName> {
+            Vec::new()
+        }
+
+        fn errors<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
+            _: &IsographDb<TProfile>,
+            _: ClientId,
+            _: &Self::Config,
+        ) -> Vec<PluginError> {
             Vec::new()
         }
     }

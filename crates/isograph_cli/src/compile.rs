@@ -6,7 +6,7 @@ use intern::Lookup;
 use isograph_compiler::{
     ArtifactFolder, ClientId, CompilationProfile, ConfigFile, ConfigText, DefinitionLocation,
     FileSpan, HostLanguage, IsographDb, RelatedInformation, artifact_folder, built_ins_file,
-    compiler_errors_in_file, config_errors, name_location, source_file_paths,
+    checked_files, compiler_errors_in_file, config_errors, name_location,
 };
 use isograph_lsp::LineIndex;
 use isograph_lsp::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
@@ -209,7 +209,7 @@ pub(crate) struct CompileInput<'a, TProfile: CompilationProfile> {
 pub(crate) enum ProjectErrorsError {
     #[error("{0}")]
     MissingWorkingDirectory(MissingWorkingDirectory),
-    #[error("{} is a listed source file but has no text", .0.lookup())]
+    #[error("{} is checked but has no text", .0.lookup())]
     ListedPathWithoutText(RelativePathToSourceFile),
     #[error("a diagnostic points outside the source text of {}", .0.lookup())]
     SpanOutsideText(RelativePathToSourceFile),
@@ -435,7 +435,8 @@ fn generated_files<TProfile: CompilationProfile>(
 }
 
 /// The errors of the config are first, then the error of a generated file. The
-/// errors of the source files are sorted by path, then by start position.
+/// errors of the source files and of the files of the plugins are sorted by
+/// path, then by start position.
 pub(crate) fn project_errors<TProfile: CompilationProfile>(
     input: &CompileInput<'_, TProfile>,
 ) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
@@ -506,14 +507,14 @@ pub(crate) fn config_location(config: &ConfigFile) -> impl Fn(FileSpan) -> Error
     }
 }
 
-/// The reports of each source file that has errors. This function is a memo
-/// because Pico keeps only a limited number of the results that no memo reads.
+/// The reports of each file that has errors. This function is a memo because
+/// Pico keeps only a limited number of the results that no memo reads.
 #[memo]
 fn source_files_with_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> Vec<MemoRef<Result<Vec<CompilerErrorReport>, ProjectErrorsError>>> {
-    source_file_paths(db, client)
+    checked_files(db, client)
         .iter()
         .copied()
         .filter(|path| {

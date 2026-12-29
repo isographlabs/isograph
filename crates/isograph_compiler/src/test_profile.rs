@@ -24,7 +24,7 @@ use crate::host_language::{
 use crate::validation::SelectableKey;
 use crate::{
     ArtifactPath, ClientId, ConfigFile, ConfigText, Field, FieldOwner, FileSpan,
-    IsoLiteralStartIndex, IsographDb, LiteralSpan, Plugin,
+    IsoLiteralStartIndex, IsographDb, LiteralSpan, Plugin, PluginError,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -243,6 +243,14 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
             .iter()
             .map(|(_, text)| name_and_target(text).0.intern().to())
             .collect()
+    }
+
+    fn errors<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        _: &TestFields,
+    ) -> Vec<PluginError> {
+        Vec::new()
     }
 }
 

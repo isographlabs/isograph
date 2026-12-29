@@ -1,45 +1,59 @@
 use std::path::PathBuf;
 
-use common_lang_types::SelectableName;
+use common_lang_types::{Diagnostic, SelectableName};
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ClientId, CompilationProfile, Field, FieldOwner, IsographDb, Plugin, root_type, string_type,
+    ClientId, CompilationProfile, DefinitionLocation, Field, FieldOwner, FileSpan, IsographDb,
+    Plugin, PluginError, file_contents, plugin_file, root_type, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::Postfix;
 use serde::Deserialize;
+use span::Span;
 use typescript_artifacts::TypeScriptArtifact;
 
-/// Defines the field `Root.silly to String`.
+/// Defines the field `Root.silly to String`, whose value is the text of a file.
+/// Each `!` in the file is an error.
 #[derive(Debug)]
 pub struct TestPlugin;
 
 #[derive(Deserialize)]
-pub struct TestConfig {}
+pub struct TestConfig {
+    file: PathBuf,
+}
 
 impl Plugin<TypeScriptHostLanguage> for TestPlugin {
     const NAME: &'static str = "test";
 
     type Config = TestConfig;
 
-    fn files(_: &TestConfig) -> Vec<PathBuf> {
-        Vec::new()
+    fn files(config: &TestConfig) -> Vec<PathBuf> {
+        config.file.clone().wrap_vec()
     }
 
     fn field<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
-        _: &IsographDb<TProfile>,
-        _: ClientId,
-        _: &TestConfig,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &TestConfig,
         _: FieldOwner,
         name: SelectableName,
     ) -> Option<Field<TypeScriptHostLanguage>> {
-        (name == "silly").to_option().map(|()| Field {
-            parent: root_type(),
-            target: string_type().wrap_some(),
-            function: TypeScriptArtifact {
-                name: name.unchecked_conversion(),
-                contents: "import { applyDirectly } from '@isograph/runtime';\n\nexport const silly = () => applyDirectly('silly');\n".to_owned(),
-            },
+        (name == "silly").to_option().map(|()| {
+            let path = plugin_file(db, config.file.as_path());
+            let text = file_contents(db, client, path)
+                .as_deref()
+                .unwrap_or_default();
+            let value = serde_json::Value::from(text);
+            Field {
+                parent: root_type(),
+                target: string_type().wrap_some(),
+                function: TypeScriptArtifact {
+                    name: name.unchecked_conversion(),
+                    contents: format!(
+                        "import {{ applyDirectly }} from '@isograph/runtime';\n\nexport const silly = () => applyDirectly({value});\n"
+                    ),
+                },
+            }
         })
     }
 
@@ -54,5 +68,24 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         } else {
             Vec::new()
         }
+    }
+
+    fn errors<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &TestConfig,
+    ) -> Vec<PluginError> {
+        let path = plugin_file(db, config.file.as_path());
+        file_contents(db, client, path)
+            .iter()
+            .flat_map(|text| text.match_indices('!'))
+            .map(|(start, mark)| {
+                let location = DefinitionLocation {
+                    path,
+                    span: FileSpan(Span::from_usize(start, start + mark.len())),
+                };
+                Diagnostic::new("Unexpected `!`.", location)
+            })
+            .collect()
     }
 }

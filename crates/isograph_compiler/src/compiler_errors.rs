@@ -1,8 +1,11 @@
+use std::collections::BTreeSet;
+
 use common_lang_types::{Diagnostic, DiagnosticResult, RelativePathToSourceFile};
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::database::file_read_error;
+use crate::plugin::plugin_errors;
 use crate::{
     ClientId, CompilationProfile, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralId,
     editable_calls, errors_around_iso_literals_in_file, iso_literal,
@@ -29,7 +32,23 @@ pub fn editable_literal_start<TProfile: CompilationProfile>(
     start.wrap_some()
 }
 
-/// Returns the error of reading the file, or the errors in its text.
+/// The files at whose paths `compiler_errors_in_file` can return errors: the
+/// source files, and the files in which a plugin found errors.
+#[memo]
+pub fn checked_files<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeSet<RelativePathToSourceFile> {
+    source_file_paths(db, client)
+        .iter()
+        .chain(plugin_errors(db, client).keys())
+        .copied()
+        .collect()
+}
+
+/// Returns the error of reading the file, or the errors in its text. These are
+/// the errors that plugins found in it and, in a source file, the errors of its
+/// literals.
 #[memo]
 pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -38,6 +57,10 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
 ) -> Option<DiagnosticResult<Vec<Diagnostic<FileSpan>>>> {
     if let Some(error) = file_read_error(db, client, path) {
         return error.clone().wrap_err().wrap_some();
+    }
+    let plugin_errors = plugin_errors(db, client).get(path.reference());
+    if !source_file_paths(db, client).contains(path.reference()) {
+        return plugin_errors.cloned().map(Ok);
     }
     let parse_errors = iso_literal_parse_errors_in_file(db, client, path).as_ref()?;
     let errors_around_literals = errors_around_iso_literals_in_file(db, client, path).as_ref()?;
@@ -48,6 +71,7 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
         .chain(errors_around_literals)
         .chain(host_errors)
         .chain(validation_errors)
+        .chain(plugin_errors.into_iter().flatten())
         .cloned()
         .collect::<Vec<_>>()
         .wrap_ok()

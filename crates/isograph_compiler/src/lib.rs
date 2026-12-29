@@ -43,7 +43,7 @@ pub use common_lang_types::{
     RelatedInformation,
 };
 pub use compiler_errors::{
-    compiler_errors_in_file, editable_literal_start, unreadable_source_files,
+    checked_files, compiler_errors_in_file, editable_literal_start, unreadable_source_files,
 };
 pub use database::{
     DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, IsographDb, document_language,
@@ -90,7 +90,9 @@ pub use iso_types::{
 };
 pub use iso_value_check::ConstructorShape;
 pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
-pub use plugin::{AnyPlugin, Field, Plugin, PluginName, Plugins, plugin_function};
+pub use plugin::{
+    AnyPlugin, Field, Plugin, PluginError, PluginName, Plugins, plugin_file, plugin_function,
+};
 pub use project_config::{
     ConfigFile, ConfigResult, ConfigText, artifact_folder, config_errors, config_globs,
     errors_in_config, plugin_files, project_globs,

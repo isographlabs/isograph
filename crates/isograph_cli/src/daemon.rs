@@ -737,7 +737,8 @@ mod tests {
 
     impl WatchedProject {
         async fn set_plugin_file(&mut self, file: &str) {
-            let config = format!(r#"{{"source_files":[],"plugins":{{"file":"{file}"}}}}"#);
+            let config =
+                format!(r#"{{"source_files":[],"plugins":{{"test":{{"file":"{file}"}}}}}}"#);
             std::fs::write(self.root.join("config/isograph.config.json"), config)
                 .expect("the test owns the project");
             self.wait_for(|event| matches!(event, IsographEvent::ConfigChanged(_)))

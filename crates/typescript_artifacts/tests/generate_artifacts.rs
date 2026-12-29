@@ -11,7 +11,7 @@ use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText, Field, FieldOwner,
-    HostLanguage, IsoType, IsographDb, Plugin,
+    HostLanguage, IsoType, IsographDb, Plugin, PluginError,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -67,6 +67,14 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         _: &Self::Config,
         _: FieldOwner,
     ) -> Vec<SelectableName> {
+        Vec::new()
+    }
+
+    fn errors<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        _: &Self::Config,
+    ) -> Vec<PluginError> {
         Vec::new()
     }
 }

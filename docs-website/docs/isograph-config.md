@@ -54,6 +54,7 @@ This key is optional. It contains one key for each plugin that the project uses,
 A plugin can need files, such as a schema. A relative path of such a file starts at the folder of the config.
 
 - A file that does not exist or that cannot be read is an error at the value of the plugin.
+- An error that the plugin finds in a file is reported at its place in that file. While there is one, the compiler does not write generated files.
 - Do not put such a file in `__isograph`. The compiler deletes every file there that it did not generate.
 - The file can be outside the folder of the config, and it can be a link. The running compiler notices a change of it there too.
 - `isograph format` does not change the files of plugins.

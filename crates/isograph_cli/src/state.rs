@@ -571,7 +571,7 @@ mod tests {
         ClientConnectionEvent, DiskScanEvent, InternalEvent, IsographEvent, LiveSession,
         LiveSessions, LspEvent, LspNotification, LspResponse,
     };
-    use isograph_compiler::ClientId;
+    use isograph_compiler::{ClientId, ConfigFile, ConfigText};
     use pico::Database;
     use std::collections::{HashMap, HashSet};
 
@@ -2633,6 +2633,31 @@ mod tests {
                 && diagnostic.source == "isograph".to_owned().wrap_some()
                 && diagnostic.code.is_none()
         }));
+    }
+
+    #[test]
+    fn an_error_in_an_unsaved_file_of_a_plugin_is_published_once() {
+        let config_path = crate::discover::config_path_for_test(Path::new("/tmp/proj"));
+        let mut state = IsographState::<TestProfile>::new(
+            config_path,
+            ClientId(0),
+            crate::test_profile::PLUGINS,
+        );
+        state.db.set(ConfigFile::Readable(ConfigText::Json(
+            r#"{"source_files":[],"plugins":{"test":{"file":"a.txt"}}}"#.to_owned(),
+        )));
+        state.db.insert_disk_file(interned("a.txt"), "a".to_owned());
+        let (client, sender) = diagnostics_client(&mut state);
+        let uri = "file:///tmp/proj/a.txt";
+        let armed = handle(&mut state, did_open(client, uri, "a!"));
+        let project_timer = armed_timer(
+            armed.as_slice(),
+            state.timers.guard(TimerPayload::ProjectDiagnosticsDebounce),
+        )
+        .event;
+        let sent = published(fire(&mut state, armed).as_slice(), sender.reference());
+        assert_eq!(sent[uri].len(), 1);
+        assert!(fire_timer(&mut state, project_timer).is_empty());
     }
 
     #[test]

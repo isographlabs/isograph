@@ -2,8 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
 use isograph_compiler::{
-    ClientId, CompilationProfile, DocumentLanguage, IsographDb, document_language,
-    source_file_paths,
+    ClientId, CompilationProfile, DocumentLanguage, IsographDb, checked_files, document_language,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -20,7 +19,8 @@ pub(crate) enum DiagnosticsScope {
     /// The files that the client has open. What was sent for the config and for
     /// other files stays.
     OpenFiles,
-    /// The config, every source file, and the open Markdown documents.
+    /// The config, every source file, every file in which a plugin found
+    /// errors, and the open Markdown documents.
     Project,
 }
 
@@ -148,9 +148,9 @@ fn config_diagnostic(error: &CompilerErrorReport) -> lsp_types::Diagnostic {
     isograph_lsp::diagnostic(range, error.message.clone())
 }
 
-/// Returns the diagnostics of the source files in `scope` and of each Markdown
-/// document that `client` has open, leaving out the files that have no
-/// diagnostics.
+/// Returns the diagnostics of the source files and the files of plugins in
+/// `scope` and of each Markdown document that `client` has open, leaving out
+/// the files that have no diagnostics.
 fn client_diagnostics<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -202,14 +202,14 @@ fn client_diagnostics<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The errors of each source file that has errors. This function is a memo
-/// because Pico keeps only a limited number of the results that no memo reads.
+/// The errors of each file that has errors. This function is a memo because
+/// Pico keeps only a limited number of the results that no memo reads.
 #[memo]
 fn source_file_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> Vec<(RelativePathToSourceFile, Vec<isograph_lsp::FileDiagnostic>)> {
-    source_file_paths(db, client)
+    checked_files(db, client)
         .iter()
         .copied()
         .filter_map(|path| {

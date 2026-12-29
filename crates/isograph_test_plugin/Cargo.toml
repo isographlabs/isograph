@@ -11,6 +11,8 @@ isograph_compiler = { path = "../isograph_compiler" }
 isograph_extract_typescript = { path = "../isograph_extract_typescript" }
 prelude = { path = "../prelude" }
 serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+span = { path = "../span" }
 typescript_artifacts = { path = "../typescript_artifacts" }
 
 [lints]

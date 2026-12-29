@@ -1,14 +1,13 @@
 use std::collections::BTreeSet;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use common_lang_types::{
-    RelativePathToSourceFile, SelectableName, relative_path_from_absolute_and_working_directory,
+    RelativePathToSourceFile, relative_path_from_absolute_and_working_directory,
 };
 use freddie_timer::{TimerEffect, TimerFired, TimerGuard};
-use isograph_compiler::{
-    ClientId, CompilationProfile, Field, FieldOwner, IsographDb, Plugin, Plugins,
-};
+use isograph_compiler::{ClientId, CompilationProfile, IsographDb, Plugins};
 use isograph_extract_typescript::TypeScriptHostLanguage;
+use isograph_test_plugin::TestPlugin;
 use pico::Database;
 use prelude::Postfix;
 
@@ -26,40 +25,7 @@ impl CompilationProfile for TestProfile {
     type HostLanguage = TypeScriptHostLanguage;
 }
 
-/// The config is the path of the file of the plugin.
-#[derive(Debug)]
-struct FilePlugin;
-
-impl Plugin<TypeScriptHostLanguage> for FilePlugin {
-    const NAME: &'static str = "file";
-
-    type Config = PathBuf;
-
-    fn files(config: &PathBuf) -> Vec<PathBuf> {
-        config.clone().wrap_vec()
-    }
-
-    fn field<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
-        _: &IsographDb<TProfile>,
-        _: ClientId,
-        _: &PathBuf,
-        _: FieldOwner,
-        _: SelectableName,
-    ) -> Option<Field<TypeScriptHostLanguage>> {
-        None
-    }
-
-    fn field_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
-        _: &IsographDb<TProfile>,
-        _: ClientId,
-        _: &PathBuf,
-        _: FieldOwner,
-    ) -> Vec<SelectableName> {
-        Vec::new()
-    }
-}
-
-pub(crate) const PLUGINS: Plugins<TestProfile> = &[&FilePlugin];
+pub(crate) const PLUGINS: Plugins<TestProfile> = &[&TestPlugin];
 
 /// Returns the timer that `guard` belongs to.
 pub(crate) fn armed_timer<'a>(

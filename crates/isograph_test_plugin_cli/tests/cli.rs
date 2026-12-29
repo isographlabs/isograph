@@ -24,8 +24,9 @@ fn project(config: &str) -> tempfile::TempDir {
 
 #[test]
 fn start_prints_every_error_of_the_config() {
-    let project =
-        project(r#"{ "source_files": ["/a"], "plugins": { "other": {}, "test": { "a": 1 } } }"#);
+    let project = project(
+        r#"{ "source_files": ["/a"], "plugins": { "other": {}, "test": { "file": "a.txt", "a": 1 } } }"#,
+    );
     let start = isograph_test_plugin(project.path(), &["start"]);
     assert_eq!(start.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(start.stderr.as_slice());
@@ -37,8 +38,9 @@ fn start_prints_every_error_of_the_config() {
 
 #[test]
 fn the_config_can_name_the_test_plugin() {
-    let project = project(r#"{ "source_files": [], "plugins": { "test": {} } }"#);
+    let project = project(r#"{ "source_files": [], "plugins": { "test": { "file": "a.txt" } } }"#);
     let directory = project.path();
+    std::fs::write(directory.join("a.txt"), "").expect("a test can write a file");
     let errors = isograph_test_plugin(directory, &["errors"]);
     isograph_test_plugin(directory, &["stop", "--force"]);
     assert_eq!(
