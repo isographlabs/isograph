@@ -13,8 +13,8 @@ use crate::selectable_definition::{
     SelectableDefinition, SelectableDefinitionId, definitions_in_item,
 };
 use crate::{
-    ClientId, CompilationProfile, FieldOwner, IsographDb, LiteralId, iso_literals_in_file,
-    parsed_iso_literal, source_file_paths,
+    ClientId, CompilationProfile, FieldOwner, IsographDb, LiteralId, entity_names,
+    iso_literals_in_file, parsed_iso_literal, source_file_paths,
 };
 
 /// The literals that define each name, in path order and then in the order of
@@ -161,7 +161,10 @@ pub(crate) fn owners_defining<TProfile: CompilationProfile>(
         .iter()
         .filter(|(_, names)| names.contains_key(name.reference()))
         .map(|(owner, _)| owner.dereference());
-    let entities = index.entities.keys().copied().map(FieldOwner::Entity);
+    let entities = entity_names(db, client)
+        .iter()
+        .copied()
+        .map(FieldOwner::Entity);
     entities
         .chain([FieldOwner::EveryType])
         .filter(|owner| {
@@ -204,7 +207,7 @@ fn entity_names_by_lowercase_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeMap<EntityName, BTreeSet<EntityName>> {
-    let names = declaration_index(db, client).entities.keys().copied();
+    let names = entity_names(db, client).iter().copied();
     names_by_key(names.map(|name| (lowercase(name), name)))
 }
 

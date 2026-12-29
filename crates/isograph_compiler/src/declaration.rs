@@ -14,8 +14,8 @@ use span::{Span, WithSpan};
 
 use crate::directive_set::{Directive, directive_named, readonly_directive_of};
 use crate::entity_definition::{
-    entity_definition, entity_definitions, named_type_head, record_key_type, variant_payload,
-    wrapper_payload,
+    EntitySource, entity_definition, entity_source, named_type_head, record_key_type,
+    variant_payload, wrapper_payload,
 };
 use crate::resolve_selection::TypeArguments;
 use crate::schema::unknown_entity_diagnostic;
@@ -374,11 +374,8 @@ pub(crate) fn resolve_entity_type_with<TProfile: CompilationProfile>(
         .apply(arguments?)
         .map_err(|error| {
             let arguments = annotation.item.arguments.as_ref();
-            let parameters = entity_definitions(db, client, name)
-                .next()
-                .and_then(|definition| definition.literal.item.type_parameters.as_ref())
-                .and_then(|list| list.as_ref().ok())
-                .map(|list| list.item.reference());
+            let parameters =
+                entity_source(db, client, name).and_then(EntitySource::complete_type_parameters);
             if shorter_list_is_complete(error.passed, arguments, error.declared, parameters)
                 .is_some()
             {
@@ -421,17 +418,19 @@ pub(crate) fn check_type<TProfile: CompilationProfile>(
 }
 
 /// `None` when the shorter of both lists can hold more than its number says.
+/// `complete_parameters` is `None` when text in the list of the type parameters
+/// did not parse.
 pub(crate) fn shorter_list_is_complete(
     passed: usize,
     arguments: Option<&TypeArguments>,
     declared: usize,
-    parameters: Option<&TypeParameterList>,
+    complete_parameters: Option<()>,
 ) -> Option<()> {
     if passed < declared {
         let arguments = arguments.into_iter().flatten();
         complete(arguments.flat_map(|list| list.item.0.iter()))
     } else {
-        complete(parameters.into_iter().flat_map(|list| list.0.iter()))
+        complete_parameters
     }
 }
 

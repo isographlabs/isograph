@@ -5,7 +5,7 @@ use indexmap::set::Slice;
 use intern::string_key::Intern;
 use iso_types::{ARRAY, EntityName, EntityType, IsoType, TypeParameterName, match_parent};
 use iso_value_check::{ConstructorShape, MemberNames, unknown_variant_message};
-use isograph_parser::{Selection, TypeAnnotation, TypeArgumentList};
+use isograph_parser::{Selection, TypeAnnotation, TypeArgumentList, complete};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::WithSpan;
@@ -443,7 +443,8 @@ fn instantiate<TProfile: CompilationProfile>(
     let types = field_type_parameters(db, client, field).as_ref().ok()?;
     if types.own.len() != own.len() {
         let definition = field_definition(db, client, field).ok()?;
-        let parameters = definition.type_parameters().and_then(Result::ok);
+        let lists = definition.type_parameters().into_iter().flatten();
+        let parameters = complete(lists.flat_map(|list| list.0.iter()));
         shorter_list_is_complete(own.len(), written, types.own.len(), parameters)?;
         report(format!(
             "Wrong number of type arguments: `{}` takes {}, and this selection passes {}.",
