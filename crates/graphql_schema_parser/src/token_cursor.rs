@@ -193,7 +193,7 @@ mod tests {
             assert!(!cursor.at_end());
             assert_eq!(
                 error.item.to_string(),
-                "Expected colon (':'), found non-variable identifier (e.g. 'x' or 'Foo')."
+                "Expected colon (':'), found a name."
             );
             assert_eq!(error.location, Span::new(0, 3));
         });

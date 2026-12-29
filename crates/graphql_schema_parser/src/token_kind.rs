@@ -9,12 +9,12 @@ pub struct TokenKindExtras(pub(crate) Option<GraphQLTokenKind>);
 pub enum GraphQLTokenKind {
     #[regex(r"[ \t\r\n,\ufeff]+|#[^\r\n]*", logos::skip)]
     #[error]
-    #[display("error")]
+    #[display("an unexpected character")]
     Error,
 
     #[display("unterminated string")]
     ErrorUnterminatedString,
-    #[display("unsupported character in string")]
+    #[display("a string with an invalid escape sequence")]
     ErrorUnsupportedStringCharacter,
     #[display("unterminated block string")]
     ErrorUnterminatedBlockString,
@@ -49,7 +49,7 @@ pub enum GraphQLTokenKind {
     FloatLiteral,
 
     #[regex("[a-zA-Z_][a-zA-Z0-9_]*")]
-    #[display("non-variable identifier (e.g. 'x' or 'Foo')")]
+    #[display("a name")]
     Identifier,
 
     #[regex("-?(0|[1-9][0-9]*)")]
