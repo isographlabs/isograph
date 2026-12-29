@@ -365,12 +365,16 @@ mod tests {
 
     #[test]
     fn a_field_of_a_plugin_has_a_hover_text_and_no_definition() {
-        let selecting = "iso(`field Root.x { silly }`)";
+        let selecting = "iso(`field Root.x { silly(\"loud\") }`)";
         let db = db_with_silly_plugin(&[("src/x.ts", selecting)]);
         let at = position_of(selecting, "silly");
         assert_eq!(
             hover_text(&db, "src/x.ts", at).as_deref(),
-            "field **Root.silly**: **String**".wrap_some()
+            "`field Root.silly(text: String) to String`".wrap_some()
+        );
+        assert_eq!(
+            hover_text(&db, "src/x.ts", position_of(selecting, "loud")).as_deref(),
+            "`String`\n\nparameter of `Root.silly`: `text: String`".wrap_some()
         );
         assert_eq!(definition(&db, "src/x.ts", at), []);
     }

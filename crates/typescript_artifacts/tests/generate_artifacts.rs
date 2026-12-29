@@ -11,7 +11,7 @@ use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText, Field, FieldOwner,
-    HostLanguage, IsoType, IsographDb, Plugin, PluginError,
+    FieldParameter, HostLanguage, IsoType, IsographDb, ParameterSource, Plugin, PluginError,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -26,7 +26,8 @@ impl CompilationProfile for TestProfile {
 }
 
 /// The config maps a field such as `Root.silly` to the name and the contents of
-/// the file of its function.
+/// the file of its function. The value of a key such as `parameter Root.silly`
+/// or `global Root.silly` is the name and the type of a parameter.
 #[derive(Debug)]
 struct TestPlugin;
 
@@ -50,8 +51,24 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             return None;
         };
         let (function, contents) = config.get(format!("{entity}.{name}").as_str())?;
+        let parameters = [
+            ("parameter", ParameterSource::Caller),
+            ("global", ParameterSource::Global),
+        ];
+        let parameters = parameters.into_iter().filter_map(|(key, source)| {
+            let key = format!("{key} {entity}.{name}");
+            let (name, type_) = config.get(key.as_str())?;
+            let type_ = EntityType::declared(type_.intern().to(), Slice::new());
+            FieldParameter {
+                name: name.intern().to(),
+                type_: IsoType::Entity(type_),
+                source,
+            }
+            .wrap_some()
+        });
         Field {
             parent: IsoType::Entity(EntityType::declared(entity, Slice::new())),
+            parameters: parameters.collect(),
             target: None,
             function: TypeScriptArtifact {
                 name: function.intern().to(),
@@ -2369,6 +2386,26 @@ fn the_function_of_a_field_of_a_plugin_receives_the_id_of_the_record() {
     position(
         record_plan(artifacts.as_slice(), nested_plan_hash(plan)),
         "selfKey: 'id'",
+    );
+}
+
+#[test]
+fn the_function_of_a_field_of_a_plugin_receives_its_arguments_and_its_globals() {
+    let literal = "fn() => silly(1)";
+    let db = project_with_plugin(
+        r#"{ "Root.silly": ["silly", ""], "parameter Root.silly": ["size", "Number"], "global Root.silly": ["theme", "String"] }"#,
+        format!("iso(`{literal}`);").as_str(),
+    );
+    let artifacts = artifacts_of(db.reference());
+    let loadable = text_at(
+        artifacts.as_slice(),
+        in_loadable(literal, "loadable.ts").as_str(),
+    );
+    position(loadable, "readonly theme: string");
+    let plan = plan_of_loadable(artifacts.as_slice(), literal);
+    position(
+        without_whitespace(plan).as_str(),
+        "args:[['size',{kind:'Literal',value:1,},],['theme',{kind:'Global',name:'theme',},],],",
     );
 }
 

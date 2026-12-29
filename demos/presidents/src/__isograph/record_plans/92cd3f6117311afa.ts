@@ -1,8 +1,9 @@
 import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
-import { readFields } from '@isograph/runtime';
+import { readFields, wholeRecord } from '@isograph/runtime';
 import { MountRushmorePage as Root__MountRushmorePage__resolver } from '../../application/pages/MountRushmorePage.tsx';
 import { term as Root__term__resolver } from '../../data-layer/fields.ts';
 import { silly as Root__silly__resolver } from '../plugins/test/2493be80d421beda/silly';
+import { log as every_type__log__resolver } from '../plugins/test/3a905162f91f1929/log';
 import record_plan__33efc6a34a6ce80e from './33efc6a34a6ce80e';
 import record_plan__4c7af8e9933121ad from './4c7af8e9933121ad';
 
@@ -54,6 +55,22 @@ export default (): NestedPlan => (recordPlan ??= {
       ],
       data: null,
       nested: record_plan__4c7af8e9933121ad,
+    },
+    {
+      kind: 'ConstructField',
+      field: every_type__log__resolver,
+      selfKey: null,
+      args: [
+        [
+          'text',
+          {
+            kind: 'Literal',
+            value: 'Mount Rushmore',
+          },
+        ],
+      ],
+      data: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructDisposableField',
@@ -124,16 +141,20 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 1 as ValueIndex,
         },
         {
-          alias: 'roosevelt' as SelectionName,
+          alias: 'log' as SelectionName,
           valueIndex: 2 as ValueIndex,
         },
         {
-          alias: 'silly' as SelectionName,
+          alias: 'roosevelt' as SelectionName,
           valueIndex: 3 as ValueIndex,
         },
         {
-          alias: 'washington' as SelectionName,
+          alias: 'silly' as SelectionName,
           valueIndex: 4 as ValueIndex,
+        },
+        {
+          alias: 'washington' as SelectionName,
+          valueIndex: 5 as ValueIndex,
         },
       ],
     },
@@ -142,7 +163,7 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 5 as ValueIndex,
+        valueIndex: 6 as ValueIndex,
       },
     ]),
   ],

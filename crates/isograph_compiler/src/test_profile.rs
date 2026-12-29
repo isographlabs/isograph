@@ -7,7 +7,6 @@ use common_lang_types::{
 };
 use indexmap::IndexSet;
 use indexmap::set::Slice;
-use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::{EntityType, IsoType};
 use iso_value_check::{ArgumentValue, finite_number};
@@ -23,8 +22,8 @@ use crate::host_language::{
 };
 use crate::validation::SelectableKey;
 use crate::{
-    ArtifactPath, ClientId, ConfigFile, ConfigText, Field, FieldOwner, FileSpan,
-    IsoLiteralStartIndex, IsographDb, LiteralSpan, Plugin, PluginError,
+    ArtifactPath, ClientId, ConfigFile, ConfigText, Field, FieldOwner, FieldParameter, FileSpan,
+    IsoLiteralStartIndex, IsographDb, LiteralSpan, ParameterSource, Plugin, PluginError,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -164,15 +163,43 @@ fn set_files(db: &mut IsographDb<TestProfile>, files: &[(&str, &str)]) {
     }
 }
 
-/// The parent and the name of each field of the plugin. The name can have a
-/// target, as in `silly to String`. The type `T` is a type parameter. Another
-/// type is an entity with at most one type argument.
+/// The parent and the header of each field of the plugin. The header has the
+/// name, the parameters and the target, as in
+/// `silly(x: String, y: Number @global) to String`. The type `T` is a type
+/// parameter. Another type is an entity with at most one type argument.
 #[derive(Deserialize)]
 pub(crate) struct TestFields(Vec<(String, String)>);
 
-fn name_and_target(text: &str) -> (&str, Option<&str>) {
-    text.split_once(" to ")
-        .map_or((text, None), |(name, target)| (name, target.wrap_some()))
+fn test_field((parent, header): &(String, String)) -> (SelectableName, Field<TestHostLanguage>) {
+    let (header, target) = header
+        .split_once(" to ")
+        .map_or((header.as_str(), None), |(header, target)| {
+            (header, target.wrap_some())
+        });
+    let (name, parameters) = header.split_once('(').unwrap_or((header, ")"));
+    let parameters = parameters.trim_end_matches(')').split_terminator(", ");
+    let parameters = parameters.map(|parameter| {
+        let (name, type_) = parameter
+            .split_once(": ")
+            .expect("a parameter of a test has a type");
+        let (type_, source) = type_
+            .strip_suffix(" @global")
+            .map_or((type_, ParameterSource::Caller), |type_| {
+                (type_, ParameterSource::Global)
+            });
+        FieldParameter {
+            name: name.intern().to(),
+            type_: parent_type(type_),
+            source,
+        }
+    });
+    let field = Field {
+        parent: parent_type(parent),
+        parameters: parameters.collect(),
+        target: target.map(parent_type),
+        function: (),
+    };
+    (name.intern().to(), field)
 }
 
 fn parent_type(text: &str) -> IsoType {
@@ -222,13 +249,9 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
         config
             .0
             .iter()
-            .map(|(parent, text)| (parent, name_and_target(text)))
-            .filter(|(_, (other, _))| *other == name.lookup())
-            .map(|(parent, (_, target))| Field {
-                parent: parent_type(parent),
-                target: target.map(parent_type),
-                function: (),
-            })
+            .map(test_field)
+            .filter(|(other, _)| *other == name)
+            .map(|(_, field)| field)
             .min_by_key(|field| FieldOwner::from(field.parent.reference()) != owner)
     }
 
@@ -238,11 +261,7 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
         config: &TestFields,
         _: FieldOwner,
     ) -> Vec<SelectableName> {
-        config
-            .0
-            .iter()
-            .map(|(_, text)| name_and_target(text).0.intern().to())
-            .collect()
+        config.0.iter().map(|field| test_field(field).0).collect()
     }
 
     fn errors<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(

@@ -154,16 +154,33 @@ pub fn parameter_signatures(list: &VariableDeclarationList) -> Vec<Result<Parame
         .collect()
 }
 
-/// `parameter_signatures` of the first definition of `field`.
+/// The parameters of the first definition of `field`, as in
+/// `parameter_signatures`.
 #[memo]
 pub fn field_parameter_signatures<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
 ) -> Vec<Result<ParameterSignature, ()>> {
-    field_definition(db, client, field)
-        .ok()
-        .and_then(SelectableDefinition::variable_definitions)
+    let Ok(definition) = field_definition(db, client, field) else {
+        return Vec::new();
+    };
+    if let SelectableDefinition::Plugin(field) = definition {
+        let parameters = field.parameters.iter();
+        return parameters
+            .map(|parameter| {
+                ParameterSignature {
+                    name: parameter.name,
+                    type_: parameter.type_.to_string(),
+                    source: parameter.source.wrap_ok(),
+                    description: None,
+                }
+                .wrap_ok()
+            })
+            .collect();
+    }
+    definition
+        .variable_definitions()
         .map_or_else(Vec::new, |list| parameter_signatures(list.item.reference()))
 }
 
@@ -556,6 +573,17 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<Vec<ArgumentDefinition>> {
     let definition = field_definition(db, client, field)?;
+    if let SelectableDefinition::Plugin(field) = definition {
+        let parameters = field.parameters.iter();
+        return parameters
+            .map(|parameter| ArgumentDefinition {
+                name: parameter.name,
+                type_: parameter.type_.clone().wrap_ok(),
+                source: parameter.source.wrap_ok(),
+            })
+            .collect::<Vec<_>>()
+            .wrap_ok();
+    }
     argument_definitions(
         db,
         client,

@@ -16,7 +16,7 @@ use crate::declaration::{check_type, invalid_type, type_parameter_names, unparse
 use crate::directive_set::written_description;
 use crate::entity_definition::declared_type_parameters;
 use crate::field_declaration::{field_parameters, parameter_names, parent_parameters};
-use crate::plugin::{PluginFieldId, plugin_field};
+use crate::plugin::{FieldParameter, PluginFieldId, plugin_field};
 use crate::resolve_selection::record_type;
 use crate::schema::{declared_keys, literal_item};
 use crate::{ClientId, CompilationProfile, FieldOwner, IsographDb, LiteralId};
@@ -47,6 +47,7 @@ pub enum SelectableDefinition<'db> {
 pub struct PluginField<'db> {
     pub name: SelectableName,
     pub parent: &'db IsoType,
+    pub parameters: &'db [FieldParameter],
     pub target: Option<&'db IsoType>,
 }
 
@@ -76,6 +77,7 @@ pub(crate) fn definition_with_id<TProfile: CompilationProfile>(
             SelectableDefinition::Plugin(PluginField {
                 name,
                 parent: field.parent.reference(),
+                parameters: field.parameters.as_slice(),
                 target: field.target.as_ref(),
             })
             .wrap_some()

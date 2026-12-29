@@ -3,8 +3,9 @@ use std::path::PathBuf;
 use common_lang_types::{Diagnostic, SelectableName};
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, Field, FieldOwner, FileSpan, IsographDb,
-    Plugin, PluginError, file_contents, plugin_file, root_type, string_type,
+    ClientId, CompilationProfile, DefinitionLocation, Field, FieldOwner, FieldParameter, FileSpan,
+    IsoType, IsographDb, ParameterSource, Plugin, PluginError, file_contents, plugin_file,
+    root_type, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::Postfix;
@@ -12,7 +13,18 @@ use serde::Deserialize;
 use span::Span;
 use typescript_artifacts::TypeScriptArtifact;
 
-/// Defines the field `Root.silly to String`, whose value is the text of a file.
+const LOG: &str = "import { applyDirectly } from '@isograph/runtime';
+
+type Input = { readonly parameters: { readonly text: string } };
+
+export const log = ({ parameters: { text } }: Input) => {
+  console.log(`created ${text}`);
+  return applyDirectly(text);
+};
+";
+
+/// Defines the field `Root.silly to String`, whose value is the text of a file,
+/// and the field `T.log(text: String) to String`, which prints its argument.
 /// Each `!` in the file is an error.
 #[derive(Debug)]
 pub struct TestPlugin;
@@ -38,6 +50,23 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         _: FieldOwner,
         name: SelectableName,
     ) -> Option<Field<TypeScriptHostLanguage>> {
+        if name == "log" {
+            return Field {
+                parent: IsoType::Parameter("T".intern().to()),
+                parameters: FieldParameter {
+                    name: "text".intern().to(),
+                    type_: string_type(),
+                    source: ParameterSource::Caller,
+                }
+                .wrap_vec(),
+                target: string_type().wrap_some(),
+                function: TypeScriptArtifact {
+                    name: name.unchecked_conversion(),
+                    contents: LOG.to_owned(),
+                },
+            }
+            .wrap_some();
+        }
         (name == "silly").to_option().map(|()| {
             let path = plugin_file(db, config.file.as_path());
             let text = file_contents(db, client, path)
@@ -46,6 +75,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             let value = serde_json::Value::from(text);
             Field {
                 parent: root_type(),
+                parameters: Vec::new(),
                 target: string_type().wrap_some(),
                 function: TypeScriptArtifact {
                     name: name.unchecked_conversion(),
@@ -65,6 +95,8 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
     ) -> Vec<SelectableName> {
         if owner == FieldOwner::from(root_type().reference()) {
             "silly".intern().to::<SelectableName>().wrap_vec()
+        } else if owner == FieldOwner::EveryType {
+            "log".intern().to::<SelectableName>().wrap_vec()
         } else {
             Vec::new()
         }

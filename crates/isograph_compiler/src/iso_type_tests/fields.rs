@@ -1,11 +1,13 @@
 use super::{FIXTURE, db_with, db_with_fixture, error, fixture_errors, related_starts};
 use crate::resolve_selection::field_key;
-use crate::test_profile::{CLIENT, TestProfile, db_with_plugins, file, key, unmarked};
+use crate::test_profile::{CLIENT, TestProfile, db_with_plugins, file, key, source_path, unmarked};
 use crate::{
-    IsographDb, ReaderSelectionItem, SelectableKind, anonymous_field, config_errors, field_header,
-    loadable_text, root_type, selectable_kind, selectables_for_record,
+    IsographDb, QuickFix, ReaderSelectionItem, SelectableKind, anonymous_field, config_errors,
+    field_header, iso_literal_validation_errors_in_file, loadable_text, root_type, selectable_kind,
+    selectables_for_record,
 };
 use common_lang_types::{Diagnostic, EntityName};
+use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::IsoType;
 use prelude::Postfix;
@@ -642,6 +644,71 @@ fn an_error_in_the_target_of_a_field_is_at_the_plugin_in_the_config() {
             &[Diagnostic::new(message, spans.first().copied())]
         );
     }
+}
+
+#[test]
+fn a_selection_passes_its_arguments_to_the_field_of_a_plugin() {
+    let plugins =
+        r#"{ "a": [["Edge<T>", "silly(first: T, global: Number @global, second: String)"]] }"#;
+    for (selection, errors) in [
+        (r#"silly(1, "a")"#, [].as_slice()),
+        (
+            r#"silly("b", "a")"#,
+            &[error(
+                "\"b\"",
+                "A value of type `String` does not fit `Number`.",
+            )],
+        ),
+        (
+            "silly(1)",
+            &[error(
+                "silly",
+                "Missing argument `second` for `Edge<T>.silly`.",
+            )],
+        ),
+    ] {
+        let page = format!("field Edge<Number>.Page {{ {selection} }}");
+        let db = plugin_db(plugins, &["entity Edge<T>", page.as_str()]);
+        assert_eq!(fixture_errors(db.reference()), errors, "{selection}");
+    }
+}
+
+#[test]
+fn a_quick_fix_removes_an_extra_argument_of_the_field_of_a_plugin() {
+    let db = plugin_db(
+        r#"{ "a": [["Root", "silly"]] }"#,
+        &["field Root.Page { silly(1) }"],
+    );
+    let errors =
+        iso_literal_validation_errors_in_file(db.reference(), CLIENT, source_path(FIXTURE));
+    let fixes = errors
+        .iter()
+        .flatten()
+        .flat_map(|error| error.code_actions.iter())
+        .map(|fix| match fix {
+            QuickFix::EditLiteral(edit) => edit.title.lookup(),
+            QuickFix::CreateField(_) => "",
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(fixes, ["Remove extra arguments from `silly`"]);
+}
+
+#[test]
+fn a_global_of_a_field_of_a_plugin_has_one_type_in_a_fn() {
+    let db = plugin_db(
+        r#"{ "a": [["Root", "silly(g: String @global)"]] }"#,
+        &[
+            "field Root.other(g: Number @global)",
+            "fn() => { other, silly }",
+        ],
+    );
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error(
+            "fn",
+            "The global `g` has the type `Number` in `Root.other` and the type `String` in `Root.silly`. A field or a `fn` can reach only one type for each global."
+        )]
+    );
 }
 
 #[test]

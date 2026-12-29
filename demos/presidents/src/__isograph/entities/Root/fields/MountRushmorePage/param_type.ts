@@ -3,6 +3,7 @@ import type { Root__silly__read } from '../../../../entities/Root/fields/silly/o
 import type { Root__term__read } from '../../../../entities/Root/fields/term/output_type';
 import type { String__uppercase__read } from '../../../../entities/String/fields/uppercase/output_type';
 import type { Term__Card__output_type } from '../../../../entities/Term/fields/Card/output_type';
+import type { every_type__log__read } from '../../../../every_type/fields/log/output_type';
 
 type Type0__Term = {
   readonly Some: {
@@ -16,6 +17,7 @@ export type Root__MountRushmorePage__param = {
     readonly jefferson: ReturnType<typeof Root__term__read<Type0__Term>>;
     /** The demo ends with Nixon (37). Looking up 38 returns None. */
     readonly lincoln: ReturnType<typeof Root__term__read<Type0__Term>>;
+    readonly log: ReturnType<typeof every_type__log__read<null, string>>;
     /** The demo ends with Nixon (37). Looking up 38 returns None. */
     readonly roosevelt: ReturnType<typeof Root__term__read<Type0__Term>>;
     readonly silly: ReturnType<

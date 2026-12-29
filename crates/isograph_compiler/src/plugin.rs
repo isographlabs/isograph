@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 use common_lang_types::{
     AbsolutePath, CurrentWorkingDirectory, DefinitionLocation, Diagnostic, FileSpan,
-    RelativePathToSourceFile, SelectableName, relative_path_from_absolute_and_working_directory,
+    RelativePathToSourceFile, SelectableName, VariableName,
+    relative_path_from_absolute_and_working_directory,
 };
 use iso_types::IsoType;
 use pico::Database;
@@ -22,7 +23,8 @@ use crate::selectable_definition::{
     SelectableDefinition, SelectableDefinitionId, definition_with_id,
 };
 use crate::{
-    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, SelectableKey, entity_names,
+    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, ParameterSource,
+    SelectableKey, entity_names,
 };
 
 /// An extension of the compiler that is compiled into the binary.
@@ -82,20 +84,31 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
 pub type PluginError = Diagnostic<DefinitionLocation>;
 
 /// A field that a plugin adds to the project. A selection reads it like a
-/// `field` without parameters.
+/// `field`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Field<THostLanguage: HostLanguage> {
     pub parent: IsoType,
+    /// In the order in which a selection passes the arguments.
+    pub parameters: Vec<FieldParameter>,
     /// The type after `to` in a `field` literal.
     pub target: Option<IsoType>,
     /// The function that constructs the value of the field. It receives an
     /// object with three keys. `self` is the ID of the record if the entity has
     /// a key with `@id`, and otherwise the record. `data` is `null`, and
-    /// `parameters` is `{}`. TypeScript does not check that the function accepts
-    /// this object. With a `target`, it returns what the function of a literal
-    /// with `to` returns, such as `applyDirectly(value)`. Neither the compiler
-    /// nor TypeScript checks that it returns a record of the type `target`.
+    /// `parameters` has the value of each parameter under its name. TypeScript
+    /// does not check that the function accepts this object. With a `target`,
+    /// it returns what the function of a literal with `to` returns, such as
+    /// `applyDirectly(value)`. Neither the compiler nor TypeScript checks that
+    /// it returns a record of the type `target`.
     pub function: THostLanguage::Artifact,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FieldParameter {
+    pub name: VariableName,
+    pub type_: IsoType,
+    /// `Global` is `@global` in a `field` literal.
+    pub source: ParameterSource,
 }
 
 /// `Plugin::NAME`, as an argument of a memo.

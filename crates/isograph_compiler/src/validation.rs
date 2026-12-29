@@ -56,8 +56,7 @@ use crate::resolve_selection::{
     resolve_selection, resolve_variant, wildcard_payload,
 };
 use crate::schema::{
-    EntityKeyword, SelectableLiteral, SourceIsoLiteralItem, keyword_of, literal_context,
-    literal_item,
+    EntityKeyword, SourceIsoLiteralItem, keyword_of, literal_context, literal_item,
 };
 use crate::selectable_definition::{
     SelectableDefinitionId, definition_with_id, definitions_in_item,
@@ -147,29 +146,29 @@ fn removal(span: Span, title: StringKey) -> QuickFix {
     })
 }
 
-/// `None` when `field` has several definitions, when a plugin defines it, or
-/// when text of its header or after its declaration did not parse. That text can
-/// hold a parameter or the type after `to`.
+/// `None` when `field` has several definitions, or when text of its header or
+/// after its declaration did not parse. That text can hold a parameter or the
+/// type after `to`.
 pub(crate) fn unique_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<SelectableLiteral<'_>> {
+) -> Option<()> {
     let mut definitions = definitions_of_field(db, client, field).into_iter();
-    let SelectableDefinitionId::Literal(literal) = definitions.next()? else {
-        return None;
+    let first = definitions.next()?;
+    definitions.next().is_none().to_option()?;
+    let SelectableDefinitionId::Literal(literal) = first else {
+        return ().wrap_some();
     };
     let source = literal_item(db, literal)?.selectable(field.selectable)?;
     let header = source.item.item.selection_set().map_or(source.text, |set| {
         &source.text[..set.location.as_usize_range().start]
     });
-    (definitions.next().is_none()
-        && parsed_iso_literal(db, source.text.to_owned())
-            .extra()
-            .is_none()
+    (parsed_iso_literal(db, source.text.to_owned())
+        .extra()
+        .is_none()
         && parsed_iso_literal(db, header.to_owned()).errors.is_empty())
     .to_option()
-    .map(|()| source)
 }
 
 fn item_validation_errors<'a, TProfile: CompilationProfile>(

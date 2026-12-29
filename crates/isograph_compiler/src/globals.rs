@@ -9,11 +9,14 @@ use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::directive_set::is_global;
-use crate::field_declaration::field_literal;
-use crate::project_graph::selected_fields;
+use crate::field_declaration::{field_definition, field_literal};
+use crate::project_graph::{selected_fields, selected_plugin_fields};
 use crate::resolve_selection::record_type;
 use crate::schema::declared_field_keys;
-use crate::{ClientId, CompilationProfile, IsographDb, SelectableKey, parsed_iso_literal};
+use crate::selectable_definition::SelectableDefinition;
+use crate::{
+    ClientId, CompilationProfile, IsographDb, ParameterSource, SelectableKey, parsed_iso_literal,
+};
 
 /// `None` for a parameter without `@global` and for one whose type does not
 /// resolve.
@@ -53,6 +56,17 @@ pub(crate) fn declaration_of_field<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> Option<DeclarationOfField> {
+    if let SelectableDefinition::Plugin(field) = field_definition(db, client, field).ok()? {
+        let parameters = field.parameters.iter();
+        let globals = parameters
+            .filter(|parameter| matches!(parameter.source, ParameterSource::Global))
+            .map(|parameter| (parameter.name, parameter.type_.clone()));
+        return DeclarationOfField {
+            globals: globals.collect(),
+            selected_fields: BTreeSet::new(),
+        }
+        .wrap_some();
+    }
     let text = field_literal(db, client, field)?.text;
     DeclarationOfField {
         globals: declared_globals(db, client, text).collect(),
@@ -73,6 +87,7 @@ fn reachable_globals_by_field<TProfile: CompilationProfile>(
     let mut selected_by = BTreeMap::<_, Vec<_>>::new();
     declared_field_keys(db, client)
         .iter()
+        .chain(selected_plugin_fields(db, client))
         .copied()
         .filter_map(|field| {
             let declaration = declaration_of_field(db, client, field).as_ref()?;

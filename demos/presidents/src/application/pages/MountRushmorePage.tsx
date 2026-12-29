@@ -32,6 +32,7 @@ export const MountRushmorePage = iso(`
     silly {
       uppercase
     }
+    log("Mount Rushmore")
   }
 `)(({ data }) => {
   log('constructing', 'Root.MountRushmorePage');

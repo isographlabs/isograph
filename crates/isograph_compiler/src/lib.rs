@@ -92,7 +92,8 @@ pub use iso_types::{
 pub use iso_value_check::ConstructorShape;
 pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
 pub use plugin::{
-    AnyPlugin, Field, Plugin, PluginError, PluginName, Plugins, plugin_file, plugin_function,
+    AnyPlugin, Field, FieldParameter, Plugin, PluginError, PluginName, Plugins, plugin_file,
+    plugin_function,
 };
 pub use project_config::{
     ConfigFile, ConfigResult, ConfigText, artifact_folder, config_errors, config_globs,
