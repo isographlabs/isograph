@@ -67,8 +67,7 @@ pub(crate) fn memo_macro(args: TokenStream, item: TokenStream) -> TokenStream {
                 _ => quote!(::pico::macro_fns::intern_owned_param(#db_arg, #arg)),
             };
             quote! {
-                let param_id = #intern_param;
-                param_ids.push(param_id);
+                param_ids.push(#intern_param);
             }
         }
     });
