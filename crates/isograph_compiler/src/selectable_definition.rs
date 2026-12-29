@@ -16,7 +16,7 @@ use crate::declaration::{type_parameter_names, unparsed_type};
 use crate::directive_set::written_description;
 use crate::entity_definition::declared_type_parameters;
 use crate::field_declaration::{field_parameters, parameter_names, parent_parameters};
-use crate::plugin::{Field, PluginFieldId, plugin_field};
+use crate::plugin::{PluginFieldId, plugin_field};
 use crate::resolve_selection::record_type;
 use crate::schema::{declared_keys, literal_item};
 use crate::{ClientId, CompilationProfile, FieldOwner, IsographDb, LiteralId};
@@ -39,8 +39,8 @@ pub enum SelectableDefinition<'db> {
     Field(&'db SelectableDeclaration),
     /// A member of a `struct`.
     Member((&'db EntityDeclaration, &'db RecordKeyDeclaration)),
-    /// The name and the field of a plugin.
-    Plugin((SelectableName, &'db Field)),
+    /// The name and the parent of a field of a plugin.
+    Plugin((SelectableName, &'db IsoType)),
 }
 
 /// The function that constructs the value of a selectable.
@@ -65,7 +65,7 @@ pub(crate) fn definition_with_id<TProfile: CompilationProfile>(
     match id {
         SelectableDefinitionId::Plugin(id) => {
             let field = plugin_field(db, id.plugin, id.owner, name).as_ref()?;
-            SelectableDefinition::Plugin((name, field)).wrap_some()
+            SelectableDefinition::Plugin((name, field.parent.reference())).wrap_some()
         }
         SelectableDefinitionId::Literal(literal) => {
             let source = literal_item(db, literal)?.selectable(name)?;
@@ -107,7 +107,7 @@ impl<'db> SelectableDefinition<'db> {
         match self {
             Self::Field(field) => field.parent_name().item.0,
             Self::Member((entity, _)) => entity.name.item.0,
-            Self::Plugin((_, field)) => match field.parent.reference() {
+            Self::Plugin((_, parent)) => match parent {
                 IsoType::Entity(entity) => entity.name(),
                 IsoType::Parameter(name) => name.unchecked_conversion(),
             },
@@ -123,7 +123,7 @@ impl<'db> SelectableDefinition<'db> {
                 FieldOwner::EveryType
             }
             Self::Field(_) | Self::Member(_) => FieldOwner::Entity(name),
-            Self::Plugin((_, field)) => field.parent.reference().to(),
+            Self::Plugin((_, parent)) => parent.to(),
         }
     }
 
@@ -148,7 +148,7 @@ impl<'db> SelectableDefinition<'db> {
                 ))
                 .wrap_ok()
             }
-            Self::Plugin((_, field)) => field.parent.clone().wrap_ok(),
+            Self::Plugin((_, parent)) => parent.clone().wrap_ok(),
         }
     }
 
@@ -157,7 +157,7 @@ impl<'db> SelectableDefinition<'db> {
         match self {
             Self::Field(field) => canonical_type(field.parent_type.item.reference()),
             Self::Member((entity, _)) => canonical_entity_name(entity),
-            Self::Plugin((_, field)) => field.parent.to_string(),
+            Self::Plugin((_, parent)) => parent.to_string(),
         }
     }
 
@@ -204,9 +204,9 @@ impl<'db> SelectableDefinition<'db> {
                     .map(|list| list.item.reference())
                     .ok_or(())
             }),
-            Self::Plugin((_, field)) => {
+            Self::Plugin((_, parent)) => {
                 // A type matches itself with each of its type parameters bound.
-                let bindings = match_parent(field.parent.reference(), field.parent.reference());
+                let bindings = match_parent(parent, parent);
                 return bindings
                     .into_iter()
                     .flat_map(BTreeMap::into_keys)

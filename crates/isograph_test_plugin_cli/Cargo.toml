@@ -10,10 +10,13 @@ path = "src/main.rs"
 
 [dependencies]
 common_lang_types = { path = "../common_lang_types" }
+intern = { path = "../../relay-crates/intern" }
 isograph_cli = { path = "../isograph_cli" }
 isograph_compiler = { path = "../isograph_compiler" }
 isograph_extract_typescript = { path = "../isograph_extract_typescript" }
+prelude = { path = "../prelude" }
 serde = { workspace = true, features = ["derive"] }
+typescript_artifacts = { path = "../typescript_artifacts" }
 
 [dev-dependencies]
 tempfile = "3"

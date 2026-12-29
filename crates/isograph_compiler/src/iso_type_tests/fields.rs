@@ -1,9 +1,9 @@
 use super::{FIXTURE, db_with, db_with_fixture, error, fixture_errors, related_starts};
 use crate::resolve_selection::field_key;
-use crate::test_profile::{CLIENT, TestProfile, db_with_plugins, file, key, unmarked};
+use crate::test_profile::{CLIENT, TestProfile, db_with_plugins, file, unmarked};
 use crate::{
     IsographDb, ReaderSelectionItem, anonymous_field, config_errors, field_header, loadable_text,
-    root_type, selectable_reader_selection_set, selectables_for_record,
+    root_type, selectables_for_record,
 };
 use common_lang_types::Diagnostic;
 use intern::string_key::Intern;
@@ -718,23 +718,5 @@ fn the_header_of_a_field_of_a_plugin_has_its_type_parameters() {
     assert_eq!(
         field_header(db.reference(), CLIENT, field),
         &"field<T> T.generic".to_owned().wrap_ok()
-    );
-}
-
-#[test]
-fn code_generation_fails_for_a_selected_field_of_a_plugin() {
-    let db = plugin_db(
-        r#"{ "a": [["Root", "silly"]] }"#,
-        &["field Root.Page { silly }"],
-    );
-    let selection = selectable_reader_selection_set(db.reference(), CLIENT, key("Root", "Page"));
-    assert_eq!(
-        selection
-            .as_ref()
-            .err()
-            .map(|error| error.message.to_string()),
-        "The compiler cannot generate code for the field `Root.silly`, because a plugin defines it."
-            .to_owned()
-            .wrap_some()
     );
 }

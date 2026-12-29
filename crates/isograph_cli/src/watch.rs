@@ -713,10 +713,12 @@ mod tests {
     use crate::state::{IsographState, handle};
     use crate::test_profile::source_path;
 
+    #[derive(Clone, Debug, PartialEq, Eq)]
     struct InHost;
 
     impl HostLanguage for InHost {
         type LiteralContext = ();
+        type Artifact = ();
 
         const MARKDOWN_LANGUAGE: &'static str = "in";
 

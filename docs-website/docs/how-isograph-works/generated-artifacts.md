@@ -47,6 +47,7 @@ __isograph/
 - `every_type`, which is not in this app, has the fields that are declared on every type, such as `field<T> T.describe`. The field `describe` is in `every_type/fields/describe`.
 - `record_plans` has one file for each distinct plan. The name is a hash of the selection sets that read from the record, so records with equal selection sets share a file.
 - `loadables` has one folder for each distinct text of a `fn` literal. [Loadables](#loadables) explains the name.
+- `plugins`, which is not in this app, has one folder for each plugin with a field that a literal selects. `plugins/<plugin>/<hash>/<function>.ts` exports the function of such a field. The hash is of the name and the contents of the file, so equal functions share a file.
 - `sources/built_ins.iso` declares the built-in types, such as `Option<T>`. An editor opens this file when you go to the definition of one of them.
 - A field on one instance of a generic type has a suffix. `field Option<Pet>.foo` is in `entities/Option/fields/foo$Pet`.
 
@@ -199,7 +200,7 @@ There are five kinds of steps:
 
 The two `Disposable` kinds are for fields with `@disposable`.
 
-A plan imports the function of each field from your source file, with the extension of the file. TypeScript needs [an option](../quickstart.md#allow-imports-with-a-typescript-extension) for such an import.
+A plan imports the function of each field from your source file, with the extension of the file. It imports the function of a field that a plugin defines from the folder `plugins`. TypeScript needs [an option](../quickstart.md#allow-imports-with-a-typescript-extension) for such an import.
 
 ## Loadables
 

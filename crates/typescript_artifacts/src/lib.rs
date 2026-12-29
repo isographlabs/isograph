@@ -17,8 +17,9 @@ mod types;
 
 use common_lang_types::{ConstExportName, DiagnosticResult};
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, declared_field_keys,
-    loadable_literals, record_plan_keys,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey,
+    declared_field_keys, field_declaration_diagnostic, loadable_literals, plugin_function,
+    record_plan_keys, selected_plugin_fields,
 };
 use pico::MemoRef;
 use pico_macros::memo;
@@ -26,7 +27,7 @@ use prelude::{ErrClone, Postfix};
 
 pub use crate::loadable::{loadable_function_type_text, loadable_path};
 use crate::module::TypeScriptModule;
-use crate::names::GeneratedFile;
+use crate::names::{GeneratedFile, GeneratedModule};
 
 const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true,\n        \"allowImportingTsExtensions\": true,\n        \"noEmit\": true\n    }\n}\n";
 
@@ -39,12 +40,22 @@ pub enum TypeScriptLiteralContext {
     Unknown,
 }
 
+/// A generated file that exports a function.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TypeScriptArtifact {
+    /// The name of the file and of its export. Two artifacts with one name and
+    /// different contents are two files.
+    pub name: ConstExportName,
+    pub contents: String,
+}
+
 pub fn generate_artifacts<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> DiagnosticResult<Vec<&(ArtifactPath, String)>>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
     artifacts(db, client)
         .clone_err()?
@@ -80,7 +91,8 @@ fn artifacts<TProfile: CompilationProfile>(
     client: ClientId,
 ) -> DiagnosticResult<Vec<Artifact>>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
     let fields = declared_field_keys(db, client).iter().flat_map(|key| {
         let key = key.dereference();
@@ -88,6 +100,13 @@ where
             Artifact::File(param_type::param_type_artifact(db, client, key)),
             Artifact::OptionalFile(parameters_type::parameters_type_artifact(db, client, key)),
             Artifact::File(output_type::output_type_artifact(db, client, key)),
+        ]
+    });
+    let plugin_fields = selected_plugin_fields(db, client).iter().flat_map(|key| {
+        let key = key.dereference();
+        [
+            Artifact::File(output_type::output_type_artifact(db, client, key)),
+            Artifact::File(plugin_function_artifact(db, client, key)),
         ]
     });
     let loadables = loadable_literals(db, client)
@@ -104,10 +123,28 @@ where
     ]
     .into_iter()
     .chain(fields)
+    .chain(plugin_fields)
     .chain(loadables.chain(record_plans).map(Artifact::File))
     .chain(std::iter::once(Artifact::File(tsconfig_artifact(db))))
     .collect::<Vec<_>>()
     .wrap_ok()
+}
+
+/// The file of the function of `field`, which a plugin defines.
+#[memo(raw)]
+fn plugin_function_artifact<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<(ArtifactPath, String)>
+where
+    TProfile::HostLanguage: HostLanguage<Artifact = TypeScriptArtifact>,
+{
+    let (plugin, function) =
+        plugin_function(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
+    let module = GeneratedModule::of_plugin(plugin, function);
+    let path = GeneratedFile::Module(module).path()?;
+    (path, function.contents.clone()).wrap_ok()
 }
 
 #[memo(raw)]

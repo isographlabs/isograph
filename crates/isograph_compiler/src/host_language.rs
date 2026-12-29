@@ -64,8 +64,11 @@ pub enum IncludeFile {
     Skip,
 }
 
-pub trait HostLanguage: Send + Sync + Sized + 'static {
+pub trait HostLanguage: Clone + Debug + Eq + Send + Sync + Sized + 'static {
     type LiteralContext: Clone + PartialEq + Eq + Debug + 'static;
+
+    /// The generated file of a function of a plugin.
+    type Artifact: PartialEq;
 
     /// The name of the host language in a Markdown code block.
     const MARKDOWN_LANGUAGE: &'static str;

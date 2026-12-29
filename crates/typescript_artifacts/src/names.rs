@@ -3,15 +3,20 @@
 
 use std::fmt;
 
-use common_lang_types::{DiagnosticResult, EntityName, LoadableText, SelectableName, VariantName};
+use common_lang_types::{
+    ConstExportName, DiagnosticResult, EntityName, LoadableText, SelectableName, VariantName,
+};
 use intern::Lookup;
 use iso_calls::{ISO_FILE, LoadableHash};
 use iso_types::{ParentKey, ParentKeyKind};
 use isograph_compiler::{
-    ArtifactPath, CompilationProfile, FieldOwner, IsographDb, LoadablePlanKey, SelectableKey,
+    ArtifactPath, CompilationProfile, FieldOwner, IsographDb, LoadablePlanKey, PluginName,
+    SelectableKey,
 };
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
+
+use crate::TypeScriptArtifact;
 
 pub(crate) const RESOLVER: &str = "resolver";
 pub(crate) const CONSTRUCTED_FIELD: &str = "constructedField";
@@ -56,6 +61,16 @@ pub(crate) enum GeneratedModule {
     EveryType(FieldFile),
     RecordPlans(RecordPlanHash),
     Loadables(LoadableHash),
+    Plugins(PluginFile),
+}
+
+/// The file of a function of a plugin.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct PluginFile {
+    plugin: PluginName,
+    /// The hash of the JSON text of the name and the contents.
+    hash: u64,
+    function: ConstExportName,
 }
 
 /// A file of a field on an entity.
@@ -99,6 +114,16 @@ impl GeneratedModule {
         }
     }
 
+    pub(crate) fn of_plugin(plugin: PluginName, function: &TypeScriptArtifact) -> Self {
+        let json = serde_json::to_vec(&(function.name, function.contents.reference()))
+            .expect("a name and a text have a JSON form");
+        Self::Plugins(PluginFile {
+            plugin,
+            hash: hash_of_json(json.as_slice()),
+            function: function.name,
+        })
+    }
+
     /// The path from the artifact folder.
     pub(crate) fn path_without_extension(self) -> String {
         match self {
@@ -118,6 +143,11 @@ impl GeneratedModule {
             }
             Self::RecordPlans(RecordPlanHash(hash)) => format!("record_plans/{hash:016x}"),
             Self::Loadables(hash) => hash.path_without_extension(),
+            Self::Plugins(PluginFile {
+                plugin,
+                hash,
+                function,
+            }) => format!("plugins/{plugin}/{hash:016x}/{function}"),
         }
     }
 }
@@ -225,12 +255,15 @@ pub(crate) fn record_plan_hash<TProfile: CompilationProfile>(
 ) -> RecordPlanHash {
     let json = serde_json::to_vec(key.serializable(db).reference())
         .expect("a plan key has a JSON form, because the keys of its maps are names");
-    // The first 8 bytes, most significant byte first.
-    let hash = Sha256::digest(json)
+    RecordPlanHash(hash_of_json(json.as_slice()))
+}
+
+/// The first 8 bytes of the SHA-256 hash, most significant byte first.
+fn hash_of_json(json: &[u8]) -> u64 {
+    Sha256::digest(json)
         .iter()
         .take(8)
-        .fold(0, |hash, byte| (hash << 8) | byte.dereference().to::<u64>());
-    RecordPlanHash(hash)
+        .fold(0, |hash, byte| (hash << 8) | byte.dereference().to::<u64>())
 }
 
 pub(crate) fn record_plan_alias(hash: RecordPlanHash) -> String {

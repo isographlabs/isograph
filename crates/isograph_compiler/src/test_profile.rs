@@ -27,10 +27,12 @@ use crate::{
     IsoLiteralStartIndex, IsographDb, LiteralSpan, Plugin,
 };
 
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct TestHostLanguage;
 
 impl HostLanguage for TestHostLanguage {
     type LiteralContext = ();
+    type Artifact = ();
 
     const MARKDOWN_LANGUAGE: &'static str = "test";
 
@@ -199,13 +201,20 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
 
     type Config = TestFields;
 
-    fn field(config: &TestFields, owner: FieldOwner, name: SelectableName) -> Option<Field> {
+    fn field(
+        config: &TestFields,
+        owner: FieldOwner,
+        name: SelectableName,
+    ) -> Option<Field<TestHostLanguage>> {
         PLUGIN_LOOKUPS.set(PLUGIN_LOOKUPS.get() + 1);
         let fields = config.0.iter().filter(|(_, other)| other == name.lookup());
         fields
             .map(|(parent, _)| parent_type(parent))
             .min_by_key(|parent| FieldOwner::from(parent) != owner)
-            .map(|parent| Field { parent })
+            .map(|parent| Field {
+                parent,
+                function: (),
+            })
     }
 
     fn field_names(config: &TestFields, _: FieldOwner) -> Vec<SelectableName> {

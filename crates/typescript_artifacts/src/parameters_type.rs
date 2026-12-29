@@ -3,7 +3,7 @@ use crate::imports::{LocalName, ModuleImports};
 use crate::iso_type::typescript_parameters;
 use crate::module::{TypeAlias, TypeScriptItem, TypeScriptModule};
 use crate::names::{FieldArtifact, GeneratedModule};
-use crate::{TypeScriptLiteralContext, printed};
+use crate::{TypeScriptArtifact, TypeScriptLiteralContext, printed};
 use common_lang_types::DiagnosticResult;
 use intern::Lookup;
 use isograph_compiler::{
@@ -21,7 +21,8 @@ pub(crate) fn parameters_type_artifact<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<Option<(ArtifactPath, String)>>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
     if field_argument_names(db, client, field)
         .clone_err()?
@@ -49,7 +50,8 @@ fn parameters_type_module<TProfile: CompilationProfile>(
     definitions: &[ArgumentDefinition],
 ) -> DiagnosticResult<TypeScriptModule>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
     let mut imports = ModuleImports::default();
     let descriptions = parameter_descriptions(db, client, field);

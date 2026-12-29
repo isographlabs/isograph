@@ -29,11 +29,12 @@ export const MountRushmorePage = iso(`
         Card
       }
     }
+    silly
   }
 `)(({ data }) => {
   log('constructing', 'Root.MountRushmorePage');
   return function MountRushmorePageComponent({ onSelect }: SelectProps) {
-    const { washington, jefferson, roosevelt, lincoln } = useCell(data);
+    const { washington, jefferson, roosevelt, lincoln, silly } = useCell(data);
     const faces = [washington, jefferson, roosevelt, lincoln];
     return (
       <main className="mountain-page">
@@ -64,6 +65,7 @@ export const MountRushmorePage = iso(`
             ))}
           </ol>
         </div>
+        <p>{silly}</p>
       </main>
     );
   };

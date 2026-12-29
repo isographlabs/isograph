@@ -84,19 +84,6 @@ pub fn field_declaration_diagnostic(field: SelectableKey) -> Diagnostic {
     )
 }
 
-/// The error of generated code that needs the function of `field`, which a
-/// plugin defines.
-pub fn plugin_field_diagnostic(field: SelectableKey) -> Diagnostic {
-    Diagnostic::new(
-        format!(
-            "The compiler cannot generate code for the field `{}.{}`, because a plugin defines it.",
-            field.entity(),
-            field.selectable
-        ),
-        None,
-    )
-}
-
 /// A name that both lists of a field declare is only in `parent`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldTypeParameters {
@@ -380,8 +367,7 @@ pub fn field_self<TProfile: CompilationProfile>(
         SelectableFunction::SelectMember | SelectableFunction::SelectListMember => {
             return FieldSelf::Record(record).wrap_ok();
         }
-        SelectableFunction::Plugin => return plugin_field_diagnostic(field).wrap_err(),
-        SelectableFunction::Attached => {}
+        SelectableFunction::Attached | SelectableFunction::Plugin => {}
     }
     match id_member(db, client, record.name())
         .clone_err()?
@@ -1000,9 +986,6 @@ fn reader_selection<TProfile: CompilationProfile>(
     )
     .and_then(|(field, resolved)| (field, resolved?).wrap_some())
     .ok_or_else(|| unresolved_selection(scope.owner, problem))?;
-    if field_function(db, client, field).clone_err()? == SelectableFunction::Plugin.reference() {
-        return plugin_field_diagnostic(field).wrap_err();
-    }
     let record = resolved.record?;
     let arguments = check_arguments(
         db,

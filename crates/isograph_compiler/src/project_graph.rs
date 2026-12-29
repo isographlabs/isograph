@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::iter::Peekable;
 
 use common_lang_types::{SelectableName, SelectionName, VariantName};
+use intern::Lookup;
 use iso_types::{IsoType, root_type};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
@@ -15,11 +16,14 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::declaration_index::declaration_index;
 use crate::field_declaration::field_literal;
+use crate::globals::declaration_of_field;
 use crate::iso_literals::iso_literal;
 use crate::resolve_selection::selected_field;
+use crate::schema::{declared_field_keys, loadable_literals};
+use crate::selectable_definition::SelectableFunction;
 use crate::{
     ClientId, CompilationProfile, EntityDefinition, IsographDb, SelectableKey, entity_definition,
-    for_each_path_with_records, parsed_iso_literal,
+    field_function, for_each_path_with_records, parsed_iso_literal,
 };
 
 /// The top-level `fn`s of a project and the fields that they reach.
@@ -134,6 +138,31 @@ pub(crate) fn selected_fields<TProfile: CompilationProfile>(
     let selections = graph_selections(db, client, iso_literal_text.as_str());
     add_selected_fields(selections.as_slice(), &mut fields);
     fields.into_iter().collect()
+}
+
+/// The fields that a plugin defines and that a literal selects.
+#[memo]
+pub fn selected_plugin_fields<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeSet<SelectableKey> {
+    let in_fields = declared_field_keys(db, client)
+        .iter()
+        .filter_map(|field| declaration_of_field(db, client, field.dereference()).as_ref())
+        .map(|declaration| declaration.selected_fields.reference());
+    let in_loadables = loadable_literals(db, client)
+        .iter()
+        .map(|text| selected_fields(db, client, text.lookup().to_owned()));
+    in_fields
+        .chain(in_loadables)
+        .flatten()
+        .copied()
+        .filter(|field| {
+            field_function(db, client, field.dereference())
+                .as_ref()
+                .is_ok_and(|function| *function == SelectableFunction::Plugin)
+        })
+        .collect()
 }
 
 /// Adds the fields that `selections` name at any depth.

@@ -9,7 +9,11 @@ use serde::de::DeserializeOwned;
 
 use crate::declaration_index::{lowercase, names_by_key};
 use crate::project_config::compiler_config;
-use crate::{ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, entity_names};
+use crate::resolve_selection::definition_with_key;
+use crate::selectable_definition::SelectableDefinitionId;
+use crate::{
+    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, SelectableKey, entity_names,
+};
 
 /// An extension of the compiler that is compiled into the binary.
 pub trait Plugin<THostLanguage: HostLanguage>: Debug {
@@ -26,7 +30,11 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug {
     /// The field `name` on `owner`. The parent of the field belongs to `owner`:
     /// it is a type of that entity, or a type parameter for `EveryType`. The
     /// compiler ignores a field with another parent.
-    fn field(config: &Self::Config, owner: FieldOwner, name: SelectableName) -> Option<Field>;
+    fn field(
+        config: &Self::Config,
+        owner: FieldOwner,
+        name: SelectableName,
+    ) -> Option<Field<THostLanguage>>;
 
     /// The names of the fields on `owner`.
     fn field_names(config: &Self::Config, owner: FieldOwner) -> Vec<SelectableName>;
@@ -35,8 +43,14 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug {
 /// A field that a plugin adds to the project. A selection reads it like a
 /// `field` without parameters and without `to`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Field {
+pub struct Field<THostLanguage: HostLanguage> {
     pub parent: IsoType,
+    /// The function that constructs the value of the field. It receives an
+    /// object with three keys. `self` is the ID of the record if the entity has
+    /// a key with `@id`, and otherwise the record. `data` is `null`, and
+    /// `parameters` is `{}`. TypeScript does not check that the function accepts
+    /// this object.
+    pub function: THostLanguage::Artifact,
 }
 
 /// `Plugin::NAME`, as an argument of a memo.
@@ -64,7 +78,7 @@ pub trait AnyPlugin<THostLanguage: HostLanguage>: Debug {
         config: &serde_json::Value,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field>;
+    ) -> Option<Field<THostLanguage>>;
 
     /// Empty also if `config` is not a valid `Plugin::Config`.
     fn field_names(&self, config: &serde_json::Value, owner: FieldOwner) -> Vec<SelectableName>;
@@ -88,7 +102,7 @@ impl<TPlugin: Plugin<THostLanguage>, THostLanguage: HostLanguage> AnyPlugin<THos
         config: &serde_json::Value,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field> {
+    ) -> Option<Field<THostLanguage>> {
         let config = deserialize_config::<TPlugin::Config>(config).ok()?;
         <TPlugin as Plugin<THostLanguage>>::field(config.reference(), owner, name)
     }
@@ -172,7 +186,7 @@ pub(crate) fn plugin_field<TProfile: CompilationProfile>(
     plugin: PluginName,
     owner: FieldOwner,
     name: SelectableName,
-) -> Option<Field> {
+) -> Option<Field<TProfile::HostLanguage>> {
     let config = plugin_config(db, plugin).as_ref().ok()?.as_ref()?;
     plugin_with_name(db.plugins(), plugin.0)?
         .field(config, owner, name)
@@ -204,6 +218,23 @@ pub(crate) fn plugin_definitions<TProfile: CompilationProfile>(
         .into_iter()
         .flat_map(|owner| plugin_names(db).map(move |plugin| PluginFieldId { plugin, owner }))
         .filter(move |id| plugin_field(db, id.plugin, id.owner, name).is_some())
+}
+
+/// The function of `field` and the plugin that defines `field`. `None` if no
+/// plugin defines it.
+pub fn plugin_function<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> Option<(
+    PluginName,
+    &<TProfile::HostLanguage as HostLanguage>::Artifact,
+)> {
+    let SelectableDefinitionId::Plugin(id) = definition_with_key(db, client, field)? else {
+        return None;
+    };
+    let definition = plugin_field(db, id.plugin, id.owner, field.selectable).as_ref()?;
+    (id.plugin, definition.function.reference()).wrap_some()
 }
 
 /// The plugins that define each field. The key has the parent and the name of the

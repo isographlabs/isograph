@@ -14,13 +14,14 @@ use isograph_parser::{
     IsoLiteralItem, IsoLiteralParse, IsographResolutionNode as Node, ParsedIsoLiteral,
 };
 use prelude::Postfix;
-use typescript_artifacts::TypeScriptLiteralContext;
+use typescript_artifacts::{TypeScriptArtifact, TypeScriptLiteralContext};
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct TypeScriptHostLanguage;
 
 impl HostLanguage for TypeScriptHostLanguage {
     type LiteralContext = TypeScriptLiteralContext;
+    type Artifact = TypeScriptArtifact;
 
     const MARKDOWN_LANGUAGE: &'static str = "ts";
 

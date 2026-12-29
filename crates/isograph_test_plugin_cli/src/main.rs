@@ -1,9 +1,12 @@
 use std::process::ExitCode;
 
 use common_lang_types::SelectableName;
-use isograph_compiler::{CompilationProfile, Field, FieldOwner, Plugin};
+use intern::string_key::Intern;
+use isograph_compiler::{CompilationProfile, Field, FieldOwner, Plugin, root_type};
 use isograph_extract_typescript::TypeScriptHostLanguage;
+use prelude::Postfix;
 use serde::Deserialize;
+use typescript_artifacts::TypeScriptArtifact;
 
 struct TypeScript;
 
@@ -11,7 +14,7 @@ impl CompilationProfile for TypeScript {
     type HostLanguage = TypeScriptHostLanguage;
 }
 
-/// A plugin that does nothing.
+/// Defines the field `Root.silly`.
 #[derive(Debug)]
 struct TestPlugin;
 
@@ -23,12 +26,26 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
 
     type Config = TestConfig;
 
-    fn field(_: &TestConfig, _: FieldOwner, _: SelectableName) -> Option<Field> {
-        None
+    fn field(
+        _: &TestConfig,
+        _: FieldOwner,
+        name: SelectableName,
+    ) -> Option<Field<TypeScriptHostLanguage>> {
+        (name == "silly").to_option().map(|()| Field {
+            parent: root_type(),
+            function: TypeScriptArtifact {
+                name: name.unchecked_conversion(),
+                contents: "export const silly = () => 'silly';\n".to_owned(),
+            },
+        })
     }
 
-    fn field_names(_: &TestConfig, _: FieldOwner) -> Vec<SelectableName> {
-        Vec::new()
+    fn field_names(_: &TestConfig, owner: FieldOwner) -> Vec<SelectableName> {
+        if owner == FieldOwner::from(root_type().reference()) {
+            "silly".intern().to::<SelectableName>().wrap_vec()
+        } else {
+            Vec::new()
+        }
     }
 }
 

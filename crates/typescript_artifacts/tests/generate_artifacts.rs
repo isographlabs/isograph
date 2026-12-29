@@ -1,21 +1,62 @@
-use std::collections::BTreeSet;
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, relative_path_from_absolute_and_working_directory,
+    AbsolutePath, CurrentWorkingDirectory, SelectableName,
+    relative_path_from_absolute_and_working_directory,
 };
+use indexmap::set::Slice;
+use intern::string_key::Intern;
+use iso_types::EntityType;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText, HostLanguage, IsographDb,
+    ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText, Field, FieldOwner,
+    HostLanguage, IsoType, IsographDb, Plugin,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
+use typescript_artifacts::TypeScriptArtifact;
 
 struct TestProfile;
 
 impl CompilationProfile for TestProfile {
     type HostLanguage = TypeScriptHostLanguage;
+}
+
+/// The config maps a field such as `Root.silly` to the name and the contents of
+/// the file of its function.
+#[derive(Debug)]
+struct TestPlugin;
+
+impl Plugin<TypeScriptHostLanguage> for TestPlugin {
+    const NAME: &'static str = "test";
+
+    type Config = BTreeMap<String, (String, String)>;
+
+    fn field(
+        config: &Self::Config,
+        owner: FieldOwner,
+        name: SelectableName,
+    ) -> Option<Field<TypeScriptHostLanguage>> {
+        let FieldOwner::Entity(entity) = owner else {
+            return None;
+        };
+        let (function, contents) = config.get(format!("{entity}.{name}").as_str())?;
+        Field {
+            parent: IsoType::Entity(EntityType::declared(entity, Slice::new())),
+            function: TypeScriptArtifact {
+                name: function.intern().to(),
+                contents: contents.clone(),
+            },
+        }
+        .wrap_some()
+    }
+
+    fn field_names(_: &Self::Config, _: FieldOwner) -> Vec<SelectableName> {
+        Vec::new()
+    }
 }
 
 const CLIENT: ClientId = ClientId(1);
@@ -33,7 +74,7 @@ const FOUR_KINDS: &str = "
 ";
 
 fn sources(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
-    let mut db = IsographDb::<TestProfile>::default();
+    let mut db = IsographDb::<TestProfile>::new(&[&TestPlugin]);
     let directory =
         AbsolutePath::try_from(PathBuf::from("/project")).expect("the test path is absolute");
     let directory =
@@ -63,6 +104,24 @@ fn project(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
         r#"{"source_files":["src/**"],"output_directory":"src"}"#.to_owned(),
     )));
     db
+}
+
+/// `fields` is the config of `TestPlugin`.
+fn project_with_plugin(fields: &str, contents: &str) -> IsographDb<TestProfile> {
+    let mut db = sources(&[(HOME_PAGE, contents)]);
+    db.set(ConfigFile::Readable(ConfigText::Json(format!(
+        r#"{{"source_files":["src/**"],"output_directory":"src","plugins":{{"test":{fields}}}}}"#
+    ))));
+    db
+}
+
+/// The generated files in the folder `plugins`.
+fn plugin_files(artifacts: &[(ArtifactPath, String)]) -> Vec<(&str, &str)> {
+    artifacts
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_str()))
+        .filter(|(path, _)| path.starts_with("plugins/"))
+        .collect()
 }
 
 fn generated(files: &[(&str, &str)]) -> Vec<(ArtifactPath, String)> {
@@ -2141,4 +2200,141 @@ fn a_step_names_the_id_of_the_record_of_its_field() {
         let step = format!("field:{field},selfKey:{self_key},");
         assert!(plans.contains(step.as_str()), "{step}\n{plans}");
     }
+}
+
+#[test]
+fn a_selected_field_of_a_plugin_imports_its_function_from_a_file_of_the_plugin() {
+    let db = project_with_plugin(
+        r#"{
+            "Root.silly": ["constructSilly", "export const constructSilly = () => 1;\n"],
+            "Root.unselected": ["unselected", ""]
+        }"#,
+        "iso(`fn() => silly`);",
+    );
+    let artifacts = artifacts_of(db.reference());
+    assert_eq!(
+        plugin_files(artifacts.as_slice()),
+        [(
+            "plugins/test/3594bb4219e4c4f9/constructSilly.ts",
+            "export const constructSilly = () => 1;\n"
+        )]
+    );
+    assert_eq!(
+        text_at(
+            artifacts.as_slice(),
+            "entities/Root/fields/silly/output_type.ts"
+        ),
+        "import type { constructSilly as resolver } from '../../../../plugins/test/3594bb4219e4c4f9/constructSilly';
+
+export type Root__silly__output_type = ReturnType<typeof resolver>;
+"
+    );
+    let plan = plan_of_loadable(artifacts.as_slice(), "fn() => silly");
+    position(
+        plan,
+        "import { constructSilly as Root__silly__resolver } from '../plugins/test/3594bb4219e4c4f9/constructSilly';",
+    );
+    position(plan, "field: Root__silly__resolver,");
+}
+
+#[test]
+fn a_field_that_selects_a_field_of_a_plugin_imports_a_generated_output_type() {
+    let db = project_with_plugin(
+        r#"{ "Root.silly": ["silly", ""] }"#,
+        "export const Page = iso(`field Root.Page { silly }`)(() => null);",
+    );
+    let artifacts = artifacts_of(db.reference());
+    position(
+        text_at(
+            artifacts.as_slice(),
+            "entities/Root/fields/Page/param_type.ts",
+        ),
+        "from '../../../../entities/Root/fields/silly/output_type';",
+    );
+    position(
+        text_at(
+            artifacts.as_slice(),
+            "entities/Root/fields/silly/output_type.ts",
+        ),
+        "from '../../../../plugins/test/b4f99a6ad10a800a/silly';",
+    );
+    assert_eq!(
+        plugin_files(artifacts.as_slice()),
+        [("plugins/test/b4f99a6ad10a800a/silly.ts", "")]
+    );
+}
+
+#[test]
+fn the_function_of_a_field_of_a_plugin_receives_the_id_of_the_record() {
+    let db = project_with_plugin(
+        r#"{ "User.silly": ["silly", ""] }"#,
+        "
+            iso(`struct User { id: String @id }`);
+            export const user = iso(`field Root.user to User`)(() => null);
+            iso(`fn() => user { silly }`);
+        ",
+    );
+    let artifacts = artifacts_of(db.reference());
+    let plan = plan_of_loadable(artifacts.as_slice(), "fn() => user { silly }");
+    position(
+        record_plan(artifacts.as_slice(), nested_plan_hash(plan)),
+        "selfKey: 'id'",
+    );
+}
+
+#[test]
+fn two_functions_of_a_plugin_with_the_same_name_and_different_contents_have_two_files() {
+    let db = project_with_plugin(
+        r#"{ "Root.a": ["silly", ""], "Root.b": ["silly", "other"] }"#,
+        "iso(`fn() => { a, b }`);",
+    );
+    assert_eq!(
+        plugin_files(artifacts_of(db.reference()).as_slice()),
+        [
+            ("plugins/test/b4f99a6ad10a800a/silly.ts", ""),
+            ("plugins/test/d8f91ae9c4119f55/silly.ts", "other"),
+        ]
+    );
+}
+
+thread_local! {
+    static EXPORT_LOOKUPS: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Counts how often a thread looks up the export of a field, which it does each
+/// time it generates an import of the function of the field.
+struct CountExportLookups;
+
+impl tracing::Subscriber for CountExportLookups {
+    fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
+        metadata.name() == "field_export"
+    }
+
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        EXPORT_LOOKUPS.set(EXPORT_LOOKUPS.get() + 1);
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, _: &tracing::Event<'_>) {}
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+#[test]
+fn a_literal_above_a_field_does_not_generate_the_output_type_of_the_field_again() {
+    const FIELD: &str = "export const a = iso(`field Root.a`)(() => null);";
+    // A subscriber of one thread misses the spans that another thread reached
+    // first.
+    tracing::subscriber::set_global_default(CountExportLookups)
+        .expect("no other test sets the subscriber of the process");
+    tracing::callsite::rebuild_interest_cache();
+    let mut db = project(&[(HOME_PAGE, FIELD)]);
+    artifacts_of(db.reference());
+    assert_eq!(EXPORT_LOOKUPS.get(), 1);
+    let with_literal = format!("iso(`struct Name(String)`); {FIELD}");
+    write_source(&mut db, HOME_PAGE, with_literal.as_str());
+    artifacts_of(db.reference());
+    assert_eq!(EXPORT_LOOKUPS.get(), 1);
 }

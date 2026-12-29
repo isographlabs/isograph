@@ -1,15 +1,17 @@
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
-use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile};
+use common_lang_types::{
+    ConstExportName, Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile,
+};
 use intern::Lookup;
 use iso_calls::LoadableHash;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, SelectableKey,
+    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, SelectableFunction,
+    SelectableKey, field_declaration_diagnostic, field_function, plugin_function,
 };
 use prelude::{ErrClone, Postfix};
 
-use crate::TypeScriptLiteralContext;
 use crate::identifier::{Identifier, IdentifierError, PropertyName};
 use crate::iso_type::typescript_entity_type;
 use crate::module::TypeParam;
@@ -21,6 +23,7 @@ use crate::names::{
     resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
+use crate::{TypeScriptArtifact, TypeScriptLiteralContext};
 
 #[derive(Default)]
 pub(crate) struct ResolvedImports {
@@ -394,7 +397,8 @@ impl ModuleImports {
         importer: GeneratedModule,
     ) -> DiagnosticResult<ResolvedImports>
     where
-        TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+        TProfile::HostLanguage:
+            HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
     {
         let statements = self
             .identifiers
@@ -506,7 +510,8 @@ fn imported_binding<TProfile: CompilationProfile>(
     local: Identifier,
 ) -> DiagnosticResult<ImportedBinding>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
     let artifact = |key: SelectableKey, artifact: FieldArtifact| {
         relative_module(importer, GeneratedModule::of_field(key, artifact))
@@ -531,19 +536,16 @@ where
             ImportSpecifier::renamed(ITEM_CLEANUP_PAIR, local),
         ),
         ImportedName::Resolver(key) => {
-            let export = field_export(db, client, key).clone_err()?;
+            let (from, name) = field_function_export(db, client, importer, key)?;
             ImportedBinding {
-                from: source_module(db, importer, export.path)?,
+                from,
                 kind: ImportKind::Value,
-                binding: Binding::Named(ImportSpecifier::renamed(export.name.lookup(), local)),
+                binding: Binding::Named(ImportSpecifier::renamed(name.lookup(), local)),
             }
         }
         ImportedName::ResolverType(key) => {
-            let export = field_export(db, client, key).clone_err()?;
-            named_type(
-                source_module(db, importer, export.path)?,
-                ImportSpecifier::renamed(export.name.lookup(), local),
-            )
+            let (from, name) = field_function_export(db, client, importer, key)?;
+            named_type(from, ImportSpecifier::renamed(name.lookup(), local))
         }
         ImportedName::EntityType(entity) => {
             let export = entity_export(db, client, entity).clone_err()?;
@@ -576,6 +578,27 @@ where
         },
     }
     .wrap_ok()
+}
+
+/// The module and the name of the function of `field`.
+fn field_function_export<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    importer: GeneratedModule,
+    field: SelectableKey,
+) -> DiagnosticResult<(ImportedModule, ConstExportName)>
+where
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
+{
+    if field_function(db, client, field).clone_err()? == SelectableFunction::Plugin.reference() {
+        let (plugin, function) = plugin_function(db, client, field)
+            .ok_or_else(|| field_declaration_diagnostic(field))?;
+        let module = GeneratedModule::of_plugin(plugin, function);
+        return (relative_module(importer, module), function.name).wrap_ok();
+    }
+    let export = field_export(db, client, field).clone_err()?;
+    (source_module(db, importer, export.path)?, export.name).wrap_ok()
 }
 
 fn relative_module(importer: GeneratedModule, target: GeneratedModule) -> ImportedModule {

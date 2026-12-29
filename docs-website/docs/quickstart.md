@@ -28,7 +28,7 @@ pnpm install
 cargo build --bin isograph --bin isograph-test-plugin
 ```
 
-The compiler is `target/debug/isograph`. `target/debug/isograph-test-plugin` is the compiler with a plugin that does nothing, and the presidents demo uses it. Add the folder `target/debug` to your `PATH`, or write the path of the program in each command.
+The compiler is `target/debug/isograph`. `target/debug/isograph-test-plugin` is the compiler with a plugin that defines the field `Root.silly`, and the presidents demo uses it. Add the folder `target/debug` to your `PATH`, or write the path of the program in each command.
 
 ## Build the Babel plugin
 

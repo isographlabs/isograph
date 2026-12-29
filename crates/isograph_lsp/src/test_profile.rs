@@ -12,6 +12,7 @@ use isograph_compiler::{
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
 use prelude::Postfix;
+use typescript_artifacts::TypeScriptArtifact;
 
 use crate::hover_for_position;
 
@@ -73,9 +74,17 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
 
     type Config = ();
 
-    fn field((): &(), _: FieldOwner, name: SelectableName) -> Option<Field> {
+    fn field(
+        (): &(),
+        _: FieldOwner,
+        name: SelectableName,
+    ) -> Option<Field<TypeScriptHostLanguage>> {
         (name.lookup() == "silly").to_option().map(|()| Field {
             parent: root_type(),
+            function: TypeScriptArtifact {
+                name: name.unchecked_conversion(),
+                contents: String::new(),
+            },
         })
     }
 

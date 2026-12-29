@@ -316,7 +316,11 @@ mod tests {
 
         type Config = BTreeMap<String, Vec<TestConfig>>;
 
-        fn field(_: &Self::Config, _: FieldOwner, _: SelectableName) -> Option<Field> {
+        fn field(
+            _: &Self::Config,
+            _: FieldOwner,
+            _: SelectableName,
+        ) -> Option<Field<TestHostLanguage>> {
             None
         }
 

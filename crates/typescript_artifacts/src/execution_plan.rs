@@ -6,7 +6,7 @@ use isograph_compiler::{
     LocalOrGlobal, MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep,
     PlanVariable, RecordPlanKey, RecordPlanReader, SelectableDeclarationDirectiveSet,
     SelectableFunction, SelectableKey, ValueIndex, VariantStep, field_function, nested_record_plan,
-    plugin_field_diagnostic, received_values,
+    received_values,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -22,7 +22,7 @@ use crate::names::{
     GeneratedModule, RECORD_PLAN, STEPS, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE,
     record_plan_hash, variant_tag,
 };
-use crate::{TypeScriptLiteralContext, printed};
+use crate::{TypeScriptArtifact, TypeScriptLiteralContext, printed};
 
 #[memo(raw)]
 pub(crate) fn record_plan_artifact<TProfile: CompilationProfile>(
@@ -31,7 +31,8 @@ pub(crate) fn record_plan_artifact<TProfile: CompilationProfile>(
     key: LoadablePlanKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
     printed(record_plan_module(db, client, key.reference())?)
 }
@@ -45,7 +46,8 @@ pub(crate) fn record_plan_module<TProfile: CompilationProfile>(
     key: &LoadablePlanKey,
 ) -> DiagnosticResult<TypeScriptModule>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
     let record_plan = nested_record_plan(db, client, key.clone()).clone_err()?;
     let file = GeneratedModule::RecordPlans(record_plan_hash(db, key));
@@ -185,8 +187,9 @@ fn function_expression<TProfile: CompilationProfile>(
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
     let name = match field_function(db, client, field).clone_err()? {
-        SelectableFunction::Attached => return imports.resolver(field)?.wrap_ok(),
-        SelectableFunction::Plugin => return plugin_field_diagnostic(field).wrap_err(),
+        SelectableFunction::Attached | SelectableFunction::Plugin => {
+            return imports.resolver(field)?.wrap_ok();
+        }
         SelectableFunction::SelectMember => RuntimeFunctionName::SelectMember,
         SelectableFunction::SelectListMember => RuntimeFunctionName::SelectListMember,
     };

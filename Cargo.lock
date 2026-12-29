@@ -1270,6 +1270,7 @@ dependencies = [
  "span",
  "strum",
  "tracing",
+ "typescript_artifacts",
 ]
 
 [[package]]
@@ -1297,11 +1298,14 @@ name = "isograph_test_plugin_cli"
 version = "0.5.3"
 dependencies = [
  "common_lang_types",
+ "intern",
  "isograph_cli",
  "isograph_compiler",
  "isograph_extract_typescript",
+ "prelude",
  "serde",
  "tempfile",
+ "typescript_artifacts",
 ]
 
 [[package]]

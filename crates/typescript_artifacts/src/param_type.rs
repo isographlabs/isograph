@@ -6,8 +6,7 @@ use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, FieldSelf, HostLanguage, IsographDb,
     NestedSelectionSet, ReaderBody, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
     SelectableFunction, SelectableKey, SelectedTarget, field_argument_names, field_function,
-    field_self, plugin_field_diagnostic, record_id_type, selectable_named,
-    selectable_reader_selection_set,
+    field_self, record_id_type, selectable_named, selectable_reader_selection_set,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -21,7 +20,7 @@ use crate::module::{
     TypeScriptType,
 };
 use crate::names::{FieldArtifact, GeneratedModule, PROPERTY_KEY, RECORD, RETURN_TYPE};
-use crate::{TypeScriptLiteralContext, printed};
+use crate::{TypeScriptArtifact, TypeScriptLiteralContext, printed};
 
 #[memo(raw)]
 pub(crate) fn param_type_artifact<TProfile: CompilationProfile>(
@@ -30,7 +29,8 @@ pub(crate) fn param_type_artifact<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
     printed(param_type_module(db, client, field)?)
 }
@@ -43,7 +43,8 @@ pub(crate) fn param_type_module<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<TypeScriptModule>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
     let data = selectable_reader_selection_set(db, client, field)
         .clone_err()?
@@ -251,8 +252,7 @@ fn read_type<TProfile: CompilationProfile>(
             imports.identifier(LocalName::Generated("ReadonlyArray"))?,
             on_record(imports)?.wrap_vec(),
         ),
-        SelectableFunction::Plugin => return plugin_field_diagnostic(selection.name).wrap_err(),
-        SelectableFunction::Attached => {
+        SelectableFunction::Attached | SelectableFunction::Plugin => {
             let mut args = imports.type_arguments(owner, selection.type_arguments.as_slice())?;
             args.push(on_record(imports)?);
             let read = LocalName::Import(ImportedName::Read(selection.name));

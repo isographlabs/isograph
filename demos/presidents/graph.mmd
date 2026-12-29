@@ -79,9 +79,7 @@ flowchart TB
     n$Root.LineagePage$0$0$1$0$0("<b>President.tabTitle</b>"):::fieldWithBox
   end
   subgraph n$Root.MountRushmorePage["field <b>Root.MountRushmorePage</b>"]
-    n$Root.MountRushmorePage$0("<b>Root.term</b> to <b>Option#lt;Term></b>"):::field
-    n$Root.MountRushmorePage$0$0("when <b>Some</b>"):::variant
-    n$Root.MountRushmorePage$0$0$0("<b>Term.Card</b>"):::fieldWithBox
+    n$Root.MountRushmorePage$0("<b>Root.silly</b>"):::field
     n$Root.MountRushmorePage$1("<b>Root.term</b> to <b>Option#lt;Term></b>"):::field
     n$Root.MountRushmorePage$1$0("when <b>Some</b>"):::variant
     n$Root.MountRushmorePage$1$0$0("<b>Term.Card</b>"):::fieldWithBox
@@ -91,6 +89,9 @@ flowchart TB
     n$Root.MountRushmorePage$3("<b>Root.term</b> to <b>Option#lt;Term></b>"):::field
     n$Root.MountRushmorePage$3$0("when <b>Some</b>"):::variant
     n$Root.MountRushmorePage$3$0$0("<b>Term.Card</b>"):::fieldWithBox
+    n$Root.MountRushmorePage$4("<b>Root.term</b> to <b>Option#lt;Term></b>"):::field
+    n$Root.MountRushmorePage$4$0("when <b>Some</b>"):::variant
+    n$Root.MountRushmorePage$4$0$0("<b>Term.Card</b>"):::fieldWithBox
   end
   subgraph n$Root.Stepper["field <b>Root.Stepper</b>"]
     n$Root.Stepper$0("<b>Root.neighbor</b> to <b>Option#lt;Term></b>"):::field
@@ -198,14 +199,14 @@ flowchart TB
   n$Root.LineagePage$0$0 --> n$Root.LineagePage$0$0$1
   n$Root.LineagePage$0$0$1 --> n$Root.LineagePage$0$0$1$0
   n$Root.LineagePage$0$0$1$0 --> n$Root.LineagePage$0$0$1$0$0
-  n$Root.MountRushmorePage$0 --> n$Root.MountRushmorePage$0$0
-  n$Root.MountRushmorePage$0$0 --> n$Root.MountRushmorePage$0$0$0
   n$Root.MountRushmorePage$1 --> n$Root.MountRushmorePage$1$0
   n$Root.MountRushmorePage$1$0 --> n$Root.MountRushmorePage$1$0$0
   n$Root.MountRushmorePage$2 --> n$Root.MountRushmorePage$2$0
   n$Root.MountRushmorePage$2$0 --> n$Root.MountRushmorePage$2$0$0
   n$Root.MountRushmorePage$3 --> n$Root.MountRushmorePage$3$0
   n$Root.MountRushmorePage$3$0 --> n$Root.MountRushmorePage$3$0$0
+  n$Root.MountRushmorePage$4 --> n$Root.MountRushmorePage$4$0
+  n$Root.MountRushmorePage$4$0 --> n$Root.MountRushmorePage$4$0$0
   n$Root.Stepper$0 --> n$Root.Stepper$0$0
   n$Root.Stepper$0$0 --> n$Root.Stepper$0$0$0
   n$Root.Stepper$1 --> n$Root.Stepper$1$0
@@ -271,10 +272,10 @@ flowchart TB
   n$Root.LineagePage$0$0$0 ==> n$Term.Lineage
   n$Root.LineagePage$0$0$1$0$0 ==> n$President.tabTitle
   n$Root.LineagePage$0$0$1$0 ==> n$PresidentRef.fetch
-  n$Root.MountRushmorePage$0$0$0 ==> n$Term.Card
   n$Root.MountRushmorePage$1$0$0 ==> n$Term.Card
   n$Root.MountRushmorePage$2$0$0 ==> n$Term.Card
   n$Root.MountRushmorePage$3$0$0 ==> n$Term.Card
+  n$Root.MountRushmorePage$4$0$0 ==> n$Term.Card
   n$Root.TimelinePage$0$0$0$0 ==> n$Term.TimelineRow
   n$Root.TimelinePage$1$0$0$0$0 ==> n$Term.TimelineRow
   n$Term.Card$1$0$0 ==> n$President.Portrait

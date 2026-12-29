@@ -13,7 +13,7 @@ use crate::imports::ModuleImports;
 use crate::iso_type::iso_type_alias;
 use crate::module::TypeScriptModule;
 use crate::names::GeneratedModule;
-use crate::{TypeScriptLiteralContext, printed};
+use crate::{TypeScriptArtifact, TypeScriptLiteralContext, printed};
 
 #[memo(raw)]
 pub(crate) fn types_artifact<TProfile: CompilationProfile>(
@@ -21,7 +21,8 @@ pub(crate) fn types_artifact<TProfile: CompilationProfile>(
     client: ClientId,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
-    TProfile::HostLanguage: HostLanguage<LiteralContext = TypeScriptLiteralContext>,
+    TProfile::HostLanguage:
+        HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
     let mut imports = ModuleImports::default();
     let items = entity_names(db, client)

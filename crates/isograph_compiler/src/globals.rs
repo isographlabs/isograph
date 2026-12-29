@@ -43,7 +43,7 @@ pub(crate) fn declared_globals<TProfile: CompilationProfile>(
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct DeclarationOfField {
     pub(crate) globals: BTreeSet<(VariableName, IsoType)>,
-    selected_fields: BTreeSet<SelectableKey>,
+    pub(crate) selected_fields: BTreeSet<SelectableKey>,
 }
 
 /// Equal after an edit of the literal that changes neither.
