@@ -49,9 +49,7 @@ pub use database::{
     DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, IsographDb, document_language,
     file_contents, source_file_paths,
 };
-pub use declaration::{
-    entity_host_shape, entity_name_error, type_parameter_name_error, variant_name_error,
-};
+pub use declaration::entity_host_shape;
 pub use directive_set::{
     Directive, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
     SelectableDeclarationDirectiveSet, SourceDirective, SourcePosition, field_directive_set,
@@ -128,6 +126,6 @@ pub use type_parameter_for_path::{
     type_parameters_for_annotation, variable_for_path,
 };
 pub use validation::{
-    SelectableKey, directives_to_add, entities_ignoring_case, fields_ignoring_case,
-    iso_literal_validation_errors, iso_literal_validation_errors_in_file, variable_name_error,
+    SelectableKey, directives_to_add, iso_literal_validation_errors,
+    iso_literal_validation_errors_in_file,
 };

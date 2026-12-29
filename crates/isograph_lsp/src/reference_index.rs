@@ -1,11 +1,12 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{EntityName, RelativePathToSourceFile, VariantName};
+use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName, VariantName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralId,
-    LiteralRecords, LiteralSpan, SelectableKey, for_each_path_with_records,
+    ClientId, CompilationProfile, FieldOwner, FileSpan, IsoLiteralStartIndex, IsographDb,
+    LiteralId, LiteralRecords, LiteralSpan, SelectableKey, for_each_path_with_records,
     iso_literal_starts_in_file, iso_literals_in_file, member_key, parameter_uses,
-    parsed_iso_literal, selection_key, source_file_paths, type_parameter_for_path,
+    parsed_iso_literal, selectable_named, selection_key, source_file_paths,
+    type_parameter_for_path,
 };
 use isograph_parser::{
     EntityNameWrapperParent, IsographResolutionNode as Node, Selection, SelectionNameWrapperParent,
@@ -146,7 +147,7 @@ pub(crate) fn member_of_value_key<TProfile: CompilationProfile>(
 }
 
 /// The struct whose declaration or value has the key.
-pub(crate) fn entity_of_value_key(path: &ValueKeyNameWrapperPath<'_>) -> EntityName {
+fn entity_of_value_key(path: &ValueKeyNameWrapperPath<'_>) -> EntityName {
     match path.parent.reference() {
         ValueKeyNameWrapperParent::ObjectEntry(entry) => {
             entry.parent.parent.parent.inner.entity.item.name.item.0
@@ -179,7 +180,7 @@ fn enum_of_reference<TProfile: CompilationProfile>(
     }
 }
 
-pub(crate) fn project_references<TProfile: CompilationProfile>(
+fn project_references<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> impl Iterator<
@@ -221,6 +222,29 @@ pub(crate) fn selectable_uses<TProfile: CompilationProfile>(
 ) -> Vec<Place> {
     uses_in_project(db, client, field, |references| {
         references.selectables.reference()
+    })
+}
+
+/// The first file that uses `name` on a type of `owner`, or on any type when
+/// `owner` is every type, without a definition.
+#[memo]
+pub(crate) fn undefined_selectable_use<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: FieldOwner,
+    name: SelectableName,
+) -> Option<RelativePathToSourceFile> {
+    project_references(db, client).find_map(|(path, _, references)| {
+        references
+            .selectables
+            .values()
+            .any(|used| {
+                used.selectable == name
+                    && (owner == FieldOwner::EveryType || used.entity() == owner)
+                    && selectable_named(db, client, used.dereference()).is_err()
+            })
+            .to_option()
+            .map(|()| path)
     })
 }
 

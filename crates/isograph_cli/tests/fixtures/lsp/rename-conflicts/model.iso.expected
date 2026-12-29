@@ -1,9 +1,0 @@
-struct User {
-  name: String
-  nick: String
-}
-
-enum Size {
-  Compact
-  Full
-}

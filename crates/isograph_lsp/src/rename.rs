@@ -1,32 +1,22 @@
-use std::collections::BTreeSet;
 use std::fmt::Display;
 
-use common_lang_types::{
-    EntityName, RelativePathToSourceFile, SelectableName, TypeParameterName, VariableName,
-    VariantName,
-};
+use common_lang_types::{EntityName, RelativePathToSourceFile, VariableName, VariantName};
 use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, FileOffset, FileSpan, IsoType, IsographDb,
     LiteralId, LiteralSpan, RecordStep, SelectableKey, annotation_that_can_name_a_type_parameter,
-    editable_calls, entities_ignoring_case, entity_definition_locations, entity_name_error,
-    field_parent, fields_ignoring_case, iso_literals_in_file, item_context, item_context_with,
-    member_key, overlapping_field_definitions, parsed_iso_literal, read_only_declaration,
-    root_type, selectable_for_selectable_name_path, selectable_named, selection_body_context_with,
-    selection_key, source_file_paths, type_parameter_for_path, type_parameter_name_error,
-    unreadable_source_files, variable_for_path, variable_name_error, variant_definitions,
-    variant_name_error, written_field_name,
+    editable_calls, entity_definition_locations, field_parent, item_context_with,
+    overlapping_field_definitions, read_only_declaration, root_type,
+    selectable_for_selectable_name_path, selection_body_context_with, source_file_paths,
+    type_parameter_for_path, unreadable_source_files, variable_for_path, variant_definitions,
+    written_field_name,
 };
 use isograph_parser::{
-    IsographResolutionNode as Node, LoadableDeclarationParent, LoadableDeclarationPath,
-    ParsedIsoLiteral, SelectionItemParent, SelectionNameWrapperParent, SelectionSlotPath,
-    TypeParameterListParent, TypeParameterNameWrapperPath, VariableDeclarationListParent,
-    VariableDeclarationPath, VariableNameWrapperParent, VariantNameWrapperParent, identifier,
-    resolve_offset,
+    IsographResolutionNode as Node, SelectionItemParent, SelectionNameWrapperParent,
+    VariantNameWrapperParent, identifier, resolve_offset,
 };
 use pico_macros::memo;
 use prelude::Postfix;
-use span::{Span, WithSpan};
 
 use crate::definition::definition_in_literal;
 use crate::document_highlight::{TokenUnderCursor, token_range_at_lsp_position};
@@ -34,8 +24,8 @@ use crate::hover::{iso_literal_at_file_offset, resolved_position_at_lsp_position
 use crate::lsp_runtime_error::{LSPRuntimeError, LSPRuntimeResult};
 use crate::markdown::{document_iso_literal, parsed_iso_literal_by_id};
 use crate::reference_index::{
-    Place, entity_of_value_key, entity_uses, literal_references_by_id, member_of_value_key,
-    project_references, selectable_uses, uses_of_parameter, variant_uses,
+    Place, entity_uses, literal_references_by_id, member_of_value_key, selectable_uses,
+    undefined_selectable_use, uses_of_parameter, variant_uses,
 };
 use crate::references::{RangesByFile, ranges_by_file};
 
@@ -69,8 +59,16 @@ pub fn rename<TProfile: CompilationProfile>(
     check_literal(db, literal).ok_or(LSPRuntimeError::ExpectedError)?;
     let places =
         places_of_name(db, literal, node.reference()).ok_or(LSPRuntimeError::ExpectedError)??;
-    check_new_name(db, literal, node.reference(), new_identifier(new_name)?)
-        .ok_or(LSPRuntimeError::ExpectedError)??;
+    let new_identifier = identifier(new_name).ok_or_else(|| {
+        LSPRuntimeError::RequestFailed(format!("`{new_name}` is not an Isograph identifier."))
+    })?;
+    if let Some(path) = undefined_use(db, literal, node.reference(), new_identifier) {
+        return LSPRuntimeError::RequestFailed(format!(
+            "Cannot rename to `{new_name}`, because `{}` uses `{new_name}` without a definition.",
+            path.lookup()
+        ))
+        .wrap_err();
+    }
     check_cursor(path, position, places.reference()).ok_or(LSPRuntimeError::ExpectedError)?;
     places.wrap_ok()
 }
@@ -115,17 +113,17 @@ fn places_of_name<TProfile: CompilationProfile>(
         Node::EntityNameWrapper(name) => match type_parameter_for_path(name) {
             Some(parameter) => {
                 let parameter = LiteralSpan(parameter.location);
-                parameter_places(db, literal, parameter, type_parameter_scopes)
+                parameter_places(db, literal, parameter)
             }
             None => entity_places(db, client, name.inner.0).clone(),
         },
         Node::TypeParameterNameWrapper(name) => {
             let parameter = LiteralSpan(name.parent.inner.item.location);
-            parameter_places(db, literal, parameter, type_parameter_scopes)
+            parameter_places(db, literal, parameter)
         }
         Node::VariableNameWrapper(name) => {
             let variable = LiteralSpan(variable_for_path(name)?.name.location);
-            parameter_places(db, literal, variable, variable_scopes)
+            parameter_places(db, literal, variable)
         }
         Node::SelectableNameWrapper(name) => {
             let field = selectable_for_selectable_name_path(db, client, name).ok()?;
@@ -150,60 +148,76 @@ fn places_of_name<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// Checks that the name at `node` can become `new_name`. `None` when the name
-/// cannot be renamed.
-fn check_new_name<TProfile: CompilationProfile>(
+/// The first file that uses `new_name` without a definition, if that use would
+/// refer to the name at `node` after the rename.
+fn undefined_use<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     node: &Node<'_>,
     new_name: StringKey,
-) -> Option<LSPRuntimeResult<()>> {
-    let client = literal.client;
+) -> Option<RelativePathToSourceFile> {
+    let LiteralId { client, path, .. } = literal;
     let references = || literal_references_by_id(db, literal);
-    match node {
-        Node::EntityNameWrapper(name) => match type_parameter_for_path(name) {
-            Some(parameter) => {
-                let parameter = LiteralSpan(parameter.location);
-                check_type_parameter_name(db, literal, parameter, new_name.to())
+    let literal_uses = |is_use: &dyn Fn(&Node<'_>) -> bool| {
+        let mut used = false;
+        parsed_iso_literal_by_id(db, literal)
+            .for_each_path(|node| used |= is_use(node.item.reference()));
+        used.to_option().map(|()| path)
+    };
+    let field = match node {
+        Node::EntityNameWrapper(_) | Node::TypeParameterNameWrapper(_) => {
+            let entity = new_name.to::<EntityName>();
+            if entity_definition_locations(db, client, entity)
+                .next()
+                .is_some()
+            {
+                return None;
             }
-            None => check_entity_name(db, client, name.inner.0, new_name.to()).clone(),
-        },
-        Node::TypeParameterNameWrapper(name) => {
-            let parameter = LiteralSpan(name.parent.inner.item.location);
-            check_type_parameter_name(db, literal, parameter, new_name.to())
+            if let Node::EntityNameWrapper(name) = node
+                && type_parameter_for_path(name).is_none()
+            {
+                let (path, _) = entity_uses(db, client, entity).first()?;
+                return path.dereference().wrap_some();
+            }
+            return literal_uses(&|node| {
+                matches!(node, Node::EntityNameWrapper(name)
+                    if name.inner.0 == entity
+                        && annotation_that_can_name_a_type_parameter(name).is_some()
+                        && type_parameter_for_path(name).is_none())
+            });
         }
-        Node::VariableNameWrapper(name) => {
-            let variable = LiteralSpan(variable_for_path(name)?.name.location);
-            check_variable_name(db, literal, variable, new_name.to())
+        Node::VariableNameWrapper(_) => {
+            return literal_uses(&|node| {
+                matches!(node, Node::VariableNameWrapper(name)
+                    if name.inner.0 == new_name.to::<VariableName>()
+                        && variable_for_path(name).is_none())
+            });
+        }
+        Node::VariantNameWrapper(name) => {
+            let (entity, _) = references()?.variant(name)?;
+            let name = new_name.to();
+            if variant_definitions(db, client, entity, name)
+                .next()
+                .is_some()
+            {
+                return None;
+            }
+            let (path, _) = variant_uses(db, client, entity, name).first()?;
+            return path.dereference().wrap_some();
         }
         Node::SelectableNameWrapper(name) => {
-            let field = selectable_for_selectable_name_path(db, client, name).ok()?;
-            check_selectable_name(db, client, field, new_name.to()).clone()
+            selectable_for_selectable_name_path(db, client, name).ok()?
         }
-        Node::ValueKeyNameWrapper(name) => {
-            let member = member_of_value_key(db, client, name);
-            check_selectable_name(db, client, member, new_name.to()).clone()
-        }
+        Node::ValueKeyNameWrapper(name) => member_of_value_key(db, client, name),
         Node::SelectionNameWrapper(name) => match name.parent.reference() {
             SelectionNameWrapperParent::Selection(selection) => {
-                let field = references()?.selected_field(selection.inner)?;
-                check_selectable_name(db, client, field, new_name.to()).clone()
+                references()?.selected_field(selection.inner)?
             }
             SelectionNameWrapperParent::AliasedSelection(_) => return None,
         },
-        Node::VariantNameWrapper(name) => {
-            let (entity, name) = references()?.variant(name)?;
-            check_variant_name(db, client, entity, name, new_name.to()).clone()
-        }
         _ => return None,
-    }
-    .wrap_some()
-}
-
-fn new_identifier(new_name: &str) -> LSPRuntimeResult<StringKey> {
-    identifier(new_name).ok_or_else(|| {
-        LSPRuntimeError::RequestFailed(format!("`{new_name}` is not an Isograph identifier."))
-    })
+    };
+    undefined_selectable_use(db, client, field.entity(), new_name.to()).dereference()
 }
 
 #[memo]
@@ -228,7 +242,7 @@ fn selectable_places<TProfile: CompilationProfile>(
     check_parent_type(db, client, parent)?;
     let definition = one_definition(
         written_field_name(db, client, field),
-        overlapping_field_definitions(db, client, field, field.selectable),
+        overlapping_field_definitions(db, client, field),
     )?
     .ok_or_else(|| {
         LSPRuntimeError::RequestFailed(format!(
@@ -261,15 +275,12 @@ fn variant_places<TProfile: CompilationProfile>(
 }
 
 /// The places of the parameter or the type parameter that `literal` defines at
-/// `parameter`. `scopes` returns the parameters of that kind.
-fn parameter_places<TProfile: CompilationProfile, T: PartialEq + Copy + Display>(
+/// `parameter`.
+fn parameter_places<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
     parameter: LiteralSpan,
-    scopes: fn(&ParsedIsoLiteral) -> Vec<(T, ParameterScope)>,
 ) -> LSPRuntimeResult<RangesByFile> {
-    let scopes = scopes(parsed_iso_literal_by_id(db, literal));
-    check_one_parameter(scopes.as_slice(), parameter)?;
     let definition = definition_in_literal(db, literal, parameter);
     let uses = uses_of_parameter(db, literal, parameter);
     uses_and_definition(db, literal.client, uses.as_slice(), definition)
@@ -383,323 +394,6 @@ fn editable<TProfile: CompilationProfile>(
 fn unique<T>(mut items: impl Iterator<Item = T>) -> Option<T> {
     let first = items.next()?;
     items.next().is_none().to_option().map(|()| first)
-}
-
-#[memo]
-fn check_entity_name<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    name: EntityName,
-    new_name: EntityName,
-) -> LSPRuntimeResult<()> {
-    valid_name(entity_name_error(new_name))?;
-    let same_name = entity_definition_locations(db, client, new_name).map(drop);
-    let other_case = entities_ignoring_case(db, client, new_name)
-        .filter(|(other, _)| other.dereference() != name)
-        .map(drop);
-    let parameter = new_name.unchecked_conversion::<TypeParameterName>();
-    let same_parameter = type_parameters_in_project(db, client)
-        .contains(parameter.reference())
-        .to_option();
-    check_free_name(
-        new_name,
-        same_name.chain(other_case).chain(same_parameter),
-        undefined_uses(new_name, entity_uses(db, client, new_name)),
-    )
-}
-
-#[memo]
-fn check_selectable_name<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-    new_name: SelectableName,
-) -> LSPRuntimeResult<()> {
-    let same_name = overlapping_field_definitions(db, client, field, new_name).map(drop);
-    let other_case = fields_ignoring_case(db, client, field.entity(), new_name)
-        .filter(|(other, _)| other.dereference() != field && other.selectable != new_name)
-        .map(drop);
-    check_free_name(
-        new_name,
-        same_name.chain(other_case),
-        undefined_selections(db, client, field, new_name),
-    )?;
-    check_response_names(
-        db,
-        client,
-        selectable_uses(db, client, field),
-        new_name.lookup(),
-    )
-}
-
-#[memo]
-fn check_variant_name<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    name: VariantName,
-    new_name: VariantName,
-) -> LSPRuntimeResult<()> {
-    valid_name(variant_name_error(new_name))?;
-    check_free_name(
-        new_name,
-        variant_definitions(db, client, entity, new_name),
-        undefined_uses(
-            format_args!("{entity}.{new_name}"),
-            variant_uses(db, client, entity, new_name),
-        ),
-    )?;
-    check_response_names(
-        db,
-        client,
-        variant_uses(db, client, entity, name),
-        new_name.lookup(),
-    )
-}
-
-fn check_type_parameter_name<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    literal: LiteralId,
-    parameter: LiteralSpan,
-    new_name: TypeParameterName,
-) -> LSPRuntimeResult<()> {
-    valid_name(type_parameter_name_error(new_name))?;
-    let entity = new_name.unchecked_conversion::<EntityName>();
-    let parsed = parsed_iso_literal_by_id(db, literal);
-    let scopes = type_parameter_scopes(parsed);
-    let (_, scope) = scope_of(scopes.as_slice(), parameter);
-    let entities = entity_definition_locations(db, literal.client, entity).map(drop);
-    let parameters = parameters_in_scope(scopes.as_slice(), scope, new_name).map(drop);
-    let undefined = undefined_use_in_literal(parsed, literal.path, new_name, |node| {
-        matches!(node.item, Node::EntityNameWrapper(name)
-            if annotation_that_can_name_a_type_parameter(name.reference()).is_some()
-                && name.inner.0 == entity
-                && scope.contains(node.location))
-    });
-    check_free_name(new_name, entities.chain(parameters), undefined)
-}
-
-fn check_variable_name<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    literal: LiteralId,
-    variable: LiteralSpan,
-    new_name: VariableName,
-) -> LSPRuntimeResult<()> {
-    valid_name(variable_name_error(new_name))?;
-    let parsed = parsed_iso_literal_by_id(db, literal);
-    let scopes = variable_scopes(parsed);
-    let (_, scope) = scope_of(scopes.as_slice(), variable);
-    let undefined = undefined_use_in_literal(parsed, literal.path, new_name, |node| {
-        matches!(node.item, Node::VariableNameWrapper(name)
-            if matches!(name.parent, VariableNameWrapperParent::Usage(_))
-                && name.inner.0 == new_name
-                && scope.contains(node.location))
-    });
-    check_free_name(
-        new_name,
-        parameters_in_scope(scopes.as_slice(), scope, new_name),
-        undefined,
-    )
-}
-
-/// `error` is the error that a definition with the new name would have.
-fn valid_name(error: Option<impl Into<String>>) -> LSPRuntimeResult<()> {
-    match error {
-        Some(error) => LSPRuntimeError::RequestFailed(error.to()).wrap_err(),
-        None => ().wrap_ok(),
-    }
-}
-
-/// A use of the new name. It has no definition unless another definition has
-/// the new name.
-struct UndefinedUse {
-    /// For a member of a type it includes the type, because another type can
-    /// define the same name.
-    name: String,
-    path: RelativePathToSourceFile,
-}
-
-/// `others` are the definitions that `new_name` must differ from. `undefined`
-/// are the uses that could refer to the renamed definition. If `others` is
-/// empty, these uses have no definition.
-fn check_free_name(
-    new_name: impl Display,
-    mut others: impl Iterator,
-    undefined: impl IntoIterator<Item = UndefinedUse>,
-) -> LSPRuntimeResult<()> {
-    if others.next().is_some() {
-        return LSPRuntimeError::RequestFailed(format!(
-            "Renaming to `{new_name}` would conflict with another name in this scope."
-        ))
-        .wrap_err();
-    }
-    match undefined.into_iter().next() {
-        Some(UndefinedUse { name, path }) => LSPRuntimeError::RequestFailed(format!(
-            "Cannot rename to `{new_name}`. `{}` uses `{name}`, which has no definition, and \
-             that use could then refer to the renamed definition.",
-            path.lookup()
-        ))
-        .wrap_err(),
-        None => ().wrap_ok(),
-    }
-}
-
-/// `uses` are the uses of `name`.
-fn undefined_uses(name: impl Display, uses: &[Place]) -> impl Iterator<Item = UndefinedUse> {
-    uses.iter().map(move |(path, _)| UndefinedUse {
-        name: name.to_string(),
-        path: path.dereference(),
-    })
-}
-
-/// The first node of the literal that `uses_name` accepts.
-fn undefined_use_in_literal(
-    parsed: &ParsedIsoLiteral,
-    path: RelativePathToSourceFile,
-    name: impl Display,
-    uses_name: impl Fn(WithSpan<Node<'_>>) -> bool,
-) -> Option<UndefinedUse> {
-    let mut found = None;
-    parsed.for_each_path(|node| {
-        if found.is_none() && uses_name(node) {
-            found = UndefinedUse {
-                name: name.to_string(),
-                path,
-            }
-            .wrap_some();
-        }
-    });
-    found
-}
-
-/// The name of a parameter and the part of the literal that can use it.
-struct ParameterScope {
-    name: Span,
-    /// `None` for the whole literal.
-    scope: Option<Span>,
-}
-
-impl ParameterScope {
-    fn of_variable(parameter: &VariableDeclarationPath<'_>) -> Self {
-        let scope = match parameter.parent.parent.parent.reference() {
-            VariableDeclarationListParent::Loadable(loadable) => loadable_scope(loadable),
-            VariableDeclarationListParent::SelectableDeclaration(_) => None,
-        };
-        Self {
-            name: parameter.inner.name.location,
-            scope,
-        }
-    }
-
-    fn of_type_parameter(parameter: &TypeParameterNameWrapperPath<'_>) -> Self {
-        let scope = match parameter.parent.parent.parent.reference() {
-            TypeParameterListParent::Loadable(loadable) => loadable_scope(loadable),
-            TypeParameterListParent::EntityDeclaration(_)
-            | TypeParameterListParent::SelectableDeclaration(_) => None,
-        };
-        Self {
-            name: parameter.parent.inner.item.location,
-            scope,
-        }
-    }
-
-    fn contains(&self, location: Span) -> bool {
-        self.scope.is_none_or(|scope| scope.contains(location))
-    }
-
-    /// Whether one of the two parameters is declared in the scope of the other.
-    fn overlaps(&self, other: &Self) -> bool {
-        self.contains(other.name) || other.contains(self.name)
-    }
-}
-
-/// `None` for the whole literal.
-fn loadable_scope(loadable: &LoadableDeclarationPath<'_>) -> Option<Span> {
-    match loadable.parent.reference() {
-        LoadableDeclarationParent::Literal(_) => None,
-        LoadableDeclarationParent::Selection(SelectionItemParent::AliasedSelection(selection)) => {
-            selection.inner.item.location.wrap_some()
-        }
-        LoadableDeclarationParent::Selection(SelectionItemParent::Loadable(outer)) => {
-            let selection = outer.inner.selection.as_ref();
-            selection
-                .expect("`loadable` is in the selection of the outer `fn`")
-                .location
-                .wrap_some()
-        }
-    }
-}
-
-fn type_parameter_scopes(parsed: &ParsedIsoLiteral) -> Vec<(TypeParameterName, ParameterScope)> {
-    let mut scopes = Vec::new();
-    parsed.for_each_path(|path| {
-        if let Node::TypeParameterNameWrapper(name) = path.item {
-            let scope = ParameterScope::of_type_parameter(name.reference());
-            scopes.push((name.inner.0, scope));
-        }
-    });
-    scopes
-}
-
-fn variable_scopes(parsed: &ParsedIsoLiteral) -> Vec<(VariableName, ParameterScope)> {
-    let mut scopes = Vec::new();
-    parsed.for_each_path(|path| {
-        if let Node::VariableNameWrapper(name) = path.item
-            && let VariableNameWrapperParent::Declaration(parameter) = name.parent.reference()
-        {
-            scopes.push((name.inner.0, ParameterScope::of_variable(parameter)));
-        }
-    });
-    scopes
-}
-
-/// The name of the parameter that the literal defines at `parameter`, and its
-/// scope.
-fn scope_of<T>(scopes: &[(T, ParameterScope)], parameter: LiteralSpan) -> &(T, ParameterScope) {
-    scopes
-        .iter()
-        .find(|(_, scope)| scope.name == parameter.0)
-        .expect("the literal defines the parameter")
-}
-
-/// The parameters called `name` that are visible in a part of `scope`.
-fn parameters_in_scope<'a, T: PartialEq>(
-    scopes: &'a [(T, ParameterScope)],
-    scope: &'a ParameterScope,
-    name: T,
-) -> impl Iterator<Item = &'a ParameterScope> {
-    scopes
-        .iter()
-        .filter(move |(other, _)| name == *other)
-        .map(|(_, other)| other)
-        .filter(|other| scope.overlaps(other))
-}
-
-/// Checks that no other parameter in the scope of `parameter` has its name.
-fn check_one_parameter<T: PartialEq + Copy + Display>(
-    scopes: &[(T, ParameterScope)],
-    parameter: LiteralSpan,
-) -> LSPRuntimeResult<()> {
-    let (name, scope) = scope_of(scopes, parameter);
-    one_definition(name, parameters_in_scope(scopes, scope, name.dereference())).map(drop)
-}
-
-/// The names of the type parameters in the project. Those of a declaration with
-/// `@readonly` are left out, because they can be the name of an entity.
-#[memo]
-fn type_parameters_in_project<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> BTreeSet<TypeParameterName> {
-    source_file_paths(db, client)
-        .iter()
-        .flat_map(|path| iso_literals_in_file(db, client, path.dereference()))
-        .flatten()
-        .map(|literal| parsed_iso_literal(db, literal.iso_literal_text.clone()))
-        .filter(|parsed| read_only_declaration(parsed).is_none())
-        .flat_map(type_parameter_scopes)
-        .map(|(name, _)| name)
-        .collect()
 }
 
 fn check_parent_type<TProfile: CompilationProfile>(
@@ -827,66 +521,7 @@ fn unique_field_definition<TProfile: CompilationProfile>(
     client: ClientId,
     key: SelectableKey,
 ) -> Option<DefinitionLocation> {
-    unique(overlapping_field_definitions(
-        db,
-        client,
-        key,
-        key.selectable,
-    ))
-    .flatten()
-}
-
-/// The selections and the keys of values that use `new_name` without a
-/// definition and would refer to `field` after the rename.
-fn undefined_selections<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-    new_name: SelectableName,
-) -> impl Iterator<Item = UndefinedUse> {
-    project_references(db, client)
-        .flat_map(|(path, start, references)| {
-            references
-                .selectables
-                .iter()
-                .map(move |(location, field)| (path, location.in_file(start), field.dereference()))
-        })
-        .filter(move |(path, span, candidate)| {
-            candidate.selectable == new_name
-                && selectable_named(db, client, candidate.dereference()).is_err()
-                && selected_key(
-                    db,
-                    client,
-                    path.dereference(),
-                    span.dereference(),
-                    field.selectable,
-                ) == field.wrap_some()
-        })
-        .map(move |(path, _, candidate)| UndefinedUse {
-            name: written_field_name(db, client, candidate).to_string(),
-            path,
-        })
-}
-
-/// The field that the name at `span`, of a selection or of the key of a value,
-/// would refer to if it were `name`.
-fn selected_key<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    path: RelativePathToSourceFile,
-    span: FileSpan,
-    name: SelectableName,
-) -> Option<SelectableKey> {
-    let node = reference_node(db, client, path, span)?;
-    match node.reference() {
-        Node::ValueKeyNameWrapper(key) => {
-            member_key(db, client, entity_of_value_key(key), name).wrap_some()
-        }
-        node => {
-            let record = item_context(db, client, selection_item(node)?).ok()?;
-            selection_key(db, client, record.reference(), name).ok()
-        }
-    }
+    unique(overlapping_field_definitions(db, client, key)).flatten()
 }
 
 fn reference_node<TProfile: CompilationProfile>(
@@ -913,45 +548,6 @@ fn selection_item<'a, 'db>(node: &'a Node<'db>) -> Option<&'a SelectionItemParen
         },
         _ => None,
     }
-}
-
-fn selection_slot<'a, 'db>(node: &'a Node<'db>) -> Option<&'a SelectionSlotPath<'db>> {
-    selection_item(node)?
-        .enclosing_item()
-        .ok()?
-        .parent
-        .reference()
-        .wrap_some()
-}
-
-fn check_response_names<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    uses: &[Place],
-    name: &str,
-) -> LSPRuntimeResult<()> {
-    uses.iter().try_for_each(|(path, span)| {
-        let (literal, cursor) =
-            iso_literal_at_file_offset(db, client, path.dereference(), FileOffset(span.0.start))
-                .ok_or(LSPRuntimeError::ExpectedError)?;
-        let node = resolve_offset(parsed_iso_literal_by_id(db, literal), cursor.0)
-            .ok_or(LSPRuntimeError::ExpectedError)?;
-        let Some(slot) = selection_slot(node.reference()) else {
-            return ().wrap_ok();
-        };
-        let response_name = slot.inner.item.item.response_name();
-        if !response_name.is_some_and(|name| name.location.contains(cursor.0)) {
-            return ().wrap_ok();
-        }
-        let mut selected_names = slot.parent.inner.response_names();
-        if selected_names.any(|selected| selected.lookup() == name) {
-            return LSPRuntimeError::RequestFailed(format!(
-                "A selection already returns a field called `{name}`."
-            ))
-            .wrap_err();
-        }
-        ().wrap_ok()
-    })
 }
 
 #[cfg(test)]

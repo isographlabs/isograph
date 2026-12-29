@@ -307,14 +307,14 @@ pub(crate) fn earlier_definitions<TProfile: CompilationProfile>(
         })
 }
 
-/// The location of each definition of `name` that a record of the field `key`
-/// can match. `None` for a definition in a plugin.
+/// The location of each definition that a record of the field `key` can match.
+/// `None` for a definition in a plugin.
 pub fn overlapping_field_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     key: SelectableKey,
-    name: SelectableName,
 ) -> impl Iterator<Item = Option<DefinitionLocation>> {
+    let name = key.selectable;
     field_parent(db, client, key)
         .iter()
         .flat_map(move |parent| overlapping_definitions(db, client, parent, name))

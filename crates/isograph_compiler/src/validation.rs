@@ -577,7 +577,7 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
 /// The definitions of entities whose names are `name` when case is ignored:
 /// those with `@readonly`, and then the others in the order of the project.
 /// Empty when none of them differs from `name`.
-pub fn entities_ignoring_case<TProfile: CompilationProfile>(
+fn entities_ignoring_case<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
@@ -602,7 +602,7 @@ pub fn entities_ignoring_case<TProfile: CompilationProfile>(
 /// The definitions of fields on `entity` whose names are `name` when case is
 /// ignored, in the order of the project. Empty when the project writes `name`
 /// in no other case. A field whose parent does not resolve is left out.
-pub fn fields_ignoring_case<TProfile: CompilationProfile>(
+fn fields_ignoring_case<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: FieldOwner,
@@ -930,7 +930,7 @@ fn check_parameter_directives<TProfile: CompilationProfile>(
         });
 }
 
-pub fn variable_name_error(name: VariableName) -> Option<&'static str> {
+pub(crate) fn variable_name_error(name: VariableName) -> Option<&'static str> {
     name.lookup()
         .parse::<Boolean>()
         .ok()

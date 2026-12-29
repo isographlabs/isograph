@@ -262,7 +262,7 @@ The result is `Ok(None)` for a definition without a selection set, which include
 - References use the record and the name, because they also list the uses of a field that nobody has declared yet.
 - Completion inside braces reads the entry in `records` for the selection set and then calls `fields_on`.
 - Each feature matches once on the kind of node under the caret and then has an `EntityName`, a `SelectableKey` or a variant. There is no `ReferenceTarget`.
-- Rename needs one definition, places that it can edit and a free name. It does not check the selections around a reference. The errors do that after the edit.
+- Rename needs one definition, places that it can edit, and a new name that the project does not use without a definition. It does not check the new name against other definitions, and it does not check the selections around a reference. The errors do that after the edit.
 
 ## What goes away
 

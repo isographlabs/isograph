@@ -6,6 +6,3 @@
 {"id":6,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/model.iso":[{"newText":"Present","range":{"end":{"character":21,"line":0},"start":{"character":17,"line":0}}}],"file:///tmp/proj/src/view.ts":[{"newText":"Present","range":{"end":{"character":62,"line":3},"start":{"character":58,"line":3}}}]}}}
 {"id":7,"jsonrpc":"2.0","result":null}
 {"id":8,"jsonrpc":"2.0","result":{"changes":{"file:///tmp/proj/src/model.iso":[{"newText":"Absent","range":{"end":{"character":31,"line":0},"start":{"character":26,"line":0}}}],"file:///tmp/proj/src/view.ts":[{"newText":"Absent","range":{"end":{"character":99,"line":3},"start":{"character":94,"line":3}}}]}}}
-{"error":{"code":-32803,"message":"The type name `person` must start with an uppercase letter."},"id":9,"jsonrpc":"2.0"}
-{"error":{"code":-32803,"message":"The variant name `_` must start with an uppercase letter."},"id":10,"jsonrpc":"2.0"}
-{"error":{"code":-32803,"message":"A selection already returns a field called `Label`."},"id":11,"jsonrpc":"2.0"}

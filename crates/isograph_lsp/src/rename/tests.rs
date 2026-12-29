@@ -35,27 +35,13 @@ fn a_type_parameter_rename_stays_inside_its_function() {
     let text = "iso(`field Root.page<T>(arg: T) { a: fn<U>(key: U) => get<U>(key), b: fn<U>(key: U) => get<U>(key) }`)";
     let db = db_with(&[(FIELD, text)]);
     let at = |index| occurrence(text, "U", index);
-    let rename_to = |range: Range, name| {
-        rename(
-            db.reference(),
-            CLIENT,
-            source_path(FIELD),
-            range.start,
-            name,
-        )
-    };
-    let mut edits = rename_to(at(4), "Item").expect("the second function declares `U` once");
+    let mut edits = rename(&db, CLIENT, source_path(FIELD), at(4).start, "Item")
+        .expect("the second function declares `U` once");
     let ranges = edits
         .get_mut(source_path(FIELD).reference())
         .expect("the edits are in this file");
     ranges.sort_by_key(|range| range.start);
     assert_eq!(ranges.as_slice(), [at(3), at(4), at(5)]);
-    for (range, name) in [(at(0), "T"), (occurrence(text, "T", 0), "U")] {
-        assert!(matches!(
-            rename_to(range, name),
-            Err(LSPRuntimeError::RequestFailed(_))
-        ));
-    }
 }
 
 #[test]
@@ -84,50 +70,15 @@ fn a_parameter_requires_an_editable_literal() {
 }
 
 #[test]
-fn renaming_a_parameter_cannot_capture_a_name_or_change_its_token_kind() {
-    let text = "iso(`field String.page<T>(arg: T) { use(arg, missing) }`)";
+fn a_new_name_is_an_identifier() {
+    let text = "iso(`field String.page`)";
     let db = db_with(&[(FIELD, text)]);
-    for (name, replacement) in [
-        ("T", "Number"),
-        ("arg", "true"),
-        ("arg", "missing"),
-        ("arg", " two"),
-        ("arg", "x.y"),
-    ] {
-        let cursor = occurrence(text, name, 0).start;
-        assert!(
-            matches!(
-                rename(
-                    db.reference(),
-                    CLIENT,
-                    source_path(FIELD),
-                    cursor,
-                    replacement
-                ),
-                Err(LSPRuntimeError::RequestFailed(_))
-            ),
-            "{name} to {replacement}"
-        );
-    }
-}
-
-#[test]
-fn rename_rejects_type_variant_and_type_parameter_names_without_an_uppercase_initial() {
-    for (text, name, replacement) in [
-        ("iso(`entity User`)", "User", "person"),
-        ("iso(`struct Id(Number)`)", "Id", "_Id"),
-        ("iso(`enum Choice { Small }`)", "Choice", "choice"),
-        ("iso(`enum Choice { Small }`)", "Small", "_"),
-        ("iso(`struct Box<T>(T)`)", "T", "item"),
-    ] {
-        let db = db_with(&[(FIELD, text)]);
-        let cursor = occurrence(text, name, 0).start;
-        assert!(
-            matches!(
-                rename(db.reference(), CLIENT, source_path(FIELD), cursor, replacement),
-                Err(LSPRuntimeError::RequestFailed(message)) if message.contains("uppercase")
-            ),
-            "{name} to {replacement}"
+    let cursor = occurrence(text, "page", 0).start;
+    for name in [" two", "x.y"] {
+        assert_eq!(
+            rename(&db, CLIENT, source_path(FIELD), cursor, name),
+            LSPRuntimeError::RequestFailed(format!("`{name}` is not an Isograph identifier."))
+                .wrap_err()
         );
     }
 }
@@ -170,6 +121,48 @@ fn standalone_types_and_members_rename_their_uses_in_constructors() {
 }
 
 #[test]
+fn a_new_name_that_the_project_uses_without_a_definition_is_refused() {
+    for (text, name) in [
+        (
+            "iso(`struct Pet(Number)`); iso(`field String.page(a: Missing)`)",
+            "Pet",
+        ),
+        (
+            "iso(`enum Size { Full }`); iso(`field String.page { size(Size.Missing) }`)",
+            "Full",
+        ),
+        (
+            "iso(`field String.name`); iso(`field String.page { Missing }`)",
+            "name",
+        ),
+        (
+            "iso(`field<T> T.name`); iso(`field String.page { Missing }`)",
+            "name",
+        ),
+        (
+            "iso(`struct Pet { name: String }`); iso(`field String.page { pet(Pet { Missing: 1 }) }`)",
+            "name",
+        ),
+        ("iso(`field String.page<T>(a: T, b: Missing)`)", "T"),
+        (
+            "iso(`field String.page(arg: Number) { use(Missing) }`)",
+            "arg",
+        ),
+    ] {
+        let db = db_with(&[(FIELD, text)]);
+        let cursor = occurrence(text, name, 0).start;
+        assert_eq!(
+            rename(&db, CLIENT, source_path(FIELD), cursor, "Missing"),
+            LSPRuntimeError::RequestFailed(format!(
+                "Cannot rename to `Missing`, because `{FIELD}` uses `Missing` without a definition."
+            ))
+            .wrap_err(),
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn a_variant_rename_edits_the_constructor_and_selection_but_keeps_the_alias() {
     let model = "enum Choice { Small, Large }";
     let page =
@@ -201,28 +194,6 @@ fn a_variant_rename_edits_the_constructor_and_selection_but_keeps_the_alias() {
             ),
         ])
     );
-}
-
-#[test]
-fn fields_and_variants_share_response_names() {
-    let page = "iso(`field Choice.Label`); iso(`field Choice.page { when Small {}, Label }`)";
-    let db = db_with(&[("src/model.iso", "enum Choice { Small }"), (FIELD, page)]);
-    for (name, replacement) in [("Small", "Label"), ("Label", "Small")] {
-        let cursor = occurrence(page, name, 0).start;
-        assert!(
-            matches!(
-                rename(
-                    db.reference(),
-                    CLIENT,
-                    source_path(FIELD),
-                    cursor,
-                    replacement
-                ),
-                Err(LSPRuntimeError::RequestFailed(_))
-            ),
-            "{name} to {replacement}"
-        );
-    }
 }
 
 #[test]
@@ -421,51 +392,6 @@ fn rename_refuses_a_name_that_a_declaration_with_the_readonly_directive_uses() {
 }
 
 #[test]
-fn an_entity_can_get_the_name_of_a_type_parameter_of_a_built_in_entity() {
-    let text = "struct Item(String)";
-    let db = db_with(&[("src/types.iso", text)]);
-    let file = source_path("src/types.iso");
-    let name = occurrence(text, "Item", 0);
-    assert_eq!(
-        rename(db.reference(), CLIENT, file, name.start, "T"),
-        BTreeMap::from([(file, name.wrap_vec())]).wrap_ok()
-    );
-}
-
-#[test]
-fn an_unaliased_field_rename_cannot_create_an_invalid_response_key() {
-    let text = "iso(`field String.name`); iso(`field String.page { label: name, name }`)";
-    let db = db_with(&[(FIELD, text)]);
-    let cursor = occurrence(text, "name", 0).start;
-    assert!(matches!(
-        rename(db.reference(), CLIENT, source_path(FIELD), cursor, "label"),
-        Err(LSPRuntimeError::RequestFailed(_))
-    ));
-}
-
-#[test]
-fn a_field_rename_cannot_overlap_a_generic_field_or_capture_an_unknown_selection() {
-    let text = "iso(`field Option<String>.name`); iso(`field<T> Option<T>.label`); iso(`field Option<String>.page { missing }`)";
-    let db = db_with(&[(FIELD, text)]);
-    let cursor = occurrence(text, "name", 0).start;
-    for replacement in ["label", "missing"] {
-        assert!(
-            matches!(
-                rename(
-                    db.reference(),
-                    CLIENT,
-                    source_path(FIELD),
-                    cursor,
-                    replacement
-                ),
-                Err(LSPRuntimeError::RequestFailed(_))
-            ),
-            "{replacement}"
-        );
-    }
-}
-
-#[test]
 fn a_loadable_of_a_missing_field_does_not_block_a_rename_on_another_type() {
     let text = "iso(`field String.a`); iso(`fn() => broken`)";
     let db = db_with(&[(FIELD, text)]);
@@ -480,34 +406,6 @@ fn a_loadable_of_a_missing_field_does_not_block_a_rename_on_another_type() {
         ),
         BTreeMap::from([(source_path(FIELD), name.wrap_vec())]).wrap_ok()
     );
-}
-
-#[test]
-fn a_rename_can_change_the_case_of_its_own_name_and_not_match_another_name() {
-    let text = "iso(`struct Pet(Number)`); iso(`struct User(Number)`); \
-                iso(`field String.name`); iso(`field String.page`); \
-                iso(`field Array<String>.sum`); iso(`field Array<Number>.sum`)";
-    let db = db_with(&[(FIELD, text)]);
-    let rename_to = |name, new_name| {
-        let start = occurrence(text, name, 0).start;
-        rename(&db, CLIENT, source_path(FIELD), start, new_name)
-    };
-    for (name, new_name) in [("Pet", "PET"), ("page", "Page")] {
-        let range = occurrence(text, name, 0);
-        assert_eq!(
-            rename_to(name, new_name),
-            BTreeMap::from([(source_path(FIELD), range.wrap_vec())]).wrap_ok()
-        );
-    }
-    for (name, new_name) in [("Pet", "USER"), ("page", "Name"), ("sum", "Sum")] {
-        assert!(
-            matches!(
-                rename_to(name, new_name),
-                Err(LSPRuntimeError::RequestFailed(_))
-            ),
-            "{name} to {new_name}"
-        );
-    }
 }
 
 #[test]
@@ -722,41 +620,6 @@ fn a_member_is_renamed_at_its_key_in_each_value_and_at_each_selection() {
             .wrap_ok()
         );
     }
-}
-
-#[test]
-fn a_member_and_a_field_of_one_record_cannot_get_the_same_name() {
-    let page = "iso(`field Term.Card(a: Term, b: President)`); iso(`field<T> T.every`); iso(`field Term.page { missing, Card(Term { undefined: 1 }, President { other: 1 }) }`)";
-    let db = db_with(&[(MODEL, TERM), (FIELD, page)]);
-    let member = (MODEL, occurrence(TERM, "president", 0));
-    let card = (FIELD, occurrence(page, "Card", 0));
-    let every = (FIELD, occurrence(page, "every", 0));
-    let renamed = |(file, cursor): (&str, Range), name| {
-        rename(
-            db.reference(),
-            CLIENT,
-            source_path(file),
-            cursor.start,
-            name,
-        )
-    };
-    for (target, name) in [
-        (member, "Card"),
-        (member, "every"),
-        (member, "missing"),
-        (member, "undefined"),
-        (card, "president"),
-        (every, "president"),
-    ] {
-        assert!(
-            matches!(
-                renamed(target, name),
-                Err(LSPRuntimeError::RequestFailed(_))
-            ),
-            "{name}"
-        );
-    }
-    assert!(renamed(member, "other").is_ok());
 }
 
 #[test]

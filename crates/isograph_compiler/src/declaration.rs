@@ -168,17 +168,17 @@ fn invalid_initial<T: Lookup + Copy>(name: T) -> Option<T> {
         .map(|()| name)
 }
 
-pub fn entity_name_error(name: EntityName) -> Option<String> {
+fn entity_name_error(name: EntityName) -> Option<String> {
     invalid_initial(name)
         .map(|name| format!("The type name `{name}` must start with an uppercase letter."))
 }
 
-pub fn variant_name_error(name: VariantName) -> Option<String> {
+fn variant_name_error(name: VariantName) -> Option<String> {
     invalid_initial(name)
         .map(|name| format!("The variant name `{name}` must start with an uppercase letter."))
 }
 
-pub fn type_parameter_name_error(name: TypeParameterName) -> Option<String> {
+fn type_parameter_name_error(name: TypeParameterName) -> Option<String> {
     invalid_initial(name).map(|name| {
         format!("The type parameter name `{name}` must start with an uppercase letter.")
     })
