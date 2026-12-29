@@ -14,7 +14,7 @@ use isograph_parser::{
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
-use span::Span;
+use span::{Span, WithSpan};
 
 use crate::declaration::unknown_entity_message;
 use crate::declaration_index::{declaration_index, field_names, field_owners};
@@ -98,9 +98,8 @@ pub(crate) fn selectable_name_locations<TProfile: CompilationProfile>(
     literal_item(db, literal)
         .into_iter()
         .flat_map(|source| definitions_in_item(source.item))
-        .map(SelectableDefinition::name)
-        .filter(move |defined| defined.item == name)
-        .filter_map(move |defined| name_location(db, literal, defined.location))
+        .filter(move |definition| definition.item.name() == name)
+        .filter_map(move |definition| name_location(db, literal, definition.location))
 }
 
 /// The definitions of the variant `name` of `entity`, whose variants are those
@@ -593,7 +592,9 @@ pub(crate) struct SourceIsoLiteralItem<'db, TItem = &'db IsoLiteralItem> {
     pub item: TItem,
 }
 
-pub(crate) type SelectableLiteral<'db> = SourceIsoLiteralItem<'db, SelectableDefinition<'db>>;
+/// The definition has the location of its name.
+pub(crate) type SelectableLiteral<'db> =
+    SourceIsoLiteralItem<'db, WithSpan<SelectableDefinition<'db>>>;
 
 impl<'db> SourceIsoLiteralItem<'db> {
     pub(crate) fn entity(self) -> Option<EntityLiteral<'db>> {
@@ -613,7 +614,7 @@ impl<'db> SourceIsoLiteralItem<'db> {
             id: self.id,
             text: self.text,
             item: definitions_in_item(self.item)
-                .find(|definition| definition.name().item == name)?,
+                .find(|definition| definition.item.name() == name)?,
         }
         .wrap_some()
     }

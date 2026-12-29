@@ -20,7 +20,7 @@ use crate::{ClientId, CompilationProfile, FieldOwner, IsographDb};
 /// A definition of a selectable. Its text is the parent and the name as they
 /// are written, like `Edge<T>.node`.
 #[derive(Clone, Copy, Debug, derive_more::Display)]
-#[display("{}.{}", self.parent_text(), self.name().item)]
+#[display("{}.{}", self.parent_text(), self.name())]
 pub enum SelectableDefinition<'db> {
     /// A `field` literal.
     Field(&'db SelectableDeclaration),
@@ -39,32 +39,31 @@ pub enum SelectableFunction {
     SelectListMember,
 }
 
-/// The definitions in a literal, in its order. A struct with an error can
-/// define a name twice.
+/// The definitions in a literal, in its order, each at the location of its
+/// name. A struct with an error can define a name twice.
 pub(crate) fn definitions_in_item(
     item: &IsoLiteralItem,
-) -> impl Iterator<Item = SelectableDefinition<'_>> {
+) -> impl Iterator<Item = WithSpan<SelectableDefinition<'_>>> {
     let (field, entity) = match item {
-        IsoLiteralItem::Selectable(field) => (SelectableDefinition::Field(field).wrap_some(), None),
+        IsoLiteralItem::Selectable(field) => {
+            let definition = SelectableDefinition::Field(field);
+            (definition.with_span(field.name.location).wrap_some(), None)
+        }
         IsoLiteralItem::Entity(entity) => (None, entity.wrap_some()),
         IsoLiteralItem::Loadable(_) => (None, None),
     };
     let members = entity.into_iter().flat_map(|entity| {
-        declared_keys(entity).map(move |key| SelectableDefinition::Member((entity, key)))
+        declared_keys(entity)
+            .map(move |key| SelectableDefinition::Member((entity, key)).with_span(key.key.location))
     });
     field.into_iter().chain(members)
 }
 
 impl<'db> SelectableDefinition<'db> {
-    pub fn name(self) -> WithSpan<SelectableName> {
+    pub(crate) fn name(self) -> SelectableName {
         match self {
-            Self::Field(field) => field.name.item.0.with_span(field.name.location),
-            Self::Member((_, member)) => member
-                .key
-                .item
-                .0
-                .unchecked_conversion::<SelectableName>()
-                .with_span(member.key.location),
+            Self::Field(field) => field.name.item.0,
+            Self::Member((_, member)) => member.key.item.0.unchecked_conversion(),
         }
     }
 
@@ -120,7 +119,7 @@ impl<'db> SelectableDefinition<'db> {
     }
 
     /// The parent as it is written, like `Edge<T>`.
-    pub fn parent_text(self) -> String {
+    fn parent_text(self) -> String {
         match self {
             Self::Field(field) => canonical_type(field.parent_type.item.reference()),
             Self::Member((entity, _)) => canonical_entity_name(entity),
@@ -137,11 +136,7 @@ impl<'db> SelectableDefinition<'db> {
                     .parent_type_parameters()
                     .and_then(Result::ok)
                     .map_or_else(String::new, canonical_type_parameters);
-                format!(
-                    "field{parameters} {}.{}",
-                    self.parent_text(),
-                    self.name().item
-                )
+                format!("field{parameters} {self}")
             }
         }
     }

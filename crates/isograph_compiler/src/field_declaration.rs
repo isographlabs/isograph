@@ -57,7 +57,7 @@ pub(crate) fn field_definition<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<SelectableDefinition<'_>> {
     field_literal(db, client, field)
-        .map(|literal| literal.item)
+        .map(|literal| literal.item.item)
         .ok_or_else(|| field_declaration_diagnostic(field))
 }
 
@@ -126,7 +126,7 @@ pub fn field_value_parameters<TProfile: CompilationProfile>(
     key: SelectableKey,
 ) -> Option<&VariableDeclarationList> {
     let literal = field_literal(db, client, key)?;
-    let list = literal.item.variable_definitions()?;
+    let list = literal.item.item.variable_definitions()?;
     list.item.reference().wrap_some()
 }
 

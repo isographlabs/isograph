@@ -411,9 +411,7 @@ fn value_hover_markdown<TProfile: CompilationProfile>(
     };
     match parameter_for_argument(db, client, argument) {
         Some((_, field, parameter)) => format!(
-            "{value}\n\nparameter of `{}.{}`: {}",
-            field.parent_text(),
-            field.name().item,
+            "{value}\n\nparameter of `{field}`: {}",
             parameter_hover_markdown(parameter)
         ),
         None => value,

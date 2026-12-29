@@ -363,7 +363,7 @@ pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
     let field = LiteralRecords::new()
         .selected_field(db, client, selection)?
         .field;
-    let definition = field_literal(db, client, field)?.item;
+    let definition = field_literal(db, client, field)?.item.item;
     let parameter = parameter_at(definition, index)?;
     (field, definition, parameter).wrap_some()
 }

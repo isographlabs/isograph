@@ -106,7 +106,7 @@ pub(crate) fn field_parents<TProfile: CompilationProfile>(
         .iter()
         .map(|literal| {
             let source = literal_item(db, literal.dereference())?.selectable(name)?;
-            source.item.parent(db, client).ok()
+            source.item.item.parent(db, client).ok()
         })
         .collect()
 }

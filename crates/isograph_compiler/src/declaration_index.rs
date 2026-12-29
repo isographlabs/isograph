@@ -245,11 +245,11 @@ fn declarations_in_file<TProfile: CompilationProfile>(
                     let members = definitions_in_item(item);
                     declarations
                         .members
-                        .extend(members.map(|member| (entity, member.name().item, id)));
+                        .extend(members.map(|member| (entity, member.item.name(), id)));
                 }
                 IsoLiteralItem::Selectable(declaration) => {
                     let definition = SelectableDefinition::Field(declaration);
-                    let name = definition.name().item;
+                    let name = definition.name();
                     declarations.fields.push((definition.owner(), name, id));
                 }
                 IsoLiteralItem::Loadable(_) => declarations.loadables.push(id),
