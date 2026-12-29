@@ -4,7 +4,6 @@ use prelude::Postfix;
 use span::Span;
 
 use super::{removal, unique_declaration};
-use crate::check_value::EnclosingSets;
 use crate::{ClientId, CompilationProfile, IsographDb, QuickFix, SelectableKey, WrittenFieldName};
 
 pub(crate) fn no_target_message(field: &WrittenFieldName) -> String {
@@ -14,14 +13,9 @@ pub(crate) fn no_target_message(field: &WrittenFieldName) -> String {
 pub(super) fn selection_set_removal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    enclosing_sets: EnclosingSets,
     field: SelectableKey,
     selection: &Selection,
 ) -> Option<QuickFix> {
-    // The `}` after the set can be the one written for an unclosed set or match.
-    let EnclosingSets::EachIsClosed = enclosing_sets else {
-        return None;
-    };
     let nested = selection.selection_set.as_ref()?.as_ref().ok()?;
     // Removing only the braces would leave the match keyword.
     let SelectionBody::Fields(selections) = nested.item.reference() else {

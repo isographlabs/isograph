@@ -22,9 +22,7 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::WithSpan;
 
-use crate::check_value::{
-    Callee, EnclosingSets, FieldCallee, Scope, SelectionOwner, check_arguments,
-};
+use crate::check_value::{Callee, FieldCallee, Scope, SelectionOwner, check_arguments};
 use crate::declaration::{
     check_type_parameter, invalid_type, resolve_type_with, type_parameter_names,
 };
@@ -641,7 +639,6 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
         owner: SelectionOwner::Field(definition),
         type_parameters: parameters.as_slice(),
         variables: field_argument_definitions(db, client, field).clone_err()?,
-        enclosing_sets: EnclosingSets::EachIsClosed,
     };
     let parent = ParentType {
         type_: parent,

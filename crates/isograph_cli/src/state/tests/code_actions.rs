@@ -278,22 +278,6 @@ fn a_selection_set_without_a_closing_brace_cannot_be_removed() {
 }
 
 #[test]
-fn a_selection_set_in_an_unclosed_set_or_match_cannot_be_removed() {
-    for literal in [
-        "field String.page {\n  name { \"first }\n  other\n}",
-        "fn() => match text {\n  Some => {\n    name { \"first }\n    other\n  }\n}",
-    ] {
-        let buffer = format!(
-            "export const name = iso(`field String.name`)(read);\n\
-             export const text = iso(`field Root.text to Option<String>`)(read);\n\
-             export const page = iso(`{literal}`)(view);"
-        );
-        let fixes = quick_fixes(buffer.as_str(), "has no target");
-        assert!(fixes.is_empty(), "{literal}");
-    }
-}
-
-#[test]
 fn text_that_did_not_parse_after_a_declaration_prevents_an_edit_of_its_selections() {
     let buffer = "export const next = iso(`field String.next too String`)(read);\n\
                   export const page = iso(`field String.page { next { name } }`)(view);";

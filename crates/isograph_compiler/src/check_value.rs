@@ -12,7 +12,7 @@ use common_lang_types::{Diagnostic, IsographDirectiveName, VariableName};
 use indexmap::set::Slice;
 use iso_types::{EntityType, Parameter, TypeParameterName};
 use iso_value_check::{Constructor, ConstructorShape, ValueError, WrittenValueType};
-use isograph_parser::{ArgumentList, CloseBracket, Selection, ValueType};
+use isograph_parser::{ArgumentList, Selection, ValueType};
 use prelude::Postfix;
 use span::{Span, WithSpan};
 
@@ -21,28 +21,6 @@ pub(crate) struct Scope<'a> {
     pub(crate) owner: SelectionOwner<'a>,
     pub(crate) type_parameters: &'a Slice<TypeParameterName>,
     pub(crate) variables: &'a [ArgumentDefinition],
-    pub(crate) enclosing_sets: EnclosingSets,
-}
-
-impl Scope<'_> {
-    /// The scope in a selection set or a match that ends with `closing`.
-    pub(crate) fn inside(self, closing: Option<WithSpan<CloseBracket>>) -> Self {
-        match closing {
-            Some(_) => self,
-            None => Self {
-                enclosing_sets: EnclosingSets::OneIsUnclosed,
-                ..self
-            },
-        }
-    }
-}
-
-/// Whether each selection set and each match around a selection has a `}` of
-/// its own.
-#[derive(Clone, Copy)]
-pub(crate) enum EnclosingSets {
-    EachIsClosed,
-    OneIsUnclosed,
 }
 
 /// The declaration that a selection is part of, as an error names it.
