@@ -1,8 +1,7 @@
-use indexmap::IndexSet;
 use intern::string_key::Intern;
 use prelude::Postfix;
 
-use crate::{EntityHead, EntityName, IsoType, TypeParameterName};
+use crate::{EntityName, EntityType, IsoType, TypeParameterName};
 
 pub(crate) fn string() -> IsoType {
     entity("String", Vec::new())
@@ -14,15 +13,7 @@ pub(crate) fn array(item: IsoType) -> IsoType {
     entity("Array", item.wrap_vec())
 }
 pub(crate) fn entity(name: &str, arguments: Vec<IsoType>) -> IsoType {
-    let parameters = (0..arguments.len())
-        .map(|i| type_parameter(format!("T{i}").as_str()))
-        .collect::<IndexSet<_>>();
-    let head = EntityHead::new(entity_name(name), parameters.as_slice());
-    IsoType::Entity(
-        head.apply::<()>(arguments.into_iter().map(Ok).collect())
-            .expect("the fixture passes the declared arguments")
-            .expect("the arguments have no error"),
-    )
+    IsoType::Entity(EntityType::new(entity_name(name), arguments))
 }
 pub(crate) fn parameter(name: &str) -> IsoType {
     IsoType::Parameter(type_parameter(name))

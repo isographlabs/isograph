@@ -72,6 +72,11 @@ impl EntityHead {
 }
 
 impl EntityType {
+    /// Does not check that `name` takes this number of arguments.
+    pub fn new(name: EntityName, arguments: Vec<IsoType>) -> Self {
+        Self { name, arguments }
+    }
+
     /// The type with its own type parameters as the arguments, like
     /// `Option<T>`.
     pub fn declared(name: EntityName, type_parameters: &Slice<TypeParameterName>) -> Self {

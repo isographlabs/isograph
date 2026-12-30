@@ -30,19 +30,6 @@ pub enum ConstructorShape<TPayload = ()> {
     Enum(MemberNames<VariantName, Option<TPayload>>),
 }
 
-impl<TPayload> ConstructorShape<TPayload> {
-    pub fn without_payloads(self) -> ConstructorShape {
-        match self {
-            Self::Opaque => ConstructorShape::Opaque,
-            Self::Wrapper(_) => ConstructorShape::Wrapper(()),
-            Self::Record(keys) => ConstructorShape::Record(keys),
-            Self::Enum(variants) => {
-                ConstructorShape::Enum(variants.map(|payload| payload.map(|_| ())))
-            }
-        }
-    }
-}
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum MemberNames<K, V> {
     Complete(BTreeMap<K, V>),
@@ -65,11 +52,14 @@ impl<K: Ord, V> MemberNames<K, V> {
         }
     }
 
-    fn map<U>(self, map: impl Fn(V) -> U) -> MemberNames<K, U> {
-        let map_all = |members: BTreeMap<K, V>| {
+    pub fn map<U>(&self, map: impl Fn(&V) -> U) -> MemberNames<K, U>
+    where
+        K: Copy,
+    {
+        let map_all = |members: &BTreeMap<K, V>| {
             members
-                .into_iter()
-                .map(|(name, value)| (name, map(value)))
+                .iter()
+                .map(|(name, value)| (name.dereference(), map(value)))
                 .collect()
         };
         match self {

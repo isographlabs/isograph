@@ -14,8 +14,8 @@ use span::{Span, WithSpan};
 
 use crate::directive_set::{Directive, directive_named, readonly_directive_of};
 use crate::entity_definition::{
-    entity_body, entity_definitions, entity_is_defined, named_type_head, named_type_parameters,
-    record_key_type, variant_payload, wrapper_payload,
+    entity_body, entity_is_defined, every_type_parameter_parsed, named_type_head,
+    named_type_parameters, record_key_type, variant_payload, wrapper_payload,
 };
 use crate::resolve_selection::TypeArguments;
 use crate::schema::unknown_entity_diagnostic;
@@ -96,6 +96,11 @@ pub(crate) fn type_parameter_names(
         .map(|parameter| parameter.item.0)
         .collect::<IndexSet<_>>()
         .wrap_ok()
+}
+
+/// `false` when text that did not parse can declare a type parameter.
+pub(crate) fn every_parameter_parsed(list: Option<Result<&TypeParameterList, ()>>) -> bool {
+    list.is_none_or(|list| list.is_ok_and(|list| complete(list.0.reference()).is_some()))
 }
 
 fn type_parameters<TProfile: CompilationProfile>(
@@ -374,13 +379,15 @@ pub(crate) fn resolve_entity_type_with<TProfile: CompilationProfile>(
         .apply(arguments?)
         .map_err(|error| {
             let arguments = annotation.item.arguments.as_ref();
-            let parameters = entity_definitions(db, client, name)
-                .next()
-                .and_then(|definition| definition.literal.item.type_parameters.as_ref())
-                .and_then(|list| list.as_ref().ok())
-                .map(|list| list.item.reference());
-            if shorter_list_is_complete(error.passed, arguments, error.declared, parameters)
-                .is_some()
+            let every_parameter_parsed =
+                every_type_parameter_parsed(db, client, name).dereference();
+            if shorter_list_is_complete(
+                error.passed,
+                arguments,
+                error.declared,
+                every_parameter_parsed,
+            )
+            .is_some()
             {
                 report(Diagnostic::new(
                     error.to_string(),
@@ -391,8 +398,35 @@ pub(crate) fn resolve_entity_type_with<TProfile: CompilationProfile>(
         })?
 }
 
-/// `type_`, which no literal writes, or the message of its first error. The
-/// message is `None` when the error is in the declaration of an entity.
+/// The type that `annotation` writes. Nothing checks that its entities exist
+/// and take these type arguments. `Err` when a part did not parse, or when a
+/// type parameter has type arguments.
+pub(crate) fn unchecked_type(
+    type_parameters: &Slice<TypeParameterName>,
+    annotation: &TypeAnnotation,
+) -> Result<IsoType, ()> {
+    let name = annotation.name.item.0;
+    let arguments = annotation.arguments.as_ref();
+    if let Some(parameter) = scoped_type_parameter(type_parameters, name) {
+        return match arguments {
+            None => IsoType::Parameter(parameter).wrap_ok(),
+            Some(_) => ().wrap_err(),
+        };
+    }
+    let arguments = match arguments {
+        None => Vec::new(),
+        Some(list) => every_item(list.as_ref().map_err(Postfix::dereference)?.item.0.iter())
+            .ok_or(())?
+            .into_iter()
+            .map(|argument| unchecked_type(type_parameters, argument.item.reference()))
+            .collect::<Result<_, _>>()?,
+    };
+    IsoType::Entity(EntityType::new(name, arguments)).wrap_ok()
+}
+
+/// `type_`, whose entities nobody has checked yet, or the message of its first
+/// error. The message is `None` when the error is in the declaration of an
+/// entity.
 pub(crate) fn check_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -425,13 +459,13 @@ pub(crate) fn shorter_list_is_complete(
     passed: usize,
     arguments: Option<&TypeArguments>,
     declared: usize,
-    parameters: Option<&TypeParameterList>,
+    every_parameter_parsed: bool,
 ) -> Option<()> {
     if passed < declared {
         let arguments = arguments.into_iter().flatten();
         complete(arguments.flat_map(|list| list.item.0.iter()))
     } else {
-        complete(parameters.into_iter().flat_map(|list| list.0.iter()))
+        every_parameter_parsed.to_option()
     }
 }
 

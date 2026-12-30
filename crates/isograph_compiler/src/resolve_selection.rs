@@ -11,7 +11,8 @@ use prelude::{ErrClone, Postfix};
 use span::WithSpan;
 
 use crate::declaration::{
-    invalid_type, resolve_type_arguments, resolve_type_with, shorter_list_is_complete,
+    every_parameter_parsed, invalid_type, resolve_type_arguments, resolve_type_with,
+    shorter_list_is_complete,
 };
 use crate::declaration_index::{definitions_of_name, owners_defining};
 use crate::entity_definition::{
@@ -455,8 +456,8 @@ fn instantiate<TProfile: CompilationProfile>(
     let types = field_type_parameters(db, client, field).as_ref().ok()?;
     if types.own.len() != own.len() {
         let definition = field_definition(db, client, field).ok()?;
-        let parameters = definition.type_parameters().and_then(Result::ok);
-        shorter_list_is_complete(own.len(), written, types.own.len(), parameters)?;
+        let every_parameter_parsed = every_parameter_parsed(definition.type_parameters());
+        shorter_list_is_complete(own.len(), written, types.own.len(), every_parameter_parsed)?;
         report(format!(
             "Wrong number of type arguments: `{}` takes {}, and this selection passes {}.",
             field.selectable,

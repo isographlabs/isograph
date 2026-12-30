@@ -35,13 +35,15 @@ struct EntityDefinition {
     description: Option<DescriptionValue>,
     /// `Err` when the list did not parse.
     type_parameters: Result<Box<Slice<TypeParameterName>>, ()>,
+    /// `false` when text that did not parse can declare a type parameter.
+    every_type_parameter_parsed: bool,
     /// `Err` when nothing that parsed follows `struct` or `enum`.
     body: Result<EntityDefinitionBody, MissingBody>,
 }
 
 enum EntityDefinitionBody {
     Opaque,
-    Wrapper(Member),
+    Wrapper(Result<IsoType, ()>),
     Struct {
         members: MemberNames<ValueKeyName, Member>,
         /// The key with `@id`. `Err` when a key that did not parse can have it.
@@ -68,9 +70,9 @@ struct Variant {
 fn entity_definition(name: EntityName) -> Option<EntityDefinition>;
 
 #[memo]
-pub fn type_parameters(name: EntityName) -> Option<Result<Box<Slice<TypeParameterName>>, ()>>;
+fn type_parameters(name: EntityName) -> Option<Result<Box<Slice<TypeParameterName>>, ()>>;
 
-/// The names of the keys or variants, without their types.
+/// The names of the keys or variants, and which variants have a payload.
 #[memo]
 pub fn entity_body(name: EntityName) -> Option<Result<ConstructorShape, MissingBody>>;
 
