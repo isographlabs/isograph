@@ -9,8 +9,7 @@ use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
 use super::DirectiveTarget;
 use crate::check_value::{Callee, check_arguments};
 use crate::directive_set::Directive;
-use crate::entity_definition::declared_body;
-use crate::schema::keyword_of;
+use crate::schema::keyword_of_declaration;
 use crate::{ClientId, CompilationProfile, EntityKeyword, IsographDb, LiteralSpan};
 
 impl DirectiveTarget {
@@ -47,7 +46,7 @@ pub fn directives_to_add(
 ) -> impl Iterator<Item = IsographDirectiveName> {
     let target = match list.parent.reference() {
         IsographFieldDirectiveListParent::EntityDeclaration(entity) => {
-            DirectiveTarget::Entity(keyword_of(declared_body(entity.inner).reference()))
+            DirectiveTarget::Entity(keyword_of_declaration(entity.inner))
         }
         IsographFieldDirectiveListParent::RecordKeyDeclaration(_) => DirectiveTarget::RecordKey,
         IsographFieldDirectiveListParent::SelectableDeclaration(_) => DirectiveTarget::Field,

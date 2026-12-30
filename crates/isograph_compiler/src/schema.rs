@@ -2,26 +2,26 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     DefinitionLocation, DescriptionValue, Diagnostic, DiagnosticResult, EntityName, LoadableText,
-    RelativePathToSourceFile, SelectableName, ValueKeyName, VariantName,
+    RelativePathToSourceFile, SelectableName, VariantName,
 };
 use intern::string_key::Intern;
 use iso_types::{EntityType, IsoType};
-use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
-    VariantDeclaration, WrappedType, canonical_entity_name, canonical_type, items_that_parsed,
+    VariantDeclaration, canonical_entity_name, canonical_type, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::{Span, WithSpan};
 
-use crate::declaration::unknown_entity_message;
+use crate::declaration::{resolve_wrapper, unknown_entity_message};
 use crate::declaration_index::{
     declaration_index, field_names, field_names_in_literals, field_owners,
 };
 use crate::directive_set::written_description;
 use crate::entity_definition::{
-    EntitySource, declared_body, declared_type, entity_definitions, variant_payload, written_type,
+    KeySignature, declared_type, entity_definitions, variant_candidate, variant_payload,
+    variants_for_entity,
 };
 use crate::field_declaration::{field_definition, field_function, field_type, selected_type};
 use crate::resolve_selection::{
@@ -77,10 +77,8 @@ pub fn entity_definition_locations<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> impl Iterator<Item = DefinitionLocation> {
-    entity_definitions(db, client, name).filter_map(move |definition| {
-        let source = definition.literal;
-        name_location(db, source.id, source.item.name.location)
-    })
+    entity_definitions(db, client, name)
+        .filter_map(|literal| name_location(db, literal.id, literal.item.name.location))
 }
 
 /// The location of each definition in a literal, the first one first.
@@ -119,19 +117,11 @@ pub fn variant_definitions<TProfile: CompilationProfile>(
     entity: EntityName,
     name: VariantName,
 ) -> impl Iterator<Item = DefinitionLocation> {
-    let definition = entity_definitions(db, client, entity).next();
-    definition.into_iter().flat_map(move |definition| {
-        let source = definition.literal;
-        variants(source.item, name)
-            .filter_map(move |variant| name_location(db, source.id, variant.name.location))
+    let literal = entity_definitions(db, client, entity).next();
+    literal.into_iter().flat_map(move |literal| {
+        variants(literal.item, name)
+            .filter_map(move |variant| name_location(db, literal.id, variant.name.location))
     })
-}
-
-pub(crate) fn record_keys(
-    declaration: &EntityDeclaration,
-    key: ValueKeyName,
-) -> impl Iterator<Item = &RecordKeyDeclaration> {
-    declared_keys(declaration).filter(move |entry| entry.key.item.0 == key)
 }
 
 pub(crate) fn declared_keys(
@@ -166,18 +156,23 @@ fn variants(
         .filter(move |variant| variant.name.item.0 == name)
 }
 
-/// The type of a payload with the type arguments of `record`, or the type as it
-/// is written when it has an error.
-fn payload_text<TProfile: CompilationProfile>(
+/// The variant with the type arguments of `record` in its payload. The payload
+/// is as it is written when it has an error.
+fn variant_on_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     record: &EntityType,
-    name: VariantName,
-    payload: &WrappedType,
-) -> Option<String> {
-    match variant_payload(db, client, record, name) {
-        Ok(ty) => ty.to_string().wrap_some(),
-        Err(()) => written_type(payload),
+    variant: &VariantCandidate,
+) -> CompletionCandidate<VariantName> {
+    let candidate = variant.candidate.reference();
+    let payload = variant
+        .payload
+        .and_then(|()| variant_payload(db, client, record, candidate.name).ok());
+    CompletionCandidate {
+        detail: payload
+            .map(|ty| ty.to_string())
+            .or_else(|| candidate.detail.clone()),
+        ..candidate.clone()
     }
 }
 
@@ -189,17 +184,9 @@ pub fn variant_signature<TProfile: CompilationProfile>(
     record: &EntityType,
     name: VariantName,
 ) -> Option<(String, Option<String>, Option<DescriptionValue>)> {
-    let definition = entity_definitions(db, client, record.name()).next()?;
-    let Ok(ConstructorShape::Enum(variants)) = definition.body.as_ref() else {
-        return None;
-    };
-    let payload = variants.declared(name.reference())?;
-    (
-        record.to_string(),
-        payload.and_then(|payload| payload_text(db, client, record, name, payload)),
-        variant_description(definition.reference(), name),
-    )
-        .wrap_some()
+    let variant = variant_candidate(db, client, record.name(), name).as_ref()?;
+    let candidate = variant_on_record(db, client, record, variant);
+    (record.to_string(), candidate.detail, candidate.description).wrap_some()
 }
 
 pub fn variant_signature_of_declaration(
@@ -209,37 +196,13 @@ pub fn variant_signature_of_declaration(
     let payload = variant.payload.as_ref();
     (
         canonical_entity_name(parent),
-        payload.and_then(|wrapped| written_type(wrapped.item.reference())),
+        payload.and_then(|payload| {
+            resolve_wrapper(payload.item.reference(), &|annotation| {
+                canonical_type(annotation.item.reference()).wrap_some()
+            })
+        }),
         written_description(variant.directive_set.as_ref()),
     )
-}
-
-fn variant_description(
-    definition: &EntitySource<'_>,
-    name: VariantName,
-) -> Option<DescriptionValue> {
-    let variant = variants(definition.literal.item, name).next()?;
-    written_description(variant.directive_set.as_ref())
-}
-
-/// What a hover shows about a key of a record.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct KeySignature {
-    /// The parent as its declaration writes it, like `Pair<T>`.
-    pub parent: String,
-    pub type_: String,
-    pub description: Option<DescriptionValue>,
-}
-
-pub fn key_signature<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    key: ValueKeyName,
-) -> Option<KeySignature> {
-    let literal = entity_definitions(db, client, entity).next()?.literal;
-    let declaration = record_keys(literal.item, key).next()?;
-    key_signature_of_declaration(literal.item, declaration).wrap_some()
 }
 
 pub fn key_signature_of_declaration(
@@ -248,7 +211,7 @@ pub fn key_signature_of_declaration(
 ) -> KeySignature {
     KeySignature {
         parent: canonical_entity_name(parent),
-        type_: canonical_type(key.type_.item.reference()),
+        type_: canonical_type(key.type_.item.reference()).wrap_some(),
         description: written_description(key.directive_set.as_ref()),
     }
 }
@@ -349,8 +312,8 @@ pub fn embedded_entity_names<TProfile: CompilationProfile>(
         .iter()
         .filter_map(|name| {
             let embedded = entity_definitions(db, client, name.dereference())
-                .find(|definition| literal_context(db, definition.literal.id).is_some())?;
-            (name.dereference(), keyword_of(embedded.body.reference())).wrap_some()
+                .find(|literal| literal_context(db, literal.id).is_some())?;
+            (name.dereference(), keyword_of_declaration(embedded.item)).wrap_some()
         })
         .collect()
 }
@@ -371,7 +334,7 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Option<(RelativePathToSourceFile, &LiteralContextOf<TProfile>)>> {
     entity_definitions(db, client, name)
         .next()
-        .map(|definition| literal_context(db, definition.literal.id))
+        .map(|literal| literal_context(db, literal.id))
         .ok_or_else(|| unknown_entity_diagnostic(name))
 }
 
@@ -393,17 +356,14 @@ pub enum EntityKeyword {
 }
 
 pub fn keyword_of_declaration(declaration: &EntityDeclaration) -> EntityKeyword {
-    keyword_of(declared_body(declaration).reference())
-}
-
-pub(crate) fn keyword_of<TPayload>(
-    body: &Result<ConstructorShape<TPayload>, MissingBody>,
-) -> EntityKeyword {
-    match body {
-        Ok(ConstructorShape::Opaque) => EntityKeyword::Entity,
-        Ok(ConstructorShape::Wrapper(_) | ConstructorShape::Record(_))
-        | Err(MissingBody::Struct) => EntityKeyword::Struct,
-        Ok(ConstructorShape::Enum(_)) | Err(MissingBody::Enum) => EntityKeyword::Enum,
+    match declaration.body.as_ref() {
+        None => EntityKeyword::Entity,
+        Some(Err(MissingBody::Struct)) => EntityKeyword::Struct,
+        Some(Err(MissingBody::Enum)) => EntityKeyword::Enum,
+        Some(Ok(body)) => match body.item.reference() {
+            EntityBody::Wrapper(_) | EntityBody::Record(_) => EntityKeyword::Struct,
+            EntityBody::Enum(_) => EntityKeyword::Enum,
+        },
     }
 }
 
@@ -421,79 +381,16 @@ pub struct VariantCandidate {
     pub payload: Option<()>,
 }
 
-/// The variants of the enum, with the payloads as they are written.
-#[memo]
-pub fn variants_for_entity<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-) -> Vec<VariantCandidate> {
-    variant_candidates(db, client, entity, |_, payload| written_type(payload))
-}
-
 /// The variants of the enum of `record`. The payloads have its type arguments.
 pub fn variants_for_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     record: &EntityType,
 ) -> Vec<CompletionCandidate<VariantName>> {
-    variant_candidates(db, client, record.name(), |name, payload| {
-        payload_text(db, client, record, name, payload)
-    })
-    .into_iter()
-    .map(|variant| variant.candidate)
-    .collect()
-}
-
-fn variant_candidates<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-    payload_text: impl Fn(VariantName, &WrappedType) -> Option<String>,
-) -> Vec<VariantCandidate> {
-    let Some(definition) = entity_definitions(db, client, entity).next() else {
-        return Vec::new();
-    };
-    let Ok(ConstructorShape::Enum(
-        MemberNames::Complete(variants) | MemberNames::Incomplete(variants),
-    )) = definition.body.as_ref()
-    else {
-        return Vec::new();
-    };
-    variants
+    variants_for_entity(db, client, record.name())
         .iter()
-        .map(|(name, payload)| VariantCandidate {
-            candidate: CompletionCandidate {
-                name: name.dereference(),
-                description: variant_description(definition.reference(), name.dereference()),
-                detail: payload.and_then(|payload| payload_text(name.dereference(), payload)),
-            },
-            payload: payload.map(|_| ()),
-        })
+        .map(|variant| variant_on_record(db, client, record, variant))
         .collect()
-}
-
-/// The keys that a value of `entity` writes, by name.
-#[memo]
-pub fn keys_for_entity<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-) -> Vec<CompletionCandidate<ValueKeyName>> {
-    let Some(definition) = entity_definitions(db, client, entity).next() else {
-        return Vec::new();
-    };
-    let mut candidates = BTreeMap::new();
-    declared_keys(definition.literal.item).for_each(|key| {
-        candidates
-            .entry(key.key.item.0)
-            .or_insert_with(|| CompletionCandidate {
-                name: key.key.item.0,
-                description: written_description(key.directive_set.as_ref()),
-                detail: canonical_type(key.type_.item.reference()).wrap_some(),
-            });
-    });
-    candidates.into_values().collect()
 }
 
 /// The fields that a selection on `record` can name, by name.

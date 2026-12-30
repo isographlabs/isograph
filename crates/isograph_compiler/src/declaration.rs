@@ -40,7 +40,7 @@ pub fn entity_host_shape<TProfile: CompilationProfile>(
     let declared = EntityType::declared(name, type_parameters);
     let shape = match body.as_ref().map_err(|_| invalid())? {
         ConstructorShape::Opaque => Shape::Opaque,
-        ConstructorShape::Wrapper(()) => {
+        ConstructorShape::Wrapper => {
             let payload = wrapper_payload(db, client, declared.reference());
             Shape::Struct(Payload::Wrapper(payload.map_err(|()| invalid())?))
         }

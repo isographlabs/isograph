@@ -956,12 +956,30 @@ mod tests {
         let declaration = "iso(`struct Bad { a: Array<,> }`)";
         let value = "iso(`field Root.page { show(Bad { a: 1 }) }`)";
         let db = db_with(&[("src/a.ts", declaration), ("src/x.ts", value)]);
-        for (file, contents) in [("src/a.ts", declaration), ("src/x.ts", value)] {
+        for (file, contents, expected) in [
+            (
+                "src/a.ts",
+                declaration,
+                "key **a** of `Bad`, of type `Array<?>`",
+            ),
+            ("src/x.ts", value, "key **a** of `Bad`"),
+        ] {
             assert_eq!(
                 hover_text(db.reference(), file, position_of(contents, "a:")).as_deref(),
-                "key **a** of `Bad`, of type `Array<?>`".wrap_some()
+                expected.wrap_some()
             );
         }
+    }
+
+    #[test]
+    fn hover_on_a_key_survives_a_mistake_in_the_type_parameters() {
+        let declaration = "iso(`struct Pair<T, 5> { a: Array<T> }`)";
+        let value = "iso(`field Root.page { show(Pair { a: 1 }) }`)";
+        let db = db_with(&[("src/a.ts", declaration), ("src/x.ts", value)]);
+        assert_eq!(
+            hover_text(db.reference(), "src/x.ts", position_of(value, "a:")).as_deref(),
+            "key **a** of `Pair`, of type `Array<T>`".wrap_some()
+        );
     }
 
     #[test]

@@ -124,7 +124,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
                 }
                 ValueKeyNameWrapperParent::ObjectEntry(entry) => {
                     let entity = entry.parent.parent.parent.inner.entity.item.name.item.0;
-                    key_signature(db, client, entity, name.inner.0)?
+                    key_signature(db, client, entity, name.inner.0).clone()?
                 }
             };
             key_hover_markdown(name.inner.0, signature.reference()).wrap_some()
@@ -386,8 +386,12 @@ fn key_hover_markdown(key: ValueKeyName, signature: &KeySignature) -> String {
         type_,
         description,
     } = signature;
+    let header = match type_ {
+        Some(type_) => format!("key **{key}** of `{parent}`, of type `{type_}`"),
+        None => format!("key **{key}** of `{parent}`"),
+    };
     let description = description_paragraph(description.dereference());
-    format!("key **{key}** of `{parent}`, of type `{type_}`{description}")
+    format!("{header}{description}")
 }
 
 fn parameter_hover_markdown(parameter: &ParameterSignature) -> String {

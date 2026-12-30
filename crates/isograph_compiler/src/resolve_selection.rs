@@ -88,9 +88,7 @@ pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
         .ok()?
     {
         ConstructorShape::Enum(variants) => variants.wrap_some(),
-        ConstructorShape::Opaque | ConstructorShape::Wrapper(()) | ConstructorShape::Record(_) => {
-            None
-        }
+        ConstructorShape::Opaque | ConstructorShape::Wrapper | ConstructorShape::Record(_) => None,
     }
 }
 

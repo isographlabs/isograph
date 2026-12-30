@@ -23,11 +23,11 @@ use std::fmt::Display;
 pub use value_error::{ValueError, WrittenValueType};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ConstructorShape<TPayload = ()> {
+pub enum ConstructorShape {
     Opaque,
-    Wrapper(TPayload),
+    Wrapper,
     Record(MemberNames<ValueKeyName, ()>),
-    Enum(MemberNames<VariantName, Option<TPayload>>),
+    Enum(MemberNames<VariantName, Option<()>>),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,11 +37,16 @@ pub enum MemberNames<K, V> {
 }
 
 impl<K: Ord, V> MemberNames<K, V> {
+    /// The members that parsed.
+    pub fn parsed(&self) -> &BTreeMap<K, V> {
+        match self {
+            Self::Complete(members) | Self::Incomplete(members) => members,
+        }
+    }
+
     /// The first member of this name that parsed.
     pub fn declared(&self, name: &K) -> Option<&V> {
-        match self {
-            Self::Complete(members) | Self::Incomplete(members) => members.get(name),
-        }
+        self.parsed().get(name)
     }
 
     /// `None` when `name` can be a member that did not parse.
@@ -297,7 +302,7 @@ where
                 return None;
             };
             let mismatch = match (shape, payload.item.reference()) {
-                (ConstructorShape::Wrapper(()), ConstructorPayload::Wrapped(wrapped)) => {
+                (ConstructorShape::Wrapper, ConstructorPayload::Wrapped(wrapped)) => {
                     let declared = wrapper_payload(declared.reference());
                     let applied = wrapper_payload(record_type)
                         .filter(|ty| is_known(ty, expected, written.reference()));
@@ -341,7 +346,7 @@ where
                     })
                     .wrap_some();
                 }
-                (ConstructorShape::Wrapper(()), ConstructorPayload::Record(_)) => {
+                (ConstructorShape::Wrapper, ConstructorPayload::Record(_)) => {
                     takes_one_value_message(written)
                 }
                 (ConstructorShape::Record(_), ConstructorPayload::Wrapped(_)) => format!(

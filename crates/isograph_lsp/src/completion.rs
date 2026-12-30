@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     EntityName, RelativePathToSourceFile, SelectionName, TypeParameterName, ValueKeyName,
@@ -343,14 +343,14 @@ fn constructor_item<TProfile: CompilationProfile>(
 ) -> Option<lsp_types::CompletionItem> {
     let body = entity_body(db, client, entity).as_ref()?;
     let (name, snippet, kind) = match body.as_ref().ok()? {
-        ConstructorShape::Wrapper(_) => (
+        ConstructorShape::Wrapper => (
             entity.lookup(),
             format!("{entity}($1)"),
             lsp_types::CompletionItemKind::STRUCT,
         ),
-        ConstructorShape::Record(_) => (
+        ConstructorShape::Record(keys) => (
             entity.lookup(),
-            record_snippet(entity, keys_for_entity(db, client, entity)),
+            record_snippet(entity, keys.parsed()),
             lsp_types::CompletionItemKind::STRUCT,
         ),
         ConstructorShape::Opaque if entity == *ARRAY => (
@@ -369,14 +369,14 @@ fn constructor_item<TProfile: CompilationProfile>(
 }
 
 /// `Range { from: $1, until: $2 }`
-fn record_snippet(entity: EntityName, keys: &[CompletionCandidate<ValueKeyName>]) -> String {
+fn record_snippet(entity: EntityName, keys: &BTreeMap<ValueKeyName, ()>) -> String {
     if keys.is_empty() {
         return format!("{entity} {{}}");
     }
     let entries = keys
-        .iter()
+        .keys()
         .zip(1..)
-        .map(|(key, place)| format!("{}: ${place}", key.name))
+        .map(|(key, place)| format!("{key}: ${place}"))
         .collect::<Vec<_>>()
         .join(", ");
     format!("{entity} {{ {entries} }}")

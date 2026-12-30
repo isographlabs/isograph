@@ -58,7 +58,8 @@ pub use directive_set::{
     read_only_declaration, written_description, written_source,
 };
 pub use entity_definition::{
-    entity_body, entity_description, entity_keyword, named_type_parameters,
+    KeySignature, entity_body, entity_description, entity_keyword, key_signature, keys_for_entity,
+    named_type_parameters, variants_for_entity,
 };
 pub use execution_plan::{
     ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, MatchProjection, NestedPlan,
@@ -107,13 +108,12 @@ pub use project_graph::{
 pub use record_plan_key::{RecordPlanKey, RecordPlanReader};
 pub use resolve_selection::{SelectionDetails, overlapping_field_definitions};
 pub use schema::{
-    CompletionCandidate, EntityKeyword, KeySignature, LiteralContextOf, Selectable, SelectableKind,
+    CompletionCandidate, EntityKeyword, LiteralContextOf, Selectable, SelectableKind,
     VariantCandidate, declared_field_keys, embedded_entity_names, entity_definition_locations,
-    entity_literal_context, entity_names, key_signature, key_signature_of_declaration,
-    keys_for_entity, keyword_of_declaration, literal_context, loadable_literals, loadable_text,
-    member_key, name_location, selectable_definition_locations, selectable_kind, selectable_named,
-    selectables_for_record, variant_definitions, variant_signature,
-    variant_signature_of_declaration, variants_for_entity, variants_for_record,
+    entity_literal_context, entity_names, key_signature_of_declaration, keyword_of_declaration,
+    literal_context, loadable_literals, loadable_text, member_key, name_location,
+    selectable_definition_locations, selectable_kind, selectable_named, selectables_for_record,
+    variant_definitions, variant_signature, variant_signature_of_declaration, variants_for_record,
 };
 pub use selectable_definition::{PluginField, SelectableDefinition, SelectableFunction};
 pub use selectable_for_path::{

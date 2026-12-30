@@ -45,7 +45,6 @@ use crate::declaration_index::{
     definitions_of_entity, entity_names_ignoring_case, field_names_ignoring_case,
 };
 use crate::directive_set::{is_global, provided_directive_of};
-use crate::entity_definition::declared_body;
 use crate::field_declaration::{argument_definitions, field_header_check, field_literal, mentions};
 use crate::field_key::FieldOwner;
 use crate::globals::{global_type, reachable_globals};
@@ -55,7 +54,7 @@ use crate::resolve_selection::{
     definitions_of_field, definitions_on, earlier_definitions, enum_variants, field_key,
     resolve_selection, resolve_variant, wildcard_payload,
 };
-use crate::schema::{EntityKeyword, keyword_of, literal_context, literal_item};
+use crate::schema::{EntityKeyword, keyword_of_declaration, literal_context, literal_item};
 use crate::selectable_definition::{
     SelectableDefinitionId, definition_with_id, definitions_in_item,
 };
@@ -194,7 +193,7 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 .chain(members)
                 .collect::<Vec<_>>();
             if let Some(list) = declaration.directive_set.as_ref() {
-                let keyword = keyword_of(declared_body(declaration).reference());
+                let keyword = keyword_of_declaration(declaration);
                 let target = DirectiveTarget::Entity(keyword);
                 check_directives(db, client, target, list.item.reference(), &mut |error| {
                     errors.push(error);
