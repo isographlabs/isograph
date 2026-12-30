@@ -116,7 +116,7 @@ pub(crate) fn resolve_constructor<'db, TProfile: CompilationProfile>(
     type_parameters: &Slice<TypeParameterName>,
     written: &WithSpan<ValueType>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
-) -> Option<(EntityType, &'db ConstructorShape, WrittenValueType)> {
+) -> Option<(EntityType, Option<&'db ConstructorShape>, WrittenValueType)> {
     let name = written.item.name;
     if let Some(parameter) = scoped_type_parameter(type_parameters, name.item.0) {
         report(Diagnostic::new(
@@ -140,7 +140,7 @@ pub(crate) fn resolve_constructor<'db, TProfile: CompilationProfile>(
         return None;
     };
     let type_parameters = definition.type_parameters.as_ref().ok()?;
-    let shape = definition.body.as_ref().ok()?;
+    let shape = definition.body.as_ref().ok();
     let declared = EntityType::declared(name.item.0, type_parameters);
     (declared, shape, found).wrap_some()
 }

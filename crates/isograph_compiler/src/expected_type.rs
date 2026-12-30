@@ -84,7 +84,7 @@ fn expected_type_with<TProfile: CompilationProfile>(
                         value.inner.entity.reference(),
                         value.parent.reference(),
                         |record, shape| {
-                            let ConstructorShape::Enum(variants) = shape else {
+                            let Some(ConstructorShape::Enum(variants)) = shape else {
                                 return None;
                             };
                             // A variant without a payload takes no value.
@@ -107,7 +107,7 @@ fn constructed_member_type<TProfile: CompilationProfile>(
     type_parameters: &Slice<TypeParameterName>,
     entity: &WithSpan<ValueType>,
     outer: &NonConstantValueParent<'_>,
-    member: impl FnOnce(&EntityType, &ConstructorShape) -> Option<IsoType>,
+    member: impl FnOnce(&EntityType, Option<&ConstructorShape>) -> Option<IsoType>,
 ) -> Option<IsoType> {
     let (declared, shape, written) =
         resolve_constructor(db, client, type_parameters, entity, &mut |_| {})?;

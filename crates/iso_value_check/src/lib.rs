@@ -84,7 +84,8 @@ impl<K: Ord, V> MemberNames<K, V> {
 pub struct Constructor<'db, W, K, V> {
     /// The entity with its own type parameters as the arguments.
     pub declared: EntityType,
-    pub shape: &'db ConstructorShape,
+    /// `None` when nothing that parsed follows `struct` or `enum`.
+    pub shape: Option<&'db ConstructorShape>,
     pub written: WrittenValueType,
     pub wrapper_payload: W,
     pub key_type: K,
@@ -291,6 +292,10 @@ where
                 report,
             )?;
             let payload = entity.payload.as_ref().ok()?;
+            let Some(shape) = shape else {
+                visit_children(report);
+                return None;
+            };
             let mismatch = match (shape, payload.item.reference()) {
                 (ConstructorShape::Wrapper(()), ConstructorPayload::Wrapped(wrapped)) => {
                     let declared = wrapper_payload(declared.reference());
@@ -513,7 +518,7 @@ fn check_entity<'ty, TReport>(
 
 fn check_variant<TReport>(
     variant: WithSpan<&VariantValue>,
-    shape: &ConstructorShape,
+    shape: Option<&ConstructorShape>,
     written: &WrittenValueType,
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>) -> Option<()>,
     report: &mut TReport,
@@ -525,7 +530,7 @@ fn check_variant<TReport>(
     let member = variant.variant.as_ref().ok()?;
     let name = variant.entity.item.name.item.0;
     let variant_name = member.item.0;
-    let declared = match shape {
+    let declared = match shape? {
         ConstructorShape::Enum(variants) => variants.get(member.item.0.reference()).ok()?,
         ConstructorShape::Wrapper(()) | ConstructorShape::Record(_) => None,
         ConstructorShape::Opaque => {

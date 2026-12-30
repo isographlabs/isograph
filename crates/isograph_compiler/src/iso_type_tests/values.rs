@@ -268,6 +268,39 @@ fn a_value_whose_declared_type_is_broken_still_reports_an_undeclared_variable() 
 }
 
 #[test]
+fn a_missing_body_does_not_hide_the_errors_that_do_not_need_it() {
+    for (declaration, selection, mistake) in [
+        (
+            "struct User",
+            "user { when Guest {} }",
+            error(
+                "Guest",
+                "`user` has type `User`, and `User` is a struct, so it has no variant `Guest`.",
+            ),
+        ),
+        (
+            "struct User",
+            "use(User {})",
+            error("User", "A value of `User` does not fit `Number`."),
+        ),
+        (
+            "enum User",
+            "user { name }",
+            error("name", "Field `User.name` is not defined."),
+        ),
+    ] {
+        let errors = selection_errors(
+            &format!(
+                "iso(`{declaration}`) iso(`field String.user to User`) \
+                 iso(`field String.use(value: Number)`)"
+            ),
+            selection,
+        );
+        assert_eq!(errors, [mistake], "{selection}");
+    }
+}
+
+#[test]
 fn a_value_in_a_constructor_that_does_not_fit_reports_an_undeclared_variable() {
     for (declaration, value) in [
         ("enum E { Off }", "E.Off(missing)"),

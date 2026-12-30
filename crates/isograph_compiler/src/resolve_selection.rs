@@ -5,7 +5,7 @@ use indexmap::set::Slice;
 use intern::string_key::Intern;
 use iso_types::{ARRAY, EntityName, EntityType, IsoType, TypeParameterName, match_parent};
 use iso_value_check::{ConstructorShape, MemberNames, unknown_variant_message};
-use isograph_parser::{Selection, TypeAnnotation, TypeArgumentList};
+use isograph_parser::{MissingBody, Selection, TypeAnnotation, TypeArgumentList};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::WithSpan;
@@ -57,11 +57,13 @@ pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
 ) -> Option<&'db MemberNames<VariantName, Option<()>>> {
     let record = entity_type(parent, selection).map_err(&mut *report).ok()?;
     let definition = entity_definition(db, client, record.name()).as_ref()?;
-    let non_enum = match definition.body.as_ref().ok()? {
-        ConstructorShape::Enum(variants) => return variants.wrap_some(),
-        ConstructorShape::Wrapper(()) | ConstructorShape::Record(_) => NonEnumType::Struct,
-        ConstructorShape::Opaque if record.name() == *ARRAY => NonEnumType::List,
-        ConstructorShape::Opaque => NonEnumType::Opaque,
+    let non_enum = match definition.body.as_ref() {
+        Ok(ConstructorShape::Enum(variants)) => return variants.wrap_some(),
+        Err(MissingBody::Enum) => return None,
+        Ok(ConstructorShape::Wrapper(()) | ConstructorShape::Record(_))
+        | Err(MissingBody::Struct) => NonEnumType::Struct,
+        Ok(ConstructorShape::Opaque) if record.name() == *ARRAY => NonEnumType::List,
+        Ok(ConstructorShape::Opaque) => NonEnumType::Opaque,
     };
     report(expected_enum_message(
         parent,
@@ -357,7 +359,8 @@ fn unmatched<TProfile: CompilationProfile>(
             .is_none_or(|definition| {
                 matches!(
                     definition.body,
-                    Err(_) | Ok(ConstructorShape::Record(MemberNames::Incomplete(_)))
+                    Err(MissingBody::Struct)
+                        | Ok(ConstructorShape::Record(MemberNames::Incomplete(_)))
                 )
             })
     });
