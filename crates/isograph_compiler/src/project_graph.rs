@@ -16,7 +16,7 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::declaration_index::declaration_index;
 use crate::field_declaration::field_literal;
-use crate::globals::declaration_of_field;
+use crate::globals::fields_selected_by;
 use crate::iso_literals::iso_literal;
 use crate::resolve_selection::selected_field;
 use crate::schema::{declared_field_keys, loadable_literals};
@@ -148,8 +148,7 @@ pub fn selected_plugin_fields<TProfile: CompilationProfile>(
 ) -> BTreeSet<SelectableKey> {
     let in_fields = declared_field_keys(db, client)
         .iter()
-        .filter_map(|field| declaration_of_field(db, client, field.dereference()).as_ref())
-        .map(|declaration| declaration.selected_fields.reference());
+        .map(|field| fields_selected_by(db, client, field.dereference()));
     let in_loadables = loadable_literals(db, client)
         .iter()
         .map(|text| selected_fields(db, client, text.lookup().to_owned()));

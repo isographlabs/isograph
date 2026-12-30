@@ -19,7 +19,7 @@ use crate::field_declaration::{
     WrapperArgumentValue, field_argument_names, field_self, loaded_alias,
     selectable_reader_selection_set,
 };
-use crate::globals::{declaration_of_field, declared_globals};
+use crate::globals::{declared_globals, field_globals};
 use crate::loadable_step::{LoadablePlanKey, LoadableStep};
 use crate::record_plan_key::{Reader, RecordPlanKey, RecordPlanReader};
 use crate::schema::loadable_literals;
@@ -192,10 +192,8 @@ pub fn composed_selection_set<TProfile: CompilationProfile>(
     let mut received = received_values(db, client, field, arguments.as_slice())?
         .into_iter()
         .collect::<BTreeMap<_, _>>();
-    if let Some(declaration) = declaration_of_field(db, client, field) {
-        let globals = declaration.globals.iter();
-        received.extend(globals.map(|(name, _)| global_value(name.dereference())));
-    }
+    let globals = field_globals(db, client, field).iter();
+    received.extend(globals.map(|(name, _)| global_value(name.dereference())));
     selectable_reader_selection_set(db, client, field)
         .clone_err()?
         .as_ref()

@@ -43,36 +43,36 @@ pub(crate) fn declared_globals<TProfile: CompilationProfile>(
         })
 }
 
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) struct DeclarationOfField {
-    pub(crate) globals: BTreeSet<(VariableName, IsoType)>,
-    pub(crate) selected_fields: BTreeSet<SelectableKey>,
-}
-
-/// Equal after an edit of the literal that changes neither.
+/// The globals that the parameters of `field` and of each `fn` in its selection
+/// set declare. Empty for a field that nothing defines.
 #[memo]
-pub(crate) fn declaration_of_field<TProfile: CompilationProfile>(
+pub(crate) fn field_globals<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<DeclarationOfField> {
-    if let SelectableDefinition::Plugin(field) = field_definition(db, client, field).ok()? {
+) -> BTreeSet<(VariableName, IsoType)> {
+    if let Ok(SelectableDefinition::Plugin(field)) = field_definition(db, client, field) {
         let parameters = field.parameters.iter();
-        let globals = parameters
+        return parameters
             .filter(|parameter| matches!(parameter.source, ParameterSource::Global))
-            .map(|parameter| (parameter.name, parameter.type_.clone()));
-        return DeclarationOfField {
-            globals: globals.collect(),
-            selected_fields: BTreeSet::new(),
-        }
-        .wrap_some();
+            .map(|parameter| (parameter.name, parameter.type_.clone()))
+            .collect();
     }
-    let text = field_literal(db, client, field)?.text;
-    DeclarationOfField {
-        globals: declared_globals(db, client, text).collect(),
-        selected_fields: selected_fields(db, client, text.to_owned()).clone(),
-    }
-    .wrap_some()
+    field_literal(db, client, field)
+        .into_iter()
+        .flat_map(|literal| declared_globals(db, client, literal.text))
+        .collect()
+}
+
+/// The fields that the literal of `field` selects at any depth.
+#[memo]
+pub(crate) fn fields_selected_by<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> BTreeSet<SelectableKey> {
+    field_literal(db, client, field)
+        .map_or_default(|literal| selected_fields(db, client, literal.text.to_owned()).clone())
 }
 
 /// Maps each field that reaches a global to the globals that it reaches: those
@@ -85,25 +85,18 @@ fn reachable_globals_by_field<TProfile: CompilationProfile>(
 ) -> BTreeMap<SelectableKey, BTreeMap<(VariableName, IsoType), SelectableKey>> {
     let mut declared_by = BTreeMap::<_, Vec<_>>::new();
     let mut selected_by = BTreeMap::<_, Vec<_>>::new();
-    declared_field_keys(db, client)
+    let fields = declared_field_keys(db, client)
         .iter()
         .chain(selected_plugin_fields(db, client))
-        .copied()
-        .filter_map(|field| {
-            let declaration = declaration_of_field(db, client, field).as_ref()?;
-            (field, declaration).wrap_some()
-        })
-        .for_each(|(field, declaration)| {
-            declaration.globals.iter().for_each(|global| {
-                declared_by.entry(global).or_default().push(field);
-            });
-            declaration.selected_fields.iter().for_each(|selected| {
-                selected_by
-                    .entry(selected.dereference())
-                    .or_default()
-                    .push(field);
-            });
-        });
+        .copied();
+    for field in fields {
+        for global in field_globals(db, client, field) {
+            declared_by.entry(global).or_default().push(field);
+        }
+        for selected in fields_selected_by(db, client, field) {
+            selected_by.entry(selected).or_default().push(field);
+        }
+    }
     let mut reachable = BTreeMap::<_, BTreeMap<_, _>>::new();
     declared_by
         .into_iter()
