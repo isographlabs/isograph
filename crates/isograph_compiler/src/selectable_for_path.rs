@@ -15,12 +15,11 @@ use span::WithSpan;
 use crate::declaration::resolve_type_with;
 use crate::directive_set::Directive;
 use crate::entity_definition::declared_type;
-use crate::field_declaration::{field_declaration_diagnostic, selected_target};
+use crate::field_declaration::{declared_parent, field_declaration_diagnostic, selected_target};
 use crate::resolve_selection::{
     SelectedField, SelectionDetails, bind_written_arguments, field_key, resolve_variant,
     selected_field, selection_details, wildcard_payload,
 };
-use crate::selectable_definition::SelectableDefinition;
 use crate::type_parameter_for_path::{type_parameters_around_value, type_parameters_in_scope};
 use crate::validation::{ParentType, SelectableKey, no_target_message};
 use crate::{
@@ -272,7 +271,7 @@ fn new_selection_set_record<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<IsoType> {
     let record = match set.parent.reference() {
         SelectionSetParent::SelectableDeclaration(declaration) => {
-            SelectableDefinition::Field(declaration.inner).parent(db, client)?
+            declared_parent(db, client, declaration.inner)?
         }
         SelectionSetParent::VariantSelection(selection) => {
             let parent = item_record(db, client, selection.parent.reference(), records, visit)?;
@@ -409,9 +408,7 @@ pub fn selectable_for_selectable_name_path<TProfile: CompilationProfile>(
     client: ClientId,
     selectable_name_path: &SelectableNameWrapperPath<'_>,
 ) -> DiagnosticResult<SelectableKey> {
-    let definition = SelectableDefinition::Field(selectable_name_path.parent.inner);
-    definition
-        .parent(db, client)
+    declared_parent(db, client, selectable_name_path.parent.inner)
         .map(|parent| field_key(selectable_name_path.inner.0, parent.reference()))
 }
 

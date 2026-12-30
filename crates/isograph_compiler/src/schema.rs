@@ -512,9 +512,7 @@ fn selectable_of_declaration(
     }
 }
 
-pub(crate) fn selectable_kind_of_declaration(
-    definition: SelectableDefinition<'_>,
-) -> SelectableKind {
+fn selectable_kind_of_declaration(definition: SelectableDefinition<'_>) -> SelectableKind {
     match definition {
         SelectableDefinition::Field(field) => match field.target_type.as_ref() {
             None => SelectableKind::Opaque,

@@ -3,11 +3,11 @@ use std::cmp::Ordering;
 use common_lang_types::{EntityName, SelectableName};
 use intern::InternId;
 use iso_types::{IsoType, ParentKey, ParentKeyId, parent_key};
+use isograph_parser::{SelectableDeclaration, canonical_type};
 use prelude::Postfix;
 use serde::{Serialize, Serializer};
 
 use crate::field_declaration::field_parent;
-use crate::selectable_definition::SelectableDefinition;
 use crate::{ClientId, CompilationProfile, IsographDb};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, serde::Serialize)]
@@ -38,9 +38,10 @@ pub(crate) fn field_key(selectable: SelectableName, parent: &IsoType) -> Selecta
 #[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
 pub struct WrittenFieldName(String);
 
-impl From<SelectableDefinition<'_>> for WrittenFieldName {
-    fn from(definition: SelectableDefinition<'_>) -> Self {
-        Self(definition.to_string())
+impl From<&SelectableDeclaration> for WrittenFieldName {
+    fn from(declaration: &SelectableDeclaration) -> Self {
+        let parent = canonical_type(declaration.parent_type.item.reference());
+        Self(format!("{parent}.{}", declaration.name.item.0))
     }
 }
 
@@ -58,18 +59,18 @@ pub fn written_field_name<TProfile: CompilationProfile>(
     })
 }
 
-/// The name of `selected` in an error of `definition`, which declares `field`.
-/// A second definition of a field can write other type parameters than the
+/// The name of `selected` in an error of `declaration`, which declares `field`.
+/// A second declaration of a field can write other type parameters than the
 /// first.
-pub(crate) fn field_name_in_definition<TProfile: CompilationProfile>(
+pub(crate) fn field_name_in_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-    definition: SelectableDefinition<'_>,
+    declaration: &SelectableDeclaration,
     selected: SelectableKey,
 ) -> WrittenFieldName {
     if selected == field {
-        definition.to()
+        declaration.to()
     } else {
         written_field_name(db, client, selected)
     }

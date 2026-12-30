@@ -14,13 +14,12 @@ use span::{WithSpan, WithSpanPostfix};
 use crate::declaration::{check_type, invalid_type, type_parameter_names, unparsed_type};
 use crate::directive_set::written_description;
 use crate::entity_definition::declared_type_parameters;
-use crate::field_declaration::{field_parameters, parameter_names, parent_parameters};
+use crate::field_declaration::{declared_parent, field_parameters, parameter_names};
 use crate::plugin::{FieldParameter, PluginFieldId, plugin_field};
 use crate::resolve_selection::record_type;
 use crate::schema::{declared_keys, literal_item};
 use crate::{
-    ClientId, CompilationProfile, FieldOwner, IsographDb, LiteralId,
-    SelectableDeclarationDirectiveSet,
+    ClientId, CompilationProfile, IsographDb, LiteralId, SelectableDeclarationDirectiveSet,
 };
 
 /// Where a selectable is defined. The order is the order of the definitions:
@@ -130,19 +129,6 @@ impl<'db> SelectableDefinition<'db> {
         }
     }
 
-    /// The parent as it is written. Its type arguments are not read.
-    pub(crate) fn owner(self) -> FieldOwner {
-        let name = self.parent_name();
-        let parameter = name.unchecked_conversion::<TypeParameterName>();
-        match self {
-            Self::Field(_) if parent_parameters(self).contains(parameter.reference()) => {
-                FieldOwner::EveryType
-            }
-            Self::Field(_) | Self::Member(_) => FieldOwner::Entity(name),
-            Self::Plugin(field) => field.parent.to(),
-        }
-    }
-
     /// The type of the parent. Its type parameters stay parameters.
     pub(crate) fn parent<TProfile: CompilationProfile>(
         self,
@@ -150,12 +136,7 @@ impl<'db> SelectableDefinition<'db> {
         client: ClientId,
     ) -> DiagnosticResult<IsoType> {
         match self {
-            Self::Field(field) => record_type(
-                db,
-                client,
-                parent_parameters(self).as_slice(),
-                field.parent_type.reference(),
-            ),
+            Self::Field(field) => declared_parent(db, client, field),
             Self::Member((entity, _)) => {
                 let parameters = declared_type_parameters(entity).map_err(|()| unparsed_type())?;
                 IsoType::Entity(EntityType::declared(

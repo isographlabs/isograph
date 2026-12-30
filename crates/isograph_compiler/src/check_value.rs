@@ -3,16 +3,17 @@ use crate::entity_definition::{
     declared_type, declared_variant, entity_body, entity_is_defined, entity_keyword,
     record_key_type, variant_payload, wrapper_payload,
 };
+use crate::field_key::WrittenFieldName;
 use crate::validation::{extra_argument_removal, unique_declaration};
 use crate::{
     ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, EntityKeyword, IsographDb,
-    LiteralSpan, SelectableDefinition, SelectableKey, field_argument_names, written_field_name,
+    LiteralSpan, SelectableKey, field_argument_names, written_field_name,
 };
 use common_lang_types::{Diagnostic, IsographDirectiveName, VariableName};
 use indexmap::set::Slice;
 use iso_types::{EntityType, Parameter, TypeParameterName};
 use iso_value_check::{Constructor, ValueError, WrittenValueType};
-use isograph_parser::{ArgumentList, CloseBracket, Selection, ValueType};
+use isograph_parser::{ArgumentList, CloseBracket, SelectableDeclaration, Selection, ValueType};
 use prelude::Postfix;
 use span::{Span, WithSpan};
 
@@ -46,11 +47,11 @@ pub(crate) enum EnclosingSets {
 }
 
 /// The declaration that a selection is part of, as an error names it.
-#[derive(Clone, Copy, Debug, strum::Display)]
+#[derive(Clone, Copy, Debug, derive_more::Display)]
 pub(crate) enum SelectionOwner<'a> {
-    #[strum(to_string = "{0}")]
-    Field(SelectableDefinition<'a>),
-    #[strum(to_string = "fn")]
+    #[display("{}", WrittenFieldName::from(*_0))]
+    Field(&'a SelectableDeclaration),
+    #[display("fn")]
     Loadable,
 }
 

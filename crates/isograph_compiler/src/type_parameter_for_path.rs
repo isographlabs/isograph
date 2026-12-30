@@ -116,7 +116,7 @@ pub(crate) fn undeclared_variable(path: &VariableNameWrapperPath<'_>) -> Option<
 
 /// A declaration whose parameters its selection can use.
 #[derive(Clone, Copy)]
-enum SelectingDeclaration<'p, 'a> {
+pub(crate) enum SelectingDeclaration<'p, 'a> {
     Selectable(&'a SelectableDeclaration),
     Loadable(&'p LoadableDeclarationPath<'a>),
 }
@@ -161,7 +161,7 @@ impl<'a> SelectingDeclaration<'_, 'a> {
         self.variables().wrap_some()
     }
 
-    fn declared_type_parameters(
+    pub(crate) fn declared_type_parameters(
         self,
     ) -> impl Iterator<Item = &'a WithSpan<TypeParameterNameWrapper>> {
         let (of_parent, own) = match self {

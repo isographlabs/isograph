@@ -3,15 +3,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use common_lang_types::{Diagnostic, VariableName};
 use isograph_parser::{
     ArgumentPath, IsographResolutionNode as Node, NonConstantValueParent, ParsedIsoLiteral,
-    VariableNameWrapperParent, WrappedValueParent,
+    SelectableDeclaration, VariableNameWrapperParent, WrappedValueParent,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
 use crate::field_declaration::field_literal;
-use crate::field_key::field_name_in_definition;
-use crate::selectable_definition::SelectableDefinition;
+use crate::field_key::field_name_in_declaration;
 use crate::selectable_for_path::parameter_for_argument;
 use crate::self_selection::ways_back;
 use crate::type_parameter_for_path::field_variable_for_path;
@@ -47,7 +46,7 @@ pub(crate) fn growing_argument_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-    definition: SelectableDefinition<'_>,
+    declaration: &SelectableDeclaration,
     parsed: &ParsedIsoLiteral,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
@@ -62,10 +61,11 @@ pub(crate) fn growing_argument_errors<TProfile: CompilationProfile>(
         let routes = parameter_routes(db, client, FieldParameter { field, name });
         if let Some(route) = routes.get(receiver.reference()) {
             let field_name =
-                |selected| field_name_in_definition(db, client, field, definition, selected);
+                |selected| field_name_in_declaration(db, client, field, declaration, selected);
+            let declared = field_name(field);
             report(Diagnostic::new(
                 format!(
-                    "`{definition}` reaches itself with a larger argument: `{definition}` selects `{}` with `{name}` inside a list, a record or a payload{}.",
+                    "`{declared}` reaches itself with a larger argument: `{declared}` selects `{}` with `{name}` inside a list, a record or a payload{}.",
                     field_name(receiver.field),
                     route_text(route, field_name)
                 ),

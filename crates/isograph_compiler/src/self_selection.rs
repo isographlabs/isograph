@@ -3,14 +3,13 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
 use common_lang_types::Diagnostic;
 use iso_types::IsoType;
-use isograph_parser::{Selection, SelectionSet};
+use isograph_parser::{SelectableDeclaration, Selection, SelectionSet};
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::field_declaration::field_literal;
-use crate::field_key::field_name_in_definition;
+use crate::field_key::field_name_in_declaration;
 use crate::resolve_selection::selected_field;
-use crate::selectable_definition::SelectableDefinition;
 use crate::{
     ClientId, CompilationProfile, IsographDb, LiteralSpan, SelectableKey, WrittenFieldName,
     field_parent,
@@ -34,12 +33,13 @@ fn route_text(
 }
 
 /// `report` receives an error at each selection in `selection_set`, the set of
-/// the declaration of `field`, that leads back to `field` on the same record.
+/// `declaration`, which declares `field`, that leads back to `field` on the
+/// same record.
 pub(crate) fn self_selection_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-    definition: SelectableDefinition<'_>,
+    declaration: &SelectableDeclaration,
     record: &IsoType,
     selection_set: &SelectionSet,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
@@ -48,15 +48,20 @@ pub(crate) fn self_selection_errors<TProfile: CompilationProfile>(
     if routes.is_empty() {
         return;
     }
+    let name = WrittenFieldName::from(declaration);
     selection_set.fields_on_record().for_each(|selection| {
         if let Some(selected) = field_on_record(db, client, record, selection)
             && let Some(route) = routes.get(selected.reference())
         {
             report(Diagnostic::new(
                 format!(
-                    "`{definition}` selects itself on the same record: `{definition}`{}.",
-                    route_text(route, |selected| field_name_in_definition(
-                        db, client, field, definition, selected
+                    "`{name}` selects itself on the same record: `{name}`{}.",
+                    route_text(route, |selected| field_name_in_declaration(
+                        db,
+                        client,
+                        field,
+                        declaration,
+                        selected
                     ))
                 ),
                 LiteralSpan(selection.name.location),

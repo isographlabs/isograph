@@ -1,18 +1,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName};
+use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName, TypeParameterName};
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
-use isograph_parser::IsoLiteralItem;
+use isograph_parser::{IsoLiteralItem, SelectableDeclaration};
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::directive_set::readonly_directive_of;
 use crate::entity_definition::EntityDefinitionId;
 use crate::plugin::{plugin_definitions, plugin_field, plugin_field_names, plugin_names};
-use crate::selectable_definition::{
-    SelectableDefinition, SelectableDefinitionId, definitions_in_item,
-};
+use crate::schema::declared_keys;
+use crate::selectable_definition::SelectableDefinitionId;
+use crate::type_parameter_for_path::parameters;
 use crate::{
     ClientId, CompilationProfile, FieldOwner, IsographDb, LiteralId, iso_literals_in_file,
     parsed_iso_literal, source_file_paths,
@@ -242,6 +242,19 @@ pub(crate) fn field_names_ignoring_case<TProfile: CompilationProfile>(
     ignoring_case(names.get(lowercase(name).reference()), name)
 }
 
+/// The parent as it is written. Its type arguments are not read.
+fn declared_owner(declaration: &SelectableDeclaration) -> FieldOwner {
+    let name = declaration.parent_name().item.0;
+    let parameter = name.unchecked_conversion::<TypeParameterName>();
+    if parameters(declaration.parent_type_parameters.as_ref())
+        .any(|declared| declared.item.0 == parameter)
+    {
+        FieldOwner::EveryType
+    } else {
+        FieldOwner::Entity(name)
+    }
+}
+
 #[memo]
 fn declarations_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -272,15 +285,15 @@ fn declarations_in_file<TProfile: CompilationProfile>(
                         EntityDefinitionId::Literal(id)
                     };
                     declarations.entities.push((entity, definition));
-                    let members = definitions_in_item(item);
-                    declarations
-                        .members
-                        .extend(members.map(|member| (entity, member.item.name(), id)));
+                    let keys = declared_keys(declaration);
+                    declarations.members.extend(
+                        keys.map(|key| (entity, key.key.item.0.unchecked_conversion(), id)),
+                    );
                 }
                 IsoLiteralItem::Selectable(declaration) => {
-                    let definition = SelectableDefinition::Field(declaration);
-                    let name = definition.name();
-                    declarations.fields.push((definition.owner(), name, id));
+                    let name = declaration.name.item.0;
+                    let owner = declared_owner(declaration);
+                    declarations.fields.push((owner, name, id));
                 }
                 IsoLiteralItem::Loadable(_) => declarations.loadables.push(id),
             }

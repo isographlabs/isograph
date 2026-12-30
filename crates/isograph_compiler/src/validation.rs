@@ -45,6 +45,7 @@ use crate::declaration_index::{
     definitions_of_entity, entity_names_ignoring_case, field_names_ignoring_case,
 };
 use crate::directive_set::{is_global, provided_directive_of};
+use crate::entity_definition::declared_type;
 use crate::field_declaration::{argument_definitions, field_header_check, field_literal, mentions};
 use crate::field_key::FieldOwner;
 use crate::globals::{global_type, reachable_globals};
@@ -54,18 +55,18 @@ use crate::resolve_selection::{
     definitions_of_field, definitions_on, earlier_definitions, enum_variants, field_key,
     resolve_selection, resolve_variant, wildcard_payload,
 };
-use crate::schema::{EntityKeyword, keyword_of_declaration, literal_context, literal_item};
-use crate::selectable_definition::{
-    SelectableDefinitionId, definition_with_id, definitions_in_item,
+use crate::schema::{
+    EntityKeyword, declared_keys, keyword_of_declaration, literal_context, literal_item,
 };
+use crate::selectable_definition::SelectableDefinitionId;
 use crate::self_selection::self_selection_errors;
 use crate::type_parameter_for_path::{
     parameter_uses, parameters, parsed_variables, undeclared_variable,
 };
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, FileSpan, IsographDb, LiteralEdit, LiteralId,
-    LiteralSpan, QuickFix, SelectableDefinition, iso_literal, iso_literal_starts_in_file,
-    parsed_iso_literal, written_field_name,
+    LiteralSpan, QuickFix, iso_literal, iso_literal_starts_in_file, parsed_iso_literal,
+    written_field_name,
 };
 
 /// What a list of directives stands on.
@@ -179,9 +180,15 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
     let errors: ValidationErrors<'a> = match item {
         IsoLiteralItem::Entity(declaration) => {
             let duplicate = duplicate_entity_error(db, literal, declaration.name);
-            let members = if duplicate.is_none() {
-                definitions_in_item(item)
-                    .flat_map(|member| repeated_definition_errors(db, literal, member))
+            let members = if duplicate.is_none()
+                && let Some(parent) = declared_type(db, client, declaration.name.item.0)
+            {
+                let parent = IsoType::Entity(parent.clone());
+                declared_keys(declaration)
+                    .flat_map(|key| {
+                        let name = key.key.map(|key| key.0.unchecked_conversion());
+                        repeated_definition_errors(db, literal, parent.reference(), name)
+                    })
                     .collect()
             } else {
                 Vec::new()
@@ -643,20 +650,18 @@ fn entity_case_error<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The errors of `definition`, which `literal` has, when an earlier definition
-/// has its name, or a name on the same entity that differs only in case.
+/// The errors of the definition of `name` on `parent` in `literal`, when an
+/// earlier definition has its name, or a name on the same entity that differs
+/// only in case.
 fn repeated_definition_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
-    definition: WithSpan<SelectableDefinition<'_>>,
+    parent: &IsoType,
+    name: WithSpan<SelectableName>,
 ) -> Vec<Diagnostic<LiteralSpan>> {
-    let location = LiteralSpan(definition.location);
-    let definition = definition.item;
-    let name = definition.name();
-    let Ok(parent) = definition.parent(db, literal.client) else {
-        return Vec::new();
-    };
-    let key = field_key(name, parent.reference());
+    let location = LiteralSpan(name.location);
+    let name = name.item;
+    let key = field_key(name, parent);
     let error =
         |message: String, earlier: SelectableDefinitionId, name: SelectableName| match earlier {
             SelectableDefinitionId::Plugin(PluginFieldId { plugin, .. }) => Diagnostic::new(
@@ -668,9 +673,9 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
                 ..Diagnostic::new(message, location)
             },
         };
-    let duplicates = earlier_definitions(db, literal, parent.reference(), name)
+    let duplicates = earlier_definitions(db, literal, parent, name)
         .map(|earlier| {
-            let message = format!("Field `{definition}` is defined more than once.");
+            let message = format!("Field `{parent}.{name}` is defined more than once.");
             error(message, earlier, name)
         })
         .collect::<Vec<_>>();
@@ -681,13 +686,12 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
     fields_ignoring_case(db, literal.client, key.entity(), name)
         .take_while(|definition| definition.dereference() != (key, id))
         .find(|(other, _)| other.selectable != name)
-        .and_then(|(other, earlier)| {
-            let name = other.selectable;
-            let other = definition_with_id(db, literal.client, earlier, name)?;
+        .map(|(other, earlier)| {
             let message = format!(
-                "The names of the fields `{definition}` and `{other}` differ only in case."
+                "The names of the fields `{parent}.{name}` and `{}` differ only in case.",
+                written_field_name(db, literal.client, other)
             );
-            error(message, earlier, name).wrap_some()
+            error(message, earlier, other.selectable)
         })
         .into_iter()
         .collect()
@@ -735,18 +739,11 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     let (parent, parameters) = field_header_check(db, client, declaration, &mut |error| {
         problems.push(error);
     });
-    let definition = SelectableDefinition::Field(declaration);
-    let name = declaration.name.item.0;
-    let key = parent.as_ref().map_or_else(
-        || SelectableKey::bare(declaration.parent_name().item.0, name),
-        |parent| field_key(name, parent),
-    );
-    problems.extend(repeated_definition_errors(
-        db,
-        literal,
-        definition.with_span(declaration.name.location),
-    ));
-    let owner = SelectionOwner::Field(definition);
+    if let Some(parent) = parent.as_ref() {
+        let name = declaration.name.map(|name| name.0);
+        problems.extend(repeated_definition_errors(db, literal, parent, name));
+    }
+    let owner = SelectionOwner::Field(declaration);
     let variables = declaration.variable_definitions.as_ref();
     duplicate_argument_definition_errors(owner, &[], variables).for_each(|(error, annotation)| {
         problems.push(error);
@@ -800,16 +797,17 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             selection_set.item.reference(),
             &mut |error| problems.push(error),
         );
+        let key = field_key(declaration.name.item.0, parent.reference());
         self_selection_errors(
             db,
             client,
             key,
-            definition,
+            declaration,
             parent.reference(),
             selection_set.item.reference(),
             &mut |error| problems.push(error),
         );
-        growing_argument_errors(db, client, key, definition, parsed, &mut |error| {
+        growing_argument_errors(db, client, key, declaration, parsed, &mut |error| {
             problems.push(error);
         });
     }
@@ -1129,7 +1127,7 @@ fn validate_selection<TProfile: CompilationProfile>(
     let span = selection.location;
     let selection = selection.item;
     let declared = match (scope.owner, parent.type_source) {
-        (SelectionOwner::Field(definition), None) => definition.name().wrap_some(),
+        (SelectionOwner::Field(declaration), None) => declaration.name.item.0.wrap_some(),
         _ => None,
     };
     let complete_selection = surroundings.extra.is_none().to_option().map(|()| selection);

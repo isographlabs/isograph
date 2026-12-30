@@ -1,4 +1,4 @@
-use crate::type_parameter_for_path::{parameters, parsed_variables};
+use crate::type_parameter_for_path::{SelectingDeclaration, parameters, parsed_variables};
 pub use iso_value_check::{
     ArgumentDefinition, ArgumentValue, ObjectArgumentValue, ParameterSource, VariantArgumentValue,
     WrapperArgumentValue,
@@ -105,6 +105,19 @@ pub(crate) fn parent_parameters(
 ) -> IndexSet<TypeParameterName> {
     let (Ok(names) | Err(names)) = definition.parent_type_parameters();
     names
+}
+
+/// The type of the parent. Its type parameters stay parameters.
+pub(crate) fn declared_parent<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    declaration: &SelectableDeclaration,
+) -> DiagnosticResult<IsoType> {
+    let type_parameters = parameters(declaration.parent_type_parameters.as_ref())
+        .map(|parameter| parameter.item.0)
+        .collect::<IndexSet<_>>();
+    let parent = declaration.parent_type.reference();
+    record_type(db, client, type_parameters.as_slice(), parent)
 }
 
 pub(crate) fn field_parameters(
@@ -324,12 +337,16 @@ pub fn target_detail_of_declaration<TProfile: CompilationProfile>(
     declaration: &SelectableDeclaration,
 ) -> Option<String> {
     let target = declaration.target_type.as_ref()?.as_ref().ok()?;
-    if let Some(Ok(_)) = target.item.arguments.as_ref()
-        && let Ok(Some(resolved)) = SelectableDefinition::Field(declaration).type_(db, client)
-    {
-        return resolved.to_string().wrap_some();
-    }
-    target.item.name.item.0.to_string().wrap_some()
+    let type_parameters = SelectingDeclaration::Selectable(declaration)
+        .declared_type_parameters()
+        .map(|parameter| parameter.item.0)
+        .collect::<IndexSet<_>>();
+    record_type(db, client, type_parameters.as_slice(), target)
+        .map_or_else(
+            |_| target.item.name.item.0.to_string(),
+            |target| target.to_string(),
+        )
+        .wrap_some()
 }
 
 /// The record that a selection set on `field` reads. `None` when the field has
@@ -627,7 +644,7 @@ fn parameter_source(parameter: &VariableDeclaration) -> DiagnosticResult<Paramet
     })
 }
 
-fn unparsed_argument_definition(owner: SelectionOwner<'_>) -> Diagnostic {
+fn unparsed_argument_definition(owner: impl std::fmt::Display) -> Diagnostic {
     Diagnostic::new(
         format!("An argument definition of `{owner}` did not parse."),
         None,
@@ -642,8 +659,8 @@ pub fn field_argument_names<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<Vec<(VariableName, ParameterSource)>> {
     let definitions = field_argument_definitions(db, client, field).clone_err()?;
     if definitions.len() != field_parameter_signatures(db, client, field).len() {
-        let owner = SelectionOwner::Field(field_definition(db, client, field)?);
-        return unparsed_argument_definition(owner).wrap_err();
+        let field = written_field_name(db, client, field);
+        return unparsed_argument_definition(field).wrap_err();
     }
     definitions
         .iter()
@@ -678,11 +695,13 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     let Some(selection_set) = item.selection_set.as_ref() else {
         return None.wrap_ok();
     };
-    let definition = SelectableDefinition::Field(item);
-    let parameters = field_parameters(definition);
+    let type_parameters = SelectingDeclaration::Selectable(item)
+        .declared_type_parameters()
+        .map(|parameter| parameter.item.0)
+        .collect::<IndexSet<_>>();
     let scope = Scope {
-        owner: SelectionOwner::Field(definition),
-        type_parameters: parameters.as_slice(),
+        owner: SelectionOwner::Field(item),
+        type_parameters: type_parameters.as_slice(),
         variables: field_argument_definitions(db, client, field).clone_err()?,
         enclosing_sets: EnclosingSets::EachIsClosed,
     };
