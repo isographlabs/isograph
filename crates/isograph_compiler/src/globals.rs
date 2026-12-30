@@ -9,10 +9,11 @@ use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::directive_set::is_global;
-use crate::field_declaration::{field_literal, global_parameters};
+use crate::field_declaration::field_literal;
 use crate::project_graph::{selected_fields, selected_plugin_fields};
 use crate::resolve_selection::record_type;
 use crate::schema::declared_field_keys;
+use crate::selectable_definition::global_parameters;
 use crate::{ClientId, CompilationProfile, IsographDb, SelectableKey, parsed_iso_literal};
 
 /// `None` for a parameter without `@global` and for one whose type does not

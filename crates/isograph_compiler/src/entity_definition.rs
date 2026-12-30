@@ -19,11 +19,11 @@ use crate::declaration::{
 };
 use crate::declaration_index::definitions_of_entity;
 use crate::directive_set::{RecordKeyDirectiveSet, record_key_directive_set, written_description};
-use crate::field_declaration::parameter_names;
 use crate::schema::{
     CompletionCandidate, EntityKeyword, EntityLiteral, VariantCandidate, literal_item, member_key,
     unknown_entity_diagnostic,
 };
+use crate::selectable_definition::parameter_names;
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralId, SelectableKey};
 
 /// Where an entity is defined. The order is the order of the definitions: the

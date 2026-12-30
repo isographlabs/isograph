@@ -24,13 +24,13 @@ use crate::entity_definition::{
     KeySignature, declared_type, entity_definitions, variant_candidate, variant_payload,
     variants_for_entity,
 };
-use crate::field_declaration::{field_definition, field_function, field_type, selected_type};
+use crate::field_declaration::selected_type;
 use crate::resolve_selection::{
     SelectedField, definitions_of_field, field_key, first_field_parents, selected_field,
 };
 use crate::selectable_definition::{
     SelectableDefinition, SelectableDefinitionId, SelectableFunction, definitions_in_item,
-    written_name,
+    field_function, field_type, selectable_named,
 };
 use crate::validation::SelectableKey;
 use crate::{
@@ -233,15 +233,6 @@ pub fn member_key<TProfile: CompilationProfile>(
 
 pub(crate) fn unknown_entity_diagnostic(entity: EntityName) -> Diagnostic {
     Diagnostic::new(unknown_entity_message(entity), None)
-}
-
-#[memo]
-pub fn selectable_named<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    key: SelectableKey,
-) -> DiagnosticResult<Selectable> {
-    field_definition(db, client, key).map(|definition| selectable_of_declaration(key, definition))
 }
 
 #[memo]
@@ -498,36 +489,6 @@ pub(crate) fn literal_item<TProfile: CompilationProfile>(
         item: parsed.declaration()?,
     }
     .wrap_some()
-}
-
-fn selectable_of_declaration(
-    key: SelectableKey,
-    definition: SelectableDefinition<'_>,
-) -> Selectable {
-    Selectable {
-        key,
-        parent_entity: definition.parent_name(),
-        description: definition.description(),
-        kind: selectable_kind_of_declaration(definition),
-    }
-}
-
-fn selectable_kind_of_declaration(definition: SelectableDefinition<'_>) -> SelectableKind {
-    match definition {
-        SelectableDefinition::Field(field) => match field.target_type.as_ref() {
-            None => SelectableKind::Opaque,
-            Some(target) => {
-                SelectableKind::To(target.as_ref().ok().map(|target| target.item.name.item.0))
-            }
-        },
-        SelectableDefinition::Member((_, member)) => {
-            SelectableKind::To(member.type_.item.name.item.0.wrap_some())
-        }
-        SelectableDefinition::Plugin(field) => match field.target {
-            None => SelectableKind::Opaque,
-            Some(target) => SelectableKind::To(written_name(target).wrap_some()),
-        },
-    }
 }
 
 #[cfg(test)]

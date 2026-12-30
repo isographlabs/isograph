@@ -16,11 +16,10 @@ use serde::de::DeserializeOwned;
 use crate::database::DiskFile;
 use crate::declaration::check_type;
 use crate::declaration_index::{lowercase, names_by_key};
-use crate::field_declaration::field_parameters;
 use crate::project_config::{compiler_config, config_directory};
 use crate::resolve_selection::definition_with_key;
 use crate::selectable_definition::{
-    SelectableDefinition, SelectableDefinitionId, definition_with_id,
+    SelectableDefinition, SelectableDefinitionId, definition_with_id, field_parameters,
 };
 use crate::{
     ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, ParameterSource,

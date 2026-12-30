@@ -123,7 +123,7 @@ pub fn fields_on(record: &IsoType) -> impl Iterator<Item = SelectedField>;
 The other questions take the key:
 
 ```rust
-// from crates/isograph_compiler/src/field_declaration.rs
+// from crates/isograph_compiler/src/selectable_definition.rs
 /// The record that a selection set on the field reads. `None` when the field
 /// has no `to`. `Some(Err(_))` when the type after `to` has an error. For a key
 /// of the type `Array<X>` this is `X`.
@@ -136,13 +136,14 @@ pub fn field_type_parameters(field: SelectableKey) -> DiagnosticResult<FieldType
 pub fn field_argument_definitions(field: SelectableKey) -> DiagnosticResult<Vec<ArgumentDefinition>>;
 #[memo]
 pub fn field_directive_set(field: SelectableKey) -> DiagnosticResult<SelectableDeclarationDirectiveSet>;
-#[memo]
-pub fn field_parent(field: SelectableKey) -> DiagnosticResult<IsoType>;
 /// What a step of `field` calls: the function of the project, `selectMember`
 /// or `selectListMember`.
 #[memo]
 pub fn field_function(field: SelectableKey) -> DiagnosticResult<SelectableFunction>;
 
+// from crates/isograph_compiler/src/field_declaration.rs
+#[memo]
+pub fn field_parent(field: SelectableKey) -> DiagnosticResult<IsoType>;
 /// `field_target` with the bindings applied. `Some(Err(_))` also when the
 /// target contains a type parameter that has no binding.
 pub fn selected_target(selected: &SelectedField) -> Option<DiagnosticResult<IsoType>>;

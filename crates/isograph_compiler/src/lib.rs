@@ -54,8 +54,8 @@ pub use declaration::{
 };
 pub use directive_set::{
     Directive, DisposableDirectiveParameters, DisposableDirectiveSet, EmptyDirectiveSet,
-    SelectableDeclarationDirectiveSet, SourceDirective, SourcePosition, field_directive_set,
-    read_only_declaration, written_description, written_source,
+    SelectableDeclarationDirectiveSet, SourceDirective, SourcePosition, read_only_declaration,
+    written_description, written_source,
 };
 pub use entity_definition::{
     KeySignature, entity_body, entity_description, entity_keyword, key_signature, keys_for_entity,
@@ -68,14 +68,12 @@ pub use execution_plan::{
 };
 pub use expected_type::{entities_for_value, expected_type, variables_for_value};
 pub use field_declaration::{
-    ArgumentDefinition, ArgumentValue, CapturedVariable, FieldSelf, FieldTypeParameters,
-    LocalOrGlobal, NestedSelectionSet, ObjectArgumentValue, ParameterSignature, ParameterSource,
-    PlanVariable, ReaderBody, ReaderLoadable, ReaderMatch, ReaderSelection, ReaderSelectionItem,
+    ArgumentDefinition, ArgumentValue, CapturedVariable, FieldSelf, LocalOrGlobal,
+    NestedSelectionSet, ObjectArgumentValue, ParameterSignature, ParameterSource, PlanVariable,
+    ReaderBody, ReaderLoadable, ReaderMatch, ReaderSelection, ReaderSelectionItem,
     ReaderSelectionSet, ReaderVariant, RecordId, SelectedTarget, VariantArgumentValue,
-    WrapperArgumentValue, field_argument_definitions, field_argument_names,
-    field_declaration_diagnostic, field_function, field_header, field_literal_context,
-    field_parameter_signatures, field_parent, field_self, field_target, field_type,
-    field_type_parameters, parameter_signature, parameter_signatures, record_id_type,
+    WrapperArgumentValue, field_declaration_diagnostic, field_literal_context, field_parent,
+    field_self, parameter_signature, parameter_signatures, record_id_type,
     selectable_reader_selection_set, target_detail_of_declaration,
 };
 pub use field_key::{FieldOwner, WrittenFieldName, written_field_name};
@@ -112,10 +110,15 @@ pub use schema::{
     VariantCandidate, declared_field_keys, embedded_entity_names, entity_definition_locations,
     entity_literal_context, entity_names, key_signature_of_declaration, keyword_of_declaration,
     literal_context, loadable_literals, loadable_text, member_key, name_location,
-    selectable_definition_locations, selectable_kind, selectable_named, selectables_for_record,
-    variant_definitions, variant_signature, variant_signature_of_declaration, variants_for_record,
+    selectable_definition_locations, selectable_kind, selectables_for_record, variant_definitions,
+    variant_signature, variant_signature_of_declaration, variants_for_record,
 };
-pub use selectable_definition::{PluginField, SelectableDefinition, SelectableFunction};
+pub use selectable_definition::{
+    FieldTypeParameters, PluginField, SelectableDefinition, SelectableFunction,
+    field_argument_definitions, field_argument_names, field_directive_set, field_function,
+    field_header, field_parameter_signatures, field_target, field_type, field_type_parameters,
+    selectable_named,
+};
 pub use selectable_for_path::{
     LiteralRecords, RecordStep, entity_for_match_arms_path, entity_for_selection_set_path,
     for_each_path_with_records, item_context, item_context_with, parameter_for_argument,

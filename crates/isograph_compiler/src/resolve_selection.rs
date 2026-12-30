@@ -18,10 +18,10 @@ use crate::declaration_index::{definitions_of_name, owners_defining};
 use crate::entity_definition::{
     declared_variant, entity_body, entity_keyword, every_key_parsed, variant_payload,
 };
-use crate::field_declaration::{field_definition, selected_target, selected_type};
+use crate::field_declaration::{selected_target, selected_type};
 use crate::plugin::{plugin_config, plugin_names};
 use crate::schema::selectable_name_locations;
-use crate::selectable_definition::{SelectableDefinitionId, definition_with_id};
+use crate::selectable_definition::{SelectableDefinitionId, field_definition, field_parents};
 use crate::validation::{
     EnumSelection, NonEnumType, ParentType, ReplaceableSelection, expected_enum_message,
     field_to_create, selections_in_other_fields,
@@ -116,24 +116,6 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     }
     let payload = variant_payload(db, client, record, variant).ok()?;
     (record.name(), payload).wrap_some()
-}
-
-/// The parent type of each definition of `name` on `owner` or on a type
-/// parameter, in path order. `None` when the parent has an error.
-#[memo]
-pub(crate) fn field_parents<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    owner: FieldOwner,
-    name: SelectableName,
-) -> Vec<Option<IsoType>> {
-    definitions_of_name(db, client, owner, name)
-        .iter()
-        .map(|id| {
-            let definition = definition_with_id(db, client, id.dereference(), name)?;
-            definition.parent(db, client).ok()
-        })
-        .collect()
 }
 
 /// A field on a record.

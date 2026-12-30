@@ -10,7 +10,6 @@ use isograph_parser::{
     IsographFieldDirectiveList, NonConstantValue, ParsedIsoLiteral, RecordKeyDeclaration,
     VariableDeclaration, WrappedValue, items_that_parsed, positioned_items,
 };
-use pico_macros::memo;
 use prelude::Postfix;
 use serde::Deserialize;
 use serde::de::value::{
@@ -19,9 +18,7 @@ use serde::de::value::{
 use serde::de::{Deserializer, Error, IntoDeserializer, Visitor};
 use span::WithSpan;
 
-use crate::field_declaration::field_definition;
-use crate::selectable_definition::SelectableDefinition;
-use crate::{ArgumentDefinition, ClientId, CompilationProfile, IsographDb};
+use crate::ArgumentDefinition;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::IntoStaticStr)]
 #[strum(serialize_all = "lowercase", const_into_str)]
@@ -140,29 +137,6 @@ pub(crate) enum RecordKeyDirectiveSet {
     None,
 }
 
-#[memo]
-pub fn field_directive_set<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: crate::SelectableKey,
-) -> DiagnosticResult<SelectableDeclarationDirectiveSet> {
-    let definition = field_definition(db, client, field)?;
-    if let SelectableDefinition::Plugin(field) = definition {
-        return field.directive_set.wrap_ok();
-    }
-    let Some(list) = definition.directive_set() else {
-        return SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok();
-    };
-    let disposable = directive_parameters(list.item.reference(), Directive::Disposable.name())?;
-    match disposable {
-        Some(disposable) => {
-            SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet { disposable })
-        }
-        None => SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
-    }
-    .wrap_ok()
-}
-
 pub(crate) fn record_key_directive_set(
     key: &RecordKeyDeclaration,
 ) -> DiagnosticResult<RecordKeyDirectiveSet> {
@@ -206,7 +180,7 @@ pub fn written_source(
 /// The arguments of the directive `name`, as a struct with a member for each
 /// parameter. `None` when no directive has the name. Arguments past the last
 /// member are not read.
-fn directive_parameters<'de, T: Deserialize<'de>>(
+pub(crate) fn directive_parameters<'de, T: Deserialize<'de>>(
     directives: &'de IsographFieldDirectiveList,
     name: IsographDirectiveName,
 ) -> DiagnosticResult<Option<T>> {
@@ -417,9 +391,10 @@ mod tests {
 
     use super::{
         DisposableDirectiveSet, EmptyDirectiveSet, RecordKeyDirectiveSet,
-        SelectableDeclarationDirectiveSet, directive_parameters, field_directive_set,
-        record_key_directive_set, written_description,
+        SelectableDeclarationDirectiveSet, directive_parameters, record_key_directive_set,
+        written_description,
     };
+    use crate::field_directive_set;
     use crate::test_profile::{CLIENT, db_with, source_path};
 
     #[test]

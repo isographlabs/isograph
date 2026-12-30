@@ -11,18 +11,17 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::anonymous_field::anonymous_field;
-use crate::directive_set::field_directive_set;
 use crate::field_declaration::{
     ArgumentValue, CapturedVariable, FieldSelf, LocalOrGlobal, ObjectArgumentValue,
     ParameterSource, PlanVariable, ReaderBody, ReaderLoadable, ReaderMatch, ReaderSelection,
     ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, SelectedTarget, VariantArgumentValue,
-    WrapperArgumentValue, field_argument_names, field_self, loaded_alias,
-    selectable_reader_selection_set,
+    WrapperArgumentValue, field_self, loaded_alias, selectable_reader_selection_set,
 };
 use crate::globals::{declared_globals, field_globals};
 use crate::loadable_step::{LoadablePlanKey, LoadableStep};
 use crate::record_plan_key::{Reader, RecordPlanKey, RecordPlanReader};
 use crate::schema::loadable_literals;
+use crate::selectable_definition::{field_argument_names, field_directive_set};
 use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, IsographDb, NestedSelectionSet, SelectableDeclarationDirectiveSet,

@@ -15,8 +15,8 @@ use intern::string_key::Intern;
 use iso_types::{EntityType, IsoType, TypeParameterName};
 use isograph_parser::{
     ArmPattern, LoadableDeclaration, SelectableDeclaration, Selection, SelectionBody,
-    SelectionItem, SelectionSet, TypeAnnotation, TypeParameterList, VariableDeclaration,
-    VariableDeclarationList, canonical_type, complete, every_item, items_that_parsed,
+    SelectionItem, SelectionSet, TypeAnnotation, VariableDeclaration, VariableDeclarationList,
+    canonical_type, complete, every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -25,19 +25,17 @@ use span::WithSpan;
 use crate::check_value::{
     Callee, EnclosingSets, FieldCallee, Scope, SelectionOwner, check_arguments,
 };
-use crate::declaration::{
-    check_type, check_type_parameter, invalid_type, resolve_type_with, type_parameter_names,
-    unparsed_type,
-};
+use crate::declaration::{check_type_parameter, invalid_type, resolve_type_with};
 use crate::directive_set::{is_global, written_description};
 use crate::entity_definition::{id_member, record_key_type};
 use crate::resolve_selection::{
-    SelectedField, definition_with_key, enum_variants, field_key, field_parents, record_type,
-    resolve_selection, resolve_variant,
+    SelectedField, definition_with_key, enum_variants, field_key, record_type, resolve_selection,
+    resolve_variant,
 };
 use crate::schema::{FieldLiteral, LiteralContextOf, literal_context, literal_item};
 use crate::selectable_definition::{
-    SelectableDefinition, SelectableDefinitionId, SelectableFunction, definition_with_id,
+    SelectableDefinitionId, SelectableFunction, field_argument_definitions, field_function,
+    field_parents, field_target, field_type,
 };
 use crate::validation::{EnumSelection, ParentType, SelectableKey, TypeSource, no_target_message};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, written_field_name};
@@ -53,17 +51,6 @@ pub(crate) fn field_literal<TProfile: CompilationProfile>(
         return None;
     };
     literal_item(db, literal)?.field()
-}
-
-/// The first definition with the key `field`.
-pub(crate) fn field_definition<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-) -> DiagnosticResult<SelectableDefinition<'_>> {
-    definition_with_key(db, client, field)
-        .and_then(|id| definition_with_id(db, client, id, field.selectable))
-        .ok_or_else(|| field_declaration_diagnostic(field))
 }
 
 pub fn field_literal_context<TProfile: CompilationProfile>(
@@ -85,29 +72,6 @@ pub fn field_declaration_diagnostic(field: SelectableKey) -> Diagnostic {
     )
 }
 
-/// A name that both lists of a field declare is only in `parent`.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FieldTypeParameters {
-    pub parent: Box<Slice<TypeParameterName>>,
-    pub own: Box<Slice<TypeParameterName>>,
-}
-
-pub(crate) fn parameter_names(
-    list: Option<Result<&TypeParameterList, ()>>,
-) -> impl Iterator<Item = TypeParameterName> {
-    list.into_iter()
-        .flatten()
-        .flat_map(|list| items_that_parsed(list.0.reference()))
-        .map(|parameter| parameter.item.0)
-}
-
-pub(crate) fn parent_parameters(
-    definition: SelectableDefinition<'_>,
-) -> IndexSet<TypeParameterName> {
-    let (Ok(names) | Err(names)) = definition.parent_type_parameters();
-    names
-}
-
 /// The type of the parent. Its type parameters stay parameters.
 pub(crate) fn declared_parent<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -119,24 +83,6 @@ pub(crate) fn declared_parent<TProfile: CompilationProfile>(
         .collect::<IndexSet<_>>();
     let parent = declaration.parent_type.reference();
     record_type(db, client, type_parameters.as_slice(), parent)
-}
-
-pub(crate) fn field_parameters(
-    definition: SelectableDefinition<'_>,
-) -> IndexSet<TypeParameterName> {
-    let mut names = parent_parameters(definition);
-    names.extend(parameter_names(definition.type_parameters()));
-    names
-}
-
-#[memo]
-pub fn field_header<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    key: SelectableKey,
-) -> DiagnosticResult<String> {
-    let definition = field_definition(db, client, key)?;
-    definition.header().wrap_ok()
 }
 
 /// A parameter as its declaration writes it.
@@ -166,56 +112,6 @@ pub fn parameter_signatures(list: &VariableDeclarationList) -> Vec<Result<Parame
             parameter_signature(slot.item.item.reference()).wrap_ok()
         })
         .collect()
-}
-
-/// The parameters of `field`, in order. `Err` when one did not parse.
-#[memo]
-pub fn field_parameter_signatures<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-) -> Vec<Result<ParameterSignature, ()>> {
-    let Ok(definition) = field_definition(db, client, field) else {
-        return Vec::new();
-    };
-    let parameters = definition.parameters().into_iter();
-    parameters
-        .map(|parameter| {
-            parameter.map(|parameter| ParameterSignature {
-                name: parameter.name,
-                type_: parameter
-                    .type_
-                    .map_or_else(|()| "?".to_owned(), |type_| type_.to_string()),
-                source: parameter.source,
-                description: parameter.description,
-            })
-        })
-        .collect()
-}
-
-#[memo]
-pub fn field_type_parameters<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    key: SelectableKey,
-) -> DiagnosticResult<FieldTypeParameters> {
-    let definition = field_definition(db, client, key)?;
-    let unparsed = || {
-        Diagnostic::new(
-            format!("A type parameter list of `{definition}` did not parse."),
-            None,
-        )
-    };
-    let parent = definition.parent_type_parameters();
-    let parent = parent.map_err(|_| unparsed())?;
-    let own = type_parameter_names(definition.type_parameters());
-    let mut own = own.map_err(|()| unparsed())?;
-    own.retain(|name| !parent.contains(name));
-    FieldTypeParameters {
-        parent: parent.into_boxed_slice(),
-        own: own.into_boxed_slice(),
-    }
-    .wrap_ok()
 }
 
 /// A map from the alias of each selection to the selection. The alias is the
@@ -343,42 +239,6 @@ pub fn target_detail_of_declaration<TProfile: CompilationProfile>(
             |target| target.to_string(),
         )
         .wrap_some()
-}
-
-/// The record that a selection set on `field` reads. `None` when the field has
-/// no `to`. `Some(Err(_))` when the type has an error, and when no definition
-/// has this key. For a member of the type `Array<X>` this is `X`.
-#[memo]
-pub fn field_target<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-) -> Option<DiagnosticResult<IsoType>> {
-    field_definition(db, client, field)
-        .and_then(|definition| definition.target_type(db, client))
-        .transpose()
-}
-
-/// The type after `to`, or the type of the member, as it is declared. `None`
-/// and `Some(Err(_))` are as in `field_target`.
-#[memo]
-pub fn field_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-) -> Option<DiagnosticResult<IsoType>> {
-    field_definition(db, client, field)
-        .and_then(|definition| definition.type_(db, client))
-        .transpose()
-}
-
-#[memo]
-pub fn field_function<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-) -> DiagnosticResult<SelectableFunction> {
-    field_definition(db, client, field)?.function().wrap_ok()
 }
 
 /// What the function of a field receives as `self`.
@@ -562,66 +422,6 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
     (parent, scope)
 }
 
-/// The parameters of `field` whose position in a selection is known, in order.
-/// A parameter that can be a global but is not known to be one has no known
-/// position, and neither has any parameter after it. `Err` when the field is
-/// not defined. Each is the parameter at the same index in
-/// `field_parameter_signatures`, which can have more items.
-#[memo]
-pub fn field_argument_definitions<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-) -> DiagnosticResult<Vec<ArgumentDefinition>> {
-    let definition = field_definition(db, client, field)?;
-    let type_parameters = field_parameters(definition);
-    let parameters = definition.parameters().into_iter();
-    parameters
-        .map_while(|parameter| {
-            let parameter = parameter.ok()?;
-            ArgumentDefinition {
-                name: parameter.name,
-                source: parameter.source.ok()?.wrap_ok(),
-                type_: checked_type(db, client, type_parameters.as_slice(), parameter.type_),
-            }
-            .wrap_some()
-        })
-        .collect::<Vec<_>>()
-        .wrap_ok()
-}
-
-/// The parameters of `field` with `@global`, and their types. One whose type
-/// has an error is left out.
-#[memo]
-pub(crate) fn global_parameters<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-) -> DiagnosticResult<BTreeSet<(VariableName, IsoType)>> {
-    let parameters = field_definition(db, client, field)?.parameters();
-    parameters
-        .into_iter()
-        .flatten()
-        .filter(|parameter| parameter.source == Ok(ParameterSource::Global))
-        .filter_map(|parameter| {
-            // The type of a global cannot contain a type parameter.
-            let type_ = checked_type(db, client, Slice::new(), parameter.type_).ok()?;
-            (parameter.name, type_).wrap_some()
-        })
-        .collect::<BTreeSet<_>>()
-        .wrap_ok()
-}
-
-fn checked_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    type_parameters: &Slice<TypeParameterName>,
-    type_: Result<IsoType, ()>,
-) -> DiagnosticResult<IsoType> {
-    let type_ = type_.map_err(|()| unparsed_type())?;
-    check_type(db, client, type_parameters, type_.reference()).map_err(|_| invalid_type())
-}
-
 pub(crate) fn argument_definitions<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -655,28 +455,11 @@ pub(crate) fn parameter_source(
     })
 }
 
-fn unparsed_argument_definition(owner: impl std::fmt::Display) -> Diagnostic {
+pub(crate) fn unparsed_argument_definition(owner: impl std::fmt::Display) -> Diagnostic {
     Diagnostic::new(
         format!("An argument definition of `{owner}` did not parse."),
         None,
     )
-}
-
-#[memo]
-pub fn field_argument_names<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-) -> DiagnosticResult<Vec<(VariableName, ParameterSource)>> {
-    let parameters = field_definition(db, client, field)?.parameters();
-    parameters
-        .into_iter()
-        .map(|parameter| {
-            let parameter = parameter?;
-            (parameter.name, parameter.source?).wrap_ok()
-        })
-        .collect::<Result<_, ()>>()
-        .map_err(|()| unparsed_argument_definition(written_field_name(db, client, field)))
 }
 
 #[memo]
@@ -1118,12 +901,11 @@ mod tests {
 
     use super::{
         ArgumentDefinition, ParameterSource, ReaderSelection, ReaderSelectionItem,
-        ReaderSelectionSet, SelectedTarget, field_argument_definitions, field_argument_names,
-        selectable_reader_selection_set,
+        ReaderSelectionSet, SelectedTarget, selectable_reader_selection_set,
     };
-    use crate::IsographDb;
     use crate::test_profile::{CLIENT, DEMO, TestProfile, db_with, key, number};
     use crate::validation::SelectableKey;
+    use crate::{IsographDb, field_argument_definitions, field_argument_names};
 
     fn declaration_selection_set_of(
         db: &IsographDb<TestProfile>,
