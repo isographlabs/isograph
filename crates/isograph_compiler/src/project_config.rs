@@ -13,7 +13,8 @@ use serde_json::value::RawValue;
 use span::Span;
 
 use crate::plugin::{
-    files_of_plugin, plugin_conflicts, plugin_names, plugin_type_errors, unreadable_plugin_files,
+    plugin_conflicts, plugin_names, plugin_type_errors, plugin_with_config, resolved_plugin_files,
+    unreadable_plugin_files,
 };
 use crate::{ClientId, CompilationProfile, IsographDb, PatternIndex, Plugins, ProjectGlobs};
 
@@ -153,7 +154,8 @@ fn files_by_plugin<TProfile: CompilationProfile>(
     plugins: Plugins<TProfile>,
 ) -> impl Iterator<Item = (&str, Result<Vec<RelativePathToSourceFile>, Vec<String>>)> {
     config.plugins.iter().map(move |(name, value)| {
-        let files = files_of_plugin(plugins, name, value, directory);
+        let files = plugin_with_config(plugins, name, value)
+            .and_then(|plugin| resolved_plugin_files(plugin.as_ref(), name, directory));
         (name.as_str(), files)
     })
 }
@@ -197,9 +199,9 @@ pub fn errors_in_config<TProfile: CompilationProfile>(
 }
 
 /// The errors of `errors_in_config`, then an error for each file of a plugin
-/// that cannot be read from disk, then the errors in the targets of the fields
-/// of plugins, and then the conflicts between these fields. A conflict is at
-/// the value of the plugin that is later in the config.
+/// that cannot be read from disk, then the errors in the types of the fields of
+/// plugins, and then the conflicts between these fields. A conflict is at the
+/// value of the plugin that is later in the config.
 #[memo]
 pub fn config_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -215,7 +217,9 @@ pub fn config_errors<TProfile: CompilationProfile>(
         .collect::<BTreeMap<_, _>>();
     let unreadable = plugin_names(db).flat_map(|plugin| {
         let span = spans.get(plugin.reference()).copied();
-        unreadable_plugin_files(db, plugin).map(move |message| Diagnostic::new(message, span))
+        unreadable_plugin_files(db, plugin)
+            .iter()
+            .map(move |message| Diagnostic::new(message, span))
     });
     let types = plugin_type_errors(db, client)
         .map(|(plugin, message)| Diagnostic::new(message, spans.get(plugin.reference()).copied()));

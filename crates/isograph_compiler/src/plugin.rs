@@ -8,7 +8,7 @@ use common_lang_types::{
     relative_path_from_absolute_and_working_directory,
 };
 use iso_types::IsoType;
-use pico::{Database, MemoRef};
+use pico::MemoRef;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use serde::de::DeserializeOwned;
@@ -166,114 +166,97 @@ pub trait AnyPlugin<TProfile: CompilationProfile>: Debug + Sync {
     fn name(&self) -> &'static str;
 
     /// Fails with the reasons why `config` is not a valid `Plugin::Config`.
-    fn files(&self, config: &serde_json::Value) -> Result<Vec<PathBuf>, Vec<String>>;
+    fn configured(
+        &self,
+        config: &serde_json::Value,
+    ) -> Result<Box<dyn ConfiguredPlugin<TProfile>>, Vec<String>>;
+}
 
-    /// `None` also if `config` is not a valid `Plugin::Config`.
+/// The functions of a `Plugin` with its config.
+pub trait ConfiguredPlugin<TProfile: CompilationProfile> {
+    fn files(&self) -> Vec<PathBuf>;
+
     fn field(
         &self,
         db: &IsographDb<TProfile>,
         client: ClientId,
-        config: &serde_json::Value,
         owner: FieldOwner,
         name: SelectableName,
     ) -> Option<Field<TProfile::HostLanguage>>;
 
-    /// Empty also if `config` is not a valid `Plugin::Config`.
     fn field_names(
         &self,
         db: &IsographDb<TProfile>,
         client: ClientId,
-        config: &serde_json::Value,
         owner: FieldOwner,
     ) -> Vec<SelectableName>;
 
-    /// Empty also if `config` is not a valid `Plugin::Config`.
-    fn errors(
-        &self,
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        config: &serde_json::Value,
-    ) -> Vec<PluginError>;
+    fn errors(&self, db: &IsographDb<TProfile>, client: ClientId) -> Vec<PluginError>;
 
-    /// Empty also if `config` is not a valid `Plugin::Config`.
     fn additions(
         &self,
         db: &IsographDb<TProfile>,
         client: ClientId,
-        config: &serde_json::Value,
         root: &LoadablePlanKey,
     ) -> DiagnosticResult<Vec<Addition>>;
 }
 
-impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile> AnyPlugin<TProfile>
-    for TPlugin
+impl<TPlugin: Plugin<TProfile::HostLanguage> + 'static, TProfile: CompilationProfile>
+    AnyPlugin<TProfile> for TPlugin
 {
     fn name(&self) -> &'static str {
         TPlugin::NAME
     }
 
-    fn files(&self, config: &serde_json::Value) -> Result<Vec<PathBuf>, Vec<String>> {
-        deserialize_config::<TPlugin::Config>(config)
-            .map(|config| <TPlugin as Plugin<TProfile::HostLanguage>>::files(config.reference()))
+    fn configured(
+        &self,
+        config: &serde_json::Value,
+    ) -> Result<Box<dyn ConfiguredPlugin<TProfile>>, Vec<String>> {
+        let config = deserialize_config(config)?;
+        let plugin = WithConfig::<TPlugin, TProfile::HostLanguage>(config).boxed();
+        (plugin as Box<dyn ConfiguredPlugin<TProfile>>).wrap_ok()
+    }
+}
+
+struct WithConfig<TPlugin: Plugin<THostLanguage>, THostLanguage: HostLanguage>(TPlugin::Config);
+
+impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile>
+    ConfiguredPlugin<TProfile> for WithConfig<TPlugin, TProfile::HostLanguage>
+{
+    fn files(&self) -> Vec<PathBuf> {
+        TPlugin::files(self.0.reference())
     }
 
     fn field(
         &self,
         db: &IsographDb<TProfile>,
         client: ClientId,
-        config: &serde_json::Value,
         owner: FieldOwner,
         name: SelectableName,
     ) -> Option<Field<TProfile::HostLanguage>> {
-        let config = deserialize_config::<TPlugin::Config>(config).ok()?;
-        <TPlugin as Plugin<TProfile::HostLanguage>>::field(
-            db,
-            client,
-            config.reference(),
-            owner,
-            name,
-        )
+        TPlugin::field(db, client, self.0.reference(), owner, name)
     }
 
     fn field_names(
         &self,
         db: &IsographDb<TProfile>,
         client: ClientId,
-        config: &serde_json::Value,
         owner: FieldOwner,
     ) -> Vec<SelectableName> {
-        deserialize_config::<TPlugin::Config>(config).map_or_default(|config| {
-            <TPlugin as Plugin<TProfile::HostLanguage>>::field_names(
-                db,
-                client,
-                config.reference(),
-                owner,
-            )
-        })
+        TPlugin::field_names(db, client, self.0.reference(), owner)
     }
 
-    fn errors(
-        &self,
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        config: &serde_json::Value,
-    ) -> Vec<PluginError> {
-        deserialize_config::<TPlugin::Config>(config).map_or_default(|config| {
-            <TPlugin as Plugin<TProfile::HostLanguage>>::errors(db, client, config.reference())
-        })
+    fn errors(&self, db: &IsographDb<TProfile>, client: ClientId) -> Vec<PluginError> {
+        TPlugin::errors(db, client, self.0.reference())
     }
 
     fn additions(
         &self,
         db: &IsographDb<TProfile>,
         client: ClientId,
-        config: &serde_json::Value,
         root: &LoadablePlanKey,
     ) -> DiagnosticResult<Vec<Addition>> {
-        let Ok(config) = deserialize_config::<TPlugin::Config>(config) else {
-            return Vec::new().wrap_ok();
-        };
-        <TPlugin as Plugin<TProfile::HostLanguage>>::additions(db, client, config.reference(), root)
+        TPlugin::additions(db, client, self.0.reference(), root)
     }
 }
 
@@ -296,32 +279,34 @@ fn deserialize_config<TConfig: DeserializeOwned>(
 
 pub type Plugins<TProfile> = &'static [&'static dyn AnyPlugin<TProfile>];
 
-fn plugin_with_name<TProfile: CompilationProfile>(
-    plugins: Plugins<TProfile>,
-    name: &str,
-) -> Option<&'static dyn AnyPlugin<TProfile>> {
-    plugins.iter().copied().find(|plugin| plugin.name() == name)
-}
-
-/// The files of the plugin `name`, or the messages of the errors in its config.
-pub(crate) fn files_of_plugin<TProfile: CompilationProfile>(
+/// The plugin `name` with `config`, or the messages of the errors in `config`.
+pub(crate) fn plugin_with_config<TProfile: CompilationProfile>(
     plugins: Plugins<TProfile>,
     name: &str,
     config: &serde_json::Value,
-    config_directory: CurrentWorkingDirectory,
-) -> Result<Vec<RelativePathToSourceFile>, Vec<String>> {
-    let Some(plugin) = plugin_with_name(plugins, name) else {
+) -> Result<Box<dyn ConfiguredPlugin<TProfile>>, Vec<String>> {
+    let Some(plugin) = plugins.iter().find(|plugin| plugin.name() == name) else {
         return format!("This compiler has no plugin `{name}`.")
             .wrap_vec()
             .wrap_err();
     };
-    let files = plugin.files(config).map_err(|errors| {
+    plugin.configured(config).map_err(|errors| {
         errors
             .into_iter()
             .map(|error| format!("The config of the plugin `{name}` is not valid: {error}"))
-            .collect::<Vec<_>>()
-    })?;
-    files
+            .collect()
+    })
+}
+
+/// The files of `plugin`, or the message about a file that the database cannot
+/// have.
+pub(crate) fn resolved_plugin_files<TProfile: CompilationProfile>(
+    plugin: &dyn ConfiguredPlugin<TProfile>,
+    name: &str,
+    config_directory: CurrentWorkingDirectory,
+) -> Result<Vec<RelativePathToSourceFile>, Vec<String>> {
+    plugin
+        .files()
         .iter()
         .map(|file| {
             resolved_plugin_file(config_directory, file).map_err(|reason| {
@@ -366,10 +351,17 @@ pub(crate) fn plugin_names<TProfile: CompilationProfile>(
     db.plugins().iter().map(|plugin| PluginName(plugin.name()))
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct PluginConfig {
+pub(crate) struct PluginConfig<TProfile: CompilationProfile> {
     value: serde_json::Value,
     files: Vec<RelativePathToSourceFile>,
+    /// Made from `value`.
+    plugin: Box<dyn ConfiguredPlugin<TProfile>>,
+}
+
+impl<TProfile: CompilationProfile> PartialEq for PluginConfig<TProfile> {
+    fn eq(&self, other: &Self) -> bool {
+        self.value == other.value && self.files == other.files
+    }
 }
 
 /// `None` if the plugin is off. `Err` when the config or the value of the
@@ -378,17 +370,19 @@ pub(crate) struct PluginConfig {
 pub(crate) fn plugin_config<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     plugin: PluginName,
-) -> Result<Option<PluginConfig>, ()> {
+) -> Result<Option<PluginConfig<TProfile>>, ()> {
     let config = compiler_config(db).as_ref().map_err(|_| ())?;
     let directory = config_directory(db).map_err(|_| ())?;
     config
         .plugins
         .get(plugin.0)
         .map(|value| {
-            let files = files_of_plugin(db.plugins(), plugin.0, value, directory)?;
+            let configured = plugin_with_config(db.plugins(), plugin.0, value)?;
+            let files = resolved_plugin_files(configured.as_ref(), plugin.0, directory)?;
             PluginConfig {
                 value: value.clone(),
                 files,
+                plugin: configured,
             }
             .wrap_ok()
         })
@@ -396,17 +390,30 @@ pub(crate) fn plugin_config<TProfile: CompilationProfile>(
         .map_err(|_: Vec<String>| ())
 }
 
-/// The messages about the files of `plugin` that cannot be read from disk.
-pub(crate) fn unreadable_plugin_files<TProfile: CompilationProfile>(
+/// Empty if the plugin is off or its config is not valid.
+#[memo]
+pub(crate) fn files_of_plugin<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     plugin: PluginName,
-) -> impl Iterator<Item = String> {
+) -> Vec<RelativePathToSourceFile> {
     plugin_config(db, plugin)
         .iter()
         .flatten()
-        .flat_map(|config| config.files.iter().copied())
-        .filter_map(move |path| {
-            match db.try_get(DiskFile::id_for_key(path.reference())) {
+        .flat_map(|config| config.files.reference())
+        .copied()
+        .collect()
+}
+
+/// The messages about the files of `plugin` that cannot be read from disk.
+#[memo]
+pub(crate) fn unreadable_plugin_files<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    plugin: PluginName,
+) -> Vec<String> {
+    files_of_plugin(db, plugin)
+        .iter()
+        .filter_map(|path| {
+            match db.try_get(DiskFile::id_for_key(path)) {
                 Some(file) => {
                     let error = file.contents.as_ref().err()?;
                     format!(
@@ -420,6 +427,7 @@ pub(crate) fn unreadable_plugin_files<TProfile: CompilationProfile>(
             }
             .wrap_some()
         })
+        .collect()
 }
 
 /// The field `name` that `plugin` defines on `owner`.
@@ -432,8 +440,9 @@ pub(crate) fn plugin_field<TProfile: CompilationProfile>(
     name: SelectableName,
 ) -> Option<Field<TProfile::HostLanguage>> {
     let config = plugin_config(db, plugin).as_ref().ok()?.as_ref()?;
-    plugin_with_name(db.plugins(), plugin.0)?
-        .field(db, client, config.value.reference(), owner, name)
+    config
+        .plugin
+        .field(db, client, owner, name)
         .filter(|field| FieldOwner::from(field.parent.reference()) == owner)
 }
 
@@ -448,11 +457,8 @@ pub(crate) fn plugin_field_names<TProfile: CompilationProfile>(
     plugin_config(db, plugin)
         .iter()
         .flatten()
-        .next()
-        .zip(plugin_with_name(db.plugins(), plugin.0))
-        .map_or_default(|(config, plugin)| {
-            plugin.field_names(db, client, config.value.reference(), owner)
-        })
+        .flat_map(|config| config.plugin.field_names(db, client, owner))
+        .collect()
 }
 
 /// The errors that the plugins found in their files.
@@ -462,14 +468,9 @@ pub(crate) fn plugin_errors<TProfile: CompilationProfile>(
     client: ClientId,
 ) -> BTreeMap<RelativePathToSourceFile, Vec<Diagnostic<FileSpan>>> {
     let mut errors = BTreeMap::<_, Vec<_>>::new();
-    db.plugins()
-        .iter()
-        .flat_map(|plugin| {
-            plugin_config(db, PluginName(plugin.name()))
-                .iter()
-                .flatten()
-                .flat_map(|config| plugin.errors(db, client, config.value.reference()))
-        })
+    plugin_names(db)
+        .flat_map(|plugin| plugin_config(db, plugin).iter().flatten())
+        .flat_map(|config| config.plugin.errors(db, client))
         .for_each(|error| {
             errors
                 .entry(error.location.path)
@@ -508,14 +509,12 @@ fn plugin_additions<TProfile: CompilationProfile>(
     plugin: PluginName,
     root: LoadablePlanKey,
 ) -> DiagnosticResult<Vec<AddedStep>> {
-    let (Ok(Some(config)), Some(plugin)) = (
-        plugin_config(db, plugin),
-        plugin_with_name(db.plugins(), plugin.0),
-    ) else {
+    let Ok(Some(config)) = plugin_config(db, plugin) else {
         return Vec::new().wrap_ok();
     };
-    plugin
-        .additions(db, client, config.value.reference(), root.reference())?
+    config
+        .plugin
+        .additions(db, client, root.reference())?
         .into_iter()
         .map(|Addition { plan, index, step }| AddedStep {
             plan,
