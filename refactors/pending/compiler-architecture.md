@@ -21,7 +21,7 @@ rust-analyzer has the same structure. Its `InferenceResult` (`crates/hir-ty/src/
 
 Two rules hold in every layer:
 
-- One function finds the definition for each kind of name. Each fact that has its own readers is a memo over that function. The resolution of a type reads only the number of type parameters, so a new key in `struct User` does not run it again for each field `to User`.
+- One private function finds the definition for each kind of name. Each fact is a memo over that function, and all other code reads only these memos. The resolution of a type reads only the type parameters, so a new key in `struct User` does not run it again for each field `to User`. [isograph-standards.md](../../docs-website/docs/design-docs/isograph-standards.md#definitions) has the rules.
 - A question that follows selections from field to field is a loop in a plain function over a memo of one field, as in `self_selection.rs`. It is never a memo that calls itself, because a field can legally select itself after `fn`, and Pico panics on a cycle.
 
 The signatures below leave out `db: &IsographDb<TProfile>` and `client: ClientId`, which every function of layers 2 to 4 takes.
@@ -29,48 +29,73 @@ The signatures below leave out `db: &IsographDb<TProfile>` and `client: ClientId
 ## Definitions: entities
 
 ```rust
-// from crates/isograph_compiler/src/schema.rs
-/// The first definition of an entity. Contains no resolved type.
-pub struct EntityDefinition {
+/// The first definition of an entity, from a literal or from a plugin.
+/// Private to its module.
+struct EntityDefinition {
+    description: Option<DescriptionValue>,
     /// `Err` when the list did not parse.
-    pub type_parameters: Result<Box<Slice<TypeParameterName>>, ()>,
-    pub description: Option<DescriptionValue>,
+    type_parameters: Result<Box<Slice<TypeParameterName>>, ()>,
     /// `Err` when nothing that parsed follows `struct` or `enum`.
-    pub body: Result<ConstructorShape, MissingBody>,
+    body: Result<EntityDefinitionBody, MissingBody>,
 }
 
-// from crates/iso_value_check/src/lib.rs
-pub enum ConstructorShape {
+enum EntityDefinitionBody {
     Opaque,
-    Wrapper,
-    Record(MemberNames<ValueKeyName, ()>),
-    Enum(MemberNames<VariantName, Option<()>>),
+    Wrapper(Member),
+    Struct {
+        members: MemberNames<ValueKeyName, Member>,
+        /// The key with `@id`. `Err` when a key that did not parse can have it.
+        id: Result<Option<ValueKeyName>, ()>,
+    },
+    Enum(MemberNames<VariantName, Variant>),
 }
 
-// from crates/isograph_compiler/src/schema.rs
-#[memo]
-pub fn entity_definition(name: EntityName) -> Option<EntityDefinition>;
+struct Member {
+    /// The type as it is written. Nobody has checked that its entities exist.
+    /// `Err` when it did not parse.
+    type_: Result<IsoType, ()>,
+    description: Option<DescriptionValue>,
+}
 
-/// The number of type parameters. The resolution of a type reads only this.
+struct Variant {
+    /// `None` when the variant has no payload.
+    payload: Option<Result<IsoType, ()>>,
+    description: Option<DescriptionValue>,
+}
+
+/// `None` when the entity is not defined, as in each memo below.
 #[memo]
-pub fn named_type_head(name: EntityName) -> Option<NamedTypeHead>;
+fn entity_definition(name: EntityName) -> Option<EntityDefinition>;
+
+#[memo]
+pub fn type_parameters(name: EntityName) -> Option<Result<Box<Slice<TypeParameterName>>, ()>>;
+
+/// The names of the keys or variants, without their types.
+#[memo]
+pub fn entity_body(name: EntityName) -> Option<Result<ConstructorShape, MissingBody>>;
+
+#[memo]
+pub fn entity_description(name: EntityName) -> Option<DescriptionValue>;
+
+#[memo]
+pub fn id_member(name: EntityName) -> DiagnosticResult<Option<SelectableKey>>;
 
 /// The type in the parentheses of `struct Cursor(String)`, with the type
 /// arguments of `record`.
-pub fn wrapper_payload(record: &EntityType) -> DiagnosticResult<IsoType>;
+pub fn wrapper_payload(record: &EntityType) -> Result<IsoType, ()>;
 
-/// `Ok(None)` for a variant without a payload.
-pub fn variant_payload(record: &EntityType, variant: VariantName) -> DiagnosticResult<Option<IsoType>>;
+/// `Unit` for a variant without a payload.
+pub fn variant_payload(record: &EntityType, variant: VariantName) -> Result<IsoType, ()>;
 
 /// The type of the value of a key, as it is declared: `Array<Term>`.
-#[memo]
-pub fn key_type(entity: EntityName, key: ValueKeyName) -> DiagnosticResult<IsoType>;
+pub fn record_key_type(record: &EntityType, key: ValueKeyName) -> Result<IsoType, ()>;
 ```
 
-- `entity_definition` is the only function that knows about built-in entities. For `Option` it returns the same struct as for a declared `enum`. Today eleven places in `isograph_compiler` ask whether a name is built in.
-- The payload functions take the record, so the payload of `Some` on `Option<Pet>` is `Pet`. The memos by name, which contain `T`, are private to `schema.rs`.
-- The type of a member is a separate question, for two reasons. A mistake in one member does not hide the others. And `struct A { b: B }` with `struct B { a: A }` would be a cycle in Pico if the definition contained the types.
-- The key of a struct is a field. `field_target` below is the record that a selection on the key reads, and `key_type` is the type of its value. The two differ for `terms: Array<Term>`, where a selection reads `Term`. No type has a variant for "a key or a variant".
+- Two functions make an `EntityDefinition`: one from a parsed literal, one from the `Entity` of a plugin. Neither looks up another entity. The built-in entities are literals in `built_ins.iso`.
+- The memos of the types check that the entities in a type exist and have that many type arguments. Until then, a type from a literal and a type from a plugin are the same unchecked `IsoType`.
+- The payload functions take the record, so the payload of `Some` on `Option<Pet>` is `Pet`. The memos by name, which contain `T`, are private.
+- The checked type of a member is a memo of its own, for two reasons. A mistake in one member does not hide the others. And `struct A { b: B }` with `struct B { a: A }` would be a cycle in Pico if the definition contained the checked types.
+- The key of a struct is a field. `field_target` below is the record that a selection on the key reads, and `record_key_type` is the type of its value. The two differ for `terms: Array<Term>`, where a selection reads `Term`. No type has a variant for "a key or a variant".
 
 ## Definitions: fields
 
@@ -121,7 +146,7 @@ pub fn field_function(field: SelectableKey) -> DiagnosticResult<SelectableFuncti
 pub fn selected_target(selected: &SelectedField) -> Option<DiagnosticResult<IsoType>>;
 ```
 
-- `field User.name to String` and the key `name` of `struct User { name: String }` answer these questions in the same way. `SelectableDefinition` (`selectable_definition.rs`) is the only type that knows which of the two a definition is. The functions in this section find the definition and call its methods, and none of them has a branch of its own. A field that a plugin provides is then one more variant of `SelectableDefinition`.
+- `field User.name to String` and the key `name` of `struct User { name: String }` answer these questions in the same way. So does a field of a plugin. Three functions convert these sources into one struct, `SelectableDefinition` (`selectable_definition.rs`), which is private and has no syntax nodes. Each function in this section is a memo that reads one fact of it.
 - `selected_target` depends on one binding at a time. In `get<Missing>` the type argument has no answer, but the target of `field Root.get<T>(key: T) to User` is still `User`.
 
 ## Selections: one pass over a literal

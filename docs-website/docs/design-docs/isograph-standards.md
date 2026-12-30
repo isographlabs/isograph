@@ -16,6 +16,27 @@ The [mental model](./mental-model.md) says what the language means, and [Working
 - `project_errors` finds every error of the project. The compiler writes generated code only if there is none.
 - A memo has the narrowest key, so an unrelated edit does not run it again. A missing key is a dependency too: use `tracked()` to iterate and `try_get` for one key.
 
+## Definitions
+
+A type or a field can come from several sources: a literal, a key of a `struct` or a plugin. The rest of the compiler does not know which one it was.
+
+```rust
+/// The same struct for every source. Private to its module.
+struct EntityDefinition { /* type parameters, description, body, … */ }
+
+fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDefinition;
+fn definition_of_plugin_entity(entity: &Entity) -> EntityDefinition;
+
+/// One memo for each fact. The rest of the compiler calls only these.
+#[memo] fn type_parameters(db, client, name) -> Option<Result<Box<Slice<TypeParameterName>>, ()>>;
+#[memo] fn key_type(db, client, name, key) -> Result<IsoType, ()>;
+```
+
+- Each source has one function that converts a definition into the struct. The struct has no positions and no syntax nodes. The function reads only that definition and looks up no other one, so two types that refer to each other are not a cycle. A part that did not parse is an `Err` in its own field.
+- Each fact is a memo. Code asks for the type parameters or for the type of a key, and never for the definition. It runs again only when that fact changes, and a mistake in one part does not hide the others.
+- Whether a type exists and has that many type arguments is checked in the memos, by the same code for every source.
+- Only code that needs a place in a file reads the literal: go to definition, rename, formatting and the errors of that definition.
+
 ## Processes
 
 - `handle` is pure. The event loop does not interpret events or effects.
