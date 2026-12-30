@@ -6,8 +6,6 @@ use common_lang_types::{
     EntityName, LoadableText, RelativePathToSourceFile, SelectableName,
     relative_path_from_absolute_and_working_directory,
 };
-use indexmap::IndexSet;
-use indexmap::set::Slice;
 use intern::string_key::Intern;
 use iso_types::{EntityType, IsoType};
 use iso_value_check::{ArgumentValue, finite_number};
@@ -219,20 +217,16 @@ fn test_field((parent, header): &(String, String)) -> (SelectableName, Field) {
 }
 
 fn parent_type(text: &str) -> IsoType {
-    let parameter = "T".intern().to();
     if text == "T" {
-        return IsoType::Parameter(parameter);
+        return IsoType::Parameter(text.intern().to());
     }
-    let Some((entity, argument)) = text.trim_end_matches('>').split_once('<') else {
-        return IsoType::Entity(EntityType::declared(text.intern().to(), Slice::new()));
-    };
-    let parameters = IndexSet::from([parameter]);
-    IsoType::Entity(EntityType::declared(
-        entity.intern().to(),
-        parameters.as_slice(),
-    ))
-    .with_arguments(parameters.as_slice(), &[parent_type(argument)])
-    .expect("there is one type parameter and one argument")
+    let (entity, arguments) = text
+        .trim_end_matches('>')
+        .split_once('<')
+        .map_or((text, Vec::new()), |(entity, argument)| {
+            (entity, parent_type(argument).wrap_vec())
+        });
+    IsoType::Entity(EntityType::new(entity.intern().to(), arguments))
 }
 
 thread_local! {

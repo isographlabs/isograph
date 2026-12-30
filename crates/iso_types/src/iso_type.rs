@@ -147,42 +147,27 @@ impl IsoType {
 
 /// The built-in entity `Root` as a type.
 pub fn root_type() -> IsoType {
-    IsoType::Entity(EntityType {
-        name: *ROOT,
-        arguments: Vec::new(),
-    })
+    IsoType::Entity(EntityType::new(*ROOT, Vec::new()))
 }
 
 /// The built-in entity `Unit` as a type.
 pub fn unit_type() -> IsoType {
-    IsoType::Entity(EntityType {
-        name: *UNIT,
-        arguments: Vec::new(),
-    })
+    IsoType::Entity(EntityType::new(*UNIT, Vec::new()))
 }
 
 /// The built-in entity `String` as a type.
 pub fn string_type() -> IsoType {
-    IsoType::Entity(EntityType {
-        name: STRING.intern().to(),
-        arguments: Vec::new(),
-    })
+    IsoType::Entity(EntityType::new(STRING.intern().to(), Vec::new()))
 }
 
 /// The built-in entity `Option` as a type, with `value` as its argument.
 pub fn option_type(value: IsoType) -> IsoType {
-    IsoType::Entity(EntityType {
-        name: OPTION.intern().to(),
-        arguments: value.wrap_vec(),
-    })
+    IsoType::Entity(EntityType::new(OPTION.intern().to(), value.wrap_vec()))
 }
 
 /// The built-in entity `SourcePosition` as a type.
 pub fn source_position_type() -> IsoType {
-    IsoType::Entity(EntityType {
-        name: SOURCE_POSITION.intern().to(),
-        arguments: Vec::new(),
-    })
+    IsoType::Entity(EntityType::new(SOURCE_POSITION.intern().to(), Vec::new()))
 }
 
 fn type_arguments_text(arguments: &[impl fmt::Display]) -> impl fmt::Display + '_ {

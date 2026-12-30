@@ -7,7 +7,6 @@ use common_lang_types::{
     AbsolutePath, ConstExportName, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, FileSpan,
     RelativePathToSourceFile, SelectableName, relative_path_from_absolute_and_working_directory,
 };
-use indexmap::set::Slice;
 use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::EntityType;
@@ -68,7 +67,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         let parameters = parameters.into_iter().filter_map(|(key, source)| {
             let key = format!("{key} {entity}.{name}");
             let (name, type_) = config.get(key.as_str())?;
-            let type_ = EntityType::declared(type_.intern().to(), Slice::new());
+            let type_ = EntityType::new(type_.intern().to(), Vec::new());
             FieldParameter {
                 name: name.intern().to(),
                 type_: IsoType::Entity(type_),
@@ -77,7 +76,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             .wrap_some()
         });
         Field {
-            parent: IsoType::Entity(EntityType::declared(entity, Slice::new())),
+            parent: IsoType::Entity(EntityType::new(entity, Vec::new())),
             parameters: parameters.collect(),
             target: None,
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),

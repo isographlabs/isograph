@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use indexmap::IndexSet;
 use intern::{Lookup, string_key::Intern};
-use iso_types::{EntityHead, IsoType, NamedEntity, Parameter, Payload, Shape, unit_type};
+use iso_types::{EntityType, IsoType, NamedEntity, Parameter, Payload, Shape, unit_type};
 use prelude::Postfix;
 
 use super::{iso_type_alias, typescript_parameters};
@@ -41,15 +41,7 @@ fn primitive(name: &str) -> IsoType {
 }
 
 fn apply(name: &str, arguments: Vec<IsoType>) -> IsoType {
-    let parameters = (0..arguments.len())
-        .map(|index| format!("T{index}").intern().to())
-        .collect::<IndexSet<_>>();
-    let head = EntityHead::new(name.intern().to(), parameters.as_slice());
-    IsoType::Entity(
-        head.apply::<()>(arguments.into_iter().map(Ok).collect())
-            .expect("the fixture supplies the declared arguments")
-            .expect("the arguments have no error"),
-    )
+    IsoType::Entity(EntityType::new(name.intern().to(), arguments))
 }
 
 fn plain(shape: Shape) -> NamedEntity {
