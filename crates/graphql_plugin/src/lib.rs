@@ -1,13 +1,10 @@
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use common_lang_types::{
-    DefinitionLocation, Diagnostic, FileSpan, RelativePathToSourceFile, SelectableName,
-};
+use common_lang_types::{Diagnostic, FileSpan, RelativePathToSourceFile, SelectableName};
 use graphql_schema_parser::{ParsedSchema, parse_schema};
 use isograph_compiler::{
-    ClientId, CompilationProfile, Field, FieldOwner, HostLanguage, IsographDb, Plugin, PluginError,
-    file_contents, plugin_file,
+    ClientId, CompilationProfile, Field, FieldOwner, HostLanguage, IsographDb, Plugin,
+    file_contents,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -25,19 +22,16 @@ pub struct GraphQLConfig {
     schema_extensions: Vec<PathBuf>,
 }
 
-impl GraphQLConfig {
-    fn files(&self) -> impl Iterator<Item = &PathBuf> {
-        std::iter::once(self.schema.reference()).chain(self.schema_extensions.reference())
-    }
-}
-
 impl<THostLanguage: HostLanguage> Plugin<THostLanguage> for GraphQLPlugin {
     const NAME: &'static str = "graphql";
 
     type Config = GraphQLConfig;
 
     fn files(config: &GraphQLConfig) -> Vec<PathBuf> {
-        config.files().cloned().collect()
+        std::iter::once(config.schema.reference())
+            .chain(config.schema_extensions.reference())
+            .cloned()
+            .collect()
     }
 
     fn field<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
@@ -62,15 +56,17 @@ impl<THostLanguage: HostLanguage> Plugin<THostLanguage> for GraphQLPlugin {
     fn errors<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
-        config: &GraphQLConfig,
-    ) -> Vec<PluginError> {
-        let paths = config
-            .files()
-            .map(|file| plugin_file(db, file))
-            .collect::<BTreeSet<_>>();
-        paths
-            .into_iter()
-            .flat_map(|path| syntax_errors(db, client, path))
+        _: &GraphQLConfig,
+        path: RelativePathToSourceFile,
+    ) -> Vec<Diagnostic<FileSpan>> {
+        parsed_schema(db, client, path)
+            .iter()
+            .flat_map(|ParsedSchema(definitions)| definitions)
+            .filter_map(|definition| definition.as_ref().err())
+            .map(|definition| {
+                let error = definition.item.error.reference();
+                Diagnostic::new(error.item.to_string(), FileSpan(error.location))
+            })
             .collect()
     }
 }
@@ -85,45 +81,24 @@ fn parsed_schema<TProfile: CompilationProfile>(
     file_contents(db, client, path).as_deref().map(parse_schema)
 }
 
-fn syntax_errors<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    path: RelativePathToSourceFile,
-) -> impl Iterator<Item = PluginError> {
-    parsed_schema(db, client, path)
-        .iter()
-        .flat_map(|ParsedSchema(definitions)| definitions)
-        .filter_map(|definition| definition.as_ref().err())
-        .map(move |definition| {
-            let error = definition.item.error.reference();
-            Diagnostic::new(
-                error.item.to_string(),
-                DefinitionLocation {
-                    path,
-                    span: FileSpan(error.location),
-                },
-            )
-        })
-}
-
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
     use std::path::{Path, PathBuf};
 
     use common_lang_types::{
-        AbsolutePath, CurrentWorkingDirectory, DefinitionLocation, Diagnostic, FileSpan,
-        RelativePathToSourceFile,
+        AbsolutePath, CurrentWorkingDirectory, Diagnostic, FileSpan, RelativePathToSourceFile,
     };
     use isograph_compiler::{
-        ClientId, CompilationProfile, IsographDb, Plugin, PluginError, plugin_file,
+        ClientId, CompilationProfile, ConfigFile, ConfigText, IsographDb, compiler_errors_in_file,
+        plugin_file,
     };
     use isograph_extract_typescript::TypeScriptHostLanguage;
     use pico::Database;
     use prelude::Postfix;
     use span::Span;
 
-    use super::{GraphQLConfig, GraphQLPlugin};
+    use super::GraphQLPlugin;
 
     struct TestProfile;
 
@@ -131,62 +106,63 @@ mod tests {
         type HostLanguage = TypeScriptHostLanguage;
     }
 
+    const CLIENT: ClientId = ClientId(1);
+
     fn path(db: &IsographDb<TestProfile>, file: &str) -> RelativePathToSourceFile {
         plugin_file(db, Path::new(file))
     }
 
-    fn project(schema: &str, extension: &str) -> IsographDb<TestProfile> {
-        let mut db = IsographDb::default();
+    fn write(db: &mut IsographDb<TestProfile>, file: &str, text: &str) {
+        db.insert_disk_file(path(db, file), text.to_owned());
+    }
+
+    fn project() -> IsographDb<TestProfile> {
+        let mut db = IsographDb::new(&[&GraphQLPlugin]);
         let directory =
             AbsolutePath::try_from(PathBuf::from("/project")).expect("the path is absolute");
         db.set(
             CurrentWorkingDirectory::try_from(directory.reference()).expect("the path is UTF-8"),
         );
-        db.insert_disk_file(path(db.reference(), "schema.graphql"), schema.to_owned());
-        db.insert_disk_file(
-            path(db.reference(), "extension.graphql"),
-            extension.to_owned(),
-        );
+        let config = r#"{ "source_files": ["src/**"], "plugins": { "graphql": { "schema": "schema.graphql", "schema_extensions": ["extension.graphql"] } } }"#;
+        db.set(ConfigFile::Readable(ConfigText::Json(config.to_owned())));
         db
-    }
-
-    fn errors(db: &IsographDb<TestProfile>) -> Vec<PluginError> {
-        let config = GraphQLConfig {
-            schema: "schema.graphql".to(),
-            schema_extensions: PathBuf::from("extension.graphql").wrap_vec(),
-        };
-        GraphQLPlugin::errors(db, ClientId(1), config.reference())
     }
 
     #[test]
     fn a_mistake_is_an_error_at_its_place() {
-        let db = project("scalar Date", "scalar Time type Pet { id }");
+        let mut db = project();
+        write(&mut db, "extension.graphql", "scalar Time type Pet { id }");
         assert_eq!(
-            errors(db.reference()),
-            [Diagnostic::new(
+            compiler_errors_in_file(
+                db.reference(),
+                CLIENT,
+                path(db.reference(), "extension.graphql")
+            ),
+            &Diagnostic::new(
                 "Expected colon (':'), found closing brace ('}').",
-                DefinitionLocation {
-                    path: path(db.reference(), "extension.graphql"),
-                    span: FileSpan(Span::new(26, 27)),
-                },
-            )]
+                FileSpan(Span::new(26, 27)),
+            )
+            .wrap_vec()
+            .wrap_ok()
+            .wrap_some()
         );
     }
 
     thread_local! {
-        static PARSES: Cell<usize> = const { Cell::new(0) };
+        static CHECKS: Cell<usize> = const { Cell::new(0) };
     }
 
-    /// Counts the calls of `file_contents`, because each parse calls it once.
-    struct CountParses;
+    /// Counts the calls of `iso_literal_host_errors_in_file`, because each
+    /// check of a source file calls it once.
+    struct CountChecks;
 
-    impl tracing::Subscriber for CountParses {
+    impl tracing::Subscriber for CountChecks {
         fn enabled(&self, metadata: &tracing::Metadata<'_>) -> bool {
-            metadata.name() == "file_contents"
+            metadata.name() == "iso_literal_host_errors_in_file"
         }
 
         fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
-            PARSES.set(PARSES.get() + 1);
+            CHECKS.set(CHECKS.get() + 1);
             tracing::span::Id::from_u64(1)
         }
 
@@ -198,20 +174,19 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_of_one_file_parses_only_that_file() {
+    fn a_mistake_in_a_schema_does_not_check_a_source_file_again() {
         // A subscriber of one thread misses the spans that another thread
         // reached first.
-        tracing::subscriber::set_global_default(CountParses)
+        tracing::subscriber::set_global_default(CountChecks)
             .expect("no other test sets the subscriber of the process");
         tracing::callsite::rebuild_interest_cache();
-        let mut db = project("scalar Date", "scalar Time");
-        errors(db.reference());
-        assert_eq!(PARSES.get(), 2);
-        db.insert_disk_file(
-            path(db.reference(), "schema.graphql"),
-            "scalar Day".to_owned(),
-        );
-        errors(db.reference());
-        assert_eq!(PARSES.get(), 3);
+        let mut db = project();
+        write(&mut db, "src/a.ts", "");
+        write(&mut db, "schema.graphql", "scalar Date");
+        let source = path(db.reference(), "src/a.ts");
+        compiler_errors_in_file(db.reference(), CLIENT, source);
+        write(&mut db, "schema.graphql", "scalar");
+        compiler_errors_in_file(db.reference(), CLIENT, source);
+        assert_eq!(CHECKS.get(), 1);
     }
 }

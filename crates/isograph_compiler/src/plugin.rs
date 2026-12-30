@@ -3,8 +3,8 @@ use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, DefinitionLocation, Diagnostic, DiagnosticResult,
-    FileSpan, RelativePathToSourceFile, SelectableName, VariableName,
+    AbsolutePath, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, FileSpan,
+    RelativePathToSourceFile, SelectableName, VariableName,
     relative_path_from_absolute_and_working_directory,
 };
 use iso_types::IsoType;
@@ -69,13 +69,16 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         owner: FieldOwner,
     ) -> Vec<SelectableName>;
 
-    /// The errors in the files of the plugin. The compiler asks for them only
-    /// when it collects the errors of files, and not to resolve a selection.
+    /// The errors in `path`, which is one of `files`. The compiler asks for them
+    /// only when it collects the errors of files, and not to resolve a
+    /// selection. The spans are in the text that `file_contents` returns for
+    /// `path`. A file without a text has no errors.
     fn errors<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
         config: &Self::Config,
-    ) -> Vec<PluginError>;
+        path: RelativePathToSourceFile,
+    ) -> Vec<Diagnostic<FileSpan>>;
 
     /// The steps that the plugin adds to the plan `root` and to the plans that
     /// it reaches. The compiler calls this function once for each distinct plan
@@ -113,10 +116,6 @@ pub struct Addition {
     pub index: StepIndex,
     pub step: PlanStep,
 }
-
-/// An error at a place in a file of the plugin. `file_contents` must return a
-/// text for the path, and the span is in that text.
-pub type PluginError = Diagnostic<DefinitionLocation>;
 
 /// A field that a plugin adds to the project. A selection reads it like a
 /// `field`.
@@ -191,7 +190,12 @@ pub trait ConfiguredPlugin<TProfile: CompilationProfile> {
         owner: FieldOwner,
     ) -> Vec<SelectableName>;
 
-    fn errors(&self, db: &IsographDb<TProfile>, client: ClientId) -> Vec<PluginError>;
+    fn errors(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        path: RelativePathToSourceFile,
+    ) -> Vec<Diagnostic<FileSpan>>;
 
     fn additions(
         &self,
@@ -246,8 +250,13 @@ impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile>
         TPlugin::field_names(db, client, self.0.reference(), owner)
     }
 
-    fn errors(&self, db: &IsographDb<TProfile>, client: ClientId) -> Vec<PluginError> {
-        TPlugin::errors(db, client, self.0.reference())
+    fn errors(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        path: RelativePathToSourceFile,
+    ) -> Vec<Diagnostic<FileSpan>> {
+        TPlugin::errors(db, client, self.0.reference(), path)
     }
 
     fn additions(
@@ -461,23 +470,29 @@ pub(crate) fn plugin_field_names<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The errors that the plugins found in their files.
+/// The errors that the plugins found in the file.
 #[memo]
-pub(crate) fn plugin_errors<TProfile: CompilationProfile>(
+pub(crate) fn plugin_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-) -> BTreeMap<RelativePathToSourceFile, Vec<Diagnostic<FileSpan>>> {
-    let mut errors = BTreeMap::<_, Vec<_>>::new();
+    path: RelativePathToSourceFile,
+) -> Vec<Diagnostic<FileSpan>> {
     plugin_names(db)
+        .filter(|plugin| files_of_plugin(db, plugin.dereference()).contains(path.reference()))
         .flat_map(|plugin| plugin_config(db, plugin).iter().flatten())
-        .flat_map(|config| config.plugin.errors(db, client))
-        .for_each(|error| {
-            errors
-                .entry(error.location.path)
-                .or_default()
-                .push(error.map_location(|location| location.span));
-        });
-    errors
+        .flat_map(|config| config.plugin.errors(db, client, path))
+        .collect()
+}
+
+/// The files in which the plugins found errors.
+pub(crate) fn files_with_plugin_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> impl Iterator<Item = RelativePathToSourceFile> {
+    plugin_names(db)
+        .flat_map(|plugin| files_of_plugin(db, plugin))
+        .copied()
+        .filter(move |path| !plugin_errors_in_file(db, client, path.dereference()).is_empty())
 }
 
 /// The fields `name` that plugins define on `owner` or on a type parameter.

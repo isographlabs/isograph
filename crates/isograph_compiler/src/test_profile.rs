@@ -24,7 +24,7 @@ use crate::validation::SelectableKey;
 use crate::{
     ArtifactPath, ClientId, ConfigFile, ConfigText, DisposableDirectiveSet, EmptyDirectiveSet,
     Field, FieldOwner, FieldParameter, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralSpan,
-    ParameterSource, Plugin, PluginError, SelectableDeclarationDirectiveSet,
+    ParameterSource, Plugin, SelectableDeclarationDirectiveSet,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -283,7 +283,8 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
         _: &IsographDb<TProfile>,
         _: ClientId,
         _: &TestFields,
-    ) -> Vec<PluginError> {
+        _: RelativePathToSourceFile,
+    ) -> Vec<Diagnostic<FileSpan>> {
         Vec::new()
     }
 }

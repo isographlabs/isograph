@@ -265,7 +265,9 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use common_lang_types::{ArtifactFolder, Diagnostic, SelectableName};
+    use common_lang_types::{
+        ArtifactFolder, Diagnostic, FileSpan, RelativePathToSourceFile, SelectableName,
+    };
     use intern::Lookup;
     use pico::Database;
     use pico_macros::memo;
@@ -279,7 +281,7 @@ mod tests {
     use crate::test_profile::{
         CLIENT, TestHostLanguage, TestProfile, config_directory, source_path,
     };
-    use crate::{ClientId, CompilationProfile, Field, FieldOwner, IsographDb, Plugin, PluginError};
+    use crate::{ClientId, CompilationProfile, Field, FieldOwner, IsographDb, Plugin};
 
     fn db_with_config(config: ConfigFile) -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
@@ -401,7 +403,8 @@ mod tests {
             _: &IsographDb<TProfile>,
             _: ClientId,
             _: &Self::Config,
-        ) -> Vec<PluginError> {
+            _: RelativePathToSourceFile,
+        ) -> Vec<Diagnostic<FileSpan>> {
             Vec::new()
         }
     }

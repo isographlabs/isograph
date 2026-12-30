@@ -5,7 +5,7 @@ use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::database::file_read_error;
-use crate::plugin::plugin_errors;
+use crate::plugin::{files_with_plugin_errors, plugin_errors_in_file};
 use crate::{
     ClientId, CompilationProfile, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralId,
     editable_calls, errors_around_iso_literals_in_file, iso_literal,
@@ -41,8 +41,8 @@ pub fn checked_files<TProfile: CompilationProfile>(
 ) -> BTreeSet<RelativePathToSourceFile> {
     source_file_paths(db, client)
         .iter()
-        .chain(plugin_errors(db, client).keys())
         .copied()
+        .chain(files_with_plugin_errors(db, client))
         .collect()
 }
 
@@ -58,9 +58,11 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
     if let Some(error) = file_read_error(db, client, path) {
         return error.clone().wrap_err().wrap_some();
     }
-    let plugin_errors = plugin_errors(db, client).get(path.reference());
+    let plugin_errors = plugin_errors_in_file(db, client, path);
     if !source_file_paths(db, client).contains(path.reference()) {
-        return plugin_errors.cloned().map(Ok);
+        return (!plugin_errors.is_empty())
+            .to_option()
+            .map(|()| plugin_errors.clone().wrap_ok());
     }
     let parse_errors = iso_literal_parse_errors_in_file(db, client, path).as_ref()?;
     let errors_around_literals = errors_around_iso_literals_in_file(db, client, path).as_ref()?;
@@ -71,7 +73,7 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
         .chain(errors_around_literals)
         .chain(host_errors)
         .chain(validation_errors)
-        .chain(plugin_errors.into_iter().flatten())
+        .chain(plugin_errors)
         .cloned()
         .collect::<Vec<_>>()
         .wrap_ok()

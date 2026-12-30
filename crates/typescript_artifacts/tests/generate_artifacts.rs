@@ -3,8 +3,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, DiagnosticResult, SelectableName,
-    relative_path_from_absolute_and_working_directory,
+    AbsolutePath, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, FileSpan,
+    RelativePathToSourceFile, SelectableName, relative_path_from_absolute_and_working_directory,
 };
 use indexmap::set::Slice;
 use intern::string_key::Intern;
@@ -12,7 +12,7 @@ use iso_types::EntityType;
 use isograph_compiler::{
     Addition, ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText,
     EmptyDirectiveSet, Field, FieldOwner, FieldParameter, HostLanguage, IsoType, IsographDb,
-    LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin, PluginError,
+    LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin,
     SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, field_step, reached_plans,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
@@ -98,7 +98,8 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         _: &IsographDb<TProfile>,
         _: ClientId,
         _: &Self::Config,
-    ) -> Vec<PluginError> {
+        _: RelativePathToSourceFile,
+    ) -> Vec<Diagnostic<FileSpan>> {
         Vec::new()
     }
 

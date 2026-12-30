@@ -1,15 +1,15 @@
 use std::path::PathBuf;
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, RelativePathToSourceFile, SelectableName,
-    relative_path_from_absolute_and_working_directory,
+    AbsolutePath, CurrentWorkingDirectory, Diagnostic, FileSpan, RelativePathToSourceFile,
+    SelectableName, relative_path_from_absolute_and_working_directory,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
     ClientId, CompilationProfile, ConfigFile, ConfigText, EmptyDirectiveSet, Field, FieldOwner,
-    FieldParameter, IsographDb, ParameterSource, Plugin, PluginError,
-    SelectableDeclarationDirectiveSet, root_type, string_type,
+    FieldParameter, IsographDb, ParameterSource, Plugin, SelectableDeclarationDirectiveSet,
+    root_type, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -118,7 +118,8 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         _: &IsographDb<TProfile>,
         _: ClientId,
         (): &(),
-    ) -> Vec<PluginError> {
+        _: RelativePathToSourceFile,
+    ) -> Vec<Diagnostic<FileSpan>> {
         Vec::new()
     }
 }

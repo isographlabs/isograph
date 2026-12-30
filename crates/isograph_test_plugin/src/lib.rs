@@ -1,14 +1,14 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, RelativePathToSourceFile, SelectableName};
 use intern::string_key::Intern;
 use isograph_compiler::{
-    Addition, ArgumentValue, ClientId, CompilationProfile, DefinitionLocation,
-    DisposableDirectiveSet, EmptyDirectiveSet, Field, FieldOwner, FieldParameter, FileSpan,
-    IsoType, IsographDb, LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin,
-    PluginError, SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, field_key,
-    field_step, file_contents, plugin_file, reached_plans, root_type, string_type,
+    Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
+    EmptyDirectiveSet, Field, FieldOwner, FieldParameter, FileSpan, IsoType, IsographDb,
+    LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin,
+    SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, field_key, field_step,
+    file_contents, plugin_file, reached_plans, root_type, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::{ErrClone, Postfix};
@@ -117,18 +117,15 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
     fn errors<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
-        config: &TestConfig,
-    ) -> Vec<PluginError> {
-        let path = plugin_file(db, config.file.as_path());
+        _: &TestConfig,
+        path: RelativePathToSourceFile,
+    ) -> Vec<Diagnostic<FileSpan>> {
         file_contents(db, client, path)
             .iter()
             .flat_map(|text| text.match_indices('!'))
             .map(|(start, mark)| {
-                let location = DefinitionLocation {
-                    path,
-                    span: FileSpan(Span::from_usize(start, start + mark.len())),
-                };
-                Diagnostic::new("Unexpected `!`.", location)
+                let span = FileSpan(Span::from_usize(start, start + mark.len()));
+                Diagnostic::new("Unexpected `!`.", span)
             })
             .collect()
     }
