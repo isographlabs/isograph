@@ -29,14 +29,12 @@ use crate::declaration::{
     check_type_parameter, invalid_type, resolve_type_with, type_parameter_names,
 };
 use crate::directive_set::{is_global, written_description};
-use crate::entity_definition::record_key_type;
+use crate::entity_definition::{id_member, record_key_type};
 use crate::resolve_selection::{
     SelectedField, definition_with_key, enum_variants, field_key, field_parents, record_type,
     resolve_selection, resolve_variant,
 };
-use crate::schema::{
-    LiteralContextOf, SelectableLiteral, id_member, literal_context, literal_item,
-};
+use crate::schema::{LiteralContextOf, SelectableLiteral, literal_context, literal_item};
 use crate::selectable_definition::{
     SelectableDefinition, SelectableDefinitionId, SelectableFunction, definition_with_id,
 };

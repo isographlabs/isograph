@@ -362,7 +362,7 @@ fn constructor_item<TProfile: CompilationProfile>(
     };
     let candidate = CompletionCandidate {
         name,
-        description: entity_description(db, client, entity),
+        description: entity_description(db, client, entity).dereference(),
         detail: expected.to_string().wrap_some(),
     };
     with_snippet(completion_item(candidate.reference(), kind), snippet).wrap_some()
@@ -441,7 +441,7 @@ fn type_items<TProfile: CompilationProfile>(
             completion_item(
                 &CompletionCandidate {
                     name,
-                    description: entity_description(db, client, name),
+                    description: entity_description(db, client, name).dereference(),
                     detail: keyword.to_string().wrap_some(),
                 },
                 match keyword {

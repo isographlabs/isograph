@@ -109,7 +109,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
             let hover = entity_hover_markdown(
                 entity,
                 entity_keyword(db, client, entity).dereference()?,
-                entity_description(db, client, entity),
+                entity_description(db, client, entity).dereference(),
             );
             match constructed_value_parent(name) {
                 Some(parent) => value_hover_markdown(db, client, hover, parent),

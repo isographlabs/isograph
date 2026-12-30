@@ -1,5 +1,5 @@
 use super::{db_with_fixture, error, fixture_errors};
-use crate::schema::id_member;
+use crate::entity_definition::id_member;
 use crate::test_profile::{CLIENT, file, key};
 use crate::{FieldSelf, declared_field_keys, field_self, written_field_name};
 use intern::string_key::Intern;
@@ -342,7 +342,7 @@ fn the_id_of_a_struct_is_unknown_when_a_part_that_could_declare_it_did_not_parse
         ("struct A { a: Number }", Ok(None)),
         (
             "struct A { a: Number @ }",
-            Err("A directive name did not parse."),
+            Err("A key of `A` did not parse."),
         ),
         (
             "struct A { a: Number, 5 }",

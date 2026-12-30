@@ -9,8 +9,7 @@ use iso_types::{EntityType, IsoType};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
-    VariantDeclaration, WrappedType, canonical_entity_name, canonical_type, complete,
-    items_that_parsed,
+    VariantDeclaration, WrappedType, canonical_entity_name, canonical_type, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -20,7 +19,7 @@ use crate::declaration::unknown_entity_message;
 use crate::declaration_index::{
     declaration_index, field_names, field_names_in_literals, field_owners,
 };
-use crate::directive_set::{RecordKeyDirectiveSet, record_key_directive_set, written_description};
+use crate::directive_set::written_description;
 use crate::entity_definition::{
     EntitySource, declared_body, declared_type, entity_definitions, variant_payload, written_type,
 };
@@ -252,49 +251,6 @@ pub fn key_signature_of_declaration(
         type_: canonical_type(key.type_.item.reference()),
         description: written_description(key.directive_set.as_ref()),
     }
-}
-
-/// The key of `entity` that has `@id`. `None` when no key has it. `Err` when no
-/// key has it and a part that could declare it did not parse.
-#[memo]
-pub(crate) fn id_member<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    entity: EntityName,
-) -> DiagnosticResult<Option<SelectableKey>> {
-    let definition = entity_definitions(db, client, entity)
-        .next()
-        .ok_or_else(|| unknown_entity_diagnostic(entity))?;
-    id_key(definition.literal.item)?
-        .map(|key| member_key(db, client, entity, key.key.item.0.unchecked_conversion()))
-        .wrap_ok()
-}
-
-fn id_key(declaration: &EntityDeclaration) -> DiagnosticResult<Option<&RecordKeyDeclaration>> {
-    let unparsed = || {
-        Diagnostic::new(
-            format!("A key of `{}` did not parse.", declaration.name.item.0),
-            None,
-        )
-    };
-    let record = match declaration.body.as_ref() {
-        None | Some(Err(MissingBody::Enum)) => return None.wrap_ok(),
-        Some(Err(MissingBody::Struct)) => return unparsed().wrap_err(),
-        Some(Ok(body)) => match body.item.reference() {
-            EntityBody::Record(record) => record,
-            EntityBody::Wrapper(_) | EntityBody::Enum(_) => return None.wrap_ok(),
-        },
-    };
-    let id = items_that_parsed(record.0.reference())
-        .map(|key| key.item.reference())
-        .find(|key| matches!(record_key_directive_set(key), Ok(RecordKeyDirectiveSet::Id)));
-    if id.is_some() {
-        return id.wrap_ok();
-    }
-    complete(record.0.reference()).ok_or_else(unparsed)?;
-    items_that_parsed(record.0.reference())
-        .try_for_each(|key| record_key_directive_set(key.item.reference()).map(|_| ()))?;
-    None.wrap_ok()
 }
 
 /// The key of the member `name` of the struct `entity`, which may not declare
@@ -679,11 +635,11 @@ mod tests {
 
     use super::{
         EntityKeyword, SelectableKind, declared_field_keys, embedded_entity_names,
-        entity_definition_locations, id_member, loadable_literals, loadable_text,
+        entity_definition_locations, loadable_literals, loadable_text,
         selectable_definition_locations, selectable_kind,
     };
     use crate::declaration_index::definitions_of_entity;
-    use crate::entity_definition::{named_type_head, variant_payload};
+    use crate::entity_definition::{id_member, named_type_head, variant_payload};
     use crate::test_profile::{CLIENT, DEMO, DEMO_LOADABLE, db_with, key, source_path};
     use crate::{ClientId, CompilationProfile, IsographDb, entity_body};
 

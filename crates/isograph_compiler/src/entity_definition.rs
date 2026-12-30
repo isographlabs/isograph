@@ -1,12 +1,15 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{DescriptionValue, EntityName, ValueKeyName, VariantName};
+use common_lang_types::{
+    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, ValueKeyName, VariantName,
+};
 use indexmap::{IndexSet, set::Slice};
 use iso_types::{EntityHead, EntityType, IsoType, TypeParameterName, unit_type};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
-    EntityBody, EntityDeclaration, MissingBody, Slot, TypeAnnotation, TypeParameterList,
-    UnparsedChunkItems, WrappedType, canonical_type, complete, items_that_parsed,
+    EntityBody, EntityDeclaration, MissingBody, RecordDeclaration, Slot, TypeAnnotation,
+    TypeParameterList, UnparsedChunkItems, WrappedType, canonical_type, complete,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -16,10 +19,12 @@ use crate::declaration::{
     check_type, every_parameter_parsed, resolve_wrapper, type_parameter_names, unchecked_type,
 };
 use crate::declaration_index::definitions_of_entity;
-use crate::directive_set::written_description;
+use crate::directive_set::{RecordKeyDirectiveSet, record_key_directive_set, written_description};
 use crate::field_declaration::parameter_names;
-use crate::schema::{EntityKeyword, EntityLiteral, keyword_of, literal_item};
-use crate::{ClientId, CompilationProfile, IsographDb, LiteralId};
+use crate::schema::{
+    EntityKeyword, EntityLiteral, keyword_of, literal_item, member_key, unknown_entity_diagnostic,
+};
+use crate::{ClientId, CompilationProfile, IsographDb, LiteralId, SelectableKey};
 
 /// Where an entity is defined. The order is the order of the definitions: the
 /// first one of a name counts, and each later one is an error.
@@ -38,10 +43,11 @@ impl EntityDefinitionId {
     }
 }
 
-/// The first definition of an entity, without its description. It has no
-/// positions, and nobody has checked that the entities in its types exist.
+/// The first definition of an entity. It has no positions, and nobody has
+/// checked that the entities in its types exist.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct EntityDefinition {
+    description: Option<DescriptionValue>,
     /// `Err` when the list did not parse.
     type_parameters: Result<Box<Slice<TypeParameterName>>, ()>,
     /// `false` when text that did not parse can declare a type parameter.
@@ -55,14 +61,19 @@ struct EntityDefinition {
 enum EntityDefinitionBody {
     Opaque,
     Wrapper(Result<IsoType, ()>),
-    Struct(MemberNames<ValueKeyName, Result<IsoType, ()>>),
+    Struct {
+        members: MemberNames<ValueKeyName, Result<IsoType, ()>>,
+        /// The key with `@id`. `Err` when no key has it and a part that could
+        /// declare it did not parse.
+        id: Result<Option<ValueKeyName>, ()>,
+    },
     /// `None` is a variant without a payload.
     Enum(MemberNames<VariantName, Option<Result<IsoType, ()>>>),
 }
 
 impl EntityDefinition {
     fn keys(&self) -> Option<&MemberNames<ValueKeyName, Result<IsoType, ()>>> {
-        let Ok(EntityDefinitionBody::Struct(members)) = self.body.as_ref() else {
+        let Ok(EntityDefinitionBody::Struct { members, .. }) = self.body.as_ref() else {
             return None;
         };
         members.wrap_some()
@@ -90,11 +101,12 @@ fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDefinition {
         Some(Err(missing)) => missing.dereference().wrap_err(),
         Some(Ok(body)) => match body.item.reference() {
             EntityBody::Wrapper(payload) => EntityDefinitionBody::Wrapper(payload_type(payload)),
-            EntityBody::Record(record) => {
-                EntityDefinitionBody::Struct(member_names(record.0.as_slice(), |key| {
+            EntityBody::Record(record) => EntityDefinitionBody::Struct {
+                members: member_names(record.0.as_slice(), |key| {
                     (key.key.item.0, member_type(key.type_.reference()))
-                }))
-            }
+                }),
+                id: id_key(record),
+            },
             EntityBody::Enum(variants) => {
                 EntityDefinitionBody::Enum(member_names(variants.0.as_slice(), |variant| {
                     let payload = variant.payload.as_ref();
@@ -106,10 +118,25 @@ fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDefinition {
         .wrap_ok(),
     };
     EntityDefinition {
+        description: written_description(declaration.directive_set.as_ref()),
         type_parameters: declared_type_parameters(declaration),
         every_type_parameter_parsed: every_parameter_parsed(list),
         body,
     }
+}
+
+fn id_key(record: &RecordDeclaration) -> Result<Option<ValueKeyName>, ()> {
+    let keys = || items_that_parsed(record.0.reference()).map(|key| key.item.reference());
+    let id =
+        keys().find(|key| matches!(record_key_directive_set(key), Ok(RecordKeyDirectiveSet::Id)));
+    if let Some(id) = id {
+        return id.key.item.0.wrap_some().wrap_ok();
+    }
+    complete(record.0.reference()).ok_or(())?;
+    if keys().any(|key| record_key_directive_set(key).is_err()) {
+        return ().wrap_err();
+    }
+    None.wrap_ok()
 }
 
 /// `None` when the entity is not defined, as in each memo below.
@@ -167,7 +194,9 @@ pub fn entity_body<TProfile: CompilationProfile>(
     body.map(|body| match body {
         EntityDefinitionBody::Opaque => ConstructorShape::Opaque,
         EntityDefinitionBody::Wrapper(_) => ConstructorShape::Wrapper(()),
-        EntityDefinitionBody::Struct(members) => ConstructorShape::Record(members.map(|_| ())),
+        EntityDefinitionBody::Struct { members, .. } => {
+            ConstructorShape::Record(members.map(|_| ()))
+        }
         EntityDefinitionBody::Enum(variants) => {
             ConstructorShape::Enum(variants.map(|payload| payload.as_ref().map(|_| ())))
         }
@@ -195,7 +224,11 @@ pub(crate) fn every_key_parsed<TProfile: CompilationProfile>(
     definition.is_some_and(|definition| {
         !matches!(
             definition.body,
-            Err(MissingBody::Struct) | Ok(EntityDefinitionBody::Struct(MemberNames::Incomplete(_)))
+            Err(MissingBody::Struct)
+                | Ok(EntityDefinitionBody::Struct {
+                    members: MemberNames::Incomplete(_),
+                    ..
+                })
         )
     })
 }
@@ -217,16 +250,42 @@ pub(crate) fn declared_variant<TProfile: CompilationProfile>(
             .ok_or(()),
         EntityDefinitionBody::Opaque
         | EntityDefinitionBody::Wrapper(_)
-        | EntityDefinitionBody::Struct(_) => None.wrap_ok(),
+        | EntityDefinitionBody::Struct { .. } => None.wrap_ok(),
     }
 }
 
+#[memo]
 pub fn entity_description<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
 ) -> Option<DescriptionValue> {
-    entity_definitions(db, client, name).next()?.description
+    entity_definition(db, client, name).as_ref()?.description
+}
+
+/// The key of `entity` that has `@id`. `None` when no key has it. `Err` when no
+/// key has it and a part that could declare it did not parse.
+#[memo]
+pub(crate) fn id_member<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+) -> DiagnosticResult<Option<SelectableKey>> {
+    let definition = entity_definition(db, client, entity).as_ref();
+    let definition = definition.ok_or_else(|| unknown_entity_diagnostic(entity))?;
+    let id = match definition.body.as_ref() {
+        Ok(EntityDefinitionBody::Struct { id, .. }) => id.dereference(),
+        Err(MissingBody::Struct) => ().wrap_err(),
+        Ok(
+            EntityDefinitionBody::Opaque
+            | EntityDefinitionBody::Wrapper(_)
+            | EntityDefinitionBody::Enum(_),
+        )
+        | Err(MissingBody::Enum) => None.wrap_ok(),
+    };
+    id.map_err(|()| Diagnostic::new(format!("A key of `{entity}` did not parse."), None))?
+        .map(|key| member_key(db, client, entity, key.unchecked_conversion()))
+        .wrap_ok()
 }
 
 /// The names that the definition gives to the type parameters. `None` when the
@@ -258,7 +317,6 @@ pub(crate) fn named_type_head<TProfile: CompilationProfile>(
 /// One definition of an entity, with its literal.
 pub(crate) struct EntitySource<'db> {
     pub literal: EntityLiteral<'db>,
-    pub description: Option<DescriptionValue>,
     /// `Err` when nothing that parsed follows `struct` or `enum`.
     pub body: Result<ConstructorShape<&'db WrappedType>, MissingBody>,
 }
@@ -284,7 +342,6 @@ pub(crate) fn entity_definitions<TProfile: CompilationProfile>(
             let declaration = literal.item;
             EntitySource {
                 literal,
-                description: written_description(declaration.directive_set.as_ref()),
                 body: declared_body(declaration),
             }
             .wrap_some()
