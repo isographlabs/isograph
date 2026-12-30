@@ -5,8 +5,8 @@ use intern::Lookup;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, FieldSelf, HostLanguage, IsographDb,
     NestedSelectionSet, ReaderBody, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
-    SelectableFunction, SelectableKey, SelectedTarget, field_argument_names, field_function,
-    field_self, record_id_type, selectable_named, selectable_reader_selection_set,
+    SelectableFunction, SelectableKey, SelectedTarget, field_description, field_function,
+    field_has_parameters, field_self, record_id_type, selectable_reader_selection_set,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -61,20 +61,20 @@ where
     };
     let file = GeneratedModule::of_field(field, FieldArtifact::ParamType);
     let self_type = self_type(db, client, field, &mut imports)?;
-    let (type_params, parameters_type) = if field_argument_names(db, client, field)
+    let (type_params, parameters_type) = if field_has_parameters(db, client, field)
         .clone_err()?
-        .is_empty()
+        .dereference()
     {
+        let type_params = imports.field_parameters(db, client, field)?;
+        let args = TypeParam::arguments(type_params.as_slice());
+        let parameters = imports.field_type(field, FieldArtifact::ParametersType, args)?;
+        (type_params, parameters)
+    } else {
         (
             imports.alias_parameters(db, client, field)?,
             // `Record<PropertyKey, never>` allows reading any name.
             TypeScriptType::Object(BTreeMap::new()),
         )
-    } else {
-        let type_params = imports.field_parameters(db, client, field)?;
-        let args = TypeParam::arguments(type_params.as_slice());
-        let parameters = imports.field_type(field, FieldArtifact::ParametersType, args)?;
-        (type_params, parameters)
     };
     let items = TypeScriptItem::ExportedTypeAlias(TypeAlias {
         type_params,
@@ -129,11 +129,9 @@ fn object_type<TProfile: CompilationProfile>(
             .iter()
             .map(|(alias, selection)| {
                 let description = match selection {
-                    ReaderSelectionItem::Field(field) => {
-                        selectable_named(db, client, field.name)
-                            .clone_err()?
-                            .description
-                    }
+                    ReaderSelectionItem::Field(field) => field_description(db, client, field.name)
+                        .clone_err()?
+                        .dereference(),
                     ReaderSelectionItem::Variant(_)
                     | ReaderSelectionItem::SelectionSet(_)
                     | ReaderSelectionItem::Loadable(_) => None,

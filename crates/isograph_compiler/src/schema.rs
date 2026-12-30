@@ -12,8 +12,8 @@ use isograph_parser::{
     items_that_parsed,
 };
 use pico_macros::memo;
-use prelude::{ErrClone, Postfix};
-use span::{Span, WithSpan};
+use prelude::Postfix;
+use span::Span;
 
 use crate::declaration::{resolve_wrapper, unknown_entity_message};
 use crate::declaration_index::{
@@ -29,8 +29,8 @@ use crate::resolve_selection::{
     SelectedField, definitions_of_field, field_key, first_field_parents, selected_field,
 };
 use crate::selectable_definition::{
-    SelectableDefinition, SelectableDefinitionId, SelectableFunction, definitions_in_item,
-    field_function, field_type, selectable_named,
+    SelectableDefinitionId, SelectableFunction, field_description, field_function, field_type,
+    selectable_kind,
 };
 use crate::validation::SelectableKey;
 use crate::{
@@ -38,25 +38,17 @@ use crate::{
     iso_literal_start, parsed_iso_literal,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Selectable {
-    pub parent_entity: EntityName,
-    pub key: SelectableKey,
-    pub description: Option<DescriptionValue>,
-    pub kind: SelectableKind,
-}
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelectableKind {
     Opaque,
     To(Option<EntityName>),
 }
 
-impl Selectable {
-    pub fn target_entity(&self) -> Option<EntityName> {
-        match self.kind {
-            SelectableKind::Opaque => None,
-            SelectableKind::To(target) => target,
+impl SelectableKind {
+    pub fn target_entity(self) -> Option<EntityName> {
+        match self {
+            Self::Opaque => None,
+            Self::To(target) => target,
         }
     }
 }
@@ -105,9 +97,8 @@ pub(crate) fn selectable_name_locations<TProfile: CompilationProfile>(
 ) -> impl Iterator<Item = DefinitionLocation> {
     literal_item(db, literal)
         .into_iter()
-        .flat_map(|source| definitions_in_item(source.item))
-        .filter(move |definition| definition.item.name() == name)
-        .filter_map(move |definition| name_location(db, literal, definition.location))
+        .flat_map(move |source| source.selectable_names(name))
+        .filter_map(move |location| name_location(db, literal, location))
 }
 
 /// The definitions of the variant `name` of `entity`, whose variants are those
@@ -233,17 +224,6 @@ pub fn member_key<TProfile: CompilationProfile>(
 
 pub(crate) fn unknown_entity_diagnostic(entity: EntityName) -> Diagnostic {
     Diagnostic::new(unknown_entity_message(entity), None)
-}
-
-#[memo]
-pub fn selectable_kind<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    key: SelectableKey,
-) -> DiagnosticResult<SelectableKind> {
-    selectable_named(db, client, key)
-        .clone_err()
-        .map(|selectable| selectable.kind)
 }
 
 /// Each text of a top-level `fn`.
@@ -408,7 +388,7 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
 ) -> Vec<CompletionCandidate> {
     fields_of_record(db, client, record.reference())
         .filter_map(|selected| {
-            let selectable = selectable_named(db, client, selected.field).as_ref().ok()?;
+            let description = field_description(db, client, selected.field);
             let declared = || field_type(db, client, selected.field).clone()?.ok();
             // The declared type when it depends on type arguments that the
             // selection has to write.
@@ -416,10 +396,13 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
                 .and_then(Result::ok)
                 .or_else(declared)
                 .map(|ty| ty.to_string())
-                .or_else(|| selectable.target_entity().map(|name| name.to_string()));
+                .or_else(|| {
+                    let kind = selectable_kind(db, client, selected.field).as_ref().ok()?;
+                    kind.target_entity().map(|name| name.to_string())
+                });
             CompletionCandidate {
                 name: selected.field.selectable,
-                description: selectable.description,
+                description: description.as_ref().ok()?.dereference(),
                 detail,
             }
             .wrap_some()
@@ -435,10 +418,6 @@ pub(crate) struct SourceIsoLiteralItem<'db, TItem = &'db IsoLiteralItem> {
     pub text: &'db str,
     pub item: TItem,
 }
-
-/// The definition has the location of its name.
-pub(crate) type SelectableLiteral<'db> =
-    SourceIsoLiteralItem<'db, WithSpan<SelectableDefinition<'db>>>;
 
 impl<'db> SourceIsoLiteralItem<'db> {
     pub(crate) fn entity(self) -> Option<EntityLiteral<'db>> {
@@ -465,14 +444,23 @@ impl<'db> SourceIsoLiteralItem<'db> {
         .wrap_some()
     }
 
-    pub(crate) fn selectable(self, name: SelectableName) -> Option<SelectableLiteral<'db>> {
-        SourceIsoLiteralItem {
-            id: self.id,
-            text: self.text,
-            item: definitions_in_item(self.item)
-                .find(|definition| definition.item.name() == name)?,
-        }
-        .wrap_some()
+    /// The location of each `name` that defines a selectable, in order. A
+    /// struct with an error can define a name twice.
+    pub(crate) fn selectable_names(self, name: SelectableName) -> impl Iterator<Item = Span> {
+        let (field, entity) = match self.item {
+            IsoLiteralItem::Selectable(field) => (field.wrap_some(), None),
+            IsoLiteralItem::Entity(entity) => (None, entity.wrap_some()),
+            IsoLiteralItem::Loadable(_) => (None, None),
+        };
+        let field = field.filter(|field| field.name.item.0 == name);
+        let keys = entity
+            .into_iter()
+            .flat_map(declared_keys)
+            .filter(move |key| key.key.item.0.unchecked_conversion::<SelectableName>() == name);
+        field
+            .map(|field| field.name.location)
+            .into_iter()
+            .chain(keys.map(|key| key.key.location))
     }
 }
 

@@ -8,7 +8,7 @@ use common_lang_types::DiagnosticResult;
 use intern::Lookup;
 use isograph_compiler::{
     ArgumentDefinition, ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb,
-    SelectableKey, field_argument_definitions, field_argument_names, field_parameter_signatures,
+    SelectableKey, field_argument_definitions, field_has_parameters, field_parameter_descriptions,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -24,9 +24,9 @@ where
     TProfile::HostLanguage:
         HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
-    if field_argument_names(db, client, field)
+    if !field_has_parameters(db, client, field)
         .clone_err()?
-        .is_empty()
+        .dereference()
     {
         return None.wrap_ok();
     }
@@ -54,14 +54,14 @@ where
         HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
     let mut imports = ModuleImports::default();
-    let signatures = field_parameter_signatures(db, client, field);
+    let descriptions = field_parameter_descriptions(db, client, field).clone_err()?;
     let parameters =
         definitions
             .iter()
-            .zip(signatures.iter().flatten())
-            .map(|(definition, signature)| {
+            .zip(descriptions.iter().copied())
+            .map(|(definition, description)| {
                 let name = definition.name.lookup().parse::<PropertyName>()?;
-                (name, signature.description, definition.type_.clone_err()?).wrap_ok()
+                (name, description, definition.type_.clone_err()?).wrap_ok()
             });
     let name = imports.identifier(LocalName::FieldType((field, FieldArtifact::ParametersType)))?;
     let aliased = typescript_parameters(field, parameters, &mut imports)?;

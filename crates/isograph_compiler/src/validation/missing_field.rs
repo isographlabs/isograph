@@ -3,7 +3,6 @@ use std::collections::BTreeSet;
 use common_lang_types::{SelectableName, SelectionName};
 use intern::string_key::Intern;
 use iso_types::IsoType;
-use iso_value_check::ParameterSource;
 use isograph_parser::{Selection, SelectionBody, SelectionSet};
 use pico_macros::memo;
 use prelude::Postfix;
@@ -14,9 +13,10 @@ use crate::field_declaration::selected_target;
 use crate::field_key::FieldOwner;
 use crate::resolve_selection::{definitions_on, selected_field};
 use crate::schema::fields_of_record;
+use crate::selectable_definition::field_takes_arguments;
 use crate::{
     ClientId, CompilationProfile, EntityNameAndSelectableName, IsographDb, LiteralEdit,
-    LiteralSpan, QuickFix, field_argument_names, field_type_parameters,
+    LiteralSpan, QuickFix, field_type_parameters,
 };
 
 /// A selection that a quick fix may replace.
@@ -57,12 +57,9 @@ fn fields_with_targets<TProfile: CompilationProfile>(
         .filter_map(|selected| {
             let field = selected.field;
             let target = selected_target(db, client, selected.reference())?.ok()?;
-            let parameters = field_argument_names(db, client, field).as_ref().ok()?;
-            let types = field_type_parameters(db, client, field).as_ref().ok()?;
-            let takes_no_argument = parameters
-                .iter()
-                .all(|(_, source)| matches!(source, ParameterSource::Global));
-            (takes_no_argument && types.own.is_empty()).to_option()?;
+            let takes_arguments = field_takes_arguments(db, client, field).as_ref().ok()?;
+            let type_parameters = field_type_parameters(db, client, field).as_ref().ok()?;
+            (!takes_arguments && type_parameters.is_empty()).to_option()?;
             (field.selectable, target).wrap_some()
         })
         .collect()

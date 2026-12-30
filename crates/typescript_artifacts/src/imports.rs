@@ -8,7 +8,8 @@ use iso_calls::LoadableHash;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_compiler::{
     ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, SelectableFunction,
-    SelectableKey, field_declaration_diagnostic, field_function, plugin_function,
+    SelectableKey, field_declaration_diagnostic, field_function, field_type_parameters,
+    parent_type_parameters, plugin_function,
 };
 use prelude::{ErrClone, Postfix};
 
@@ -344,11 +345,11 @@ impl ModuleImports {
         field: SelectableKey,
         local: impl Fn(TypeParameterName) -> LocalName,
     ) -> DiagnosticResult<Vec<TypeParam>> {
-        let parameters = isograph_compiler::field_type_parameters(db, client, field).clone_err()?;
-        parameters
-            .parent
+        let parent = parent_type_parameters(db, client, field).clone_err()?;
+        let own = field_type_parameters(db, client, field).clone_err()?;
+        parent
             .iter()
-            .chain(parameters.own.iter())
+            .chain(own.iter())
             .map(|name| {
                 self.identifier(local(name.dereference()))
                     .map(TypeParam::unconstrained)

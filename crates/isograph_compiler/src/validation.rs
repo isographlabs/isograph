@@ -614,8 +614,8 @@ pub fn fields_ignoring_case<TProfile: CompilationProfile>(
                 let start = match id {
                     SelectableDefinitionId::Plugin(_) => None,
                     SelectableDefinitionId::Literal(literal) => {
-                        let definition = literal_item(db, literal)?.selectable(name)?.item;
-                        definition.location.start.wrap_some()
+                        let mut names = literal_item(db, literal)?.selectable_names(name);
+                        names.next()?.start.wrap_some()
                     }
                 };
                 ((id, start, name), field_key(name, parent)).wrap_some()
@@ -709,7 +709,7 @@ fn earlier_selectable<TProfile: CompilationProfile>(
     } else {
         "The earlier declaration, a `field` literal."
     };
-    let location = source.selectable(name)?.item.location;
+    let location = source.selectable_names(name).next()?;
     earlier_declaration(message, literal, location).wrap_some()
 }
 

@@ -8,12 +8,14 @@ use isograph_compiler::{
     EntityKeyword, FileOffset, FileSpan, HostLanguage, IsoType, IsographDb, KeySignature,
     LiteralId, LiteralSpan, NUMBER, ParameterSignature, ParameterSource, ParentKeyKind, STRING,
     anonymous_field, document_language, entity_description, entity_for_match_arms_path,
-    entity_for_selection_set_path, entity_keyword, field_header, field_parameter_signatures,
-    field_type, field_type_parameters, item_context, key_signature, key_signature_of_declaration,
+    entity_for_selection_set_path, entity_keyword, field_description, field_header,
+    field_parameter_signature, field_parameter_signatures, field_parent, field_type,
+    field_type_parameters, item_context, key_signature, key_signature_of_declaration,
     keyword_of_declaration, literal_context, loadable_literals, loadable_text,
-    parameter_for_argument, parameter_signature, parameter_signatures, reachable_globals,
-    selection_hover, target_detail_of_declaration, type_of_variant_value, variable_for_path,
-    variant_signature, variant_signature_of_declaration, written_description, written_field_name,
+    parameter_for_argument, parameter_signature, parameter_signatures, parent_type_parameters,
+    reachable_globals, selectable_kind, selection_hover, target_detail_of_declaration,
+    type_of_variant_value, variable_for_path, variant_signature, variant_signature_of_declaration,
+    written_description, written_field_name, written_name,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
@@ -415,9 +417,8 @@ fn value_hover_markdown<TProfile: CompilationProfile>(
         return value;
     };
     let parameter = parameter_for_argument(db, client, argument).and_then(|(field, _, index)| {
-        let signatures = field_parameter_signatures(db, client, field);
-        let parameter = signatures.get(index)?.as_ref().ok()?;
-        (field, parameter).wrap_some()
+        let parameter = field_parameter_signature(db, client, field, index);
+        (field, parameter.as_ref()?).wrap_some()
     });
     match parameter {
         Some((field, parameter)) => format!(
@@ -497,11 +498,13 @@ fn selection_hover_markdown<TProfile: CompilationProfile>(
     client: ClientId,
     selection: &SelectionPath<'_>,
 ) -> Option<String> {
-    let (selectable, details) = selection_hover(db, client, selection)?;
-    let key = selectable.key;
-    let parameters = field_type_parameters(db, client, key).as_ref().ok();
+    let (key, details) = selection_hover(db, client, selection)?;
+    let parent_parameters = parent_type_parameters(db, client, key).as_ref().ok();
+    let own_parameters = field_type_parameters(db, client, key).as_ref().ok();
+    let description = field_description(db, client, key).as_ref().ok()?;
     let declared = || {
-        let name = selectable.target_entity()?;
+        let kind = selectable_kind(db, client, key).as_ref().ok()?;
+        let name = kind.target_entity()?;
         field_type(db, client, key)
             .as_ref()
             .and_then(|ty| ty.as_ref().ok())
@@ -513,15 +516,20 @@ fn selection_hover_markdown<TProfile: CompilationProfile>(
     let mut text = if (arguments.is_some()
         || matches!(key.parent().kind(), ParentKeyKind::Specific(_))
         || (details.is_none()
-            && parameters.is_some_and(|p| !p.parent.is_empty() || !p.own.is_empty())))
+            && [parent_parameters, own_parameters]
+                .into_iter()
+                .flatten()
+                .any(|names| !names.is_empty())))
         && let Ok(header) = field_header(db, client, key)
     {
         generic_field_hover_markdown(
             header,
-            parameters.into_iter().flat_map(|p| p.own.iter().copied()),
+            own_parameters
+                .into_iter()
+                .flat_map(|names| names.iter().copied()),
             arguments.as_deref(),
             declared(),
-            selectable.description,
+            description.dereference(),
         )
     } else {
         let target = details
@@ -530,18 +538,18 @@ fn selection_hover_markdown<TProfile: CompilationProfile>(
             .map(ToString::to_string)
             .or_else(declared);
         selectable_hover_markdown(
-            selectable.parent_entity,
+            written_name(field_parent(db, client, key).as_ref().ok()?),
             key.selectable,
             target,
-            selectable.description,
+            description.dereference(),
         )
     };
     push_parameter_descriptions(&mut text, value_parameters);
-    if let (Some(parameters), Some(details)) = (parameters, details) {
-        parameters
-            .parent
-            .iter()
-            .chain(parameters.own.iter())
+    if let Some(details) = details {
+        [parent_parameters, own_parameters]
+            .into_iter()
+            .flatten()
+            .flat_map(|names| names.iter())
             .zip(details.type_arguments)
             .for_each(|(name, argument)| {
                 text.push_str(format!("\n\n`{name}` is `{argument}`").as_str());

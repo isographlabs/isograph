@@ -1,3 +1,4 @@
+use std::borrow::Borrow;
 use std::collections::BTreeSet;
 
 use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, VariantName};
@@ -82,20 +83,40 @@ pub(crate) fn resolve_wrapper<T>(
     resolve(item.item.0.reference())
 }
 
-/// The names that `list` declares, each once. `Err` when a part of the list did
-/// not parse.
+/// The names in a list of type parameters, each once. `Err` has the names that
+/// parsed when a part of the list did not.
+pub(crate) type TypeParameterNames =
+    Result<Box<Slice<TypeParameterName>>, Box<Slice<TypeParameterName>>>;
+
 pub(crate) fn type_parameter_names(
     list: Option<Result<&TypeParameterList, ()>>,
-) -> Result<IndexSet<TypeParameterName>, ()> {
-    let Some(list) = list else {
-        return IndexSet::new().wrap_ok();
-    };
-    every_item(list?.0.reference())
-        .ok_or(())?
+) -> TypeParameterNames {
+    let names = list
         .into_iter()
+        .flatten()
+        .flat_map(|list| items_that_parsed(list.0.reference()))
         .map(|parameter| parameter.item.0)
         .collect::<IndexSet<_>>()
-        .wrap_ok()
+        .into_boxed_slice();
+    match list {
+        None => names.wrap_ok(),
+        Some(Ok(list)) if every_item(list.0.reference()).is_some() => names.wrap_ok(),
+        Some(_) => names.wrap_err(),
+    }
+}
+
+pub(crate) fn names_that_parsed(names: &TypeParameterNames) -> &Slice<TypeParameterName> {
+    let (Ok(names) | Err(names)) = names;
+    names
+}
+
+pub(crate) fn type_parameter_list<TList: Borrow<TypeParameterList>>(
+    list: Option<&Result<WithSpan<TList>, ()>>,
+) -> Option<Result<&TypeParameterList, ()>> {
+    list.map(|list| {
+        let list = list.as_ref().map_err(Postfix::dereference)?;
+        Borrow::<TypeParameterList>::borrow(&list.item).wrap_ok()
+    })
 }
 
 /// `false` when text that did not parse can declare a type parameter.

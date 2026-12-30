@@ -35,7 +35,7 @@ use crate::resolve_selection::{
 use crate::schema::{FieldLiteral, LiteralContextOf, literal_context, literal_item};
 use crate::selectable_definition::{
     SelectableDefinitionId, SelectableFunction, field_argument_definitions, field_function,
-    field_parents, field_target, field_type,
+    field_parents, field_target, field_type, field_type_parameters, parent_type_parameters,
 };
 use crate::validation::{EnumSelection, ParentType, SelectableKey, TypeSource, no_target_message};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, written_field_name};
@@ -489,10 +489,10 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     let Some(selection_set) = item.selection_set.as_ref() else {
         return None.wrap_ok();
     };
-    let type_parameters = SelectingDeclaration::Selectable(item)
-        .declared_type_parameters()
-        .map(|parameter| parameter.item.0)
-        .collect::<IndexSet<_>>();
+    let of_parent = parent_type_parameters(db, client, field).clone_err()?;
+    let own = field_type_parameters(db, client, field).clone_err()?;
+    let type_parameters = of_parent.iter().chain(own.iter()).copied();
+    let type_parameters = type_parameters.collect::<IndexSet<_>>();
     let scope = Scope {
         owner: SelectionOwner::Field(item),
         type_parameters: type_parameters.as_slice(),

@@ -12,10 +12,10 @@ use isograph_compiler::{
     editable_calls, entities_ignoring_case, entity_definition_locations, entity_name_error,
     field_parent, fields_ignoring_case, iso_literals_in_file, item_context, item_context_with,
     member_key, overlapping_field_definitions, parsed_iso_literal, read_only_declaration,
-    root_type, selectable_for_selectable_name_path, selectable_named, selection_body_context_with,
-    selection_key, source_file_paths, type_parameter_for_path, type_parameter_name_error,
-    unreadable_source_files, variable_for_path, variable_name_error, variant_definitions,
-    variant_name_error, written_field_name,
+    root_type, selectable_for_selectable_name_path, selection_body_context_with, selection_key,
+    source_file_paths, type_parameter_for_path, type_parameter_name_error, unreadable_source_files,
+    variable_for_path, variable_name_error, variant_definitions, variant_name_error,
+    written_field_name,
 };
 use isograph_parser::{
     IsographResolutionNode as Node, LoadableDeclarationParent, LoadableDeclarationPath,
@@ -853,7 +853,7 @@ fn undefined_selections<TProfile: CompilationProfile>(
         })
         .filter(move |(path, span, candidate)| {
             candidate.selectable == new_name
-                && selectable_named(db, client, candidate.dereference()).is_err()
+                && field_parent(db, client, candidate.dereference()).is_err()
                 && selected_key(
                     db,
                     client,

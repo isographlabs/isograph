@@ -18,9 +18,7 @@ use crate::declaration::check_type;
 use crate::declaration_index::{lowercase, names_by_key};
 use crate::project_config::{compiler_config, config_directory};
 use crate::resolve_selection::definition_with_key;
-use crate::selectable_definition::{
-    SelectableDefinition, SelectableDefinitionId, definition_with_id, field_parameters,
-};
+use crate::selectable_definition::{SelectableDefinitionId, type_parameters_in};
 use crate::{
     ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, ParameterSource,
     SelectableDeclarationDirectiveSet, SelectableKey, entity_names,
@@ -545,9 +543,9 @@ pub(crate) fn plugin_conflicts<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The first error in the type of each parameter and in the target of each
-/// field of a plugin, and the plugin. A field on an entity that no literal
-/// declares is not checked.
+/// The first error in the parent, in the target and in the type of each
+/// parameter of each field of a plugin, and the plugin. A field on an entity
+/// that no literal declares is not checked.
 pub(crate) fn plugin_type_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -562,26 +560,23 @@ pub(crate) fn plugin_type_errors<TProfile: CompilationProfile>(
             names.map(move |name| (id, name.dereference()))
         })
         .filter_map(move |(id, name)| {
-            let plugin = id.plugin;
-            let id = SelectableDefinitionId::Plugin(id);
-            let definition = definition_with_id(db, client, id, name)?;
-            let SelectableDefinition::Plugin(field) = definition else {
-                return None;
-            };
-            let target = field
-                .target
-                .map(|type_| (format!("target `{type_}`"), type_));
+            let PluginFieldId { plugin, owner } = id;
+            let field = plugin_field(db, client, plugin, owner, name).as_ref()?;
+            let parent = field.parent.reference();
+            let target = field.target.as_ref();
+            let target = target.map(|type_| (format!("target `{type_}`"), type_));
             let parameters = field.parameters.iter().map(|parameter| {
                 let type_ = parameter.type_.reference();
                 (format!("parameter `{}: {type_}`", parameter.name), type_)
             });
-            let scope = field_parameters(definition);
-            let types = target.into_iter().chain(parameters);
+            let scope = type_parameters_in(parent);
+            let types = std::iter::once((format!("parent `{parent}`"), parent));
+            let types = types.chain(target).chain(parameters);
             types
                 .filter_map(move |(part, type_)| {
                     let error = check_type(db, client, scope.as_slice(), type_).err()??;
                     let message = format!(
-                        "The plugin `{plugin}` gives the field `{definition}` the {part}. {error}"
+                        "The plugin `{plugin}` gives the field `{parent}.{name}` the {part}. {error}"
                     );
                     (plugin, message).wrap_some()
                 })

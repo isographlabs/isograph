@@ -33,13 +33,15 @@ The signatures below leave out `db: &IsographDb<TProfile>` and `client: ClientId
 /// Private to its module.
 struct EntityDefinition {
     description: Option<DescriptionValue>,
-    /// `Err` when the list did not parse.
-    type_parameters: Result<Box<Slice<TypeParameterName>>, ()>,
+    type_parameters: TypeParameterNames,
     /// `false` when text that did not parse can declare a type parameter.
     every_type_parameter_parsed: bool,
     /// `Err` when nothing that parsed follows `struct` or `enum`.
     body: Result<EntityDefinitionBody, MissingBody>,
 }
+
+/// `Err` has the names that parsed when a part of the list did not.
+type TypeParameterNames = Result<Box<Slice<TypeParameterName>>, Box<Slice<TypeParameterName>>>;
 
 enum EntityDefinitionBody {
     Opaque,
@@ -71,6 +73,10 @@ fn entity_definition(name: EntityName) -> Option<EntityDefinition>;
 
 #[memo]
 fn type_parameters(name: EntityName) -> Option<Result<Box<Slice<TypeParameterName>>, ()>>;
+
+/// The first key of this name.
+#[memo]
+fn declared_key(entity: EntityName, key: ValueKeyName) -> Option<Member>;
 
 /// The names of the keys or variants, and which variants have a payload.
 #[memo]
@@ -131,7 +137,11 @@ The other questions take the key:
 pub fn field_target(field: SelectableKey) -> Option<DiagnosticResult<IsoType>>;
 
 #[memo]
-pub fn field_type_parameters(field: SelectableKey) -> DiagnosticResult<FieldTypeParameters>;
+pub fn parent_type_parameters(field: SelectableKey) -> DiagnosticResult<Box<Slice<TypeParameterName>>>;
+/// The type parameters after the name. One that the parent also has is left
+/// out.
+#[memo]
+pub fn field_type_parameters(field: SelectableKey) -> DiagnosticResult<Box<Slice<TypeParameterName>>>;
 #[memo]
 pub fn field_argument_definitions(field: SelectableKey) -> DiagnosticResult<Vec<ArgumentDefinition>>;
 #[memo]
@@ -149,7 +159,7 @@ pub fn field_parent(field: SelectableKey) -> DiagnosticResult<IsoType>;
 pub fn selected_target(selected: &SelectedField) -> Option<DiagnosticResult<IsoType>>;
 ```
 
-- `field User.name to String` and the key `name` of `struct User { name: String }` answer these questions in the same way. So does a field of a plugin. Three functions convert these sources into one struct, `SelectableDefinition` (`selectable_definition.rs`), which is private and has no syntax nodes. Each function in this section is a memo that reads one fact of it.
+- `field User.name to String` and the key `name` of `struct User { name: String }` answer these questions in the same way. So does a field of a plugin. Three functions convert these sources into one struct, `SelectableDefinition` (`selectable_definition.rs`), which is private and has no syntax nodes. The one for a key reads `declared_key` and the type parameters of the struct, and not the literal. Each function in this section is a memo that reads one fact of it.
 - `selected_target` depends on one binding at a time. In `get<Missing>` the type argument has no answer, but the target of `field Root.get<T>(key: T) to User` is still `User`.
 
 ## Selections: one pass over a literal

@@ -11,8 +11,7 @@ use prelude::{ErrClone, Postfix};
 use span::WithSpan;
 
 use crate::declaration::{
-    every_parameter_parsed, invalid_type, resolve_type_arguments, resolve_type_with,
-    shorter_list_is_complete,
+    invalid_type, resolve_type_arguments, resolve_type_with, shorter_list_is_complete,
 };
 use crate::declaration_index::{definitions_of_name, owners_defining};
 use crate::entity_definition::{
@@ -21,7 +20,10 @@ use crate::entity_definition::{
 use crate::field_declaration::{selected_target, selected_type};
 use crate::plugin::{plugin_config, plugin_names};
 use crate::schema::selectable_name_locations;
-use crate::selectable_definition::{SelectableDefinitionId, field_definition, field_parents};
+use crate::selectable_definition::{
+    SelectableDefinitionId, every_field_type_parameter_parsed, field_parents,
+    parent_type_parameters,
+};
 use crate::validation::{
     EnumSelection, NonEnumType, ParentType, ReplaceableSelection, expected_enum_message,
     field_to_create, selections_in_other_fields,
@@ -401,11 +403,11 @@ pub(crate) fn bind_written_arguments<TProfile: CompilationProfile>(
     let slots = written
         .and_then(|list| list.as_ref().ok())
         .map(|list| list.item.0.reference());
-    if let Ok(types) = field_type_parameters(db, client, selected.field)
+    if let Ok(own) = field_type_parameters(db, client, selected.field)
         && let Some(slots) = slots
-        && slots.len() == types.own.len()
+        && slots.len() == own.len()
     {
-        types.own.iter().zip(slots.iter()).for_each(|(name, slot)| {
+        own.iter().zip(slots.iter()).for_each(|(name, slot)| {
             if let Ok(item) = slot.item.as_ref()
                 && let Ok(argument) = record_type(db, client, scope, item.item.reference())
             {
@@ -433,28 +435,28 @@ fn instantiate<TProfile: CompilationProfile>(
         field,
         mut bindings,
     } = selected;
-    let types = field_type_parameters(db, client, field).as_ref().ok()?;
-    if types.own.len() != own.len() {
-        let definition = field_definition(db, client, field).ok()?;
-        let every_parameter_parsed = every_parameter_parsed(definition.type_parameters());
-        shorter_list_is_complete(own.len(), written, types.own.len(), every_parameter_parsed)?;
+    let own_parameters = field_type_parameters(db, client, field).as_ref().ok()?;
+    if own_parameters.len() != own.len() {
+        let every_parameter_parsed =
+            every_field_type_parameter_parsed(db, client, field).dereference();
+        let declared = own_parameters.len();
+        shorter_list_is_complete(own.len(), written, declared, every_parameter_parsed)?;
         report(format!(
-            "Wrong number of type arguments: `{}` takes {}, and this selection passes {}.",
+            "Wrong number of type arguments: `{}` takes {declared}, and this selection passes {}.",
             field.selectable,
-            types.own.len(),
             own.len()
         ));
         return None;
     }
-    if types.parent.len() != bindings.len() {
+    let parent_parameters = parent_type_parameters(db, client, field).as_ref().ok()?;
+    if parent_parameters.len() != bindings.len() {
         return None;
     }
-    let mut type_arguments = types
-        .parent
+    let mut type_arguments = parent_parameters
         .iter()
         .map(|name| bindings.get(name).cloned())
         .collect::<Option<Vec<_>>>()?;
-    bindings.extend(types.own.iter().copied().zip(own.iter().cloned()));
+    bindings.extend(own_parameters.iter().copied().zip(own.iter().cloned()));
     type_arguments.extend(own);
     Instantiation {
         type_arguments,

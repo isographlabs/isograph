@@ -595,6 +595,10 @@ fn a_selection_set_on_a_field_with_an_invalid_target_has_no_error() {
 fn an_error_in_a_type_of_a_field_is_at_the_plugin_in_the_config() {
     for (field, message) in [
         (
+            r#"["String<T>", "silly"]"#,
+            "The plugin `a` gives the field `String<T>.silly` the parent `String<T>`. Wrong number of type arguments: `String` takes 0, and this type passes 1.",
+        ),
+        (
             r#"["Root", "silly(size: Missing)"]"#,
             "The plugin `a` gives the field `Root.silly` the parameter `size: Missing`. Entity `Missing` is not defined.",
         ),

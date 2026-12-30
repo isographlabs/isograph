@@ -106,18 +106,19 @@ pub use project_graph::{
 pub use record_plan_key::{RecordPlanKey, RecordPlanReader};
 pub use resolve_selection::{SelectionDetails, overlapping_field_definitions};
 pub use schema::{
-    CompletionCandidate, EntityKeyword, LiteralContextOf, Selectable, SelectableKind,
-    VariantCandidate, declared_field_keys, embedded_entity_names, entity_definition_locations,
+    CompletionCandidate, EntityKeyword, LiteralContextOf, SelectableKind, VariantCandidate,
+    declared_field_keys, embedded_entity_names, entity_definition_locations,
     entity_literal_context, entity_names, key_signature_of_declaration, keyword_of_declaration,
     literal_context, loadable_literals, loadable_text, member_key, name_location,
-    selectable_definition_locations, selectable_kind, selectables_for_record, variant_definitions,
+    selectable_definition_locations, selectables_for_record, variant_definitions,
     variant_signature, variant_signature_of_declaration, variants_for_record,
 };
 pub use selectable_definition::{
-    FieldTypeParameters, PluginField, SelectableDefinition, SelectableFunction,
-    field_argument_definitions, field_argument_names, field_directive_set, field_function,
-    field_header, field_parameter_signatures, field_target, field_type, field_type_parameters,
-    selectable_named,
+    SelectableFunction, field_argument_definitions, field_argument_names, field_description,
+    field_directive_set, field_function, field_has_parameters, field_header,
+    field_parameter_descriptions, field_parameter_signature, field_parameter_signatures,
+    field_target, field_type, field_type_parameters, parent_type_parameters, selectable_kind,
+    written_name,
 };
 pub use selectable_for_path::{
     LiteralRecords, RecordStep, entity_for_match_arms_path, entity_for_selection_set_path,

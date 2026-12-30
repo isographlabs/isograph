@@ -3,19 +3,20 @@ use std::collections::BTreeMap;
 use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, ValueKeyName, VariantName,
 };
-use indexmap::{IndexSet, set::Slice};
+use indexmap::set::Slice;
 use iso_types::{EntityHead, EntityType, IsoType, TypeParameterName, unit_type};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, MissingBody, RecordDeclaration, Slot, TypeAnnotation,
-    TypeParameterList, UnparsedChunkItems, WrappedType, complete, items_that_parsed,
+    UnparsedChunkItems, WrappedType, complete, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 use span::WithSpan;
 
 use crate::declaration::{
-    check_type, every_parameter_parsed, resolve_wrapper, type_parameter_names, unchecked_type,
+    TypeParameterNames, check_type, every_parameter_parsed, names_that_parsed, resolve_wrapper,
+    type_parameter_list, type_parameter_names, unchecked_type,
 };
 use crate::declaration_index::definitions_of_entity;
 use crate::directive_set::{RecordKeyDirectiveSet, record_key_directive_set, written_description};
@@ -23,7 +24,6 @@ use crate::schema::{
     CompletionCandidate, EntityKeyword, EntityLiteral, VariantCandidate, literal_item, member_key,
     unknown_entity_diagnostic,
 };
-use crate::selectable_definition::parameter_names;
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralId, SelectableKey};
 
 /// Where an entity is defined. The order is the order of the definitions: the
@@ -48,8 +48,7 @@ impl EntityDefinitionId {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct EntityDefinition {
     description: Option<DescriptionValue>,
-    /// `Err` when the list did not parse.
-    type_parameters: Result<Box<Slice<TypeParameterName>>, ()>,
+    type_parameters: TypeParameterNames,
     /// `false` when text that did not parse can declare a type parameter.
     every_type_parameter_parsed: bool,
     /// `Err` when nothing that parsed follows `struct` or `enum`.
@@ -71,9 +70,9 @@ enum EntityDefinitionBody {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct Member {
-    type_: Result<IsoType, ()>,
-    description: Option<DescriptionValue>,
+pub(crate) struct Member {
+    pub(crate) type_: Result<IsoType, ()>,
+    pub(crate) description: Option<DescriptionValue>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -100,11 +99,11 @@ impl EntityDefinition {
 }
 
 fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDefinition {
-    let list = type_parameter_list(declaration);
-    let scope = parameter_names(list).collect::<IndexSet<_>>();
-    let member_type = |annotation: &WithSpan<TypeAnnotation>| {
-        unchecked_type(scope.as_slice(), annotation.item.reference())
-    };
+    let list = type_parameter_list(declaration.type_parameters.as_ref());
+    let type_parameters = type_parameter_names(list);
+    let scope = names_that_parsed(type_parameters.reference());
+    let member_type =
+        |annotation: &WithSpan<TypeAnnotation>| unchecked_type(scope, annotation.item.reference());
     let payload_type = |payload: &WrappedType| {
         resolve_wrapper(payload, &|annotation| member_type(annotation).ok()).ok_or(())
     };
@@ -138,7 +137,7 @@ fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDefinition {
     };
     EntityDefinition {
         description: written_description(declaration.directive_set.as_ref()),
-        type_parameters: declared_type_parameters(declaration),
+        type_parameters,
         every_type_parameter_parsed: every_parameter_parsed(list),
         body,
     }
@@ -186,7 +185,8 @@ fn type_parameters<TProfile: CompilationProfile>(
     name: EntityName,
 ) -> Option<Result<Box<Slice<TypeParameterName>>, ()>> {
     let definition = entity_definition(db, client, name).as_ref()?;
-    definition.type_parameters.clone().wrap_some()
+    let names = definition.type_parameters.clone();
+    names.map_err(|_| ()).wrap_some()
 }
 
 /// `false` when text that did not parse can declare a type parameter.
@@ -311,6 +311,18 @@ pub(crate) fn id_member<TProfile: CompilationProfile>(
     id.map_err(|()| Diagnostic::new(format!("A key of `{entity}` did not parse."), None))?
         .map(|key| member_key(db, client, entity, key.unchecked_conversion()))
         .wrap_ok()
+}
+
+/// The first key called `key`. `None` also when the entity has no such key.
+#[memo]
+pub(crate) fn declared_key<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    key: ValueKeyName,
+) -> Option<Member> {
+    let keys = entity_definition(db, client, entity).as_ref()?.keys()?;
+    keys.declared(key.reference()).cloned()
 }
 
 /// What a hover shows about a key of a record.
@@ -445,20 +457,6 @@ pub(crate) fn entity_definitions<TProfile: CompilationProfile>(
         .filter_map(|definition| literal_item(db, definition.literal()?)?.entity())
 }
 
-/// `Err` when a part of the list did not parse.
-pub(crate) fn declared_type_parameters(
-    declaration: &EntityDeclaration,
-) -> Result<Box<Slice<TypeParameterName>>, ()> {
-    type_parameter_names(type_parameter_list(declaration)).map(IndexSet::into_boxed_slice)
-}
-
-fn type_parameter_list(declaration: &EntityDeclaration) -> Option<Result<&TypeParameterList, ()>> {
-    declaration.type_parameters.as_ref().map(|list| match list {
-        Ok(list) => list.item.reference().wrap_ok(),
-        Err(()) => ().wrap_err(),
-    })
-}
-
 fn member_names<'a, T, K: Ord, V>(
     slots: &'a [WithSpan<Result<Slot<T, UnparsedChunkItems>, UnparsedChunkItems>>],
     member: impl Fn(&'a T) -> (K, V),
@@ -583,10 +581,10 @@ fn declared_key_type<TProfile: CompilationProfile>(
 fn checked_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    type_parameters: &Result<Box<Slice<TypeParameterName>>, ()>,
+    type_parameters: &TypeParameterNames,
     type_: &Result<IsoType, ()>,
 ) -> Result<IsoType, ()> {
-    let type_parameters = type_parameters.as_ref().map_err(Postfix::dereference)?;
+    let type_parameters = type_parameters.as_ref().map_err(|_| ())?;
     let type_ = type_.as_ref().map_err(Postfix::dereference)?;
     check_type(db, client, type_parameters, type_).map_err(|_| ())
 }

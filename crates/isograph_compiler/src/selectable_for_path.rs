@@ -23,8 +23,8 @@ use crate::resolve_selection::{
 use crate::type_parameter_for_path::{type_parameters_around_value, type_parameters_in_scope};
 use crate::validation::{ParentType, SelectableKey, no_target_message};
 use crate::{
-    ArgumentDefinition, ClientId, CompilationProfile, IsographDb, ParameterSource, Selectable,
-    field_argument_definitions, field_parent, selectable_named, written_field_name,
+    ArgumentDefinition, ClientId, CompilationProfile, IsographDb, ParameterSource,
+    field_argument_definitions, field_parent, written_field_name,
 };
 
 fn require_payload<TProfile: CompilationProfile>(
@@ -323,13 +323,13 @@ fn visit_variant(parent: &IsoType, name: VariantName, visit: &mut impl FnMut(Rec
     }
 }
 
-pub fn selection_hover<'db, TProfile: CompilationProfile>(
-    db: &'db IsographDb<TProfile>,
+pub fn selection_hover<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
     client: ClientId,
     selection: &SelectionPath<'_>,
-) -> Option<(&'db Selectable, Option<SelectionDetails>)> {
+) -> Option<(SelectableKey, Option<SelectionDetails>)> {
     let selected = LiteralRecords::new().selected_field(db, client, selection)?;
-    let selectable = selectable_named(db, client, selected.field).as_ref().ok()?;
+    let field = selected.field;
     let details = selection_details(
         db,
         client,
@@ -337,7 +337,7 @@ pub fn selection_hover<'db, TProfile: CompilationProfile>(
         selected,
         selection.inner.type_arguments.as_ref(),
     );
-    (selectable, details).wrap_some()
+    (field, details).wrap_some()
 }
 
 /// The field that receives `argument`, its parameter for `argument`, and the
@@ -422,14 +422,14 @@ mod tests {
 
     use super::{item_context, selectable_for_selectable_name_path, selection_key};
     use crate::test_profile::{CLIENT, TestProfile, db_with};
-    use crate::{IsographDb, Selectable, SelectableKey, selectable_named};
+    use crate::{IsographDb, SelectableKey, SelectableKind, selectable_kind};
 
     fn walk_at(
         db: &IsographDb<TestProfile>,
         text: &str,
         needle: &str,
         nth: usize,
-    ) -> DiagnosticResult<Selectable> {
+    ) -> DiagnosticResult<SelectableKind> {
         let (start, _) = text
             .match_indices(needle)
             .nth(nth)
@@ -454,14 +454,14 @@ mod tests {
             parent.reference(),
             selection.inner.name.item.0.unchecked_conversion(),
         )?;
-        selectable_named(db, CLIENT, key).clone()
+        selectable_kind(db, CLIENT, key).clone()
     }
 
     fn declaration_name_at(
         db: &IsographDb<TestProfile>,
         text: &str,
         needle: &str,
-    ) -> DiagnosticResult<Selectable> {
+    ) -> DiagnosticResult<SelectableKind> {
         let start = text.find(needle).expect("the fixture contains the needle") as u32;
         let parsed = parse_iso_literal(text);
         assert_eq!(parsed.errors, vec![], "for literal {text:?}");
@@ -472,15 +472,15 @@ mod tests {
         };
         let key =
             selectable_for_selectable_name_path(db, CLIENT, selectable_name_path.reference())?;
-        selectable_named(db, CLIENT, key).clone()
+        selectable_kind(db, CLIENT, key).clone()
     }
 
-    fn selectable_named_error(
+    fn selectable_kind_error(
         db: &IsographDb<TestProfile>,
         entity: &str,
         selectable: &str,
     ) -> Option<Diagnostic> {
-        selectable_named(
+        selectable_kind(
             db,
             CLIENT,
             SelectableKey::bare(entity.intern().to(), selectable.intern().to()),
@@ -492,7 +492,7 @@ mod tests {
     #[test]
     fn a_declaration_name_looks_up_the_selectable_on_its_parent_type() {
         let db = db_with(&[("src/pet.ts", "iso(`entity Pet`)")]);
-        let pet_x = selectable_named_error(db.reference(), "Pet", "x");
+        let pet_x = selectable_kind_error(db.reference(), "Pet", "x");
         assert!(pet_x.is_some());
         assert_eq!(
             declaration_name_at(db.reference(), "field Pet.x { id }", "x {").err(),
@@ -503,7 +503,7 @@ mod tests {
     #[test]
     fn the_selection_of_a_loadable_looks_up_the_selectable_on_root() {
         let db = db_with(&[]);
-        let page = selectable_named_error(db.reference(), "Root", "page");
+        let page = selectable_kind_error(db.reference(), "Root", "page");
         assert!(page.is_some());
         assert_eq!(
             walk_at(db.reference(), "fn() => page", "page", 0).err(),
@@ -514,7 +514,7 @@ mod tests {
     #[test]
     fn a_top_level_selection_looks_up_the_declarations_parent_type() {
         let db = db_with(&[("src/pet.ts", "iso(`entity Pet`)")]);
-        let id = selectable_named_error(db.reference(), "Pet", "id");
+        let id = selectable_kind_error(db.reference(), "Pet", "id");
         assert!(id.is_some());
         assert_eq!(
             walk_at(db.reference(), "field Pet.fullName { id }", "id", 0).err(),
@@ -526,7 +526,7 @@ mod tests {
     fn a_nested_selection_looks_up_its_parent_selection_first() {
         let db = db_with(&[("src/pet.ts", "iso(`entity Pet`)")]);
         let text = "field Pet.fullName { owner { name } }";
-        let owner = selectable_named_error(db.reference(), "Pet", "owner");
+        let owner = selectable_kind_error(db.reference(), "Pet", "owner");
         assert_eq!(walk_at(db.reference(), text, "name", 0).err(), owner);
         assert_eq!(walk_at(db.reference(), text, "owner", 0).err(), owner);
     }
@@ -535,7 +535,7 @@ mod tests {
     fn an_aliased_selection_looks_up_the_declarations_parent_type() {
         let db = db_with(&[("src/pet.ts", "iso(`entity Pet`)")]);
         let text = "field Pet.fullName { b: bar }";
-        let bar = selectable_named_error(db.reference(), "Pet", "bar");
+        let bar = selectable_kind_error(db.reference(), "Pet", "bar");
         assert_eq!(walk_at(db.reference(), text, "bar", 0).err(), bar);
     }
 }
