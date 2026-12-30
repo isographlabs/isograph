@@ -157,13 +157,13 @@ pub(crate) fn unique_declaration<TProfile: CompilationProfile>(
     let SelectableDefinitionId::Literal(literal) = first else {
         return ().wrap_some();
     };
-    let source = literal_item(db, literal)?.selectable(field.selectable)?;
-    let header = source.item.item.selection_set().map_or(source.text, |set| {
-        &source.text[..set.location.as_usize_range().start]
-    });
-    (parsed_iso_literal(db, source.text.to_owned())
-        .extra()
-        .is_none()
+    let source = literal_item(db, literal)?;
+    let text = source.text;
+    let selection_set = source
+        .field()
+        .and_then(|field| field.item.selection_set.as_ref());
+    let header = selection_set.map_or(text, |set| &text[..set.location.as_usize_range().start]);
+    (parsed_iso_literal(db, text.to_owned()).extra().is_none()
         && parsed_iso_literal(db, header.to_owned()).errors.is_empty())
     .to_option()
 }

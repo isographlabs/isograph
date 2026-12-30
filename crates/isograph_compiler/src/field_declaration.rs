@@ -34,22 +34,24 @@ use crate::resolve_selection::{
     SelectedField, definition_with_key, enum_variants, field_key, field_parents, record_type,
     resolve_selection, resolve_variant,
 };
-use crate::schema::{LiteralContextOf, SelectableLiteral, literal_context, literal_item};
+use crate::schema::{FieldLiteral, LiteralContextOf, literal_context, literal_item};
 use crate::selectable_definition::{
     SelectableDefinition, SelectableDefinitionId, SelectableFunction, definition_with_id,
 };
 use crate::validation::{EnumSelection, ParentType, SelectableKey, TypeSource, no_target_message};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, written_field_name};
 
+/// The `field` literal that defines `field`. `None` if a `struct` or a plugin
+/// defines it.
 pub(crate) fn field_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<SelectableLiteral<'_>> {
+) -> Option<FieldLiteral<'_>> {
     let SelectableDefinitionId::Literal(literal) = definition_with_key(db, client, field)? else {
         return None;
     };
-    literal_item(db, literal)?.selectable(field.selectable)
+    literal_item(db, literal)?.field()
 }
 
 /// The first definition with the key `field`.
@@ -669,13 +671,14 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> DiagnosticResult<Option<ReaderSelectionSet<VariableName>>> {
-    let definition = field_definition(db, client, field)?;
-    let Some(selection_set) = definition.selection_set() else {
+    let parent = field_parent(db, client, field).clone_err()?;
+    let Some(FieldLiteral { item, .. }) = field_literal(db, client, field) else {
         return None.wrap_ok();
     };
-    let parent = field_parent(db, client, field)
-        .as_ref()
-        .map_err(Clone::clone)?;
+    let Some(selection_set) = item.selection_set.as_ref() else {
+        return None.wrap_ok();
+    };
+    let definition = SelectableDefinition::Field(item);
     let parameters = field_parameters(definition);
     let scope = Scope {
         owner: SelectionOwner::Field(definition),

@@ -5,9 +5,8 @@ use indexmap::IndexSet;
 use iso_types::{ARRAY, EntityType, IsoType, TypeParameterName, match_parent};
 use isograph_parser::{
     EntityDeclaration, IsoLiteralItem, IsographFieldDirectiveList, RecordKeyDeclaration,
-    SelectableDeclaration, SelectionSet, TypeAnnotation, TypeParameterList,
-    VariableDeclarationList, canonical_entity_name, canonical_header, canonical_type,
-    canonical_type_parameters, every_item,
+    SelectableDeclaration, TypeAnnotation, TypeParameterList, VariableDeclarationList,
+    canonical_entity_name, canonical_header, canonical_type, canonical_type_parameters, every_item,
 };
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
@@ -312,13 +311,6 @@ impl<'db> SelectableDefinition<'db> {
 
     pub(crate) fn description(self) -> Option<DescriptionValue> {
         written_description(self.directive_set())
-    }
-
-    pub(crate) fn selection_set(self) -> Option<&'db WithSpan<SelectionSet>> {
-        match self {
-            Self::Field(field) => field.selection_set.as_ref(),
-            Self::Member(_) | Self::Plugin(_) => None,
-        }
     }
 }
 

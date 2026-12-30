@@ -87,7 +87,7 @@ fn fields_selected_on_record<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> BTreeSet<SelectableKey> {
     if let Some(literal) = field_literal(db, client, field)
-        && let Some(selection_set) = literal.item.item.selection_set()
+        && let Some(selection_set) = literal.item.selection_set.as_ref()
         && let Ok(parent) = field_parent(db, client, field)
     {
         selection_set

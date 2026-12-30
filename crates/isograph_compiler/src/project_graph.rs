@@ -258,7 +258,7 @@ fn field_selections<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> Option<Vec<GraphSelection>> {
     let source = field_literal(db, client, field)?;
-    source.item.item.selection_set()?;
+    source.item.selection_set.as_ref()?;
     graph_selections(db, client, source.text).wrap_some()
 }
 

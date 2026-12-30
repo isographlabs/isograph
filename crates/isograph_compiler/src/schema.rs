@@ -8,7 +8,8 @@ use intern::string_key::Intern;
 use iso_types::{EntityType, IsoType};
 use isograph_parser::{
     EntityBody, EntityDeclaration, IsoLiteralItem, MissingBody, RecordKeyDeclaration,
-    VariantDeclaration, canonical_entity_name, canonical_type, items_that_parsed,
+    SelectableDeclaration, VariantDeclaration, canonical_entity_name, canonical_type,
+    items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -436,6 +437,7 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
 }
 
 pub(crate) type EntityLiteral<'db> = SourceIsoLiteralItem<'db, &'db EntityDeclaration>;
+pub(crate) type FieldLiteral<'db> = SourceIsoLiteralItem<'db, &'db SelectableDeclaration>;
 
 pub(crate) struct SourceIsoLiteralItem<'db, TItem = &'db IsoLiteralItem> {
     pub id: LiteralId,
@@ -450,6 +452,18 @@ pub(crate) type SelectableLiteral<'db> =
 impl<'db> SourceIsoLiteralItem<'db> {
     pub(crate) fn entity(self) -> Option<EntityLiteral<'db>> {
         let IsoLiteralItem::Entity(item) = self.item else {
+            return None;
+        };
+        SourceIsoLiteralItem {
+            id: self.id,
+            text: self.text,
+            item,
+        }
+        .wrap_some()
+    }
+
+    pub(crate) fn field(self) -> Option<FieldLiteral<'db>> {
+        let IsoLiteralItem::Selectable(item) = self.item else {
             return None;
         };
         SourceIsoLiteralItem {
