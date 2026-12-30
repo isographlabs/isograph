@@ -2,9 +2,8 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use common_lang_types::{
-    AbsolutePath, ConstExportName, CurrentWorkingDirectory, Diagnostic, DiagnosticResult,
-    EntityName, LoadableText, RelativePathToSourceFile, SelectableName,
-    relative_path_from_absolute_and_working_directory,
+    AbsolutePath, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, EntityName, LoadableText,
+    RelativePathToSourceFile, SelectableName, relative_path_from_absolute_and_working_directory,
 };
 use intern::string_key::Intern;
 use iso_types::{EntityType, IsoType};
@@ -272,24 +271,6 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
         _: FieldOwner,
     ) -> Vec<SelectableName> {
         config.0.iter().map(|field| test_field(field).0).collect()
-    }
-
-    fn errors<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
-        _: &IsographDb<TProfile>,
-        _: ClientId,
-        _: &TestFields,
-        _: RelativePathToSourceFile,
-    ) -> Vec<Diagnostic<FileSpan>> {
-        Vec::new()
-    }
-
-    fn artifact<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
-        _: &IsographDb<TProfile>,
-        _: ClientId,
-        _: &TestFields,
-        _: ConstExportName,
-    ) -> Option<()> {
-        None
     }
 }
 

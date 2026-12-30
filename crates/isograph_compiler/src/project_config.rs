@@ -265,10 +265,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use common_lang_types::{
-        ArtifactFolder, ConstExportName, Diagnostic, FileSpan, RelativePathToSourceFile,
-        SelectableName,
-    };
+    use common_lang_types::{ArtifactFolder, Diagnostic};
     use intern::Lookup;
     use pico::Database;
     use pico_macros::memo;
@@ -282,7 +279,7 @@ mod tests {
     use crate::test_profile::{
         CLIENT, TestHostLanguage, TestProfile, config_directory, source_path,
     };
-    use crate::{ClientId, CompilationProfile, Field, FieldOwner, IsographDb, Plugin};
+    use crate::{IsographDb, Plugin};
 
     fn db_with_config(config: ConfigFile) -> IsographDb<TestProfile> {
         let mut db = IsographDb::<TestProfile>::default();
@@ -379,43 +376,6 @@ mod tests {
 
         fn files(config: &Self::Config) -> Vec<PathBuf> {
             config.keys().cloned().collect()
-        }
-
-        fn field<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
-            _: &IsographDb<TProfile>,
-            _: ClientId,
-            _: &Self::Config,
-            _: FieldOwner,
-            _: SelectableName,
-        ) -> Option<Field> {
-            None
-        }
-
-        fn field_names<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
-            _: &IsographDb<TProfile>,
-            _: ClientId,
-            _: &Self::Config,
-            _: FieldOwner,
-        ) -> Vec<SelectableName> {
-            Vec::new()
-        }
-
-        fn artifact<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
-            _: &IsographDb<TProfile>,
-            _: ClientId,
-            _: &Self::Config,
-            _: ConstExportName,
-        ) -> Option<()> {
-            None
-        }
-
-        fn errors<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
-            _: &IsographDb<TProfile>,
-            _: ClientId,
-            _: &Self::Config,
-            _: RelativePathToSourceFile,
-        ) -> Vec<Diagnostic<FileSpan>> {
-            Vec::new()
         }
     }
 

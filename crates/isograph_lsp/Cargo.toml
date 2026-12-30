@@ -20,8 +20,5 @@ span = { path = "../span" }
 strum = { workspace = true }
 tracing = { workspace = true }
 
-[dev-dependencies]
-typescript_artifacts = { path = "../typescript_artifacts" }
-
 [lints]
 workspace = true

@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use common_lang_types::{
-    AbsolutePath, ConstExportName, CurrentWorkingDirectory, Diagnostic, FileSpan,
-    RelativePathToSourceFile, SelectableName, relative_path_from_absolute_and_working_directory,
+    AbsolutePath, CurrentWorkingDirectory, RelativePathToSourceFile, SelectableName,
+    relative_path_from_absolute_and_working_directory,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
@@ -14,7 +14,6 @@ use isograph_compiler::{
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
 use prelude::Postfix;
-use typescript_artifacts::TypeScriptArtifact;
 
 use crate::hover_for_position;
 
@@ -100,33 +99,6 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
             function: name.unchecked_conversion(),
         })
-    }
-
-    fn field_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
-        _: &IsographDb<TProfile>,
-        _: ClientId,
-        (): &(),
-        _: FieldOwner,
-    ) -> Vec<SelectableName> {
-        Vec::new()
-    }
-
-    fn artifact<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
-        _: &IsographDb<TProfile>,
-        _: ClientId,
-        (): &(),
-        _: ConstExportName,
-    ) -> Option<TypeScriptArtifact> {
-        None
-    }
-
-    fn errors<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
-        _: &IsographDb<TProfile>,
-        _: ClientId,
-        (): &(),
-        _: RelativePathToSourceFile,
-    ) -> Vec<Diagnostic<FileSpan>> {
-        Vec::new()
     }
 }
 

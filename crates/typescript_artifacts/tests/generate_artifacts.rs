@@ -4,8 +4,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common_lang_types::{
-    AbsolutePath, ConstExportName, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, FileSpan,
-    RelativePathToSourceFile, SelectableName, relative_path_from_absolute_and_working_directory,
+    AbsolutePath, ConstExportName, CurrentWorkingDirectory, DiagnosticResult, SelectableName,
+    relative_path_from_absolute_and_working_directory,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
@@ -85,15 +85,6 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         .wrap_some()
     }
 
-    fn field_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
-        _: &IsographDb<TProfile>,
-        _: ClientId,
-        _: &Self::Config,
-        _: FieldOwner,
-    ) -> Vec<SelectableName> {
-        Vec::new()
-    }
-
     fn artifact<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
         _: &IsographDb<TProfile>,
         _: ClientId,
@@ -104,15 +95,6 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             .values()
             .find(|(function, _)| function == name.lookup())
             .map(|(_, contents)| TypeScriptArtifact(contents.clone()))
-    }
-
-    fn errors<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
-        _: &IsographDb<TProfile>,
-        _: ClientId,
-        _: &Self::Config,
-        _: RelativePathToSourceFile,
-    ) -> Vec<Diagnostic<FileSpan>> {
-        Vec::new()
     }
 
     fn additions<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(

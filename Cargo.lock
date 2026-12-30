@@ -1287,7 +1287,6 @@ dependencies = [
  "span",
  "strum",
  "tracing",
- "typescript_artifacts",
 ]
 
 [[package]]

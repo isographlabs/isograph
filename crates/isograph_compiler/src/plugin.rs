@@ -34,6 +34,7 @@ use crate::{
 /// directly nor through another function, because that is a cycle too. Examples
 /// are `compiler_errors_in_file` and
 /// `IsographDb::editor_buffer_paths_of_client`.
+#[expect(unused_variables, reason = "a default returns nothing")]
 pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     /// The key of the plugin in the section `plugins` of the config. A plugin
     /// without a key in the config is off.
@@ -47,7 +48,9 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
 
     /// The files that the plugin needs. The compiler reads and watches them. A
     /// relative path starts at the folder of the config.
-    fn files(config: &Self::Config) -> Vec<PathBuf>;
+    fn files(config: &Self::Config) -> Vec<PathBuf> {
+        Vec::new()
+    }
 
     /// The field `name` on `owner`. The parent of the field belongs to `owner`:
     /// it is a type of that entity, or a type parameter for `EveryType`. The
@@ -58,16 +61,20 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         config: &Self::Config,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field>;
+    ) -> Option<Field> {
+        None
+    }
 
     /// Every name for which `field` returns a field on `owner`. The compiler
-    /// finds conflicts and wrong targets only in the fields with these names.
+    /// finds conflicts and wrong types only in the fields with these names.
     fn field_names<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
         config: &Self::Config,
         owner: FieldOwner,
-    ) -> Vec<SelectableName>;
+    ) -> Vec<SelectableName> {
+        Vec::new()
+    }
 
     /// The generated file with the function `name`, which is the `function` of a
     /// field of the plugin. The compiler asks for it only if a literal selects
@@ -78,7 +85,9 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         client: ClientId,
         config: &Self::Config,
         name: ConstExportName,
-    ) -> Option<THostLanguage::Artifact>;
+    ) -> Option<THostLanguage::Artifact> {
+        None
+    }
 
     /// The errors in `path`, which is one of `files`. The compiler asks for them
     /// only when it collects the errors of files, and not to resolve a
@@ -89,7 +98,9 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         client: ClientId,
         config: &Self::Config,
         path: RelativePathToSourceFile,
-    ) -> Vec<Diagnostic<FileSpan>>;
+    ) -> Vec<Diagnostic<FileSpan>> {
+        Vec::new()
+    }
 
     /// The steps that the plugin adds to the plan `root` and to the plans that
     /// it reaches. The compiler calls this function once for each distinct plan
@@ -98,10 +109,10 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     /// `reached_plans` returns these plans, and `ReachedPlan::steps` the steps of
     /// one of them, both without the steps of any plugin.
     fn additions<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
-        _db: &IsographDb<TProfile>,
-        _client: ClientId,
-        _config: &Self::Config,
-        _root: &LoadablePlanKey,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &Self::Config,
+        root: &LoadablePlanKey,
     ) -> DiagnosticResult<Vec<Addition>> {
         Vec::new().wrap_ok()
     }
