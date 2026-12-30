@@ -1,25 +1,32 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{DescriptionValue, DiagnosticResult, EntityName, SelectableName};
+use common_lang_types::{
+    DescriptionValue, DiagnosticResult, EntityName, SelectableName, VariableName,
+};
 use indexmap::IndexSet;
 use iso_types::{ARRAY, EntityType, IsoType, TypeParameterName, match_parent};
 use isograph_parser::{
     EntityDeclaration, IsoLiteralItem, IsographFieldDirectiveList, RecordKeyDeclaration,
-    SelectableDeclaration, TypeAnnotation, TypeParameterList, VariableDeclarationList,
-    canonical_entity_name, canonical_header, canonical_type, canonical_type_parameters, every_item,
+    SelectableDeclaration, TypeAnnotation, TypeParameterList, canonical_entity_name,
+    canonical_header, canonical_type, canonical_type_parameters, complete, every_item,
 };
 use prelude::Postfix;
 use span::{WithSpan, WithSpanPostfix};
 
-use crate::declaration::{check_type, invalid_type, type_parameter_names, unparsed_type};
+use crate::declaration::{
+    check_type, invalid_type, type_parameter_names, unchecked_type, unparsed_type,
+};
 use crate::directive_set::written_description;
 use crate::entity_definition::declared_type_parameters;
-use crate::field_declaration::{declared_parent, field_parameters, parameter_names};
+use crate::field_declaration::{
+    declared_parent, field_parameters, parameter_names, parameter_source,
+};
 use crate::plugin::{FieldParameter, PluginFieldId, plugin_field};
 use crate::resolve_selection::record_type;
 use crate::schema::{declared_keys, literal_item};
 use crate::{
-    ClientId, CompilationProfile, IsographDb, LiteralId, SelectableDeclarationDirectiveSet,
+    ClientId, CompilationProfile, IsographDb, LiteralId, ParameterSource,
+    SelectableDeclarationDirectiveSet,
 };
 
 /// Where a selectable is defined. The order is the order of the definitions:
@@ -51,6 +58,18 @@ pub struct PluginField<'db> {
     pub parameters: &'db [FieldParameter],
     pub target: Option<&'db IsoType>,
     pub directive_set: SelectableDeclarationDirectiveSet,
+}
+
+/// A parameter of a selectable. Nobody has checked its type.
+#[derive(Clone, Debug)]
+pub(crate) struct SelectableParameter {
+    pub name: VariableName,
+    /// `Err` when a part of the type did not parse.
+    pub type_: Result<IsoType, ()>,
+    /// `Err` when text that did not parse follows the name, because it can be
+    /// `@global`.
+    pub source: Result<ParameterSource, ()>,
+    pub description: Option<DescriptionValue>,
 }
 
 /// The function that constructs the value of a selectable.
@@ -222,10 +241,44 @@ impl<'db> SelectableDefinition<'db> {
         }
     }
 
-    pub(crate) fn variable_definitions(self) -> Option<&'db WithSpan<VariableDeclarationList>> {
+    /// `Err` is a parameter that did not parse.
+    pub(crate) fn parameters(self) -> Vec<Result<SelectableParameter, ()>> {
         match self {
-            Self::Field(field) => field.variable_definitions.as_ref(),
-            Self::Member(_) | Self::Plugin(_) => None,
+            Self::Field(field) => {
+                let type_parameters = field_parameters(self);
+                let list = field.variable_definitions.iter();
+                list.flat_map(|list| list.item.0.iter())
+                    .map(|slot| {
+                        let parameter = slot.item.as_ref().map_err(|_| ())?;
+                        let parameter = parameter.item.item.reference();
+                        let annotation = parameter.type_.item.reference();
+                        SelectableParameter {
+                            name: parameter.name.item.0,
+                            type_: unchecked_type(type_parameters.as_slice(), annotation),
+                            source: complete([slot])
+                                .ok_or(())
+                                .and_then(|()| parameter_source(parameter).map_err(|_| ())),
+                            description: written_description(parameter.directive_set.as_ref()),
+                        }
+                        .wrap_ok()
+                    })
+                    .collect()
+            }
+            Self::Member(_) => Vec::new(),
+            Self::Plugin(field) => {
+                let parameters = field.parameters.iter();
+                parameters
+                    .map(|parameter| {
+                        SelectableParameter {
+                            name: parameter.name,
+                            type_: parameter.type_.clone().wrap_ok(),
+                            source: parameter.source.wrap_ok(),
+                            description: None,
+                        }
+                        .wrap_ok()
+                    })
+                    .collect()
+            }
         }
     }
 

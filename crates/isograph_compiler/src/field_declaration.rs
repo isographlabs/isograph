@@ -26,7 +26,8 @@ use crate::check_value::{
     Callee, EnclosingSets, FieldCallee, Scope, SelectionOwner, check_arguments,
 };
 use crate::declaration::{
-    check_type_parameter, invalid_type, resolve_type_with, type_parameter_names,
+    check_type, check_type_parameter, invalid_type, resolve_type_with, type_parameter_names,
+    unparsed_type,
 };
 use crate::directive_set::{is_global, written_description};
 use crate::entity_definition::{id_member, record_key_type};
@@ -143,7 +144,7 @@ pub fn field_header<TProfile: CompilationProfile>(
 pub struct ParameterSignature {
     pub name: VariableName,
     pub type_: String,
-    pub source: DiagnosticResult<ParameterSource>,
+    pub source: Result<ParameterSource, ()>,
     pub description: Option<DescriptionValue>,
 }
 
@@ -151,7 +152,7 @@ pub fn parameter_signature(parameter: &VariableDeclaration) -> ParameterSignatur
     ParameterSignature {
         name: parameter.name.item.0,
         type_: canonical_type(parameter.type_.item.reference()),
-        source: parameter_source(parameter),
+        source: parameter_source(parameter).map_err(|_| ()),
         description: written_description(parameter.directive_set.as_ref()),
     }
 }
@@ -167,8 +168,7 @@ pub fn parameter_signatures(list: &VariableDeclarationList) -> Vec<Result<Parame
         .collect()
 }
 
-/// The parameters of the first definition of `field`, as in
-/// `parameter_signatures`.
+/// The parameters of `field`, in order. `Err` when one did not parse.
 #[memo]
 pub fn field_parameter_signatures<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -178,23 +178,19 @@ pub fn field_parameter_signatures<TProfile: CompilationProfile>(
     let Ok(definition) = field_definition(db, client, field) else {
         return Vec::new();
     };
-    if let SelectableDefinition::Plugin(field) = definition {
-        let parameters = field.parameters.iter();
-        return parameters
-            .map(|parameter| {
-                ParameterSignature {
-                    name: parameter.name,
-                    type_: parameter.type_.to_string(),
-                    source: parameter.source.wrap_ok(),
-                    description: None,
-                }
-                .wrap_ok()
+    let parameters = definition.parameters().into_iter();
+    parameters
+        .map(|parameter| {
+            parameter.map(|parameter| ParameterSignature {
+                name: parameter.name,
+                type_: parameter
+                    .type_
+                    .map_or_else(|()| "?".to_owned(), |type_| type_.to_string()),
+                source: parameter.source,
+                description: parameter.description,
             })
-            .collect();
-    }
-    definition
-        .variable_definitions()
-        .map_or_else(Vec::new, |list| parameter_signatures(list.item.reference()))
+        })
+        .collect()
 }
 
 #[memo]
@@ -566,22 +562,10 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
     (parent, scope)
 }
 
-/// The parameters in front of the first one that can be a global but is not
-/// known to be one. Text that did not parse can hold `@global`.
-fn positioned_parameters(
-    list: &VariableDeclarationList,
-) -> impl Iterator<Item = &WithSpan<VariableDeclaration>> {
-    items_that_parsed(
-        list.0
-            .iter()
-            .take_while(|slot| complete([slot.dereference()]).is_some()),
-    )
-    .take_while(|parameter| is_global(parameter.item.reference()).is_ok())
-}
-
-/// Returns the argument definitions of `field entity.selectable` whose position
-/// is known, in the order of the declaration. `Err` when the field is not
-/// defined. Each is the parameter at the same index in
+/// The parameters of `field` whose position in a selection is known, in order.
+/// A parameter that can be a global but is not known to be one has no known
+/// position, and neither has any parameter after it. `Err` when the field is
+/// not defined. Each is the parameter at the same index in
 /// `field_parameter_signatures`, which can have more items.
 #[memo]
 pub fn field_argument_definitions<TProfile: CompilationProfile>(
@@ -590,27 +574,52 @@ pub fn field_argument_definitions<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<Vec<ArgumentDefinition>> {
     let definition = field_definition(db, client, field)?;
-    if let SelectableDefinition::Plugin(field) = definition {
-        let parameters = field.parameters.iter();
-        return parameters
-            .map(|parameter| ArgumentDefinition {
+    let type_parameters = field_parameters(definition);
+    let parameters = definition.parameters().into_iter();
+    parameters
+        .map_while(|parameter| {
+            let parameter = parameter.ok()?;
+            ArgumentDefinition {
                 name: parameter.name,
-                type_: parameter.type_.clone().wrap_ok(),
-                source: parameter.source.wrap_ok(),
-            })
-            .collect::<Vec<_>>()
-            .wrap_ok();
-    }
-    argument_definitions(
-        db,
-        client,
-        field_parameters(definition).as_slice(),
-        definition
-            .variable_definitions()
-            .into_iter()
-            .flat_map(|list| positioned_parameters(list.item.reference())),
-    )
-    .wrap_ok()
+                source: parameter.source.ok()?.wrap_ok(),
+                type_: checked_type(db, client, type_parameters.as_slice(), parameter.type_),
+            }
+            .wrap_some()
+        })
+        .collect::<Vec<_>>()
+        .wrap_ok()
+}
+
+/// The parameters of `field` with `@global`, and their types. One whose type
+/// has an error is left out.
+#[memo]
+pub(crate) fn global_parameters<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<BTreeSet<(VariableName, IsoType)>> {
+    let parameters = field_definition(db, client, field)?.parameters();
+    parameters
+        .into_iter()
+        .flatten()
+        .filter(|parameter| parameter.source == Ok(ParameterSource::Global))
+        .filter_map(|parameter| {
+            // The type of a global cannot contain a type parameter.
+            let type_ = checked_type(db, client, Slice::new(), parameter.type_).ok()?;
+            (parameter.name, type_).wrap_some()
+        })
+        .collect::<BTreeSet<_>>()
+        .wrap_ok()
+}
+
+fn checked_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_parameters: &Slice<TypeParameterName>,
+    type_: Result<IsoType, ()>,
+) -> DiagnosticResult<IsoType> {
+    let type_ = type_.map_err(|()| unparsed_type())?;
+    check_type(db, client, type_parameters, type_.reference()).map_err(|_| invalid_type())
 }
 
 pub(crate) fn argument_definitions<'a, TProfile: CompilationProfile>(
@@ -634,7 +643,9 @@ pub(crate) fn argument_definitions<'a, TProfile: CompilationProfile>(
         .collect()
 }
 
-fn parameter_source(parameter: &VariableDeclaration) -> DiagnosticResult<ParameterSource> {
+pub(crate) fn parameter_source(
+    parameter: &VariableDeclaration,
+) -> DiagnosticResult<ParameterSource> {
     is_global(parameter).map(|global| {
         if global {
             ParameterSource::Global
@@ -657,15 +668,15 @@ pub fn field_argument_names<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> DiagnosticResult<Vec<(VariableName, ParameterSource)>> {
-    let definitions = field_argument_definitions(db, client, field).clone_err()?;
-    if definitions.len() != field_parameter_signatures(db, client, field).len() {
-        let field = written_field_name(db, client, field);
-        return unparsed_argument_definition(field).wrap_err();
-    }
-    definitions
-        .iter()
-        .map(|definition| (definition.name, definition.source.clone()?).wrap_ok())
-        .collect()
+    let parameters = field_definition(db, client, field)?.parameters();
+    parameters
+        .into_iter()
+        .map(|parameter| {
+            let parameter = parameter?;
+            (parameter.name, parameter.source?).wrap_ok()
+        })
+        .collect::<Result<_, ()>>()
+        .map_err(|()| unparsed_argument_definition(written_field_name(db, client, field)))
 }
 
 #[memo]

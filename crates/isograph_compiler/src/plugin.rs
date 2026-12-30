@@ -546,9 +546,10 @@ pub(crate) fn plugin_conflicts<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The first error in the target of each field of a plugin, and the plugin. A
-/// field on an entity that no literal declares is not checked.
-pub(crate) fn plugin_target_errors<TProfile: CompilationProfile>(
+/// The first error in the type of each parameter and in the target of each
+/// field of a plugin, and the plugin. A field on an entity that no literal
+/// declares is not checked.
+pub(crate) fn plugin_type_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> impl Iterator<Item = (PluginName, String)> {
@@ -568,14 +569,26 @@ pub(crate) fn plugin_target_errors<TProfile: CompilationProfile>(
             let SelectableDefinition::Plugin(field) = definition else {
                 return None;
             };
-            let target = field.target?;
-            let parameters = field_parameters(definition);
-            let error = check_type(db, client, parameters.as_slice(), target).err()??;
-            let message = format!(
-                "The plugin `{plugin}` gives the field `{definition}` the target `{target}`. {error}"
-            );
-            (plugin, message).wrap_some()
+            let target = field
+                .target
+                .map(|type_| (format!("target `{type_}`"), type_));
+            let parameters = field.parameters.iter().map(|parameter| {
+                let type_ = parameter.type_.reference();
+                (format!("parameter `{}: {type_}`", parameter.name), type_)
+            });
+            let scope = field_parameters(definition);
+            let types = target.into_iter().chain(parameters);
+            types
+                .filter_map(move |(part, type_)| {
+                    let error = check_type(db, client, scope.as_slice(), type_).err()??;
+                    let message = format!(
+                        "The plugin `{plugin}` gives the field `{definition}` the {part}. {error}"
+                    );
+                    (plugin, message).wrap_some()
+                })
+                .wrap_some()
         })
+        .flatten()
 }
 
 #[cfg(test)]

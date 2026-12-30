@@ -236,31 +236,30 @@ impl ParsedIsoLiteral {
 
     /// The parameters of the declaration and of each `fn` in it.
     pub fn parameters(&self) -> impl Iterator<Item = &VariableDeclaration> {
-        let (own, nested): (_, Box<dyn Iterator<Item = &SelectionItem>>) = match self.declaration()
-        {
+        let own = match self.declaration() {
+            Some(IsoLiteralItem::Selectable(field)) => field.variable_definitions.as_ref(),
+            Some(IsoLiteralItem::Loadable(loadable)) => loadable.variable_definitions.as_ref().ok(),
+            Some(IsoLiteralItem::Entity(_)) | None => None,
+        };
+        parsed_parameters(own.into_iter()).chain(self.nested_parameters())
+    }
+
+    /// The parameters of each `fn` in the declaration.
+    pub fn nested_parameters(&self) -> impl Iterator<Item = &VariableDeclaration> {
+        let items: Box<dyn Iterator<Item = &SelectionItem>> = match self.declaration() {
             Some(IsoLiteralItem::Selectable(field)) => {
                 let sets = field.selection_set.iter();
-                (
-                    field.variable_definitions.as_ref(),
-                    sets.flat_map(|set| set.item.nested_items()).boxed(),
-                )
+                sets.flat_map(|set| set.item.nested_items()).boxed()
             }
-            Some(IsoLiteralItem::Loadable(loadable)) => (
-                loadable.variable_definitions.as_ref().ok(),
-                loadable.nested_items().boxed(),
-            ),
-            Some(IsoLiteralItem::Entity(_)) | None => (None, std::iter::empty().boxed()),
+            Some(IsoLiteralItem::Loadable(loadable)) => loadable.nested_items().boxed(),
+            Some(IsoLiteralItem::Entity(_)) | None => std::iter::empty().boxed(),
         };
-        let nested = nested.filter_map(|item| match item {
+        parsed_parameters(items.filter_map(|item| match item {
             SelectionItem::Loadable(loadable) => loadable.variable_definitions.as_ref().ok(),
             SelectionItem::Field(_)
             | SelectionItem::Variant(_)
             | SelectionItem::SelectionSet(_) => None,
-        });
-        own.into_iter()
-            .chain(nested)
-            .flat_map(|list| items_that_parsed(list.item.0.reference()))
-            .map(|parameter| parameter.item.reference())
+        }))
     }
 
     /// The items after the declaration that did not parse.
@@ -283,6 +282,14 @@ pub enum UnparsedIsoLiteral {
     /// The tokens that the failed parse did not read, or every token of the
     /// literal when the parse read them all.
     Tokens(UnparsedChunkItems),
+}
+
+fn parsed_parameters<'a>(
+    lists: impl Iterator<Item = &'a WithSpan<VariableDeclarationList>>,
+) -> impl Iterator<Item = &'a VariableDeclaration> {
+    lists
+        .flat_map(|list| items_that_parsed(list.item.0.reference()))
+        .map(|parameter| parameter.item.reference())
 }
 
 pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {

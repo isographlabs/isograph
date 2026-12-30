@@ -9,14 +9,11 @@ use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::directive_set::is_global;
-use crate::field_declaration::{field_definition, field_literal};
+use crate::field_declaration::{field_literal, global_parameters};
 use crate::project_graph::{selected_fields, selected_plugin_fields};
 use crate::resolve_selection::record_type;
 use crate::schema::declared_field_keys;
-use crate::selectable_definition::SelectableDefinition;
-use crate::{
-    ClientId, CompilationProfile, IsographDb, ParameterSource, SelectableKey, parsed_iso_literal,
-};
+use crate::{ClientId, CompilationProfile, IsographDb, SelectableKey, parsed_iso_literal};
 
 /// `None` for a parameter without `@global` and for one whose type does not
 /// resolve.
@@ -35,12 +32,19 @@ pub(crate) fn declared_globals<TProfile: CompilationProfile>(
     client: ClientId,
     iso_literal_text: &str,
 ) -> impl Iterator<Item = (VariableName, IsoType)> {
-    parsed_iso_literal(db, iso_literal_text.to_owned())
-        .parameters()
-        .filter_map(move |parameter| {
-            let type_ = global_type(db, client, parameter)?;
-            (parameter.name.item.0, type_).wrap_some()
-        })
+    let parsed = parsed_iso_literal(db, iso_literal_text.to_owned());
+    globals_among(db, client, parsed.parameters())
+}
+
+fn globals_among<'a, TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parameters: impl Iterator<Item = &'a VariableDeclaration>,
+) -> impl Iterator<Item = (VariableName, IsoType)> {
+    parameters.filter_map(move |parameter| {
+        let type_ = global_type(db, client, parameter)?;
+        (parameter.name.item.0, type_).wrap_some()
+    })
 }
 
 /// The globals that the parameters of `field` and of each `fn` in its selection
@@ -51,17 +55,17 @@ pub(crate) fn field_globals<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> BTreeSet<(VariableName, IsoType)> {
-    if let Ok(SelectableDefinition::Plugin(field)) = field_definition(db, client, field) {
-        let parameters = field.parameters.iter();
-        return parameters
-            .filter(|parameter| matches!(parameter.source, ParameterSource::Global))
-            .map(|parameter| (parameter.name, parameter.type_.clone()))
-            .collect();
-    }
-    field_literal(db, client, field)
+    let nested = field_literal(db, client, field)
         .into_iter()
-        .flat_map(|literal| declared_globals(db, client, literal.text))
-        .collect()
+        .flat_map(|literal| {
+            let parsed = parsed_iso_literal(db, literal.text.to_owned());
+            globals_among(db, client, parsed.nested_parameters())
+        });
+    let own = global_parameters(db, client, field)
+        .iter()
+        .flatten()
+        .cloned();
+    own.chain(nested).collect()
 }
 
 /// The fields that the literal of `field` selects at any depth.

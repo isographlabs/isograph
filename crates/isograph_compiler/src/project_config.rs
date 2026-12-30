@@ -13,7 +13,7 @@ use serde_json::value::RawValue;
 use span::Span;
 
 use crate::plugin::{
-    files_of_plugin, plugin_conflicts, plugin_names, plugin_target_errors, unreadable_plugin_files,
+    files_of_plugin, plugin_conflicts, plugin_names, plugin_type_errors, unreadable_plugin_files,
 };
 use crate::{ClientId, CompilationProfile, IsographDb, PatternIndex, Plugins, ProjectGlobs};
 
@@ -217,7 +217,7 @@ pub fn config_errors<TProfile: CompilationProfile>(
         let span = spans.get(plugin.reference()).copied();
         unreadable_plugin_files(db, plugin).map(move |message| Diagnostic::new(message, span))
     });
-    let targets = plugin_target_errors(db, client)
+    let types = plugin_type_errors(db, client)
         .map(|(plugin, message)| Diagnostic::new(message, spans.get(plugin.reference()).copied()));
     let conflicts = plugin_conflicts(db, client)
         .iter()
@@ -229,7 +229,7 @@ pub fn config_errors<TProfile: CompilationProfile>(
     errors_in_config(file, directory, db.plugins())
         .into_iter()
         .chain(unreadable)
-        .chain(targets)
+        .chain(types)
         .chain(conflicts)
         .collect()
 }

@@ -592,8 +592,12 @@ fn a_selection_set_on_a_field_with_an_invalid_target_has_no_error() {
 }
 
 #[test]
-fn an_error_in_the_target_of_a_field_is_at_the_plugin_in_the_config() {
+fn an_error_in_a_type_of_a_field_is_at_the_plugin_in_the_config() {
     for (field, message) in [
+        (
+            r#"["Root", "silly(size: Missing)"]"#,
+            "The plugin `a` gives the field `Root.silly` the parameter `size: Missing`. Entity `Missing` is not defined.",
+        ),
         (
             r#"["Root", "silly to Missing"]"#,
             "The plugin `a` gives the field `Root.silly` the target `Missing`. Entity `Missing` is not defined.",
