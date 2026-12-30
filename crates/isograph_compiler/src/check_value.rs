@@ -1,16 +1,17 @@
 use crate::declaration::{resolve_entity_type_with, scoped_type_parameter, unknown_entity_message};
 use crate::entity_definition::{
-    entity_definition, record_key_type, variant_payload, wrapper_payload,
+    declared_type, declared_variant, entity_body, entity_is_defined, entity_keyword,
+    record_key_type, variant_payload, wrapper_payload,
 };
 use crate::validation::{extra_argument_removal, unique_declaration};
 use crate::{
-    ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, IsographDb, LiteralSpan,
-    SelectableDefinition, SelectableKey, field_argument_names, written_field_name,
+    ArgumentDefinition, ArgumentValue, ClientId, CompilationProfile, EntityKeyword, IsographDb,
+    LiteralSpan, SelectableDefinition, SelectableKey, field_argument_names, written_field_name,
 };
 use common_lang_types::{Diagnostic, IsographDirectiveName, VariableName};
 use indexmap::set::Slice;
 use iso_types::{EntityType, Parameter, TypeParameterName};
-use iso_value_check::{Constructor, ConstructorShape, ValueError, WrittenValueType};
+use iso_value_check::{Constructor, ValueError, WrittenValueType};
 use isograph_parser::{ArgumentList, CloseBracket, Selection, ValueType};
 use prelude::Postfix;
 use span::{Span, WithSpan};
@@ -88,12 +89,18 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
         arguments,
         report,
         &|written, report| {
-            let (declared, shape, found) =
+            let (declared, found) =
                 resolve_constructor(db, client, type_parameters, written, report)?;
+            let name = declared.name();
             Constructor {
                 declared,
-                shape,
+                is_opaque: matches!(
+                    entity_keyword(db, client, name),
+                    Some(EntityKeyword::Entity)
+                ),
                 written: found,
+                shape: move || entity_body(db, client, name).as_ref()?.as_ref().ok(),
+                variant: move |variant| declared_variant(db, client, name, variant).dereference(),
                 wrapper_payload: move |record: &EntityType| {
                     wrapper_payload(db, client, record).ok()
                 },
@@ -110,13 +117,13 @@ pub(crate) fn check_arguments<TProfile: CompilationProfile>(
     )
 }
 
-pub(crate) fn resolve_constructor<'db, TProfile: CompilationProfile>(
-    db: &'db IsographDb<TProfile>,
+pub(crate) fn resolve_constructor<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
     client: ClientId,
     type_parameters: &Slice<TypeParameterName>,
     written: &WithSpan<ValueType>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
-) -> Option<(EntityType, Option<&'db ConstructorShape>, WrittenValueType)> {
+) -> Option<(EntityType, WrittenValueType)> {
     let name = written.item.name;
     if let Some(parameter) = scoped_type_parameter(type_parameters, name.item.0) {
         report(Diagnostic::new(
@@ -132,17 +139,15 @@ pub(crate) fn resolve_constructor<'db, TProfile: CompilationProfile>(
             resolve_entity_type_with(db, client, type_parameters, written, report).ok()?,
         )
     };
-    let Some(definition) = entity_definition(db, client, name.item.0) else {
+    if !entity_is_defined(db, client, name.item.0).dereference() {
         report(Diagnostic::new(
             unknown_entity_message(name.item.0),
             LiteralSpan(name.location),
         ));
         return None;
-    };
-    let type_parameters = definition.type_parameters.as_ref().ok()?;
-    let shape = definition.body.as_ref().ok();
-    let declared = EntityType::declared(name.item.0, type_parameters);
-    (declared, shape, found).wrap_some()
+    }
+    let declared = declared_type(db, client, name.item.0).clone()?;
+    (declared, found).wrap_some()
 }
 
 /// `None` for an undeclared variable in an argument of a field, because that

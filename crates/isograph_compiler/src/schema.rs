@@ -671,7 +671,9 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use common_lang_types::{Diagnostic, DiagnosticResult, EntityName};
+    use indexmap::set::Slice;
     use intern::string_key::Intern;
+    use iso_types::EntityType;
     use pico_macros::memo;
     use prelude::Postfix;
 
@@ -681,9 +683,9 @@ mod tests {
         selectable_definition_locations, selectable_kind,
     };
     use crate::declaration_index::definitions_of_entity;
-    use crate::entity_definition::named_type_head;
+    use crate::entity_definition::{named_type_head, variant_payload};
     use crate::test_profile::{CLIENT, DEMO, DEMO_LOADABLE, db_with, key, source_path};
-    use crate::{ClientId, CompilationProfile, IsographDb, entity_definition};
+    use crate::{ClientId, CompilationProfile, IsographDb, entity_body};
 
     const KINDS: &str = "
         iso(`entity User`)
@@ -958,6 +960,7 @@ mod tests {
 
     static TYPE_READS: AtomicUsize = AtomicUsize::new(0);
     static VARIANT_READS: AtomicUsize = AtomicUsize::new(0);
+    static PAYLOAD_READS: AtomicUsize = AtomicUsize::new(0);
 
     #[memo]
     fn names_type<TProfile: CompilationProfile>(
@@ -976,7 +979,18 @@ mod tests {
         name: EntityName,
     ) -> bool {
         VARIANT_READS.fetch_add(1, Ordering::SeqCst);
-        entity_definition(db, client, name).is_some()
+        entity_body(db, client, name).is_some()
+    }
+
+    #[memo]
+    fn has_payload<TProfile: CompilationProfile>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        name: EntityName,
+    ) -> bool {
+        PAYLOAD_READS.fetch_add(1, Ordering::SeqCst);
+        let record = EntityType::declared(name, Slice::new());
+        variant_payload(db, client, record.reference(), "Guest".intern().to()).is_ok()
     }
 
     #[test]
@@ -984,20 +998,25 @@ mod tests {
         let name = "User".intern().to::<EntityName>();
         let mut db = db_with(&[]);
         for (text, expected) in [
-            ("enum User { Guest(String) }", [1, 1]),
+            ("enum User { Guest(String) }", [1, 1, 1]),
             (
                 "enum User @description(\"Someone.\") { Guest(String) }",
-                [1, 1],
+                [1, 1, 1],
             ),
-            ("enum User { Guest(Number) }", [1, 1]),
-            ("enum User { Guest(Number), Member }", [1, 2]),
-            ("enum User<T> { Guest(Number), Member }", [2, 3]),
+            ("enum User { Guest(Number) }", [1, 1, 2]),
+            ("enum User { Guest(Number), Member }", [1, 2, 2]),
+            ("enum User<T> { Guest(Number), Member }", [2, 2, 3]),
         ] {
             db.insert_disk_file(source_path("src/a.iso"), text.to_owned());
             names_type(db.reference(), CLIENT, name);
             names_variants(db.reference(), CLIENT, name);
-            let runs = [TYPE_READS.reference(), VARIANT_READS.reference()]
-                .map(|reads| reads.load(Ordering::SeqCst));
+            has_payload(db.reference(), CLIENT, name);
+            let runs = [
+                TYPE_READS.reference(),
+                VARIANT_READS.reference(),
+                PAYLOAD_READS.reference(),
+            ]
+            .map(|reads| reads.load(Ordering::SeqCst));
             assert_eq!(runs, expected, "{text}");
         }
     }
@@ -1011,7 +1030,7 @@ mod tests {
         name: EntityName,
     ) -> bool {
         ENTITY_READS.fetch_add(1, Ordering::SeqCst);
-        entity_definition(db, client, name).is_some()
+        entity_body(db, client, name).is_some()
     }
 
     #[test]

@@ -7,14 +7,13 @@ use isograph_compiler::{
     ArtifactPath, BOOLEAN, ClientId, CompilationProfile, Directive, DocumentLanguage,
     EntityKeyword, FileOffset, FileSpan, HostLanguage, IsoType, IsographDb, KeySignature,
     LiteralId, LiteralSpan, NUMBER, ParameterSignature, ParameterSource, ParentKeyKind, STRING,
-    anonymous_field, document_language, entity_definition, entity_description,
-    entity_for_match_arms_path, entity_for_selection_set_path, field_header,
-    field_parameter_signatures, field_type, field_type_parameters, item_context, key_signature,
-    key_signature_of_declaration, keyword_of_declaration, literal_context, loadable_literals,
-    loadable_text, parameter_for_argument, parameter_signature, parameter_signatures,
-    reachable_globals, selection_hover, target_detail_of_declaration, type_of_variant_value,
-    variable_for_path, variant_signature, variant_signature_of_declaration, written_description,
-    written_field_name,
+    anonymous_field, document_language, entity_description, entity_for_match_arms_path,
+    entity_for_selection_set_path, entity_keyword, field_header, field_parameter_signatures,
+    field_type, field_type_parameters, item_context, key_signature, key_signature_of_declaration,
+    keyword_of_declaration, literal_context, loadable_literals, loadable_text,
+    parameter_for_argument, parameter_signature, parameter_signatures, reachable_globals,
+    selection_hover, target_detail_of_declaration, type_of_variant_value, variable_for_path,
+    variant_signature, variant_signature_of_declaration, written_description, written_field_name,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
@@ -109,7 +108,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
             let entity = name.inner.0;
             let hover = entity_hover_markdown(
                 entity,
-                entity_definition(db, client, entity).as_ref()?.keyword(),
+                entity_keyword(db, client, entity).dereference()?,
                 entity_description(db, client, entity),
             );
             match constructed_value_parent(name) {

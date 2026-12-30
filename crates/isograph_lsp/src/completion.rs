@@ -7,8 +7,8 @@ use intern::string_key::{Intern, Lookup};
 use isograph_compiler::{
     ARRAY, BOOLEAN, ClientId, CompilationProfile, CompletionCandidate, ConstructorShape,
     EntityKeyword, IsoType, IsographDb, VariantCandidate,
-    annotation_that_can_name_a_type_parameter, directives_to_add, entities_for_value,
-    entity_definition, entity_description, entity_for_match_arms_path, entity_names, expected_type,
+    annotation_that_can_name_a_type_parameter, directives_to_add, entities_for_value, entity_body,
+    entity_description, entity_for_match_arms_path, entity_keyword, entity_names, expected_type,
     item_context, keys_for_entity, selectables_for_record, type_parameters_for_annotation,
     variables_for_value, variants_for_entity, variants_for_record, written_description,
 };
@@ -341,8 +341,8 @@ fn constructor_item<TProfile: CompilationProfile>(
     entity: EntityName,
     expected: &IsoType,
 ) -> Option<lsp_types::CompletionItem> {
-    let definition = entity_definition(db, client, entity).as_ref()?;
-    let (name, snippet, kind) = match definition.body.as_ref().ok()? {
+    let body = entity_body(db, client, entity).as_ref()?;
+    let (name, snippet, kind) = match body.as_ref().ok()? {
         ConstructorShape::Wrapper(_) => (
             entity.lookup(),
             format!("{entity}($1)"),
@@ -436,10 +436,8 @@ fn type_items<TProfile: CompilationProfile>(
         })
         .map(|name| {
             let name = name.dereference();
-            let keyword = entity_definition(db, client, name)
-                .as_ref()
-                .expect("each name in `entity_names` is built in or has a declaration")
-                .keyword();
+            let keyword = entity_keyword(db, client, name)
+                .expect("each name in `entity_names` is built in or has a declaration");
             completion_item(
                 &CompletionCandidate {
                     name,

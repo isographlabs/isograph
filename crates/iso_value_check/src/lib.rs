@@ -57,11 +57,11 @@ impl<K: Ord, V> MemberNames<K, V> {
         }
     }
 
-    /// `Err` when `name` can be a member that did not parse.
-    fn get(&self, name: &K) -> Result<Option<&V>, ()> {
+    /// `None` when `name` can be a member that did not parse.
+    pub fn get(&self, name: &K) -> Option<Option<&V>> {
         match (self, self.declared(name)) {
-            (Self::Incomplete(_), None) => ().wrap_err(),
-            (_, declared) => declared.wrap_ok(),
+            (Self::Incomplete(_), None) => None,
+            (_, declared) => declared.wrap_some(),
         }
     }
 
@@ -79,14 +79,18 @@ impl<K: Ord, V> MemberNames<K, V> {
     }
 }
 
-/// The entity that a value names, and the types of the members of a record of
-/// that entity.
-pub struct Constructor<'db, W, K, V> {
+/// The entity that a value names, its members, and the types of the members of
+/// a record of that entity.
+pub struct Constructor<S, D, W, K, V> {
     /// The entity with its own type parameters as the arguments.
     pub declared: EntityType,
-    /// `None` when nothing that parsed follows `struct` or `enum`.
-    pub shape: Option<&'db ConstructorShape>,
+    pub is_opaque: bool,
     pub written: WrittenValueType,
+    /// `None` when nothing that parsed follows `struct` or `enum`.
+    pub shape: S,
+    /// Whether the entity declares a variant, and whether that variant has a
+    /// payload. `Err` when the variant can be one that did not parse.
+    pub variant: D,
     pub wrapper_payload: W,
     pub key_type: K,
     pub variant_payload: V,
@@ -96,16 +100,18 @@ pub struct Constructor<'db, W, K, V> {
 /// `None` for an error that it does not report. A missing argument is an error
 /// at `name`. The result has a value for each parameter in `declared` that is
 /// not a global.
-pub fn check_arguments<'db, TReport, W, K, V>(
+pub fn check_arguments<'db, TReport, S, D, W, K, V>(
     variables: &[ArgumentDefinition],
     declared: &[ArgumentDefinition],
     name: Span,
     arguments: Option<&WithSpan<ArgumentList>>,
     report: &mut TReport,
-    resolve: &impl Fn(&WithSpan<ValueType>, &mut TReport) -> Option<Constructor<'db, W, K, V>>,
+    resolve: &impl Fn(&WithSpan<ValueType>, &mut TReport) -> Option<Constructor<S, D, W, K, V>>,
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>) -> Option<()>,
 ) -> Option<Vec<ArgumentValue<VariableName>>>
 where
+    S: Fn() -> Option<&'db ConstructorShape>,
+    D: Fn(VariantName) -> Result<Option<Option<()>>, ()>,
     W: Fn(&EntityType) -> Option<IsoType>,
     K: Fn(&EntityType, ValueKeyName) -> Option<IsoType>,
     V: Fn(&EntityType, VariantName) -> Option<IsoType>,
@@ -169,15 +175,17 @@ where
     )
 }
 
-fn check_value<'db, TReport, W, K, V>(
+fn check_value<'db, TReport, S, D, W, K, V>(
     variables: &[ArgumentDefinition],
     value: &WithSpan<NonConstantValue>,
     expected: Option<&IsoType>,
-    resolve: &impl Fn(&WithSpan<ValueType>, &mut TReport) -> Option<Constructor<'db, W, K, V>>,
+    resolve: &impl Fn(&WithSpan<ValueType>, &mut TReport) -> Option<Constructor<S, D, W, K, V>>,
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>) -> Option<()>,
     report: &mut TReport,
 ) -> Option<ArgumentValue<VariableName>>
 where
+    S: Fn() -> Option<&'db ConstructorShape>,
+    D: Fn(VariantName) -> Result<Option<Option<()>>, ()>,
     W: Fn(&EntityType) -> Option<IsoType>,
     K: Fn(&EntityType, ValueKeyName) -> Option<IsoType>,
     V: Fn(&EntityType, VariantName) -> Option<IsoType>,
@@ -272,8 +280,10 @@ where
             };
             let Some(Constructor {
                 declared,
-                shape,
+                is_opaque: _,
                 written,
+                shape,
+                variant: _,
                 wrapper_payload,
                 key_type,
                 variant_payload: _,
@@ -292,7 +302,7 @@ where
                 report,
             )?;
             let payload = entity.payload.as_ref().ok()?;
-            let Some(shape) = shape else {
+            let Some(shape) = shape() else {
                 visit_children(report);
                 return None;
             };
@@ -367,8 +377,10 @@ where
             };
             let Some(Constructor {
                 declared,
-                shape,
+                is_opaque,
                 written,
+                shape: _,
+                variant: declared_variant,
                 variant_payload,
                 wrapper_payload: _,
                 key_type: _,
@@ -388,7 +400,8 @@ where
             )?;
             let Some(member) = check_variant(
                 variant.as_ref().with_span(value.location),
-                shape,
+                is_opaque,
+                declared_variant,
                 written.reference(),
                 emit,
                 report,
@@ -518,7 +531,8 @@ fn check_entity<'ty, TReport>(
 
 fn check_variant<TReport>(
     variant: WithSpan<&VariantValue>,
-    shape: Option<&ConstructorShape>,
+    is_opaque: bool,
+    declared: impl Fn(VariantName) -> Result<Option<Option<()>>, ()>,
     written: &WrittenValueType,
     emit: &impl Fn(&mut TReport, WithSpan<ValueError>) -> Option<()>,
     report: &mut TReport,
@@ -530,18 +544,14 @@ fn check_variant<TReport>(
     let member = variant.variant.as_ref().ok()?;
     let name = variant.entity.item.name.item.0;
     let variant_name = member.item.0;
-    let declared = match shape? {
-        ConstructorShape::Enum(variants) => variants.get(member.item.0.reference()).ok()?,
-        ConstructorShape::Wrapper(()) | ConstructorShape::Record(_) => None,
-        ConstructorShape::Opaque => {
-            emit(
-                report,
-                ValueError::Message(opaque_message(name, written)).with_span(location),
-            );
-            return None;
-        }
-    };
-    let Some(declared) = declared else {
+    if is_opaque {
+        emit(
+            report,
+            ValueError::Message(opaque_message(name, written)).with_span(location),
+        );
+        return None;
+    }
+    let Some(declared) = declared(variant_name).ok()? else {
         emit(
             report,
             ValueError::Message(unknown_variant_message(written, variant_name))
@@ -550,7 +560,7 @@ fn check_variant<TReport>(
         return None;
     };
     match (declared, variant.payload.as_ref()) {
-        (None, None) | (Some(()), Some(_)) => member.item.0.wrap_some(),
+        (None, None) | (Some(()), Some(_)) => variant_name.wrap_some(),
         (None, Some(_)) => {
             emit(
                 report,
@@ -657,8 +667,8 @@ fn check_record<TReport>(
                 );
             });
             let known = match keys.get(key.reference()) {
-                Ok(Some(())) => key.wrap_some(),
-                Ok(None) => {
+                Some(Some(())) => key.wrap_some(),
+                Some(None) => {
                     if unique.is_ok() {
                         emit(
                             report,
@@ -670,7 +680,7 @@ fn check_record<TReport>(
                     }
                     None
                 }
-                Err(()) => None,
+                None => None,
             };
             let value = check(entry.item.value.as_ref().ok()?, known, report)?;
             unique.ok()?;

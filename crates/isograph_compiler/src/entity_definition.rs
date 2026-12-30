@@ -38,22 +38,16 @@ impl EntityDefinitionId {
 /// The first definition of an entity, without its description and without the
 /// types of its members.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct EntityDefinition {
+struct EntityDefinition {
     /// `Err` when the list did not parse.
-    pub type_parameters: Result<Box<Slice<TypeParameterName>>, ()>,
+    type_parameters: Result<Box<Slice<TypeParameterName>>, ()>,
     /// `Err` when nothing that parsed follows `struct` or `enum`.
-    pub body: Result<ConstructorShape, MissingBody>,
+    body: Result<ConstructorShape, MissingBody>,
 }
 
-impl EntityDefinition {
-    pub fn keyword(&self) -> EntityKeyword {
-        keyword_of(self.body.reference())
-    }
-}
-
-/// `None` when the entity is not defined.
+/// `None` when the entity is not defined, as in each memo below.
 #[memo]
-pub fn entity_definition<TProfile: CompilationProfile>(
+fn entity_definition<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
@@ -64,6 +58,85 @@ pub fn entity_definition<TProfile: CompilationProfile>(
         body: definition.body.map(ConstructorShape::without_payloads),
     }
     .wrap_some()
+}
+
+#[memo]
+pub(crate) fn entity_is_defined<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> bool {
+    entity_definition(db, client, name).is_some()
+}
+
+/// `Err` when the list did not parse.
+#[memo]
+fn type_parameters<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Option<Result<Box<Slice<TypeParameterName>>, ()>> {
+    let definition = entity_definition(db, client, name).as_ref()?;
+    definition.type_parameters.clone().wrap_some()
+}
+
+/// The names of the keys or variants, and which variants have a payload. `Err`
+/// when nothing that parsed follows `struct` or `enum`.
+#[memo]
+pub fn entity_body<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Option<Result<ConstructorShape, MissingBody>> {
+    let definition = entity_definition(db, client, name).as_ref()?;
+    definition.body.clone().wrap_some()
+}
+
+#[memo]
+pub fn entity_keyword<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Option<EntityKeyword> {
+    let definition = entity_definition(db, client, name).as_ref()?;
+    keyword_of(definition.body.reference()).wrap_some()
+}
+
+/// `false` when the entity can have a key that did not parse.
+#[memo]
+pub(crate) fn every_key_parsed<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> bool {
+    let definition = entity_definition(db, client, name).as_ref();
+    definition.is_some_and(|definition| {
+        !matches!(
+            definition.body,
+            Err(MissingBody::Struct) | Ok(ConstructorShape::Record(MemberNames::Incomplete(_)))
+        )
+    })
+}
+
+/// Whether the entity declares the variant, and whether that variant has a
+/// payload. `Err` when the variant can be one that did not parse.
+#[memo]
+pub(crate) fn declared_variant<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    variant: VariantName,
+) -> Result<Option<Option<()>>, ()> {
+    let definition = entity_definition(db, client, entity).as_ref().ok_or(())?;
+    match definition.body.as_ref().map_err(|_| ())? {
+        ConstructorShape::Enum(variants) => variants
+            .get(variant.reference())
+            .map(Option::<&Option<()>>::copied)
+            .ok_or(()),
+        ConstructorShape::Opaque | ConstructorShape::Wrapper(()) | ConstructorShape::Record(_) => {
+            None.wrap_ok()
+        }
+    }
 }
 
 pub fn entity_description<TProfile: CompilationProfile>(
@@ -81,8 +154,7 @@ pub fn named_type_parameters<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> Option<&Slice<TypeParameterName>> {
-    let definition = entity_definition(db, client, name).as_ref()?;
-    definition.type_parameters.as_deref().ok()
+    type_parameters(db, client, name).as_ref()?.as_deref().ok()
 }
 
 /// `None` when the entity is not defined, and `Err` when its type parameters
@@ -93,9 +165,8 @@ pub(crate) fn named_type_head<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> Option<Result<EntityHead, ()>> {
-    entity_definition(db, client, name)
+    type_parameters(db, client, name)
         .as_ref()?
-        .type_parameters
         .as_ref()
         .map(|parameters| EntityHead::new(name, parameters))
         .map_err(Postfix::dereference)
@@ -205,8 +276,7 @@ pub(crate) fn declared_type<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> Option<EntityType> {
-    let definition = entity_definition(db, client, name).as_ref()?;
-    EntityType::declared(name, definition.type_parameters.as_ref().ok()?).wrap_some()
+    EntityType::declared(name, named_type_parameters(db, client, name)?).wrap_some()
 }
 
 /// The type in the parentheses of `struct Cursor(String)`. `Err` when the
@@ -250,12 +320,8 @@ fn with_type_arguments<TProfile: CompilationProfile>(
     declared: &IsoType,
     record: &EntityType,
 ) -> Result<IsoType, ()> {
-    entity_definition(db, client, record.name())
-        .as_ref()
-        .and_then(|definition| {
-            let parameters = definition.type_parameters.as_ref().ok()?;
-            declared.with_arguments(parameters, record.arguments())
-        })
+    named_type_parameters(db, client, record.name())
+        .and_then(|parameters| declared.with_arguments(parameters, record.arguments()))
         .ok_or(())
 }
 

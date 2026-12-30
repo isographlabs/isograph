@@ -31,10 +31,11 @@ use crate::{
 ///
 /// `field` and `field_names` must not look up fields, neither directly nor
 /// through another function, because Pico panics on the cycle. They can read
-/// the text of files, `entity_names` and `entity_definition`. `errors` can also
-/// look up fields. It must not read the errors of the project, neither directly
-/// nor through another function, because that is a cycle too. Examples are
-/// `compiler_errors_in_file` and `IsographDb::editor_buffer_paths_of_client`.
+/// the text of files, `entity_names`, `entity_body` and
+/// `named_type_parameters`. `errors` can also look up fields. It must not read
+/// the errors of the project, neither directly nor through another function,
+/// because that is a cycle too. Examples are `compiler_errors_in_file` and
+/// `IsographDb::editor_buffer_paths_of_client`.
 pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     /// The key of the plugin in the section `plugins` of the config. A plugin
     /// without a key in the config is off.

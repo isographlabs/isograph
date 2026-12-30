@@ -58,7 +58,7 @@ pub use directive_set::{
     read_only_declaration, written_description, written_source,
 };
 pub use entity_definition::{
-    EntityDefinition, entity_definition, entity_description, named_type_parameters,
+    entity_body, entity_description, entity_keyword, named_type_parameters,
 };
 pub use execution_plan::{
     ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, MatchProjection, NestedPlan,

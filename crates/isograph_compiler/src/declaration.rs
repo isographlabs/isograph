@@ -14,8 +14,8 @@ use span::{Span, WithSpan};
 
 use crate::directive_set::{Directive, directive_named, readonly_directive_of};
 use crate::entity_definition::{
-    entity_definition, entity_definitions, named_type_head, record_key_type, variant_payload,
-    wrapper_payload,
+    entity_body, entity_definitions, entity_is_defined, named_type_head, named_type_parameters,
+    record_key_type, variant_payload, wrapper_payload,
 };
 use crate::resolve_selection::TypeArguments;
 use crate::schema::unknown_entity_diagnostic;
@@ -32,13 +32,13 @@ pub fn entity_host_shape<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> DiagnosticResult<NamedEntity> {
-    let definition = entity_definition(db, client, name)
+    let body = entity_body(db, client, name)
         .as_ref()
         .ok_or_else(|| unknown_entity_diagnostic(name))?;
     let invalid = || Diagnostic::new(format!("The declaration of `{name}` has an error."), None);
-    let type_parameters = definition.type_parameters.clone().map_err(|()| invalid())?;
-    let declared = EntityType::declared(name, type_parameters.reference());
-    let shape = match definition.body.as_ref().map_err(|_| invalid())? {
+    let type_parameters = named_type_parameters(db, client, name).ok_or_else(invalid)?;
+    let declared = EntityType::declared(name, type_parameters);
+    let shape = match body.as_ref().map_err(|_| invalid())? {
         ConstructorShape::Opaque => Shape::Opaque,
         ConstructorShape::Wrapper(()) => {
             let payload = wrapper_payload(db, client, declared.reference());
@@ -65,7 +65,7 @@ pub fn entity_host_shape<TProfile: CompilationProfile>(
         | ConstructorShape::Enum(MemberNames::Incomplete(_)) => return invalid().wrap_err(),
     };
     NamedEntity {
-        type_parameters,
+        type_parameters: type_parameters.to(),
         shape,
     }
     .wrap_ok()
@@ -131,7 +131,7 @@ pub(crate) fn check_type_parameter<TProfile: CompilationProfile>(
 ) {
     let key = parameter.item.0;
     if insert_type_parameter(parameters, parameter, report).is_some()
-        && entity_definition(db, client, key.unchecked_conversion()).is_some()
+        && entity_is_defined(db, client, key.unchecked_conversion()).dereference()
     {
         report(Diagnostic::new(
             format!(

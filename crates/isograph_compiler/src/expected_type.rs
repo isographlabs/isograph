@@ -1,9 +1,7 @@
 use common_lang_types::EntityName;
 use indexmap::set::Slice;
 use iso_types::{ARRAY, EntityType, IsoType, TypeParameterName};
-use iso_value_check::{
-    ConstructorShape, WrittenValueType, constructed_type, fitting_type, is_known, variable_fits,
-};
+use iso_value_check::{WrittenValueType, constructed_type, fitting_type, is_known, variable_fits};
 use isograph_parser::{
     NonConstantValueParent, ValueType, VariableDeclaration, WrappedValueParent, positioned_items,
 };
@@ -11,7 +9,9 @@ use prelude::Postfix;
 use span::WithSpan;
 
 use crate::check_value::resolve_constructor;
-use crate::entity_definition::{record_key_type, variant_payload, wrapper_payload};
+use crate::entity_definition::{
+    declared_variant, record_key_type, variant_payload, wrapper_payload,
+};
 use crate::resolve_selection::record_type;
 use crate::schema::entity_names;
 use crate::selectable_for_path::argument_type;
@@ -56,7 +56,7 @@ fn expected_type_with<TProfile: CompilationProfile>(
                 type_parameters,
                 value.inner.entity.reference(),
                 value.parent.reference(),
-                |record, _| record_key_type(db, client, record, entry.inner.name.item.0).ok(),
+                |record| record_key_type(db, client, record, entry.inner.name.item.0).ok(),
             )
         }
         NonConstantValueParent::Payload(item) => {
@@ -73,7 +73,7 @@ fn expected_type_with<TProfile: CompilationProfile>(
                     type_parameters,
                     value.inner.entity.reference(),
                     value.parent.reference(),
-                    |record, _| wrapper_payload(db, client, record).ok(),
+                    |record| wrapper_payload(db, client, record).ok(),
                 ),
                 WrappedValueParent::Variant(value) => {
                     let variant = value.inner.variant.as_ref().ok()?.item.0;
@@ -83,12 +83,11 @@ fn expected_type_with<TProfile: CompilationProfile>(
                         type_parameters,
                         value.inner.entity.reference(),
                         value.parent.reference(),
-                        |record, shape| {
-                            let Some(ConstructorShape::Enum(variants)) = shape else {
-                                return None;
-                            };
+                        |record| {
                             // A variant without a payload takes no value.
-                            variants.declared(variant.reference())?.as_ref()?;
+                            declared_variant(db, client, record.name(), variant)
+                                .dereference()
+                                .ok()???;
                             variant_payload(db, client, record, variant).ok()
                         },
                     )
@@ -107,9 +106,9 @@ fn constructed_member_type<TProfile: CompilationProfile>(
     type_parameters: &Slice<TypeParameterName>,
     entity: &WithSpan<ValueType>,
     outer: &NonConstantValueParent<'_>,
-    member: impl FnOnce(&EntityType, Option<&ConstructorShape>) -> Option<IsoType>,
+    member: impl FnOnce(&EntityType) -> Option<IsoType>,
 ) -> Option<IsoType> {
-    let (declared, shape, written) =
+    let (declared, written) =
         resolve_constructor(db, client, type_parameters, entity, &mut |_| {})?;
     let expected = match written.reference() {
         WrittenValueType::Applied(_) => None,
@@ -118,7 +117,7 @@ fn constructed_member_type<TProfile: CompilationProfile>(
             .filter(|expected| fitting_type(expected, written.reference()).is_some()),
     };
     let record = constructed_type(expected.as_ref(), declared.reference(), written.reference())?;
-    member(record, shape).filter(|ty| is_known(ty, expected.as_ref(), written.reference()))
+    member(record).filter(|ty| is_known(ty, expected.as_ref(), written.reference()))
 }
 
 /// The variables that a value at `parent` can use and that fit `expected`. A

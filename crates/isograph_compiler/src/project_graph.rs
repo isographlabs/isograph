@@ -5,7 +5,6 @@ use std::iter::Peekable;
 use common_lang_types::{SelectableName, SelectionName, VariantName};
 use intern::Lookup;
 use iso_types::{IsoType, root_type};
-use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     ArmPattern, IsographResolutionNode as Node, LoadableDeclaration, LoadableDeclarationParent,
     Selection, SelectionItem, SelectionItemParent, SelectionSetParent, format_on_one_line,
@@ -15,6 +14,7 @@ use prelude::Postfix;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::declaration_index::declaration_index;
+use crate::entity_definition::declared_variant;
 use crate::field_declaration::field_literal;
 use crate::globals::fields_selected_by;
 use crate::iso_literals::iso_literal;
@@ -22,8 +22,8 @@ use crate::resolve_selection::selected_field;
 use crate::schema::{declared_field_keys, loadable_literals};
 use crate::selectable_definition::SelectableFunction;
 use crate::{
-    ClientId, CompilationProfile, EntityDefinition, IsographDb, SelectableKey, entity_definition,
-    field_function, for_each_path_with_records, parsed_iso_literal,
+    ClientId, CompilationProfile, IsographDb, SelectableKey, field_function,
+    for_each_path_with_records, parsed_iso_literal,
 };
 
 /// The top-level `fn`s of a project and the fields that they reach.
@@ -273,10 +273,10 @@ fn graph_selections<TProfile: CompilationProfile>(
     iso_literal_text: &str,
 ) -> Vec<GraphSelection> {
     let has_variant = |record: &IsoType, variant| {
-        record
-            .entity_name()
-            .and_then(|entity| entity_definition(db, client, entity).as_ref())
-            .is_some_and(|definition| variants(definition).any(|declared| declared == variant))
+        let entity = record.entity_name();
+        entity.is_some_and(|entity| {
+            matches!(declared_variant(db, client, entity, variant), Ok(Some(_)))
+        })
     };
     let parsed = parsed_iso_literal(db, iso_literal_text.to_owned());
     let mut items = Vec::new();
@@ -324,19 +324,6 @@ fn graph_selections<TProfile: CompilationProfile>(
     });
     let literal = Span::from_usize(0, iso_literal_text.len());
     selections_in(literal, &mut items.into_iter().peekable())
-}
-
-fn variants(definition: &EntityDefinition) -> impl Iterator<Item = VariantName> {
-    let names = match definition.body.reference() {
-        Ok(ConstructorShape::Enum(
-            MemberNames::Complete(names) | MemberNames::Incomplete(names),
-        )) => names.wrap_some(),
-        Ok(
-            ConstructorShape::Opaque | ConstructorShape::Wrapper(()) | ConstructorShape::Record(_),
-        )
-        | Err(_) => None,
-    };
-    names.into_iter().flat_map(BTreeMap::keys).copied()
 }
 
 /// The name of the value of an item in the selection set that the item is in.

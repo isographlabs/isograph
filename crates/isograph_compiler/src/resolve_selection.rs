@@ -5,7 +5,7 @@ use indexmap::set::Slice;
 use intern::string_key::Intern;
 use iso_types::{ARRAY, EntityName, EntityType, IsoType, TypeParameterName, match_parent};
 use iso_value_check::{ConstructorShape, MemberNames, unknown_variant_message};
-use isograph_parser::{MissingBody, Selection, TypeAnnotation, TypeArgumentList};
+use isograph_parser::{Selection, TypeAnnotation, TypeArgumentList};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use span::WithSpan;
@@ -14,7 +14,9 @@ use crate::declaration::{
     invalid_type, resolve_type_arguments, resolve_type_with, shorter_list_is_complete,
 };
 use crate::declaration_index::{definitions_of_name, owners_defining};
-use crate::entity_definition::{entity_definition, variant_payload};
+use crate::entity_definition::{
+    declared_variant, entity_body, entity_keyword, every_key_parsed, variant_payload,
+};
 use crate::field_declaration::{field_definition, selected_target, selected_type};
 use crate::plugin::{plugin_config, plugin_names};
 use crate::schema::selectable_name_locations;
@@ -24,9 +26,9 @@ use crate::validation::{
     field_to_create, selections_in_other_fields,
 };
 use crate::{
-    ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, FieldOwner, IsographDb,
-    LiteralId, LiteralSpan, QuickFix, SelectableKey, field_argument_definitions, field_parent,
-    field_type_parameters,
+    ArgumentDefinition, ClientId, CompilationProfile, DefinitionLocation, EntityKeyword,
+    FieldOwner, IsographDb, LiteralId, LiteralSpan, QuickFix, SelectableKey,
+    field_argument_definitions, field_parent, field_type_parameters,
 };
 
 pub(crate) use crate::field_key::field_key;
@@ -48,22 +50,20 @@ fn entity_type(parent: ParentType<'_>, selection: EnumSelection) -> Result<&Enti
     expected_enum_message(parent, found.reference(), selection).wrap_err()
 }
 
-pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
-    db: &'db IsographDb<TProfile>,
+fn enum_type<'a, TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
     client: ClientId,
-    parent: ParentType<'_>,
+    parent: ParentType<'a>,
     selection: EnumSelection,
     report: &mut impl FnMut(String),
-) -> Option<&'db MemberNames<VariantName, Option<()>>> {
+) -> Option<&'a EntityType> {
     let record = entity_type(parent, selection).map_err(&mut *report).ok()?;
-    let definition = entity_definition(db, client, record.name()).as_ref()?;
-    let non_enum = match definition.body.as_ref() {
-        Ok(ConstructorShape::Enum(variants)) => return variants.wrap_some(),
-        Err(MissingBody::Enum) => return None,
-        Ok(ConstructorShape::Wrapper(()) | ConstructorShape::Record(_))
-        | Err(MissingBody::Struct) => NonEnumType::Struct,
-        Ok(ConstructorShape::Opaque) if record.name() == *ARRAY => NonEnumType::List,
-        Ok(ConstructorShape::Opaque) => NonEnumType::Opaque,
+    let name = record.name();
+    let non_enum = match entity_keyword(db, client, name).dereference()? {
+        EntityKeyword::Enum => return record.wrap_some(),
+        EntityKeyword::Struct => NonEnumType::Struct,
+        EntityKeyword::Entity if name == *ARRAY => NonEnumType::List,
+        EntityKeyword::Entity => NonEnumType::Opaque,
     };
     report(expected_enum_message(
         parent,
@@ -71,6 +71,26 @@ pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
         selection,
     ));
     None
+}
+
+pub(crate) fn enum_variants<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    parent: ParentType<'_>,
+    selection: EnumSelection,
+    report: &mut impl FnMut(String),
+) -> Option<&'db MemberNames<VariantName, Option<()>>> {
+    let record = enum_type(db, client, parent, selection, report)?;
+    match entity_body(db, client, record.name())
+        .as_ref()?
+        .as_ref()
+        .ok()?
+    {
+        ConstructorShape::Enum(variants) => variants.wrap_some(),
+        ConstructorShape::Opaque | ConstructorShape::Wrapper(()) | ConstructorShape::Record(_) => {
+            None
+        }
+    }
 }
 
 pub(crate) fn wildcard_payload() -> IsoType {
@@ -86,9 +106,11 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     report: &mut impl FnMut(String),
 ) -> Option<(EntityName, IsoType)> {
     let selection = EnumSelection::Variant(variant);
-    let record = entity_type(parent, selection).map_err(&mut *report).ok()?;
-    if let MemberNames::Complete(names) = enum_variants(db, client, parent, selection, report)?
-        && !names.contains_key(variant.reference())
+    let record = enum_type(db, client, parent, selection, report)?;
+    if declared_variant(db, client, record.name(), variant)
+        .dereference()
+        .ok()?
+        .is_none()
     {
         report(unknown_variant_message(record, variant));
         return None;
@@ -353,17 +375,9 @@ fn unmatched<TProfile: CompilationProfile>(
     if incomplete {
         return None;
     }
-    let incomplete = record.entity_name().is_some_and(|entity| {
-        entity_definition(db, client, entity)
-            .as_ref()
-            .is_none_or(|definition| {
-                matches!(
-                    definition.body,
-                    Err(MissingBody::Struct)
-                        | Ok(ConstructorShape::Record(MemberNames::Incomplete(_)))
-                )
-            })
-    });
+    let incomplete = record
+        .entity_name()
+        .is_some_and(|entity| !every_key_parsed(db, client, entity).dereference());
     if incomplete {
         return None;
     }
