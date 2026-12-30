@@ -215,6 +215,16 @@ fn test_field((parent, header): &(String, String)) -> (SelectableName, Field) {
     (name.intern().to(), field)
 }
 
+fn fields_on(
+    TestFields(fields): &TestFields,
+    owner: FieldOwner,
+) -> impl Iterator<Item = (SelectableName, Field)> {
+    fields
+        .iter()
+        .map(test_field)
+        .filter(move |(_, field)| FieldOwner::from(field.parent.reference()) == owner)
+}
+
 fn parent_type(text: &str) -> IsoType {
     if text == "T" {
         return IsoType::Parameter(text.intern().to());
@@ -233,8 +243,7 @@ thread_local! {
     pub(crate) static PLUGIN_LOOKUPS: Cell<usize> = const { Cell::new(0) };
 }
 
-/// The plugin `a`, or the plugin `b`. If it has no field on the owner that it is
-/// asked about, it returns a field on another owner.
+/// The plugin `a`, or the plugin `b`.
 #[derive(Debug)]
 struct TestPlugin<const IS_B: bool>;
 
@@ -255,22 +264,18 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
         name: SelectableName,
     ) -> Option<Field> {
         PLUGIN_LOOKUPS.set(PLUGIN_LOOKUPS.get() + 1);
-        config
-            .0
-            .iter()
-            .map(test_field)
-            .filter(|(other, _)| *other == name)
+        fields_on(config, owner)
+            .find(|(other, _)| *other == name)
             .map(|(_, field)| field)
-            .min_by_key(|field| FieldOwner::from(field.parent.reference()) != owner)
     }
 
     fn field_names<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
         _: &IsographDb<TProfile>,
         _: ClientId,
         config: &TestFields,
-        _: FieldOwner,
+        owner: FieldOwner,
     ) -> Vec<SelectableName> {
-        config.0.iter().map(|field| test_field(field).0).collect()
+        fields_on(config, owner).map(|(name, _)| name).collect()
     }
 }
 

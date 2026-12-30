@@ -53,8 +53,7 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     }
 
     /// The field `name` on `owner`. The parent of the field belongs to `owner`:
-    /// it is a type of that entity, or a type parameter for `EveryType`. The
-    /// compiler ignores a field with another parent.
+    /// it is a type of that entity, or a type parameter for `EveryType`.
     fn field<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -482,10 +481,7 @@ pub(crate) fn plugin_field<TProfile: CompilationProfile>(
     name: SelectableName,
 ) -> Option<Field> {
     let config = plugin_config(db, plugin).as_ref().ok()?.as_ref()?;
-    config
-        .plugin
-        .field(db, client, owner, name)
-        .filter(|field| FieldOwner::from(field.parent.reference()) == owner)
+    config.plugin.field(db, client, owner, name)
 }
 
 /// The names of the fields that `plugin` defines on `owner`.
@@ -738,7 +734,6 @@ mod tests {
     use pico::Database;
     use prelude::Postfix;
 
-    use super::{PluginName, plugin_field};
     use crate::declaration_index::definitions_of_name;
     use crate::test_profile::{
         CLIENT, PLUGIN_LOOKUPS, TestProfile, db_with_plugins, key, source_path,
@@ -770,21 +765,5 @@ mod tests {
         assert_eq!(definition_count(db.reference()), 2);
         // `b` is asked about `Root` and about every type.
         assert_eq!(PLUGIN_LOOKUPS.get(), lookups + 2);
-    }
-
-    #[test]
-    fn a_field_whose_parent_does_not_belong_to_the_owner_is_ignored() {
-        let db = db_with_plugins(config("[]").as_str(), &[]);
-        let key = key("String", "silly");
-        assert_eq!(
-            plugin_field(
-                db.reference(),
-                CLIENT,
-                PluginName("a"),
-                key.entity(),
-                key.selectable
-            ),
-            &None
-        );
     }
 }

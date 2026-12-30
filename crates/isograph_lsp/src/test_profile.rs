@@ -4,7 +4,6 @@ use common_lang_types::{
     AbsolutePath, CurrentWorkingDirectory, RelativePathToSourceFile, SelectableName,
     relative_path_from_absolute_and_working_directory,
 };
-use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
     ClientId, CompilationProfile, ConfigFile, ConfigText, EmptyDirectiveSet, Field, FieldOwner,
@@ -84,10 +83,11 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         _: &IsographDb<TProfile>,
         _: ClientId,
         (): &(),
-        _: FieldOwner,
+        owner: FieldOwner,
         name: SelectableName,
     ) -> Option<Field> {
-        (name.lookup() == "silly").to_option().map(|()| Field {
+        let on_root = owner == FieldOwner::from(root_type().reference());
+        (on_root && name == "silly").to_option().map(|()| Field {
             parent: root_type(),
             parameters: FieldParameter {
                 name: "text".intern().to(),

@@ -46,10 +46,10 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         _: &IsographDb<TProfile>,
         _: ClientId,
         _: &TestConfig,
-        _: FieldOwner,
+        owner: FieldOwner,
         name: SelectableName,
     ) -> Option<Field> {
-        if name == "log" {
+        if owner == FieldOwner::EveryType && name == "log" {
             return Field {
                 parent: every_type(),
                 parameters: FieldParameter {
@@ -66,7 +66,8 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             }
             .wrap_some();
         }
-        (name == "silly").to_option().map(|()| Field {
+        let on_root = owner == FieldOwner::from(root_type().reference());
+        (on_root && name == "silly").to_option().map(|()| Field {
             parent: root_type(),
             parameters: Vec::new(),
             target: string_type().wrap_some(),
