@@ -8,8 +8,6 @@ These rules hold for all work. Read the other files when the work needs them, an
 - `mental-model.md` for the language and the types.
 - `pico.md` for a memo, a source, a check or an LSP handler.
 
-Reviewers also use `~/code/pico/plan-iso/i2/review-standards.md`.
-
 ## Simple
 
 - Build what the owner asked for and nothing else. No extra rule, special case, option, type or helper.
@@ -18,6 +16,14 @@ Reviewers also use `~/code/pico/plan-iso/i2/review-standards.md`.
 - Choose the cleanest design. i2 has no users, so a small diff and compatibility do not count.
 - The execution plan, the iso syntax and the APIs for authors do not grow without the owner's approval.
 - When the owner describes an API, send the resulting types and one example, at most 20 lines, before the build.
+
+## Memos
+
+- A memo returns one fact. A caller asks for exactly the fact that it needs, for one name. It never gets a whole definition or a list and picks a part of it.
+- A type or a field from a literal and one from a plugin become the same private struct, in one place. No other code knows where it came from.
+- A plugin follows the same rules: it gets the database and one name, and returns what belongs to that name.
+
+`pico.md` has the reasons and an example.
 
 ## Landing
 
@@ -34,7 +40,7 @@ Reviewers also use `~/code/pico/plan-iso/i2/review-standards.md`.
 
 ## Reviews
 
-The reviewer lists everything that the diff adds, says why each thing is needed, and describes the smallest design with the same result. It checks memos against `pico.md`, and that the description is true. The main chat fixes a finding or brings it to the owner, and does not overrule it.
+The reviewer lists everything that the diff adds, says why each thing is needed, and describes the smallest design with the same result. For each memo in the diff and each call of one, it answers the three questions in `pico.md`. It checks that the description is true. The main chat fixes a finding or brings it to the owner, and does not overrule it.
 
 ## Demo
 
