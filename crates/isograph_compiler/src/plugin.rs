@@ -3,14 +3,14 @@ use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, DefinitionLocation, Diagnostic, FileSpan,
-    RelativePathToSourceFile, SelectableName, VariableName,
+    AbsolutePath, CurrentWorkingDirectory, DefinitionLocation, Diagnostic, DiagnosticResult,
+    FileSpan, RelativePathToSourceFile, SelectableName, VariableName,
     relative_path_from_absolute_and_working_directory,
 };
 use iso_types::IsoType;
-use pico::Database;
+use pico::{Database, MemoRef};
 use pico_macros::memo;
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 use serde::de::DeserializeOwned;
 
 use crate::database::DiskFile;
@@ -20,8 +20,9 @@ use crate::project_config::{compiler_config, config_directory};
 use crate::resolve_selection::definition_with_key;
 use crate::selectable_definition::{SelectableDefinitionId, type_parameters_in};
 use crate::{
-    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, ParameterSource,
-    SelectableDeclarationDirectiveSet, SelectableKey, entity_names,
+    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, LoadablePlanKey,
+    ParameterSource, PlanIndex, PlanStep, SelectableDeclarationDirectiveSet, SelectableKey,
+    StepIndex, entity_names,
 };
 
 /// An extension of the compiler that is compiled into the binary.
@@ -75,6 +76,42 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         client: ClientId,
         config: &Self::Config,
     ) -> Vec<PluginError>;
+
+    /// The steps that the plugin adds to the plan `root` and to the plans that
+    /// it reaches. The compiler calls this function once for each distinct plan
+    /// of a `fn`, also of a `fn` in a selection set.
+    ///
+    /// `reached_plans` returns these plans, and `ReachedPlan::steps` the steps of
+    /// one of them, both without the steps of any plugin.
+    fn additions<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
+        _db: &IsographDb<TProfile>,
+        _client: ClientId,
+        _config: &Self::Config,
+        _root: &LoadablePlanKey,
+    ) -> DiagnosticResult<Vec<Addition>> {
+        Vec::new().wrap_ok()
+    }
+}
+
+/// A step that a plugin adds to a plan. Steps with the same `plan` and
+/// `index` run in the order of the plugins, and those of one plugin in the
+/// order of its list.
+///
+/// The compile fails if a step constructs a field that is not defined, has the
+/// wrong number of arguments, or needs a global that has another type in the
+/// same `fn`. The compiler does not check the types of the arguments.
+///
+/// The steps, the selection sets and the captured values of the plan read the
+/// same values as without the new step. Each `ValueIndex` in `step` is the
+/// position of a value in the plan without the steps of any plugin. The value
+/// of a `fn` does not change either.
+pub struct Addition {
+    /// The plan that gets the new step.
+    pub plan: PlanIndex,
+    /// The new step runs before the step at this index of the plan. It runs last
+    /// if there is no such step.
+    pub index: StepIndex,
+    pub step: PlanStep,
 }
 
 /// An error at a place in a file of the plugin. `file_contents` must return a
@@ -157,6 +194,15 @@ pub trait AnyPlugin<TProfile: CompilationProfile>: Debug + Sync {
         client: ClientId,
         config: &serde_json::Value,
     ) -> Vec<PluginError>;
+
+    /// Empty also if `config` is not a valid `Plugin::Config`.
+    fn additions(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &serde_json::Value,
+        root: &LoadablePlanKey,
+    ) -> DiagnosticResult<Vec<Addition>>;
 }
 
 impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile> AnyPlugin<TProfile>
@@ -215,6 +261,19 @@ impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile> AnyP
         deserialize_config::<TPlugin::Config>(config).map_or_default(|config| {
             <TPlugin as Plugin<TProfile::HostLanguage>>::errors(db, client, config.reference())
         })
+    }
+
+    fn additions(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &serde_json::Value,
+        root: &LoadablePlanKey,
+    ) -> DiagnosticResult<Vec<Addition>> {
+        let Ok(config) = deserialize_config::<TPlugin::Config>(config) else {
+            return Vec::new().wrap_ok();
+        };
+        <TPlugin as Plugin<TProfile::HostLanguage>>::additions(db, client, config.reference(), root)
     }
 }
 
@@ -431,6 +490,53 @@ pub(crate) fn plugin_definitions<TProfile: CompilationProfile>(
         .into_iter()
         .flat_map(|owner| plugin_names(db).map(move |plugin| PluginFieldId { plugin, owner }))
         .filter(move |id| plugin_field(db, client, id.plugin, id.owner, name).is_some())
+}
+
+/// An `Addition` whose step several memos share.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AddedStep {
+    pub plan: PlanIndex,
+    pub index: StepIndex,
+    pub step: MemoRef<PlanStep>,
+}
+
+/// See `Plugin::additions`.
+#[memo]
+fn plugin_additions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    plugin: PluginName,
+    root: LoadablePlanKey,
+) -> DiagnosticResult<Vec<AddedStep>> {
+    let (Ok(Some(config)), Some(plugin)) = (
+        plugin_config(db, plugin),
+        plugin_with_name(db.plugins(), plugin.0),
+    ) else {
+        return Vec::new().wrap_ok();
+    };
+    plugin
+        .additions(db, client, config.value.reference(), root.reference())?
+        .into_iter()
+        .map(|Addition { plan, index, step }| AddedStep {
+            plan,
+            index,
+            step: pico::intern_value(db, step),
+        })
+        .collect::<Vec<_>>()
+        .wrap_ok()
+}
+
+/// The additions of all plugins, in the order of the plugins. See
+/// `Plugin::additions`.
+pub fn additions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    root: &LoadablePlanKey,
+) -> DiagnosticResult<impl Iterator<Item = AddedStep>> {
+    plugin_names(db)
+        .map(|plugin| plugin_additions(db, client, plugin, root.clone()).clone_err())
+        .collect::<DiagnosticResult<Vec<_>>>()
+        .map(|additions| additions.into_iter().flatten().copied())
 }
 
 /// The function of `field` and the plugin that defines `field`. `None` if no

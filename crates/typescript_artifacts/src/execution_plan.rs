@@ -1,12 +1,15 @@
-use common_lang_types::{DiagnosticResult, SelectableName};
+use std::collections::{BTreeMap, BTreeSet};
+
+use common_lang_types::{DiagnosticResult, LoadableText, SelectableName, VariableName};
+use indexmap::IndexSet;
 use intern::Lookup;
 use isograph_compiler::{
-    ArgumentValue, ArtifactPath, ClientId, CompilationProfile, ExecutionPlan, ExecutionPlanStep,
-    ExecutionPlanStepTarget, HostLanguage, IsographDb, LoadablePlanKey, LoadableStep,
-    LocalOrGlobal, MatchProjection, NestedPlan, PlanReader, PlanSelectionSet, PlanStep,
-    PlanVariable, RecordPlanKey, RecordPlanReader, SelectableDeclarationDirectiveSet,
-    SelectableFunction, SelectableKey, ValueIndex, VariantStep, field_function, nested_record_plan,
-    received_values,
+    AddedStep, ArgumentValue, ArtifactPath, ClientId, CompilationProfile, ExecutionPlanStep,
+    HostLanguage, IsoType, IsographDb, LoadablePlanKey, LoadableStep, LocalOrGlobal,
+    MatchProjection, PlanIndex, PlanReader, PlanSelectionSet, PlanStep, PlanVariable,
+    RecordPlanKey, RecordPlanReader, SelectableDeclarationDirectiveSet, SelectableFunction,
+    SelectableKey, StepIndex, ValueIndex, VariantStep, additions, field_function, field_globals,
+    loadable_record_plan_key, nested_record_plan, reached_plans, received_values,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -15,8 +18,9 @@ use crate::identifier::{Identifier, IdentifierError, NotIdentifierNameError, Pro
 use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, RuntimeTypeName};
 use crate::iso_type::{WrapperForm, wrapper_form};
 use crate::module::{
-    ArrowFunction, AsExpression, CallExpression, Expression, NullishAssign, ObjectProperty,
-    TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType, TypedName,
+    ArrowFunction, AsExpression, CallExpression, Expression, Member, MemberExpression, MemberKey,
+    NullishAssign, ObjectProperty, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
+    TypeScriptType, TypedName,
 };
 use crate::names::{
     GeneratedModule, RECORD_PLAN, STEPS, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE,
@@ -24,37 +28,277 @@ use crate::names::{
 };
 use crate::{TypeScriptArtifact, TypeScriptLiteralContext, printed};
 
+/// The alias of what a `fn` loads.
+const VALUE: &str = "value";
+
+/// The key of the file of a plan.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum GeneratedPlan {
+    /// No plugin adds a step to the plan or to a plan below it.
+    WithoutAdditions(LoadablePlanKey),
+    /// One of the `reached_plans` of `root`.
+    WithAdditions {
+        root: LoadablePlanKey,
+        plan: PlanIndex,
+    },
+}
+
+struct PlanContents<'a> {
+    key: &'a LoadablePlanKey,
+    /// The steps in the order in which they run.
+    steps: Vec<GeneratedStep<'a>>,
+    selection_sets: &'a [PlanReader],
+}
+
+struct GeneratedStep<'a> {
+    step: &'a PlanStep,
+    /// For an added step, the index of the step after it.
+    index: StepIndex,
+    source: StepSource,
+}
+
+/// An added step precedes the selected step with the same index.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum StepSource {
+    Added,
+    /// The plan of the records of the step, if a plugin adds a step to that plan
+    /// or to a plan below it.
+    Selected(Option<PlanIndex>),
+}
+
+impl GeneratedPlan {
+    /// The plan of the records of a step of this plan. `key` and `source` are
+    /// those of the step.
+    fn of_records(&self, key: &RecordPlanKey, source: StepSource) -> Self {
+        match (self, source) {
+            (Self::WithAdditions { root, .. }, StepSource::Selected(Some(plan))) => {
+                Self::WithAdditions {
+                    root: root.clone(),
+                    plan,
+                }
+            }
+            _ => Self::WithoutAdditions(key.clone().to()),
+        }
+    }
+
+    fn contents<'a, TProfile: CompilationProfile>(
+        &'a self,
+        db: &'a IsographDb<TProfile>,
+        client: ClientId,
+    ) -> DiagnosticResult<PlanContents<'a>> {
+        let (key, nested, added) = match self {
+            Self::WithoutAdditions(key) => (key, [].as_slice(), [].as_slice()),
+            Self::WithAdditions { root, plan } => {
+                let plan = plan_of_fn(db, client, root.clone(), plan.dereference()).clone_err()?;
+                let nested = plan.nested.as_slice();
+                (plan.key.reference(), nested, plan.added.as_slice())
+            }
+        };
+        let plan = nested_record_plan(db, client, key.clone()).clone_err()?;
+        let nested = nested.iter().copied().chain(std::iter::repeat(None));
+        let selected = plan.steps.0.iter().zip(nested).enumerate();
+        let selected = selected.map(|(index, (step, nested))| GeneratedStep {
+            step,
+            index: StepIndex(index),
+            source: StepSource::Selected(nested),
+        });
+        let added = added.iter().map(|added| GeneratedStep {
+            step: added.step.lookup_tracked(db),
+            index: added.index,
+            source: StepSource::Added,
+        });
+        let mut steps = added.chain(selected).collect::<Vec<_>>();
+        steps.sort_by_key(|step| (step.index, step.source));
+        PlanContents {
+            key,
+            steps,
+            selection_sets: plan.selection_sets.as_slice(),
+        }
+        .wrap_ok()
+    }
+
+    /// The runtime has the plan that only reads the whole record.
+    fn is_in_runtime(&self) -> bool {
+        match self {
+            Self::WithoutAdditions(key) => {
+                key.selection.readers() == [RecordPlanReader::WholeRecord]
+            }
+            Self::WithAdditions { .. } => false,
+        }
+    }
+}
+
+/// The plan `root` of a `fn`.
+#[memo]
+pub(crate) fn generated_root<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    root: LoadablePlanKey,
+) -> DiagnosticResult<GeneratedPlan> {
+    let addition = additions(db, client, root.reference())?.next();
+    match addition {
+        None => GeneratedPlan::WithoutAdditions(root),
+        Some(_) => GeneratedPlan::WithAdditions {
+            root,
+            plan: PlanIndex(0),
+        },
+    }
+    .wrap_ok()
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct PlanOfFn {
+    key: LoadablePlanKey,
+    /// For each step of the plan of `key`, the plan of its records, if a plugin
+    /// adds a step to that plan or to a plan below it.
+    nested: Vec<Option<PlanIndex>>,
+    added: Vec<AddedStep>,
+}
+
+/// One of the `reached_plans` of `root`.
+#[memo]
+fn plan_of_fn<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    root: LoadablePlanKey,
+    plan: PlanIndex,
+) -> DiagnosticResult<PlanOfFn> {
+    let with_additions = plans_with_additions(db, client, root.clone()).clone_err()?;
+    let reached = reached_plans(db, client, root.clone()).clone_err()?[plan.0].reference();
+    let nested = reached.nested.iter();
+    PlanOfFn {
+        key: reached.key.clone(),
+        nested: nested
+            .map(|nested| nested.filter(|nested| with_additions.contains(nested)))
+            .collect(),
+        added: additions(db, client, root.reference())?
+            .filter(|added| added.plan == plan)
+            .collect(),
+    }
+    .wrap_ok()
+}
+
+/// Each of the `reached_plans` of `root` that gets a step of a plugin or that
+/// reaches such a plan.
+#[memo]
+fn plans_with_additions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    root: LoadablePlanKey,
+) -> DiagnosticResult<BTreeSet<PlanIndex>> {
+    let additions = additions(db, client, root.reference())?;
+    let mut with_additions = additions
+        .map(|addition| addition.plan)
+        .collect::<BTreeSet<_>>();
+    let plans = reached_plans(db, client, root.clone()).clone_err()?;
+    loop {
+        let count = with_additions.len();
+        // Most plans have a higher index than the plan that reaches them.
+        for (index, plan) in plans.iter().enumerate().rev() {
+            let mut nested = plan.nested.iter().flatten();
+            if nested.any(|nested| with_additions.contains(nested)) {
+                with_additions.insert(PlanIndex(index));
+            }
+        }
+        if with_additions.len() == count {
+            return with_additions.wrap_ok();
+        }
+    }
+}
+
+/// Each plan that needs a file, once: the plan of each of `literals` and the
+/// plans that they reach. The plans end only in a project without errors, where
+/// no argument grows on the way from a field back to itself.
+pub(crate) fn generated_plans<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    literals: impl Iterator<Item = LoadableText>,
+) -> DiagnosticResult<IndexSet<GeneratedPlan>> {
+    let mut plans = literals
+        .map(|text| {
+            let key = loadable_record_plan_key(db, client, text).clone()?;
+            generated_root(db, client, key).clone()
+        })
+        .collect::<DiagnosticResult<IndexSet<_>>>()?;
+    let mut walked = 0;
+    while let Some(plan) = plans.get_index(walked) {
+        let mut below = Vec::new();
+        for GeneratedStep { step, source, .. } in plan.contents(db, client)?.steps {
+            if let PlanStep::Loadable(step) = step {
+                below.push(generated_root(db, client, step.plan_key()).clone()?);
+            }
+            let key = step.record_plan_key();
+            below.extend(key.map(|key| plan.of_records(key, source)));
+        }
+        plans.extend(below.into_iter().filter(|plan| !plan.is_in_runtime()));
+        walked += 1;
+    }
+    plans.wrap_ok()
+}
+
+/// The fields that the steps of `plans` construct.
+pub(crate) fn constructed_fields<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    plans: &IndexSet<GeneratedPlan>,
+) -> DiagnosticResult<BTreeSet<SelectableKey>> {
+    let mut fields = BTreeSet::new();
+    for plan in plans {
+        let steps = plan.contents(db, client)?.steps.into_iter();
+        fields.extend(steps.filter_map(|step| match step.step {
+            PlanStep::Field(step) => step.field.wrap_some(),
+            PlanStep::Variant(_) | PlanStep::SelectionSet(_) | PlanStep::Loadable(_) => None,
+        }));
+    }
+    fields.wrap_ok()
+}
+
+/// The globals of the fields that the steps of the plans of `text` construct.
+#[memo]
+pub(crate) fn globals_of_steps<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    text: LoadableText,
+) -> DiagnosticResult<BTreeSet<(VariableName, IsoType)>> {
+    let plans = generated_plans(db, client, std::iter::once(text))?;
+    constructed_fields(db, client, plans.reference())?
+        .into_iter()
+        .flat_map(|field| field_globals(db, client, field))
+        .cloned()
+        .collect::<BTreeSet<_>>()
+        .wrap_ok()
+}
+
 #[memo(raw)]
 pub(crate) fn record_plan_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    key: LoadablePlanKey,
+    plan: GeneratedPlan,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
     TProfile::HostLanguage:
         HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
-    printed(record_plan_module(db, client, key.reference())?)
+    printed(record_plan_module(db, client, plan.reference())?)
 }
 
 /// Builds the module `record_plans/<hash>.ts`. Its default export builds
-/// the record plan of `key` on the first call and returns the same plan on
+/// the record plan `plan` on the first call and returns the same plan on
 /// every later call.
 pub(crate) fn record_plan_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    key: &LoadablePlanKey,
+    plan: &GeneratedPlan,
 ) -> DiagnosticResult<TypeScriptModule>
 where
     TProfile::HostLanguage:
         HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
-    let record_plan = nested_record_plan(db, client, key.clone()).clone_err()?;
-    let file = GeneratedModule::RecordPlans(record_plan_hash(db, key));
+    let file = GeneratedModule::RecordPlans(record_plan_hash(db, plan));
     let mut imports = ModuleImports::default();
     let name = imports.identifier(LocalName::Generated(RECORD_PLAN))?;
     let type_ = imports.runtime_type(RuntimeTypeName::NestedPlan)?;
-    let value = nested_expression(db, client, record_plan, &mut imports)?;
+    let value = record_plan_expression(db, client, plan, &mut imports)?;
     TypeScriptModule {
         imports: imports.statements(db, client, file)?,
         file,
@@ -97,30 +341,58 @@ fn lazy_default_export(
     ]
 }
 
-fn plan_expression<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    plan: &ExecutionPlan,
-    imports: &mut ModuleImports,
-) -> DiagnosticResult<Expression> {
-    plan.0
-        .iter()
-        .map(|step| {
-            match step {
-                PlanStep::Field(field) => step_expression(db, client, field, imports)?,
-                PlanStep::Variant(variant) => variant_step_expression(db, variant, imports)?,
-                PlanStep::SelectionSet(set) => selection_set_step_expression(set, imports)?,
-                PlanStep::Loadable(loadable) => loadable_step_expression(db, loadable, imports)?,
-            }
-            .wrap_ok()
-        })
-        .collect::<Result<_, _>>()
-        .map(Expression::Array)
+/// The position among the values of `steps` of each value of the plan without
+/// the added steps. Its first `captured` values are captured ones.
+fn value_positions(captured: usize, steps: &[GeneratedStep<'_>]) -> Vec<ValueIndex> {
+    let mut positions = (0..captured).map(ValueIndex).collect::<Vec<_>>();
+    let mut next = captured;
+    for step in steps {
+        let end = next + step.step.value_count();
+        if let StepSource::Selected(_) = step.source {
+            positions.extend((next..end).map(ValueIndex));
+        }
+        next = end;
+    }
+    positions
 }
 
-fn variant_step_expression<TProfile: CompilationProfile>(
+/// `step` is a step of `plan`, and `positions` are the `value_positions` of
+/// `plan`.
+fn step_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
+    client: ClientId,
+    plan: &GeneratedPlan,
+    step: &GeneratedStep<'_>,
+    positions: &[ValueIndex],
+    imports: &mut ModuleImports,
+) -> DiagnosticResult<Expression> {
+    let of_records = |key: &RecordPlanKey, imports: &mut ModuleImports| {
+        let plan = plan.of_records(key, step.source);
+        nested_plan_expression(db, plan.reference(), imports)
+    };
+    match step.step {
+        PlanStep::Field(field) => {
+            let nested = step.step.record_plan_key();
+            let nested = nested.map(|key| of_records(key, imports)).transpose()?;
+            field_step_expression(db, client, field, nested, positions, imports)?
+        }
+        PlanStep::Variant(variant) => {
+            let nested = of_records(variant.nested.reference(), imports)?;
+            variant_step_expression(variant, nested, imports)?
+        }
+        PlanStep::SelectionSet(set) => selection_set_step_expression(set, positions, imports)?,
+        PlanStep::Loadable(loadable) => {
+            let plan = generated_root(db, client, loadable.plan_key()).clone_err()?;
+            let plan = nested_plan_expression(db, plan, imports)?;
+            loadable_step_expression(loadable, plan, positions, imports)?
+        }
+    }
+    .wrap_ok()
+}
+
+fn variant_step_expression(
     variant: &VariantStep,
+    nested: Expression,
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
     let tag = variant_tag(variant.entity, variant.variant);
@@ -137,12 +409,13 @@ fn variant_step_expression<TProfile: CompilationProfile>(
         None,
         Vec::new(),
         Expression::Null,
-        nested_plan_expression(db, variant.nested.reference(), imports)?.wrap_some(),
+        nested.wrap_some(),
     )
 }
 
 fn selection_set_step_expression(
     selection_set: &PlanSelectionSet,
+    positions: &[ValueIndex],
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
     step_object(
@@ -150,17 +423,61 @@ fn selection_set_step_expression(
         imports.runtime_function(RuntimeFunctionName::ReturnData)?,
         None,
         Vec::new(),
-        selection_set_expression(selection_set, imports)?,
+        selection_set_expression(selection_set, positions, imports)?,
         None,
     )
 }
 
-fn loadable_step_expression<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    step: &LoadableStep,
+/// A step whose value is that of `value` in `selection_set`. Its function is
+/// `(input: { readonly data: ReadonlyCell<{ readonly value: unknown }> }) =>
+/// input.data.getUnsafe().value`.
+fn read_value_step_expression(
+    selection_set: &PlanSelectionSet,
+    positions: &[ValueIndex],
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
-    let plan = imports.record_plan(record_plan_hash(db, step.plan_key().reference()))?;
+    let (data, get_unsafe, value) = ("data".parse()?, "getUnsafe".parse()?, VALUE.parse()?);
+    let object_type = |name: PropertyName, type_: TypeScriptType| {
+        let member = (MemberKey::Named(name), Member::undescribed(type_));
+        TypeScriptType::Object(BTreeMap::from([member]))
+    };
+    let member = |object: Expression, property: PropertyName| {
+        Expression::Member(MemberExpression { object, property }.boxed())
+    };
+    let object = object_type(value, TypeScriptType::Keyword(TypeScriptKeyword::Unknown));
+    let cell = imports.generic_runtime_type(RuntimeTypeName::ReadonlyCell, object.wrap_vec())?;
+    let input = imports.identifier(LocalName::Generated("input"))?;
+    let object = CallExpression {
+        callee: member(member(Expression::Identifier(input), data), get_unsafe),
+        args: Vec::new(),
+    };
+    let field = ArrowFunction {
+        type_params: Vec::new(),
+        params: TypedName {
+            name: input,
+            type_: object_type(data, cell),
+        }
+        .wrap_vec(),
+        rest: None,
+        return_type: None,
+        body: member(Expression::Call(object.boxed()), value),
+    };
+    step_object(
+        SelectableDeclarationDirectiveSet::None(isograph_compiler::EmptyDirectiveSet::default()),
+        Expression::Arrow(field.boxed()),
+        None,
+        Vec::new(),
+        selection_set_expression(selection_set, positions, imports)?,
+        None,
+    )
+}
+
+fn loadable_step_expression(
+    step: &LoadableStep,
+    plan: Expression,
+    positions: &[ValueIndex],
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
     let captured_variables = step
         .captured_variables
         .iter()
@@ -169,7 +486,7 @@ fn loadable_step_expression<TProfile: CompilationProfile>(
     let captured_values = step
         .captured_values()
         .iter()
-        .map(|(_, index)| value_index_expression(index.dereference(), imports))
+        .map(|(_, index)| value_index_expression(positions[index.0], imports))
         .collect::<Result<_, _>>()?;
     Expression::Object(vec![
         property("kind", Expression::String("Loadable".to_owned()))?,
@@ -203,10 +520,12 @@ fn function_expression<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-fn step_expression<TProfile: CompilationProfile>(
+fn field_step_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     step: &ExecutionPlanStep,
+    nested: Option<Expression>,
+    positions: &[ValueIndex],
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
     let field = function_expression(db, client, step.field, imports)?;
@@ -219,11 +538,7 @@ fn step_expression<TProfile: CompilationProfile>(
         .collect::<Result<Vec<_>, _>>()?;
     let data = match step.data.as_ref() {
         None => Expression::Null,
-        Some(data) => selection_set_expression(data, imports)?,
-    };
-    let nested = match step.target.reference() {
-        ExecutionPlanStepTarget::Opaque => None,
-        ExecutionPlanStepTarget::To(key) => nested_plan_expression(db, key, imports)?.wrap_some(),
+        Some(data) => selection_set_expression(data, positions, imports)?,
     };
     step_object(step.directive_set, field, step.self_key, args, data, nested)?.wrap_ok()
 }
@@ -391,6 +706,7 @@ fn variable_index_expression(
 /// ...]`
 fn selection_set_expression(
     selection_set: &PlanSelectionSet,
+    positions: &[ValueIndex],
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
     selection_set
@@ -408,7 +724,7 @@ fn selection_set_expression(
                 )?,
                 property(
                     "valueIndex",
-                    value_index_expression(value_index.dereference(), imports)?,
+                    value_index_expression(positions[value_index.0], imports)?,
                 )?,
             ])
             .wrap_ok()
@@ -419,12 +735,13 @@ fn selection_set_expression(
 
 fn read_fields_expression(
     selection_set: &PlanSelectionSet,
+    positions: &[ValueIndex],
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
     Expression::Call(
         CallExpression {
             callee: imports.runtime_function(RuntimeFunctionName::ReadFields)?,
-            args: selection_set_expression(selection_set, imports)?.wrap_vec(),
+            args: selection_set_expression(selection_set, positions, imports)?.wrap_vec(),
         }
         .boxed(),
     )
@@ -433,22 +750,19 @@ fn read_fields_expression(
 
 fn nested_plan_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    key: &RecordPlanKey,
+    plan: &GeneratedPlan,
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
-    match key.readers() {
-        [RecordPlanReader::WholeRecord] => {
-            imports.runtime_function(RuntimeFunctionName::WholeRecord)
-        }
-        _ => {
-            let key = key.clone().to::<LoadablePlanKey>();
-            imports.record_plan(record_plan_hash(db, key.reference()))
-        }
+    if plan.is_in_runtime() {
+        imports.runtime_function(RuntimeFunctionName::WholeRecord)
+    } else {
+        imports.record_plan(record_plan_hash(db, plan))
     }
 }
 
 fn match_expression(
     projection: &MatchProjection,
+    positions: &[ValueIndex],
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
     let arms = projection
@@ -460,7 +774,7 @@ fn match_expression(
                 property("kind", Expression::String(kind))?,
                 property(
                     "valueIndex",
-                    value_index_expression(index.dereference(), imports)?,
+                    value_index_expression(positions[index.0], imports)?,
                 )?,
             ])
             .wrap_ok()
@@ -476,29 +790,50 @@ fn match_expression(
     .wrap_ok()
 }
 
-fn nested_expression<TProfile: CompilationProfile>(
+fn record_plan_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    nested: &NestedPlan,
+    plan: &GeneratedPlan,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
+    let PlanContents {
+        key,
+        steps,
+        selection_sets,
+    } = plan.contents(db, client)?;
+    let positions = value_positions(key.captured_values().len(), steps.as_slice());
+    let positions = positions.as_slice();
+    let last = steps.last().map(|step| step.source);
+    let mut steps = steps
+        .iter()
+        .map(|step| step_expression(db, client, plan, step, positions, imports))
+        .collect::<DiagnosticResult<Vec<_>>>()?;
+    if let (
+        GeneratedPlan::WithAdditions {
+            plan: PlanIndex(0), ..
+        },
+        Some(StepSource::Added),
+        [PlanReader::Fields(value)],
+    ) = (plan, last, selection_sets)
+    {
+        // The runtime returns the last value of the plan of a `fn`.
+        steps.push(read_value_step_expression(value, positions, imports)?);
+    }
     Expression::Object(vec![
-        property(
-            STEPS,
-            plan_expression(db, client, nested.steps.reference(), imports)?,
-        )?,
+        property(STEPS, Expression::Array(steps))?,
         property(
             "selectionSets",
             Expression::Array(
-                nested
-                    .selection_sets
+                selection_sets
                     .iter()
                     .map(|reader| match reader {
                         PlanReader::WholeRecord => {
                             imports.runtime_function(RuntimeFunctionName::ReadRecord)
                         }
-                        PlanReader::Fields(set) => read_fields_expression(set, imports),
-                        PlanReader::Match(projection) => match_expression(projection, imports),
+                        PlanReader::Fields(set) => read_fields_expression(set, positions, imports),
+                        PlanReader::Match(projection) => {
+                            match_expression(projection, positions, imports)
+                        }
                     })
                     .collect::<Result<Vec<_>, _>>()?,
             ),
@@ -560,8 +895,12 @@ mod tests {
             .into_iter()
             .collect(),
         };
-        let expression = match_expression(projection.reference(), &mut ModuleImports::default())
-            .expect("all arm property names are valid");
+        let expression = match_expression(
+            projection.reference(),
+            [0, 1, 2, 3].map(ValueIndex).as_slice(),
+            &mut ModuleImports::default(),
+        )
+        .expect("all arm property names are valid");
         assert_eq!(
             printed_expression(expression),
             r#"exportdefaultreadMatch([{kind:"Option.None",valueIndex:1asValueIndex},{kind:"Option.Some",valueIndex:3asValueIndex}]);"#

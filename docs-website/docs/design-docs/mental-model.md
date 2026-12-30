@@ -103,7 +103,7 @@ Not designed yet:
 - What delimits a context, and how the set of sources of a context is stated.
 - How a layer states what it exposes, and what a re-exposed entity or selectable is.
 - The form of the information that a provided selectable carries for the execution plan.
-- How the step of a provided selectable receives a value that the compiler computes from the selections under that step, such as query text.
+- How the step of a provided selectable that a literal selects receives a value that the compiler computes from the selections under that step. A step that a plugin [adds to a plan](#fn) receives such a value, for example query text, as an argument.
 
 Until the plugin interface exists, no plugin provides an entity or a selectable, and the built-in entities and the iso literals are the only definitions.
 
@@ -121,7 +121,7 @@ Nothing in the model is "valid" or "invalid" as a whole, and no part of the comp
 
 ## Execution, fetching and hoisting
 
-This section records a direction. Nothing in it beyond the first subsection is implemented.
+This section records a direction. Only the first subsection and the steps that a plugin [adds to a plan](#fn) are implemented.
 
 ### The default: a field fetches for itself
 
@@ -138,17 +138,17 @@ A reader without a selection set, such as `field Root.Header { currentUser }`, a
 
 ### Hoisting
 
-A hoisted request starts in a step that runs before the steps of the fields whose data it fetches. Those fields read the value of the hoisted step instead of sending requests of their own.
+A hoisted request starts in a step that runs before the steps of the fields whose data it fetches. Those fields send no requests of their own. No field reads the value of the hoisted step. The step writes to a store, and the fields read from the store.
 
-GraphQL is one case. A GraphQL plugin adds, at compile time, a step before the step of `currentUser`. That step sends one query for the GraphQL-backed fields under the `fn` literal and writes the response into a store or passes it down. `currentUser` reads its user from there, and its value is not necessarily a `PromiseWrapper`. The rest of the execution above is unchanged.
+GraphQL is one case. A GraphQL plugin adds, at compile time, a step before the step of `currentUser`. That step sends one query for the GraphQL-backed fields under the `fn` literal and writes the response into a store. `currentUser` reads its user from the store, and its value is not necessarily a `PromiseWrapper`. The rest of the execution above is unchanged.
 
 - Hoisting does not depend on GraphQL. A REST layer could hoist several requests into one call to a batch endpoint.
 - Hoisting is per field. Under one `fn` literal, `currentUser` can be hoisted while `otherField` still fetches for itself.
-- The core still has no network protocol. The hoisted step is the step of a provided selectable, and how that step receives what the compiler computes from the selections under it, such as query text, is the last open item of "Not designed yet" above.
+- The core still has no network protocol. A plugin can [add the hoisted step to the plan](#fn). The plugin reads the plan, computes what the step needs, such as query text, and passes it as an argument of the step.
 
 ### Subscriptions and refetching
 
-The plan already holds what upstream calls the normalization AST: for each step under a field declared with `to`, its record plan is keyed by the merged selection sets read on its records, with every argument substituted (`RecordPlanKey`). A compile-time pass over the plan therefore needs no separate structure. What is missing is a way for a plugin to receive part of the plan and emit something from it. One hook serves three GraphQL features:
+The plan already holds what upstream calls the normalization AST: for each step under a field declared with `to`, its record plan is keyed by the merged selection sets read on its records, with every argument substituted (`RecordPlanKey`). A compile-time pass over the plan therefore needs no separate structure. A plugin can read the plan of a `fn` and [add steps to it](#fn). What is missing is a hook that gives a selected field of a plugin part of the plan. Three GraphQL features use the plan:
 
 - A hoisted query receives the record plans under its step and emits query text and what the runtime needs to write the response into a store.
 - A subscription receives the same record plans and emits a subscription document and the same write instructions for each payload. A subscription answers more than once, and a reader is constructed once, so a later payload reaches readers only through values they read during render: [cells](https://github.com/isographlabs/isograph/blob/i2/refactors/pending/runtime/store.md) that the store writes. The `data` of a reader is such a cell. The step unsubscribes in its cleanup.
@@ -629,6 +629,10 @@ A call of `loadFunFact` constructs only `funFact`. The cleanup that the call ret
 A call does not construct a field again that the `fn` selects itself and that is already constructed with equal arguments and an equal selection set, also if its request failed. A field whose request can be sent again therefore returns a function that sends it, next to a cell that holds the latest request.
 
 A field that only another field in the `fn` selects is not captured, so each call constructs it. If the `fn` reads a field with another selection set than the enclosing one, each call constructs the field again. A field with an argument that uses a parameter of the `fn` is not captured. The fields under `when` are not captured. A value that only a `fn` inside the `fn` needs is not captured either, so each call of the inner `fn` constructs it. A field that reads the `fn` is not captured. In `field President.Card { load: fn() => { Card } }`, each call of `load` constructs a new `Card`. If `A` selects a `fn` that selects `B` and `B` selects a `fn` that selects `A`, only the `fn` captures that is reached first when each selection set is read in the order of its aliases, not in the order of the source.
+
+A plugin of the compiler can add steps to the plan of a `fn` and to every plan below it: the plans of the records of each selected field with `to`, of each selected member of a struct and of each variant. The compiler asks each plugin in the config once about each distinct plan of a `fn`. A `fn` in a selection set is not below the `fn` around it. The compiler asks about it separately. The plugin can read the plan and the plans below it. These plans do not contain the steps that plugins add. A plan can be below itself.
+
+The compiler gives the plugin a list of these plans, which starts with the plan of the `fn`. For each step of a plan, the list has the index of the plan of the records of that step. The plugin returns each new step with two indexes: the index in the list of the plan that gets the step, and the index of a step in that plan, without the steps that plugins add. The new step runs before the step with this index, or last if there is no step with this index. The plan of the records of an added step is not in the list, so no plugin can add steps to it. New steps with the same index in the same plan run in the order of the plugins in the compiler. The cleanups run in the reverse order. If equal steps are in several plans below the `fn`, the plan of their records is in the list once and gets the added steps everywhere. An added step can construct any field, also one that no literal selects. If the field has a `to`, the step constructs nothing on its records. A plugin can also add a copy of a step of one of the plans, and a step of a `fn` only in this way. The compile fails if an added step constructs a field that is not defined, has the wrong number of arguments, or needs a global that has another type in the same `fn`. The compiler does not check the types of the arguments. The globals of the fields of added steps are in the first argument of the `fn`. An added step does not change what the other steps read or the value of the `fn`, and no other step reads its value.
 
 In a selection, `fn` is the keyword only if a `=>` follows it, directly or after type parameters and parentheses. Otherwise it is the name of a field.
 

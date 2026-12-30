@@ -1,6 +1,6 @@
 # GraphQL requests and the store
 
-The GraphQL fetch and the GraphQL store are globals that the app provides. The plugin adds one step to the plan of a `fn`, and the step fetches what the store lacks. Nothing of this doc is built.
+The GraphQL fetch and the GraphQL store are globals that the app provides. The plugin adds one step to the plan of a `fn`, and the step fetches what the store lacks. Only the interface for added steps is built.
 
 ## What the author and the app write
 
@@ -60,7 +60,7 @@ The step is a field that the plugin declares without a constant, with ordinary `
 field Root.checkOrFetch(graphqlStore: GraphQLStore @global, graphqlFetch: GraphQLFetch @global, variables: GraphQLVariables) @provided @disposable
 ```
 
-For the plan of `fn() => Foo`, the plugin returns `AddedStep { field, constant, arguments }` with this field, the operation as the constant, and one argument, which is the list of the variables of the `fn` that the request uses. Core prints the step after the steps of the plan, so no value index of the plan changes, and the step runs after the functions of the fields. The value of the `fn` is the value that its reader reads, not the value of the last step. No field reads the value of the step.
+For the plan of `fn() => Foo`, the plugin returns one `Addition` to the plan of the `fn`. Its step constructs this field with the operation as the constant and one argument, which is the list of the variables of the `fn` that the request uses. Its index is 0, so the step runs before the functions of the fields. The value of the `fn` does not change, and no field reads the value of the step.
 
 ```ts
 // generated in the record plan of the `fn`, with an existing kind of step
@@ -74,8 +74,8 @@ For the plan of `fn() => Foo`, the plugin returns `AddedStep { field, constant, 
 - The plugin makes the text and the normalization AST. The text has `__typename` in the selection set of every link, and `id` where the type has `@id`.
 - A node of the AST is `Scalar`, `Linked` or `InlineFragment`. `{ kind: 'InlineFragment', type: 'Pet', selections }` holds what `when Pet { … }` selects under a link to an interface or a union. The check and the write apply it only to a record whose `__typename` is `Pet`. A flat list would make the check find the fields of the other variants missing, and send a request, on every run.
 - The operation has `typesWithId`, the names of the object types with `@id` that it reaches. The write uses the `id` of a record in the answer as its key only if its `__typename` is in that list. A type without `@id` can have a field `id`, and that `id` is not a key.
-- The variables of the request are made from the variables of the `fn`, and they are not the same values. An enum value becomes its name in the schema, the keys of an input object become their names in the schema, and `None` becomes `null`. A variable of the `fn` that is passed where the schema wants an `ID!` and where it wants a `String!` becomes two variables of the request. The step receives the variables of the `fn` that the request uses in its argument `variables`, a list. `checkOrFetch` has one declaration and each `fn` has its own number of variables, so one parameter holds them all. Two texts with other names for their variables share one plan, so the operation names a variable of the `fn` by its position in that list, and says for each variable of the request which position it is made from and how. `PlanSelection` has the arguments of each selection, in which a variable is also a position.
-- Each plugin receives the plan of the `fn` as the author wrote it, with the fields of the author and of every plugin, and with no step that a plugin added. A plugin returns only steps to add, and core adds them in the order of the names of the plugins. Core keeps them in the memo `added_steps`, with the key `LoadablePlanKey`. The types of this interface are in `plugin-steps.md`.
+- The variables of the request are made from the variables of the `fn`, and they are not the same values. An enum value becomes its name in the schema, the keys of an input object become their names in the schema, and `None` becomes `null`. A variable of the `fn` that is passed where the schema wants an `ID!` and where it wants a `String!` becomes two variables of the request. The step receives the variables of the `fn` that the request uses in its argument `variables`, a list. `checkOrFetch` has one declaration and each `fn` has its own number of variables, so one parameter holds them all. Two texts with other names for their variables share one plan, so the operation refers to a variable of the `fn` by its position in that list, and says for each variable of the request which position it is made from and how. Each step of the plan has the arguments of its selection, in which a variable is also a position.
+- Each plugin receives the plan of the `fn` as the author wrote it, with the fields of the author and of every plugin, and with no step that a plugin added. A plugin returns only steps to add. Core keeps them in the memo `plugin_additions`, with the key `LoadablePlanKey`. The types of this interface are `Plugin::additions` and `Addition` in `crates/isograph_compiler/src/plugin.rs`.
 - The globals of the added field count as globals of the `fn`, and of each `fn` whose plan reaches that `fn`, so TypeScript requires `graphqlFetch` where the app starts a page, also if only a `fn` below the page has a step.
 - The plugin reports an error for two selections whose fields would wait forever: a `fn` in a selection set on a record other than `Root`, whose request would need a field of `Root` that returns the record, such as `node(id)`, and a field of the plugin on a record that an author's field supplied, which the check does not reach.
 
@@ -94,11 +94,10 @@ One store: PageA sends its request. The check of PageB finds no `email` and send
 
 ## Pull requests
 
-1. Needs approval: the added steps of `plugin-steps.md`. A plugin returns `AddedStep`s, core keeps them in `added_steps`, the generator prints them after the steps of the plan, and `execute` returns the value that the reader of the `fn` reads.
-2. `ProvidedField` has `constant`, `provided_function` returns it, the generator prints the call, and core reports a selection of a field without a constant.
-3. The package `@isograph/graphql` has the store, `checkOrFetch` and the functions of the fields (#2332).
-4. The crate `graphql_plugin` returns the declarations with their constants, the entities of the two globals and of the variables, and the step.
-5. The pages of `demos/pets` run, with one store for all routes or with a store for each.
+1. `ProvidedField` has `constant`, `provided_function` returns it, the generator prints the call, and core reports a selection of a field without a constant.
+2. The package `@isograph/graphql` has the store, `checkOrFetch` and the functions of the fields (#2332).
+3. The crate `graphql_plugin` returns the declarations with their constants, the entities of the two globals and of the variables, and the step.
+4. The pages of `demos/pets` run, with one store for all routes or with a store for each.
 
 ## Open
 
@@ -107,7 +106,7 @@ One store: PageA sends its request. The check of PageB finds no `email` and send
 - What the error of an answer with `errors` is. Answer: an `Error` with the `errors` as its `cause`. Cost: a reader that shows the messages reads `cause`, which has the type `unknown`.
 - The type of the parameter `variables`, whose values have different types. Answer: the entity `GraphQLVariables`, for which the library exports `ReadonlyArray<unknown>`. Cost: one more entity, and nothing checks the types of the values.
 - A `ProvidedParameter` cannot say `@global`, which every field here needs. Answer: it gets `source: ParameterSource`, the enum of `iso_value_check` with `Caller` and `Global`. Cost: one member.
-- How the plugin reports its errors, since `steps` returns only steps. Answer: `steps` returns `Result<Vec<AddedStep>, Diagnostic<()>>`, and core reports the error at each `fn` that has the plan. Cost: the error has no location inside the `fn`, and core needs the texts of a plan.
+- How the plugin reports its errors. Answer: `Plugin::additions` returns the error, and core reports it at each `fn` that has the plan. Today the compile fails with the error and does not show a `fn`. Cost: the error has no location inside the `fn`, and core needs the texts of a plan.
 - A list of records that can be `null`, such as `[Pet!]`, and a list whose records can be `null`, such as `[Pet]!`, have no function. Answer: `readNullableLinks`, `readOptionalLinks` and `readNullableOptionalLinks`, because the type of the value differs for each. Cost: six functions for links.
 - A link that changes after its first value. A page keeps the record that it first got. Loading a record again is also open, also after an error that the store keeps.
 - Request A fails while request B is in flight for the same link. A writes the error, the reader of B rejects, and the answer of B does not change that, because a link resolves once.

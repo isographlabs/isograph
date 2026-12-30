@@ -194,7 +194,7 @@ pub struct ProvidedField {
     /// The type after `to`.
     pub target: Option<IsoType>,
     pub function: LibraryFunction,
-    /// The generator prints `function(constant)` as the function of the field. `None` for the field of a step, whose constant comes from the plan (see `plugin-steps.md`). Core reports a selection of a field without a constant.
+    /// The generator prints `function(constant)` as the function of the field. `None` for the field of a step, whose constant comes from the plan (see `Plugin::additions` in `crates/isograph_compiler/src/plugin.rs`). Core reports a selection of a field without a constant.
     pub constant: Option<serde_json::Value>,
     pub description: Option<DescriptionValue>,
 }
@@ -428,4 +428,4 @@ The PRs build the recommendation.
 
 ## Requests
 
-[graphql-store.md](graphql-store.md) has the design of the requests, the store and what a page shows, and nothing of it is built.
+[graphql-store.md](graphql-store.md) has the design of the requests, the store and what a page shows. Only the interface for added steps is built.

@@ -12,7 +12,7 @@ use crate::{CompilationProfile, IsographDb};
 /// The value of the step is a function that runs the plan of `selection` on the
 /// record of the step. The variables of that plan are `captured_variables`,
 /// then the arguments of the call. Its first values are `captured_values`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct LoadableStep {
     /// It has one selection set with one item.
     pub selection: RecordPlanKey,
@@ -37,7 +37,7 @@ pub struct CapturedValue {
 /// capture the same values, whatever the positions of these values are.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct LoadablePlanKey {
-    pub(crate) selection: RecordPlanKey,
+    pub selection: RecordPlanKey,
     /// In the order of the `LoadableStep` that has this key.
     captured_values: Vec<CapturedValue>,
 }
@@ -108,7 +108,7 @@ impl CapturedValue {
 }
 
 impl LoadablePlanKey {
-    pub(crate) fn captured_values(&self) -> &[CapturedValue] {
+    pub fn captured_values(&self) -> &[CapturedValue] {
         self.captured_values.as_slice()
     }
 

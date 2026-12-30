@@ -45,9 +45,9 @@ __isograph/
 
 - `entities` has one folder for each entity that has fields. The folder of a field has the name of the field. A member of a struct has no folder.
 - `every_type`, which is not in this app, has the fields that are declared on every type, such as `field<T> T.describe`. The field `describe` is in `every_type/fields/describe`.
-- `record_plans` has one file for each distinct plan. The name is a hash of the selection sets that read from the record, so records with equal selection sets share a file.
+- `record_plans` has one file for each distinct plan. The name is a hash of the selection sets that read from the record, so records with equal selection sets share a file. If a plugin adds a step to a plan or to a plan below it, only `fn`s with the same plan use the file, and the name is a hash of the plan of the `fn` and of the index of the plan below it.
 - `loadables` has one folder for each distinct text of a `fn` literal. [Loadables](#loadables) explains the name.
-- `plugins`, which is not in this app, has one folder for each plugin with a field that a literal selects. `plugins/<plugin>/<hash>/<function>.ts` exports the function of such a field. The hash is of the name and the contents of the file, so equal functions share a file.
+- `plugins`, which is not in this app, has one folder for each plugin with a field that a literal selects or that a step of a [plan](#record-plans) constructs. `plugins/<plugin>/<hash>/<function>.ts` exports the function of such a field. The hash is of the name and the contents of the file, so equal functions share a file.
 - `sources/built_ins.iso` declares the built-in types, such as `Option<T>`. An editor opens this file when you go to the definition of one of them.
 - A field on one instance of a generic type has a suffix. `field Option<Pet>.foo` is in `entities/Option/fields/foo$Pet`.
 
@@ -199,6 +199,8 @@ There are five kinds of steps:
 - `Loadable` is for a selection with `fn` in front. It constructs the function that the component receives.
 
 The two `Disposable` kinds are for fields with `@disposable`.
+
+A plugin of the compiler can add steps at any place in a plan. If such a step is the last one in the plan of a `fn`, the compiler adds a `ConstructOpaqueField` step after it that returns the value of the `fn`.
 
 A plan imports the function of each field from your source file, with the extension of the file. It imports the function of a field that a plugin defines from the folder `plugins`. TypeScript needs [an option](../quickstart.md#allow-imports-with-a-typescript-extension) for such an import.
 

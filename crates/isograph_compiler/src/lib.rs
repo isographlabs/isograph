@@ -63,8 +63,9 @@ pub use entity_definition::{
 };
 pub use execution_plan::{
     ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, MatchProjection, NestedPlan,
-    PlanReader, PlanSelectionSet, PlanStep, ValueIndex, VariantStep, composed_selection_set,
-    loadable_record_plan_key, nested_record_plan, received_values, record_plan_keys,
+    PlanIndex, PlanReader, PlanSelectionSet, PlanStep, ReachedPlan, StepIndex, ValueIndex,
+    VariantStep, composed_selection_set, field_step, loadable_record_plan_key, nested_record_plan,
+    reached_plans, received_values,
 };
 pub use expected_type::{entities_for_value, expected_type, variables_for_value};
 pub use field_declaration::{
@@ -76,9 +77,9 @@ pub use field_declaration::{
     field_self, parameter_signature, parameter_signatures, record_id_type,
     selectable_reader_selection_set, target_detail_of_declaration,
 };
-pub use field_key::{FieldOwner, WrittenFieldName, written_field_name};
+pub use field_key::{FieldOwner, WrittenFieldName, field_key, written_field_name};
 pub use file_span::{FileOffset, LiteralOffset, WithFileSpan};
-pub use globals::reachable_globals;
+pub use globals::{field_globals, reachable_globals};
 pub use host_language::*;
 pub use iso_literals::{
     editable_calls, iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
@@ -91,8 +92,8 @@ pub use iso_types::{
 pub use iso_value_check::ConstructorShape;
 pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
 pub use plugin::{
-    AnyPlugin, Field, FieldParameter, Plugin, PluginError, PluginName, Plugins, plugin_file,
-    plugin_function,
+    AddedStep, Addition, AnyPlugin, Field, FieldParameter, Plugin, PluginError, PluginName,
+    Plugins, additions, plugin_file, plugin_function,
 };
 pub use project_config::{
     ConfigFile, ConfigResult, ConfigText, artifact_folder, config_errors, config_globs,

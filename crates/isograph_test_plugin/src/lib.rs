@@ -1,36 +1,39 @@
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use common_lang_types::{Diagnostic, SelectableName};
+use common_lang_types::{Diagnostic, DiagnosticResult, SelectableName};
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DefinitionLocation, DisposableDirectiveSet, EmptyDirectiveSet,
-    Field, FieldOwner, FieldParameter, FileSpan, IsoType, IsographDb, ParameterSource, Plugin,
-    PluginError, SelectableDeclarationDirectiveSet, file_contents, plugin_file, root_type,
-    string_type,
+    Addition, ArgumentValue, ClientId, CompilationProfile, DefinitionLocation,
+    DisposableDirectiveSet, EmptyDirectiveSet, Field, FieldOwner, FieldParameter, FileSpan,
+    IsoType, IsographDb, LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin,
+    PluginError, SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, field_key,
+    field_step, file_contents, plugin_file, reached_plans, root_type, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 use serde::Deserialize;
 use span::Span;
 use typescript_artifacts::TypeScriptArtifact;
 
-const LOG: &str = "import { applyDirectly } from '@isograph/runtime';
+const LOG: &str = "type Input = {
+  readonly self: { readonly id?: unknown } | null;
+  readonly parameters: { readonly text: string };
+};
 
-type Input = { readonly parameters: { readonly text: string } };
-
-export const log = ({ parameters: { text } }: Input) => {
-  console.log(`created ${text}`);
-  return [
-    applyDirectly(text),
-    () => console.log(`destroyed ${text}`),
-  ] as const;
+export const log = ({ self, parameters: { text } }: Input) => {
+  const subject = self?.id == null ? text : `${text} ${self.id}`;
+  console.log(`created ${subject}`);
+  return [text, () => console.log(`destroyed ${subject}`)] as const;
 };
 ";
 
 /// Defines the field `Root.silly to String`, whose value is the text of a file,
-/// and the field `T.log(text: String) to String @disposable`, which prints its
-/// argument when it is constructed and at its cleanup. Each `!` in the file is
-/// an error.
+/// and the field `T.log(text: String) @disposable`, which prints its argument
+/// and the ID of the record, if the record has one, when it is constructed and
+/// at its cleanup. Each `!` in the file is an error. The plan of each `fn` and
+/// the plan of the records of `PresidentRef.fetch` start and end with a step of
+/// `log`.
 #[derive(Debug)]
 pub struct TestPlugin;
 
@@ -57,14 +60,14 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
     ) -> Option<Field<TypeScriptHostLanguage>> {
         if name == "log" {
             return Field {
-                parent: IsoType::Parameter("T".intern().to()),
+                parent: every_type(),
                 parameters: FieldParameter {
                     name: "text".intern().to(),
                     type_: string_type(),
                     source: ParameterSource::Caller,
                 }
                 .wrap_vec(),
-                target: string_type().wrap_some(),
+                target: None,
                 directive_set: SelectableDeclarationDirectiveSet::Disposable(
                     DisposableDirectiveSet::default(),
                 ),
@@ -129,4 +132,44 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             })
             .collect()
     }
+
+    fn additions<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        _: &TestConfig,
+        root: &LoadablePlanKey,
+    ) -> DiagnosticResult<Vec<Addition>> {
+        let log = |plan: PlanIndex, index: StepIndex, text: &str| -> DiagnosticResult<Addition> {
+            let field = field_key("log".intern().to(), every_type().reference());
+            let arguments = ArgumentValue::String(text.intern().to()).wrap_vec();
+            let step = field_step(db, client, field, arguments)?;
+            Addition { plan, index, step }.wrap_ok()
+        };
+        let fetch = SelectableKey::bare("PresidentRef".intern().to(), "fetch".intern().to());
+        let plans = reached_plans(db, client, root.clone()).clone_err()?;
+        let mut fetched = BTreeSet::new();
+        for plan in plans {
+            for (step, nested) in plan.steps(db, client)? {
+                if matches!(step, PlanStep::Field(step) if step.field == fetch) {
+                    fetched.extend(nested);
+                }
+            }
+        }
+        let fetched = fetched.into_iter().map(|plan| (plan, "PresidentRef.fetch"));
+        std::iter::once((PlanIndex(0), "fn"))
+            .chain(fetched)
+            .flat_map(|(plan, name)| {
+                let end = StepIndex(plans[plan.0].nested.len());
+                [
+                    log(plan, StepIndex(0), name),
+                    log(plan, end, format!("the last step of {name}").as_str()),
+                ]
+            })
+            .collect()
+    }
+}
+
+/// The parent of a field that is defined on every type.
+fn every_type() -> IsoType {
+    IsoType::Parameter("T".intern().to())
 }

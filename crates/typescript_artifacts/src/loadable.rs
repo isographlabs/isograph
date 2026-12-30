@@ -1,15 +1,16 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, ReaderLoadable,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsoType, IsographDb, ReaderLoadable,
     anonymous_field, loadable_record_plan_key, reachable_globals,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::built_in::ROOT_VALUE;
+use crate::execution_plan::{generated_root, globals_of_steps};
 use crate::identifier::{Identifier, PropertyName};
 use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, TypeOwner};
 use crate::module::{
@@ -50,16 +51,18 @@ where
         HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
     let loadable = anonymous_field(db, client, text).clone_err()?;
-    let key = loadable_record_plan_key(db, client, text).clone_err()?;
+    let key = loadable_record_plan_key(db, client, text).clone()?;
+    let plan = generated_root(db, client, key).clone_err()?;
     let mut imports = ModuleImports::default();
     let plan = Expression::Call(
         CallExpression {
-            callee: imports.record_plan(record_plan_hash(db, key))?,
+            callee: imports.record_plan(record_plan_hash(db, plan))?,
             args: Vec::new(),
         }
         .boxed(),
     );
-    let globals = globals_parameter(db, client, text, &mut imports)?;
+    let of_steps = globals_of_steps(db, client, text).clone_err()?;
+    let globals = globals_parameter(db, client, text, of_steps, &mut imports)?;
     let function = loadable_function_type(db, client, TypeOwner::Loadable, loadable, &mut imports)?;
     let (rest, arguments) = if function.params.is_empty() {
         (None, Expression::Array(Vec::new()))
@@ -122,6 +125,9 @@ pub fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {
     GeneratedFile::Module(GeneratedModule::Loadables(loadable_hash(text))).path()
 }
 
+/// The type of the function in the file of the loadable, without the globals
+/// that only steps of plugins use. The plans have no end in some projects with
+/// errors, so this function does not read them.
 pub fn loadable_function_type_text<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -129,7 +135,7 @@ pub fn loadable_function_type_text<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<String> {
     let loadable = anonymous_field(db, client, text).clone_err()?;
     let mut imports = ModuleImports::default();
-    let globals = globals_parameter(db, client, text, &mut imports)?;
+    let globals = globals_parameter(db, client, text, &BTreeSet::new(), &mut imports)?;
     let function = loadable_function_type(db, client, TypeOwner::Loadable, loadable, &mut imports)?;
     let function = FunctionType {
         params: std::iter::once(globals).chain(function.params).collect(),
@@ -139,17 +145,26 @@ pub fn loadable_function_type_text<TProfile: CompilationProfile>(
 }
 
 /// `globals: { readonly <name>: <type> }`, with one property for each global of
-/// the page
+/// the page and for each of `of_steps`.
 fn globals_parameter<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     text: LoadableText,
+    of_steps: &BTreeSet<(VariableName, IsoType)>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypedName> {
-    let properties = reachable_globals(db, client, text.lookup().to_owned())
+    let mut globals = BTreeMap::<_, BTreeSet<_>>::new();
+    reachable_globals(db, client, text.lookup().to_owned())
+        .iter()
+        .flat_map(|(name, types)| types.keys().map(move |type_| (name, type_)))
+        .chain(of_steps.iter().map(|(name, type_)| (name, type_)))
+        .for_each(|(name, type_)| {
+            globals.entry(name).or_default().insert(type_);
+        });
+    let properties = globals
         .iter()
         .map(|(name, types)| {
-            let mut types = types.keys();
+            let mut types = types.iter();
             let (Some(type_), None) = (types.next(), types.next()) else {
                 return Diagnostic::new(
                     format!("The global `{name}` has more than one type in this page."),

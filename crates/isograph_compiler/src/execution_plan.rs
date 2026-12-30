@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use common_lang_types::{
     Diagnostic, DiagnosticResult, EntityName, LoadableText, SelectableName, SelectionName,
@@ -19,9 +19,9 @@ use crate::field_declaration::{
 };
 use crate::globals::{declared_globals, field_globals};
 use crate::loadable_step::{LoadablePlanKey, LoadableStep};
-use crate::record_plan_key::{Reader, RecordPlanKey, RecordPlanReader};
-use crate::schema::loadable_literals;
-use crate::selectable_definition::{field_argument_names, field_directive_set};
+use crate::record_plan_key::{Reader, RecordPlanKey};
+use crate::schema::SelectableKind;
+use crate::selectable_definition::{field_argument_names, field_directive_set, selectable_kind};
 use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, IsographDb, NestedSelectionSet, SelectableDeclarationDirectiveSet,
@@ -30,7 +30,7 @@ use crate::{
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ExecutionPlan(pub Vec<PlanStep>);
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum PlanStep {
     Field(ExecutionPlanStep),
     Variant(VariantStep),
@@ -39,14 +39,14 @@ pub enum PlanStep {
     Loadable(LoadableStep),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct VariantStep {
     pub entity: EntityName,
     pub variant: VariantName,
     pub nested: RecordPlanKey,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct ExecutionPlanStep {
     pub field: SelectableKey,
     /// The key of the record that the function of `field` receives as `self`.
@@ -57,6 +57,25 @@ pub struct ExecutionPlanStep {
     pub directive_set: SelectableDeclarationDirectiveSet,
     pub data: Option<PlanSelectionSet>,
     pub target: ExecutionPlanStepTarget,
+}
+
+impl PlanStep {
+    /// The plan of the records of the step. A `fn` has no such plan.
+    pub fn record_plan_key(&self) -> Option<&RecordPlanKey> {
+        match self {
+            Self::Field(step) => match step.target.reference() {
+                ExecutionPlanStepTarget::Opaque => None,
+                ExecutionPlanStepTarget::To(key) => key.wrap_some(),
+            },
+            Self::Variant(step) => step.nested.reference().wrap_some(),
+            Self::SelectionSet(_) | Self::Loadable(_) => None,
+        }
+    }
+
+    /// The number of values that the step appends to the values of its plan.
+    pub fn value_count(&self) -> usize {
+        self.record_plan_key().map_or(1, |key| key.readers().len())
+    }
 }
 
 type VariantKey = (EntityName, VariantName);
@@ -125,7 +144,7 @@ impl ReaderSelection<LocalOrGlobal, (), ()> {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub enum ExecutionPlanStepTarget {
     Opaque,
     To(RecordPlanKey),
@@ -151,7 +170,7 @@ pub struct MatchProjection {
 }
 
 /// A map from the alias of each selection to the position of its value.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct PlanSelectionSet(pub BTreeMap<SelectionName, ValueIndex>);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -466,10 +485,7 @@ fn insert_selection<'db, TProfile: CompilationProfile>(
     let directive_set = field_directive_set(db, client, selection.name)
         .clone_err()?
         .dereference();
-    let self_key = match field_self(db, client, selection.name)? {
-        FieldSelf::Id(id) => id.member.selectable.wrap_some(),
-        FieldSelf::Record(_) | FieldSelf::UnknownRecord => None,
-    };
+    let self_key = self_key(db, client, selection.name)?;
     let declaration_selection_set =
         composed_selection_set(db, client, selection.name, selection.arguments.clone())
             .clone_err()?
@@ -759,6 +775,111 @@ fn loadable_plan<TProfile: CompilationProfile>(
     )
 }
 
+/// The index of a plan in the `reached_plans` of a `fn`. The plan of the `fn` has
+/// the index 0.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct PlanIndex(pub usize);
+
+/// The index of a step in a plan, without the steps of any plugin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct StepIndex(pub usize);
+
+/// A plan that a `fn` reaches.
+#[derive(Debug, PartialEq, Eq)]
+pub struct ReachedPlan {
+    pub key: LoadablePlanKey,
+    /// For each step, the plan of its records. A plan can reach itself.
+    pub nested: Vec<Option<PlanIndex>>,
+}
+
+impl ReachedPlan {
+    /// Each step with its item of `nested`.
+    pub fn steps<'db, TProfile: CompilationProfile>(
+        &self,
+        db: &'db IsographDb<TProfile>,
+        client: ClientId,
+    ) -> DiagnosticResult<impl Iterator<Item = (&'db PlanStep, Option<PlanIndex>)>> {
+        let plan = nested_record_plan(db, client, self.key.clone()).clone_err()?;
+        let nested = self.nested.iter().copied();
+        plan.steps.0.iter().zip(nested).wrap_ok()
+    }
+}
+
+/// The plan `root` of a `fn` and each plan that it reaches through its steps,
+/// in the order in which they are reached. The plans of the records of equal
+/// steps are one entry. The plan of a `fn` in a selection set is a root of its
+/// own, so it is not included. The steps of plugins are not included either.
+#[memo]
+pub fn reached_plans<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    root: LoadablePlanKey,
+) -> DiagnosticResult<Vec<ReachedPlan>> {
+    let reached = |key: LoadablePlanKey| ReachedPlan {
+        key,
+        nested: Vec::new(),
+    };
+    let mut plans = reached(root.clone()).wrap_vec();
+    let mut index_of_step = HashMap::new();
+    let mut walked = 0;
+    while let Some(plan) = plans.get(walked) {
+        let plan = nested_record_plan(db, client, plan.key.clone()).clone_err()?;
+        let mut nested = Vec::with_capacity(plan.steps.0.len());
+        for step in &plan.steps.0 {
+            nested.push(step.record_plan_key().map(|key| {
+                *index_of_step.entry(step).or_insert_with(|| {
+                    plans.push(reached(key.clone().to()));
+                    PlanIndex(plans.len() - 1)
+                })
+            }));
+        }
+        plans[walked].nested = nested;
+        walked += 1;
+    }
+    plans.wrap_ok()
+}
+
+/// The step that constructs `field`. `arguments` has one value for each
+/// parameter that is not a global, in order. If `field` has a `to`, the value of
+/// the step is that of a selection without a selection set.
+pub fn field_step<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+    arguments: Vec<ArgumentValue<LocalOrGlobal>>,
+) -> DiagnosticResult<PlanStep> {
+    let target = match selectable_kind(db, client, field).clone_err()? {
+        SelectableKind::Opaque => ExecutionPlanStepTarget::Opaque,
+        SelectableKind::To(_) => {
+            ExecutionPlanStepTarget::To(RecordPlanKey::new(db, BTreeSet::from([None])))
+        }
+    };
+    PlanStep::Field(ExecutionPlanStep {
+        field,
+        self_key: self_key(db, client, field)?,
+        arguments,
+        directive_set: field_directive_set(db, client, field)
+            .clone_err()?
+            .dereference(),
+        data: None,
+        target,
+    })
+    .wrap_ok()
+}
+
+/// The key of the record that the function of `field` receives as `self`.
+fn self_key<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> DiagnosticResult<Option<SelectableName>> {
+    match field_self(db, client, field)? {
+        FieldSelf::Id(id) => id.member.selectable.wrap_some(),
+        FieldSelf::Record(_) | FieldSelf::UnknownRecord => None,
+    }
+    .wrap_ok()
+}
+
 /// Each reader of `key` gets one projection into the values computed for this
 /// record.
 #[memo]
@@ -816,52 +937,6 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
         selection_sets,
     }
     .wrap_ok()
-}
-
-/// Returns the key of the plan of each loadable of `client`, and of each record
-/// plan that these plans reach, through any number of record plans. The keys
-/// have no duplicates and are in the order in which they are first reached. The
-/// keys end only in a project without errors, where no argument grows on the
-/// way from a field back to itself.
-#[memo]
-pub fn record_plan_keys<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-) -> DiagnosticResult<Vec<LoadablePlanKey>> {
-    let mut keys = loadable_literals(db, client)
-        .iter()
-        .map(|text| loadable_record_plan_key(db, client, text.dereference()).clone())
-        .collect::<DiagnosticResult<IndexSet<_>>>()?;
-    let mut planned = 0;
-    while let Some(key) = keys.get_index(planned).cloned() {
-        let record_plan = nested_record_plan(db, client, key).clone_err()?;
-        keys.extend(record_plan.steps.nested_keys());
-        planned += 1;
-    }
-    keys.into_iter().collect::<Vec<_>>().wrap_ok()
-}
-
-impl ExecutionPlan {
-    /// The key of the plan that each step holds, in step order, without the
-    /// plan that only reads the whole record, which is in the runtime.
-    fn nested_keys(&self) -> impl Iterator<Item = LoadablePlanKey> {
-        self.0
-            .iter()
-            .filter_map(|step| match step {
-                PlanStep::Variant(variant) => {
-                    variant.nested.clone().to::<LoadablePlanKey>().wrap_some()
-                }
-                PlanStep::SelectionSet(_) => None,
-                PlanStep::Loadable(loadable) => loadable.plan_key().wrap_some(),
-                PlanStep::Field(step) => match step.target.reference() {
-                    ExecutionPlanStepTarget::Opaque => None,
-                    ExecutionPlanStepTarget::To(key) => {
-                        key.clone().to::<LoadablePlanKey>().wrap_some()
-                    }
-                },
-            })
-            .filter(|key| key.selection.readers() != [RecordPlanReader::WholeRecord])
-    }
 }
 
 struct StepField<'db> {
@@ -980,14 +1055,14 @@ mod tests {
     use prelude::{ErrClone, Postfix};
 
     use super::{
-        ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, NestedPlan, PlanReader,
-        PlanSelectionSet, PlanStep, ValueIndex, composed_selection_set, loadable_record_plan_key,
-        nested_record_plan, record_plan_keys,
+        ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, NestedPlan, PlanIndex,
+        PlanReader, PlanSelectionSet, PlanStep, ValueIndex, composed_selection_set,
+        loadable_record_plan_key, nested_record_plan, reached_plans,
     };
     use crate::field_declaration::{
         ArgumentValue, LocalOrGlobal, PlanVariable, ReaderBody, ReaderMatch, ReaderSelectionSet,
     };
-    use crate::loadable_step::{LoadablePlanKey, LoadableStep};
+    use crate::loadable_step::LoadableStep;
     use crate::record_plan_key::RecordPlanKey;
     use crate::schema::loadable_text;
     use crate::test_profile::{
@@ -1445,17 +1520,6 @@ mod tests {
         );
         assert_eq!(option.selection_sets.len(), 1);
         assert_eq!(option.steps.0.len(), 1);
-    }
-
-    #[test]
-    fn recursive_type_arguments_do_not_grow_the_plan() {
-        let db = page_db(
-            "iso(`struct Box<T>(T)`) iso(`field<T> Box<T>.next to Box<Option<T>>`) \
-             iso(`field<T> Box<T>.List { next { List } }`) iso(`field Root.box to Box<String>`) \
-             iso(`field Root.Page { box { List } }`) iso(`fn() => Page`)",
-        );
-        let keys = keys_of(db.reference()).expect("the list recurses on a new box");
-        assert_eq!(keys.len(), 2);
     }
 
     #[test]
@@ -2115,28 +2179,6 @@ mod tests {
     }
 
     #[test]
-    fn a_field_that_loads_itself_does_not_add_a_key_for_each_call() {
-        // One of the keys is that of `fn() => Page`.
-        for (count, source) in [
-            (
-                2,
-                "iso(`field Root.Results(after: Number) { nextPage: fn(next: Number) => Results(next) }`) iso(`fn(after: Number) => Results(after)`)",
-            ),
-            (
-                3,
-                "iso(`field Root.Results(all: Array<Number>, after: Number) { nextPage: fn(next: Number) => Results([next], after) }`) iso(`fn(after: Number) => Results([], after)`)",
-            ),
-        ] {
-            assert_eq!(
-                keys_of(page_db(format!("iso(`field Root.Page`) {source}").as_str()).reference())
-                    .map(|keys| keys.len()),
-                Ok(count),
-                "{source}"
-            );
-        }
-    }
-
-    #[test]
     fn a_selection_set_compares_the_arguments_that_the_enclosing_field_received() {
         let plan = page_plan(
             "iso(`field Root.user(id: Number)`) iso(`field Root.Card(id: Number) { a: { user(id) }, b: { user(1) } }`) iso(`field Root.Page { one: Card(1), two: Card(2) }`)",
@@ -2297,13 +2339,7 @@ mod tests {
             .as_str(),
         );
         let plan = plan_of(db.reference(), literal).expect("the fixture's plan derives");
-        let keys = plan.nested_keys().collect::<Vec<_>>();
-        let [user] = keys.as_slice() else {
-            panic!("the fixture selects one field with a selection set");
-        };
-        let nested = nested_record_plan(db.reference(), CLIENT, user.clone())
-            .as_ref()
-            .expect("the fixture's record plan derives");
+        let nested = nested_under(db.reference(), step(plan.reference(), key("Root", "user")));
         assert_eq!(
             fields_and_arguments(nested.steps.reference()),
             (
@@ -2337,34 +2373,6 @@ mod tests {
                 "A selection in the declaration of `Root.Page` passes arguments that have an error."
             )
             .wrap_err()
-        );
-    }
-
-    const TREE: &str = "iso(`entity Node`) iso(`field Root.root to Node`) iso(`field Node.children to Node`) iso(`field Root.Page { root { Tree([], 1) } }`) iso(`fn() => Page`)";
-
-    /// The number of record plans of a `Node`. The plan of the loadable is the
-    /// only other one.
-    fn tree_keys(fields: &str) -> Result<usize, String> {
-        keys_of(page_db([TREE, fields].join(" ").as_str()).reference()).map(|keys| keys.len() - 1)
-    }
-
-    #[test]
-    fn a_field_that_selects_itself_with_its_own_argument_has_one_record_plan_key() {
-        assert_eq!(
-            tree_keys(
-                "iso(`field Node.Tree(paths: Array<Number>, path: Number) { children { Tree(paths, path) } }`)"
-            ),
-            Ok(1)
-        );
-    }
-
-    #[test]
-    fn an_argument_does_not_grow_when_the_variable_inside_it_is_another_parameter() {
-        assert_eq!(
-            tree_keys(
-                "iso(`field Node.Tree(paths: Array<Number>, path: Number) { children { Tree([path], path) } }`)"
-            ),
-            Ok(2)
         );
     }
 
@@ -2517,60 +2525,27 @@ mod tests {
     }
 
     #[test]
+    fn a_plan_that_reaches_itself_is_a_cycle_after_the_plan_of_the_fn() {
+        let literal = "fn() => List";
+        let db = db_with(&[(
+            "src/a.ts",
+            "iso(`field Root.friend to Root`) iso(`field Root.List { friend { value: List } }`) iso(`fn() => List`)",
+        )]);
+        let nested = loadable_record_plan_key(db.reference(), CLIENT, loadable_text(literal))
+            .clone()
+            .and_then(|root| reached_plans(db.reference(), CLIENT, root).clone_err())
+            .expect("the fixture's plans derive")
+            .iter()
+            .map(|plan| plan.nested.as_slice())
+            .collect::<Vec<_>>();
+        assert_eq!(nested, [[PlanIndex(1).wrap_some(), None]; 2]);
+    }
+
+    #[test]
     fn a_loadable_on_a_field_that_is_not_defined_is_a_lookup_error() {
         assert_eq!(
             page_plan(""),
             message("Field `Root.Page` is not defined.").wrap_err()
-        );
-    }
-
-    fn keys_of(db: &IsographDb<TestProfile>) -> Result<Vec<LoadablePlanKey>, String> {
-        record_plan_keys(db, CLIENT)
-            .clone()
-            .map_err(|error| error.message.to_string())
-    }
-
-    #[test]
-    fn a_key_that_two_loadables_reach_is_listed_once() {
-        let db = db_with(&[(
-            "src/a.ts",
-            "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.name`) iso(`field Root.Page { user { name } }`) iso(`field Root.B { user { name } }`) iso(`fn() => B`)",
-        )]);
-        let plan = page_plan_in(db.reference());
-        let keys = keys_of(db.reference()).expect("the fixture's plans derive");
-        assert_eq!(keys.len(), 3);
-        assert_eq!(
-            &keys[2].selection,
-            nested_key(step(plan.reference(), key("Root", "user")))
-        );
-    }
-
-    #[test]
-    fn a_selection_without_a_selection_set_adds_no_key() {
-        let db = page_db(
-            "iso(`entity User`) iso(`field Root.user to User`) iso(`field Root.Page { user }`)",
-        );
-        assert_eq!(
-            keys_of(db.reference()),
-            loadable_record_plan_key(db.reference(), CLIENT, loadable_text(PAGE))
-                .clone()
-                .expect("the loadable has no error")
-                .wrap_vec()
-                .wrap_ok()
-        );
-    }
-
-    #[test]
-    fn the_error_of_a_record_plan_two_levels_below_a_loadable_is_the_error_of_the_keys() {
-        let db = page_db(
-            "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.bestFriend to User`) iso(`field User.name`) iso(`field Root.Page { user { bestFriend { name(1) } } }`) iso(`fn() => Page`)",
-        );
-        assert_eq!(
-            keys_of(db.reference()),
-            message(
-                "A selection in the declaration of `Root.Page` passes arguments that have an error."
-            )
-            .wrap_err()
         );
     }
 }

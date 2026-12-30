@@ -3,14 +3,14 @@ import { execute } from '@isograph/runtime';
 import type { Root__presidents__read } from '../../entities/Root/fields/presidents/output_type';
 import type { Term__Card__output_type } from '../../entities/Term/fields/Card/output_type';
 import type { TermRef__fetch__read } from '../../entities/TermRef/fields/fetch/output_type';
-import record_plan__8c081737221d0408 from '../../record_plans/8c081737221d0408';
+import record_plan__2376fe89bf2d0449 from '../../record_plans/2376fe89bf2d0449';
 import type { PresidentId, ResponseCache } from '../../types';
 
 export default (globals: {
   readonly cache: ResponseCache;
 }, ...parameters: readonly [ids: ReadonlyArray<PresidentId>]) =>
   execute(
-    record_plan__8c081737221d0408().steps,
+    record_plan__2376fe89bf2d0449().steps,
     parameters,
     globals,
     null,

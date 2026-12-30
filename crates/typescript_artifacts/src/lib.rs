@@ -15,11 +15,13 @@ mod project;
 mod swc;
 mod types;
 
+use std::collections::BTreeSet;
+
 use common_lang_types::{ConstExportName, DiagnosticResult};
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableKey,
-    declared_field_keys, field_declaration_diagnostic, loadable_literals, plugin_function,
-    record_plan_keys, selected_plugin_fields,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableFunction,
+    SelectableKey, declared_field_keys, field_declaration_diagnostic, field_function,
+    loadable_literals, plugin_function, selected_plugin_fields,
 };
 use pico::MemoRef;
 use pico_macros::memo;
@@ -102,29 +104,41 @@ where
             Artifact::File(output_type::output_type_artifact(db, client, key)),
         ]
     });
-    let plugin_fields = selected_plugin_fields(db, client).iter().flat_map(|key| {
-        let key = key.dereference();
-        [
-            Artifact::File(output_type::output_type_artifact(db, client, key)),
-            Artifact::File(plugin_function_artifact(db, client, key)),
-        ]
-    });
-    let loadables = loadable_literals(db, client)
+    let literals = loadable_literals(db, client).iter().copied();
+    let generated_plans = execution_plan::generated_plans(db, client, literals.clone())?;
+    let selected_plugin_fields = selected_plugin_fields(db, client).iter().copied();
+    let plugin_output_types = selected_plugin_fields
+        .clone()
+        .map(|key| output_type::output_type_artifact(db, client, key));
+    let plugin_functions =
+        execution_plan::constructed_fields(db, client, generated_plans.reference())?
+            .into_iter()
+            .filter(|key| {
+                field_function(db, client, key.dereference())
+                    .as_ref()
+                    .is_ok_and(|function| *function == SelectableFunction::Plugin)
+            })
+            .chain(selected_plugin_fields)
+            .collect::<BTreeSet<_>>()
+            .into_iter()
+            .map(|key| plugin_function_artifact(db, client, key));
+    let loadables = literals.map(|text| loadable::loadable_artifact(db, client, text));
+    let record_plans = generated_plans
         .iter()
-        .copied()
-        .map(|text| loadable::loadable_artifact(db, client, text));
-    let record_plans = record_plan_keys(db, client)
-        .clone_err()?
-        .iter()
-        .map(|key| execution_plan::record_plan_artifact(db, client, key.clone()));
+        .map(|plan| execution_plan::record_plan_artifact(db, client, plan.clone()));
     [
         Artifact::File(iso::iso_artifact(db, client)),
         Artifact::File(types::types_artifact(db, client)),
     ]
     .into_iter()
     .chain(fields)
-    .chain(plugin_fields)
-    .chain(loadables.chain(record_plans).map(Artifact::File))
+    .chain(
+        plugin_output_types
+            .chain(plugin_functions)
+            .chain(loadables)
+            .chain(record_plans)
+            .map(Artifact::File),
+    )
     .chain(std::iter::once(Artifact::File(tsconfig_artifact(db))))
     .collect::<Vec<_>>()
     .wrap_ok()

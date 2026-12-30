@@ -26,7 +26,7 @@ fn serialize_parent<S: Serializer>(parent: &ParentKeyId, serializer: S) -> Resul
     parent.get().serialize(serializer)
 }
 
-pub(crate) fn field_key(selectable: SelectableName, parent: &IsoType) -> SelectableKey {
+pub fn field_key(selectable: SelectableName, parent: &IsoType) -> SelectableKey {
     SelectableKey {
         parent: ParentKeyId::intern(parent_key(parent)),
         selectable,

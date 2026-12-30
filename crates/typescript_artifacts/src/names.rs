@@ -10,13 +10,13 @@ use intern::Lookup;
 use iso_calls::{ISO_FILE, LoadableHash};
 use iso_types::{ParentKey, ParentKeyKind};
 use isograph_compiler::{
-    ArtifactPath, CompilationProfile, FieldOwner, IsographDb, LoadablePlanKey, PluginName,
-    SelectableKey,
+    ArtifactPath, CompilationProfile, FieldOwner, IsographDb, PluginName, SelectableKey,
 };
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
 use crate::TypeScriptArtifact;
+use crate::execution_plan::GeneratedPlan;
 
 pub(crate) const RESOLVER: &str = "resolver";
 pub(crate) const CONSTRUCTED_FIELD: &str = "constructedField";
@@ -244,17 +244,24 @@ pub(crate) fn entity_alias(name: EntityName) -> String {
     format!("{name}__entity")
 }
 
-/// The hash of the JSON text of a record plan's key.
+/// The hash of the JSON text of a `GeneratedPlan`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct RecordPlanHash(u64);
 
-/// Two keys that are not equal have different JSON texts.
+/// Two plans that are not equal have different JSON texts.
 pub(crate) fn record_plan_hash<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
-    key: &LoadablePlanKey,
+    plan: &GeneratedPlan,
 ) -> RecordPlanHash {
-    let json = serde_json::to_vec(key.serializable(db).reference())
-        .expect("a plan key has a JSON form, because the keys of its maps are names");
+    let json = match plan {
+        GeneratedPlan::WithoutAdditions(key) => {
+            serde_json::to_vec(key.serializable(db).reference())
+        }
+        GeneratedPlan::WithAdditions { root, plan } => {
+            serde_json::to_vec((root.serializable(db), plan.0).reference())
+        }
+    }
+    .expect("a plan key has a JSON form, because the keys of its maps are names");
     RecordPlanHash(hash_of_json(json.as_slice()))
 }
 
