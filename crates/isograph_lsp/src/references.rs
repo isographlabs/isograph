@@ -175,24 +175,25 @@ fn parameter_references<TProfile: CompilationProfile>(
     references_to(
         db,
         literal.client,
-        std::iter::once(definition),
+        std::iter::once(definition.wrap_some()),
         uses.as_slice(),
     )
 }
 
-/// `None` when there is no definition.
+/// `None` when there is no definition. `None` in `definitions` is a definition
+/// in a plugin, which has no declaration.
 fn references_to<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    definitions: impl Iterator<Item = DefinitionLocation>,
+    definitions: impl Iterator<Item = Option<DefinitionLocation>>,
     uses: &[Place],
 ) -> Option<References> {
-    let declarations = definitions.collect::<Vec<_>>();
-    if declarations.is_empty() {
+    let definitions = definitions.collect::<Vec<_>>();
+    if definitions.is_empty() {
         return None;
     }
     References {
-        declarations,
+        declarations: definitions.into_iter().flatten().collect(),
         references: ranges_by_file(db, client, uses.iter())?,
     }
     .wrap_some()

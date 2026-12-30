@@ -144,6 +144,7 @@ fn entities(state: &IsographState<TestProfile>) -> String {
         .iter()
         .flat_map(|name| {
             entity_definition_locations(db, client, name.dereference())
+                .flatten()
                 .map(move |location| (name, location))
         })
         .map(|(name, location)| {

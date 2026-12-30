@@ -9,11 +9,13 @@ import { MountRushmorePage as Root__MountRushmorePage__resolver } from '../../ap
 import { term as Root__term__resolver } from '../../data-layer/fields.ts';
 import { log as every_type__log__resolver } from '../plugins/test/log';
 import { silly as Root__silly__resolver } from '../plugins/test/silly';
+import { sillyPet as Root__sillyPet__resolver } from '../plugins/test/sillyPet';
 import record_plan__05c328571fd49a84 from './05c328571fd49a84';
-import record_plan__0dec445088ddc8fe from './0dec445088ddc8fe';
 import record_plan__33efc6a34a6ce80e from './33efc6a34a6ce80e';
 import record_plan__37c570a3d74d3561 from './37c570a3d74d3561';
+import record_plan__a45e5976390c2abe from './a45e5976390c2abe';
 import record_plan__bef1236b169bfc17 from './bef1236b169bfc17';
+import record_plan__f309d0acc1660ac4 from './f309d0acc1660ac4';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {
@@ -126,6 +128,14 @@ export default (): NestedPlan => (recordPlan ??= {
       nested: record_plan__33efc6a34a6ce80e,
     },
     {
+      kind: 'ConstructField',
+      field: Root__sillyPet__resolver,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: record_plan__f309d0acc1660ac4,
+    },
+    {
       kind: 'ConstructDisposableField',
       field: Root__term__resolver,
       selfKey: null,
@@ -146,7 +156,7 @@ export default (): NestedPlan => (recordPlan ??= {
         ],
       ],
       data: null,
-      nested: record_plan__0dec445088ddc8fe,
+      nested: record_plan__a45e5976390c2abe,
     },
     {
       kind: 'ConstructOpaqueField',
@@ -175,8 +185,12 @@ export default (): NestedPlan => (recordPlan ??= {
           valueIndex: 5 as ValueIndex,
         },
         {
-          alias: 'washington' as SelectionName,
+          alias: 'sillyPet' as SelectionName,
           valueIndex: 6 as ValueIndex,
+        },
+        {
+          alias: 'washington' as SelectionName,
+          valueIndex: 7 as ValueIndex,
         },
       ],
     },
@@ -207,7 +221,7 @@ export default (): NestedPlan => (recordPlan ??= {
       data: [
         {
           alias: 'value' as SelectionName,
-          valueIndex: 7 as ValueIndex,
+          valueIndex: 8 as ValueIndex,
         },
       ],
     },
@@ -216,7 +230,7 @@ export default (): NestedPlan => (recordPlan ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 7 as ValueIndex,
+        valueIndex: 8 as ValueIndex,
       },
     ]),
   ],

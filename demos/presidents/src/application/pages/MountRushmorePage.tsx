@@ -32,12 +32,23 @@ export const MountRushmorePage = iso(`
     silly {
       uppercase
     }
+    sillyPet {
+      name
+      shout
+      greeting
+      mood {
+        when Hungry {
+          wants
+        }
+      }
+    }
     log("Mount Rushmore")
   }
 `)(({ data }) => {
   log('constructing', 'Root.MountRushmorePage');
   return function MountRushmorePageComponent({ onSelect }: SelectProps) {
-    const { washington, jefferson, roosevelt, lincoln, silly } = useCell(data);
+    const { washington, jefferson, roosevelt, lincoln, silly, sillyPet } =
+      useCell(data);
     const faces = [washington, jefferson, roosevelt, lincoln];
     return (
       <main className="mountain-page">
@@ -69,10 +80,18 @@ export const MountRushmorePage = iso(`
           </ol>
         </div>
         <p>{silly.uppercase}</p>
+        <p>
+          {sillyPet.greeting} {sillyPet.shout} {sillyPet.name} wants{' '}
+          {sillyPet.mood.Hungry?.wants}.
+        </p>
       </main>
     );
   };
 });
+
+export const greeting = iso(`
+  field SillyPet.greeting
+`)(({ self }) => `Hello, ${self.name}.`);
 
 // The mountain behind the faces: a granite bluff, the cracks in it, the
 // slope of broken rock below, and a row of pines.

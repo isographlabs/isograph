@@ -1,4 +1,5 @@
 use super::{FIXTURE, db_with, db_with_fixture, error, fixture_errors, related_starts};
+use crate::entity_definition::id_member;
 use crate::resolve_selection::field_key;
 use crate::test_profile::{CLIENT, TestProfile, db_with_plugins, file, key, source_path, unmarked};
 use crate::{
@@ -592,8 +593,8 @@ fn a_selection_set_on_a_field_with_an_invalid_target_has_no_error() {
 }
 
 #[test]
-fn an_error_in_a_type_of_a_field_is_at_the_plugin_in_the_config() {
-    for (field, message) in [
+fn an_error_in_a_type_of_a_plugin_is_at_the_plugin_in_the_config() {
+    for (definition, message) in [
         (
             r#"["String<T>", "silly"]"#,
             "The plugin `a` gives the field `String<T>.silly` the parent `String<T>`. Wrong number of type arguments: `String` takes 0, and this type passes 1.",
@@ -614,8 +615,16 @@ fn an_error_in_a_type_of_a_field_is_at_the_plugin_in_the_config() {
             r#"["Root", "silly to String<T>"]"#,
             "The plugin `a` gives the field `Root.silly` the target `String<T>`. The parent has no type parameter `T`.",
         ),
+        (
+            r#"["Pet", "struct mood: Missing"]"#,
+            "The plugin `a` gives the entity `Pet` the key `mood: Missing`. Entity `Missing` is not defined.",
+        ),
+        (
+            r#"["Mood", "enum Happy, Hungry: Missing"]"#,
+            "The plugin `a` gives the entity `Mood` the variant `Hungry(Missing)`. Entity `Missing` is not defined.",
+        ),
     ] {
-        let plugins = format!(r#"{{ "a": ^[{field}]^, "b": [] }}"#);
+        let plugins = format!(r#"{{ "a": ^[{definition}]^, "b": [] }}"#);
         let (config, spans) = unmarked(config_with(plugins.as_str()).as_str());
         let db = db_with_plugins(config.as_str(), &[]);
         assert_eq!(
@@ -700,6 +709,81 @@ fn a_global_of_a_field_of_a_plugin_has_one_type_in_a_fn() {
 }
 
 #[test]
+fn a_selection_checks_the_members_and_the_variants_of_an_entity_of_a_plugin() {
+    let db = plugin_db(
+        r#"{ "a": [
+            ["Pet", "struct name: String, mood: Mood, toys: Array<Food>"],
+            ["Mood", "enum Happy, Hungry: Food"],
+            ["Food", "struct wants: String"]
+        ] }"#,
+        &[
+            "field Pet.nick",
+            "field Pet.Card(other: Pet) { name, nick, a, toys { wants, b }, mood { when Hungry { wants, c }, when D {} } }",
+        ],
+    );
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [
+            error("a", "Field `Pet.a` is not defined."),
+            error("b", "Field `Food.b` is not defined."),
+            error("c", "Field `Food.c` is not defined."),
+            error("D", "`Mood` declares no variant `D`."),
+        ]
+    );
+}
+
+#[test]
+fn a_value_of_an_entity_of_a_plugin_is_checked() {
+    let db = plugin_db(
+        r#"{ "a": [["Food", "struct wants: String"], ["Mood", "enum Happy, Hungry: Food"]] }"#,
+        &[
+            "field Root.feed(mood: Mood)",
+            "field Root.Page { a: feed(Mood.Happy), b: feed(Mood.Hungry(Food { wants: 1 })) }",
+        ],
+    );
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error(
+            "1",
+            "A value of type `Number` does not fit `String`."
+        )]
+    );
+}
+
+#[test]
+fn a_struct_of_a_plugin_can_have_an_id() {
+    let db = plugin_db(r#"{ "a": [["Pet", "struct(name) name: String"]] }"#, &[]);
+    assert_eq!(
+        id_member(db.reference(), CLIENT, "Pet".intern().to()),
+        &key("Pet", "name").wrap_some().wrap_ok()
+    );
+}
+
+#[test]
+fn a_literal_cannot_define_the_entity_of_a_plugin() {
+    for (literal, span, message) in [
+        (
+            "struct Pet { name: String }",
+            "Pet",
+            "Entity `Pet` is defined more than once. The earlier definition is in the plugin `a`.",
+        ),
+        (
+            "entity PET",
+            "PET",
+            "The names of the entities `PET` and `Pet` differ only in case. The earlier definition is in the plugin `a`.",
+        ),
+        (
+            "field Pet.name",
+            "name",
+            "Field `Pet.name` is defined more than once. The earlier definition is in the plugin `a`.",
+        ),
+    ] {
+        let db = plugin_db(r#"{ "a": [["Pet", "struct name: String"]] }"#, &[literal]);
+        assert_eq!(fixture_errors(db.reference()), [error(span, message)]);
+    }
+}
+
+#[test]
 fn completion_offers_the_field_of_a_plugin() {
     let db = plugin_db(r#"{ "a": [["Root", "silly"]] }"#, &[]);
     assert_eq!(
@@ -770,7 +854,7 @@ fn a_literal_conflicts_with_one_of_two_fields_that_a_plugin_has_on_an_entity() {
 }
 
 #[test]
-fn a_conflict_between_fields_of_plugins_is_an_error_at_the_later_plugin_in_the_config() {
+fn a_conflict_between_plugins_is_an_error_at_the_later_plugin_in_the_config() {
     for (plugins, message) in [
         (
             r#"{ "a": [["Root", "silly"]], "b": ^[["Root", "silly"]]^ }"#,
@@ -787,6 +871,14 @@ fn a_conflict_between_fields_of_plugins_is_an_error_at_the_later_plugin_in_the_c
         (
             r#"{ "a": [["Root", "x"], ["Root", "X"]], "b": ^[["Root", "x"], ["Root", "X"]]^ }"#,
             "The names of these fields differ only in case: `Root.X` by the plugin `a` and by the plugin `b`, `Root.x` by the plugin `a` and by the plugin `b`.",
+        ),
+        (
+            r#"{ "a": [["Pet", "struct name: String"]], "b": ^[["Pet", "struct name: Number"]]^ }"#,
+            "Entity `Pet` is defined more than once, by the plugin `a` and by the plugin `b`.",
+        ),
+        (
+            r#"{ "a": [["Pet", "struct name: String"]], "b": ^[["Pet", "name"]]^ }"#,
+            "Field `Pet.name` is defined more than once, by the plugin `a` and by the plugin `b`.",
         ),
     ] {
         let (config, spans) = unmarked(config_with(plugins).as_str());
@@ -820,10 +912,13 @@ fn a_selection_of_a_field_that_two_plugins_define_has_no_error() {
 }
 
 #[test]
-fn a_field_is_not_undefined_while_the_config_of_a_plugin_has_an_error() {
-    let selection = file(&["field Root.Page { silly }"]);
+fn a_field_or_a_type_is_not_undefined_while_the_config_of_a_plugin_has_an_error() {
+    let literals = file(&[
+        "field Root.feed(food: Food, text: String)",
+        "field Root.Page(food: Food) { silly, feed($food, Text(1)) }",
+    ]);
     for config in [config_with(r#"{ "a": 1 }"#), "{}".to_owned()] {
-        let db = db_with_plugins(config.as_str(), &[(FIXTURE, selection.as_str())]);
+        let db = db_with_plugins(config.as_str(), &[(FIXTURE, literals.as_str())]);
         assert_eq!(fixture_errors(db.reference()), [], "{config}");
     }
 }

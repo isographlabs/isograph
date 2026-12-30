@@ -781,15 +781,69 @@ fn a_selection_under_a_member_requires_an_editable_key() {
 }
 
 #[test]
-fn a_field_of_a_plugin_cannot_be_renamed() {
-    let text = "iso(`field Root.page { silly }`)";
+fn a_name_that_a_plugin_defines_cannot_be_renamed() {
+    let text = "iso(`field Root.page { silly }`); iso(`field SillyMood.page { when Hungry {} }`)";
     let db = db_with_silly_plugin(&[(FIELD, text)]);
-    let cursor = occurrence(text, "silly", 0).start;
-    assert_eq!(
-        rename(db.reference(), CLIENT, source_path(FIELD), cursor, "other"),
-        LSPRuntimeError::RequestFailed(
-            "Cannot rename `Root.silly`, because a plugin defines it.".to_owned()
-        )
-        .wrap_err()
-    );
+    for (name, defined) in [
+        ("silly", "Root.silly"),
+        ("SillyMood", "SillyMood"),
+        ("Hungry", "SillyMood.Hungry"),
+    ] {
+        let cursor = occurrence(text, name, 0).start;
+        assert_eq!(
+            rename(db.reference(), CLIENT, source_path(FIELD), cursor, "Other"),
+            LSPRuntimeError::RequestFailed(format!(
+                "Cannot rename `{defined}`, because a plugin defines it."
+            ))
+            .wrap_err()
+        );
+    }
+}
+
+#[test]
+fn a_field_that_is_selected_through_a_plugin_can_be_renamed() {
+    for text in [
+        "iso(`field SillyPet.nick`); iso(`field SillyPet.page { nick }`)",
+        "iso(`field String.nick`); iso(`field SillyPet.page { name { nick } }`)",
+        "iso(`field String.nick`); iso(`field SillyMood.page { when Hungry { nick } }`)",
+        "iso(`field String.nick`); iso(`field Root.page { silly(\"a\") { nick } }`)",
+    ] {
+        let db = db_with_silly_plugin(&[(FIELD, text)]);
+        let definition = occurrence(text, "nick", 0);
+        let selection = occurrence(text, "nick", 1);
+        assert_eq!(
+            rename(
+                db.reference(),
+                CLIENT,
+                source_path(FIELD),
+                definition.start,
+                "other"
+            ),
+            BTreeMap::from([(source_path(FIELD), vec![selection, definition])]).wrap_ok(),
+            "{text}"
+        );
+    }
+}
+
+#[test]
+fn a_name_cannot_become_the_name_of_an_entity_of_a_plugin() {
+    let text = "iso(`struct Box<T>(T)`)";
+    let db = db_with_silly_plugin(&[(FIELD, text)]);
+    for name in ["Box", "T"] {
+        let cursor = occurrence(text, name, 0).start;
+        assert_eq!(
+            rename(
+                db.reference(),
+                CLIENT,
+                source_path(FIELD),
+                cursor,
+                "SillyPet"
+            ),
+            LSPRuntimeError::RequestFailed(
+                "Renaming to `SillyPet` would conflict with another name in this scope.".to_owned()
+            )
+            .wrap_err(),
+            "{name}"
+        );
+    }
 }

@@ -437,7 +437,7 @@ fn type_items<TProfile: CompilationProfile>(
         .map(|name| {
             let name = name.dereference();
             let keyword = entity_keyword(db, client, name)
-                .expect("each name in `entity_names` is built in or has a declaration");
+                .expect("a literal or a plugin defines each name in `entity_names`");
             completion_item(
                 &CompletionCandidate {
                     name,

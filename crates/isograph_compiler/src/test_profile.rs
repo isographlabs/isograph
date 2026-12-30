@@ -1,9 +1,11 @@
 use std::cell::Cell;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use common_lang_types::{
     AbsolutePath, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, EntityName, LoadableText,
-    RelativePathToSourceFile, SelectableName, relative_path_from_absolute_and_working_directory,
+    RelativePathToSourceFile, SelectableName, ValueKeyName,
+    relative_path_from_absolute_and_working_directory,
 };
 use intern::string_key::Intern;
 use iso_types::{EntityType, IsoType};
@@ -21,8 +23,8 @@ use crate::host_language::{
 use crate::validation::SelectableKey;
 use crate::{
     ArtifactPath, ClientId, ConfigFile, ConfigText, DisposableDirectiveSet, EmptyDirectiveSet,
-    Field, FieldOwner, FieldParameter, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralSpan,
-    ParameterSource, Plugin, SelectableDeclarationDirectiveSet,
+    Entity, Field, FieldOwner, FieldParameter, FileSpan, IsoLiteralStartIndex, IsographDb,
+    LiteralSpan, ParameterSource, Plugin, SelectableDeclarationDirectiveSet, Struct,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -166,6 +168,9 @@ fn set_files(db: &mut IsographDb<TestProfile>, files: &[(&str, &str)]) {
 /// name, the parameters, the target and the directive, as in
 /// `silly(x: String, y: Number @global) to String @disposable`. The type `T` is
 /// a type parameter. Another type is an entity with at most one type argument.
+/// The second text can also define the first one as an entity, as in
+/// `struct name: String`, `struct(name) name: String` for `@id` on `name`, and
+/// `enum Happy, Hungry: Food`.
 #[derive(Deserialize)]
 pub(crate) struct TestFields(Vec<(String, String)>);
 
@@ -215,12 +220,42 @@ fn test_field((parent, header): &(String, String)) -> (SelectableName, Field) {
     (name.intern().to(), field)
 }
 
+fn test_entity(text: &str) -> Option<Entity> {
+    if let Some(variants) = text.strip_prefix("enum ") {
+        let variants = variants.split(", ").map(|variant| {
+            let (name, payload) = variant
+                .split_once(": ")
+                .map_or((variant, None), |(name, type_)| {
+                    (name, parent_type(type_).wrap_some())
+                });
+            (name.intern().to(), payload)
+        });
+        return Entity::Enum(variants.collect()).wrap_some();
+    }
+    let (id, members) = text.strip_prefix("struct")?.split_once(' ')?;
+    let id = id.strip_prefix('(').and_then(|id| id.strip_suffix(')'));
+    let members = members.split(", ").map(|member| {
+        let (name, type_) = member.split_once(": ").expect("each member has a type");
+        (name.intern().to(), parent_type(type_))
+    });
+    let mut members = members.collect::<BTreeMap<ValueKeyName, _>>();
+    let id = id.and_then(|id| members.remove_entry(&id.intern().to()));
+    Entity::Struct(Struct { id, members }).wrap_some()
+}
+
+fn entities(TestFields(definitions): &TestFields) -> impl Iterator<Item = (EntityName, Entity)> {
+    definitions
+        .iter()
+        .filter_map(|(name, text)| (name.intern().to(), test_entity(text)?).wrap_some())
+}
+
 fn fields_on(
-    TestFields(fields): &TestFields,
+    TestFields(definitions): &TestFields,
     owner: FieldOwner,
 ) -> impl Iterator<Item = (SelectableName, Field)> {
-    fields
+    definitions
         .iter()
+        .filter(|(_, text)| test_entity(text).is_none())
         .map(test_field)
         .filter(move |(_, field)| FieldOwner::from(field.parent.reference()) == owner)
 }
@@ -276,6 +311,25 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
         owner: FieldOwner,
     ) -> Vec<SelectableName> {
         fields_on(config, owner).map(|(name, _)| name).collect()
+    }
+
+    fn entity<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        config: &TestFields,
+        name: EntityName,
+    ) -> Option<Entity> {
+        entities(config)
+            .find(|(other, _)| *other == name)
+            .map(|(_, entity)| entity)
+    }
+
+    fn entity_names<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        config: &TestFields,
+    ) -> Vec<EntityName> {
+        entities(config).map(|(name, _)| name).collect()
     }
 }
 

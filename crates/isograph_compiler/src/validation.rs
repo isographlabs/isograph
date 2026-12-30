@@ -45,12 +45,12 @@ use crate::declaration_index::{
     definitions_of_entity, entity_names_ignoring_case, field_names_ignoring_case,
 };
 use crate::directive_set::{is_global, provided_directive_of};
-use crate::entity_definition::declared_type;
+use crate::entity_definition::{EntityDefinitionId, declared_type};
 use crate::field_declaration::{argument_definitions, field_header_check, field_literal, mentions};
 use crate::field_key::FieldOwner;
 use crate::globals::{global_type, reachable_globals};
 use crate::growing_argument::growing_argument_errors;
-use crate::plugin::PluginFieldId;
+use crate::plugin::{PluginFieldId, PluginKeyId};
 use crate::resolve_selection::{
     definitions_of_field, definitions_on, earlier_definitions, enum_variants, field_key,
     resolve_selection, resolve_variant, wildcard_payload,
@@ -155,7 +155,7 @@ pub(crate) fn unique_declaration<TProfile: CompilationProfile>(
     let mut definitions = definitions_of_field(db, client, field).into_iter();
     let first = definitions.next()?;
     definitions.next().is_none().to_option()?;
-    let SelectableDefinitionId::Literal(literal) = first else {
+    let Some(literal) = first.literal() else {
         return ().wrap_some();
     };
     let source = literal_item(db, literal)?;
@@ -562,30 +562,46 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     name: WithSpan<EntityNameWrapper>,
 ) -> Option<Diagnostic<LiteralSpan>> {
     let definitions = definitions_of_entity(db, literal.client, name.item.0);
-    let first = definitions.first()?.literal()?;
-    if first == literal {
+    let first = definitions.first()?.dereference();
+    if first.literal() == literal.wrap_some() {
         return None;
     }
-    let earlier = literal_item(db, first)?.entity()?;
-    let related = earlier_declaration(EARLIER_ENTITY, first, earlier.item.name.location);
-    Diagnostic {
-        related_information: related.wrap_vec(),
-        ..Diagnostic::new(
-            format!("Entity `{}` is defined more than once.", name.item.0),
-            LiteralSpan(name.location),
-        )
+    let message = format!("Entity `{}` is defined more than once.", name.item.0);
+    earlier_entity_error(db, message, first, LiteralSpan(name.location))
+}
+
+/// The error `message` of a declaration, with the place of the definition
+/// `earlier`.
+fn earlier_entity_error<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    message: String,
+    earlier: EntityDefinitionId,
+    location: LiteralSpan,
+) -> Option<Diagnostic<LiteralSpan>> {
+    match earlier {
+        EntityDefinitionId::Plugin(plugin) => Diagnostic::new(
+            format!("{message} The earlier definition is in the plugin `{plugin}`."),
+            location,
+        ),
+        EntityDefinitionId::ReadOnly(earlier) | EntityDefinitionId::Literal(earlier) => {
+            let name = literal_item(db, earlier)?.entity()?.item.name;
+            Diagnostic {
+                related_information: earlier_declaration(EARLIER_ENTITY, earlier, name.location)
+                    .wrap_vec(),
+                ..Diagnostic::new(message, location)
+            }
+        }
     }
     .wrap_some()
 }
 
-/// The literals that define entities whose names are `name` when case is
-/// ignored, in the order of the definitions. Empty when no entity has such a
-/// name that differs from `name`.
+/// The definitions of entities whose names are `name` when case is ignored, in
+/// their order. Empty when no entity has such a name that differs from `name`.
 pub fn entities_ignoring_case<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> impl Iterator<Item = (EntityName, LiteralId)> {
+) -> impl Iterator<Item = (EntityName, EntityDefinitionId)> {
     entity_names_ignoring_case(db, client, name)
         .iter()
         .flat_map(move |name| {
@@ -594,7 +610,7 @@ pub fn entities_ignoring_case<TProfile: CompilationProfile>(
         })
         .collect::<BTreeSet<_>>()
         .into_iter()
-        .filter_map(|(definition, name)| (name.dereference(), definition.literal()?).wrap_some())
+        .map(|(definition, name)| (name.dereference(), definition.dereference()))
 }
 
 /// The definitions of fields on `entity` whose names are `name` when case is
@@ -611,9 +627,9 @@ pub fn fields_ignoring_case<TProfile: CompilationProfile>(
         .copied()
         .flat_map(|name| {
             definitions_on(db, client, entity, name).filter_map(move |(id, parent)| {
-                let start = match id {
-                    SelectableDefinitionId::Plugin(_) => None,
-                    SelectableDefinitionId::Literal(literal) => {
+                let start = match id.literal() {
+                    None => None,
+                    Some(literal) => {
                         let mut names = literal_item(db, literal)?.selectable_names(name);
                         names.next()?.start.wrap_some()
                     }
@@ -636,18 +652,10 @@ fn entity_case_error<TProfile: CompilationProfile>(
 ) -> Option<Diagnostic<LiteralSpan>> {
     let own = name.item.0;
     let (other, earlier) = entities_ignoring_case(db, literal.client, own)
-        .take_while(|(_, earlier)| earlier.dereference() != literal)
+        .take_while(|(_, earlier)| earlier.literal() != literal.wrap_some())
         .find(|(other, _)| other.dereference() != own)?;
-    let source = literal_item(db, earlier)?.entity()?;
-    let related = earlier_declaration(EARLIER_ENTITY, earlier, source.item.name.location);
-    Diagnostic {
-        related_information: related.wrap_vec(),
-        ..Diagnostic::new(
-            format!("The names of the entities `{own}` and `{other}` differ only in case."),
-            LiteralSpan(name.location),
-        )
-    }
-    .wrap_some()
+    let message = format!("The names of the entities `{own}` and `{other}` differ only in case.");
+    earlier_entity_error(db, message, earlier, LiteralSpan(name.location))
 }
 
 /// The errors of the definition of `name` on `parent` in `literal`, when an
@@ -664,7 +672,8 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
     let key = field_key(name, parent);
     let error =
         |message: String, earlier: SelectableDefinitionId, name: SelectableName| match earlier {
-            SelectableDefinitionId::Plugin(PluginFieldId { plugin, .. }) => Diagnostic::new(
+            SelectableDefinitionId::PluginKey(PluginKeyId { plugin, .. })
+            | SelectableDefinitionId::Plugin(PluginFieldId { plugin, .. }) => Diagnostic::new(
                 format!("{message} The earlier definition is in the plugin `{plugin}`."),
                 location,
             ),

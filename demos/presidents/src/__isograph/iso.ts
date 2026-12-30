@@ -30,6 +30,7 @@ import type { Root__neighbor__param } from './entities/Root/fields/neighbor/para
 import type { Root__presidents__param } from './entities/Root/fields/presidents/param_type';
 import type { Root__presidentsConnection__param } from './entities/Root/fields/presidentsConnection/param_type';
 import type { Root__term__param } from './entities/Root/fields/term/param_type';
+import type { SillyPet__greeting__param } from './entities/SillyPet/fields/greeting/param_type';
 import type { String__uppercase__param } from './entities/String/fields/uppercase/param_type';
 import type { Term__Card__param } from './entities/Term/fields/Card/param_type';
 import type { Term__Lineage__param } from './entities/Term/fields/Lineage/param_type';
@@ -139,6 +140,9 @@ export function iso<$T>(
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field Root.term', $T>,
 ): <F extends (input: Root__term__param) => Type1__Term>(field: F) => F;
+export function iso<$T>(
+  literal: $T & MatchesWhitespaceAndString<'field SillyPet.greeting', $T>,
+): IdentityWithInput<SillyPet__greeting__param>;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field String.uppercase', $T>,
 ): <F extends (input: String__uppercase__param) => ConstructedField<string>>(

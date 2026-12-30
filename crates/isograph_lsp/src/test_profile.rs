@@ -1,14 +1,16 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, RelativePathToSourceFile, SelectableName,
+    AbsolutePath, CurrentWorkingDirectory, EntityName, RelativePathToSourceFile, SelectableName,
     relative_path_from_absolute_and_working_directory,
 };
+use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ClientId, CompilationProfile, ConfigFile, ConfigText, EmptyDirectiveSet, Field, FieldOwner,
-    FieldParameter, IsographDb, ParameterSource, Plugin, SelectableDeclarationDirectiveSet,
-    root_type, string_type,
+    ClientId, CompilationProfile, ConfigFile, ConfigText, EmptyDirectiveSet, Entity, Field,
+    FieldOwner, FieldParameter, IsographDb, ParameterSource, Plugin,
+    SelectableDeclarationDirectiveSet, Struct, root_type, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -65,8 +67,8 @@ fn set_files(db: &mut IsographDb<TestProfile>, files: &[(&str, &str)]) {
     }
 }
 
-/// The plugin `silly` defines the field
-/// `Root.silly(text: String) to String`.
+/// The plugin `silly` defines the field `Root.silly(text: String) to String`,
+/// `struct SillyPet { name: String }` and `enum SillyMood { Hungry(String) }`.
 #[derive(Debug)]
 struct SillyPlugin;
 
@@ -99,6 +101,26 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
             function: name.unchecked_conversion(),
         })
+    }
+
+    fn entity<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        (): &(),
+        name: EntityName,
+    ) -> Option<Entity> {
+        match name.lookup() {
+            "SillyPet" => Entity::Struct(Struct {
+                id: None,
+                members: BTreeMap::from([("name".intern().to(), string_type())]),
+            }),
+            "SillyMood" => Entity::Enum(BTreeMap::from([(
+                "Hungry".intern().to(),
+                string_type().wrap_some(),
+            )])),
+            _ => return None,
+        }
+        .wrap_some()
     }
 }
 

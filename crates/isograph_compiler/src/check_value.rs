@@ -1,4 +1,6 @@
-use crate::declaration::{resolve_entity_type_with, scoped_type_parameter, unknown_entity_message};
+use crate::declaration::{
+    resolve_entity_type_with, scoped_type_parameter, undefined_entity_message,
+};
 use crate::entity_definition::{
     declared_type, declared_variant, entity_body, entity_is_defined, entity_keyword,
     record_key_type, variant_payload, wrapper_payload,
@@ -141,10 +143,9 @@ pub(crate) fn resolve_constructor<TProfile: CompilationProfile>(
         )
     };
     if !entity_is_defined(db, client, name.item.0).dereference() {
-        report(Diagnostic::new(
-            unknown_entity_message(name.item.0),
-            LiteralSpan(name.location),
-        ));
+        if let Some(message) = undefined_entity_message(db, name.item.0) {
+            report(Diagnostic::new(message, LiteralSpan(name.location)));
+        }
         return None;
     }
     let declared = declared_type(db, client, name.item.0).clone()?;

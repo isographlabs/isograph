@@ -1,6 +1,9 @@
 import type { ReadonlyCell } from '@isograph/runtime';
 import type { Root__silly__read } from '../../../../entities/Root/fields/silly/output_type';
+import type { Root__sillyPet__read } from '../../../../entities/Root/fields/sillyPet/output_type';
 import type { Root__term__read } from '../../../../entities/Root/fields/term/output_type';
+import type { SillyPet__greeting__output_type } from '../../../../entities/SillyPet/fields/greeting/output_type';
+import type { SillyPet__shout__output_type } from '../../../../entities/SillyPet/fields/shout/output_type';
 import type { String__uppercase__read } from '../../../../entities/String/fields/uppercase/output_type';
 import type { Term__Card__output_type } from '../../../../entities/Term/fields/Card/output_type';
 import type { every_type__log__output_type } from '../../../../every_type/fields/log/output_type';
@@ -24,6 +27,18 @@ export type Root__MountRushmorePage__param = {
       typeof Root__silly__read<{
         /** The conversion ignores the browser’s language setting. */
         readonly uppercase: ReturnType<typeof String__uppercase__read<string>>;
+      }>
+    >;
+    readonly sillyPet: ReturnType<
+      typeof Root__sillyPet__read<{
+        readonly greeting: SillyPet__greeting__output_type;
+        readonly mood: {
+          readonly Hungry: {
+            readonly wants: string;
+          } | null;
+        };
+        readonly name: string;
+        readonly shout: SillyPet__shout__output_type;
       }>
     >;
     /** The demo ends with Nixon (37). Looking up 38 returns None. */

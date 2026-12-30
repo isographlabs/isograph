@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, ValueKeyName, VariantName,
 };
-use indexmap::set::Slice;
+use indexmap::{IndexSet, set::Slice};
 use iso_types::{EntityHead, EntityType, IsoType, TypeParameterName, unit_type};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
@@ -20,6 +20,7 @@ use crate::declaration::{
 };
 use crate::declaration_index::definitions_of_entity;
 use crate::directive_set::{RecordKeyDirectiveSet, record_key_directive_set, written_description};
+use crate::plugin::{Entity, PluginName, Struct, plugin_entity};
 use crate::schema::{
     CompletionCandidate, EntityKeyword, EntityLiteral, VariantCandidate, literal_item, member_key,
     unknown_entity_diagnostic,
@@ -27,9 +28,11 @@ use crate::schema::{
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralId, SelectableKey};
 
 /// Where an entity is defined. The order is the order of the definitions: the
-/// first one of a name counts, and each later one is an error.
+/// first one of a name counts, and each later one is an error. A plugin is
+/// first, so the error is at the literal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum EntityDefinitionId {
+    Plugin(PluginName),
     /// A literal with `@readonly`.
     ReadOnly(LiteralId),
     Literal(LiteralId),
@@ -38,13 +41,14 @@ pub enum EntityDefinitionId {
 impl EntityDefinitionId {
     pub(crate) fn literal(self) -> Option<LiteralId> {
         match self {
+            Self::Plugin(_) => None,
             Self::ReadOnly(literal) | Self::Literal(literal) => literal.wrap_some(),
         }
     }
 }
 
-/// The first definition of an entity. It has no positions, and nobody has
-/// checked that the entities in its types exist.
+/// The first definition of an entity, the same for every source. It has no
+/// positions, and nobody has checked that the entities in its types exist.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct EntityDefinition {
     description: Option<DescriptionValue>,
@@ -146,6 +150,41 @@ fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDefinition {
     }
 }
 
+fn definition_of_plugin_entity(entity: &Entity) -> EntityDefinition {
+    let body = match entity {
+        Entity::Struct(Struct { id, members }) => {
+            let id = id.as_ref().map(|(name, type_)| (name, type_));
+            let members = members.iter().chain(id).map(|(name, type_)| {
+                let member = Member {
+                    type_: type_.clone().wrap_ok(),
+                    description: None,
+                };
+                (name.dereference(), member)
+            });
+            EntityDefinitionBody::Struct(StructBody {
+                members: MemberNames::Complete(members.collect()),
+                id: id.map(|(name, _)| name.dereference()).wrap_ok(),
+            })
+        }
+        Entity::Enum(variants) => {
+            let variants = variants.iter().map(|(name, payload)| {
+                let variant = Variant {
+                    payload: payload.clone().map(Ok),
+                    description: None,
+                };
+                (name.dereference(), variant)
+            });
+            EntityDefinitionBody::Enum(MemberNames::Complete(variants.collect()))
+        }
+    };
+    EntityDefinition {
+        description: None,
+        type_parameters: IndexSet::new().into_boxed_slice().wrap_ok(),
+        every_type_parameter_parsed: true,
+        body: body.wrap_ok(),
+    }
+}
+
 fn id_key(record: &RecordDeclaration) -> Result<Option<ValueKeyName>, ()> {
     let keys = || items_that_parsed(record.0.reference()).map(|key| key.item.reference());
     let id =
@@ -167,8 +206,16 @@ fn entity_definition<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> Option<EntityDefinition> {
-    let literal = entity_definitions(db, client, name).next()?;
-    definition_of_literal(literal.item).wrap_some()
+    let first = definitions_of_entity(db, client, name).first()?;
+    match first.dereference() {
+        EntityDefinitionId::Plugin(plugin) => plugin_entity(db, client, plugin, name)
+            .as_ref()
+            .map(definition_of_plugin_entity),
+        EntityDefinitionId::ReadOnly(literal) | EntityDefinitionId::Literal(literal) => {
+            let literal = literal_item(db, literal)?.entity()?;
+            definition_of_literal(literal.item).wrap_some()
+        }
+    }
 }
 
 #[memo]

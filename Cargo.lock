@@ -1315,6 +1315,7 @@ version = "0.5.3"
 dependencies = [
  "common_lang_types",
  "intern",
+ "iso_types",
  "isograph_compiler",
  "isograph_extract_typescript",
  "prelude",

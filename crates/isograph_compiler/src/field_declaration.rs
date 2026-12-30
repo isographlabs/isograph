@@ -34,8 +34,8 @@ use crate::resolve_selection::{
 };
 use crate::schema::{FieldLiteral, LiteralContextOf, literal_context, literal_item};
 use crate::selectable_definition::{
-    SelectableDefinitionId, SelectableFunction, field_argument_definitions, field_function,
-    field_parents, field_target, field_type, field_type_parameters, parent_type_parameters,
+    SelectableFunction, field_argument_definitions, field_function, field_parents, field_target,
+    field_type, field_type_parameters, parent_type_parameters,
 };
 use crate::validation::{EnumSelection, ParentType, SelectableKey, TypeSource, no_target_message};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, written_field_name};
@@ -47,9 +47,7 @@ pub(crate) fn field_literal<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> Option<FieldLiteral<'_>> {
-    let SelectableDefinitionId::Literal(literal) = definition_with_key(db, client, field)? else {
-        return None;
-    };
+    let literal = definition_with_key(db, client, field)?.literal()?;
     literal_item(db, literal)?.field()
 }
 

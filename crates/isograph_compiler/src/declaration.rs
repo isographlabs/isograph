@@ -18,6 +18,7 @@ use crate::entity_definition::{
     entity_body, entity_is_defined, every_type_parameter_parsed, named_type_head,
     named_type_parameters, record_key_type, variant_payload, wrapper_payload,
 };
+use crate::plugin::plugin_config_has_error;
 use crate::resolve_selection::TypeArguments;
 use crate::schema::unknown_entity_diagnostic;
 use crate::validation::{DirectiveTarget, check_directives};
@@ -25,6 +26,17 @@ use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan};
 
 pub(crate) fn unknown_entity_message(name: EntityName) -> String {
     format!("Entity `{name}` is not defined.")
+}
+
+/// The error of a use of `name`, which is not defined. `None` when a plugin can
+/// define it and has an error in the config.
+pub(crate) fn undefined_entity_message<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    name: EntityName,
+) -> Option<String> {
+    (!plugin_config_has_error(db))
+        .to_option()
+        .map(|()| unknown_entity_message(name))
 }
 
 /// The entity with the type of each member.
@@ -382,9 +394,11 @@ pub(crate) fn resolve_entity_type_with<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<EntityType> {
     let name = annotation.item.name.item.0;
     let head = named_type_head(db, client, name).dereference();
-    if head.is_none() {
+    if head.is_none()
+        && let Some(message) = undefined_entity_message(db, name)
+    {
         report(Diagnostic::new(
-            unknown_entity_message(name),
+            message,
             LiteralSpan(annotation.item.name.location),
         ));
     }
@@ -447,7 +461,7 @@ pub(crate) fn unchecked_type(
 
 /// `type_`, whose entities nobody has checked yet, or the message of its first
 /// error. The message is `None` when the error is in the declaration of an
-/// entity.
+/// entity or in the config.
 pub(crate) fn check_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -463,7 +477,7 @@ pub(crate) fn check_type<TProfile: CompilationProfile>(
         IsoType::Entity(entity) => entity,
     };
     let head = named_type_head(db, client, entity.name())
-        .ok_or_else(|| unknown_entity_message(entity.name()).wrap_some())?;
+        .ok_or_else(|| undefined_entity_message(db, entity.name()))?;
     let arguments = entity
         .arguments()
         .iter()

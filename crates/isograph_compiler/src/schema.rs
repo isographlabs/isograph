@@ -17,14 +17,15 @@ use span::Span;
 
 use crate::declaration::{resolve_wrapper, unknown_entity_message};
 use crate::declaration_index::{
-    declaration_index, field_names, field_names_in_literals, field_owners,
+    declaration_index, definitions_of_entity, field_names, field_names_in_literals, field_owners,
 };
 use crate::directive_set::written_description;
 use crate::entity_definition::{
-    KeySignature, declared_type, entity_definitions, variant_candidate, variant_payload,
-    variants_for_entity,
+    KeySignature, declared_type, declared_variant, entity_definitions, variant_candidate,
+    variant_payload, variants_for_entity,
 };
 use crate::field_declaration::selected_type;
+use crate::plugin::{plugin_entity_names, plugin_names};
 use crate::resolve_selection::{
     SelectedField, definitions_of_field, field_key, first_field_parents, selected_field,
 };
@@ -64,14 +65,22 @@ pub fn name_location<TProfile: CompilationProfile>(
     DefinitionLocation::of_name(literal.path, iso_literal_start(db, literal)?, name).wrap_some()
 }
 
-/// The location of each definition of `name`, the first definition first.
+/// The location of each definition of `name`, the first one first. `None` for a
+/// definition in a plugin.
 pub fn entity_definition_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> impl Iterator<Item = DefinitionLocation> {
-    entity_definitions(db, client, name)
-        .filter_map(|literal| name_location(db, literal.id, literal.item.name.location))
+) -> impl Iterator<Item = Option<DefinitionLocation>> {
+    definitions_of_entity(db, client, name)
+        .iter()
+        .filter_map(|definition| {
+            let Some(literal) = definition.literal() else {
+                return None.wrap_some();
+            };
+            let name = literal_item(db, literal)?.entity()?.item.name;
+            name_location(db, literal, name.location).map(Some)
+        })
 }
 
 /// The location of each definition in a literal, the first one first.
@@ -82,10 +91,7 @@ pub fn selectable_definition_locations<TProfile: CompilationProfile>(
 ) -> impl Iterator<Item = DefinitionLocation> {
     definitions_of_field(db, client, key)
         .into_iter()
-        .filter_map(|id| match id {
-            SelectableDefinitionId::Plugin(_) => None,
-            SelectableDefinitionId::Literal(literal) => literal.wrap_some(),
-        })
+        .filter_map(SelectableDefinitionId::literal)
         .flat_map(move |literal| selectable_name_locations(db, literal, key.selectable))
 }
 
@@ -102,18 +108,30 @@ pub(crate) fn selectable_name_locations<TProfile: CompilationProfile>(
 }
 
 /// The definitions of the variant `name` of `entity`, whose variants are those
-/// of its first definition.
+/// of its first definition. `None` for a definition in a plugin.
 pub fn variant_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,
     name: VariantName,
-) -> impl Iterator<Item = DefinitionLocation> {
-    let literal = entity_definitions(db, client, entity).next();
-    literal.into_iter().flat_map(move |literal| {
-        variants(literal.item, name)
-            .filter_map(move |variant| name_location(db, literal.id, variant.name.location))
-    })
+) -> impl Iterator<Item = Option<DefinitionLocation>> {
+    let first = definitions_of_entity(db, client, entity).first();
+    first
+        .into_iter()
+        .flat_map(move |first| match first.literal() {
+            None => matches!(declared_variant(db, client, entity, name), Ok(Some(_)))
+                .to_option()
+                .map(|()| None)
+                .into_iter()
+                .collect::<Vec<_>>(),
+            Some(literal) => literal_item(db, literal)
+                .and_then(SourceIsoLiteralItem::entity)
+                .into_iter()
+                .flat_map(|entity| variants(entity.item, name))
+                .filter_map(|variant| name_location(db, literal, variant.name.location))
+                .map(Some)
+                .collect(),
+        })
 }
 
 pub(crate) fn declared_keys(
@@ -295,8 +313,9 @@ pub fn entity_names<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeSet<EntityName> {
-    let names = declaration_index(db, client).entities.keys();
-    names.copied().collect()
+    let in_plugins = plugin_names(db).flat_map(|plugin| plugin_entity_names(db, client, plugin));
+    let in_literals = declaration_index(db, client).entities.keys();
+    in_literals.chain(in_plugins).copied().collect()
 }
 
 pub fn entity_literal_context<TProfile: CompilationProfile>(
@@ -550,6 +569,7 @@ mod tests {
     ) -> Option<(String, Vec<String>)> {
         let db = db_with(files);
         let mut paths = entity_definition_locations(db.reference(), CLIENT, name.intern().to())
+            .flatten()
             .map(|location| location.path.to_string());
         (paths.next()?, paths.collect()).wrap_some()
     }
@@ -560,6 +580,7 @@ mod tests {
         let db = db_with(&[("types.iso", text)]);
         let definition =
             entity_definition_locations(db.reference(), CLIENT, "Cursor".intern().to())
+                .flatten()
                 .next()
                 .expect("the file declares Cursor after the unclosed enum");
         assert_eq!(&text[definition.span.0.as_usize_range()], "Cursor");
@@ -621,6 +642,7 @@ mod tests {
         let definitions = entity_definition_locations(db.reference(), CLIENT, "User".intern().to());
         assert_eq!(
             definitions
+                .flatten()
                 .map(|location| location.span.0.start as usize)
                 .collect::<Vec<_>>(),
             vec![

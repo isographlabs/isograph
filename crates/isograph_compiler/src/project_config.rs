@@ -13,8 +13,8 @@ use serde_json::value::RawValue;
 use span::Span;
 
 use crate::plugin::{
-    plugin_conflicts, plugin_names, plugin_type_errors, plugin_with_config, resolved_plugin_files,
-    unreadable_plugin_files,
+    plugin_conflicts, plugin_entity_conflicts, plugin_entity_type_errors, plugin_names,
+    plugin_type_errors, plugin_with_config, resolved_plugin_files, unreadable_plugin_files,
 };
 use crate::{ClientId, CompilationProfile, IsographDb, PatternIndex, Plugins, ProjectGlobs};
 
@@ -199,9 +199,10 @@ pub fn errors_in_config<TProfile: CompilationProfile>(
 }
 
 /// The errors of `errors_in_config`, then an error for each file of a plugin
-/// that cannot be read from disk, then the errors in the types of the fields of
-/// plugins, and then the conflicts between these fields. A conflict is at the
-/// value of the plugin that is later in the config.
+/// that cannot be read from disk, then the errors in the types of the entities
+/// and the fields of plugins, and then the conflicts between these entities and
+/// between these fields. A conflict is at the value of the plugin that is later
+/// in the config.
 #[memo]
 pub fn config_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -221,10 +222,11 @@ pub fn config_errors<TProfile: CompilationProfile>(
             .iter()
             .map(move |message| Diagnostic::new(message, span))
     });
-    let types = plugin_type_errors(db, client)
+    let types = plugin_entity_type_errors(db, client)
+        .chain(plugin_type_errors(db, client))
         .map(|(plugin, message)| Diagnostic::new(message, spans.get(plugin.reference()).copied()));
-    let conflicts = plugin_conflicts(db, client)
-        .iter()
+    let conflicts = plugin_entity_conflicts(db, client)
+        .chain(plugin_conflicts(db, client).iter().cloned())
         .map(|(message, plugins)| {
             let spans = plugins.iter().filter_map(|plugin| spans.get(plugin));
             let latest = spans.copied().max_by_key(|span| span.0.start);

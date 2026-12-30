@@ -3,11 +3,13 @@ use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 
 use common_lang_types::{
-    AbsolutePath, ConstExportName, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, FileSpan,
-    RelativePathToSourceFile, SelectableName, VariableName,
-    relative_path_from_absolute_and_working_directory,
+    AbsolutePath, ConstExportName, CurrentWorkingDirectory, Diagnostic, DiagnosticResult,
+    EntityName, FileSpan, RelativePathToSourceFile, SelectableName, ValueKeyName, VariableName,
+    VariantName, relative_path_from_absolute_and_working_directory,
 };
+use indexmap::set::Slice;
 use iso_types::IsoType;
+use iso_value_check::ConstructorShape;
 use pico::MemoRef;
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -15,9 +17,11 @@ use serde::de::DeserializeOwned;
 
 use crate::database::DiskFile;
 use crate::declaration::check_type;
-use crate::declaration_index::{lowercase, names_by_key};
+use crate::declaration_index::{definitions_of_entity, lowercase, names_by_key};
+use crate::entity_definition::{EntityDefinitionId, declared_key, entity_body};
 use crate::project_config::{compiler_config, config_directory};
-use crate::selectable_definition::type_parameters_in;
+use crate::resolve_selection::definitions_on;
+use crate::selectable_definition::{SelectableDefinitionId, type_parameters_in};
 use crate::{
     ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, LoadablePlanKey,
     ParameterSource, PlanIndex, PlanStep, SelectableDeclarationDirectiveSet, StepIndex,
@@ -29,11 +33,13 @@ use crate::{
 /// `field` and `field_names` must not look up fields, neither directly nor
 /// through another function, because Pico panics on the cycle. They can read
 /// the text of files, `entity_names`, `entity_body` and
-/// `named_type_parameters`. `artifact`, `additions` and `errors` can also look
-/// up fields. `errors` must not read the errors of the project, neither
-/// directly nor through another function, because that is a cycle too. Examples
-/// are `compiler_errors_in_file` and
-/// `IsographDb::editor_buffer_paths_of_client`.
+/// `named_type_parameters`. For the same reason, `entity` and
+/// `Self::entity_names` can read the text of files, but must not look up
+/// entities or fields.
+/// `artifact`, `additions` and `errors` can look up both. `errors` must not
+/// read the errors of the project, neither directly nor through another
+/// function, because that is a cycle too. Examples are
+/// `compiler_errors_in_file` and `IsographDb::editor_buffer_paths_of_client`.
 #[expect(unused_variables, reason = "a default returns nothing")]
 pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     /// The key of the plugin in the section `plugins` of the config. A plugin
@@ -49,6 +55,27 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     /// The files that the plugin needs. The compiler reads and watches them. A
     /// relative path starts at the folder of the config.
     fn files(config: &Self::Config) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    /// The entity `name`.
+    fn entity<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &Self::Config,
+        name: EntityName,
+    ) -> Option<Entity> {
+        None
+    }
+
+    /// Every name for which `entity` returns an entity. Completion and the
+    /// generated types contain only the entities with these names, and the
+    /// compiler finds conflicts and wrong types only in them.
+    fn entity_names<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &Self::Config,
+    ) -> Vec<EntityName> {
         Vec::new()
     }
 
@@ -138,6 +165,22 @@ pub struct Addition {
     pub step: PlanStep,
 }
 
+/// An entity that a plugin adds to the project.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Entity {
+    Struct(Struct),
+    /// The payload of each variant. `None` is a variant without a payload.
+    Enum(BTreeMap<VariantName, Option<IsoType>>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Struct {
+    /// The member with `@id`.
+    pub id: Option<(ValueKeyName, IsoType)>,
+    /// The other members.
+    pub members: BTreeMap<ValueKeyName, IsoType>,
+}
+
 /// A field that a plugin adds to the project. A selection reads it like a
 /// `field`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -175,6 +218,13 @@ pub struct PluginFieldId {
     pub owner: FieldOwner,
 }
 
+/// The struct that has the key, and the plugin that defines the struct.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct PluginKeyId {
+    pub plugin: PluginName,
+    pub entity: EntityName,
+}
+
 /// A value that a generated file of a plugin exports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PluginExport {
@@ -198,6 +248,15 @@ pub trait AnyPlugin<TProfile: CompilationProfile>: Debug + Sync {
 /// The functions of a `Plugin` with its config.
 pub trait ConfiguredPlugin<TProfile: CompilationProfile> {
     fn files(&self) -> Vec<PathBuf>;
+
+    fn entity(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        name: EntityName,
+    ) -> Option<Entity>;
+
+    fn entity_names(&self, db: &IsographDb<TProfile>, client: ClientId) -> Vec<EntityName>;
 
     fn field(
         &self,
@@ -260,6 +319,19 @@ impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile>
 {
     fn files(&self) -> Vec<PathBuf> {
         TPlugin::files(self.0.reference())
+    }
+
+    fn entity(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        name: EntityName,
+    ) -> Option<Entity> {
+        TPlugin::entity(db, client, self.0.reference(), name)
+    }
+
+    fn entity_names(&self, db: &IsographDb<TProfile>, client: ClientId) -> Vec<EntityName> {
+        TPlugin::entity_names(db, client, self.0.reference())
     }
 
     fn field(
@@ -439,6 +511,14 @@ pub(crate) fn plugin_config<TProfile: CompilationProfile>(
         .map_err(|_: Vec<String>| ())
 }
 
+/// Whether the types and the fields of a plugin are missing because of an error
+/// in the config.
+pub(crate) fn plugin_config_has_error<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+) -> bool {
+    plugin_names(db).any(|plugin| plugin_config(db, plugin).is_err())
+}
+
 /// Empty if the plugin is off or its config is not valid.
 #[memo]
 pub(crate) fn files_of_plugin<TProfile: CompilationProfile>(
@@ -479,6 +559,32 @@ pub(crate) fn unreadable_plugin_files<TProfile: CompilationProfile>(
         .collect()
 }
 
+/// The entity `name` that `plugin` defines.
+#[memo]
+pub(crate) fn plugin_entity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    plugin: PluginName,
+    name: EntityName,
+) -> Option<Entity> {
+    let config = plugin_config(db, plugin).as_ref().ok()?.as_ref()?;
+    config.plugin.entity(db, client, name)
+}
+
+/// The names of the entities that `plugin` defines.
+#[memo]
+pub(crate) fn plugin_entity_names<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    plugin: PluginName,
+) -> Vec<EntityName> {
+    plugin_config(db, plugin)
+        .iter()
+        .flatten()
+        .flat_map(|config| config.plugin.entity_names(db, client))
+        .collect()
+}
+
 /// The field `name` that `plugin` defines on `owner`.
 #[memo]
 pub(crate) fn plugin_field<TProfile: CompilationProfile>(
@@ -494,7 +600,7 @@ pub(crate) fn plugin_field<TProfile: CompilationProfile>(
 
 /// The names of the fields that `plugin` defines on `owner`.
 #[memo]
-pub(crate) fn plugin_field_names<TProfile: CompilationProfile>(
+fn plugin_field_names<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     plugin: PluginName,
@@ -532,17 +638,63 @@ pub(crate) fn files_with_plugin_errors<TProfile: CompilationProfile>(
         .filter(move |path| !plugin_errors_in_file(db, client, path.dereference()).is_empty())
 }
 
-/// The fields `name` that plugins define on `owner` or on a type parameter.
+/// The names of the definitions on `owner` in plugins.
+pub(crate) fn plugin_definition_names<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: FieldOwner,
+) -> impl Iterator<Item = SelectableName> {
+    let body = entity_of_plugin(db, client, owner)
+        .and_then(|(_, entity)| entity_body(db, client, entity).as_ref()?.as_ref().ok());
+    let keys = body.and_then(|body| match body {
+        ConstructorShape::Record(keys) => keys.parsed().wrap_some(),
+        ConstructorShape::Opaque | ConstructorShape::Wrapper | ConstructorShape::Enum(_) => None,
+    });
+    let keys = keys.into_iter().flat_map(BTreeMap::keys);
+    let fields =
+        plugin_names(db).flat_map(move |plugin| plugin_field_names(db, client, plugin, owner));
+    keys.map(|key| key.unchecked_conversion())
+        .chain(fields.copied())
+}
+
+/// The definitions of `name` on `owner` in plugins.
 pub(crate) fn plugin_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     owner: FieldOwner,
     name: SelectableName,
-) -> impl Iterator<Item = PluginFieldId> {
-    [owner, FieldOwner::EveryType]
-        .into_iter()
-        .flat_map(|owner| plugin_names(db).map(move |plugin| PluginFieldId { plugin, owner }))
-        .filter(move |id| plugin_field(db, client, id.plugin, id.owner, name).is_some())
+) -> impl Iterator<Item = SelectableDefinitionId> {
+    let key = entity_of_plugin(db, client, owner).filter(|(_, entity)| {
+        let key = declared_key(
+            db,
+            client,
+            entity.dereference(),
+            name.unchecked_conversion(),
+        );
+        key.is_some()
+    });
+    let key = key
+        .map(|(plugin, entity)| SelectableDefinitionId::PluginKey(PluginKeyId { plugin, entity }));
+    let fields = plugin_names(db)
+        .filter(move |plugin| plugin_field(db, client, plugin.dereference(), owner, name).is_some())
+        .map(move |plugin| SelectableDefinitionId::Plugin(PluginFieldId { plugin, owner }));
+    key.into_iter().chain(fields)
+}
+
+/// The entity `owner` and the plugin that defines it. `None` also when only a
+/// literal defines it.
+fn entity_of_plugin<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: FieldOwner,
+) -> Option<(PluginName, EntityName)> {
+    let FieldOwner::Entity(entity) = owner else {
+        return None;
+    };
+    match definitions_of_entity(db, client, entity).first()? {
+        EntityDefinitionId::Plugin(plugin) => (plugin.dereference(), entity).wrap_some(),
+        EntityDefinitionId::ReadOnly(_) | EntityDefinitionId::Literal(_) => None,
+    }
 }
 
 /// An `Addition` whose step several memos share.
@@ -601,16 +753,20 @@ pub fn plugin_artifact<TProfile: CompilationProfile>(
     config.plugin.artifact(db, client, export.name)
 }
 
+fn plugins_text(plugins: &BTreeSet<PluginName>) -> String {
+    let plugins = plugins
+        .iter()
+        .map(|plugin| format!("by the plugin `{plugin}`"))
+        .collect::<Vec<_>>();
+    plugins.join(" and ")
+}
+
 /// The plugins that define each field. The key has the parent and the name of the
 /// field as text, and the name.
 fn conflict_message(fields: &BTreeMap<(String, SelectableName), BTreeSet<PluginName>>) -> String {
-    let mut definitions = fields.iter().map(|((field, _), plugins)| {
-        let plugins = plugins
-            .iter()
-            .map(|plugin| format!("by the plugin `{plugin}`"))
-            .collect::<Vec<_>>();
-        (field, plugins.join(" and "))
-    });
+    let mut definitions = fields
+        .iter()
+        .map(|((field, _), plugins)| (field, plugins_text(plugins)));
     if fields.len() == 1
         && let Some((field, plugins)) = definitions.next()
     {
@@ -631,8 +787,8 @@ fn conflict_message(fields: &BTreeMap<(String, SelectableName), BTreeSet<PluginN
 /// The message of each conflict between fields of plugins, and the plugins that
 /// define them. One conflict has all fields on one entity whose names are the
 /// same when case is ignored. Fields on several entities are one conflict if a
-/// field on a type parameter conflicts with them. A field on an entity that no
-/// literal declares is not found.
+/// field on a type parameter conflicts with them. A field whose parent has an
+/// error is not found.
 #[memo]
 pub(crate) fn plugin_conflicts<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -644,35 +800,32 @@ pub(crate) fn plugin_conflicts<TProfile: CompilationProfile>(
         .map(FieldOwner::Entity)
         .chain([FieldOwner::EveryType])
     {
-        let names = plugin_names(db)
-            .flat_map(|plugin| plugin_field_names(db, client, plugin, owner))
-            .map(|name| (lowercase(name.dereference()), name.dereference()));
-        for (lowercase_name, names) in names_by_key(names) {
+        let names = plugin_definition_names(db, client, owner);
+        for (lowercase_name, names) in names_by_key(names.map(|name| (lowercase(name), name))) {
             let fields = names
                 .into_iter()
                 .flat_map(|name| {
-                    plugin_definitions(db, client, owner, name).map(move |id| (id, name))
+                    definitions_on(db, client, owner, name)
+                        .map(move |(id, parent)| (id, name, parent))
                 })
-                .filter_map(|(id, name)| {
-                    let field = plugin_field(db, client, id.plugin, id.owner, name).as_ref()?;
-                    (id, name, field.parent.reference()).wrap_some()
-                })
+                .filter(|(id, _, _)| id.plugin().is_some())
                 .collect::<Vec<_>>();
             let conflicts_with =
-                |(id, name, parent): &(PluginFieldId, SelectableName, &IsoType)| {
+                |(id, name, parent): &(SelectableDefinitionId, SelectableName, &IsoType)| {
                     fields.iter().any(|(other_id, other_name, other_parent)| {
                         if other_name == name {
                             other_id != id
                                 && iso_types::common_record(other_parent, parent).is_some()
                         } else {
-                            other_id.owner == id.owner
+                            FieldOwner::from(other_parent.dereference())
+                                == FieldOwner::from(parent.dereference())
                         }
                     })
                 };
             let in_conflict = fields.iter().filter(|field| conflicts_with(field));
             let owner = in_conflict
                 .clone()
-                .map(|(id, _, _)| id.owner)
+                .map(|(_, _, parent)| FieldOwner::from(parent.dereference()))
                 .find(|owner| matches!(owner, FieldOwner::EveryType))
                 .unwrap_or(owner);
             for (id, name, parent) in in_conflict {
@@ -681,7 +834,7 @@ pub(crate) fn plugin_conflicts<TProfile: CompilationProfile>(
                     .or_default()
                     .entry((format!("{parent}.{name}"), name.dereference()))
                     .or_default()
-                    .insert(id.plugin);
+                    .extend(id.plugin());
             }
         }
     }
@@ -694,9 +847,66 @@ pub(crate) fn plugin_conflicts<TProfile: CompilationProfile>(
         .collect()
 }
 
+/// The message of each conflict between entities of plugins, and the plugins
+/// that define them. The conflict with a literal is an error at the literal.
+pub(crate) fn plugin_entity_conflicts<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> impl Iterator<Item = (String, BTreeSet<PluginName>)> {
+    entity_names(db, client).iter().filter_map(move |name| {
+        let plugins = definitions_of_entity(db, client, name.dereference())
+            .iter()
+            .filter_map(|id| match id {
+                EntityDefinitionId::Plugin(plugin) => plugin.dereference().wrap_some(),
+                EntityDefinitionId::ReadOnly(_) | EntityDefinitionId::Literal(_) => None,
+            })
+            .collect::<BTreeSet<_>>();
+        (plugins.len() > 1).to_option().map(|()| {
+            let definitions = plugins_text(plugins.reference());
+            let message = format!("Entity `{name}` is defined more than once, {definitions}.");
+            (message, plugins)
+        })
+    })
+}
+
+/// The first error in the type of each member and in each payload of the
+/// entities of plugins, and the plugin.
+pub(crate) fn plugin_entity_type_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> impl Iterator<Item = (PluginName, String)> {
+    let entities = plugin_names(db).flat_map(move |plugin| {
+        let names = plugin_entity_names(db, client, plugin).iter();
+        names.map(move |name| (plugin, name.dereference()))
+    });
+    entities.flat_map(move |(plugin, name)| {
+        let types = match plugin_entity(db, client, plugin, name) {
+            Some(Entity::Struct(Struct { id, members })) => members
+                .iter()
+                .chain(id.as_ref().map(|(key, type_)| (key, type_)))
+                .map(|(key, type_)| (format!("key `{key}: {type_}`"), type_))
+                .collect::<Vec<_>>(),
+            Some(Entity::Enum(variants)) => variants
+                .iter()
+                .filter_map(|(variant, payload)| {
+                    let type_ = payload.as_ref()?;
+                    (format!("variant `{variant}({type_})`"), type_).wrap_some()
+                })
+                .collect(),
+            None => Vec::new(),
+        };
+        types.into_iter().filter_map(move |(part, type_)| {
+            let error = check_type(db, client, Slice::new(), type_).err()??;
+            let message =
+                format!("The plugin `{plugin}` gives the entity `{name}` the {part}. {error}");
+            (plugin, message).wrap_some()
+        })
+    })
+}
+
 /// The first error in the parent, in the target and in the type of each
 /// parameter of each field of a plugin, and the plugin. A field on an entity
-/// that no literal declares is not checked.
+/// that is not defined is not checked.
 pub(crate) fn plugin_type_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

@@ -128,6 +128,24 @@ export type Result<$3$T, E> =
       (value: E) => E,
     ];
   };
+export type SillyFood = {
+  readonly wants: string;
+} & {
+  readonly [nominal]: readonly ['SillyFood'];
+};
+export type SillyMood = {
+  readonly kind: 'SillyMood.Happy';
+  readonly value: null;
+} | {
+  readonly kind: 'SillyMood.Hungry';
+  readonly value: SillyFood;
+};
+export type SillyPet = {
+  readonly mood: SillyMood;
+  readonly name: string;
+} & {
+  readonly [nominal]: readonly ['SillyPet'];
+};
 export type SourcePosition = {
   readonly column: number;
   readonly line: number;

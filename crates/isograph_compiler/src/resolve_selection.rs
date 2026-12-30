@@ -18,7 +18,7 @@ use crate::entity_definition::{
     declared_variant, entity_body, entity_keyword, every_key_parsed, variant_payload,
 };
 use crate::field_declaration::{selected_target, selected_type};
-use crate::plugin::{plugin_config, plugin_names};
+use crate::plugin::plugin_config_has_error;
 use crate::schema::selectable_name_locations;
 use crate::selectable_definition::{
     SelectableDefinitionId, every_field_type_parameter_parsed, field_parents,
@@ -321,7 +321,9 @@ pub fn overlapping_field_definitions<TProfile: CompilationProfile>(
         .iter()
         .flat_map(move |parent| overlapping_definitions(db, client, parent, name))
         .flat_map(move |(id, _)| match id {
-            SelectableDefinitionId::Plugin(_) => None.wrap_vec(),
+            SelectableDefinitionId::PluginKey(_) | SelectableDefinitionId::Plugin(_) => {
+                None.wrap_vec()
+            }
             SelectableDefinitionId::Literal(literal) => {
                 selectable_name_locations(db, literal, name)
                     .map(Some)
@@ -364,7 +366,7 @@ fn unmatched<TProfile: CompilationProfile>(
     if incomplete {
         return None;
     }
-    if plugin_names(db).any(|plugin| plugin_config(db, plugin).is_err()) {
+    if plugin_config_has_error(db) {
         return None;
     }
     format!("Field `{record}.{field}` is not defined.").wrap_some()

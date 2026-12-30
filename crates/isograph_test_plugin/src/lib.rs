@@ -1,17 +1,19 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use common_lang_types::{
-    ConstExportName, Diagnostic, DiagnosticResult, RelativePathToSourceFile, SelectableName,
+    ConstExportName, Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile,
+    SelectableName,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
+use iso_types::EntityType;
 use isograph_compiler::{
     Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
-    EmptyDirectiveSet, Field, FieldOwner, FieldParameter, FileSpan, IsoType, IsographDb,
+    EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, FileSpan, IsoType, IsographDb,
     LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin,
-    SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, field_key, field_step,
-    file_contents, plugin_file, reached_plans, root_type, string_type,
+    SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct, field_key, field_step,
+    file_contents, plugin_file, reached_plans, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::{ErrClone, Postfix};
@@ -24,7 +26,8 @@ use typescript_artifacts::TypeScriptArtifact;
 /// and the ID of the record, if the record has one, when it is constructed and
 /// at its cleanup. Each `!` in the file is an error. The plan of each `fn` and
 /// the plan of the records of `PresidentRef.fetch` start and end with a step of
-/// `log`.
+/// `log`. Also defines the entities `SillyPet`, `SillyMood` and `SillyFood`,
+/// and the fields `Root.sillyPet to SillyPet` and `SillyPet.shout`.
 #[derive(Debug)]
 pub struct TestPlugin;
 
@@ -66,14 +69,23 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             }
             .wrap_some();
         }
-        let on_root = owner == FieldOwner::from(root_type().reference());
-        (on_root && name == "silly").to_option().map(|()| Field {
-            parent: root_type(),
+        let FieldOwner::Entity(entity) = owner else {
+            return None;
+        };
+        let target = match (entity.lookup(), name.lookup()) {
+            ("Root", "silly") => string_type().wrap_some(),
+            ("Root", "sillyPet") => entity_type("SillyPet").wrap_some(),
+            ("SillyPet", "shout") => None,
+            _ => return None,
+        };
+        Field {
+            parent: entity_type(entity.lookup()),
             parameters: Vec::new(),
-            target: string_type().wrap_some(),
+            target,
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
             function: name.unchecked_conversion(),
-        })
+        }
+        .wrap_some()
     }
 
     fn field_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -82,13 +94,52 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         _: &TestConfig,
         owner: FieldOwner,
     ) -> Vec<SelectableName> {
-        if owner == FieldOwner::from(root_type().reference()) {
-            "silly".intern().to::<SelectableName>().wrap_vec()
-        } else if owner == FieldOwner::EveryType {
-            "log".intern().to::<SelectableName>().wrap_vec()
-        } else {
-            Vec::new()
+        let names: &[&str] = match owner {
+            FieldOwner::EveryType => &["log"],
+            FieldOwner::Entity(entity) => match entity.lookup() {
+                "Root" => &["silly", "sillyPet"],
+                "SillyPet" => &["shout"],
+                _ => &[],
+            },
+        };
+        names.iter().map(|name| name.intern().to()).collect()
+    }
+
+    fn entity<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        _: &TestConfig,
+        name: EntityName,
+    ) -> Option<Entity> {
+        match name.lookup() {
+            "SillyPet" => Entity::Struct(Struct {
+                id: None,
+                members: BTreeMap::from([
+                    ("name".intern().to(), string_type()),
+                    ("mood".intern().to(), entity_type("SillyMood")),
+                ]),
+            }),
+            "SillyMood" => Entity::Enum(BTreeMap::from([
+                ("Happy".intern().to(), None),
+                ("Hungry".intern().to(), entity_type("SillyFood").wrap_some()),
+            ])),
+            "SillyFood" => Entity::Struct(Struct {
+                id: None,
+                members: BTreeMap::from([("wants".intern().to(), string_type())]),
+            }),
+            _ => return None,
         }
+        .wrap_some()
+    }
+
+    fn entity_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        _: &TestConfig,
+    ) -> Vec<EntityName> {
+        ["SillyPet", "SillyMood", "SillyFood"]
+            .map(|name| name.intern().to())
+            .to_vec()
     }
 
     fn artifact<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -124,6 +175,23 @@ export const {name} = () => applyDirectly({value});
 "
                 )
             }
+            "sillyPet" => format!(
+                "import {{ applyDirectly }} from '@isograph/runtime';
+
+export const {name} = () =>
+  applyDirectly({{
+    name: 'Rex',
+    mood: {{ kind: 'SillyMood.Hungry', value: {{ wants: 'a bone' }} }},
+  }});
+"
+            ),
+            "shout" => format!(
+                "import type {{ SillyPet }} from '../../types';
+
+export const {name} = ({{ self }}: {{ readonly self: SillyPet }}) =>
+  `${{self.name.toUpperCase()}}!`;
+"
+            ),
             _ => return None,
         };
         TypeScriptArtifact(text).wrap_some()
@@ -179,6 +247,10 @@ export const {name} = () => applyDirectly({value});
             })
             .collect()
     }
+}
+
+fn entity_type(name: &str) -> IsoType {
+    IsoType::Entity(EntityType::new(name.intern().to(), Vec::new()))
 }
 
 /// The parent of a field that is defined on every type.

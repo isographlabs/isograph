@@ -27,7 +27,7 @@ use crate::field_declaration::{
     ParameterSignature, field_declaration_diagnostic, parameter_source,
     unparsed_argument_definition,
 };
-use crate::plugin::{Field, PluginExport, PluginFieldId, PluginName, plugin_field};
+use crate::plugin::{Field, PluginExport, PluginFieldId, PluginKeyId, PluginName, plugin_field};
 use crate::resolve_selection::definition_with_key;
 use crate::schema::{SelectableKind, literal_item};
 use crate::{
@@ -40,8 +40,27 @@ use crate::{
 /// first, so the error is at the literal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SelectableDefinitionId {
+    /// A key of a struct that a plugin defines.
+    PluginKey(PluginKeyId),
     Plugin(PluginFieldId),
     Literal(LiteralId),
+}
+
+impl SelectableDefinitionId {
+    pub(crate) fn plugin(self) -> Option<PluginName> {
+        match self {
+            Self::PluginKey(PluginKeyId { plugin, .. })
+            | Self::Plugin(PluginFieldId { plugin, .. }) => plugin.wrap_some(),
+            Self::Literal(_) => None,
+        }
+    }
+
+    pub(crate) fn literal(self) -> Option<LiteralId> {
+        match self {
+            Self::PluginKey(_) | Self::Plugin(_) => None,
+            Self::Literal(literal) => literal.wrap_some(),
+        }
+    }
 }
 
 /// A definition of a selectable, the same for every source. It has no
@@ -270,6 +289,9 @@ fn definition_with_id<TProfile: CompilationProfile>(
     name: SelectableName,
 ) -> Option<SelectableDefinition> {
     match id {
+        SelectableDefinitionId::PluginKey(PluginKeyId { entity, .. }) => {
+            definition_of_key(db, client, entity, name.unchecked_conversion())
+        }
         SelectableDefinitionId::Plugin(id) => plugin_field(db, client, id.plugin, id.owner, name)
             .as_ref()
             .map(|field| definition_of_plugin_field(id.plugin, field)),

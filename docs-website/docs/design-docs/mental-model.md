@@ -75,7 +75,7 @@ To find the entity with a given name, the core asks each source in the list for 
 
 The core does not know what a source reads. A source is not assumed to be a file, a set of files, or a schema document. The iso literals are not privileged: they are one entry in the list, and the core reaches them the way it reaches any other source.
 
-A reference to an entity or a selectable is written in a context, and the context determines the set of sources that the reference can name. The iso literals order their definitions of a name by the text of the path of the source file, then by the position in the file. The definitions with `@readonly`, such as the built-in entities, come before the others. The place of any other source in the order is decided when that source exists. Lookup asks each source in the set, and the rule above applies within the set: the first definition of a name is the definition of the name, and each later definition is an error at that definition. Go to definition on a use of the name lists every definition.
+A reference to an entity or a selectable is written in a context, and the context determines the set of sources that the reference can name. The iso literals order their definitions of a name by the text of the path of the source file, then by the position in the file. The definitions with `@readonly`, such as the built-in entities, come before the others. The definitions of plugins come before all iso literals. Lookup asks each source in the set, and the rule above applies within the set: the first definition of a name is the definition of the name, and each later iso literal is an error at that literal. When more than one plugin defines a name, there is one error in the config, at the value of the plugin that is later there. Go to definition on a use of the name lists the definitions in iso literals.
 
 The set differs between contexts. The set of the application does not contain the source that defines `users`, so the application cannot name `users`. The declaration of `validatedUser` is written in a context whose set does contain that source.
 
@@ -105,7 +105,7 @@ Not designed yet:
 - The form of the information that a provided selectable carries for the execution plan.
 - How the step of a provided selectable that a literal selects receives a value that the compiler computes from the selections under that step. A step that a plugin [adds to a plan](#fn) receives such a value, for example query text, as an argument.
 
-Until the plugin interface exists, no plugin provides an entity or a selectable, and the built-in entities and the iso literals are the only definitions.
+A plugin that is compiled into the compiler can provide entities and selectables.
 
 ## Errors
 

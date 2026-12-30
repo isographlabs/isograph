@@ -212,7 +212,8 @@ fn entity_places<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> LSPRuntimeResult<RangesByFile> {
-    let definition = one_definition(name, entity_definition_locations(db, client, name))?;
+    let definition =
+        one_definition_in_literal(name, entity_definition_locations(db, client, name))?;
     places_in_project(db, client, definition, entity_uses(db, client, name))
 }
 
@@ -226,16 +227,10 @@ fn selectable_places<TProfile: CompilationProfile>(
         .as_ref()
         .map_err(|_| LSPRuntimeError::ExpectedError)?;
     check_parent_type(db, client, parent)?;
-    let definition = one_definition(
+    let definition = one_definition_in_literal(
         written_field_name(db, client, field),
         overlapping_field_definitions(db, client, field, field.selectable),
-    )?
-    .ok_or_else(|| {
-        LSPRuntimeError::RequestFailed(format!(
-            "Cannot rename `{}`, because a plugin defines it.",
-            written_field_name(db, client, field)
-        ))
-    })?;
+    )?;
     let uses = selectable_uses(db, client, field);
     let places = places_in_project(db, client, definition, uses)?;
     check_selections(db, client, uses)?;
@@ -250,7 +245,7 @@ fn variant_places<TProfile: CompilationProfile>(
     name: VariantName,
 ) -> LSPRuntimeResult<RangesByFile> {
     check_parent_entity(db, client, entity).clone()?;
-    let definition = one_definition(
+    let definition = one_definition_in_literal(
         format_args!("{entity}.{name}"),
         variant_definitions(db, client, entity, name),
     )?;
@@ -289,6 +284,19 @@ fn one_definition<T>(
         .wrap_err(),
         None => definition.wrap_ok(),
     }
+}
+
+/// The only one of `definitions`, which are the definitions of `name`. `None`
+/// in `definitions` is a definition in a plugin.
+fn one_definition_in_literal(
+    name: impl Display,
+    definitions: impl Iterator<Item = Option<DefinitionLocation>>,
+) -> LSPRuntimeResult<DefinitionLocation> {
+    one_definition(name.reference(), definitions)?.ok_or_else(|| {
+        LSPRuntimeError::RequestFailed(format!(
+            "Cannot rename `{name}`, because a plugin defines it."
+        ))
+    })
 }
 
 /// The ranges of a name that every file of the project can use.
@@ -731,7 +739,10 @@ fn check_parent_entity<TProfile: CompilationProfile>(
         ))
         .wrap_err();
     }
-    check_edit(db, client, definition.path, definition.span)
+    match definition {
+        Some(definition) => check_edit(db, client, definition.path, definition.span),
+        None => ().wrap_ok(),
+    }
 }
 
 fn check_selections<TProfile: CompilationProfile>(
@@ -800,7 +811,10 @@ fn check_step<TProfile: CompilationProfile>(
                     written_field_name(db, client, key)
                 ))
             })?;
-            check_edit(db, client, definition.path, definition.span)
+            match definition {
+                Some(definition) => check_edit(db, client, definition.path, definition.span),
+                None => ().wrap_ok(),
+            }
         }
         RecordStep::Variant((entity, name)) => check_variant(db, client, entity, name),
     }
@@ -821,19 +835,19 @@ fn check_variant<TProfile: CompilationProfile>(
         })
 }
 
+/// The location is `None` for a definition in a plugin.
 #[memo]
 fn unique_field_definition<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     key: SelectableKey,
-) -> Option<DefinitionLocation> {
+) -> Option<Option<DefinitionLocation>> {
     unique(overlapping_field_definitions(
         db,
         client,
         key,
         key.selectable,
     ))
-    .flatten()
 }
 
 /// The selections and the keys of values that use `new_name` without a

@@ -76,12 +76,16 @@ fn definitions_of_name<TProfile: CompilationProfile>(
             .wrap_some()
     };
     let of_field = |field| selectable_definition_locations(db, client, field).collect::<Vec<_>>();
-    let of_variant =
-        |(entity, name)| variant_definitions(db, client, entity, name).collect::<Vec<_>>();
+    let of_variant = |(entity, name)| {
+        variant_definitions(db, client, entity, name)
+            .flatten()
+            .collect::<Vec<_>>()
+    };
     match node {
         Node::EntityNameWrapper(name) => match type_parameter_for_path(name) {
             Some(parameter) => in_literal(LiteralSpan(parameter.location)),
             None => entity_definition_locations(db, client, name.inner.0)
+                .flatten()
                 .collect::<Vec<_>>()
                 .wrap_some(),
         },
@@ -377,6 +381,23 @@ mod tests {
             "`String`\n\nparameter of `Root.silly`: `text: String`".wrap_some()
         );
         assert_eq!(definition(&db, "src/x.ts", at), []);
+    }
+
+    #[test]
+    fn an_entity_of_a_plugin_has_a_hover_text_and_no_definition() {
+        let text = "iso(`field SillyPet.x { name }`)";
+        let db = db_with_silly_plugin(&[("src/x.ts", text)]);
+        for (name, expected) in [
+            ("SillyPet", "struct **SillyPet**"),
+            ("name", "field **SillyPet.name**: **String**"),
+        ] {
+            let at = position_of(text, name);
+            assert_eq!(
+                hover_text(&db, "src/x.ts", at).as_deref(),
+                expected.wrap_some()
+            );
+            assert_eq!(definition(&db, "src/x.ts", at), []);
+        }
     }
 
     #[test]
@@ -842,21 +863,31 @@ mod tests {
     }
 
     #[test]
-    fn the_references_of_a_field_of_a_plugin_are_its_selections() {
-        let selecting = "iso(`field Root.x { silly }`)";
-        let db = db_with_silly_plugin(&[("src/x.ts", selecting)]);
-        let at = position_of(selecting, "silly");
-        assert_eq!(
-            references_at_lsp_position(db.reference(), client(), source_path("src/x.ts"), at),
-            ReferencesUnderCursor::Target(crate::References {
-                declarations: Vec::new(),
-                references: std::collections::BTreeMap::from([(
-                    source_path("src/x.ts"),
-                    lsp_types::Range::new(at, position_of(selecting, " }`")).wrap_vec()
-                )]),
-            })
-            .wrap_some()
-        );
+    fn the_references_of_a_name_that_a_plugin_defines_are_its_uses() {
+        for (text, name, after) in [
+            ("iso(`field Root.x { silly }`)", "silly", " }`"),
+            ("iso(`field SillyMood.x`)", "SillyMood", ".x"),
+            (
+                "iso(`field SillyMood.x { when Hungry {} }`)",
+                "Hungry",
+                " {}",
+            ),
+        ] {
+            let db = db_with_silly_plugin(&[("src/x.ts", text)]);
+            let at = position_of(text, name);
+            assert_eq!(
+                references_at_lsp_position(db.reference(), client(), source_path("src/x.ts"), at),
+                ReferencesUnderCursor::Target(crate::References {
+                    declarations: Vec::new(),
+                    references: std::collections::BTreeMap::from([(
+                        source_path("src/x.ts"),
+                        lsp_types::Range::new(at, position_of(text, after)).wrap_vec()
+                    )]),
+                })
+                .wrap_some(),
+                "{name}"
+            );
+        }
     }
 
     #[test]

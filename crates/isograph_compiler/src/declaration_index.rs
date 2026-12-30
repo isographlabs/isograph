@@ -9,8 +9,8 @@ use prelude::Postfix;
 
 use crate::directive_set::readonly_directive_of;
 use crate::entity_definition::EntityDefinitionId;
-use crate::plugin::{plugin_definitions, plugin_field, plugin_field_names, plugin_names};
-use crate::schema::declared_keys;
+use crate::plugin::{plugin_definition_names, plugin_definitions, plugin_entity, plugin_names};
+use crate::schema::{declared_keys, entity_names};
 use crate::selectable_definition::SelectableDefinitionId;
 use crate::type_parameter_for_path::parameters;
 use crate::{
@@ -21,7 +21,7 @@ use crate::{
 /// The literals that define each name, in path order and then in the order of
 /// the file. The definitions of an entity are in the order of
 /// `EntityDefinitionId`. A struct defines its own name and the names of its
-/// members. Only the first definition of a struct defines members.
+/// members. Only the first literal of a struct defines members.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct DeclarationIndex {
     pub entities: BTreeMap<EntityName, BTreeSet<EntityDefinitionId>>,
@@ -78,11 +78,12 @@ pub(crate) fn definitions_of_entity<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> BTreeSet<EntityDefinitionId> {
-    declaration_index(db, client)
-        .entities
-        .get(name.reference())
-        .cloned()
-        .unwrap_or_default()
+    let literals = declaration_index(db, client).entities.get(name.reference());
+    plugin_names(db)
+        .filter(|plugin| plugin_entity(db, client, plugin.dereference(), name).is_some())
+        .map(EntityDefinitionId::Plugin)
+        .chain(literals.into_iter().flatten().copied())
+        .collect()
 }
 
 /// The definitions of `name` on `owner` or on a type parameter.
@@ -94,14 +95,16 @@ pub(crate) fn definitions_of_name<TProfile: CompilationProfile>(
     name: SelectableName,
 ) -> BTreeSet<SelectableDefinitionId> {
     let index = declaration_index(db, client);
-    let literals = [owner, FieldOwner::EveryType]
+    let owners = [owner, FieldOwner::EveryType];
+    let literals = owners
         .into_iter()
         .filter_map(|owner| index.fields.get(owner.reference())?.get(name.reference()))
         .flatten()
         .copied()
         .map(SelectableDefinitionId::Literal);
-    plugin_definitions(db, client, owner, name)
-        .map(SelectableDefinitionId::Plugin)
+    owners
+        .into_iter()
+        .flat_map(|owner| plugin_definitions(db, client, owner, name))
         .chain(literals)
         .collect()
 }
@@ -113,12 +116,10 @@ pub(crate) fn field_names<TProfile: CompilationProfile>(
     client: ClientId,
     owner: FieldOwner,
 ) -> BTreeSet<SelectableName> {
-    let in_plugins =
-        plugin_names(db).flat_map(|plugin| plugin_field_names(db, client, plugin, owner));
     field_names_in_literals(db, client, owner)
         .iter()
-        .chain(in_plugins)
         .copied()
+        .chain(plugin_definition_names(db, client, owner))
         .collect()
 }
 
@@ -147,7 +148,7 @@ pub(crate) fn field_owners<TProfile: CompilationProfile>(
     fields.keys().copied().collect()
 }
 
-/// What has a field called `name`. Asks each plugin about each declared entity.
+/// What has a field called `name`. Asks each plugin about each entity.
 #[memo]
 pub(crate) fn owners_defining<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -160,12 +161,13 @@ pub(crate) fn owners_defining<TProfile: CompilationProfile>(
         .iter()
         .filter(|(_, names)| names.contains_key(name.reference()))
         .map(|(owner, _)| owner.dereference());
-    let entities = index.entities.keys().copied().map(FieldOwner::Entity);
+    let entities = entity_names(db, client).iter().copied();
     entities
+        .map(FieldOwner::Entity)
         .chain([FieldOwner::EveryType])
         .filter(|owner| {
-            plugin_names(db)
-                .any(|plugin| plugin_field(db, client, plugin, owner.dereference(), name).is_some())
+            let mut definitions = plugin_definitions(db, client, owner.dereference(), name);
+            definitions.next().is_some()
         })
         .chain(in_literals)
         .collect()
@@ -203,11 +205,11 @@ fn entity_names_by_lowercase_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> BTreeMap<EntityName, BTreeSet<EntityName>> {
-    let names = declaration_index(db, client).entities.keys().copied();
+    let names = entity_names(db, client).iter().copied();
     names_by_key(names.map(|name| (lowercase(name), name)))
 }
 
-/// The names of the declared entities that are `name` when case is ignored.
+/// The names of the entities that are `name` when case is ignored.
 /// Empty when none of them differs from `name`.
 #[memo]
 pub(crate) fn entity_names_ignoring_case<TProfile: CompilationProfile>(
