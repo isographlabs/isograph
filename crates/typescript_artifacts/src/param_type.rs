@@ -250,7 +250,7 @@ fn read_type<TProfile: CompilationProfile>(
             imports.identifier(LocalName::Generated("ReadonlyArray"))?,
             on_record(imports)?.wrap_vec(),
         ),
-        SelectableFunction::Attached | SelectableFunction::Plugin => {
+        SelectableFunction::Attached | SelectableFunction::Plugin(..) => {
             let mut args = imports.type_arguments(owner, selection.type_arguments.as_slice())?;
             args.push(on_record(imports)?);
             let read = LocalName::Import(ImportedName::Read(selection.name));

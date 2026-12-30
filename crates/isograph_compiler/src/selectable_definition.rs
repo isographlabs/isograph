@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, SelectableName, ValueKeyName,
-    VariableName,
+    ConstExportName, DescriptionValue, Diagnostic, DiagnosticResult, EntityName, SelectableName,
+    ValueKeyName, VariableName,
 };
 use indexmap::{IndexSet, set::Slice};
 use iso_types::{ARRAY, EntityType, IsoType, TypeParameterName, match_parent};
@@ -27,12 +27,12 @@ use crate::field_declaration::{
     ParameterSignature, field_declaration_diagnostic, parameter_source,
     unparsed_argument_definition,
 };
-use crate::plugin::{Field, PluginFieldId, plugin_field};
+use crate::plugin::{Field, PluginFieldId, PluginName, plugin_field};
 use crate::resolve_selection::definition_with_key;
 use crate::schema::{SelectableKind, literal_item};
 use crate::{
-    ArgumentDefinition, ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb,
-    LiteralId, ParameterSource, SelectableKey, written_field_name,
+    ArgumentDefinition, ClientId, CompilationProfile, FieldOwner, IsographDb, LiteralId,
+    ParameterSource, SelectableKey, written_field_name,
 };
 
 /// Where a selectable is defined. The order is the order of the definitions:
@@ -85,8 +85,8 @@ pub enum SelectableFunction {
     SelectMember,
     /// Reads the member. Each item of its value is a record.
     SelectListMember,
-    /// A function of the plugin.
-    Plugin,
+    /// The plugin that defines the selectable, and the name of the function.
+    Plugin(PluginName, ConstExportName),
 }
 
 fn definition_of_literal(declaration: &SelectableDeclaration) -> SelectableDefinition {
@@ -163,9 +163,7 @@ fn definition_of_key<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-fn definition_of_plugin_field<THostLanguage: HostLanguage>(
-    field: &Field<THostLanguage>,
-) -> SelectableDefinition {
+fn definition_of_plugin_field(plugin: PluginName, field: &Field) -> SelectableDefinition {
     let parameters = field.parameters.iter();
     let parameters = parameters
         .map(|parameter| {
@@ -189,7 +187,7 @@ fn definition_of_plugin_field<THostLanguage: HostLanguage>(
         target: field.target.clone().map(Ok),
         directive_set: field.directive_set.wrap_ok(),
         description: None,
-        function: SelectableFunction::Plugin,
+        function: SelectableFunction::Plugin(plugin, field.function),
     }
 }
 
@@ -271,7 +269,7 @@ fn definition_with_id<TProfile: CompilationProfile>(
     match id {
         SelectableDefinitionId::Plugin(id) => plugin_field(db, client, id.plugin, id.owner, name)
             .as_ref()
-            .map(definition_of_plugin_field),
+            .map(|field| definition_of_plugin_field(id.plugin, field)),
         SelectableDefinitionId::Literal(literal) => match literal_item(db, literal)?.item {
             IsoLiteralItem::Selectable(field) => definition_of_literal(field).wrap_some(),
             IsoLiteralItem::Entity(entity) => {
@@ -567,7 +565,7 @@ pub fn field_target<TProfile: CompilationProfile>(
         }
         SelectableFunction::Attached
         | SelectableFunction::SelectMember
-        | SelectableFunction::Plugin => target,
+        | SelectableFunction::Plugin(..) => target,
     };
     definition.checked(db, client, record).wrap_some()
 }

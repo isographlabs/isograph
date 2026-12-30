@@ -272,7 +272,7 @@ pub fn field_self<TProfile: CompilationProfile>(
         SelectableFunction::SelectMember | SelectableFunction::SelectListMember => {
             return FieldSelf::Record(record).wrap_ok();
         }
-        SelectableFunction::Attached | SelectableFunction::Plugin => {}
+        SelectableFunction::Attached | SelectableFunction::Plugin(..) => {}
     }
     match id_member(db, client, record.name())
         .clone_err()?

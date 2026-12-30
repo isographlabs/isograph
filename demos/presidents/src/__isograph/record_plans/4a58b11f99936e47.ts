@@ -9,7 +9,7 @@ import {
   birthplace as President__birthplace__resolver,
   funFact as President__funFact__resolver,
 } from '../../data-layer/fields.ts';
-import { log as every_type__log__resolver } from '../plugins/test/0ec497607250a342/log';
+import { log as every_type__log__resolver } from '../plugins/test/log';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {

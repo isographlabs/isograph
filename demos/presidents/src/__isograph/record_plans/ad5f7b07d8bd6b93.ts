@@ -7,7 +7,7 @@ import type {
 } from '@isograph/runtime';
 import { readFields } from '@isograph/runtime';
 import { presidentsConnection as Root__presidentsConnection__resolver } from '../../data-layer/fields.ts';
-import { log as every_type__log__resolver } from '../plugins/test/0ec497607250a342/log';
+import { log as every_type__log__resolver } from '../plugins/test/log';
 import record_plan__75e40cf07a2a91aa from './75e40cf07a2a91aa';
 
 let recordPlan: NestedPlan | null = null;

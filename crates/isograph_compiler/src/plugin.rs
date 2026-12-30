@@ -3,7 +3,7 @@ use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, FileSpan,
+    AbsolutePath, ConstExportName, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, FileSpan,
     RelativePathToSourceFile, SelectableName, VariableName,
     relative_path_from_absolute_and_working_directory,
 };
@@ -17,12 +17,11 @@ use crate::database::DiskFile;
 use crate::declaration::check_type;
 use crate::declaration_index::{lowercase, names_by_key};
 use crate::project_config::{compiler_config, config_directory};
-use crate::resolve_selection::definition_with_key;
-use crate::selectable_definition::{SelectableDefinitionId, type_parameters_in};
+use crate::selectable_definition::type_parameters_in;
 use crate::{
     ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, LoadablePlanKey,
-    ParameterSource, PlanIndex, PlanStep, SelectableDeclarationDirectiveSet, SelectableKey,
-    StepIndex, entity_names,
+    ParameterSource, PlanIndex, PlanStep, SelectableDeclarationDirectiveSet, StepIndex,
+    entity_names,
 };
 
 /// An extension of the compiler that is compiled into the binary.
@@ -30,9 +29,10 @@ use crate::{
 /// `field` and `field_names` must not look up fields, neither directly nor
 /// through another function, because Pico panics on the cycle. They can read
 /// the text of files, `entity_names`, `entity_body` and
-/// `named_type_parameters`. `errors` can also look up fields. It must not read
-/// the errors of the project, neither directly nor through another function,
-/// because that is a cycle too. Examples are `compiler_errors_in_file` and
+/// `named_type_parameters`. `artifact`, `additions` and `errors` can also look
+/// up fields. `errors` must not read the errors of the project, neither
+/// directly nor through another function, because that is a cycle too. Examples
+/// are `compiler_errors_in_file` and
 /// `IsographDb::editor_buffer_paths_of_client`.
 pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     /// The key of the plugin in the section `plugins` of the config. A plugin
@@ -58,7 +58,7 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         config: &Self::Config,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field<THostLanguage>>;
+    ) -> Option<Field>;
 
     /// Every name for which `field` returns a field on `owner`. The compiler
     /// finds conflicts and wrong targets only in the fields with these names.
@@ -68,6 +68,17 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         config: &Self::Config,
         owner: FieldOwner,
     ) -> Vec<SelectableName>;
+
+    /// The generated file with the function `name`, which is the `function` of a
+    /// field of the plugin. The compiler asks for it only if a literal selects
+    /// such a field or a step of a plan constructs one. `None` if the plugin has
+    /// no function `name`.
+    fn artifact<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &Self::Config,
+        name: ConstExportName,
+    ) -> Option<THostLanguage::Artifact>;
 
     /// The errors in `path`, which is one of `files`. The compiler asks for them
     /// only when it collects the errors of files, and not to resolve a
@@ -120,7 +131,7 @@ pub struct Addition {
 /// A field that a plugin adds to the project. A selection reads it like a
 /// `field`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Field<THostLanguage: HostLanguage> {
+pub struct Field {
     pub parent: IsoType,
     /// In the order in which a selection passes the arguments.
     pub parameters: Vec<FieldParameter>,
@@ -128,16 +139,11 @@ pub struct Field<THostLanguage: HostLanguage> {
     pub target: Option<IsoType>,
     /// `Disposable` is `@disposable` in a `field` literal.
     pub directive_set: SelectableDeclarationDirectiveSet,
-    /// The function that constructs the value of the field. It receives an
-    /// object with three keys. `self` is the ID of the record if the entity has
-    /// a key with `@id`, and otherwise the record. `data` is `null`, and
-    /// `parameters` has the value of each parameter under its name. TypeScript
-    /// does not check that the function accepts this object. With a `target`,
-    /// it returns what the function of a literal with `to` returns, such as
-    /// `applyDirectly(value)`. Neither the compiler nor TypeScript checks that
-    /// it returns a record of the type `target`. The function of a disposable
-    /// field returns a pair of that value and a cleanup function.
-    pub function: THostLanguage::Artifact,
+    /// The function that constructs the value of the field. `Plugin::artifact`
+    /// returns the file with this name. The fields of a plugin with one name
+    /// here share one file and one function, also fields on different
+    /// entities. Two functions need two names that differ in more than case.
+    pub function: ConstExportName,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -181,7 +187,7 @@ pub trait ConfiguredPlugin<TProfile: CompilationProfile> {
         client: ClientId,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field<TProfile::HostLanguage>>;
+    ) -> Option<Field>;
 
     fn field_names(
         &self,
@@ -189,6 +195,13 @@ pub trait ConfiguredPlugin<TProfile: CompilationProfile> {
         client: ClientId,
         owner: FieldOwner,
     ) -> Vec<SelectableName>;
+
+    fn artifact(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        name: ConstExportName,
+    ) -> Option<<TProfile::HostLanguage as HostLanguage>::Artifact>;
 
     fn errors(
         &self,
@@ -237,7 +250,7 @@ impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile>
         client: ClientId,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field<TProfile::HostLanguage>> {
+    ) -> Option<Field> {
         TPlugin::field(db, client, self.0.reference(), owner, name)
     }
 
@@ -248,6 +261,15 @@ impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile>
         owner: FieldOwner,
     ) -> Vec<SelectableName> {
         TPlugin::field_names(db, client, self.0.reference(), owner)
+    }
+
+    fn artifact(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        name: ConstExportName,
+    ) -> Option<<TProfile::HostLanguage as HostLanguage>::Artifact> {
+        TPlugin::artifact(db, client, self.0.reference(), name)
     }
 
     fn errors(
@@ -447,7 +469,7 @@ pub(crate) fn plugin_field<TProfile: CompilationProfile>(
     plugin: PluginName,
     owner: FieldOwner,
     name: SelectableName,
-) -> Option<Field<TProfile::HostLanguage>> {
+) -> Option<Field> {
     let config = plugin_config(db, plugin).as_ref().ok()?.as_ref()?;
     config
         .plugin
@@ -553,21 +575,16 @@ pub fn additions<TProfile: CompilationProfile>(
         .map(|additions| additions.into_iter().flatten().copied())
 }
 
-/// The function of `field` and the plugin that defines `field`. `None` if no
-/// plugin defines it.
-pub fn plugin_function<TProfile: CompilationProfile>(
+/// The file with the function `name` of `plugin`. `None` if the plugin has no
+/// such function, is off, or has a config that is not valid.
+pub fn plugin_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    field: SelectableKey,
-) -> Option<(
-    PluginName,
-    &<TProfile::HostLanguage as HostLanguage>::Artifact,
-)> {
-    let SelectableDefinitionId::Plugin(id) = definition_with_key(db, client, field)? else {
-        return None;
-    };
-    let definition = plugin_field(db, client, id.plugin, id.owner, field.selectable).as_ref()?;
-    (id.plugin, definition.function.reference()).wrap_some()
+    plugin: PluginName,
+    name: ConstExportName,
+) -> Option<<TProfile::HostLanguage as HostLanguage>::Artifact> {
+    let config = plugin_config(db, plugin).as_ref().ok()?.as_ref()?;
+    config.plugin.artifact(db, client, name)
 }
 
 /// The plugins that define each field. The key has the parent and the name of the

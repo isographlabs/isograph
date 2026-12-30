@@ -1,6 +1,8 @@
 use std::path::PathBuf;
 
-use common_lang_types::{Diagnostic, FileSpan, RelativePathToSourceFile, SelectableName};
+use common_lang_types::{
+    ConstExportName, Diagnostic, FileSpan, RelativePathToSourceFile, SelectableName,
+};
 use graphql_schema_parser::{ParsedSchema, parse_schema};
 use isograph_compiler::{
     ClientId, CompilationProfile, Field, FieldOwner, HostLanguage, IsographDb, Plugin,
@@ -40,7 +42,7 @@ impl<THostLanguage: HostLanguage> Plugin<THostLanguage> for GraphQLPlugin {
         _: &GraphQLConfig,
         _: FieldOwner,
         _: SelectableName,
-    ) -> Option<Field<THostLanguage>> {
+    ) -> Option<Field> {
         None
     }
 
@@ -51,6 +53,15 @@ impl<THostLanguage: HostLanguage> Plugin<THostLanguage> for GraphQLPlugin {
         _: FieldOwner,
     ) -> Vec<SelectableName> {
         Vec::new()
+    }
+
+    fn artifact<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        _: &GraphQLConfig,
+        _: ConstExportName,
+    ) -> Option<THostLanguage::Artifact> {
+        None
     }
 
     fn errors<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(

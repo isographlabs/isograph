@@ -8,8 +8,7 @@ use iso_calls::LoadableHash;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_compiler::{
     ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, SelectableFunction,
-    SelectableKey, field_declaration_diagnostic, field_function, field_type_parameters,
-    parent_type_parameters, plugin_function,
+    SelectableKey, field_function, field_type_parameters, parent_type_parameters,
 };
 use prelude::{ErrClone, Postfix};
 
@@ -18,7 +17,7 @@ use crate::iso_type::typescript_entity_type;
 use crate::module::TypeParam;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
-    DISPOSABLE_TYPES, FieldArtifact, GeneratedModule, ITEM_CLEANUP_PAIR, PROPERTY_KEY,
+    DISPOSABLE_TYPES, FieldArtifact, GeneratedModule, ITEM_CLEANUP_PAIR, PROPERTY_KEY, PluginFile,
     READONLY_ARRAY, RECORD, RESOLVER, RETURN_TYPE, RUNTIME, RecordPlanHash, constructed_field_name,
     entity_alias, field_type_name, loadable_import_name, read_name, record_plan_alias,
     resolver_alias,
@@ -592,11 +591,11 @@ where
     TProfile::HostLanguage:
         HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
-    if field_function(db, client, field).clone_err()? == SelectableFunction::Plugin.reference() {
-        let (plugin, function) = plugin_function(db, client, field)
-            .ok_or_else(|| field_declaration_diagnostic(field))?;
-        let module = GeneratedModule::of_plugin(plugin, function);
-        return (relative_module(importer, module), function.name).wrap_ok();
+    if let SelectableFunction::Plugin(plugin, function) =
+        field_function(db, client, field).clone_err()?.dereference()
+    {
+        let module = GeneratedModule::Plugins(PluginFile { plugin, function });
+        return (relative_module(importer, module), function).wrap_ok();
     }
     let export = field_export(db, client, field).clone_err()?;
     (source_module(db, importer, export.path)?, export.name).wrap_ok()

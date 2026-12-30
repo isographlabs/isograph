@@ -2,8 +2,9 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, EntityName, LoadableText,
-    RelativePathToSourceFile, SelectableName, relative_path_from_absolute_and_working_directory,
+    AbsolutePath, ConstExportName, CurrentWorkingDirectory, Diagnostic, DiagnosticResult,
+    EntityName, LoadableText, RelativePathToSourceFile, SelectableName,
+    relative_path_from_absolute_and_working_directory,
 };
 use indexmap::IndexSet;
 use indexmap::set::Slice;
@@ -171,7 +172,7 @@ fn set_files(db: &mut IsographDb<TestProfile>, files: &[(&str, &str)]) {
 #[derive(Deserialize)]
 pub(crate) struct TestFields(Vec<(String, String)>);
 
-fn test_field((parent, header): &(String, String)) -> (SelectableName, Field<TestHostLanguage>) {
+fn test_field((parent, header): &(String, String)) -> (SelectableName, Field) {
     let (header, directive_set) = header.strip_suffix(" @disposable").map_or(
         (
             header.as_str(),
@@ -212,7 +213,7 @@ fn test_field((parent, header): &(String, String)) -> (SelectableName, Field<Tes
         parameters: parameters.collect(),
         target: target.map(parent_type),
         directive_set,
-        function: (),
+        function: name.intern().to(),
     };
     (name.intern().to(), field)
 }
@@ -259,7 +260,7 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
         config: &TestFields,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field<TestHostLanguage>> {
+    ) -> Option<Field> {
         PLUGIN_LOOKUPS.set(PLUGIN_LOOKUPS.get() + 1);
         config
             .0
@@ -286,6 +287,15 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
         _: RelativePathToSourceFile,
     ) -> Vec<Diagnostic<FileSpan>> {
         Vec::new()
+    }
+
+    fn artifact<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        _: &TestFields,
+        _: ConstExportName,
+    ) -> Option<()> {
+        None
     }
 }
 

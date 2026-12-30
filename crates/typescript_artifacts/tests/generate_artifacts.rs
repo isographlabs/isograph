@@ -1,22 +1,26 @@
 use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, FileSpan,
+    AbsolutePath, ConstExportName, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, FileSpan,
     RelativePathToSourceFile, SelectableName, relative_path_from_absolute_and_working_directory,
 };
 use indexmap::set::Slice;
+use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
     Addition, ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText,
     EmptyDirectiveSet, Field, FieldOwner, FieldParameter, HostLanguage, IsoType, IsographDb,
     LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin,
-    SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, field_step, reached_plans,
+    SelectableDeclarationDirectiveSet, SelectableFunction, SelectableKey, StepIndex,
+    field_function, field_step, reached_plans, selected_plugin_fields,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
+use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use sha2::{Digest, Sha256};
 use typescript_artifacts::TypeScriptArtifact;
@@ -52,11 +56,11 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         config: &Self::Config,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field<TypeScriptHostLanguage>> {
+    ) -> Option<Field> {
         let FieldOwner::Entity(entity) = owner else {
             return None;
         };
-        let (function, contents) = config.get(format!("{entity}.{name}").as_str())?;
+        let (function, _) = config.get(format!("{entity}.{name}").as_str())?;
         let parameters = [
             ("parameter", ParameterSource::Caller),
             ("global", ParameterSource::Global),
@@ -77,10 +81,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             parameters: parameters.collect(),
             target: None,
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
-            function: TypeScriptArtifact {
-                name: function.intern().to(),
-                contents: contents.clone(),
-            },
+            function: function.intern().to(),
         }
         .wrap_some()
     }
@@ -92,6 +93,18 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         _: FieldOwner,
     ) -> Vec<SelectableName> {
         Vec::new()
+    }
+
+    fn artifact<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        config: &Self::Config,
+        name: ConstExportName,
+    ) -> Option<TypeScriptArtifact> {
+        config
+            .values()
+            .find(|(function, _)| function == name.lookup())
+            .map(|(_, contents)| TypeScriptArtifact(contents.clone()))
     }
 
     fn errors<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -189,10 +202,14 @@ fn project(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
 /// `fields` is the config of `TestPlugin`.
 fn project_with_plugin(fields: &str, contents: &str) -> IsographDb<TestProfile> {
     let mut db = sources(&[(HOME_PAGE, contents)]);
+    set_plugin_config(&mut db, fields);
+    db
+}
+
+fn set_plugin_config(db: &mut IsographDb<TestProfile>, fields: &str) {
     db.set(ConfigFile::Readable(ConfigText::Json(format!(
         r#"{{"source_files":["src/**"],"output_directory":"src","plugins":{{"test":{fields}}}}}"#
     ))));
-    db
 }
 
 /// The generated files in the folder `plugins`.
@@ -2365,7 +2382,7 @@ fn a_selected_field_of_a_plugin_imports_its_function_from_a_file_of_the_plugin()
     assert_eq!(
         plugin_files(artifacts.as_slice()),
         [(
-            "plugins/test/3594bb4219e4c4f9/constructSilly.ts",
+            "plugins/test/constructSilly.ts",
             "export const constructSilly = () => 1;\n"
         )]
     );
@@ -2374,7 +2391,7 @@ fn a_selected_field_of_a_plugin_imports_its_function_from_a_file_of_the_plugin()
             artifacts.as_slice(),
             "entities/Root/fields/silly/output_type.ts"
         ),
-        "import type { constructSilly as resolver } from '../../../../plugins/test/3594bb4219e4c4f9/constructSilly';
+        "import type { constructSilly as resolver } from '../../../../plugins/test/constructSilly';
 
 export type Root__silly__output_type = ReturnType<typeof resolver>;
 "
@@ -2382,7 +2399,7 @@ export type Root__silly__output_type = ReturnType<typeof resolver>;
     let plan = plan_of_loadable(artifacts.as_slice(), "fn() => silly");
     position(
         plan,
-        "import { constructSilly as Root__silly__resolver } from '../plugins/test/3594bb4219e4c4f9/constructSilly';",
+        "import { constructSilly as Root__silly__resolver } from '../plugins/test/constructSilly';",
     );
     position(plan, "field: Root__silly__resolver,");
 }
@@ -2406,11 +2423,11 @@ fn a_field_that_selects_a_field_of_a_plugin_imports_a_generated_output_type() {
             artifacts.as_slice(),
             "entities/Root/fields/silly/output_type.ts",
         ),
-        "from '../../../../plugins/test/b4f99a6ad10a800a/silly';",
+        "from '../../../../plugins/test/silly';",
     );
     assert_eq!(
         plugin_files(artifacts.as_slice()),
-        [("plugins/test/b4f99a6ad10a800a/silly.ts", "")]
+        [("plugins/test/silly.ts", "")]
     );
 }
 
@@ -2452,19 +2469,31 @@ fn the_function_of_a_field_of_a_plugin_receives_its_arguments_and_its_globals() 
     );
 }
 
+static FUNCTION_READS: AtomicUsize = AtomicUsize::new(0);
+
+#[memo]
+fn function_of_a_selected_field(db: &IsographDb<TestProfile>) -> Option<ConstExportName> {
+    FUNCTION_READS.fetch_add(1, Ordering::SeqCst);
+    let field = selected_plugin_fields(db, CLIENT).first()?;
+    match field_function(db, CLIENT, field.dereference()) {
+        Ok(SelectableFunction::Plugin(_, function)) => function.dereference().wrap_some(),
+        Ok(_) | Err(_) => None,
+    }
+}
+
 #[test]
-fn two_functions_of_a_plugin_with_the_same_name_and_different_contents_have_two_files() {
-    let db = project_with_plugin(
-        r#"{ "Root.a": ["silly", ""], "Root.b": ["silly", "other"] }"#,
-        "iso(`fn() => { a, b }`);",
+fn an_edit_of_the_text_of_a_function_does_not_run_a_reader_of_its_field_again() {
+    let mut db = project_with_plugin(
+        r#"{ "Root.silly": ["silly", ""] }"#,
+        "iso(`fn() => silly`);",
     );
     assert_eq!(
-        plugin_files(artifacts_of(db.reference()).as_slice()),
-        [
-            ("plugins/test/b4f99a6ad10a800a/silly.ts", ""),
-            ("plugins/test/d8f91ae9c4119f55/silly.ts", "other"),
-        ]
+        function_of_a_selected_field(db.reference()),
+        &"silly".intern().to::<ConstExportName>().wrap_some()
     );
+    set_plugin_config(&mut db, r#"{ "Root.silly": ["silly", "other"] }"#);
+    function_of_a_selected_field(db.reference());
+    assert_eq!(FUNCTION_READS.load(Ordering::SeqCst), 1);
 }
 
 #[test]

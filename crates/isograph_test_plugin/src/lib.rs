@@ -1,7 +1,10 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, RelativePathToSourceFile, SelectableName};
+use common_lang_types::{
+    ConstExportName, Diagnostic, DiagnosticResult, RelativePathToSourceFile, SelectableName,
+};
+use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
     Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
@@ -15,18 +18,6 @@ use prelude::{ErrClone, Postfix};
 use serde::Deserialize;
 use span::Span;
 use typescript_artifacts::TypeScriptArtifact;
-
-const LOG: &str = "type Input = {
-  readonly self: { readonly id?: unknown } | null;
-  readonly parameters: { readonly text: string };
-};
-
-export const log = ({ self, parameters: { text } }: Input) => {
-  const subject = self?.id == null ? text : `${text} ${self.id}`;
-  console.log(`created ${subject}`);
-  return [text, () => console.log(`destroyed ${subject}`)] as const;
-};
-";
 
 /// Defines the field `Root.silly to String`, whose value is the text of a file,
 /// and the field `T.log(text: String) @disposable`, which prints its argument
@@ -52,12 +43,12 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
     }
 
     fn field<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        config: &TestConfig,
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        _: &TestConfig,
         _: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field<TypeScriptHostLanguage>> {
+    ) -> Option<Field> {
         if name == "log" {
             return Field {
                 parent: every_type(),
@@ -71,31 +62,16 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                 directive_set: SelectableDeclarationDirectiveSet::Disposable(
                     DisposableDirectiveSet::default(),
                 ),
-                function: TypeScriptArtifact {
-                    name: name.unchecked_conversion(),
-                    contents: LOG.to_owned(),
-                },
+                function: name.unchecked_conversion(),
             }
             .wrap_some();
         }
-        (name == "silly").to_option().map(|()| {
-            let path = plugin_file(db, config.file.as_path());
-            let text = file_contents(db, client, path)
-                .as_deref()
-                .unwrap_or_default();
-            let value = serde_json::Value::from(text);
-            Field {
-                parent: root_type(),
-                parameters: Vec::new(),
-                target: string_type().wrap_some(),
-                directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
-                function: TypeScriptArtifact {
-                    name: name.unchecked_conversion(),
-                    contents: format!(
-                        "import {{ applyDirectly }} from '@isograph/runtime';\n\nexport const silly = () => applyDirectly({value});\n"
-                    ),
-                },
-            }
+        (name == "silly").to_option().map(|()| Field {
+            parent: root_type(),
+            parameters: Vec::new(),
+            target: string_type().wrap_some(),
+            directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+            function: name.unchecked_conversion(),
         })
     }
 
@@ -112,6 +88,44 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         } else {
             Vec::new()
         }
+    }
+
+    fn artifact<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &TestConfig,
+        name: ConstExportName,
+    ) -> Option<TypeScriptArtifact> {
+        let text = match name.lookup() {
+            "log" => format!(
+                "type Input = {{
+  readonly self: {{ readonly id?: unknown }} | null;
+  readonly parameters: {{ readonly text: string }};
+}};
+
+export const {name} = ({{ self, parameters: {{ text }} }}: Input) => {{
+  const subject = self?.id == null ? text : `${{text}} ${{self.id}}`;
+  console.log(`created ${{subject}}`);
+  return [text, () => console.log(`destroyed ${{subject}}`)] as const;
+}};
+"
+            ),
+            "silly" => {
+                let path = plugin_file(db, config.file.as_path());
+                let text = file_contents(db, client, path)
+                    .as_deref()
+                    .unwrap_or_default();
+                let value = serde_json::Value::from(text);
+                format!(
+                    "import {{ applyDirectly }} from '@isograph/runtime';
+
+export const {name} = () => applyDirectly({value});
+"
+                )
+            }
+            _ => return None,
+        };
+        TypeScriptArtifact(text).wrap_some()
     }
 
     fn errors<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(

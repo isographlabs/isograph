@@ -266,7 +266,8 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use common_lang_types::{
-        ArtifactFolder, Diagnostic, FileSpan, RelativePathToSourceFile, SelectableName,
+        ArtifactFolder, ConstExportName, Diagnostic, FileSpan, RelativePathToSourceFile,
+        SelectableName,
     };
     use intern::Lookup;
     use pico::Database;
@@ -386,7 +387,7 @@ mod tests {
             _: &Self::Config,
             _: FieldOwner,
             _: SelectableName,
-        ) -> Option<Field<TestHostLanguage>> {
+        ) -> Option<Field> {
             None
         }
 
@@ -397,6 +398,15 @@ mod tests {
             _: FieldOwner,
         ) -> Vec<SelectableName> {
             Vec::new()
+        }
+
+        fn artifact<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
+            _: &IsographDb<TProfile>,
+            _: ClientId,
+            _: &Self::Config,
+            _: ConstExportName,
+        ) -> Option<()> {
+            None
         }
 
         fn errors<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(

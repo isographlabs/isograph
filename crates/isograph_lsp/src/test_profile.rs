@@ -1,8 +1,8 @@
 use std::path::PathBuf;
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, Diagnostic, FileSpan, RelativePathToSourceFile,
-    SelectableName, relative_path_from_absolute_and_working_directory,
+    AbsolutePath, ConstExportName, CurrentWorkingDirectory, Diagnostic, FileSpan,
+    RelativePathToSourceFile, SelectableName, relative_path_from_absolute_and_working_directory,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
@@ -87,7 +87,7 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         (): &(),
         _: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field<TypeScriptHostLanguage>> {
+    ) -> Option<Field> {
         (name.lookup() == "silly").to_option().map(|()| Field {
             parent: root_type(),
             parameters: FieldParameter {
@@ -98,10 +98,7 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
             .wrap_vec(),
             target: string_type().wrap_some(),
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
-            function: TypeScriptArtifact {
-                name: name.unchecked_conversion(),
-                contents: String::new(),
-            },
+            function: name.unchecked_conversion(),
         })
     }
 
@@ -112,6 +109,15 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         _: FieldOwner,
     ) -> Vec<SelectableName> {
         Vec::new()
+    }
+
+    fn artifact<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        (): &(),
+        _: ConstExportName,
+    ) -> Option<TypeScriptArtifact> {
+        None
     }
 
     fn errors<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(

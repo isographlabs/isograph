@@ -19,9 +19,9 @@ use std::collections::BTreeSet;
 
 use common_lang_types::{ConstExportName, DiagnosticResult};
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, SelectableFunction,
-    SelectableKey, declared_field_keys, field_declaration_diagnostic, field_function,
-    loadable_literals, plugin_function, selected_plugin_fields,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, PluginName,
+    SelectableFunction, declared_field_keys, field_function, loadable_literals, plugin_artifact,
+    selected_plugin_fields,
 };
 use pico::MemoRef;
 use pico_macros::memo;
@@ -29,7 +29,7 @@ use prelude::{ErrClone, Postfix};
 
 pub use crate::loadable::{loadable_function_type_text, loadable_path};
 use crate::module::TypeScriptModule;
-use crate::names::{GeneratedFile, GeneratedModule};
+use crate::names::{GeneratedFile, GeneratedModule, PluginFile};
 
 const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true,\n        \"allowImportingTsExtensions\": true,\n        \"noEmit\": true\n    }\n}\n";
 
@@ -42,14 +42,19 @@ pub enum TypeScriptLiteralContext {
     Unknown,
 }
 
-/// A generated file that exports a function.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TypeScriptArtifact {
-    /// The name of the file and of its export. Two artifacts with one name and
-    /// different contents are two files.
-    pub name: ConstExportName,
-    pub contents: String,
-}
+/// The text of a generated file, which exports a function under the name of the
+/// file. The function constructs the value of a field from an object with three
+/// keys. `self` is the ID of the record if the entity has a key with `@id`, and
+/// otherwise the record. `data` is `null`, and `parameters` has the value of
+/// each parameter under its name. The function returns what the function of a
+/// `field` literal with the same target and directives returns, such as
+/// `applyDirectly(value)`.
+///
+/// TypeScript reports a file without the export, and a function that returns no
+/// pair for a `@disposable` field. If the field has a target, it also reports a
+/// function that returns no constructed field. It does not check that the
+/// function accepts the object or that the value has the type of the target.
+pub struct TypeScriptArtifact(pub String);
 
 pub fn generate_artifacts<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -113,15 +118,18 @@ where
     let plugin_functions =
         execution_plan::constructed_fields(db, client, generated_plans.reference())?
             .into_iter()
-            .filter(|key| {
-                field_function(db, client, key.dereference())
-                    .as_ref()
-                    .is_ok_and(|function| *function == SelectableFunction::Plugin)
-            })
             .chain(selected_plugin_fields)
+            .filter_map(|key| match field_function(db, client, key) {
+                Ok(SelectableFunction::Plugin(plugin, function)) => {
+                    (plugin.dereference(), function.dereference()).wrap_some()
+                }
+                Ok(_) | Err(_) => None,
+            })
             .collect::<BTreeSet<_>>()
             .into_iter()
-            .map(|key| plugin_function_artifact(db, client, key));
+            .map(|(plugin, function)| {
+                Artifact::OptionalFile(plugin_function_artifact(db, client, plugin, function))
+            });
     let loadables = literals.map(|text| loadable::loadable_artifact(db, client, text));
     let record_plans = generated_plans
         .iter()
@@ -132,9 +140,9 @@ where
     ]
     .into_iter()
     .chain(fields)
+    .chain(plugin_functions)
     .chain(
         plugin_output_types
-            .chain(plugin_functions)
             .chain(loadables)
             .chain(record_plans)
             .map(Artifact::File),
@@ -144,21 +152,24 @@ where
     .wrap_ok()
 }
 
-/// The file of the function of `field`, which a plugin defines.
+/// The file with `function`, a function of `plugin`. `None` if the plugin has no
+/// such function.
 #[memo(raw)]
 fn plugin_function_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    field: SelectableKey,
-) -> DiagnosticResult<(ArtifactPath, String)>
+    plugin: PluginName,
+    function: ConstExportName,
+) -> DiagnosticResult<Option<(ArtifactPath, String)>>
 where
     TProfile::HostLanguage: HostLanguage<Artifact = TypeScriptArtifact>,
 {
-    let (plugin, function) =
-        plugin_function(db, client, field).ok_or_else(|| field_declaration_diagnostic(field))?;
-    let module = GeneratedModule::of_plugin(plugin, function);
-    let path = GeneratedFile::Module(module).path()?;
-    (path, function.contents.clone()).wrap_ok()
+    plugin_artifact(db, client, plugin, function)
+        .map(|TypeScriptArtifact(text)| {
+            let module = GeneratedModule::Plugins(PluginFile { plugin, function });
+            (GeneratedFile::Module(module).path()?, text).wrap_ok()
+        })
+        .transpose()
 }
 
 #[memo(raw)]

@@ -68,7 +68,7 @@ pub trait HostLanguage: Clone + Debug + Eq + Send + Sync + Sized + 'static {
     type LiteralContext: Clone + PartialEq + Eq + Debug + 'static;
 
     /// The generated file of a function of a plugin.
-    type Artifact: PartialEq;
+    type Artifact;
 
     /// The name of the host language in a Markdown code block.
     const MARKDOWN_LANGUAGE: &'static str;

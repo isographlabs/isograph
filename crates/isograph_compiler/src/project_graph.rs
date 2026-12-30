@@ -157,9 +157,8 @@ pub fn selected_plugin_fields<TProfile: CompilationProfile>(
         .flatten()
         .copied()
         .filter(|field| {
-            field_function(db, client, field.dereference())
-                .as_ref()
-                .is_ok_and(|function| *function == SelectableFunction::Plugin)
+            let function = field_function(db, client, field.dereference());
+            matches!(function, Ok(SelectableFunction::Plugin(..)))
         })
         .collect()
 }

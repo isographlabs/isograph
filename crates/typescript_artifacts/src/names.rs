@@ -15,7 +15,6 @@ use isograph_compiler::{
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
-use crate::TypeScriptArtifact;
 use crate::execution_plan::GeneratedPlan;
 
 pub(crate) const RESOLVER: &str = "resolver";
@@ -67,10 +66,8 @@ pub(crate) enum GeneratedModule {
 /// The file of a function of a plugin.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PluginFile {
-    plugin: PluginName,
-    /// The hash of the JSON text of the name and the contents.
-    hash: u64,
-    function: ConstExportName,
+    pub(crate) plugin: PluginName,
+    pub(crate) function: ConstExportName,
 }
 
 /// A file of a field on an entity.
@@ -114,16 +111,6 @@ impl GeneratedModule {
         }
     }
 
-    pub(crate) fn of_plugin(plugin: PluginName, function: &TypeScriptArtifact) -> Self {
-        let json = serde_json::to_vec(&(function.name, function.contents.reference()))
-            .expect("a name and a text have a JSON form");
-        Self::Plugins(PluginFile {
-            plugin,
-            hash: hash_of_json(json.as_slice()),
-            function: function.name,
-        })
-    }
-
     /// The path from the artifact folder.
     pub(crate) fn path_without_extension(self) -> String {
         match self {
@@ -143,11 +130,9 @@ impl GeneratedModule {
             }
             Self::RecordPlans(RecordPlanHash(hash)) => format!("record_plans/{hash:016x}"),
             Self::Loadables(hash) => hash.path_without_extension(),
-            Self::Plugins(PluginFile {
-                plugin,
-                hash,
-                function,
-            }) => format!("plugins/{plugin}/{hash:016x}/{function}"),
+            Self::Plugins(PluginFile { plugin, function }) => {
+                format!("plugins/{plugin}/{function}")
+            }
         }
     }
 }
@@ -262,15 +247,12 @@ pub(crate) fn record_plan_hash<TProfile: CompilationProfile>(
         }
     }
     .expect("a plan key has a JSON form, because the keys of its maps are names");
-    RecordPlanHash(hash_of_json(json.as_slice()))
-}
-
-/// The first 8 bytes of the SHA-256 hash, most significant byte first.
-fn hash_of_json(json: &[u8]) -> u64 {
-    Sha256::digest(json)
+    // The first 8 bytes, most significant byte first.
+    let hash = Sha256::digest(json)
         .iter()
         .take(8)
-        .fold(0, |hash, byte| (hash << 8) | byte.dereference().to::<u64>())
+        .fold(0, |hash, byte| (hash << 8) | byte.dereference().to::<u64>());
+    RecordPlanHash(hash)
 }
 
 pub(crate) fn record_plan_alias(hash: RecordPlanHash) -> String {
