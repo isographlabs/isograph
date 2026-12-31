@@ -389,7 +389,7 @@ export type Flags = {
 };
 ```
 
-The added step is in the plan of the entry point, after the step that constructs `Root.flags`:
+The added step is in the plan of the entrypoint, after the step that constructs `Root.flags`:
 
 <!-- prettier-ignore -->
 ```ts title="src/__isograph/loadables/0f9ce83b41071232/loadable.ts"
@@ -564,10 +564,10 @@ The compiler starts with the config. For each key in the section `plugins`, it r
 After that, it calls a function whenever it needs an answer:
 
 - To find out what a name in a literal is, it calls `entity` or `field` with this name. It asks every plugin that is on, even about names that the project or the compiler defines, such as `String`.
-- To check the project, it calls `entity_names`, and `field_names` for each type of the project and for `FieldOwner::EveryType`. Then it calls `entity` and `field` for each name in these lists, `errors` for each file of the plugin, and `additions` for each plan of a `fn`. It leaves out an entry point that reaches an error in a literal. All of this also happens in an open editor, shortly after an edit.
+- To check the project, it calls `entity_names`, and `field_names` for each type of the project and for `FieldOwner::EveryType`. Then it calls `entity` and `field` for each name in these lists, `errors` for each file of the plugin, and `additions` for each plan of a `fn`. It leaves out an entrypoint that reaches an error in a literal. All of this also happens in an open editor, shortly after an edit.
 - To complete a name in the editor, it uses the same lists.
 - To write the generated files, it uses the same results of `additions`. It only does this in a project without errors.
-- To show an entry point on hover, it calls `additions` for the plans of this entry point.
+- To show an entrypoint on hover, it calls `additions` for the plans of this entrypoint.
 - For "Go to Definition", it calls `entity_location` or `field_location`.
 
 You can't rely on an order between these calls. The functions have no `self`, so a plugin has nowhere to keep state between them.
@@ -858,18 +858,18 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     /// steps of one of them. Neither returns a step that a plugin added.
     ///
     /// The compiler calls this function to check the project, also in an open
-    /// editor, to write the generated files, and to show an entry point on
+    /// editor, to write the generated files, and to show an entrypoint on
     /// hover. It calls the function once for each different plan of a `fn`.
-    /// `root` is the plan of an entry point, such as `fn() => HomePage`, or of
-    /// a nested `fn` in a selection set, such as `loadMore: fn() => { age }`.
-    /// Two of them with equal plans share one call. The plan of a nested `fn`
-    /// is not below the plan of the `fn` around it.
+    /// `root` is the plan of an entrypoint, such as `fn() => HomePage`, or of a
+    /// nested `fn` in a selection set, such as `loadMore: fn() => { age }`. Two
+    /// of them with equal plans share one call. The plan of a nested `fn` is
+    /// not below the plan of the `fn` around it.
     ///
     /// The files are written even if the list of steps is empty.
     ///
     /// Return an error if the plugin does not support what a `fn` selects. The
     /// location can be in a literal of the app. The compiler does not check an
-    /// entry point that reaches an error in a literal, so the error of the
+    /// entrypoint that reaches an error in a literal, so the error of the
     /// plugin appears when the other one is fixed.
     fn additions<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
@@ -1054,7 +1054,7 @@ If the function returns an error for a file without a text, the command fails wi
 
 [Plans](#plans) describes how a plugin reads the plans and where a step can go.
 
-If the function returns an error, the compiler reports it at its location, or at the value of the plugin in the config if it has none. It appears once, even if the function returns it for several plans. The compiler doesn't check an entry point that reaches an error in a literal, so the error of the plugin appears after the author has fixed the other one.
+If the function returns an error, the compiler reports it at its location, or at the value of the plugin in the config if it has none. It appears once, even if the function returns it for several plans. The compiler doesn't check an entrypoint that reaches an error in a literal, so the error of the plugin appears after the author has fixed the other one.
 
 `additions` can look up where the app defines a field, so its error can be at a literal. This one is at the definition of `Root.banner`:
 
@@ -1327,7 +1327,7 @@ pub struct FieldParameter {
     pub type_: IsoType,
     /// `Caller` is a parameter that each selection of the field passes.
     /// `Global` is `@global` in a `field` literal. The app passes such a value
-    /// once, in the first argument of an entry point.
+    /// once, in the first argument of an entrypoint.
     pub source: ParameterSource,
 }
 
@@ -1632,7 +1632,7 @@ impl LoadablePlanKey {
 
 `captured_values` is only for a nested `fn`. It has the values that [the enclosing selection set has already](../loadable-fields.md#fields-that-the-page-already-has), so the plan has no steps for them.
 
-To find the entry points that have the plan `root`, compare the keys:
+To find the entrypoints that have the plan `root`, compare the keys:
 
 ```rust
 let texts = loadable_literals(db, client)
@@ -1642,15 +1642,15 @@ let texts = loadable_literals(db, client)
     .collect::<Vec<LoadableText>>();
 ```
 
-`loadable_literals` returns the text of each entry point, such as `fn() => banner`, and `loadable_record_plan_key` returns the key of its plan. The result is empty if only nested `fn`s have the plan. A function that does this runs again when an entry point is added, removed or gets another plan.
+`loadable_literals` returns the text of each entrypoint, such as `fn() => banner`, and `loadable_record_plan_key` returns the key of its plan. The result is empty if only nested `fn`s have the plan. A function that does this runs again when an entrypoint is added, removed or gets another plan.
 
-`plans_of_fns` also covers the nested `fn`s. For a list of entry points, it returns the plan of each of them and of each nested `fn` that they reach. With one entry point in the list, you can check whether `root` is one of its plans:
+`plans_of_fns` also covers the nested `fn`s. For a list of entrypoints, it returns the plan of each of them and of each nested `fn` that they reach. With one entrypoint in the list, you can check whether `root` is one of its plans:
 
 ```rust
 let reaches_root = plans_of_fns(db, client, std::iter::once(text))?.contains(root);
 ```
 
-If an entry point reaches an error in a literal, its plans can have no end, and `plans_of_fns` then never returns. Leave these entry points out with `loadable_has_errors(db, client, text)`. `additions` can call this function, although it can't read the errors themselves.
+If an entrypoint reaches an error in a literal, its plans can have no end, and `plans_of_fns` then never returns. Leave these entrypoints out with `loadable_has_errors(db, client, text)`. `additions` can call this function, although it can't read the errors themselves.
 
 ### `reached_plans`
 
@@ -1938,7 +1938,7 @@ This is the value of an argument in a plan. An added step also passes such value
 
 The compiler has already replaced the parameters of the fields between the `fn` and the step, so the only variables left are those of the `fn`:
 
-- `Local(PlanVariable(0))` is the first variable of the `fn`. The variables of an entry point are its parameters. Those of a nested `fn` are the `captured_variables`, followed by its own parameters.
+- `Local(PlanVariable(0))` is the first variable of the `fn`. The variables of an entrypoint are its parameters. Those of a nested `fn` are the `captured_variables`, followed by its own parameters.
 - `Global(name)` is a global. `global_value(name)` makes a pair of the name and this value.
 
 The other variants are the values of a literal:
@@ -2012,7 +2012,7 @@ pub struct PluginStep {
     pub arguments: BTreeMap<VariableName, ArgumentValue<LocalOrGlobal>>,
     /// Values that the app has to pass, by name and with their types, such as a
     /// function that sends requests. The app passes them in the first argument
-    /// of each entry point that runs the step, and of each entry point with a
+    /// of each entrypoint that runs the step, and of each entrypoint with a
     /// nested `fn` that runs it. The function finds them in `parameters`.
     ///
     /// Within one `fn`, a global has the same type everywhere. Otherwise
@@ -2048,7 +2048,7 @@ Addition {
 
 If an argument and a global have the same name, the function receives the global.
 
-If the app doesn't pass a global that a step needs, TypeScript reports an error at the call. The editor shows the globals when you hover over the entry point, unless its literal or a field that it reaches has an error:
+If the app doesn't pass a global that a step needs, TypeScript reports an error at the call. The editor shows the globals when you hover over the entrypoint, unless its literal or a field that it reaches has an error:
 
 ```text
 The plugin `silly` needs the global `cache: String`.
@@ -2184,7 +2184,7 @@ pub fn selectable_definition_locations<TProfile: CompilationProfile>(
 
 `received_values` is for `additions`. Pass it the `field` and the `arguments` of an `ExecutionPlanStep`. It returns the name and the value of each parameter, including the globals. It fails with ``Field `Root.Page` is not defined.`` or ``Wrong number of arguments for `…`. Expected n, got m.``
 
-### Entry points
+### Entrypoints
 
 ```rust
 /// Each text of a top-level `fn`.
@@ -2222,11 +2222,11 @@ pub fn loadable_has_errors<TProfile: CompilationProfile>(
 ) -> bool
 ```
 
-`LoadableText` is the text of an entry point. It is in `common_lang_types`. [`LoadablePlanKey`](#loadableplankey) has examples.
+`LoadableText` is the text of an entrypoint. It is in `common_lang_types`. [`LoadablePlanKey`](#loadableplankey) has examples.
 
-## All entry points of an app
+## All entrypoints of an app
 
-Some plugins need to know all entry points at once. An example is a file with every GraphQL query of the app, from which a server learns which queries it accepts (trusted documents). Other examples are a list of the permissions that each page needs, and a file with all SQL queries.
+Some plugins need to know all entrypoints at once. An example is a file with every GraphQL query of the app, from which a server learns which queries it accepts (trusted documents). Other examples are a list of the permissions that each page needs, and a file with all SQL queries.
 
 The API has no good way to do this yet, and it needs one:
 
@@ -2234,7 +2234,7 @@ The API has no good way to do this yet, and it needs one:
 - A plugin cannot collect a value from each call in a variable of its own. The compiler stores the result of `additions` and does not call it again for a `fn` that did not change. After an edit of one page, the variable would miss the values of all other pages.
 - No function of the trait returns a file for the whole project. A file always belongs to a type, to a field or to a call of `additions`.
 
-Until then, a plugin can find all entry points itself with [`loadable_literals`](#loadableplankey), and return the same file with the same content from each call of `additions`. This has three disadvantages. Each change of any `fn` runs `additions` again for all of them. The file does not exist in a project without an entry point. The plugin also has to leave out the entry points with errors before it asks `plans_of_fns` for the nested `fn`s.
+Until then, a plugin can find all entrypoints itself with [`loadable_literals`](#loadableplankey), and return the same file with the same content from each call of `additions`. This has three disadvantages. Each change of any `fn` runs `additions` again for all of them. The file does not exist in a project without an entrypoint. The plugin also has to leave out the entrypoints with errors before it asks `plans_of_fns` for the nested `fn`s.
 
 ## What a plugin cannot do
 

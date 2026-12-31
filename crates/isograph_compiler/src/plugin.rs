@@ -264,18 +264,18 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     /// steps of one of them. Neither returns a step that a plugin added.
     ///
     /// The compiler calls this function to check the project, also in an open
-    /// editor, to write the generated files, and to show an entry point on
+    /// editor, to write the generated files, and to show an entrypoint on
     /// hover. It calls the function once for each different plan of a `fn`.
-    /// `root` is the plan of an entry point, such as `fn() => HomePage`, or of
-    /// a nested `fn` in a selection set, such as `loadMore: fn() => { age }`.
-    /// Two of them with equal plans share one call. The plan of a nested `fn`
-    /// is not below the plan of the `fn` around it.
+    /// `root` is the plan of an entrypoint, such as `fn() => HomePage`, or of a
+    /// nested `fn` in a selection set, such as `loadMore: fn() => { age }`. Two
+    /// of them with equal plans share one call. The plan of a nested `fn` is
+    /// not below the plan of the `fn` around it.
     ///
     /// The files are written even if the list of steps is empty.
     ///
     /// Return an error if the plugin does not support what a `fn` selects. The
     /// location can be in a literal of the app. The compiler does not check an
-    /// entry point that reaches an error in a literal, so the error of the
+    /// entrypoint that reaches an error in a literal, so the error of the
     /// plugin appears when the other one is fixed.
     fn additions<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
@@ -340,7 +340,7 @@ pub struct PluginStep {
     pub arguments: BTreeMap<VariableName, ArgumentValue<LocalOrGlobal>>,
     /// Values that the app has to pass, by name and with their types, such as a
     /// function that sends requests. The app passes them in the first argument
-    /// of each entry point that runs the step, and of each entry point with a
+    /// of each entrypoint that runs the step, and of each entrypoint with a
     /// nested `fn` that runs it. The function finds them in `parameters`.
     ///
     /// Within one `fn`, a global has the same type everywhere. Otherwise
@@ -521,7 +521,7 @@ pub struct FieldParameter {
     pub type_: IsoType,
     /// `Caller` is a parameter that each selection of the field passes.
     /// `Global` is `@global` in a `field` literal. The app passes such a value
-    /// once, in the first argument of an entry point.
+    /// once, in the first argument of an entrypoint.
     pub source: ParameterSource,
 }
 
