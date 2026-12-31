@@ -33,6 +33,7 @@ These rules hold for all work. Read the other files when the work needs them, an
 - The core libraries that do not depend on Isograph have a higher bar: `pico`, `pico_macros`, `pico-js`, the React hooks and disposable state, `reference-counted-pointer`, `prelude`, `resolve_position`, `scoped_stack` and similar ones. The owner approves every change to their code, also a cleanup, a small fix or one that changes no behavior. The two rules above do not apply to them.
 - Everything else: a PR with one commit, as small as possible. A subagent that did not write it reviews it. The owner approves it, unless it only adds a panic for a state that cannot occur.
 - "LGTM" or a checked box is the approval. Land it without asking again. "I won't review it" means that the owner is away, and the PR waits.
+- If you think that a PR is bad, close it and say so. Do not ask first.
 - The first line of a PR is `behavior-preserving refactor`, `behavior-preserving addition` or `not behavior-preserving`. Then `## What` and `## Why`, for someone who has not read the chat.
 - A PR always shows its new and changed structs, enums and function signatures as code. It also shows the important ways in which information is conveyed: who returns a value, who asks for it, and what comes out, with one example from start to end. The same holds for an explanation in chat.
 - A bug fix has a test that fails without it, and says whether a better architecture would have made the bug impossible. That architecture is the next PR.
