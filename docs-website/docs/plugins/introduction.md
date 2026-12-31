@@ -10,15 +10,17 @@ The GraphQL plugin does all three. It defines the types and fields of your Graph
 
 ## Why write a plugin
 
-Write a plugin if your types and fields are already described somewhere else, such as in a GraphQL schema. The plugin reads that file, so you don't have to declare each field again in an `iso` literal.
+You can write a plugin to:
 
-Write a plugin if a page should load all of its data in one request. The compiler knows every field that a page selects, including the fields that its components select. It gives the plugin this list, and the plugin generates the request from it.
-
-These are examples of plugins that you could write. None of them exists yet:
-
-- A plugin for feature flags defines a field for each flag, and loads all flags of a page in one request.
-- A plugin for translations defines a field for each message, and loads only the messages that a page shows.
-- A plugin for a REST API reads an OpenAPI file, and defines a field for each endpoint.
+- Load all data of a page in one request. The compiler knows every field that a page selects, including the fields that its components select. The plugin gets this list and generates the request from it.
+- Log what your app does. The plugin adds a step to every page that logs when the page opens and when it closes. You don't have to change the pages.
+- Measure how long a page takes. The plugin adds one step at the start of the page and one at the end.
+- Use types and fields from a file that you already have, such as a GraphQL schema, an OpenAPI file or a JSON file. You don't have to declare them again in `iso` literals.
+- Load only what a page shows. For feature flags or translations, the plugin knows which flags or messages the components of a page select.
+- Add a field to every type. With a field `log`, for example, any component can log the object that it shows.
+- Save values in the browser. The plugin defines a field such as `Root.theme`, which reads and writes the local storage.
+- Enforce a rule. The plugin reports an error in the editor if a public page selects a field that only administrators may see, for example.
+- Generate a file about each page, such as the permissions that a user needs to open it.
 
 ## What the GraphQL plugin does
 
