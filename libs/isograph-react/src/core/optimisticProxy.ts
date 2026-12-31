@@ -12,7 +12,7 @@ export function getOrInsertRecord(
   dataLayer: StoreLayerData,
   link: StoreLink,
 ): StoreRecord {
-  const recordsById = (dataLayer[link.__typename] ??= {});
+  const recordsById = (dataLayer[link.__typename] ??= Object.create(null));
   return (recordsById[link.__link] ??= {});
 }
 
@@ -173,7 +173,7 @@ export function addNetworkResponseStoreLayer(
         kind: 'NetworkResponseStoreLayer',
         parentStoreLayer: parent,
         childStoreLayer: null,
-        data: {},
+        data: Object.create(null),
       };
       parent.childStoreLayer = node;
 
@@ -188,7 +188,7 @@ function mergeDataLayer(target: StoreLayerData, source: StoreLayerData): void {
       target[typeName] = sourceById;
       continue;
     }
-    const targetRecordById = (target[typeName] ??= {});
+    const targetRecordById = (target[typeName] ??= Object.create(null));
     for (const [id, sourceRecord] of Object.entries(sourceById)) {
       if (sourceRecord == null) {
         targetRecordById[id] = null;
@@ -228,7 +228,7 @@ export function addStartUpdateStoreLayer(
         kind: 'StartUpdateStoreLayer',
         parentStoreLayer: parent,
         childStoreLayer: null,
-        data: {},
+        data: Object.create(null),
         startUpdate: startUpdate,
       };
       parent.childStoreLayer = node;
@@ -253,7 +253,7 @@ export function addOptimisticUpdaterStoreLayer(
         kind: 'OptimisticUpdaterStoreLayer',
         parentStoreLayer: parent,
         childStoreLayer: null,
-        data: {},
+        data: Object.create(null),
         startUpdate: startUpdate,
       };
 
@@ -278,7 +278,7 @@ export function addOptimisticNetworkResponseStoreLayer(
         kind: 'OptimisticNetworkResponseStoreLayer',
         parentStoreLayer: parent,
         childStoreLayer: null,
-        data: {},
+        data: Object.create(null),
       };
 
       parent.childStoreLayer = node;
@@ -347,12 +347,12 @@ function reexecuteUpdatesAndMergeData(
       case 'NetworkResponseStoreLayer':
         break;
       case 'StartUpdateStoreLayer': {
-        storeLayer.data = {};
+        storeLayer.data = Object.create(null);
         storeLayer.startUpdate(storeLayer);
         break;
       }
       case 'OptimisticUpdaterStoreLayer': {
-        storeLayer.data = {};
+        storeLayer.data = Object.create(null);
         storeLayer.startUpdate(storeLayer);
         break;
       }
@@ -404,14 +404,14 @@ export function revertOptimisticStoreLayerAndMaybeReplace(
   // Thus, instead, we will (1) replace the optimistic node's data with an empty object
   // and attach the network response as a child.
   const oldMergedData = optimisticNode.data;
-  optimisticNode.data = {};
+  optimisticNode.data = Object.create(null);
 
-  let newMergedData = {};
+  const newMergedData: StoreLayerData = Object.create(null);
   let childNode = optimisticNode.childStoreLayer;
   if (normalizeData != null) {
     const networkResponseStoreLayer: NetworkResponseStoreLayer = {
       kind: 'NetworkResponseStoreLayer',
-      data: {},
+      data: Object.create(null),
       parentStoreLayer: optimisticNode,
       childStoreLayer: null,
     };
@@ -425,7 +425,10 @@ export function revertOptimisticStoreLayerAndMaybeReplace(
       mergeDataLayer(oldMergedData, childNode.data);
       childNode = childNode.childStoreLayer;
     }
-    newMergedData = structuredClone(networkResponseStoreLayer.data);
+    mergeDataLayer(
+      newMergedData,
+      structuredClone(networkResponseStoreLayer.data),
+    );
     setChildOfNode(environment, networkResponseStoreLayer, childNode);
     optimisticNode.childStoreLayer = networkResponseStoreLayer;
   }
