@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use common_lang_types::{
     AbsolutePath, ConstExportName, CurrentWorkingDirectory, Diagnostic, DiagnosticResult,
-    EntityName, FileSpan, RelativePathToSourceFile, SelectableName, ValueKeyName, VariableName,
-    VariantName, relative_path_from_absolute_and_working_directory,
+    EntityName, FileSpan, PluginFileName, RelativePathToSourceFile, SelectableName, ValueKeyName,
+    VariableName, VariantName, relative_path_from_absolute_and_working_directory,
 };
 use indexmap::set::Slice;
 use iso_types::IsoType;
@@ -35,9 +35,8 @@ use crate::{
 /// the text of files, `entity_names`, `entity_body` and
 /// `named_type_parameters`. For the same reason, `entity` and
 /// `Self::entity_names` can read the text of files, but must not look up
-/// entities or fields.
-/// `artifact`, `additions` and `errors` can look up both. `errors` must not
-/// read the errors of the project, neither directly nor through another
+/// entities or fields. `additions` and `errors` can look up both. `errors` must
+/// not read the errors of the project, neither directly nor through another
 /// function, because that is a cycle too. Examples are
 /// `compiler_errors_in_file` and `IsographDb::editor_buffer_paths_of_client`.
 #[expect(unused_variables, reason = "a default returns nothing")]
@@ -79,15 +78,16 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         Vec::new()
     }
 
-    /// The field `name` on `owner`. The parent of the field belongs to `owner`:
-    /// it is a type of that entity, or a type parameter for `EveryType`.
+    /// The field `name` on `owner`, and the files that each use of it needs.
+    /// The parent of the field belongs to `owner`: it is a type of that entity,
+    /// or a type parameter for `EveryType`.
     fn field<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
         config: &Self::Config,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field> {
+    ) -> Option<WithFiles<Field, THostLanguage>> {
         None
     }
 
@@ -100,19 +100,6 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         owner: FieldOwner,
     ) -> Vec<SelectableName> {
         Vec::new()
-    }
-
-    /// The generated file with the function `name`, which is the `function` of a
-    /// field of the plugin. The compiler asks for it only if a literal selects
-    /// such a field or a step of a plan constructs one. `None` if the plugin has
-    /// no function `name`.
-    fn artifact<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        config: &Self::Config,
-        name: ConstExportName,
-    ) -> Option<THostLanguage::Artifact> {
-        None
     }
 
     /// The errors in `path`, which is one of `files`. The compiler asks for them
@@ -181,6 +168,31 @@ pub struct Struct {
     pub members: BTreeMap<ValueKeyName, IsoType>,
 }
 
+/// What a plugin returns, and the generated files that it needs. The compiler
+/// writes the files of each field that a selection or an added step constructs.
+#[derive(PartialEq)]
+pub struct WithFiles<T, THostLanguage: HostLanguage> {
+    pub value: T,
+    pub files: Vec<PluginFile<THostLanguage>>,
+}
+
+/// The compiler writes a file once, also if a plugin returns it several times.
+/// It panics if two files of a plugin with one name have different contents.
+#[derive(PartialEq)]
+pub struct PluginFile<THostLanguage: HostLanguage> {
+    /// `store` is `__isograph/plugins/graphql/store.ts`. Two files of a plugin
+    /// need two names that differ in more than case.
+    pub name: PluginFileName,
+    pub content: THostLanguage::Artifact,
+}
+
+/// One export of a file of the plugin.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PluginExport {
+    pub file: PluginFileName,
+    pub name: ConstExportName,
+}
+
 /// A field that a plugin adds to the project. A selection reads it like a
 /// `field`.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -192,11 +204,8 @@ pub struct Field {
     pub target: Option<IsoType>,
     /// `Disposable` is `@disposable` in a `field` literal.
     pub directive_set: SelectableDeclarationDirectiveSet,
-    /// The function that constructs the value of the field. `Plugin::artifact`
-    /// returns the file with this name. The fields of a plugin with one name
-    /// here share one file and one function, also fields on different
-    /// entities. Two functions need two names that differ in more than case.
-    pub function: ConstExportName,
+    /// The function that constructs the value of the field.
+    pub function: PluginExport,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -225,12 +234,10 @@ pub struct PluginKeyId {
     pub entity: EntityName,
 }
 
-/// A value that a generated file of a plugin exports.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct PluginExport {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ExportOfPlugin {
     pub plugin: PluginName,
-    /// Also the name of the file.
-    pub name: ConstExportName,
+    pub export: PluginExport,
 }
 
 /// A `Plugin` of any type, so that different plugins can be in one list. Every
@@ -264,7 +271,7 @@ pub trait ConfiguredPlugin<TProfile: CompilationProfile> {
         client: ClientId,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field>;
+    ) -> Option<WithFiles<Field, TProfile::HostLanguage>>;
 
     fn field_names(
         &self,
@@ -272,13 +279,6 @@ pub trait ConfiguredPlugin<TProfile: CompilationProfile> {
         client: ClientId,
         owner: FieldOwner,
     ) -> Vec<SelectableName>;
-
-    fn artifact(
-        &self,
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        name: ConstExportName,
-    ) -> Option<<TProfile::HostLanguage as HostLanguage>::Artifact>;
 
     fn errors(
         &self,
@@ -340,7 +340,7 @@ impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile>
         client: ClientId,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field> {
+    ) -> Option<WithFiles<Field, TProfile::HostLanguage>> {
         TPlugin::field(db, client, self.0.reference(), owner, name)
     }
 
@@ -351,15 +351,6 @@ impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile>
         owner: FieldOwner,
     ) -> Vec<SelectableName> {
         TPlugin::field_names(db, client, self.0.reference(), owner)
-    }
-
-    fn artifact(
-        &self,
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        name: ConstExportName,
-    ) -> Option<<TProfile::HostLanguage as HostLanguage>::Artifact> {
-        TPlugin::artifact(db, client, self.0.reference(), name)
     }
 
     fn errors(
@@ -585,7 +576,21 @@ pub(crate) fn plugin_entity_names<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The field `name` that `plugin` defines on `owner`.
+/// See `Plugin::field`.
+#[memo]
+pub(crate) fn plugin_field_with_files<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    plugin: PluginName,
+    owner: FieldOwner,
+    name: SelectableName,
+) -> Option<WithFiles<Field, TProfile::HostLanguage>> {
+    let config = plugin_config(db, plugin).as_ref().ok()?.as_ref()?;
+    config.plugin.field(db, client, owner, name)
+}
+
+/// The field `name` that `plugin` defines on `owner`. A memo, so that an edit
+/// of a file of the field does not run the readers of the field again.
 #[memo]
 pub(crate) fn plugin_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -594,8 +599,8 @@ pub(crate) fn plugin_field<TProfile: CompilationProfile>(
     owner: FieldOwner,
     name: SelectableName,
 ) -> Option<Field> {
-    let config = plugin_config(db, plugin).as_ref().ok()?.as_ref()?;
-    config.plugin.field(db, client, owner, name)
+    let field = plugin_field_with_files(db, client, plugin, owner, name).as_ref()?;
+    field.value.clone().wrap_some()
 }
 
 /// The names of the fields that `plugin` defines on `owner`.
@@ -740,17 +745,6 @@ pub fn additions<TProfile: CompilationProfile>(
         .map(|plugin| plugin_additions(db, client, plugin, root.clone()).clone_err())
         .collect::<DiagnosticResult<Vec<_>>>()
         .map(|additions| additions.into_iter().flatten().copied())
-}
-
-/// The file with `export`. `None` if the plugin has no such file, is off, or has
-/// a config that is not valid.
-pub fn plugin_artifact<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    export: PluginExport,
-) -> Option<<TProfile::HostLanguage as HostLanguage>::Artifact> {
-    let config = plugin_config(db, export.plugin).as_ref().ok()?.as_ref()?;
-    config.plugin.artifact(db, client, export.name)
 }
 
 fn plugins_text(plugins: &BTreeSet<PluginName>) -> String {

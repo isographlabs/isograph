@@ -2,8 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use common_lang_types::{
-    ConstExportName, Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile,
-    SelectableName,
+    Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile, SelectableName,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
@@ -11,9 +10,9 @@ use iso_types::EntityType;
 use isograph_compiler::{
     Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
     EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, FileSpan, IsoType, IsographDb,
-    LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin,
-    SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct, field_key, field_step,
-    file_contents, plugin_file, reached_plans, string_type,
+    LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin, PluginExport, PluginFile,
+    SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct, WithFiles, field_key,
+    field_step, file_contents, plugin_file, reached_plans, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::{ErrClone, Postfix};
@@ -46,14 +45,14 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
     }
 
     fn field<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
-        _: &IsographDb<TProfile>,
-        _: ClientId,
-        _: &TestConfig,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &TestConfig,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field> {
+    ) -> Option<WithFiles<Field, TypeScriptHostLanguage>> {
         if owner == FieldOwner::EveryType && name == "log" {
-            return Field {
+            let field = Field {
                 parent: every_type(),
                 parameters: FieldParameter {
                     name: "text".intern().to(),
@@ -65,25 +64,47 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                 directive_set: SelectableDeclarationDirectiveSet::Disposable(
                     DisposableDirectiveSet::default(),
                 ),
-                function: name.unchecked_conversion(),
+                function: PluginExport {
+                    file: "log".intern().to(),
+                    name: "log".intern().to(),
+                },
+            };
+            return WithFiles {
+                value: field,
+                files: file("log", LOG).wrap_vec(),
             }
             .wrap_some();
         }
         let FieldOwner::Entity(entity) = owner else {
             return None;
         };
-        let target = match (entity.lookup(), name.lookup()) {
-            ("Root", "silly") => string_type().wrap_some(),
-            ("Root", "sillyPet") => entity_type("SillyPet").wrap_some(),
-            ("SillyPet", "shout") => None,
+        let (target, function_file, files) = match (entity.lookup(), name.lookup()) {
+            ("Root", "silly") => (
+                string_type().wrap_some(),
+                "silly",
+                silly_files(db, client, config),
+            ),
+            ("Root", "sillyPet") => (
+                entity_type("SillyPet").wrap_some(),
+                "silly",
+                silly_files(db, client, config),
+            ),
+            ("SillyPet", "shout") => (None, "shout", file("shout", SHOUT).wrap_vec()),
             _ => return None,
         };
-        Field {
+        let field = Field {
             parent: entity_type(entity.lookup()),
             parameters: Vec::new(),
             target,
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
-            function: name.unchecked_conversion(),
+            function: PluginExport {
+                file: function_file.intern().to(),
+                name: name.unchecked_conversion(),
+            },
+        };
+        WithFiles {
+            value: field,
+            files,
         }
         .wrap_some()
     }
@@ -140,61 +161,6 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         ["SillyPet", "SillyMood", "SillyFood"]
             .map(|name| name.intern().to())
             .to_vec()
-    }
-
-    fn artifact<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
-        db: &IsographDb<TProfile>,
-        client: ClientId,
-        config: &TestConfig,
-        name: ConstExportName,
-    ) -> Option<TypeScriptArtifact> {
-        let text = match name.lookup() {
-            "log" => format!(
-                "type Input = {{
-  readonly self: {{ readonly id?: unknown }} | null;
-  readonly parameters: {{ readonly text: string }};
-}};
-
-export const {name} = ({{ self, parameters: {{ text }} }}: Input) => {{
-  const subject = self?.id == null ? text : `${{text}} ${{self.id}}`;
-  console.log(`created ${{subject}}`);
-  return [text, () => console.log(`destroyed ${{subject}}`)] as const;
-}};
-"
-            ),
-            "silly" => {
-                let path = plugin_file(db, config.file.as_path());
-                let text = file_contents(db, client, path)
-                    .as_deref()
-                    .unwrap_or_default();
-                let value = serde_json::Value::from(text);
-                format!(
-                    "import {{ applyDirectly }} from '@isograph/runtime';
-
-export const {name} = () => applyDirectly({value});
-"
-                )
-            }
-            "sillyPet" => format!(
-                "import {{ applyDirectly }} from '@isograph/runtime';
-
-export const {name} = () =>
-  applyDirectly({{
-    name: 'Rex',
-    mood: {{ kind: 'SillyMood.Hungry', value: {{ wants: 'a bone' }} }},
-  }});
-"
-            ),
-            "shout" => format!(
-                "import type {{ SillyPet }} from '../../types';
-
-export const {name} = ({{ self }}: {{ readonly self: SillyPet }}) =>
-  `${{self.name.toUpperCase()}}!`;
-"
-            ),
-            _ => return None,
-        };
-        TypeScriptArtifact(text).wrap_some()
     }
 
     fn errors<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -257,3 +223,56 @@ fn entity_type(name: &str) -> IsoType {
 fn every_type() -> IsoType {
     IsoType::Parameter("T".intern().to())
 }
+
+fn file(name: &str, text: impl Into<String>) -> PluginFile<TypeScriptHostLanguage> {
+    PluginFile {
+        name: name.intern().to(),
+        content: TypeScriptArtifact(text.into()),
+    }
+}
+
+fn silly_files<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &TestConfig,
+) -> Vec<PluginFile<TypeScriptHostLanguage>> {
+    let path = plugin_file(db, config.file.as_path());
+    let text = file_contents(db, client, path)
+        .as_deref()
+        .unwrap_or_default();
+    let value = serde_json::Value::from(text);
+    vec![
+        file("silly", SILLY),
+        file("text", format!("export const text = {value};\n")),
+    ]
+}
+
+const LOG: &str = "type Input = {
+  readonly self: { readonly id?: unknown } | null;
+  readonly parameters: { readonly text: string };
+};
+
+export const log = ({ self, parameters: { text } }: Input) => {
+  const subject = self?.id == null ? text : `${text} ${self.id}`;
+  console.log(`created ${subject}`);
+  return [text, () => console.log(`destroyed ${subject}`)] as const;
+};
+";
+
+const SILLY: &str = "import { applyDirectly } from '@isograph/runtime';
+import { text } from './text';
+
+export const silly = () => applyDirectly(text);
+
+export const sillyPet = () =>
+  applyDirectly({
+    name: 'Rex',
+    mood: { kind: 'SillyMood.Hungry', value: { wants: 'a bone' } },
+  });
+";
+
+const SHOUT: &str = "import type { SillyPet } from '../../types';
+
+export const shout = ({ self }: { readonly self: SillyPet }) =>
+  `${self.name.toUpperCase()}!`;
+";

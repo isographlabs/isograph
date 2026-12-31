@@ -3,12 +3,14 @@
 
 use std::fmt;
 
-use common_lang_types::{DiagnosticResult, EntityName, LoadableText, SelectableName, VariantName};
+use common_lang_types::{
+    DiagnosticResult, EntityName, LoadableText, PluginFileName, SelectableName, VariantName,
+};
 use intern::Lookup;
 use iso_calls::{ISO_FILE, LoadableHash};
 use iso_types::{ParentKey, ParentKeyKind};
 use isograph_compiler::{
-    ArtifactPath, CompilationProfile, FieldOwner, IsographDb, PluginExport, SelectableKey,
+    ArtifactPath, CompilationProfile, FieldOwner, IsographDb, PluginName, SelectableKey,
 };
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
@@ -58,7 +60,7 @@ pub(crate) enum GeneratedModule {
     EveryType(FieldFile),
     RecordPlans(RecordPlanHash),
     Loadables(LoadableHash),
-    Plugins(PluginExport),
+    Plugins(PluginModule),
 }
 
 /// A file of a field on an entity.
@@ -69,6 +71,12 @@ pub(crate) struct EntityFieldFile {
     /// Empty for any other parent.
     arguments: &'static [ParentKey],
     file: FieldFile,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub(crate) struct PluginModule {
+    pub(crate) plugin: PluginName,
+    pub(crate) file: PluginFileName,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -121,7 +129,7 @@ impl GeneratedModule {
             }
             Self::RecordPlans(RecordPlanHash(hash)) => format!("record_plans/{hash:016x}"),
             Self::Loadables(hash) => hash.path_without_extension(),
-            Self::Plugins(PluginExport { plugin, name }) => format!("plugins/{plugin}/{name}"),
+            Self::Plugins(PluginModule { plugin, file }) => format!("plugins/{plugin}/{file}"),
         }
     }
 }

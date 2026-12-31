@@ -15,13 +15,12 @@ mod project;
 mod swc;
 mod types;
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 
 use common_lang_types::{ConstExportName, DiagnosticResult};
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, PluginExport,
-    SelectableFunction, declared_field_keys, field_function, loadable_literals, plugin_artifact,
-    selected_plugin_fields,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, PluginFile,
+    SelectableKey, declared_field_keys, field_files, loadable_literals, selected_plugin_fields,
 };
 use pico::MemoRef;
 use pico_macros::memo;
@@ -29,7 +28,7 @@ use prelude::{ErrClone, Postfix};
 
 pub use crate::loadable::{loadable_function_type_text, loadable_path};
 use crate::module::TypeScriptModule;
-use crate::names::{GeneratedFile, GeneratedModule};
+use crate::names::{GeneratedFile, GeneratedModule, PluginModule};
 
 const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true,\n        \"allowImportingTsExtensions\": true,\n        \"noEmit\": true\n    }\n}\n";
 
@@ -42,9 +41,10 @@ pub enum TypeScriptLiteralContext {
     Unknown,
 }
 
-/// The text of a generated file, which exports a function under the name of the
-/// file. The function constructs the value of a field from an object with three
-/// keys. `self` is the ID of the record if the entity has a key with `@id`, and
+/// The text of a generated file.
+///
+/// The function of a field constructs the value from an object with three keys.
+/// `self` is the ID of the record if the entity has a key with `@id`, and
 /// otherwise the record. `data` is `null`, and `parameters` has the value of
 /// each parameter under its name. The function returns what the function of a
 /// `field` literal with the same target and directives returns, such as
@@ -54,6 +54,7 @@ pub enum TypeScriptLiteralContext {
 /// pair for a `@disposable` field. If the field has a target, it also reports a
 /// function that returns no constructed field. It does not check that the
 /// function accepts the object or that the value has the type of the target.
+#[derive(PartialEq)]
 pub struct TypeScriptArtifact(pub String);
 
 pub fn generate_artifacts<TProfile: CompilationProfile>(
@@ -115,17 +116,28 @@ where
     let plugin_output_types = selected_plugin_fields
         .clone()
         .map(|key| output_type::output_type_artifact(db, client, key));
-    let plugin_functions =
-        execution_plan::constructed_fields(db, client, generated_plans.reference())?
-            .into_iter()
-            .chain(selected_plugin_fields)
-            .filter_map(|key| match field_function(db, client, key) {
-                Ok(SelectableFunction::Plugin(export)) => export.dereference().wrap_some(),
-                Ok(_) | Err(_) => None,
-            })
-            .collect::<BTreeSet<_>>()
-            .into_iter()
-            .map(|export| Artifact::OptionalFile(plugin_function_artifact(db, client, export)));
+    let constructed_fields =
+        execution_plan::constructed_fields(db, client, generated_plans.reference())?;
+    let mut plugin_files = BTreeMap::new();
+    for field in constructed_fields.into_iter().chain(selected_plugin_fields) {
+        let Some((plugin, files)) = field_files(db, client, field) else {
+            continue;
+        };
+        for PluginFile { name, content } in files {
+            let module = PluginModule {
+                plugin,
+                file: name.dereference(),
+            };
+            let (_, other) = plugin_files.entry(module).or_insert((field, content));
+            assert!(
+                other.dereference() == content,
+                "The plugin `{plugin}` returned two files `{name}` with different contents."
+            );
+        }
+    }
+    let plugin_files = plugin_files.into_iter().map(|(module, (field, _))| {
+        Artifact::File(plugin_file_artifact(db, client, field, module))
+    });
     let loadables = literals.map(|text| loadable::loadable_artifact(db, client, text));
     let record_plans = generated_plans
         .iter()
@@ -136,7 +148,7 @@ where
     ]
     .into_iter()
     .chain(fields)
-    .chain(plugin_functions)
+    .chain(plugin_files)
     .chain(
         plugin_output_types
             .chain(loadables)
@@ -148,23 +160,24 @@ where
     .wrap_ok()
 }
 
-/// The file with the function `export`. `None` if the plugin has no such
-/// function.
+/// `module` is one of the files that a plugin returns with `field`.
 #[memo(raw)]
-fn plugin_function_artifact<TProfile: CompilationProfile>(
+fn plugin_file_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    export: PluginExport,
-) -> DiagnosticResult<Option<(ArtifactPath, String)>>
+    field: SelectableKey,
+    module: PluginModule,
+) -> DiagnosticResult<(ArtifactPath, String)>
 where
     TProfile::HostLanguage: HostLanguage<Artifact = TypeScriptArtifact>,
 {
-    plugin_artifact(db, client, export)
-        .map(|TypeScriptArtifact(text)| {
-            let module = GeneratedModule::Plugins(export);
-            (GeneratedFile::Module(module).path()?, text).wrap_ok()
-        })
-        .transpose()
+    let (_, files) = field_files(db, client, field).expect("a plugin defines the field");
+    let file = files.iter().find(|file| file.name == module.file);
+    let PluginFile { content, .. } = file.expect(
+        "`artifacts` takes the module from this list, and a changed list runs `artifacts` first",
+    );
+    let path = GeneratedFile::Module(GeneratedModule::Plugins(module)).path()?;
+    (path, content.0.clone()).wrap_ok()
 }
 
 #[memo(raw)]

@@ -1,3 +1,10 @@
 import { applyDirectly } from '@isograph/runtime';
+import { text } from './text';
 
-export const silly = () => applyDirectly("silly\n");
+export const silly = () => applyDirectly(text);
+
+export const sillyPet = () =>
+  applyDirectly({
+    name: 'Rex',
+    mood: { kind: 'SillyMood.Hungry', value: { wants: 'a bone' } },
+  });

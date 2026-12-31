@@ -8,8 +8,10 @@ import { readFields } from '@isograph/runtime';
 import { MountRushmorePage as Root__MountRushmorePage__resolver } from '../../application/pages/MountRushmorePage.tsx';
 import { term as Root__term__resolver } from '../../data-layer/fields.ts';
 import { log as every_type__log__resolver } from '../plugins/test/log';
-import { silly as Root__silly__resolver } from '../plugins/test/silly';
-import { sillyPet as Root__sillyPet__resolver } from '../plugins/test/sillyPet';
+import {
+  sillyPet as Root__sillyPet__resolver,
+  silly as Root__silly__resolver,
+} from '../plugins/test/silly';
 import record_plan__05c328571fd49a84 from './05c328571fd49a84';
 import record_plan__33efc6a34a6ce80e from './33efc6a34a6ce80e';
 import record_plan__37c570a3d74d3561 from './37c570a3d74d3561';

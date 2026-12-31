@@ -13,6 +13,8 @@ string_key_newtype!(EnumLiteralValue);
 
 string_key_newtype!(ConstExportName);
 
+string_key_newtype!(PluginFileName);
+
 // *Not* a GraphQL directive, @component or @eager or whatnot
 // This is really poorly named.
 // TODO we should have different types for field directives and fragment

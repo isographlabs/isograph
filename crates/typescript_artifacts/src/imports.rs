@@ -7,8 +7,9 @@ use intern::Lookup;
 use iso_calls::LoadableHash;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_compiler::{
-    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, SelectableFunction,
-    SelectableKey, field_function, field_type_parameters, parent_type_parameters,
+    ClientId, CompilationProfile, ExportOfPlugin, FieldOwner, HostLanguage, IsographDb,
+    SelectableFunction, SelectableKey, field_function, field_type_parameters,
+    parent_type_parameters,
 };
 use prelude::{ErrClone, Postfix};
 
@@ -18,9 +19,9 @@ use crate::module::TypeParam;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
     DISPOSABLE_TYPES, FieldArtifact, GeneratedModule, ITEM_CLEANUP_PAIR, PROPERTY_KEY,
-    READONLY_ARRAY, RECORD, RESOLVER, RETURN_TYPE, RUNTIME, RecordPlanHash, constructed_field_name,
-    entity_alias, field_type_name, loadable_import_name, read_name, record_plan_alias,
-    resolver_alias,
+    PluginModule, READONLY_ARRAY, RECORD, RESOLVER, RETURN_TYPE, RUNTIME, RecordPlanHash,
+    constructed_field_name, entity_alias, field_type_name, loadable_import_name, read_name,
+    record_plan_alias, resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 use crate::{TypeScriptArtifact, TypeScriptLiteralContext};
@@ -591,10 +592,13 @@ where
     TProfile::HostLanguage:
         HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
-    if let SelectableFunction::Plugin(export) =
+    if let SelectableFunction::Plugin(ExportOfPlugin { plugin, export }) =
         field_function(db, client, field).clone_err()?.dereference()
     {
-        let module = GeneratedModule::Plugins(export);
+        let module = GeneratedModule::Plugins(PluginModule {
+            plugin,
+            file: export.file,
+        });
         return (relative_module(importer, module), export.name).wrap_ok();
     }
     let export = field_export(db, client, field).clone_err()?;

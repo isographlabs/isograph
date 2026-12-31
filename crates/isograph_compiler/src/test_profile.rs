@@ -24,7 +24,8 @@ use crate::validation::SelectableKey;
 use crate::{
     ArtifactPath, ClientId, ConfigFile, ConfigText, DisposableDirectiveSet, EmptyDirectiveSet,
     Entity, Field, FieldOwner, FieldParameter, FileSpan, IsoLiteralStartIndex, IsographDb,
-    LiteralSpan, ParameterSource, Plugin, SelectableDeclarationDirectiveSet, Struct,
+    LiteralSpan, ParameterSource, Plugin, PluginExport, SelectableDeclarationDirectiveSet, Struct,
+    WithFiles,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -215,7 +216,10 @@ fn test_field((parent, header): &(String, String)) -> (SelectableName, Field) {
         parameters: parameters.collect(),
         target: target.map(parent_type),
         directive_set,
-        function: name.intern().to(),
+        function: PluginExport {
+            file: name.intern().to(),
+            name: name.intern().to(),
+        },
     };
     (name.intern().to(), field)
 }
@@ -297,11 +301,14 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
         config: &TestFields,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field> {
+    ) -> Option<WithFiles<Field, TestHostLanguage>> {
         PLUGIN_LOOKUPS.set(PLUGIN_LOOKUPS.get() + 1);
         fields_on(config, owner)
             .find(|(other, _)| *other == name)
-            .map(|(_, field)| field)
+            .map(|(_, value)| WithFiles {
+                value,
+                files: Vec::new(),
+            })
     }
 
     fn field_names<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(

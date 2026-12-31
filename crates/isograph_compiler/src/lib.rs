@@ -92,8 +92,8 @@ pub use iso_types::{
 pub use iso_value_check::ConstructorShape;
 pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
 pub use plugin::{
-    AddedStep, Addition, AnyPlugin, Entity, Field, FieldParameter, Plugin, PluginExport,
-    PluginName, Plugins, Struct, additions, plugin_artifact, plugin_file,
+    AddedStep, Addition, AnyPlugin, Entity, ExportOfPlugin, Field, FieldParameter, Plugin,
+    PluginExport, PluginFile, PluginName, Plugins, Struct, WithFiles, additions, plugin_file,
 };
 pub use project_config::{
     ConfigFile, ConfigResult, ConfigText, artifact_folder, config_errors, config_globs,
@@ -116,7 +116,7 @@ pub use schema::{
 };
 pub use selectable_definition::{
     SelectableFunction, field_argument_definitions, field_argument_names, field_description,
-    field_directive_set, field_function, field_has_parameters, field_header,
+    field_directive_set, field_files, field_function, field_has_parameters, field_header,
     field_parameter_descriptions, field_parameter_signature, field_parameter_signatures,
     field_target, field_type, field_type_parameters, parent_type_parameters, selectable_kind,
     written_name,

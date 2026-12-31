@@ -7,14 +7,13 @@ use common_lang_types::{
     AbsolutePath, ConstExportName, CurrentWorkingDirectory, DiagnosticResult, SelectableName,
     relative_path_from_absolute_and_working_directory,
 };
-use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
     Addition, ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText,
     EmptyDirectiveSet, Field, FieldOwner, FieldParameter, HostLanguage, IsoType, IsographDb,
-    LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin,
-    SelectableDeclarationDirectiveSet, SelectableFunction, SelectableKey, StepIndex,
+    LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin, PluginExport, PluginFile,
+    SelectableDeclarationDirectiveSet, SelectableFunction, SelectableKey, StepIndex, WithFiles,
     field_function, field_step, reached_plans, selected_plugin_fields,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
@@ -31,7 +30,8 @@ impl CompilationProfile for TestProfile {
 }
 
 /// The config maps a field such as `Root.silly` to the name and the contents of
-/// the file of its function. The value of a key such as `parameter Root.silly`
+/// the file of its function, and `file Root.silly` to those of another file
+/// that the field needs. The value of a key such as `parameter Root.silly`
 /// or `global Root.silly` is the name and the type of a parameter. `prepend`
 /// is the entity and the name of a field without `to`, which is the first step
 /// of the plan of each `fn`, and `last` is one that is the last step.
@@ -55,11 +55,12 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         config: &Self::Config,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field> {
+    ) -> Option<WithFiles<Field, TypeScriptHostLanguage>> {
         let FieldOwner::Entity(entity) = owner else {
             return None;
         };
-        let (function, _) = config.get(format!("{entity}.{name}").as_str())?;
+        let key = format!("{entity}.{name}");
+        let (function, _) = config.get(key.as_str())?;
         let parameters = [
             ("parameter", ParameterSource::Caller),
             ("global", ParameterSource::Global),
@@ -75,26 +76,29 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             }
             .wrap_some()
         });
-        Field {
+        let field = Field {
             parent: IsoType::Entity(EntityType::new(entity, Vec::new())),
             parameters: parameters.collect(),
             target: None,
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
-            function: function.intern().to(),
+            function: PluginExport {
+                file: function.intern().to(),
+                name: function.intern().to(),
+            },
+        };
+        let files = [key.as_str(), format!("file {key}").as_str()]
+            .into_iter()
+            .filter_map(|key| config.get(key))
+            .map(|(name, contents)| PluginFile {
+                name: name.intern().to(),
+                content: TypeScriptArtifact(contents.clone()),
+            })
+            .collect();
+        WithFiles {
+            value: field,
+            files,
         }
         .wrap_some()
-    }
-
-    fn artifact<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
-        _: &IsographDb<TProfile>,
-        _: ClientId,
-        config: &Self::Config,
-        name: ConstExportName,
-    ) -> Option<TypeScriptArtifact> {
-        config
-            .values()
-            .find(|(function, _)| function == name.lookup())
-            .map(|(_, contents)| TypeScriptArtifact(contents.clone()))
     }
 
     fn additions<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -2457,7 +2461,7 @@ fn function_of_a_selected_field(db: &IsographDb<TestProfile>) -> Option<ConstExp
     FUNCTION_READS.fetch_add(1, Ordering::SeqCst);
     let field = selected_plugin_fields(db, CLIENT).first()?;
     match field_function(db, CLIENT, field.dereference()) {
-        Ok(SelectableFunction::Plugin(export)) => export.name.wrap_some(),
+        Ok(SelectableFunction::Plugin(function)) => function.export.name.wrap_some(),
         Ok(_) | Err(_) => None,
     }
 }
@@ -2472,9 +2476,29 @@ fn an_edit_of_the_text_of_a_function_does_not_run_a_reader_of_its_field_again() 
         function_of_a_selected_field(db.reference()),
         &"silly".intern().to::<ConstExportName>().wrap_some()
     );
+    artifacts_of(db.reference());
     set_plugin_config(&mut db, r#"{ "Root.silly": ["silly", "other"] }"#);
     function_of_a_selected_field(db.reference());
     assert_eq!(FUNCTION_READS.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        plugin_files(artifacts_of(db.reference()).as_slice()),
+        [("plugins/test/silly.ts", "other")]
+    );
+}
+
+#[test]
+fn a_field_of_a_plugin_can_need_several_files() {
+    let db = project_with_plugin(
+        r#"{ "Root.silly": ["silly", "import './helper';"], "file Root.silly": ["helper", "export {};"] }"#,
+        "iso(`fn() => silly`);",
+    );
+    assert_eq!(
+        plugin_files(artifacts_of(db.reference()).as_slice()),
+        [
+            ("plugins/test/helper.ts", "export {};"),
+            ("plugins/test/silly.ts", "import './helper';"),
+        ]
+    );
 }
 
 #[test]

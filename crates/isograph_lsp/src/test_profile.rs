@@ -9,8 +9,8 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
     ClientId, CompilationProfile, ConfigFile, ConfigText, EmptyDirectiveSet, Entity, Field,
-    FieldOwner, FieldParameter, IsographDb, ParameterSource, Plugin,
-    SelectableDeclarationDirectiveSet, Struct, root_type, string_type,
+    FieldOwner, FieldParameter, IsographDb, ParameterSource, Plugin, PluginExport,
+    SelectableDeclarationDirectiveSet, Struct, WithFiles, root_type, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -87,9 +87,9 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         (): &(),
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<Field> {
+    ) -> Option<WithFiles<Field, TypeScriptHostLanguage>> {
         let on_root = owner == FieldOwner::from(root_type().reference());
-        (on_root && name == "silly").to_option().map(|()| Field {
+        let field = Field {
             parent: root_type(),
             parameters: FieldParameter {
                 name: "text".intern().to(),
@@ -99,8 +99,17 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
             .wrap_vec(),
             target: string_type().wrap_some(),
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
-            function: name.unchecked_conversion(),
-        })
+            function: PluginExport {
+                file: name.unchecked_conversion(),
+                name: name.unchecked_conversion(),
+            },
+        };
+        (on_root && name == "silly")
+            .to_option()
+            .map(|()| WithFiles {
+                value: field,
+                files: Vec::new(),
+            })
     }
 
     fn entity<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(

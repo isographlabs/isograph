@@ -27,7 +27,10 @@ use crate::field_declaration::{
     ParameterSignature, field_declaration_diagnostic, parameter_source,
     unparsed_argument_definition,
 };
-use crate::plugin::{Field, PluginExport, PluginFieldId, PluginKeyId, PluginName, plugin_field};
+use crate::plugin::{
+    ExportOfPlugin, Field, PluginFieldId, PluginFile, PluginKeyId, PluginName, plugin_field,
+    plugin_field_with_files,
+};
 use crate::resolve_selection::definition_with_key;
 use crate::schema::{SelectableKind, literal_item};
 use crate::{
@@ -105,7 +108,7 @@ pub enum SelectableFunction {
     /// Reads the member. Each item of its value is a record.
     SelectListMember,
     /// The function of the plugin that defines the selectable.
-    Plugin(PluginExport),
+    Plugin(ExportOfPlugin),
 }
 
 fn definition_of_literal(declaration: &SelectableDeclaration) -> SelectableDefinition {
@@ -206,9 +209,9 @@ fn definition_of_plugin_field(plugin: PluginName, field: &Field) -> SelectableDe
         target: field.target.clone().map(Ok),
         directive_set: field.directive_set.wrap_ok(),
         description: None,
-        function: SelectableFunction::Plugin(PluginExport {
+        function: SelectableFunction::Plugin(ExportOfPlugin {
             plugin,
-            name: field.function,
+            export: field.function,
         }),
     }
 }
@@ -602,6 +605,21 @@ pub fn field_function<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<SelectableFunction> {
     field_definition(db, client, field)?.function.wrap_ok()
+}
+
+/// The files that a plugin returns with `field`.
+pub fn field_files<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> Option<(PluginName, &[PluginFile<TProfile::HostLanguage>])> {
+    let Some(SelectableDefinitionId::Plugin(PluginFieldId { plugin, owner })) =
+        definition_with_key(db, client, field)
+    else {
+        return None;
+    };
+    let field = plugin_field_with_files(db, client, plugin, owner, field.selectable).as_ref()?;
+    (plugin, field.files.as_slice()).wrap_some()
 }
 
 #[memo]
