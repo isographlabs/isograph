@@ -47,7 +47,7 @@ impl EntityHead {
     }
 
     /// `arguments` has one result for each argument, so that an argument with
-    /// an error counts too. The inner error is the first of these.
+    /// an error counts too.
     pub fn apply<E>(
         self,
         arguments: Vec<Result<IsoType, E>>,
@@ -77,8 +77,6 @@ impl EntityType {
         Self { name, arguments }
     }
 
-    /// The type with its own type parameters as the arguments, like
-    /// `Option<T>`.
     pub fn declared(name: EntityName, type_parameters: &Slice<TypeParameterName>) -> Self {
         Self {
             name,
@@ -107,8 +105,6 @@ impl IsoType {
         }
     }
 
-    /// The type with the argument at the same position in place of each of
-    /// `parameters`. `None` when the numbers differ.
     pub fn with_arguments(
         &self,
         parameters: &Slice<TypeParameterName>,
@@ -125,7 +121,6 @@ impl IsoType {
         self.substitute(substitution.reference())
     }
 
-    /// `None` when `substitution` has no type for a type parameter of the type.
     pub fn substitute(&self, substitution: &BTreeMap<TypeParameterName, IsoType>) -> Option<Self> {
         match self {
             Self::Parameter(name) => substitution.get(name).cloned(),
@@ -145,27 +140,22 @@ impl IsoType {
     }
 }
 
-/// The built-in entity `Root` as a type.
 pub fn root_type() -> IsoType {
     IsoType::Entity(EntityType::new(*ROOT, Vec::new()))
 }
 
-/// The built-in entity `Unit` as a type.
 pub fn unit_type() -> IsoType {
     IsoType::Entity(EntityType::new(*UNIT, Vec::new()))
 }
 
-/// The built-in entity `String` as a type.
 pub fn string_type() -> IsoType {
     IsoType::Entity(EntityType::new(STRING.intern().to(), Vec::new()))
 }
 
-/// The built-in entity `Option` as a type, with `value` as its argument.
 pub fn option_type(value: IsoType) -> IsoType {
     IsoType::Entity(EntityType::new(OPTION.intern().to(), value.wrap_vec()))
 }
 
-/// The built-in entity `SourcePosition` as a type.
 pub fn source_position_type() -> IsoType {
     IsoType::Entity(EntityType::new(SOURCE_POSITION.intern().to(), Vec::new()))
 }

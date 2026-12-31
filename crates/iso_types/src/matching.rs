@@ -47,7 +47,6 @@ fn matching_arguments<'a>(
     left.arguments().iter().zip(right.arguments()).wrap_some()
 }
 
-/// `Some` when a finite record matches both parents.
 pub fn common_record(earlier: &IsoType, later: &IsoType) -> Option<()> {
     let mut unifier = Unifier::default();
     unifier.unify(
@@ -161,7 +160,6 @@ intern_struct! {
     pub struct ParentKeyId = Intern<ParentKey> {}
 }
 
-/// A field parent modulo renaming of its parameters.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ParentKey {
     Entity(ParentKeyEntity),

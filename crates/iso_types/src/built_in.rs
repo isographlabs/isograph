@@ -20,7 +20,6 @@ pub const BOOLEAN: &str = OpaqueBuiltIn::Boolean.into_str();
 pub const OPTION: &str = "Option";
 pub const SOURCE_POSITION: &str = "SourcePosition";
 
-/// A built-in entity without a body. Every host language has a type for it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::EnumString, strum::IntoStaticStr)]
 #[strum(const_into_str)]
 pub enum OpaqueBuiltIn {
@@ -33,7 +32,6 @@ pub enum OpaqueBuiltIn {
 }
 
 impl OpaqueBuiltIn {
-    /// `None` for every other entity.
     pub fn of_entity(name: EntityName) -> Option<Self> {
         name.lookup().parse().ok()
     }
