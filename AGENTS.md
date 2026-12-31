@@ -15,7 +15,7 @@ These rules hold for all work. Read the other files when the work needs them, an
 - A new struct, enum, variant, field or function needs a fact that the code could not express before, and a production reader.
 - Choose the cleanest design. i2 has no users, so a small diff and compatibility do not count.
 - The execution plan, the iso syntax and the APIs for authors do not grow without the owner's approval.
-- When the owner describes an API, send the resulting types and one example, at most 20 lines, before the build.
+- When the owner describes an API, send the resulting types and one example, at most 20 lines, before the build. Then start the build in the same turn, and do not wait for another OK.
 
 ## Memos
 
