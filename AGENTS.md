@@ -24,6 +24,7 @@ This is about the design. What gets built is still only what the owner asked for
 - Do not insert unnecessary restrictions that complicate the underlying model.
 - Use no new pattern without a reason. Before you choose how to pass, return or store something, find out how the code does it for the same kind of thing, and do the same. If you deviate, tell the owner why before the PR.
 - Before you design something that happens at run time, such as a store or a request, read how upstream does it (`~/code/isograph`), and do the same. List each difference and its reason for the owner before the PR.
+- If the reason for a difference is a bug upstream, fix the bug on both branches: here, and on `main` in a PR of its own.
 - A new struct, enum, variant, field or function needs a fact that the code could not express before, and a production reader.
 - Choose the cleanest design. i2 has no users, so a small diff and compatibility do not count.
 - The execution plan, the iso syntax and the APIs for authors do not grow without the owner's approval.
