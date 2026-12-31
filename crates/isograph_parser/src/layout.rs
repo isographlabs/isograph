@@ -5,7 +5,6 @@ use crate::Spacing;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Layout {
     Plain,
-    /// No space on either side, unless the neighbor asks for one.
     Tight,
     SpaceBefore,
     SpaceAfter,
@@ -137,7 +136,6 @@ pub(crate) fn render<'a>(
     out
 }
 
-// Include the suffix up to the next independent break opportunity.
 fn fits<'a>(
     out: &str,
     width: usize,

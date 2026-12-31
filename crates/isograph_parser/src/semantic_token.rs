@@ -95,7 +95,6 @@ impl RecordedToken {
     }
 }
 
-/// Interiors of paired delimiters, in closing order.
 pub fn delimited_spans(tokens: &[RecordedToken]) -> impl Iterator<Item = Span> + '_ {
     let mut openings = Vec::new();
     tokens.iter().filter_map(move |token| {

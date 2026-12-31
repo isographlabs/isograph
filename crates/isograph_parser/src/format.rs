@@ -8,7 +8,6 @@ use crate::{
     SelectableDeclaration, TypeAnnotation, TypeParameterList, items_that_parsed,
 };
 
-/// The formatted prefix through the field name.
 pub fn canonical_header(declaration: &SelectableDeclaration) -> String {
     let mut text = String::from(DeclarationKeyword::Field.into_str());
     if let Some(Ok(parameters)) = &declaration.parent_type_parameters {
@@ -106,7 +105,6 @@ pub fn format_standalone_declaration(
     crate::layout::render(instructions(text, tokens), 80, line_ending, "", 0)
 }
 
-/// The tokens in `span` without the comments, formatted on one line.
 pub fn format_on_one_line(text: &str, tokens: &[RecordedToken], span: Span) -> String {
     let is_inside = |token: &RecordedToken| {
         token

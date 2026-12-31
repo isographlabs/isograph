@@ -10,8 +10,6 @@ use crate::{
     IsographResolutionNode, NonBracketTokenKind, SplitToken,
 };
 
-/// The items of one level, which is the whole literal or the interior of a
-/// group.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct MatchedBrackets(pub Vec<WithSpan<BracketItem>>);
 
@@ -52,8 +50,6 @@ pub enum BracketError {
     UnmatchedClose(WithSpan<CloseBracket>),
 }
 
-/// Drops the line breaks at the start of a group's interior. They are
-/// insignificant whitespace, like the spaces that the tokenizer skips.
 fn strip_captured_line_breaks(items: &mut Vec<WithSpan<BracketItem>>) {
     let captured = items
         .iter()
@@ -93,10 +89,7 @@ pub(crate) fn match_brackets(
     )
 }
 
-/// The index in `open` of the group that a close bracket of `kind` closes.
-/// `open` holds the kinds of the groups around the bracket, innermost last. The
-/// groups inside the closed one end without a close bracket. In
-/// `foo { bar ) }`, the `)` closes no group and the `}` closes the braces.
+/// `open` holds the kinds of the groups around the bracket, innermost last.
 pub(crate) fn group_closed_by(kind: BracketKind, open: &[BracketKind]) -> Option<usize> {
     open.iter().rposition(|group| group == kind.reference())
 }

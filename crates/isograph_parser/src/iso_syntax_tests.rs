@@ -1,6 +1,3 @@
-//! The tests of the parser of the iso syntax. Each test parses one literal: a
-//! declaration as the whole literal.
-
 use intern::string_key::Intern;
 use prelude::Postfix;
 use resolve_position::PathLink;
@@ -23,12 +20,10 @@ fn errors_of(literal: &str) -> Vec<WithSpan<String>> {
     error_texts(parse_iso_literal(literal).errors.reference())
 }
 
-/// An empty span at the end of `text`.
 fn end_of(text: &str) -> Span {
     Span::from_usize(text.len(), text.len())
 }
 
-/// The item of `parsed`, whose literal's declaration parses.
 fn item_of(parsed: &ParsedIsoLiteral) -> &IsoLiteralItem {
     parsed
         .item
@@ -40,8 +35,6 @@ fn item_of(parsed: &ParsedIsoLiteral) -> &IsoLiteralItem {
         .reference()
 }
 
-/// The declaration of `parsed`, whose literal is an entity, a struct or an
-/// enum declaration.
 fn entity_of(parsed: &ParsedIsoLiteral) -> &EntityDeclaration {
     match item_of(parsed) {
         IsoLiteralItem::Entity(declaration) => declaration,
@@ -49,7 +42,6 @@ fn entity_of(parsed: &ParsedIsoLiteral) -> &EntityDeclaration {
     }
 }
 
-/// The payload of `declaration`, which is a wrapper struct.
 fn wrapper_of(declaration: &EntityDeclaration) -> &WrappedType {
     match declaration
         .body
@@ -62,7 +54,6 @@ fn wrapper_of(declaration: &EntityDeclaration) -> &WrappedType {
     }
 }
 
-/// The node of `name` in `literal`, which writes it once.
 fn node_of<'a>(
     parsed: &'a ParsedIsoLiteral,
     literal: &str,
@@ -71,7 +62,6 @@ fn node_of<'a>(
     resolve_offset(parsed, span_of(literal, name)).expect("the literal is not empty")
 }
 
-/// The record of `declaration`, which is a record struct.
 fn record_of(declaration: &EntityDeclaration) -> &RecordDeclaration {
     match declaration
         .body
@@ -84,7 +74,6 @@ fn record_of(declaration: &EntityDeclaration) -> &RecordDeclaration {
     }
 }
 
-/// The keys of `declaration`, which is a record struct whose keys parse.
 fn record_keys_of(declaration: &EntityDeclaration) -> Vec<&RecordKeyDeclaration> {
     record_of(declaration)
         .0
@@ -101,7 +90,6 @@ fn record_key(literal: &str, key: &str, type_: &str) -> RecordKeyDeclaration {
     }
 }
 
-/// The variants of `declaration`, which is an enum.
 fn variant_list_of(declaration: &EntityDeclaration) -> &VariantList {
     match declaration
         .body
@@ -114,7 +102,6 @@ fn variant_list_of(declaration: &EntityDeclaration) -> &VariantList {
     }
 }
 
-/// The variants of `declaration`, which is an enum whose variants parse.
 fn variants_of(declaration: &EntityDeclaration) -> Vec<&VariantDeclaration> {
     variant_list_of(declaration)
         .0
@@ -131,7 +118,6 @@ fn variant_name(literal: &str, name: &str) -> WithSpan<VariantNameWrapper> {
     VariantNameWrapper(name.intern().to()).with_span(span_of(literal, name))
 }
 
-/// The types of `wrapped`, whose slots parse.
 fn wrapped_types(wrapped: &WrappedType) -> Vec<&WithSpan<TypeAnnotation>> {
     wrapped
         .0

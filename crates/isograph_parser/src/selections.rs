@@ -25,19 +25,15 @@ const MATCH: &str = "match";
 pub struct SelectionSet(
     #[resolve_field]
     pub  Vec<WithSpan<Result<Slot<AliasedSelection, UnparsedChunkItems>, UnparsedChunkItems>>>,
-    /// `None` when the set has no `}` of its own. It then ends where the
-    /// enclosing group or the literal ends.
     pub Option<WithSpan<CloseBracket>>,
 );
 
 impl SelectionSet {
-    /// The selections at any depth, each in front of the ones in it.
     pub(crate) fn nested_items(&self) -> impl Iterator<Item = &SelectionItem> {
         items_that_parsed(self.0.reference())
             .flat_map(|selection| selection.item.item.item.with_nested_items())
     }
 
-    /// The fields that a read of the set reads on its own record.
     pub fn fields_on_record(&self) -> Box<dyn Iterator<Item = &Selection> + '_> {
         items_that_parsed(self.0.reference())
             .flat_map(|selection| match selection.item.item.item.reference() {
@@ -59,7 +55,6 @@ impl SelectionSet {
     }
 }
 
-/// A selection in a selection set, and the alias of its value there.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = SelectionSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct AliasedSelection {
@@ -72,7 +67,6 @@ pub struct AliasedSelection {
 }
 
 impl AliasedSelection {
-    /// `None` for a selection set without an alias, which is an error.
     pub fn response_name(&self) -> Option<WithSpan<SelectionNameWrapper>> {
         self.reader_alias.or_else(|| self.item.item.default_name())
     }
@@ -89,7 +83,6 @@ pub enum SelectionItem {
 }
 
 impl SelectionItem {
-    /// This selection and those in it, each in front of the ones in it.
     fn with_nested_items(&self) -> Box<dyn Iterator<Item = &Self> + '_> {
         let nested: Box<dyn Iterator<Item = &Self>> = match self {
             Self::Field(field) => field
@@ -109,7 +102,6 @@ impl SelectionItem {
         std::iter::once(self).chain(nested).boxed()
     }
 
-    /// The name of the value when the selection has no alias.
     pub fn default_name(&self) -> Option<WithSpan<SelectionNameWrapper>> {
         match self {
             Self::Field(field) => field.name.wrap_some(),
@@ -131,7 +123,6 @@ impl SelectionItem {
         }
     }
 
-    /// The field, with or without `fn` in front of it.
     pub fn selected_field(&self) -> Option<&Selection> {
         match self {
             Self::Field(field) => field.wrap_some(),
@@ -141,7 +132,6 @@ impl SelectionItem {
     }
 }
 
-/// The path of the `selected_field` of the item.
 pub fn selected_field_path<'a>(
     selection: &'a AliasedSelectionPath<'a>,
 ) -> Option<SelectionPath<'a>> {
@@ -207,7 +197,6 @@ impl SelectionBody {
 }
 
 impl LoadableDeclaration {
-    /// The selections at any depth, each in front of the ones in it.
     pub(crate) fn nested_items(&self) -> impl Iterator<Item = &SelectionItem> {
         self.selection
             .iter()
@@ -220,7 +209,6 @@ impl LoadableDeclaration {
 pub struct MatchArms(
     #[resolve_field]
     pub  Vec<WithSpan<Result<Slot<MatchArm, UnparsedChunkItems>, UnparsedChunkItems>>>,
-    /// `None` when the match has no `}` of its own.
     pub Option<WithSpan<CloseBracket>>,
 );
 
@@ -280,7 +268,6 @@ pub enum SelectionSetParent<'a> {
     SelectableDeclaration(crate::SelectableDeclarationPath<'a>),
     Selection(SelectionBodyParent<'a>),
     VariantSelection(PathLink<'a, VariantSelectionPath<'a>>),
-    /// The set is itself the selection in this place.
     Item(SelectionItemParent<'a>),
 }
 
@@ -298,17 +285,14 @@ pub type SelectionSlotPath<'a> =
 pub type AliasedSelectionPath<'a> =
     PositionResolutionPath<&'a AliasedSelection, SelectionSlotPath<'a>>;
 
-/// The place where a selection stands, which decides the record it reads.
 #[derive(Debug)]
 pub enum SelectionItemParent<'a> {
     AliasedSelection(PathLink<'a, AliasedSelectionPath<'a>>),
-    /// The record is the one of the `fn`.
     Loadable(PathLink<'a, LoadableDeclarationPath<'a>>),
 }
 
 impl<'a> SelectionItemParent<'a> {
-    /// The item of a selection set that the selection is in. `Err` holds the
-    /// `fn` of a literal, which is in no selection set.
+    /// `Err` holds the `fn` of a literal, which is in no selection set.
     pub fn enclosing_item(&self) -> Result<&AliasedSelectionPath<'a>, &'a LoadableDeclaration> {
         match self {
             Self::AliasedSelection(selection) => selection.deref().wrap_ok(),
@@ -406,7 +390,6 @@ fn parse_match_arm(cursor: &mut ItemCursor<'_>) -> Result<MatchArm, Diagnostic<L
     MatchArm { pattern, body }.wrap_ok()
 }
 
-/// Reports a missing `=>`.
 pub(crate) fn require_arrow(cursor: &mut ItemCursor<'_>) -> Result<(), ()> {
     cursor
         .require_token(NonBracketTokenKind::Arrow, IsographSemanticToken::Arrow)
@@ -501,7 +484,6 @@ fn consume_keyword_before_name(cursor: &mut ItemCursor<'_>, word: &'static str) 
     cursor.consume_keyword(word, IsographSemanticToken::Keyword)
 }
 
-/// `foo<User>(id) @bar { ... }` or `match foo<User>(id) @bar { ... }`
 fn parse_field(cursor: &mut ItemCursor<'_>) -> Result<Selection, Diagnostic<LiteralSpan>> {
     let match_keyword = consume_keyword_before_name(cursor, MATCH);
     let name = require_interned_identifier(

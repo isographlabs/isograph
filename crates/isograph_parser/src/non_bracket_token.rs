@@ -1,6 +1,5 @@
 use crate::IsographLangTokenKind;
 
-/// `IsographLangTokenKind` without the eight bracket tokens.
 #[derive(Copy, Clone, Debug, Eq, PartialEq, derive_more::Display)]
 pub enum NonBracketTokenKind {
     #[display("unsupported character")]
@@ -40,7 +39,6 @@ pub enum BracketKind {
     Parenthesis,
     Brace,
     Bracket,
-    /// `<` and `>`. `>>` is two closing brackets.
     Angle,
 }
 

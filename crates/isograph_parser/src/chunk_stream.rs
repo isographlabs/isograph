@@ -63,7 +63,6 @@ impl GroupKind {
     }
 }
 
-/// What stands before the next item.
 #[derive(Clone, Copy)]
 enum Previous<'a> {
     Start(u32),
@@ -79,7 +78,6 @@ impl Previous<'_> {
     }
 }
 
-/// An unclosed bracket has an error of its own.
 fn is_unclosed(item: &ChunkContentItem) -> Option<()> {
     matches!(
         item,
@@ -90,7 +88,6 @@ fn is_unclosed(item: &ChunkContentItem) -> Option<()> {
 }
 
 impl SlotEnd {
-    /// The end of a slot whose last item is `item`.
     pub(crate) fn after(item: &ChunkContentItem) -> Self {
         match is_unclosed(item) {
             Some(()) => Self::UnclosedBracket,
@@ -301,7 +298,6 @@ impl<'a> ItemCursor<'a> {
         inside.with_span(location).wrap_some()
     }
 
-    /// A group in which each chunk is one item.
     pub(crate) fn consume_list_if<T, L>(
         &mut self,
         kind: GroupKind,
@@ -318,7 +314,6 @@ impl<'a> ItemCursor<'a> {
         })
     }
 
-    /// The end of a slot that ends behind the last consumed item.
     pub(crate) fn slot_end(&self) -> SlotEnd {
         match self.previous {
             Previous::Start(_) => SlotEnd::Separator,
@@ -408,7 +403,6 @@ impl<'a> ItemCursor<'a> {
         value.with_span(span).wrap_ok()
     }
 
-    /// The empty span after the last consumed item that is not a line break.
     fn end_span(&self) -> Span {
         let consumed = &self.text[..self.previous.end() as usize];
         let end = consumed.trim_end().len();

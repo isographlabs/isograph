@@ -46,7 +46,6 @@ pub struct EntityDeclaration {
     #[resolve_field]
     #[parent_variant(EntityDeclaration)]
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
-    /// `None` for `entity`, which has no payload.
     #[resolve_field(ok)]
     pub body: Option<Result<WithSpan<EntityBody>, MissingBody>>,
 }
@@ -57,19 +56,14 @@ pub enum MissingBody {
     Enum,
 }
 
-/// The payload of a `struct` and the variants of an `enum`.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = EntityDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub enum EntityBody {
-    /// `(String)` after `struct Cursor`
     Wrapper(#[parent_variant(Struct)] WrappedType),
-    /// `{ from: Number, to: Number }` after `struct Range`
     Record(RecordDeclaration),
-    /// `{ Compact, Full }` after `enum Size`
     Enum(VariantList),
 }
 
-/// `fn(id: FooId) => foo(id)`
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = LoadableDeclarationParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct LoadableDeclaration {
@@ -162,12 +156,9 @@ pub enum EntityNameWrapperParent<'a> {
 pub type EntityDeclarationPath<'a> =
     PositionResolutionPath<&'a EntityDeclaration, IsoLiteralParsePath<'a>>;
 
-/// The place of a `fn`, which decides the record that it reads.
 #[derive(Debug)]
 pub enum LoadableDeclarationParent<'a> {
-    /// The record is `Root`.
     Literal(IsoLiteralParsePath<'a>),
-    /// The record is the one that the selection set reads.
     Selection(SelectionItemParent<'a>),
 }
 
@@ -188,7 +179,6 @@ pub type SelectableNameWrapperPath<'a> =
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParsedIsoLiteral {
-    /// The first token when it is a keyword, also when `item` is an error.
     pub keyword: Option<WithSpan<DeclarationKeyword>>,
     pub item: Result<WithSpan<IsoLiteralParse>, UnparsedIsoLiteral>,
     pub errors: Vec<Diagnostic<LiteralSpan>>,
@@ -196,8 +186,6 @@ pub struct ParsedIsoLiteral {
 }
 
 impl ParsedIsoLiteral {
-    /// Visits the root first, then each subtree in depth-first preorder.
-    /// Empty literals have no root. A failed parse exposes its recovery tree.
     pub fn for_each_path(
         &self,
         mut visit: impl for<'a> FnMut(WithSpan<IsographResolutionNode<'a>>),
@@ -234,7 +222,6 @@ impl ParsedIsoLiteral {
         }
     }
 
-    /// The parameters of the declaration and of each `fn` in it.
     pub fn parameters(&self) -> impl Iterator<Item = &VariableDeclaration> {
         let own = match self.declaration() {
             Some(IsoLiteralItem::Selectable(field)) => field.variable_definitions.as_ref(),
@@ -244,7 +231,6 @@ impl ParsedIsoLiteral {
         parsed_parameters(own.into_iter()).chain(self.nested_parameters())
     }
 
-    /// The parameters of each `fn` in the declaration.
     pub fn nested_parameters(&self) -> impl Iterator<Item = &VariableDeclaration> {
         let items: Box<dyn Iterator<Item = &SelectionItem>> = match self.declaration() {
             Some(IsoLiteralItem::Selectable(field)) => {
@@ -262,7 +248,6 @@ impl ParsedIsoLiteral {
         }))
     }
 
-    /// The items after the declaration that did not parse.
     pub fn extra(&self) -> Option<&WithSpan<UnparsedChunkItems>> {
         self.item.as_ref().ok()?.item.extra.as_ref()
     }
@@ -277,10 +262,7 @@ impl ParsedIsoLiteral {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UnparsedIsoLiteral {
-    /// The grammar received no content other than line breaks.
     Empty,
-    /// The tokens that the failed parse did not read, or every token of the
-    /// literal when the parse read them all.
     Tokens(UnparsedChunkItems),
 }
 
@@ -361,8 +343,8 @@ pub fn parse_iso_literal(text: &str) -> ParsedIsoLiteral {
 
 const MISPLACED_COMMENT: &str = "A comment is not allowed here. Comments can stand only outside of the declarations of a `.iso` file and in front of a top-level `fn`.";
 
-/// A comment is an error if it starts at this offset or after it. A literal
-/// without a keyword already has an error, so a comment in front adds none.
+/// A literal without a keyword already has an error, so a comment in front adds
+/// none.
 fn comments_allowed_before(text: &str, keyword: Option<&WithSpan<DeclarationKeyword>>) -> u32 {
     match keyword.map(|keyword| keyword.item) {
         Some(
@@ -377,7 +359,7 @@ fn comments_allowed_before(text: &str, keyword: Option<&WithSpan<DeclarationKeyw
     }
 }
 
-/// Adds tokens at their places in the source. Both lists are in source order.
+/// Both lists are in source order.
 fn insert_tokens(tokens: &mut Vec<RecordedToken>, added: impl Iterator<Item = RecordedToken>) {
     let start = |token: &RecordedToken| token.location.map(|location| location.start);
     let mut added = added.peekable();
@@ -397,8 +379,7 @@ fn insert_tokens(tokens: &mut Vec<RecordedToken>, added: impl Iterator<Item = Re
     *tokens = merged;
 }
 
-/// `span` is relative to the start of the literal. Returns `None` for an empty
-/// or whitespace-only literal.
+/// `span` is relative to the start of the literal.
 pub fn resolve_offset(parsed: &ParsedIsoLiteral, span: Span) -> Option<IsographResolutionNode<'_>> {
     match parsed.item.reference() {
         Ok(parse) => parse.resolve((), span).wrap_some(),
@@ -547,13 +528,11 @@ fn consume_entity_braces(
     body
 }
 
-/// The rest of `fn(id: FooId) => foo(id)` after `keyword`.
-///
 /// Without the `=>`, a selection is read for the editor, and its absence is not
 /// a second error.
 ///
-/// Consumes line breaks only after a selection, so that `fn() =>`, a line
-/// break and `foo` report one error.
+/// Consumes line breaks only after a selection, so that `fn() =>`, a line break
+/// and `foo` report one error.
 pub(crate) fn parse_fn(
     cursor: &mut ItemCursor<'_>,
     keyword: WithSpan<LoadableKeyword>,
@@ -631,8 +610,6 @@ fn consume_to_target(cursor: &mut ItemCursor<'_>) -> Option<Result<WithSpan<Type
         .wrap_some()
 }
 
-/// The directives are on the line of the text before them. Line breaks can
-/// follow them.
 fn consume_directives_of_declaration(
     cursor: &mut ItemCursor<'_>,
 ) -> Option<WithSpan<IsographFieldDirectiveList>> {

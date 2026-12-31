@@ -23,7 +23,6 @@ use crate::{
     leftover_token,
 };
 
-/// The items of an iso literal. The root level is not split into chunks.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(
     parent_type = (),
@@ -36,14 +35,10 @@ pub struct ChunkedRoot(
     pub Vec<WithSpan<ChunkContentItem>>,
 );
 
-/// The chunks of a group's interior, in order. Line breaks at the start of the
-/// interior are dropped. A comma with no item before it is a chunk of its own.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ChunkedGroupPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct ChunkedLevel(#[resolve_field] pub Vec<WithSpan<Chunk>>);
 
-/// A maximal run of a level's items that contains no separator, and the
-/// separator, if any, that ends the run.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ChunkedLevelPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct Chunk {
@@ -79,8 +74,6 @@ pub struct ChunkedGroup {
     pub closing: Option<WithSpan<CloseBracket>>,
 }
 
-/// Line breaks and at most one comma, in source order. A position on any of
-/// these tokens resolves to the separator.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = ChunkPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct ChunkSeparator(pub NonEmpty<WithSpan<SeparatorToken>>);
@@ -177,8 +170,6 @@ impl UnparsedChunkItems {
     }
 }
 
-/// A `*Slot` holds the suffix after a parsed item. Other variants hold
-/// unread items after a failure, or the whole chunk if none remain.
 #[derive(Debug, derive_more::From)]
 pub enum UnparsedChunkItemsParent<'a> {
     #[from(skip)]
@@ -213,7 +204,6 @@ pub enum UnparsedChunkItemsParent<'a> {
 pub type UnparsedChunkItemsPath<'a> =
     PositionResolutionPath<&'a UnparsedChunkItems, UnparsedChunkItemsParent<'a>>;
 
-/// A parsed item and the tokens of the same chunk that the item did not read.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(
     resolved_node = IsographResolutionNode<'a>,
@@ -244,13 +234,9 @@ pub struct Slot<T, E> {
     pub end: SlotEnd,
 }
 
-/// What ends the text of a slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SlotEnd {
-    /// A separator, or the end of the list.
     Separator,
-    /// An unclosed bracket in the slot, which holds the items after it, or the
-    /// end of a list whose own bracket is not closed.
     UnclosedBracket,
 }
 
@@ -274,8 +260,6 @@ pub fn complete<'a, T: 'a, E: 'a>(
         .to_option()
 }
 
-/// Returns the item of every slot in source order. `None` when a slot did not
-/// parse, or when an unclosed bracket can hold more items of the list.
 pub fn every_item<'a, T: 'a, E: 'a>(
     slots: impl IntoIterator<Item = &'a WithSpan<Result<Slot<T, E>, E>>>,
 ) -> Option<Vec<&'a WithSpan<T>>> {
@@ -305,8 +289,8 @@ pub fn items_that_parsed<'a, T: 'a, E: 'a>(
         .map(|parsed| parsed.item.reference())
 }
 
-/// The items whose position in the list is known. Text that did not parse can
-/// hold an item, so an item in front of such text is the last one.
+/// Text that did not parse can hold an item, so an item in front of such text
+/// is the last one.
 pub fn positioned_items<T, E>(
     slots: &[WithSpan<Result<Slot<T, E>, E>>],
 ) -> impl Iterator<Item = &WithSpan<T>> {
@@ -448,8 +432,6 @@ fn separator_of(item: &WithSpan<BracketItem>) -> Option<SeparatorToken> {
     }
 }
 
-/// Returns `None` at the end of the level. A chunk's separator ends before a
-/// second comma, so that comma becomes the next chunk.
 fn absorb_chunk(items: &mut LevelItems<'_>) -> Option<WithSpan<Chunk>> {
     let first = loop {
         let peek = items.peek()?;
@@ -1084,9 +1066,7 @@ mod tests {
     #[test]
     fn an_empty_interior_resolves_to_the_interior_level() {
         // In `foo {}`, every position in the interior is also the end of the
-        // opening brace or the start of the closing brace, so this test asks
-        // about the space in `foo { }`. That level has no chunks, so the
-        // position resolves to the level.
+        // opening brace or the start of the closing brace.
         let text = "foo { }";
         let tree = chunked(text);
         let space = Span::new(span_of(text, "{").end, span_of(text, "}").start);

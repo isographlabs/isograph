@@ -14,7 +14,6 @@ use crate::{
     parse_name_colon, require_interned_identifier,
 };
 
-/// `Page<Number>`
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = TypeAnnotationParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct TypeAnnotation {
@@ -46,7 +45,6 @@ pub struct TypeParameterList(
 #[resolve_position(parent_type = TypeParameterSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct TypeParameterNameWrapper(pub TypeParameterName);
 
-/// `(String)`
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = WrappedTypeParent<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct WrappedType(
@@ -54,9 +52,7 @@ pub struct WrappedType(
     pub  Vec<WithSpan<Result<Slot<WrappedTypeItem, UnparsedChunkItems>, UnparsedChunkItems>>>,
 );
 
-/// The type in a `WrappedType`. It is a slot item of its own, as `Argument`
-/// and `ListLiteralValue` are, because the `ResolvePosition` derive of `Slot`
-/// takes one parent per item type.
+/// The `ResolvePosition` derive of `Slot` takes one parent per item type.
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = WrappedTypeItemSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct WrappedTypeItem(
@@ -65,7 +61,6 @@ pub struct WrappedTypeItem(
     pub WithSpan<TypeAnnotation>,
 );
 
-/// `{ from: Number, to: Number }`
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = EntityDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct RecordDeclaration(
@@ -73,7 +68,6 @@ pub struct RecordDeclaration(
     pub  Vec<WithSpan<Result<Slot<RecordKeyDeclaration, UnparsedChunkItems>, UnparsedChunkItems>>>,
 );
 
-/// `from: Number "The first year."`
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = RecordKeyDeclarationSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct RecordKeyDeclaration {
@@ -88,7 +82,6 @@ pub struct RecordKeyDeclaration {
     pub directive_set: Option<WithSpan<IsographFieldDirectiveList>>,
 }
 
-/// `{ Compact, Between(Range) }`
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = EntityDeclarationPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct VariantList(
@@ -96,7 +89,6 @@ pub struct VariantList(
     pub  Vec<WithSpan<Result<Slot<VariantDeclaration, UnparsedChunkItems>, UnparsedChunkItems>>>,
 );
 
-/// `Between(Range)` or `All`
 #[derive(Clone, Debug, PartialEq, Eq, ResolvePosition)]
 #[resolve_position(parent_type = VariantDeclarationSlotPath<'a>, resolved_node = IsographResolutionNode<'a>)]
 pub struct VariantDeclaration {

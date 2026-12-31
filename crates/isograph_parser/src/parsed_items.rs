@@ -46,7 +46,6 @@ pub(crate) fn parsed_items<P>(
     (items, error_texts(errors.reference()))
 }
 
-/// The text and the place of each error.
 pub(crate) fn error_texts(errors: &[Diagnostic<LiteralSpan>]) -> Vec<WithSpan<String>> {
     errors
         .iter()
@@ -58,8 +57,6 @@ pub(crate) fn expected(expectation: Expectation, found: Found) -> String {
     ExpectedFound::new(expectation, found).to_string()
 }
 
-/// Returns the span of `pattern` in `text`. Panics unless `pattern` occurs
-/// exactly once in `text`.
 pub(crate) fn span_of(text: &str, pattern: &str) -> Span {
     let mut occurrences = text.match_indices(pattern);
     let (offset, _) = occurrences

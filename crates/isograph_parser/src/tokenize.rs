@@ -15,7 +15,6 @@ pub(crate) fn tokenize(literal: &str) -> impl Iterator<Item = WithSpan<IsographL
     })
 }
 
-/// The comments that `tokenize` skips.
 pub(crate) fn comments(text: &str) -> Vec<WithSpan<Comment>> {
     let mut lexer = IsographLangTokenKind::lexer(text);
     lexer.by_ref().for_each(drop);

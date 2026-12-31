@@ -19,7 +19,6 @@ pub enum DeclarationKeyword {
     Field,
 }
 
-/// The first token that is not a line break.
 pub(crate) fn first_token(text: &str) -> Option<WithSpan<Token>> {
     tokenize(text).find(|token| token.item != Token::LineBreak)
 }
@@ -30,16 +29,12 @@ pub(crate) fn declaration_keyword(text: &str) -> Option<WithSpan<DeclarationKeyw
     token.map(|_| keyword).wrap_some()
 }
 
-/// A part of a `.iso` file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum StandaloneItem {
     Declaration(Range<usize>),
-    /// A comment outside of the declarations.
     Comment(WithSpan<Comment>),
 }
 
-/// The declarations and the comments of a `.iso` file, in source order. Only
-/// whitespace is between them.
 pub fn standalone_items(text: &str) -> impl Iterator<Item = StandaloneItem> + '_ {
     let mut end = 0;
     standalone_declarations(text)
@@ -60,7 +55,6 @@ pub fn standalone_items(text: &str) -> impl Iterator<Item = StandaloneItem> + '_
         })
 }
 
-/// The tokens of the comments of a `.iso` file outside of its declarations.
 pub fn standalone_comment_tokens(text: &str) -> impl Iterator<Item = RecordedToken> + '_ {
     standalone_items(text).filter_map(|item| match item {
         StandaloneItem::Comment(comment) => {
@@ -70,8 +64,6 @@ pub fn standalone_comment_tokens(text: &str) -> impl Iterator<Item = RecordedTok
     })
 }
 
-/// The byte ranges of standalone declarations, excluding the whitespace and the
-/// comments around them.
 fn standalone_declarations(text: &str) -> impl Iterator<Item = Range<usize>> + '_ {
     let mut tokens = tokenize(text).peekable();
     let mut previous = Token::LineBreak;

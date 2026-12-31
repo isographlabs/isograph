@@ -18,8 +18,6 @@ use crate::{
     WrappedTypeItemPath, WrappedTypeItemSlotPath, WrappedTypePath, WrappedValuePath,
 };
 
-/// The node that a position resolves to. A position inside an unparsed region
-/// resolves to a node of the chunk tree.
 #[derive(Debug, derive_more::From, strum::Display)]
 pub enum IsographResolutionNode<'a> {
     #[from]

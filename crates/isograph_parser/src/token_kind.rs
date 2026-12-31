@@ -6,9 +6,7 @@ use crate::Comment;
 
 #[derive(Default)]
 pub(crate) struct TokenKindExtras {
-    /// The kind of an error token.
     pub(crate) error: Option<IsographLangTokenKind>,
-    /// The comments up to the current token.
     pub(crate) comments: Vec<WithSpan<Comment>>,
 }
 
