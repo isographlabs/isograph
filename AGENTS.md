@@ -90,6 +90,7 @@ The fields that a project declares itself have two kinds:
 - Designs are in `refactors/pending`, and move to `refactors/past` when they are done. Known bugs and postponed ideas are one line each in `~/code/pico/plan-iso/i2/known-bugs.md`.
 - A design doc says what we build, with the types and examples in full. It contains no history and no rejected options.
 - Nothing in a design doc is built before the owner approves it. If the code does not fit the doc, stop and ask.
+- Guides for people and references for agents are separate pages. A guide is short and shows how to do something. A reference is complete: each type, function, contract and error. Both follow the section "Don't sound like an LLM" of `~/code/dotfiles/agents/AGENTS.md`.
 - A PR that changes the API for plugins also updates `docs-website/docs/plugins/writing-a-plugin.md` and `docs-website/docs/plugins/plugin-api.md`.
 - An `iso` block in Markdown shows the text of a `.iso` file. A `field` or a `fn` of an author is in a `ts` or `tsx` block, with its iso call.
 
