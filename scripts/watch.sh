@@ -18,7 +18,10 @@ start_server() {
 }
 
 mkdir -p "$log_dir"
-start_server presidents node_modules/.bin/vite
+# Vite loads the Babel plugin once, so a new build of the plugin restarts Vite.
+start_server presidents node --watch-preserve-output \
+  --watch-path "$repo_root/libs/isograph-babel-plugin" \
+  node_modules/vite/bin/vite.js
 start_server pets node --watch server/main.ts
 
 cd "$repo_root"

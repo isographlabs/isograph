@@ -18,6 +18,8 @@ cargo build --color always \
   && "$repo_root/scripts/restart-daemon-if-running.sh" "$@" \
   || failed=1
 
+output=$(pnpm --filter @isograph/babel-plugin build 2>&1) || fail "the build of the Babel plugin failed" "$output"
+
 output=$(pnpm compile-libs 2>&1) || fail "pnpm compile-libs failed" "$output"
 
 if [[ ! -d "$extension_dir/node_modules" ]]; then

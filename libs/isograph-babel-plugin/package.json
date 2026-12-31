@@ -21,7 +21,7 @@
     "directory": "libs/isograph-babel-plugin"
   },
   "scripts": {
-    "build": "cargo build --profile wasm --target wasm32-unknown-unknown -p babel_isograph_plugin && cp ../../target/wasm32-unknown-unknown/wasm/babel_isograph_plugin.wasm .",
+    "build": "cargo build --profile wasm --target wasm32-unknown-unknown -p babel_isograph_plugin && (cmp -s ../../target/wasm32-unknown-unknown/wasm/babel_isograph_plugin.wasm babel_isograph_plugin.wasm || cp ../../target/wasm32-unknown-unknown/wasm/babel_isograph_plugin.wasm .)",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "prepack": "pnpm run build"
