@@ -190,7 +190,6 @@ fn read_initialize_result(stdout: &mut impl std::io::BufRead) -> lsp_server::Res
     response
 }
 
-/// Connects to the port in the port file and initializes a session.
 fn connect(daemon: &Daemon) -> (TcpStream, BufReader<TcpStream>) {
     let mut writer = TcpStream::connect((Ipv4Addr::LOCALHOST, daemon_port(daemon)))
         .expect("the daemon listens on its port");
@@ -656,7 +655,6 @@ fn errors_closes_its_output_although_the_daemon_keeps_running() {
     assert!(stdout(status.reference()).contains("is running"));
 }
 
-/// Returns the first line of `isograph errors --watch`.
 fn read_initial_report(watch: &mut std::process::Child) -> String {
     let mut initial = String::new();
     BufReader::new(watch.stdout.as_mut().expect("the test pipes stdout"))
@@ -978,10 +976,8 @@ fn config_path_with_no_config_exits_1() {
     assert!(err.contains("no isograph.config.json"), "{err}");
 }
 
-/// An editor that runs `isograph lsp`.
 struct LspClient {
     process: std::process::Child,
-    /// `None` after the editor ended the session.
     writer: Option<std::process::ChildStdin>,
     reader: BufReader<std::process::ChildStdout>,
     next_id: i32,
@@ -1076,7 +1072,6 @@ fn file_uri(path: &std::path::Path) -> String {
 const CONTENTS: &str = "export const Home = iso(`fn() => HomeRoute`)";
 const KEYWORD: u32 = 0;
 
-/// Returns a project with one source file. No daemon runs.
 fn project_with_home(contents: &str) -> Daemon {
     let daemon = new_project();
     write_project_file(daemon.reference(), "src/Home.ts", contents);
@@ -1232,7 +1227,6 @@ fn lsp_on_stdio_returns_semantic_tokens_for_an_opened_document() {
     child.wait().expect("the proxy exits");
 }
 
-/// Copies the executable to `path`, which must not exist.
 fn install_isograph(path: &Path) {
     // Linux does not run a file that a process has open for writing. A process
     // that another test starts inherits this process's handles until it runs
@@ -1250,7 +1244,6 @@ fn install_isograph(path: &Path) {
     std::fs::copy(isograph_bin(), path).expect("a test can copy the executable");
 }
 
-/// Installs a new build while `executable` runs, and returns its path.
 #[cfg(unix)]
 fn rebuild_isograph(executable: &Path) -> PathBuf {
     std::fs::remove_file(executable).expect("unix can delete a running executable");
@@ -1258,9 +1251,9 @@ fn rebuild_isograph(executable: &Path) -> PathBuf {
     executable.to_owned()
 }
 
-/// Installs a new build while `executable` runs, and returns its path. Windows
-/// cannot delete or overwrite the file of a running executable, and any process
-/// that has the file open can prevent a rename. So the new build has a new path.
+/// Windows cannot delete or overwrite the file of a running executable, and any
+/// process that has the file open can prevent a rename. So the new build has a
+/// new path.
 #[cfg(windows)]
 fn rebuild_isograph(executable: &Path) -> PathBuf {
     let rebuilt = executable.with_file_name("isograph-rebuilt.exe");
@@ -1268,8 +1261,6 @@ fn rebuild_isograph(executable: &Path) -> PathBuf {
     rebuilt
 }
 
-/// Initializes the session with an editor that supports a refresh of the
-/// semantic tokens, and opens one document.
 fn open_document(stdin: &mut impl Write, stdout: &mut impl BufRead, uri: &str) {
     write_message(
         stdin,
@@ -1324,8 +1315,8 @@ fn semantic_tokens(
         .expect("the test opened this document")
 }
 
-/// Waits for the first refresh of a daemon, and answers it. Each daemon starts
-/// with this ID, so the one of the old daemon has to be read before a restart.
+/// Each daemon starts with this ID, so the one of the old daemon has to be read
+/// before a restart.
 fn answer_refresh(stdin: &mut impl Write, stdout: &mut impl BufRead) {
     let id = RequestId::from("isograph/refresh/0".to_owned());
     while !matches!(read_message(stdout), Message::Request(request) if request.id == id) {}
@@ -1406,7 +1397,6 @@ fn crash(daemon: &Daemon) {
     assert!(killed.success());
 }
 
-/// Replaces the lock file of a daemon with a folder, which no process can lock.
 fn break_lock(port_file: &Path) {
     let lock = port_file.with_extension("lock");
     std::fs::remove_file(lock.as_path()).expect("the daemon created its lock file");
@@ -1516,8 +1506,7 @@ fn errors_text(daemon: &Daemon) -> String {
     stdout(daemon.isograph(["errors"].reference()).reference())
 }
 
-/// Returns a project whose config can be a script, or `None` without Node. A
-/// project that contains `tsx` runs its config with that `tsx`, so this one
+/// A project that contains `tsx` runs its config with that `tsx`, so this one
 /// stands in for an installed package.
 fn new_script_project() -> Option<Daemon> {
     Command::new("node").arg("--version").output().ok()?;
@@ -1710,7 +1699,6 @@ export default ran ? {} : { source_files: [] };"#,
     assert!(text.contains("a.ts:1:"), "{text}");
 }
 
-/// Returns a project whose daemon is not running.
 fn new_model_project(model: &str) -> Daemon {
     let daemon = new_project();
     write_project_file(
@@ -1793,8 +1781,8 @@ impl ProjectChanges {
     }
 }
 
-/// Watches `folder` anew before each check. On Linux, a watcher does not
-/// report the files that a new folder already has when the watch of it starts.
+/// On Linux, a watcher does not report the files that a new folder already has
+/// when the watch of it starts.
 fn wait_until(folder: &Path, condition: impl Fn() -> bool) {
     loop {
         let project = ProjectChanges::new(folder);
@@ -1830,14 +1818,12 @@ fn wait_until_types_contain(daemon: &Daemon, name: &str) {
     });
 }
 
-/// Edits a generated file, and returns when the daemon has corrected it.
 fn edit_and_wait(daemon: &Daemon) {
     let generated = generated_files(daemon);
     write_project_file(daemon, "__isograph/iso.ts", "edited");
     wait_until(daemon.0.path(), || generated_files(daemon) == generated);
 }
 
-/// Adds a type to the model, and returns when the daemon has written it.
 fn save_and_wait(daemon: &Daemon, name: &str) {
     let model = read_project_file(daemon, "model.iso");
     write_project_file(
@@ -2049,8 +2035,6 @@ fn compile_prints_an_invalid_config_and_keeps_the_artifacts() {
     assert!(read_project_file(daemon.reference(), "__isograph/types.ts").contains("UserId"));
 }
 
-/// Returns a project in the folder `parent/__isograph`, with an output
-/// directory that makes this folder the artifact folder.
 fn new_project_in_its_artifact_folder(parent: &Path) -> Daemon {
     let folder = tempfile::Builder::new()
         .prefix("__isograph")
