@@ -1,4 +1,5 @@
 type Query {
+  vicePresidentCount(until: Int!): Int!
   vicePresidents: [VicePresident!]!
 }
 

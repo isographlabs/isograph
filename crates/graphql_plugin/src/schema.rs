@@ -1,0 +1,165 @@
+use std::collections::BTreeMap;
+
+use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName, VariableName};
+use graphql_schema_parser::{
+    FieldDefinition, ListTypeAnnotation, NamedTypeAnnotation, NonNullTypeAnnotation,
+    NullableTypeAnnotation, OperationType, ParsedSchema, TypeAnnotation, TypeDefinition,
+    TypeExtension, TypeSystemDefinition, TypeSystemDefinitionOrExtension, TypeSystemExtension,
+    parse_schema,
+};
+use intern::string_key::Intern;
+use isograph_compiler::{ClientId, CompilationProfile, IsographDb, file_contents, plugin_file};
+use pico_macros::memo;
+use prelude::Postfix;
+
+use crate::GraphQLConfig;
+
+/// A field of an object type, without the places of its parts in the schema.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ObjectField {
+    pub(crate) arguments: Vec<ObjectFieldArgument>,
+    pub(crate) type_: GraphQLType,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ObjectFieldArgument {
+    pub(crate) name: VariableName,
+    pub(crate) type_: GraphQLType,
+}
+
+/// `[Int!]` is `Nullable(List(NonNull(Named(Int))))`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum GraphQLType {
+    NonNull(NonNullType),
+    Nullable(NonNullType),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum NonNullType {
+    Named(EntityName),
+    List(Box<GraphQLType>),
+}
+
+impl From<&TypeAnnotation> for GraphQLType {
+    fn from(type_: &TypeAnnotation) -> Self {
+        match type_ {
+            TypeAnnotation::Named(name) => Self::Nullable(name.dereference().to()),
+            TypeAnnotation::List(list) => Self::Nullable(list.as_ref().to()),
+            TypeAnnotation::NonNull(NonNullTypeAnnotation(type_)) => {
+                Self::NonNull(match type_.item.reference() {
+                    NullableTypeAnnotation::Named(name) => name.dereference().to(),
+                    NullableTypeAnnotation::List(list) => list.as_ref().to(),
+                })
+            }
+        }
+    }
+}
+
+impl From<NamedTypeAnnotation> for NonNullType {
+    fn from(NamedTypeAnnotation(name): NamedTypeAnnotation) -> Self {
+        Self::Named(name.0)
+    }
+}
+
+impl From<&ListTypeAnnotation> for NonNullType {
+    fn from(ListTypeAnnotation(item): &ListTypeAnnotation) -> Self {
+        Self::List(GraphQLType::from(item.item.reference()).boxed())
+    }
+}
+
+impl From<&FieldDefinition> for ObjectField {
+    fn from(field: &FieldDefinition) -> Self {
+        Self {
+            arguments: field
+                .arguments
+                .iter()
+                .map(|argument| ObjectFieldArgument {
+                    name: argument.item.name.item.0.unchecked_conversion(),
+                    type_: GraphQLType::from(argument.item.type_.item.reference()),
+                })
+                .collect(),
+            type_: GraphQLType::from(field.type_.item.reference()),
+        }
+    }
+}
+
+/// `None` if the file has no text.
+#[memo]
+pub(crate) fn parsed_schema<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+) -> Option<ParsedSchema> {
+    file_contents(db, client, path).as_deref().map(parse_schema)
+}
+
+/// The definitions and the extensions that have no syntax error.
+fn definitions<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    config: &'a GraphQLConfig,
+) -> impl Iterator<Item = &'a TypeSystemDefinitionOrExtension> {
+    config
+        .files()
+        .filter_map(move |file| parsed_schema(db, client, plugin_file(db, file)).as_ref())
+        .flat_map(|ParsedSchema(definitions)| definitions)
+        .flatten()
+        .map(|definition| definition.item.reference())
+}
+
+/// The fields of the object type `object`, also those in its extensions. The
+/// last definition of a field, if the schema has several.
+#[memo]
+pub(crate) fn object_fields<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    object: EntityName,
+) -> BTreeMap<SelectableName, ObjectField> {
+    definitions(db, client, config)
+        .filter_map(|definition| match definition {
+            TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
+                TypeDefinition::Object(object),
+            )) => (object.name.item.0, object.fields.reference()).wrap_some(),
+            TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Type(
+                TypeExtension::Object(extension),
+            )) => (extension.name.item.0, extension.fields.reference()).wrap_some(),
+            _ => None,
+        })
+        .filter(|(name, _)| *name == object)
+        .flat_map(|(_, fields)| fields)
+        .map(|field| (field.item.name.item.0, field.item.reference().to()))
+        .collect()
+}
+
+#[memo]
+pub(crate) fn object_field<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    object: EntityName,
+    name: SelectableName,
+) -> Option<ObjectField> {
+    object_fields(db, client, config, object)
+        .get(name.reference())
+        .cloned()
+}
+
+/// The object type whose fields are fields of `Root`.
+#[memo]
+pub(crate) fn query_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+) -> EntityName {
+    definitions(db, client, config)
+        .filter_map(|definition| match definition {
+            TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Schema(schema)) => {
+                schema.root_operation_types.reference().wrap_some()
+            }
+            _ => None,
+        })
+        .flatten()
+        .find(|root| root.item.operation_type.item.0 == OperationType::Query)
+        .map_or_else(|| "Query".intern().to(), |root| root.item.type_name.item.0)
+}

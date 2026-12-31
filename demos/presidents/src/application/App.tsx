@@ -5,6 +5,7 @@ import { Suspense, useEffect } from 'react';
 import { useCell } from '@isograph/react';
 import { brand } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
+import { createGraphQLStore } from '../__isograph/plugins/graphql/store';
 import { voice } from '../__isograph/plugins/test/voice';
 import type { TermId } from '../__isograph/types';
 import { createCell } from '../data-layer/cell';
@@ -19,6 +20,7 @@ type Route =
   | { readonly kind: 'Lineage'; readonly termId: TermId }
   | { readonly kind: 'MountRushmore' }
   | { readonly kind: 'Favorites' }
+  | { readonly kind: 'VicePresidents' }
   | { readonly kind: 'Timeline' };
 
 const tabs: {
@@ -31,10 +33,16 @@ const tabs: {
   Lineage: { label: 'Lineage', segment: 'lineage' },
   MountRushmore: { label: 'Mount Rushmore', segment: 'mount-rushmore' },
   Favorites: { label: 'Favorites', segment: 'favorites' },
+  VicePresidents: { label: 'Vice presidents', segment: 'vice-presidents' },
   Timeline: { label: 'Timeline', segment: 'timeline' },
 };
 
 const kinds = Object.keys(tabs) as ReadonlyArray<Route['kind']>;
+
+// The plugin does not send requests yet, so this write stands in for a
+// response.
+const graphqlStore = createGraphQLStore();
+graphqlStore.cell('vicePresidentCount', { until: 1805 }).write(3);
 
 function load(route: Route, cache: ResponseCache) {
   switch (route.kind) {
@@ -50,6 +58,8 @@ function load(route: Route, cache: ResponseCache) {
       return iso(`fn() => MountRushmorePage`)({ cache, voice });
     case 'Favorites':
       return loadFavoritesPage(cache, favoriteIds());
+    case 'VicePresidents':
+      return iso(`fn() => VicePresidentsPage`)({ graphqlStore });
     case 'Timeline':
       return iso(`
         fn(pageSize: Number) => TimelinePage(pageSize)
@@ -64,6 +74,7 @@ function termIdOf(route: Route): TermId | null {
       return route.termId;
     case 'MountRushmore':
     case 'Favorites':
+    case 'VicePresidents':
     case 'Timeline':
       return null;
   }
@@ -106,6 +117,7 @@ function routeOf(hash: string): Route {
     }
     case 'MountRushmore':
     case 'Favorites':
+    case 'VicePresidents':
     case 'Timeline':
       return termId == null ? { kind } : initialRoute;
   }
@@ -115,6 +127,7 @@ function tabRoute(kind: Route['kind'], current: Route): Route {
   switch (kind) {
     case 'MountRushmore':
     case 'Favorites':
+    case 'VicePresidents':
     case 'Timeline':
       return { kind };
     case 'Gallery':

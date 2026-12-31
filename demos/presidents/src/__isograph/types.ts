@@ -1,5 +1,6 @@
 import type { nominal } from '@isograph/runtime';
 import type { ResponseCache as ResponseCache__entity } from '../data-layer/fetchCache.ts';
+import type { GraphQLStore as GraphQLStore__entity } from './plugins/graphql/store';
 import type { Voice as Voice__entity } from './plugins/test/voice';
 
 export type Assassination = {
@@ -41,6 +42,7 @@ export type Edge<$T> = {
 } & {
   readonly [nominal]: readonly ['Edge', (value: $T) => $T];
 };
+export type GraphQLStore = GraphQLStore__entity;
 export type Medical = {
   /** Harding’s cause of death appears as “Likely a heart attack”. */
   readonly reason: string;
