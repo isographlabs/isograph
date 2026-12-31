@@ -1,5 +1,3 @@
-//! This is the only module that builds the swc AST and prints it.
-
 #[cfg(test)]
 mod tests;
 mod type_aliases;
@@ -70,7 +68,6 @@ pub(crate) fn print(module: &mut TypeScriptModule) -> DiagnosticResult<String> {
     })
 }
 
-/// The text of a type has no descriptions.
 pub(crate) fn type_text(type_: &TypeScriptType) -> DiagnosticResult<String> {
     let mut type_ = ts_type(type_);
     type_.visit_mut_with(&mut RemoveDescriptions);
@@ -491,7 +488,6 @@ fn number(value: usize) -> Number {
     }
 }
 
-/// A number literal that prints as `text`, which `raw` holds.
 fn number_text(text: &str) -> Number {
     Number {
         span: DUMMY_SP,
@@ -617,7 +613,6 @@ fn type_param_decl(params: &[TypeParam]) -> Option<Box<TsTypeParamDecl>> {
     .wrap_some()
 }
 
-/// `export function <name>(<params>): <type> { throw new Error("<message>"); }`
 fn throwing_function(function: &ThrowingFunction) -> ModuleItem {
     let throw = Stmt::Throw(ThrowStmt {
         span: DUMMY_SP,

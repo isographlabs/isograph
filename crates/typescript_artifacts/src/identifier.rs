@@ -7,12 +7,9 @@ use prelude::Postfix;
 use swc_ecma_ast::{EsReserved, Ident};
 use thiserror::Error;
 
-/// An IdentifierName that a module can bind. It is not a reserved word of
-/// strict module code, and it is not `eval` or `arguments`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Identifier(StringKey);
 
-/// An IdentifierName, reserved words included.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct PropertyName(StringKey);
 

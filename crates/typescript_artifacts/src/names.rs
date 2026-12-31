@@ -1,6 +1,3 @@
-//! Names that artifacts use, defined once so that two files that refer to
-//! the same thing use the same name.
-
 use std::fmt;
 
 use common_lang_types::{
@@ -15,19 +12,14 @@ pub(crate) const RESOLVER: &str = "resolver";
 pub(crate) const CONSTRUCTED_FIELD: &str = "constructedField";
 pub(crate) const ITEM_CLEANUP_PAIR: &str = "ItemCleanupPair";
 
-/// The keys of the value of an enum.
 pub(crate) const VARIANT_KIND: &str = "kind";
 pub(crate) const VARIANT_VALUE: &str = "value";
 
-/// The key of the value of a struct that is a wrapper.
 pub(crate) const WRAPPER_VALUE: &str = "value";
 
-/// The steps of an execution plan.
 pub(crate) const STEPS: &str = "steps";
-/// A method of a constructed field.
 pub(crate) const READER_SELECTION_SET: &str = "readerSelectionSet";
 
-/// Global types of TypeScript.
 pub(crate) const READONLY_ARRAY: &str = "ReadonlyArray";
 pub(crate) const RECORD: &str = "Record";
 pub(crate) const PROPERTY_KEY: &str = "PropertyKey";
@@ -36,15 +28,12 @@ pub(crate) const RETURN_TYPE: &str = "ReturnType";
 pub(crate) const RUNTIME: &str = "@isograph/runtime";
 pub(crate) const DISPOSABLE_TYPES: &str = "@isograph/disposable-types";
 
-/// A file of the artifact folder.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum GeneratedFile {
     TsConfig,
     Module(GeneratedModule),
 }
 
-/// A TypeScript module of the artifact folder. Each variant is one fixed entry
-/// of the root.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum GeneratedModule {
     Iso,
@@ -55,12 +44,9 @@ pub(crate) enum GeneratedModule {
     Plugins(PluginModule),
 }
 
-/// A file of a field on an entity.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct EntityFieldFile {
     entity: EntityName,
-    /// The type arguments of a specialized parent, such as `Option<User>`.
-    /// Empty for any other parent.
     arguments: &'static [ParentKey],
     file: FieldFile,
 }
@@ -102,7 +88,6 @@ impl GeneratedModule {
         }
     }
 
-    /// The path from the artifact folder.
     pub(crate) fn path_without_extension(self) -> String {
         match self {
             Self::Iso => ISO_FILE.to_owned(),
@@ -125,7 +110,6 @@ impl GeneratedModule {
     }
 }
 
-/// One of the files in the folder of a field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 #[expect(
     clippy::enum_variant_names,

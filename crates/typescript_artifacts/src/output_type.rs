@@ -165,9 +165,6 @@ fn resolver_return_type(
     (declaration, value).wrap_ok()
 }
 
-/// `CheckedConstructedField<typeof constructedField, typeof
-/// constructedField.mergedSelectionSet<ConstructedOnRecord>, typeof
-/// constructedField.readerSelectionSet<ConstructedOnRecord, unknown>>`
 fn checked_constructed_field(
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptType, IdentifierError> {

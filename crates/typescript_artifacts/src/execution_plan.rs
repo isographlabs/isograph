@@ -24,10 +24,8 @@ use crate::module::{
 };
 use crate::names::{STEPS, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE, variant_tag};
 
-/// The alias of what a `fn` loads.
 const VALUE: &str = "value";
 
-/// The key of a plan in the generated files.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum GeneratedPlan {
     /// No plugin adds a step to the plan or to a plan below it.
@@ -35,7 +33,6 @@ pub(crate) enum GeneratedPlan {
     WithAdditions(PlanWithAdditions),
 }
 
-/// One of the `reached_plans` of `root`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct PlanWithAdditions {
     root: LoadablePlanKey,
@@ -44,7 +41,6 @@ pub(crate) struct PlanWithAdditions {
 
 struct PlanContents<'a> {
     key: &'a LoadablePlanKey,
-    /// The steps in the order in which they run.
     steps: Vec<GeneratedStep<'a>>,
     selection_sets: &'a [PlanReader],
 }
@@ -56,14 +52,10 @@ enum GeneratedStep<'a> {
 
 struct SelectedStep<'a> {
     step: &'a PlanStep,
-    /// The plan of the records of the step, if a plugin adds a step to that plan
-    /// or to a plan below it.
     nested: Option<PlanIndex>,
 }
 
 impl GeneratedPlan {
-    /// The plan of the records of a step of this plan. `key` and `nested` are
-    /// those of the step.
     fn of_records(&self, key: &RecordPlanKey, nested: Option<PlanIndex>) -> Self {
         match (self, nested) {
             (Self::WithAdditions(parent), Some(plan)) => Self::WithAdditions(PlanWithAdditions {
@@ -120,7 +112,6 @@ impl GeneratedPlan {
     }
 }
 
-/// The plan `root` of a `fn`.
 #[memo]
 pub(crate) fn generated_root<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -147,7 +138,6 @@ struct PlanOfFn {
     added: Vec<AddedStep>,
 }
 
-/// One of the `reached_plans` of `root`.
 #[memo]
 fn plan_of_fn<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -171,8 +161,6 @@ fn plan_of_fn<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// Each of the `reached_plans` of `root` that gets a step of a plugin or that
-/// reaches such a plan.
 #[memo]
 fn plans_with_additions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -199,9 +187,7 @@ fn plans_with_additions<TProfile: CompilationProfile>(
     }
 }
 
-/// The variables of the plans of a file: `plan`, and then each other
-/// `GeneratedPlan` once, in the order in which a step first points to it. Two
-/// different `PlanWithAdditions` can have equal steps.
+/// Two different `PlanWithAdditions` can have equal steps.
 pub(crate) fn record_plan_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -219,9 +205,6 @@ pub(crate) fn record_plan_items<TProfile: CompilationProfile>(
     items.wrap_ok()
 }
 
-/// `let recordPlan<index>: NestedPlan | null = null;` and
-/// `const getRecordPlan<index> = (): NestedPlan =>
-/// (recordPlan<index> ??= <value>);`.
 /// The file of a field can import this file, so the function of a field can be
 /// uninitialized while this file loads.
 fn record_plan_variable(
@@ -279,8 +262,6 @@ fn value_positions(captured: usize, steps: &[GeneratedStep<'_>]) -> Vec<ValueInd
     positions
 }
 
-/// `step` is a step of `plan`, and `positions` are the `value_positions` of
-/// `plan`.
 fn step_expression<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -380,9 +361,6 @@ fn selection_set_step_expression(
     )
 }
 
-/// A step whose value is that of `value` in `selection_set`. Its function is
-/// `(input: { readonly data: ReadonlyCell<{ readonly value: unknown }> }) =>
-/// input.data.getUnsafe().value`.
 fn read_value_step_expression(
     selection_set: &PlanSelectionSet,
     positions: &[ValueIndex],
@@ -629,7 +607,6 @@ fn property(name: &str, value: Expression) -> Result<ObjectProperty, NotIdentifi
     .wrap_ok()
 }
 
-/// `<expression> as <name>`, where `name` is a type of `@isograph/runtime`.
 fn as_runtime_type(
     expression: Expression,
     name: RuntimeTypeName,
@@ -661,8 +638,6 @@ fn variable_index_expression(
     )
 }
 
-/// `[{ alias: '<alias>' as SelectionName, valueIndex: <n> as ValueIndex },
-/// ...]`
 fn selection_set_expression(
     selection_set: &PlanSelectionSet,
     positions: &[ValueIndex],
@@ -707,7 +682,6 @@ fn read_fields_expression(
     .wrap_ok()
 }
 
-/// The function that returns `plan`. `plans` are the plans of the file.
 fn nested_plan_expression(
     plan: GeneratedPlan,
     plans: &mut IndexSet<GeneratedPlan>,

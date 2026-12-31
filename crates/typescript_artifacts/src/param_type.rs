@@ -35,8 +35,6 @@ where
     printed(param_type_module(db, client, field)?)
 }
 
-/// The module `param_type.ts` of a field exports the type of the input that
-/// the field's function receives.
 pub(crate) fn param_type_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -94,7 +92,6 @@ where
     .wrap_ok()
 }
 
-/// The type of `self` in the function of `field`.
 fn self_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -144,7 +141,6 @@ fn object_type<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// The type of the value that a selection reads.
 pub(crate) fn item_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -233,9 +229,8 @@ fn selected_type<TProfile: CompilationProfile>(
     }
 }
 
-/// The type of `selection` when its reader receives an `on_record` for each
-/// record. Of two imported names that collide, the first one that is printed
-/// has no suffix, and the type arguments are printed first.
+/// Of two imported names that collide, the first one that is printed has no
+/// suffix, and the type arguments are printed first.
 fn read_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

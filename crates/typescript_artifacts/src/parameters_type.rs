@@ -13,7 +13,6 @@ use isograph_compiler::{
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
-/// `None` when the field declares no argument.
 #[memo(raw)]
 pub(crate) fn parameters_type_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -41,8 +40,6 @@ where
     .wrap_ok()
 }
 
-/// The module `parameters_type.ts` of a field exports the type of the object
-/// that the field's function receives as `parameters`.
 fn parameters_type_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

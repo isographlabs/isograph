@@ -38,10 +38,6 @@ where
     printed(loadable_module(db, client, text)?)
 }
 
-/// The module `loadables/<hash>/loadable.ts` has the plan of a top-level `fn`,
-/// with each plan that it reaches. It default-exports a function that runs the
-/// plan on the value of `Root`, with the globals and the arguments that it
-/// receives.
 pub(crate) fn loadable_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -127,8 +123,6 @@ pub fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {
     GeneratedFile::Module(GeneratedModule::Loadables(loadable_hash(text))).path()
 }
 
-/// The type of the function in the file of the loadable. `of_steps` are its
-/// `globals_of_steps`.
 pub fn loadable_function_type_text<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -146,8 +140,6 @@ pub fn loadable_function_type_text<TProfile: CompilationProfile>(
     swc::type_text(TypeScriptType::Function(function.boxed()).reference())
 }
 
-/// `globals: { readonly <name>: <type> }`, with one property for each global of
-/// the page and for each of `of_steps`.
 fn globals_parameter<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -188,7 +180,6 @@ fn globals_parameter<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// `<T>(<parameters>) => ItemCleanupPair<value>`
 pub(crate) fn loadable_function_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

@@ -40,7 +40,6 @@ where
     printed(iso_module(db, client)?)
 }
 
-/// Each embedded declaration has an overload of `iso`.
 pub(crate) fn iso_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -142,7 +141,6 @@ struct DeclarationOverload {
     returns: TypeScriptType,
 }
 
-/// `iso<T>(literal: T & matches<text, T>): returns`
 fn overload_signature(
     matches: RuntimeTypeName,
     text: TypeScriptType,

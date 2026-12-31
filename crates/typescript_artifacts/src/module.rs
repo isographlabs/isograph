@@ -13,8 +13,6 @@ pub(crate) struct TypeScriptModule {
     pub items: Vec<TypeScriptItem>,
 }
 
-/// An import prints as `import <clause> from '<from>';`, or as
-/// `import type <clause> from '<from>';` when `kind` is `ImportKind::Type`.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Import {
     pub kind: ImportKind,
@@ -30,35 +28,22 @@ pub(crate) enum ImportKind {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum ImportClause {
-    /// `<local>`
     Default(Identifier),
-    /// `{ <specifier>, ... }`. A key is the local name of a specifier, and
-    /// its value is the imported name, an export name of the module. A
-    /// specifier prints as `<imported> as <local>`, or as `<local>` when the
-    /// two names are equal.
+    /// A key is the local name of a specifier, and its value is the imported
+    /// name, an export name of the module.
     Named(BTreeMap<Identifier, String>),
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TypeScriptItem {
-    /// `export type <name> = <type>;`
     ExportedTypeAlias(TypeAlias),
     RenamedTypeAlias(RenamedTypeAlias),
     DeclaredConst(TypedName),
     ExportedDeclaredFunction(FunctionSignature),
-    /// `export function <name><type_params>(<params>): <type>;`
     ExportedFunctionOverload(FunctionSignature),
-    /// ```ts
-    /// export function <name>(<params>): <type> {
-    ///   throw new Error("<message>");
-    /// }
-    /// ```
     ExportedThrowingFunction(ThrowingFunction),
-    /// `let <name>: <type> = null;`
     NullInitializedLet(TypedName),
-    /// `const <name> = <value>;`
     Const(Const),
-    /// `export default <expression>;`
     ExportDefault(Expression),
 }
 
@@ -127,26 +112,15 @@ pub(crate) struct ThrowingFunction {
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum TypeScriptType {
     Keyword(TypeScriptKeyword),
-    /// A reference prints as `Name<Args>`, or as `Name` when `args` is empty.
     Reference(TypeReference),
-    /// `'<text>'`
     StringLiteral(String),
-    /// `` `<raw text>` ``
     TemplateLiteral(String),
-    /// `A & B`
     Intersection(Vec<TypeScriptType>),
-    /// `A | B`
     Union(Vec<TypeScriptType>),
-    /// `{ readonly <name>: <type>; ... }`. A key is the name of a member.
     Object(BTreeMap<MemberKey, Member>),
-    /// `typeof <a>.<b><Args>`
     TypeofQuery(TypeofQuery),
-    /// `<object>[<index>]`
     IndexedAccess(Box<IndexedAccess>),
-    /// `readonly [<name>: <type>, ...]`. The members are in the order of
-    /// the argument definitions, which is data.
     Tuple(Vec<TypedName>),
-    /// `readonly [<type>, ...]`
     UnlabelledTuple(Vec<TypeScriptType>),
     Function(Box<FunctionType>),
     Conditional(Box<ConditionalType>),
@@ -173,7 +147,6 @@ pub(crate) enum MemberKey {
     Computed(Identifier),
 }
 
-/// A description prints as a JSDoc comment above the member.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Member {
     pub description: Option<DescriptionValue>,
@@ -206,7 +179,6 @@ pub(crate) struct TypeReference {
     pub args: Vec<TypeScriptType>,
 }
 
-/// `typeof <first>.<rest...><args>`
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct TypeofQuery {
     pub first: Identifier,
@@ -225,24 +197,17 @@ pub(crate) enum Expression {
     Identifier(Identifier),
     String(String),
     Number(usize),
-    /// The text of an integer, with `-` before a negative one. `-` prints as
-    /// unary minus applied to the digits after it, so `-0` is negative zero.
+    /// `-` prints as unary minus applied to the digits after it, so `-0` is
+    /// negative zero.
     NumberLiteral(NumberLiteralText),
     Boolean(Boolean),
     Null,
     Array(Vec<Expression>),
-    /// `{ <name>: <value>, ... }`. The properties print in the order of the
-    /// list.
     Object(Vec<ObjectProperty>),
-    /// `<expression> as <type>`
     As(Box<AsExpression>),
-    /// `<callee>(<args>)`
     Call(Box<CallExpression>),
-    /// `<object>.<property>`
     Member(Box<MemberExpression>),
-    /// `(<params>, ...<rest>): <return_type> => <body>`
     Arrow(Box<ArrowFunction>),
-    /// `(<target> ??= <value>)`
     NullishAssign(Box<NullishAssign>),
 }
 
@@ -274,7 +239,6 @@ pub(crate) struct MemberExpression {
 pub(crate) struct ArrowFunction {
     pub type_params: Vec<TypeParam>,
     pub params: Vec<TypedName>,
-    /// `...<name>: <type>` after `params`.
     pub rest: Option<TypedName>,
     pub return_type: Option<TypeScriptType>,
     pub body: Expression,
