@@ -65,7 +65,6 @@ pub struct InvalidOutputDirectoryError(pub PathBuf);
 impl TryFrom<PathBuf> for RelativePathToArtifactFolder {
     type Error = InvalidOutputDirectoryError;
 
-    /// The `__isograph` folder in `output_directory`.
     fn try_from(output_directory: PathBuf) -> Result<Self, Self::Error> {
         if output_directory
             .components()
@@ -80,7 +79,6 @@ impl TryFrom<PathBuf> for RelativePathToArtifactFolder {
     }
 }
 
-/// The folder in the config file's directory.
 impl Default for RelativePathToArtifactFolder {
     fn default() -> Self {
         RelativePathToArtifactFolder(PathBuf::from(ISOGRAPH_FOLDER))
@@ -93,8 +91,6 @@ impl RelativePathToArtifactFolder {
     }
 }
 
-/// Resolves `.` and `..` from the text of the path, without the disk. A `..` at
-/// the start of a relative path stays.
 pub fn normalize_lexically(path: &Path) -> PathBuf {
     path.components()
         .fold(PathBuf::new(), |mut normalized, component| {
