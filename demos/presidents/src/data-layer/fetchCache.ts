@@ -1,4 +1,4 @@
-import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 import type { PromiseWrapper } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import { log } from '../log';
@@ -6,7 +6,7 @@ import { fetchDisposable } from './fakeEndpoint';
 
 type CachedRequest = {
   readonly wrapper: PromiseWrapper<unknown>;
-  readonly cancel: () => void;
+  readonly cancel: CleanupFn;
   callers: number;
 };
 

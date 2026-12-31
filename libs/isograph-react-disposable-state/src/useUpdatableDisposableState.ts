@@ -1,4 +1,4 @@
-import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 import {
   useCallback,
   useEffect,
@@ -37,7 +37,7 @@ type UseUpdatableDisposableStateReturnValue<T> = {
  */
 type ICI<T> = {
   readonly item: T;
-  readonly cleanup: () => void;
+  readonly cleanup: CleanupFn;
   readonly index: number;
 };
 

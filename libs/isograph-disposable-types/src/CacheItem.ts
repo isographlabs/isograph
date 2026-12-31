@@ -8,7 +8,7 @@ export type NotInParentCacheAndDisposed = {
 export type NotInParentCacheAndNotDisposed<T> = {
   kind: 'NotInParentCacheAndNotDisposed';
   value: T;
-  disposeValue: () => void;
+  disposeValue: CleanupFn;
 
   // Invariant: >0
   permanentRetainCount: number;
@@ -16,8 +16,8 @@ export type NotInParentCacheAndNotDisposed<T> = {
 export type InParentCacheAndNotDisposed<T> = {
   kind: 'InParentCacheAndNotDisposed';
   value: T;
-  disposeValue: () => void;
-  removeFromParentCache: () => void;
+  disposeValue: CleanupFn;
+  removeFromParentCache: CleanupFn;
 
   // Invariant: >0
   temporaryRetainCount: number;
