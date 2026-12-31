@@ -41,7 +41,7 @@ When a source node is updated, it's value is compared to the old one. If differe
 
 A computed node is a deterministic function that always receives, as its first parameter, the database (as `&mut self`), and as its second parameter, receives a single struct of parameters. It must always call `db.calculate` immediately. This is not enforced, but could be via `#[derive]` macro.
 
-```rs
+```rust
 fn syntax_highlighting(parent_db_view: &mut DatabaseView, file_name: FileName) -> &SyntaxHighlighting {
   parent_db_view.calculate<T>(
     "syntax_highlighting",
@@ -152,7 +152,7 @@ hover info   syntax highlighting   go to definition
 
 A sketch of how to store dependencies
 
-```rs
+```rust
 struct DatabaseView<'parent, 'db: 'parent> {
   database: &'db Database,
   dependencies: Vec<Box<dyn Fn() -> bool>> + 'parent

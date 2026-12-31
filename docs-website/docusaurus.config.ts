@@ -174,6 +174,7 @@ const config: Config = {
       Isograph™ is a trademark of Robert Balicki.`,
     },
     prism: {
+      additionalLanguages: ['bash', 'toml'],
       theme: lightTheme,
       darkTheme: prismThemes.dracula,
     },
