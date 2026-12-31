@@ -1097,6 +1097,18 @@ The name and the value of each parameter of a field, also of its globals. `field
 
 `entity_body` returns whether a type is opaque, a struct or an enum, with its members or variants. `named_type_parameters` returns its type parameters. `field_type`, `field_target` and `field_directive_set` return facts about a field and must not be used in `field` and `field_names`.
 
+## All entry points of an app
+
+An entry point is a top-level `fn`. Some plugins need to know all of them at once. An example is a file with every GraphQL query of the app, from which a server learns which queries it accepts (trusted documents). Other examples are a list of the permissions that each page needs, and a file with all SQL queries.
+
+The API has no good way to do this yet, and it needs one:
+
+- The compiler calls `additions` for one `fn` at a time. A call does not receive the other ones.
+- A plugin cannot collect a value from each call in a variable of its own. The compiler stores the result of `additions` and does not call it again for a `fn` that did not change. After an edit of one page, the variable would miss the values of all other pages.
+- No function of the trait returns a file for the whole project. A file always belongs to a type, to a field or to a call of `additions`.
+
+Until then, a plugin can find all top-level `fn`s itself with [`loadable_literals`](#loadableplankey), and return the same file with the same content from each call of `additions`. This has three disadvantages. Each change of any `fn` runs `additions` again for all of them. The file does not exist in a project without a top-level `fn`. No function returns the nested `fn`s, so the plugin has to find them in the steps of the plans.
+
 ## What a plugin cannot do
 
 - It cannot be loaded at run time or from a package. It is compiled into the compiler.
