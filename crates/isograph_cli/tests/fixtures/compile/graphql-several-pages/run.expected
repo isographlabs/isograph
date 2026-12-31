@@ -1,0 +1,143 @@
+# fn() => HomePage
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  pets {
+    id
+    name
+  }
+}
+Variables: {}
+Response: {
+  data: { pets: [ { id: '1', name: 'Makayla' }, { id: '2', name: 'Mimi' } ] }
+}
+
+Store: {
+  'Pet 1.name': 'Makayla',
+  'Pet 2.name': 'Mimi',
+  'Query.pets': [ '1', '2' ]
+}
+
+Page: {
+  pets: [
+    { PetCard: { name: 'Makayla' }, id: '1' },
+    { PetCard: { name: 'Mimi' }, id: '2' }
+  ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => AgePage
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  pets {
+    id
+    age
+  }
+}
+Variables: {}
+Response: {
+  data: { pets: [ { id: '1', age: 11 }, { id: '2', age: 7 } ] }
+}
+
+Store: { 'Pet 1.age': 11, 'Pet 2.age': 7, 'Query.pets': [ '1', '2' ] }
+
+Page: {
+  pets: [
+    { age: { kind: 'Option.Some', value: 11 }, id: '1' },
+    { age: { kind: 'Option.Some', value: 7 }, id: '2' }
+  ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn(id: String) => PetPage(id)
+
+Arguments: [ '1' ]
+
+## The first call
+
+Request 1:
+query ($v0: ID!) {
+  pet__v0: pet(id: $v0) {
+    id
+    friend {
+      id
+      name
+    }
+    name
+  }
+}
+Variables: { v0: '1' }
+Response: {
+  data: {
+    pet__v0: { id: '1', friend: { id: '2', name: 'Mimi' }, name: 'Makayla' }
+  }
+}
+
+Request 2:
+query ($id: ID!) {
+  node(id: $id) {
+    ... on Pet {
+      id
+      age
+    }
+  }
+}
+Variables: { id: '1' }
+Response: { data: { node: { id: '1', age: 11 } } }
+
+Store: {
+  'Pet 1.age': 11,
+  'Pet 1.friend': '2',
+  'Pet 1.name': 'Makayla',
+  'Pet 2.name': 'Mimi',
+  "Query.pet(id: '1')": '1'
+}
+
+Page: {
+  pet: {
+    Some: {
+      PetCard: { name: 'Makayla' },
+      friend: { Some: { id: '2', name: 'Mimi' } },
+      loadAge: { requests: [ 2 ], value: { kind: 'Option.Some', value: 11 } }
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
