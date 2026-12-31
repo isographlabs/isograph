@@ -2,6 +2,8 @@
 
 This document discusses a problem. Nothing in it is approved or implemented.
 
+The goal is that a project can say which field is the canonical way to fetch a `President`, such as `Root.president`, and that a `fn` on a president then fetches through this field. The arguments of the field come from fields of the president that we already have. That can be any field, such as `slug`, and not only the ID. The selection around the `fn` therefore has to select these fields too. This document has no design for that yet, and its recommendation below does not reach the goal. Until then, the GraphQL plugin fetches with `node(id)`.
+
 Every top-level `fn` starts at `Root`. Upstream has to do that, because a GraphQL query starts at the root. In i2 a field sends its own request, so a field on `President` can fetch a president without going through `Root`. So most cases work today or need one field from the author. Two do not: `fn() => bio` on a GraphQL `User` needs a generated query that starts at the root, and generated code cannot move a record that holds more than plain data from a server to a browser. When one president is on the page several times, the missing part is finding the copies, and a way to fetch him does not help with that.
 
 The recommendation is to add nothing to the language. The way to fetch a president again is an ordinary field from `President` to `President`:
