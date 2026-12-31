@@ -21,7 +21,6 @@ const loadFavorites = iso(`
   }
 `);
 
-/** Each favorite has a card for each of their terms. */
 export function loadFavoritesPage(
   cache: ResponseCache,
   ids: ReadonlyArray<PresidentId>,

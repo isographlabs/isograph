@@ -3,13 +3,7 @@ import { log } from '../log';
 import { fetchDisposable } from './fakeEndpoint';
 import { createGetOrCreateCache, type ResponseCache } from './fetchCache';
 
-/**
- * Keeps one object for each president and each term, and every response points
- * to these objects. A request for a record that any response contained is
- * answered at once. All other requests are kept by their URL.
- */
 export function createNormalizedCache(): ResponseCache {
-  // The key is the URL of the record, which contains its type and its ID.
   const records = new Map<string, object>();
 
   function normalize<T>(response: T): T {

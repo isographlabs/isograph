@@ -28,10 +28,7 @@ function connection(first: number, after: string | null) {
 
 const randomDelayMs = (): number => Math.random() * 1300;
 
-/**
- * The caller states the type of the response, as with `fetch`. The wrapper of a
- * cancelled request never settles.
- */
+/** The wrapper of a cancelled request never settles. */
 export function fetchDisposable<T>(
   url: string,
 ): ItemCleanupPair<PromiseWrapper<T>> {

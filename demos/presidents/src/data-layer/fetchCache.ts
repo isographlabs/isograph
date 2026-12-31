@@ -18,11 +18,9 @@ export const ResponseCache = iso(`
   entity ResponseCache
 `)<ResponseCache>();
 
-/** Each call sends its own request. */
 export const noCache: ResponseCache = { fetch: fetchDisposable };
 
 /**
- * All calls with one URL share one request, and its response stays in memory.
  * A request is cancelled when every caller has run its cleanup before the
  * response arrives. A failed response is not kept.
  */

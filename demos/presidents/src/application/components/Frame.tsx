@@ -4,7 +4,6 @@ export function Frame({ children }: { readonly children: ReactNode }) {
   return <span className="frame">{children}</span>;
 }
 
-/** A frame whose picture has not arrived. `children` says what it waits for. */
 export function PendingFrame({ children }: { readonly children: ReactNode }) {
   return (
     <span className="frame frame-pending">
@@ -13,7 +12,6 @@ export function PendingFrame({ children }: { readonly children: ReactNode }) {
   );
 }
 
-/** A frame with no picture. `children` says why. */
 export function EmptyFrame({ children }: { readonly children: ReactNode }) {
   return (
     <span className="frame frame-empty">

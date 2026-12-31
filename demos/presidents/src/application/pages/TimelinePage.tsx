@@ -55,7 +55,6 @@ export const TimelinePage = iso(`
     );
     return (
       <>
-        {/* The requests for these terms have succeeded. */}
         <ol className="timeline">
           {results.map(({ node: { id, TimelineRow } }) => (
             <li key={id}>
@@ -113,7 +112,6 @@ export const TimelinePage = iso(`
   };
 });
 
-/** Fetches more when the end of the list is within 600px of the screen. */
 function NearEnd({
   fetchMore,
   pageSize,

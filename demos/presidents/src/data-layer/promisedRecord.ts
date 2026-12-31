@@ -5,7 +5,6 @@ import {
   transpose,
 } from '@isograph/runtime';
 
-/** Early cleanup disposes the selected fields as soon as they arrive. */
 export const promisedRecord = <R>(wrapper: PromiseWrapper<R>) => ({
   mergedSelectionSet: <C>(construct: (record: R) => ItemCleanupPair<C>) =>
     transpose(mapPromiseWrapper(wrapper, construct)),

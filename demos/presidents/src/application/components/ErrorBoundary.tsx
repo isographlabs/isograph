@@ -1,7 +1,6 @@
 import { Component, type ReactNode } from 'react';
 
 type Props = {
-  /** `reset` renders the children again. */
   readonly fallback: (reset: () => void) => ReactNode;
   readonly children: ReactNode;
 };

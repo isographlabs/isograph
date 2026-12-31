@@ -3,7 +3,6 @@ import type { PromiseWrapper, ReadonlyCell } from '@isograph/runtime';
 import { createCell } from './cell';
 import type { ResponseCache } from './fetchCache';
 
-/** A request that can be sent again after it failed. */
 export type Request<T> = {
   readonly latest: ReadonlyCell<PromiseWrapper<T>>;
   readonly retry: () => void;

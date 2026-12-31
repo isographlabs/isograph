@@ -3,15 +3,12 @@ import { log } from '../log';
 
 const almanackTitle = document.title;
 
-// The title of each field that exists, in the order in which they appeared.
 const titles = new Map<symbol, string>();
 
 function showLastTitle(): void {
   document.title = [...titles.values()].at(-1) ?? almanackTitle;
 }
 
-// While the field exists, the browser tab's title starts with the
-// president's name.
 export const tabTitle = iso(`
   field President.tabTitle @disposable @description(
     "Leaving the page restores the original browser tab title."

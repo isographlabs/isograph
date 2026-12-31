@@ -1,8 +1,6 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { createCell } from './data-layer/cell';
 
-// Each entry is stamped with the milliseconds since this module was
-// evaluated.
 export type LogKind =
   | 'navigating'
   | 'request-start'
@@ -16,7 +14,6 @@ export type LogKind =
 export type LogEntry = {
   readonly ms: number;
   readonly kind: LogKind;
-  // What the entry is about: a view, the URL of a request or a field.
   readonly subject: string;
 };
 
@@ -41,7 +38,6 @@ export function log(kind: LogKind, subject: string): void {
   logEntries.set([...logEntries.getUnsafe(), { ms, kind, subject }]);
 }
 
-/** Writes an entry for the construction of a field and one for its cleanup. */
 export function logLifetime<T>(
   subject: string,
   construct: () => ItemCleanupPair<T>,

@@ -1,4 +1,3 @@
-/** 1 gives "1st", 2 gives "2nd", 11 gives "11th", 23 gives "23rd". */
 export function ordinal(value: number): string {
   const lastTwoDigits = value % 100;
   if (lastTwoDigits >= 11 && lastTwoDigits <= 13) {
