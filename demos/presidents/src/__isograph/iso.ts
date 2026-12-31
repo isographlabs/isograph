@@ -26,7 +26,6 @@ import type { Root__LineagePage__param } from './entities/Root/fields/LineagePag
 import type { Root__MountRushmorePage__param } from './entities/Root/fields/MountRushmorePage/param_type';
 import type { Root__Stepper__param } from './entities/Root/fields/Stepper/param_type';
 import type { Root__TimelinePage__param } from './entities/Root/fields/TimelinePage/param_type';
-import type { Root__VicePresidentsPage__param } from './entities/Root/fields/VicePresidentsPage/param_type';
 import type { Root__neighbor__param } from './entities/Root/fields/neighbor/param_type';
 import type { Root__presidents__param } from './entities/Root/fields/presidents/param_type';
 import type { Root__presidentsConnection__param } from './entities/Root/fields/presidentsConnection/param_type';
@@ -41,13 +40,10 @@ import type { Term__predecessor__param } from './entities/Term/fields/predecesso
 import type { Term__yearsInOffice__param } from './entities/Term/fields/yearsInOffice/param_type';
 import type { TermId__fetch__param } from './entities/TermId/fields/fetch/param_type';
 import type { TermRef__fetch__param } from './entities/TermRef/fields/fetch/param_type';
-import type { VicePresident__Nameplate__param } from './entities/VicePresident/fields/Nameplate/param_type';
-import type { VicePresident__RevealHomeState__param } from './entities/VicePresident/fields/RevealHomeState/param_type';
 import type { every_type__luckyNumber__param } from './every_type/fields/luckyNumber/param_type';
 import type loadable__0e3b3cbaf1cd6076 from './loadables/0e3b3cbaf1cd6076/loadable';
 import type loadable__5be8c618c78dd44f from './loadables/5be8c618c78dd44f/loadable';
 import type loadable__69e1e2a1a39aa6e7 from './loadables/69e1e2a1a39aa6e7/loadable';
-import type loadable__a4b0d1db8a8664b6 from './loadables/a4b0d1db8a8664b6/loadable';
 import type loadable__e3bb69b76968bc17 from './loadables/e3bb69b76968bc17/loadable';
 import type loadable__f88bb2b4c2eedcab from './loadables/f88bb2b4c2eedcab/loadable';
 import type { Connection, Option, President, Term } from './types';
@@ -125,9 +121,6 @@ export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field Root.TimelinePage', $T>,
 ): IdentityWithInput<Root__TimelinePage__param>;
 export function iso<$T>(
-  literal: $T & MatchesWhitespaceAndString<'field Root.VicePresidentsPage', $T>,
-): IdentityWithInput<Root__VicePresidentsPage__param>;
-export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field Root.neighbor', $T>,
 ): <F extends (input: Root__neighbor__param) => Type1__Term>(field: F) => F;
 export function iso<$T>(
@@ -188,28 +181,10 @@ export function iso<$T>(
   field: F,
 ) => F;
 export function iso<$T>(
-  literal: $T & MatchesWhitespaceAndString<'field VicePresident.Nameplate', $T>,
-): IdentityWithInput<VicePresident__Nameplate__param>;
-export function iso<$T>(
-  literal:
-    & $T
-    & MatchesWhitespaceAndString<'field VicePresident.RevealHomeState', $T>,
-): IdentityWithInput<VicePresident__RevealHomeState__param>;
-export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field<T> T.luckyNumber', $T>,
 ): <F extends <T>(input: every_type__luckyNumber__param<T>) => unknown>(
   field: F,
 ) => F;
-export function iso<$T>(
-  literal:
-    & $T
-    & MatchesExactString<
-      `
-        fn(id: String) => VicePresidentsPage(id)
-      `,
-      $T
-    >,
-): typeof loadable__a4b0d1db8a8664b6;
 export function iso<$T>(
   literal:
     & $T

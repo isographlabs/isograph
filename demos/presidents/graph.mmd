@@ -13,15 +13,14 @@ flowchart TB
   classDef fieldBox fill:#f3f6fe,stroke:#9db4ec,color:#000
   classDef fnBox fill:#fef6f6,stroke:#eeb0b0,color:#000
   n$fn$0("fn() => <b>MountRushmorePage</b>"):::fn
-  n$fn$1("fn(id: String) => <b>VicePresidentsPage</b>(id)"):::fn
-  n$fn$3("fn(pageSize: Number) => <b>TimelinePage</b>(pageSize)"):::fn
-  n$fn$4("fn(termId: TermId) => <b>GalleryPage</b>(termId)"):::fn
-  n$fn$5("fn(termId: TermId) => <b>LineagePage</b>(termId)"):::fn
-  subgraph n$fn$2["fn(ids: Array#lt;PresidentId>)"]
-    n$fn$2$0("<b>Root.presidents</b> to <b>President</b>"):::field
-    n$fn$2$0$0("<b>President.terms</b> to <b>Array#lt;TermRef></b>"):::field
-    n$fn$2$0$0$0("<b>TermRef.fetch</b> to <b>Term</b>"):::fieldWithBox
-    n$fn$2$0$0$0$0("<b>Term.Card</b>"):::fieldWithBox
+  n$fn$2("fn(pageSize: Number) => <b>TimelinePage</b>(pageSize)"):::fn
+  n$fn$3("fn(termId: TermId) => <b>GalleryPage</b>(termId)"):::fn
+  n$fn$4("fn(termId: TermId) => <b>LineagePage</b>(termId)"):::fn
+  subgraph n$fn$1["fn(ids: Array#lt;PresidentId>)"]
+    n$fn$1$0("<b>Root.presidents</b> to <b>President</b>"):::field
+    n$fn$1$0$0("<b>President.terms</b> to <b>Array#lt;TermRef></b>"):::field
+    n$fn$1$0$0$0("<b>TermRef.fetch</b> to <b>Term</b>"):::fieldWithBox
+    n$fn$1$0$0$0$0("<b>Term.Card</b>"):::fieldWithBox
   end
   subgraph n$President.NameplateControls["field <b>President.NameplateControls</b>"]
     n$President.NameplateControls$0("<b>President.isFavorite</b>"):::field
@@ -130,18 +129,6 @@ flowchart TB
     n$Root.TimelinePage$1$0$1$0("<b>PageInfo.endCursor</b> to <b>Option#lt;Cursor></b>"):::field
     n$Root.TimelinePage$1$0$1$1("<b>PageInfo.hasNextPage</b> to <b>Boolean</b>"):::field
   end
-  subgraph n$Root.VicePresidentsPage["field <b>Root.VicePresidentsPage</b>"]
-    n$Root.VicePresidentsPage$0("<b>Root.firstVicePresident</b> to <b>VicePresident</b>"):::field
-    n$Root.VicePresidentsPage$0$0("<b>VicePresident.Nameplate</b>"):::fieldWithBox
-    n$Root.VicePresidentsPage$1("<b>Root.vicePresident</b> to <b>Option#lt;VicePresident></b>"):::field
-    n$Root.VicePresidentsPage$1$0("when <b>Some</b>"):::variant
-    n$Root.VicePresidentsPage$1$0$0("<b>VicePresident.Nameplate</b>"):::fieldWithBox
-    n$Root.VicePresidentsPage$1$0$1("<b>VicePresident.RevealHomeState</b>"):::fieldWithBox
-    n$Root.VicePresidentsPage$2("<b>Root.vicePresidentCount</b>"):::field
-    n$Root.VicePresidentsPage$3("<b>Root.vicePresidents</b> to <b>VicePresident</b>"):::field
-    n$Root.VicePresidentsPage$3$0("<b>VicePresident.Nameplate</b>"):::fieldWithBox
-    n$Root.VicePresidentsPage$3$1("<b>VicePresident.id</b> to <b>String</b>"):::field
-  end
   subgraph n$Term.Card["field <b>Term.Card</b>"]
     n$Term.Card$0("<b>Term.id</b> to <b>TermId</b>"):::field
     n$Term.Card$1("<b>Term.president</b> to <b>PresidentRef</b>"):::field
@@ -196,19 +183,9 @@ flowchart TB
     n$TermRef.fetch$0("when <b>Id</b>"):::variant
     n$TermRef.fetch$0$0("<b>TermId.fetch</b> to <b>Term</b>"):::field
   end
-  subgraph n$VicePresident.Nameplate["field <b>VicePresident.Nameplate</b>"]
-    n$VicePresident.Nameplate$0("<b>VicePresident.name</b>"):::field
-    n$VicePresident.Nameplate$1("<b>VicePresident.nickname</b>"):::field
-  end
-  subgraph n$VicePresident.RevealHomeState["field <b>VicePresident.RevealHomeState</b>"]
-    n$VicePresident.RevealHomeState$0("<b>VicePresident.name</b>"):::field
-    n$VicePresident.RevealHomeState$1("fn loadHomeState"):::nestedFn
-    n$VicePresident.RevealHomeState$1$0("<b>VicePresident.homeState</b>"):::field
-    n$VicePresident.RevealHomeState$1$1("<b>VicePresident.name</b>"):::field
-  end
-  n$fn$2$0 --> n$fn$2$0$0
-  n$fn$2$0$0 --> n$fn$2$0$0$0
-  n$fn$2$0$0$0 --> n$fn$2$0$0$0$0
+  n$fn$1$0 --> n$fn$1$0$0
+  n$fn$1$0$0 --> n$fn$1$0$0$0
+  n$fn$1$0$0$0 --> n$fn$1$0$0$0$0
   n$President.Portrait$2 --> n$President.Portrait$2$0
   n$President.Portrait$2 --> n$President.Portrait$2$1
   n$President.RevealFunFact$0 --> n$President.RevealFunFact$0$0
@@ -265,12 +242,6 @@ flowchart TB
   n$Root.TimelinePage$1$0 --> n$Root.TimelinePage$1$0$1
   n$Root.TimelinePage$1$0$1 --> n$Root.TimelinePage$1$0$1$0
   n$Root.TimelinePage$1$0$1 --> n$Root.TimelinePage$1$0$1$1
-  n$Root.VicePresidentsPage$0 --> n$Root.VicePresidentsPage$0$0
-  n$Root.VicePresidentsPage$1 --> n$Root.VicePresidentsPage$1$0
-  n$Root.VicePresidentsPage$1$0 --> n$Root.VicePresidentsPage$1$0$0
-  n$Root.VicePresidentsPage$1$0 --> n$Root.VicePresidentsPage$1$0$1
-  n$Root.VicePresidentsPage$3 --> n$Root.VicePresidentsPage$3$0
-  n$Root.VicePresidentsPage$3 --> n$Root.VicePresidentsPage$3$1
   n$Term.Card$1 --> n$Term.Card$1$0
   n$Term.Card$1$0 --> n$Term.Card$1$0$0
   n$Term.Card$1$0 --> n$Term.Card$1$0$1
@@ -298,15 +269,12 @@ flowchart TB
   n$Term.TimelineRow$1 --> n$Term.TimelineRow$1$0
   n$Term.TimelineRow$1$0 --> n$Term.TimelineRow$1$0$0
   n$TermRef.fetch$0 --> n$TermRef.fetch$0$0
-  n$VicePresident.RevealHomeState$1 --> n$VicePresident.RevealHomeState$1$0
-  n$VicePresident.RevealHomeState$1 --> n$VicePresident.RevealHomeState$1$1
   n$fn$0 ==> n$Root.MountRushmorePage
-  n$fn$1 ==> n$Root.VicePresidentsPage
-  n$fn$3 ==> n$Root.TimelinePage
-  n$fn$4 ==> n$Root.GalleryPage
-  n$fn$5 ==> n$Root.LineagePage
-  n$fn$2$0$0$0$0 ==> n$Term.Card
-  n$fn$2$0$0$0 ==> n$TermRef.fetch
+  n$fn$2 ==> n$Root.TimelinePage
+  n$fn$3 ==> n$Root.GalleryPage
+  n$fn$4 ==> n$Root.LineagePage
+  n$fn$1$0$0$0$0 ==> n$Term.Card
+  n$fn$1$0$0$0 ==> n$TermRef.fetch
   n$President.ZoomablePortrait$0 ==> n$President.Portrait
   n$President.ZoomablePortrait$1 ==> n$President.ZoomControls
   n$Root.GalleryPage$0 ==> n$Root.Stepper
@@ -326,10 +294,6 @@ flowchart TB
   n$Root.MountRushmorePage$5$0$0 ==> n$Term.Card
   n$Root.TimelinePage$0$0$0$0 ==> n$Term.TimelineRow
   n$Root.TimelinePage$1$0$0$0$0 ==> n$Term.TimelineRow
-  n$Root.VicePresidentsPage$0$0 ==> n$VicePresident.Nameplate
-  n$Root.VicePresidentsPage$1$0$0 ==> n$VicePresident.Nameplate
-  n$Root.VicePresidentsPage$1$0$1 ==> n$VicePresident.RevealHomeState
-  n$Root.VicePresidentsPage$3$0 ==> n$VicePresident.Nameplate
   n$Term.Card$1$0$0 ==> n$President.Portrait
   n$Term.Card$1$0 ==> n$PresidentRef.fetch
   n$Term.Card$2 ==> n$Term.yearsInOffice
@@ -340,9 +304,9 @@ flowchart TB
   n$Term.TimelineRow$0 ==> n$Term.Card
   n$Term.TimelineRow$1$0 ==> n$PresidentRef.fetch
   n$Term.Lineage$1$0$0 ==> n$Term.Lineage
-  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85,86,87,88,89,90,91,92,93 stroke:#8d98a8
-  linkStyle 94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120,121,122,123,124,125,126,127,128,129,130,131,132,133 stroke:#4f6fc4
-  class n$fn$2 fnBox
+  linkStyle 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39,40,41,42,43,44,45,46,47,48,49,50,51,52,53,54,55,56,57,58,59,60,61,62,63,64,65,66,67,68,69,70,71,72,73,74,75,76,77,78,79,80,81,82,83,84,85 stroke:#8d98a8
+  linkStyle 86,87,88,89,90,91,92,93,94,95,96,97,98,99,100,101,102,103,104,105,106,107,108,109,110,111,112,113,114,115,116,117,118,119,120 stroke:#4f6fc4
+  class n$fn$1 fnBox
   class n$President.NameplateControls fieldBox
   class n$President.Portrait fieldBox
   class n$President.RevealFunFact fieldBox
@@ -355,12 +319,9 @@ flowchart TB
   class n$Root.MountRushmorePage fieldBox
   class n$Root.Stepper fieldBox
   class n$Root.TimelinePage fieldBox
-  class n$Root.VicePresidentsPage fieldBox
   class n$Term.Card fieldBox
   class n$Term.Lineage fieldBox
   class n$Term.Nameplate fieldBox
   class n$Term.TimelineRow fieldBox
   class n$Term.yearsInOffice fieldBox
   class n$TermRef.fetch fieldBox
-  class n$VicePresident.Nameplate fieldBox
-  class n$VicePresident.RevealHomeState fieldBox

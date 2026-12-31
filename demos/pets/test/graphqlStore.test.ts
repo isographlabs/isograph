@@ -49,9 +49,9 @@ test('a field of the GraphQL store has one value for each set of arguments', () 
 
 test('a nullable field of the GraphQL store is the same Option at each read', () => {
   const graphqlStore = createGraphQLStore();
-  graphqlStore.cell('VicePresident', '3', 'nickname', {}).write(null);
+  graphqlStore.cell('Pet', '3', 'nickname', {}).write(null);
   const { getUnsafe } = readScalar(
-    'VicePresident',
+    'Pet',
     'nickname',
     option(value<string>),
   )({ self: '3', parameters: { graphqlStore } });
@@ -77,11 +77,11 @@ test('a write of an equal list to the GraphQL store notifies nobody', () => {
 
 test('a later list of the GraphQL store replaces the records of the previous one', () => {
   const graphqlStore = createGraphQLStore();
-  const { write } = graphqlStore.cell('Query', null, 'vicePresidents', {});
+  const { write } = graphqlStore.cell('Query', null, 'pets', {});
   write(['1', '2']);
   const { mergedSelectionSet, readerSelectionSet } = readLinks(
     'Query',
-    'vicePresidents',
+    'pets',
     record,
   )({ self: null, parameters: { graphqlStore } });
   const events: Array<string> = [];
@@ -110,14 +110,14 @@ test('a nullable link of the GraphQL store is an Option of the object', () => {
   const read = (id: string) => {
     const { mergedSelectionSet } = readLink(
       'Query',
-      'vicePresident',
+      'pet',
       option(record),
     )({ self: null, parameters: { graphqlStore, id } });
     const [found] = mergedSelectionSet((record) => [record, () => {}]);
     return readPromise(found.getUnsafe());
   };
-  graphqlStore.cell('Query', null, 'vicePresident', { id: '3' }).write('3');
-  graphqlStore.cell('Query', null, 'vicePresident', { id: '99' }).write(null);
+  graphqlStore.cell('Query', null, 'pet', { id: '3' }).write('3');
+  graphqlStore.cell('Query', null, 'pet', { id: '99' }).write(null);
 
   expect(read('3')).toEqual({ kind: 'Option.Some', value: { id: '3' } });
   expect(read('99')).toEqual({ kind: 'Option.None', value: null });

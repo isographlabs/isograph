@@ -5,12 +5,10 @@ import { Suspense, useEffect } from 'react';
 import { useCell } from '@isograph/react';
 import { brand } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
-import { createGraphQLStore } from '../__isograph/plugins/graphql/store';
 import { voice } from '../__isograph/plugins/test/voice';
 import type { TermId } from '../__isograph/types';
 import { createCell } from '../data-layer/cell';
 import { noCache, type ResponseCache } from '../data-layer/fetchCache';
-import { graphqlFetch } from '../data-layer/graphqlFetch';
 import { log } from '../log';
 import { favoriteIds } from '../storage';
 import { Log } from './Log';
@@ -21,7 +19,6 @@ type Route =
   | { readonly kind: 'Lineage'; readonly termId: TermId }
   | { readonly kind: 'MountRushmore' }
   | { readonly kind: 'Favorites' }
-  | { readonly kind: 'VicePresidents' }
   | { readonly kind: 'Timeline' };
 
 const tabs: {
@@ -34,13 +31,10 @@ const tabs: {
   Lineage: { label: 'Lineage', segment: 'lineage' },
   MountRushmore: { label: 'Mount Rushmore', segment: 'mount-rushmore' },
   Favorites: { label: 'Favorites', segment: 'favorites' },
-  VicePresidents: { label: 'Vice presidents', segment: 'vice-presidents' },
   Timeline: { label: 'Timeline', segment: 'timeline' },
 };
 
 const kinds = Object.keys(tabs) as ReadonlyArray<Route['kind']>;
-
-const graphqlStore = createGraphQLStore();
 
 function load(route: Route, cache: ResponseCache) {
   switch (route.kind) {
@@ -56,10 +50,6 @@ function load(route: Route, cache: ResponseCache) {
       return iso(`fn() => MountRushmorePage`)({ cache, voice });
     case 'Favorites':
       return loadFavoritesPage(cache, favoriteIds());
-    case 'VicePresidents':
-      return iso(`
-        fn(id: String) => VicePresidentsPage(id)
-      `)({ graphqlStore, graphqlFetch }, '3');
     case 'Timeline':
       return iso(`
         fn(pageSize: Number) => TimelinePage(pageSize)
@@ -74,7 +64,6 @@ function termIdOf(route: Route): TermId | null {
       return route.termId;
     case 'MountRushmore':
     case 'Favorites':
-    case 'VicePresidents':
     case 'Timeline':
       return null;
   }
@@ -117,7 +106,6 @@ function routeOf(hash: string): Route {
     }
     case 'MountRushmore':
     case 'Favorites':
-    case 'VicePresidents':
     case 'Timeline':
       return termId == null ? { kind } : initialRoute;
   }
@@ -127,7 +115,6 @@ function tabRoute(kind: Route['kind'], current: Route): Route {
   switch (kind) {
     case 'MountRushmore':
     case 'Favorites':
-    case 'VicePresidents':
     case 'Timeline':
       return { kind };
     case 'Gallery':
@@ -155,7 +142,7 @@ export function App() {
 
   // When the next route replaces this one, the cleanup destroys every field
   // that this route's function constructed and cancels each request still
-  // in flight, except a GraphQL request, whose response is then ignored.
+  // in flight.
   useEffect(() => cleanup, [cleanup]);
 
   const navigate = (next: Route): void => {
@@ -209,7 +196,6 @@ export function App() {
             <Suspense fallback={null}>
               <Page
                 onSelect={(termId) => navigate({ kind: 'Gallery', termId })}
-                onRetry={() => loaded.set(loadAddress())}
               />
             </Suspense>
           </div>

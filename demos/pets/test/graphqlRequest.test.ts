@@ -1,32 +1,11 @@
 import { expect, test, vi } from 'vitest';
-import loadVicePresidentsPage from '../src/__isograph/loadables/a4b0d1db8a8664b6/loadable';
 import { sendRequest } from '../src/__isograph/plugins/graphql/fetch';
 import { createGraphQLStore } from '../src/__isograph/plugins/graphql/store';
-import { graphqlFetch } from '../src/data-layer/graphqlFetch';
 
 const selection = { args: [], link: null };
 const sendName = sendRequest('query { name }', 'Query', 'Query', [
   { ...selection, responseKey: 'name', field: 'name' },
 ]);
-
-test('the page about vice presidents fills the store with a response of the demo', async ({
-  onTestFinished,
-}) => {
-  vi.useFakeTimers();
-  // One request in ten fails.
-  const random = vi.spyOn(Math, 'random').mockReturnValue(0.5);
-  onTestFinished(() => {
-    vi.useRealTimers();
-    random.mockRestore();
-  });
-  const graphqlStore = createGraphQLStore();
-  loadVicePresidentsPage({ graphqlStore, graphqlFetch }, '3');
-  await vi.runAllTimersAsync();
-  const { result } = graphqlStore
-    .cell('Query', null, 'vicePresident', { id: '3' })
-    .getUnsafe();
-  expect(result).toEqual({ kind: 'Ok', value: '3' });
-});
 
 test('an Option in a variable of a GraphQL request is its value or null', () => {
   const graphqlFetch = vi.fn(async () => ({ data: {} }));
