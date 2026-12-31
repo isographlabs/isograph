@@ -33,6 +33,7 @@ This is about the design. What gets built is still only what the owner asked for
 
 - A memo returns one fact. A caller asks for exactly the fact that it needs, for one name. It never gets a whole definition or a list and picks a part of it.
 - A type or a field from a literal and one from a plugin become the same private struct, in one place. No other code knows where it came from.
+- A plugin can define everything that an author can write in iso, in the same representation. A gap is a bug, and closing it needs no question to the owner.
 - A plugin follows the same rules: it gets the database and one name, and returns what belongs to that name.
 
 `pico.md` has the reasons and an example.
