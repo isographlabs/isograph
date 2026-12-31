@@ -1,0 +1,69 @@
+import type {
+  NestedPlan,
+  SelectionName,
+  ValueIndex,
+  VariableIndex,
+} from '@isograph/runtime';
+import { readFields } from '@isograph/runtime';
+import {
+  HomePage as Root__HomePage__resolver,
+  president as Root__president__resolver,
+} from '../../src/pages/home.tsx';
+import record_plan__f1c4c94d6808c7af from './f1c4c94d6808c7af';
+
+let recordPlan: NestedPlan | null = null;
+export default (): NestedPlan => (recordPlan ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: Root__president__resolver,
+      selfKey: null,
+      args: [
+        [
+          'id',
+          {
+            kind: 'Variable',
+            index: 0 as VariableIndex,
+          },
+        ],
+        [
+          'token',
+          {
+            kind: 'Global',
+            name: 'token',
+          },
+        ],
+      ],
+      data: null,
+      nested: record_plan__f1c4c94d6808c7af,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__HomePage__resolver,
+      selfKey: null,
+      args: [
+        [
+          'id',
+          {
+            kind: 'Variable',
+            index: 0 as VariableIndex,
+          },
+        ],
+      ],
+      data: [
+        {
+          alias: 'president' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'value' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});

@@ -12,11 +12,12 @@ A case of `compile` or `format` is a project, with the paths that its files have
 
 ## Compile fixtures
 
-The test compiles the project with the state, the reader of the disk and the writer of the daemon.
+The test compiles the project with the state, the reader of the disk and the writer of the daemon. The compiler has the plugin `graphql`, which does nothing if the config of the project does not contain it. The cases of this plugin start with `graphql-`, and a comment in the source file says what the case does when it works. The expected files show what it does today.
 
 - `compile.expected` is the text that `isograph compile` prints in the folder of the project, without the colors.
 - `generated-files.expected` lists the files that the command wrote. A project with errors gets only `built_ins.iso`. If the config does not parse, the output directory is not known, and the command writes no file.
 - `entities.expected` lists every entity of the project, including the built-in ones, with the location of each definition that go to definition finds. For example, `String __isograph/sources/built_ins.iso:44:8` says that line 44 of `built_ins.iso` defines `String`. An entity that is defined twice has two lines, and the first one is the definition that the compiler uses.
+- Each generated file in `loadables`, `record_plans` and `plugins` has its text in a file with the same path and `.expected` at its end. A file in `loadables` is a top-level `fn`, and it imports its plan from `record_plans`. `plugins/graphql/store.ts` and `plugins/graphql/fetch.ts` are left out, because they are equal in every case.
 
 For example, this is the `compile.expected` of a project whose file `src/b.iso` defines an entity again:
 

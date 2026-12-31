@@ -4,9 +4,10 @@ use std::path::{MAIN_SEPARATOR_STR, Path};
 
 use anstream::StripStream;
 use common_lang_types::AbsolutePath;
+use graphql_plugin::GraphQLPlugin;
 use intern::Lookup;
 use isograph_compiler::{
-    ClientId, FileOffset, entity_definition_locations, entity_names, file_contents,
+    ClientId, FileOffset, Plugins, entity_definition_locations, entity_names, file_contents,
 };
 use isograph_lsp::LineIndex;
 use lsp_server::Message;
@@ -26,11 +27,13 @@ use crate::event::{IsographEvent, ProjectReadEvent};
 use crate::format::{FormatArgs, format_project};
 use crate::state::IsographState;
 use crate::test_profile::TestProfile;
-use crate::watch::{DiskRequest, try_read_project};
+use crate::watch::{DiskRequest, read_plugin_files, try_read_project};
 use crate::write_artifacts::ArtifactWriter;
 
 const CONFIG_FILE: &str = "isograph.config.json";
 const DEFAULT_CONFIG: &str = r#"{"source_files":["src/**"]}"#;
+/// A plugin does nothing in a project whose config does not contain it.
+const PLUGINS: Plugins<TestProfile> = &[&GraphQLPlugin];
 
 #[test]
 fn compile_fixtures() {
@@ -42,16 +45,24 @@ fn compile_fixtures() {
         write_reports(&mut printed, reports.as_slice(), directory.reference())
             .expect("writing to a Vec succeeds");
         let printed = String::from_utf8(printed.into_inner()).expect("the output is UTF-8");
-        let generated = project
-            .changed_files()
-            .into_keys()
-            .map(|path| path + "\n")
+        let files = project.changed_files();
+        let generated = files
+            .keys()
+            .map(|path| path.clone() + "\n")
             .collect::<String>();
-        BTreeMap::from([
-            ("compile".to_owned(), project.portable(printed)),
-            ("generated-files".to_owned(), generated),
-            ("entities".to_owned(), entities(state.reference())),
-        ])
+        files
+            .into_iter()
+            .filter(|(path, _)| shows_a_plan(path))
+            .map(|(path, contents)| {
+                let text = String::from_utf8(contents).expect("the generated text is UTF-8");
+                (path, text)
+            })
+            .chain([
+                ("compile".to_owned(), project.portable(printed)),
+                ("generated-files".to_owned(), generated),
+                ("entities".to_owned(), entities(state.reference())),
+            ])
+            .collect()
     });
 }
 
@@ -86,6 +97,17 @@ fn format_fixtures() {
             .chain([("check".to_owned(), check), ("format".to_owned(), printed)])
             .collect()
     });
+}
+
+/// Whether the generated file `path` has a plan, or a function of a plugin that
+/// depends on the project.
+fn shows_a_plan(path: &str) -> bool {
+    ["/loadables/", "/record_plans/", "/plugins/"]
+        .iter()
+        .any(|folder| path.contains(folder))
+        && !["/plugins/graphql/store.ts", "/plugins/graphql/fetch.ts"]
+            .iter()
+            .any(|file| path.ends_with(file))
 }
 
 /// A copy of the project of a case in a temporary folder.
@@ -162,7 +184,7 @@ fn entities(state: &IsographState<TestProfile>) -> String {
 /// Answers the request of `isograph compile` with the state, the reader and the
 /// writer of the daemon.
 fn compile(config_path: &ConfigPath) -> (IsographState<TestProfile>, Vec<CompilerErrorReport>) {
-    let mut state = IsographState::<TestProfile>::new(config_path.clone(), ClientId(0), &[]);
+    let mut state = IsographState::<TestProfile>::new(config_path.clone(), ClientId(0), PLUGINS);
     let (sender, responses) = crossbeam::channel::unbounded();
     let client = start_client(&mut state, sender);
     let (event_tx, mut event_rx) = unbounded_channel();
@@ -188,8 +210,13 @@ fn compile(config_path: &ConfigPath) -> (IsographState<TestProfile>, Vec<Compile
         }
         next = match disk_rx.try_recv() {
             Ok(DiskRequest::ReadProject(request)) => {
-                let read =
-                    try_read_project::<TestProfile>(config_path, &[]).map(|(change, _)| change);
+                let read = try_read_project::<TestProfile>(config_path, PLUGINS).map(
+                    |(mut change, files)| {
+                        let directory = config_path.directory();
+                        read_plugin_files(&mut change.scan, files.reference(), directory);
+                        change
+                    },
+                );
                 ProjectReadEvent { request, read }
                     .to::<IsographEvent>()
                     .wrap_some()

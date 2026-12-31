@@ -39,6 +39,8 @@ pub(super) fn check_fixtures(
             if !update {
                 changed.push(path.display().to_string());
             } else if let Some(text) = text {
+                let folder = path.parent().expect("a file is in a folder");
+                fs::create_dir_all(folder).expect("the fixture directory is writable");
                 fs::write(path, text).expect("the fixture directory is writable");
             } else {
                 fs::remove_file(path).expect("the fixture directory is writable");

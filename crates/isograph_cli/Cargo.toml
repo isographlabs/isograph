@@ -42,6 +42,7 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation"] }
 
 [dev-dependencies]
 dunce = { workspace = true }
+graphql_plugin = { path = "../graphql_plugin" }
 isograph_config = { path = "../isograph_config" }
 isograph_extract_typescript = { path = "../isograph_extract_typescript" }
 isograph_test_plugin = { path = "../isograph_test_plugin" }

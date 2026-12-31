@@ -1,0 +1,17 @@
+src/page.ts:5:5: Field `Root.pet` is not defined.
+export const Page = iso(`
+  field Root.Page(id: String) {
+    pet(id) {
+    ^^^
+      name
+    }
+
+src/page.ts:8:19: Field `Root.pet` is not defined.
+      name
+    }
+    more: fn() => pet(id) {
+                  ^^^
+      name
+      age
+
+2 errors

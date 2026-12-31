@@ -1,0 +1,14 @@
+interface Node {
+  id: ID!
+}
+
+type Query {
+  node(id: ID!): Node
+  pet(id: ID!): Pet!
+}
+
+type Pet implements Node {
+  id: ID!
+  name: String!
+  age: Int
+}

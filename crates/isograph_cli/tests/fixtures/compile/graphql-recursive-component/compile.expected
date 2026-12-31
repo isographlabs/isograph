@@ -1,0 +1,17 @@
+src/page.ts:4:9: Entity `Pet` is not defined.
+// Queries ask for all of them.
+export const Tree = iso(`
+  field Pet.Tree {
+        ^^^
+    name
+    friend {
+
+src/page.ts:16:5: Field `Root.pet` is not defined.
+export const Page = iso(`
+  field Root.Page(id: String) {
+    pet(id) {
+    ^^^
+      Tree
+    }
+
+2 errors

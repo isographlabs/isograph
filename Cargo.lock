@@ -1186,6 +1186,7 @@ dependencies = [
  "freddie_cli",
  "freddie_single_instance",
  "freddie_timer",
+ "graphql_plugin",
  "intern",
  "isograph_compiler",
  "isograph_config",
