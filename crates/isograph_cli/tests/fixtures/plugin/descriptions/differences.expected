@@ -1,0 +1,11 @@
+__isograph/types.ts
+  - export type Voice = typeof Voice__entity;
+  + export type Voice = Voice__entity;
+src/page.ts:09:09 Happy
+  -   defined at <project>/a.ts:12:5
+src/page.ts:10:09 Hungry
+  -   defined at <project>/a.ts:13:5
+src/page.ts:15:15 Happy
+  -   defined at <project>/a.ts:12:5
+src/page.ts:16:49 Hungry
+  -   defined at <project>/a.ts:13:5

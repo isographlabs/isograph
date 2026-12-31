@@ -8,6 +8,7 @@ import type { SillyPet__shout__output_type } from '../../../../entities/SillyPet
 import type { String__uppercase__read } from '../../../../entities/String/fields/uppercase/output_type';
 import type { Term__Card__output_type } from '../../../../entities/Term/fields/Card/output_type';
 import type { every_type__log__output_type } from '../../../../every_type/fields/log/output_type';
+import type { SillyName } from '../../../../types';
 
 type Type0__Term = {
   readonly Some: {
@@ -35,13 +36,23 @@ export type Root__MountRushmorePage__param = {
       typeof Root__sillyPet__read<{
         readonly bring: SillyPet__bring__output_type<string>;
         readonly greeting: SillyPet__greeting__output_type;
+        /** How the pet feels. */
         readonly mood: {
           readonly Hungry: {
+            /** What the pet wants. */
             readonly wants: string;
           } | null;
         };
-        readonly name: string;
+        /** What the pet is called. */
+        readonly name: SillyName;
         readonly shout: SillyPet__shout__output_type;
+        /** What the pet hides. */
+        readonly toys: {
+          /** One of them. */
+          readonly first: string;
+          /** The other one. */
+          readonly second: string;
+        };
       }>
     >;
     /** The demo ends with Nixon (37). Looking up 38 returns None. */

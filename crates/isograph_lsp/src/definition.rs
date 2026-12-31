@@ -15,11 +15,8 @@ use prelude::Postfix;
 use crate::hover::{file_span_of_literal_span, resolved_position_at_lsp_position};
 use crate::reference_index::{literal_references_by_id, member_of_value_key};
 
-/// The answer of go to definition.
 #[derive(Debug, PartialEq)]
 pub enum DefinitionTarget<'a> {
-    /// The `@source` of the declaration or variant whose name is at the
-    /// position.
     Source(SourceDirective<'a>),
     Definitions(Vec<DefinitionLocation>),
 }
@@ -42,7 +39,6 @@ pub fn definition_at_lsp_position<TProfile: CompilationProfile>(
     }
 }
 
-/// `None` for the use of a name.
 fn source_of_declared_name<'a>(node: &Node<'a>) -> Option<SourceDirective<'a>> {
     let directives = match node {
         Node::EntityNameWrapper(name) => match name.parent.reference() {
@@ -98,7 +94,6 @@ fn definitions_of_name<TProfile: CompilationProfile>(
         Node::SelectableNameWrapper(name) => {
             match selectable_for_selectable_name_path(db, client, name) {
                 Ok(field) => of_field(field).wrap_some(),
-                // A field whose parent does not resolve has no key.
                 Err(_) => in_literal(LiteralSpan(name.parent.inner.name.location)),
             }
         }
@@ -132,8 +127,6 @@ fn definitions_of_name<TProfile: CompilationProfile>(
     }
 }
 
-/// Adds the declaration of a member. A later definition of a type can have a
-/// member that the type does not have.
 pub(crate) fn add_declaration(
     definitions: &mut Vec<DefinitionLocation>,
     declaration: Option<DefinitionLocation>,
@@ -145,7 +138,6 @@ pub(crate) fn add_declaration(
     }
 }
 
-/// `None` for the use of a key.
 pub(crate) fn declared_value_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -159,7 +151,6 @@ pub(crate) fn declared_value_key<TProfile: CompilationProfile>(
     }
 }
 
-/// `None` for the use of a variant.
 pub(crate) fn declared_variant<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -175,7 +166,6 @@ pub(crate) fn declared_variant<TProfile: CompilationProfile>(
     }
 }
 
-/// The definition at `name` in `literal`.
 pub(crate) fn definition_in_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -374,11 +364,12 @@ mod tests {
         let at = position_of(selecting, "silly");
         assert_eq!(
             hover_text(&db, "src/x.ts", at).as_deref(),
-            "`field Root.silly(text: String) to String`\n\nThe *silly* text.".wrap_some()
+            "`field Root.silly(text: String) to String`\n\nThe *silly* text.\n\n`text`: What it says."
+                .wrap_some()
         );
         assert_eq!(
             hover_text(&db, "src/x.ts", position_of(selecting, "loud")).as_deref(),
-            "`String`\n\nparameter of `Root.silly`: `text: String`".wrap_some()
+            "`String`\n\nparameter of `Root.silly`: `text: String`\n\nWhat it says.".wrap_some()
         );
         assert_eq!(
             definition(&db, "src/x.ts", at),
@@ -391,8 +382,11 @@ mod tests {
         let text = "iso(`field SillyPet.x { name }`)";
         let db = db_with_silly_plugin(&[("src/x.ts", text)]);
         for (name, expected) in [
-            ("SillyPet", "struct **SillyPet**"),
-            ("name", "field **SillyPet.name**: **String**"),
+            ("SillyPet", "struct **SillyPet**\n\nA pet of the plugin."),
+            (
+                "name",
+                "field **SillyPet.name**: **String**\n\nWhat it is called.",
+            ),
         ] {
             let at = position_of(text, name);
             assert_eq!(
@@ -404,6 +398,17 @@ mod tests {
                 [located("silly.txt", SILLY_TEXT, name)]
             );
         }
+    }
+
+    #[test]
+    fn a_variant_of_a_plugin_has_a_hover_text() {
+        let text = "iso(`field SillyMood.x { when Hungry {} }`)";
+        let db = db_with_silly_plugin(&[("src/x.ts", text)]);
+        assert_eq!(
+            hover_text(&db, "src/x.ts", position_of(text, "Hungry")).as_deref(),
+            "variant **Hungry** of `SillyMood`, with a payload of type `String`\n\nIt wants something."
+                .wrap_some()
+        );
     }
 
     #[test]

@@ -1,0 +1,232 @@
+src/page.ts:03:09 Root
+  entity **Root**
+  
+  The start of an application. A `fn` literal selects a field of `Root`.
+  defined at <project>/__isograph/sources/built_ins.iso:33:8
+src/page.ts:03:14 Page
+  `field Root.Page(name: String)`
+  defined at <project>/src/page.ts:3:14
+src/page.ts:03:19 name
+  `name: String`
+  defined at <project>/src/page.ts:3:19
+src/page.ts:03:25 String
+  entity **String**
+  
+  A piece of text.
+  defined at <project>/__isograph/sources/built_ins.iso:44:8
+src/page.ts:04:05 pet
+  `field Root.pet(name: String, age: Number, clock: Number @global) to Pet`
+  
+  Finds a pet.
+  
+  `name`: The name on the collar.
+  
+  `age`: In years.
+  
+  `clock`: The time in milliseconds.
+  defined at <project>/a.ts:21:14
+src/page.ts:04:09 name
+  `name: String`
+  
+  parameter of `Root.pet`: `name: String`
+  
+  The name on the collar.
+  defined at <project>/src/page.ts:3:19
+src/page.ts:05:07 id
+  field **Pet.id**: **PetId**
+  
+  The server gives it.
+  defined at <project>/a.ts:4:5
+src/page.ts:06:07 name
+  field **Pet.name**: **String**
+  
+  The pet answers to it.
+  
+  - a *list*
+  defined at <project>/a.ts:5:5
+src/page.ts:07:07 plain
+  field **Pet.plain**: **Plain**
+  defined at <project>/a.ts:7:5
+src/page.ts:07:15 value
+  field **Plain.value**: **Number**
+  defined at <project>/a.ts:19:21
+src/page.ts:08:13 mood
+  field **Pet.mood**: **Mood**
+  defined at <project>/a.ts:6:5
+src/page.ts:09:09 Happy
+  variant **Happy** of `Mood`
+  
+  The pet has all that it needs.
+src/page.ts:10:09 Hungry
+  variant **Hungry** of `Mood`, with a payload of type `String`
+  
+  The payload is the food.
+src/page.ts:13:05 voice
+  field **Root.voice**: **Voice**
+  
+  Records it.
+  defined at <project>/a.ts:27:38
+src/page.ts:14:05 log
+  field **T.log**
+  
+  Writes the value.
+  
+  `T` is `Root`
+  defined at <project>/a.ts:31:36
+src/page.ts:15:05 show
+  `field Root.show(mood: Mood, id: PetId, pet: Pet)`
+  
+  `mood`: Its mood.
+  defined at <project>/a.ts:29:14
+src/page.ts:15:10 Mood
+  enum **Mood**
+  
+  How the pet feels.
+  
+  parameter of `Root.show`: `mood: Mood`
+  
+  Its mood.
+  defined at <project>/a.ts:11:8
+src/page.ts:15:15 Happy
+  variant **Happy** of `Mood`
+  
+  The pet has all that it needs.
+src/page.ts:15:22 PetId
+  struct **PetId**
+  
+  An ID, such as "p1".
+  
+  parameter of `Root.show`: `id: PetId`
+  defined at <project>/a.ts:1:13
+src/page.ts:15:29 p1
+  `String`
+src/page.ts:15:35 Pet
+  struct **Pet**
+  
+  A pet of the *hotel*.
+  
+  parameter of `Root.show`: `pet: Pet`
+  defined at <project>/a.ts:3:10
+src/page.ts:16:07 id
+  key **id** of `Pet`, of type `PetId`
+  
+  The server gives it.
+  defined at <project>/a.ts:4:5
+src/page.ts:16:11 PetId
+  struct **PetId**
+  
+  An ID, such as "p1".
+  defined at <project>/a.ts:1:13
+src/page.ts:16:18 p1
+  `String`
+src/page.ts:16:24 name
+  key **name** of `Pet`, of type `String`
+  
+  The pet answers to it.
+  
+  - a *list*
+  defined at <project>/a.ts:5:5
+src/page.ts:16:31 Mimi
+  `String`
+src/page.ts:16:38 mood
+  key **mood** of `Pet`, of type `Mood`
+  defined at <project>/a.ts:6:5
+src/page.ts:16:44 Mood
+  enum **Mood**
+  
+  How the pet feels.
+  defined at <project>/a.ts:11:8
+src/page.ts:16:49 Hungry
+  variant **Hungry** of `Mood`, with a payload of type `String`
+  
+  The payload is the food.
+src/page.ts:16:57 hay
+  `String`
+src/page.ts:16:64 plain
+  key **plain** of `Pet`, of type `Plain`
+  defined at <project>/a.ts:7:5
+src/page.ts:16:71 Plain
+  struct **Plain**
+  defined at <project>/a.ts:19:13
+src/page.ts:16:79 value
+  key **value** of `Plain`, of type `Number`
+  defined at <project>/a.ts:19:21
+src/page.ts:21:09 Root
+  entity **Root**
+  
+  The start of an application. A `fn` literal selects a field of `Root`.
+  defined at <project>/__isograph/sources/built_ins.iso:33:8
+src/page.ts:21:14 all
+  `field Root.all(id: PetId, pet: Pet, mood: Mood, voice: Voice, plain: Plain)`
+  defined at <project>/src/page.ts:21:14
+src/page.ts:21:18 id
+  `id: PetId`
+  defined at <project>/src/page.ts:21:18
+src/page.ts:21:22 PetId
+  struct **PetId**
+  
+  An ID, such as "p1".
+  defined at <project>/a.ts:1:13
+src/page.ts:21:29 pet
+  `pet: Pet`
+  defined at <project>/src/page.ts:21:29
+src/page.ts:21:34 Pet
+  struct **Pet**
+  
+  A pet of the *hotel*.
+  defined at <project>/a.ts:3:10
+src/page.ts:21:39 mood
+  `mood: Mood`
+  defined at <project>/src/page.ts:21:39
+src/page.ts:21:45 Mood
+  enum **Mood**
+  
+  How the pet feels.
+  defined at <project>/a.ts:11:8
+src/page.ts:21:51 voice
+  `voice: Voice`
+  defined at <project>/src/page.ts:21:51
+src/page.ts:21:58 Voice
+  entity **Voice**
+  
+  What the pet says.
+  defined at <project>/a.ts:17:10
+src/page.ts:21:65 plain
+  `plain: Plain`
+  defined at <project>/src/page.ts:21:65
+src/page.ts:21:72 Plain
+  struct **Plain**
+  defined at <project>/a.ts:19:13
+src/page.ts:23:06 fn
+  ```iso
+  fn(name: String)
+  ```
+  
+  ```ts
+  (globals: {
+    readonly clock: number;
+  }, name: string) => ItemCleanupPair<Root__Page__output_type>
+  ```
+  
+  `Root.pet` needs the global `clock: Number`.
+  
+  Each call constructs its own values. The caller runs the cleanup.
+  
+  Generated file: [__isograph/loadables/c40e29472a962532/loadable.ts](file://<project>/__isograph/loadables/c40e29472a962532/loadable.ts)
+  The compiler writes it when the project has no errors.
+src/page.ts:23:09 name
+  `name: String`
+  defined at <project>/src/page.ts:23:9
+src/page.ts:23:15 String
+  entity **String**
+  
+  A piece of text.
+  defined at <project>/__isograph/sources/built_ins.iso:44:8
+src/page.ts:23:26 Page
+  `field Root.Page(name: String)`
+  defined at <project>/src/page.ts:3:14
+src/page.ts:23:31 name
+  `name: String`
+  
+  parameter of `Root.Page`: `name: String`
+  defined at <project>/src/page.ts:23:9

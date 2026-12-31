@@ -1,0 +1,6 @@
+type Pet {
+  name: String
+}
+type Query {
+  pet: Pet
+}

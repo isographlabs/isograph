@@ -1,0 +1,11 @@
+iso(`struct PetId(String)`);
+iso(`struct Pet { id: PetId @id, name: String }`);
+iso(`struct Cow { number: Tag @id, name: String }`);
+iso(`struct Tag { value: Number }`);
+iso(`struct Owner { phone: String @id }`);
+export const pet = iso(`field Root.pet to Pet`)(read);
+export const cow = iso(`field Root.cow to Cow`)(read);
+export const owner = iso(`field Root.owner to Owner`)(read);
+export const greet = iso(`field Pet.greet`)(read);
+export const milk = iso(`field Cow.milk`)(read);
+export const call = iso(`field Owner.call`)(read);

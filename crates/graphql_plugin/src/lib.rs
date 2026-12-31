@@ -12,9 +12,9 @@ use intern::string_key::Intern;
 use iso_types::{ARRAY, BOOLEAN, EntityType, NUMBER, ROOT, STRING, option_type};
 use isograph_compiler::{
     Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
-    EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, IsoType, IsographDb,
-    LoadablePlanKey, ParameterSource, PlanIndex, Plugin, PluginExport, PluginFile, PluginStep,
-    SelectableDeclarationDirectiveSet, StepIndex, Struct, WithFiles, string_type,
+    EmptyDirectiveSet, Entity, EntityBody, Field, FieldOwner, FieldParameter, IsoType, IsographDb,
+    LoadablePlanKey, Member, ParameterSource, PlanIndex, Plugin, PluginExport, PluginFile,
+    PluginStep, SelectableDeclarationDirectiveSet, StepIndex, Struct, WithFiles, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico_macros::memo;
@@ -27,8 +27,9 @@ mod schema;
 
 use crate::request::{Request, RequestRoot, request};
 use crate::schema::{
-    GraphQLType, NonNullType, ObjectField, has_id, object_field, object_field_description,
-    object_field_location, object_fields, object_location, object_names, parsed_schema, query_type,
+    GraphQLType, NonNullType, ObjectField, has_id, object_description, object_field,
+    object_field_description, object_field_location, object_fields, object_location, object_names,
+    parsed_schema, query_type,
 };
 
 const STORE: &str = "GraphQLStore";
@@ -41,7 +42,8 @@ const FETCH: &str = "GraphQLFetch";
 /// plugin defines only fields whose type is made of built-in scalars or is `T`,
 /// `T!` or `[T!]!`, where `T` is such an object type. The types of their
 /// arguments are made of built-in scalars. A selection of another field of the
-/// schema is an error with the type that the plugin does not support.
+/// schema is an error with the type that the plugin does not support. The
+/// types, the fields and their parameters have the descriptions of the schema.
 ///
 /// The first step of each plan of a `fn` that constructs a field of the query
 /// type sends a request with the global `graphqlFetch` and writes the response
@@ -79,35 +81,46 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         config: &GraphQLConfig,
         name: EntityName,
     ) -> DiagnosticResult<Option<WithFiles<Entity, TypeScriptHostLanguage>>> {
-        if name == STORE {
-            let file = store_file();
+        let file = match name.lookup() {
+            STORE => store_file().wrap_some(),
+            FETCH => fetch_file().wrap_some(),
+            _ => None,
+        };
+        if let Some(file) = file {
             return WithFiles {
-                value: Entity::Opaque(file.export(STORE)),
+                value: Entity {
+                    description: None,
+                    type_parameters: Vec::new(),
+                    body: EntityBody::Opaque(file.export(name.lookup())),
+                },
                 files: file.wrap_vec(),
             }
             .wrap_some()
             .wrap_ok();
         }
-        if name == FETCH {
-            let file = fetch_file();
-            return WithFiles {
-                value: Entity::Opaque(file.export(FETCH)),
-                files: file.wrap_vec(),
-            }
-            .wrap_some()
-            .wrap_ok();
+        if !has_id(db, client, config, name).dereference() {
+            return None.wrap_ok();
         }
-        has_id(db, client, config, name)
-            .dereference()
-            .to_option()
-            .map(|()| WithFiles {
-                value: Entity::Struct(Struct {
-                    id: ("id".intern().to(), string_type()).wrap_some(),
-                    members: BTreeMap::new(),
-                }),
-                files: Vec::new(),
-            })
-            .wrap_ok()
+        let id = "id".intern();
+        let descriptions = object_field_description(db, client, config, name, id.to()).as_ref();
+        let member = Member {
+            type_: string_type(),
+            description: descriptions.and_then(|descriptions| descriptions.field),
+        };
+        let entity = Entity {
+            description: object_description(db, client, config, name).dereference(),
+            type_parameters: Vec::new(),
+            body: EntityBody::Struct(Struct {
+                id: (id.to(), member).wrap_some(),
+                members: BTreeMap::new(),
+            }),
+        };
+        WithFiles {
+            value: entity,
+            files: Vec::new(),
+        }
+        .wrap_some()
+        .wrap_ok()
     }
 
     fn entity_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -135,7 +148,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         let Some((object, field)) = schema_field(db, client, config, entity, name) else {
             return None.wrap_ok();
         };
-        let (mut parameters, target) =
+        let (parameters, target) =
             signature(db, client, config, field).map_err(|UnsupportedType { argument, type_ }| {
                 let argument = argument.map(|name| format!("an argument `{name}` of "));
                 let argument = argument.unwrap_or_default();
@@ -144,20 +157,30 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
                 );
                 Diagnostic::new(message, None)
             })?;
-        parameters.push(FieldParameter {
+        let descriptions = object_field_description(db, client, config, object, name).as_ref();
+        let of_arguments = descriptions.map(|descriptions| descriptions.arguments.as_slice());
+        let parameters = parameters
+            .into_iter()
+            .zip(of_arguments.into_iter().flatten())
+            .map(|(parameter, description)| FieldParameter {
+                description: description.dereference(),
+                ..parameter
+            });
+        let store = FieldParameter {
             name: "graphqlStore".intern().to(),
             type_: entity_type(STORE.intern().to(), Vec::new()),
             source: ParameterSource::Global,
-        });
+            description: None,
+        };
         let file = PluginFile::named(
             format!("{object}$fields").as_str(),
             TypeScriptArtifact(fields_text(db, client, config, object).clone()),
         );
         let field = Field {
-            description: object_field_description(db, client, config, object, name).dereference(),
+            description: descriptions.and_then(|descriptions| descriptions.field),
             parent: entity_type(entity, Vec::new()),
             type_parameters: Vec::new(),
-            parameters,
+            parameters: parameters.chain(std::iter::once(store)).collect(),
             target,
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
             function: file.export(format!("{object}${name}").as_str()),
@@ -392,6 +415,7 @@ fn signature<'a, TProfile: CompilationProfile>(
                     type_,
                 })?,
                 source: ParameterSource::Caller,
+                description: None,
             }
             .wrap_ok()
         })
@@ -495,16 +519,16 @@ mod tests {
     use std::sync::Once;
 
     use common_lang_types::{
-        AbsolutePath, CurrentWorkingDirectory, DefinitionLocation, Diagnostic, FileSpan,
-        RelativePathToSourceFile, SelectableName,
+        AbsolutePath, CurrentWorkingDirectory, DefinitionLocation, DescriptionValue, Diagnostic,
+        FileSpan, RelativePathToSourceFile, SelectableName,
     };
     use intern::Lookup;
     use intern::string_key::Intern;
     use iso_types::ROOT;
     use isograph_compiler::{
-        ClientId, CompilationProfile, ConfigFile, ConfigText, FieldOwner, IsographDb, Plugin,
-        SelectableKey, compiler_errors_in_file, config_errors, entity_definition_locations,
-        plugin_file, selectable_definition_locations,
+        ClientId, CompilationProfile, ConfigFile, ConfigText, EntityBody, FieldOwner, IsographDb,
+        Plugin, SelectableKey, Struct, compiler_errors_in_file, config_errors,
+        entity_definition_locations, plugin_file, selectable_definition_locations,
     };
     use isograph_extract_typescript::TypeScriptHostLanguage;
     use pico::Database;
@@ -743,6 +767,46 @@ export const Query$version = store.readScalar('Query', 'version', store.value<st
                     .map(Lookup::lookup)
             }),
             ["The version.".wrap_some(), "The count.".wrap_some(), None]
+        );
+    }
+
+    #[test]
+    fn a_type_its_id_and_an_argument_have_their_descriptions() {
+        let mut db = project();
+        write(
+            &mut db,
+            "schema.graphql",
+            r#""A pet." type Pet { "Its ID." id: ID! friends("How many." first: Int, after: ID): Int }"#,
+        );
+        let (db, pet) = (db.reference(), "Pet".intern().to());
+        let text = |description: Option<DescriptionValue>| description.map(Lookup::lookup);
+        let entity = GraphQLPlugin::entity(db, CLIENT, config().reference(), pet)
+            .expect("the plugin returns no error for a type")
+            .expect("the schema has the type")
+            .value;
+        assert_eq!(text(entity.description), "A pet.".wrap_some());
+        let EntityBody::Struct(Struct {
+            id: Some((_, id)), ..
+        }) = entity.body
+        else {
+            panic!("the type is a struct with an ID");
+        };
+        assert_eq!(text(id.description), "Its ID.".wrap_some());
+        let (owner, name) = (FieldOwner::Entity(pet), "friends".intern().to());
+        let field = GraphQLPlugin::field(db, CLIENT, config().reference(), owner, name)
+            .expect("the plugin supports the types")
+            .expect("the schema has the field")
+            .value;
+        let parameters = field.parameters.iter();
+        assert_eq!(
+            parameters
+                .map(|parameter| (parameter.name.lookup(), text(parameter.description)))
+                .collect::<Vec<_>>(),
+            [
+                ("first", "How many.".wrap_some()),
+                ("after", None),
+                ("graphqlStore", None),
+            ]
         );
     }
 

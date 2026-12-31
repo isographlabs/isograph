@@ -5,16 +5,17 @@ use common_lang_types::{
     SelectableName, VariableName,
 };
 use graphql_schema_parser::{
-    FieldDefinition, ListTypeAnnotation, NamedTypeAnnotation, NonNullTypeAnnotation,
-    NullableTypeAnnotation, OperationType, ParsedSchema, TypeAnnotation, TypeDefinition,
-    TypeExtension, TypeSystemDefinition, TypeSystemDefinitionOrExtension, TypeSystemExtension,
-    parse_schema,
+    Description, FieldDefinition, ListTypeAnnotation, NamedTypeAnnotation, NonNullTypeAnnotation,
+    NullableTypeAnnotation, ObjectTypeDefinition, OperationType, ParsedSchema, TypeAnnotation,
+    TypeDefinition, TypeExtension, TypeSystemDefinition, TypeSystemDefinitionOrExtension,
+    TypeSystemExtension, parse_schema,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{ClientId, CompilationProfile, IsographDb, file_contents, plugin_file};
 use pico_macros::memo;
 use prelude::Postfix;
+use span::WithSpan;
 
 use crate::GraphQLConfig;
 
@@ -28,6 +29,13 @@ pub(crate) struct ObjectField {
 pub(crate) struct ObjectFieldArgument {
     pub(crate) name: VariableName,
     pub(crate) type_: GraphQLType,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ObjectFieldDescriptions {
+    pub(crate) field: Option<DescriptionValue>,
+    /// In the order of `ObjectField::arguments`.
+    pub(crate) arguments: Vec<Option<DescriptionValue>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, strum::Display)]
@@ -126,21 +134,29 @@ fn definitions<'a, TProfile: CompilationProfile>(
     definitions_in_files(db, client, config).map(|(_, definition)| definition)
 }
 
+fn object_definition<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    config: &'a GraphQLConfig,
+    name: EntityName,
+) -> Option<(RelativePathToSourceFile, &'a ObjectTypeDefinition)> {
+    definitions_in_files(db, client, config).find_map(|(path, definition)| match definition {
+        TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
+            TypeDefinition::Object(object),
+        )) if object.name.item.0 == name => (path, object).wrap_some(),
+        _ => None,
+    })
+}
+
 pub(crate) fn object_location<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     config: &GraphQLConfig,
     name: EntityName,
 ) -> Option<DefinitionLocation> {
-    definitions_in_files(db, client, config).find_map(|(path, definition)| match definition {
-        TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
-            TypeDefinition::Object(object),
-        )) if object.name.item.0 == name => DefinitionLocation {
-            path,
-            span: FileSpan(object.name.location),
-        }
-        .wrap_some(),
-        _ => None,
+    object_definition(db, client, config, name).map(|(path, object)| DefinitionLocation {
+        path,
+        span: FileSpan(object.name.location),
     })
 }
 
@@ -216,14 +232,17 @@ fn object_field_descriptions<TProfile: CompilationProfile>(
     client: ClientId,
     config: &GraphQLConfig,
     object: EntityName,
-) -> BTreeMap<SelectableName, Option<DescriptionValue>> {
+) -> BTreeMap<SelectableName, ObjectFieldDescriptions> {
     field_definitions(db, client, config, object)
         .map(|(_, field)| {
-            let description = field.description.as_ref();
-            (
-                field.name.item.0,
-                description.map(|description| description.item.0),
-            )
+            let arguments = field.arguments.iter();
+            let descriptions = ObjectFieldDescriptions {
+                field: description_value(field.description.as_ref()),
+                arguments: arguments
+                    .map(|argument| description_value(argument.item.description.as_ref()))
+                    .collect(),
+            };
+            (field.name.item.0, descriptions)
         })
         .collect()
 }
@@ -235,11 +254,25 @@ pub(crate) fn object_field_description<TProfile: CompilationProfile>(
     config: &GraphQLConfig,
     object: EntityName,
     name: SelectableName,
-) -> Option<DescriptionValue> {
+) -> Option<ObjectFieldDescriptions> {
     object_field_descriptions(db, client, config, object)
         .get(name.reference())
-        .copied()
-        .flatten()
+        .cloned()
+}
+
+#[memo]
+pub(crate) fn object_description<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> Option<DescriptionValue> {
+    let (_, object) = object_definition(db, client, config, name)?;
+    description_value(object.description.as_ref())
+}
+
+fn description_value(description: Option<&WithSpan<Description>>) -> Option<DescriptionValue> {
+    description.map(|description| description.item.0)
 }
 
 #[memo]

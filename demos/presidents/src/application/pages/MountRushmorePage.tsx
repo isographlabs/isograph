@@ -42,6 +42,10 @@ export const MountRushmorePage = iso(`
           wants
         }
       }
+      toys {
+        first
+        second
+      }
     }
     log("Mount Rushmore")
   }
@@ -83,7 +87,8 @@ export const MountRushmorePage = iso(`
         <p>{silly.uppercase}</p>
         <p>
           {sillyPet.greeting} {sillyPet.shout} {sillyPet.name} wants{' '}
-          {sillyPet.mood.Hungry?.wants} and brings {sillyPet.bring}.
+          {sillyPet.mood.Hungry?.wants}, brings {sillyPet.bring} and hides{' '}
+          {sillyPet.toys.first} and {sillyPet.toys.second}.
         </p>
       </main>
     );
@@ -94,8 +99,6 @@ export const greeting = iso(`
   field SillyPet.greeting
 `)(({ self }) => `Hello, ${self.name}.`);
 
-// The mountain behind the faces: a granite bluff, the cracks in it, the
-// slope of broken rock below, and a row of pines.
 function Mountain() {
   return (
     <svg

@@ -20,7 +20,7 @@ use crate::declaration::{
 };
 use crate::declaration_index::definitions_of_entity;
 use crate::directive_set::{RecordKeyDirectiveSet, record_key_directive_set, written_description};
-use crate::plugin::{Entity, ExportOfPlugin, PluginFile, PluginName, Struct, plugin_entity};
+use crate::plugin::{self, Entity, ExportOfPlugin, PluginFile, PluginName, Struct, plugin_entity};
 use crate::schema::{
     CompletionCandidate, EntityKeyword, EntityLiteral, VariantCandidate, literal_item, member_key,
     unknown_entity_diagnostic,
@@ -145,17 +145,20 @@ fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDefinition {
 }
 
 fn definition_of_plugin_entity(plugin: PluginName, entity: &Entity) -> EntityDefinition {
-    let body = match entity {
-        Entity::Opaque(export) => {
+    let body = match entity.body.reference() {
+        plugin::EntityBody::Opaque(export) => {
             let export = export.dereference();
             EntityDefinitionBody::Opaque(ExportOfPlugin { plugin, export }.wrap_some())
         }
-        Entity::Struct(Struct { id, members }) => {
-            let id = id.as_ref().map(|(name, type_)| (name, type_));
-            let members = members.iter().chain(id).map(|(name, type_)| {
+        plugin::EntityBody::Wrapper(payload) => {
+            EntityDefinitionBody::Wrapper(payload.clone().wrap_ok())
+        }
+        plugin::EntityBody::Struct(Struct { id, members }) => {
+            let id = id.as_ref().map(|(name, member)| (name, member));
+            let members = members.iter().chain(id).map(|(name, member)| {
                 let member = Member {
-                    type_: type_.clone().wrap_ok(),
-                    description: None,
+                    type_: member.type_.clone().wrap_ok(),
+                    description: member.description,
                 };
                 (name.dereference(), member)
             });
@@ -164,20 +167,24 @@ fn definition_of_plugin_entity(plugin: PluginName, entity: &Entity) -> EntityDef
                 id: id.map(|(name, _)| name.dereference()).wrap_ok(),
             })
         }
-        Entity::Enum(variants) => {
-            let variants = variants.iter().map(|(name, payload)| {
+        plugin::EntityBody::Enum(variants) => {
+            let variants = variants.iter().map(|(name, variant)| {
                 let variant = Variant {
-                    payload: payload.clone().map(Ok),
-                    description: None,
+                    payload: variant.payload.clone().map(Ok),
+                    description: variant.description,
                 };
                 (name.dereference(), variant)
             });
             EntityDefinitionBody::Enum(MemberNames::Complete(variants.collect()))
         }
     };
+    let type_parameters = entity.type_parameters.iter().copied();
     EntityDefinition {
-        description: None,
-        type_parameters: IndexSet::new().into_boxed_slice().wrap_ok(),
+        description: entity.description,
+        type_parameters: type_parameters
+            .collect::<IndexSet<_>>()
+            .into_boxed_slice()
+            .wrap_ok(),
         every_type_parameter_parsed: true,
         body: body.wrap_ok(),
     }

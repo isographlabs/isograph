@@ -1,0 +1,4 @@
+src/page.ts:20:07 Happy
+  -   defined at <project>/a.ts:3:18
+src/page.ts:21:07 Hungry
+  -   defined at <project>/a.ts:3:25

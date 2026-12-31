@@ -33,7 +33,7 @@ Only a part of a GraphQL schema exists in Isograph. These rules decide what a li
 - An object type with the field `id: ID!` is a type in Isograph with the same name. Its ID is a member, and each other field is a field on the type.
 - An object type without `id: ID!` does not exist in Isograph. `Mutation` and `Subscription` are usually such types.
 - `extend type` adds fields and interfaces to an object type. If the schema defines a field twice, the last definition counts, and the plugin reports no error.
-- The description of a field is its documentation in the editor and in the generated types. The plugin does not use the descriptions of types and arguments.
+- The description of a type, a field or an argument is its documentation in the editor. The description of a field is also a comment in the generated types.
 - The plugin ignores directives such as `@deprecated` and the default values of arguments.
 - The plugin does not validate the schema. It reports only syntax errors.
 
@@ -273,7 +273,8 @@ The extensions for [VS Code](../development-workflow.md#the-vs-code-extension) a
 
 - Completion offers the fields of the type with their descriptions, and also the fields that the project declares. It leaves out the fields that the plugin does not support.
 - Go to Definition on a field or a type opens its name in the schema.
-- Hover on a field shows its parameters and its description. The parameter `graphqlStore` is in each field, and a selection does not pass it:
+- Hover on a type shows its description, and hover on an argument shows the description of the argument.
+- Hover on a field shows its parameters, its description and the descriptions of its arguments. The parameter `graphqlStore` is in each field, and a selection does not pass it:
 
 ```text
 field Pet.tagline(graphqlStore: GraphQLStore @global)

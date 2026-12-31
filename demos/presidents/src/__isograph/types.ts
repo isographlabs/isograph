@@ -130,6 +130,7 @@ export type Result<$3$T, E> =
     ];
   };
 export type SillyFood = {
+  /** What the pet wants. */
   readonly wants: string;
 } & {
   readonly [nominal]: readonly ['SillyFood'];
@@ -141,9 +142,24 @@ export type SillyMood = {
   readonly kind: 'SillyMood.Hungry';
   readonly value: SillyFood;
 };
+export type SillyName = string & {
+  readonly [nominal]: readonly ['SillyName'];
+};
+export type SillyPair<$4$T> = {
+  /** One of them. */
+  readonly first: $4$T;
+  /** The other one. */
+  readonly second: $4$T;
+} & {
+  readonly [nominal]: readonly ['SillyPair', (value: $4$T) => $4$T];
+};
 export type SillyPet = {
+  /** How the pet feels. */
   readonly mood: SillyMood;
-  readonly name: string;
+  /** What the pet is called. */
+  readonly name: SillyName;
+  /** What the pet hides. */
+  readonly toys: SillyPair<string>;
 } & {
   readonly [nominal]: readonly ['SillyPet'];
 };

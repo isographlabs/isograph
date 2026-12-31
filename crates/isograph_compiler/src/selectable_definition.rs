@@ -1,4 +1,5 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Display;
 
 use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, SelectableName, ValueKeyName,
@@ -7,10 +8,11 @@ use common_lang_types::{
 use indexmap::{IndexSet, set::Slice};
 use iso_types::{ARRAY, EntityType, IsoType, TypeParameterName, match_parent};
 use isograph_parser::{
-    IsoLiteralItem, IsographFieldDirectiveList, SelectableDeclaration, complete,
+    IsoLiteralItem, IsographFieldDirectiveList, SelectableDeclaration, VariableDeclarationList,
+    complete,
 };
 use pico_macros::memo;
-use prelude::{ErrClone, Postfix};
+use prelude::{DuplicateKey, ErrClone, Postfix, insert_into_set_if_unique};
 use span::WithSpan;
 
 use crate::declaration::{
@@ -32,6 +34,7 @@ use crate::plugin::{
 };
 use crate::resolve_selection::definition_with_key;
 use crate::schema::{SelectableKind, literal_item};
+use crate::validation::variable_name_error;
 use crate::{
     ArgumentDefinition, ClientId, CompilationProfile, FieldOwner, IsographDb, LiteralId,
     ParameterSource, SelectableKey, written_field_name,
@@ -66,7 +69,7 @@ impl SelectableDefinitionId {
 /// It has no positions, and nobody has checked that the entities in its types
 /// exist.
 #[derive(Debug, PartialEq, Eq)]
-struct SelectableDefinition {
+pub(crate) struct SelectableDefinition {
     parent: Result<IsoType, ()>,
     parent_type_parameters: TypeParameterNames,
     type_parameters: TypeParameterNames,
@@ -79,7 +82,7 @@ struct SelectableDefinition {
 }
 
 #[derive(Debug, PartialEq, Eq)]
-struct SelectableParameter {
+pub(crate) struct SelectableParameter {
     name: VariableName,
     type_: Result<IsoType, ()>,
     /// `Err` when text that did not parse follows the name, because it can be
@@ -96,21 +99,18 @@ pub enum SelectableFunction {
     Plugin(ExportOfPlugin),
 }
 
-fn definition_of_literal(declaration: &SelectableDeclaration) -> SelectableDefinition {
-    let parent_list = type_parameter_list(declaration.parent_type_parameters.as_ref());
-    let parent_type_parameters = type_parameter_names(parent_list);
-    let own_list = type_parameter_list(declaration.type_parameters.as_ref());
-    let type_parameters = type_parameter_names(own_list);
-    let scope = scope(&parent_type_parameters, &type_parameters);
-    let parameters = declaration.variable_definitions.iter();
-    let parameters = parameters
+pub(crate) fn selectable_parameters(
+    scope: &Slice<TypeParameterName>,
+    list: Option<&WithSpan<VariableDeclarationList>>,
+) -> Vec<Result<SelectableParameter, ()>> {
+    list.into_iter()
         .flat_map(|list| list.item.0.iter())
         .map(|slot| {
             let parameter = slot.item.as_ref().map_err(|_| ())?;
             let parameter = parameter.item.item.reference();
             SelectableParameter {
                 name: parameter.name.item.0,
-                type_: unchecked_type(scope.as_slice(), parameter.type_.item.reference()),
+                type_: unchecked_type(scope, parameter.type_.item.reference()),
                 source: complete([slot])
                     .ok_or(())
                     .and_then(|()| parameter_source(parameter).map_err(|_| ())),
@@ -118,7 +118,17 @@ fn definition_of_literal(declaration: &SelectableDeclaration) -> SelectableDefin
             }
             .wrap_ok()
         })
-        .collect();
+        .collect()
+}
+
+pub(crate) fn definition_of_literal(declaration: &SelectableDeclaration) -> SelectableDefinition {
+    let parent_list = type_parameter_list(declaration.parent_type_parameters.as_ref());
+    let parent_type_parameters = type_parameter_names(parent_list);
+    let own_list = type_parameter_list(declaration.type_parameters.as_ref());
+    let type_parameters = type_parameter_names(own_list);
+    let scope = scope(&parent_type_parameters, &type_parameters);
+    let parameters = declaration.variable_definitions.as_ref();
+    let parameters = selectable_parameters(scope.as_slice(), parameters);
     let target = declaration.target_type.as_ref().map(|target| {
         let target = target.as_ref().map_err(Postfix::dereference)?;
         unchecked_type(scope.as_slice(), target.item.reference())
@@ -169,7 +179,10 @@ fn definition_of_key<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-fn definition_of_plugin_field(plugin: PluginName, field: &Field) -> SelectableDefinition {
+pub(crate) fn definition_of_plugin_field(
+    plugin: PluginName,
+    field: &Field,
+) -> SelectableDefinition {
     let parameters = field.parameters.iter();
     let parameters = parameters
         .map(|parameter| {
@@ -177,7 +190,7 @@ fn definition_of_plugin_field(plugin: PluginName, field: &Field) -> SelectableDe
                 name: parameter.name,
                 type_: parameter.type_.clone().wrap_ok(),
                 source: parameter.source.wrap_ok(),
-                description: None,
+                description: parameter.description,
             }
             .wrap_ok()
         })
@@ -206,8 +219,8 @@ fn definition_of_plugin_field(plugin: PluginName, field: &Field) -> SelectableDe
     }
 }
 
-pub(crate) fn type_parameters_in(parent: &IsoType) -> IndexSet<TypeParameterName> {
-    match_parent(parent, parent)
+pub(crate) fn type_parameters_in(type_: &IsoType) -> IndexSet<TypeParameterName> {
+    match_parent(type_, type_)
         .into_iter()
         .flat_map(BTreeMap::into_keys)
         .collect()
@@ -248,6 +261,115 @@ impl SelectableDefinition {
         let scope = scope(&self.parent_type_parameters, &self.type_parameters);
         checked_type(db, client, scope.as_slice(), type_)
     }
+
+    pub(crate) fn header_errors(&self, owner: &impl Display) -> Vec<(HeaderPart, String)> {
+        let of_parent = names_that_parsed(self.parent_type_parameters.reference())
+            .iter()
+            .copied()
+            .filter(|name| leaves_out(self.parent.reference(), name.dereference()))
+            .map(|name| {
+                let message = format!(
+                    "The type parameter `{name}` is declared after `field` and is not in the parent."
+                );
+                (HeaderPart::ParentTypeParameter(name), message)
+            });
+        let own = names_that_parsed(self.type_parameters.reference())
+            .iter()
+            .copied()
+            .filter(|name| self.uses_nowhere(name.dereference()))
+            .map(|name| {
+                let message = format!(
+                    "The type parameter `{name}` is declared after the name and is in no parameter type and not after `to`."
+                );
+                (HeaderPart::TypeParameter(name), message)
+            });
+        let scope = scope(&self.parent_type_parameters, &self.type_parameters);
+        let parameters = self.parameters.as_slice();
+        let of_parameters =
+            parameter_errors(owner, std::iter::empty(), scope.as_slice(), parameters);
+        let of_parameters = of_parameters
+            .into_iter()
+            .map(|(part, message)| (HeaderPart::Parameter(part), message));
+        of_parent.chain(own).chain(of_parameters).collect()
+    }
+
+    fn uses_nowhere(&self, name: TypeParameterName) -> bool {
+        self.parameters.iter().all(|parameter| {
+            parameter.as_ref().is_ok_and(|parameter| {
+                parameter.source.is_ok() && leaves_out(parameter.type_.reference(), name)
+            })
+        }) && self
+            .target
+            .as_ref()
+            .is_none_or(|target| leaves_out(target, name))
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum HeaderPart {
+    ParentTypeParameter(TypeParameterName),
+    TypeParameter(TypeParameterName),
+    Parameter(ParameterPart),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ParameterPart {
+    Name(usize),
+    Type(usize),
+}
+
+/// `false` for a type that did not parse, because it can have `name`.
+fn leaves_out(type_: &Result<IsoType, ()>, name: TypeParameterName) -> bool {
+    type_
+        .as_ref()
+        .is_ok_and(|type_| !type_parameters_in(type_).contains(name.reference()))
+}
+
+pub(crate) fn parameter_errors(
+    owner: &impl Display,
+    enclosing: impl Iterator<Item = VariableName>,
+    type_parameters: &Slice<TypeParameterName>,
+    parameters: &[Result<SelectableParameter, ()>],
+) -> Vec<(ParameterPart, String)> {
+    let mut seen = enclosing.collect::<BTreeSet<_>>();
+    parameters
+        .iter()
+        .enumerate()
+        .filter_map(|(index, parameter)| (index, parameter.as_ref().ok()?).wrap_some())
+        .flat_map(|(index, parameter)| {
+            let name = parameter.name;
+            let repeated = insert_into_set_if_unique(&mut seen, name).err();
+            let repeated = repeated
+                .map(|DuplicateKey(name)| format!("`{owner}` declares `{name}` more than once."));
+            let invalid = variable_name_error(name).map(str::to_owned);
+            let of_name = repeated.into_iter().chain(invalid);
+            let of_type = generic_global_error(parameter, type_parameters);
+            of_name
+                .map(move |message| (ParameterPart::Name(index), message))
+                .chain(of_type.map(|message| (ParameterPart::Type(index), message)))
+        })
+        .collect()
+}
+
+/// A page has one value for each global, so the type of a global cannot depend
+/// on a selection or a call.
+fn generic_global_error(
+    parameter: &SelectableParameter,
+    type_parameters: &Slice<TypeParameterName>,
+) -> Option<String> {
+    let (Ok(ParameterSource::Global), Ok(type_)) = (parameter.source, parameter.type_.as_ref())
+    else {
+        return None;
+    };
+    let in_type = type_parameters_in(type_);
+    let type_parameter = type_parameters
+        .iter()
+        .find(|name| in_type.contains(*name))?;
+    format!(
+        "`{}` has the directive `@global`, so its type cannot contain the type parameter `{type_parameter}`.",
+        parameter.name
+    )
+    .wrap_some()
 }
 
 pub fn written_name(type_: &IsoType) -> EntityName {

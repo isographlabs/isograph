@@ -98,8 +98,11 @@ digraph {
     "Root.MountRushmorePage$1$2" [label=<<B>SillyPet.mood</B> to <B>SillyMood</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.MountRushmorePage$1$2$0" [label=<when <B>Hungry</B>> color="#f0cf8e" fillcolor="#fff7e6"]
     "Root.MountRushmorePage$1$2$0$0" [label=<<B>SillyFood.wants</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$1$3" [label=<<B>SillyPet.name</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.MountRushmorePage$1$3" [label=<<B>SillyPet.name</B> to <B>SillyName</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.MountRushmorePage$1$4" [label=<<B>SillyPet.shout</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.MountRushmorePage$1$5" [label=<<B>SillyPet.toys</B> to <B>SillyPair&lt;String&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.MountRushmorePage$1$5$0" [label=<<B>SillyPair&lt;T&gt;.first</B> to <B>T</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.MountRushmorePage$1$5$1" [label=<<B>SillyPair&lt;T&gt;.second</B> to <B>T</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.MountRushmorePage$2" [label=<<B>Root.term</B> to <B>Option&lt;Term&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.MountRushmorePage$2$0" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
     "Root.MountRushmorePage$2$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
@@ -245,6 +248,9 @@ digraph {
   "Root.MountRushmorePage$1$2$0" -> "Root.MountRushmorePage$1$2$0$0"
   "Root.MountRushmorePage$1" -> "Root.MountRushmorePage$1$3"
   "Root.MountRushmorePage$1" -> "Root.MountRushmorePage$1$4"
+  "Root.MountRushmorePage$1" -> "Root.MountRushmorePage$1$5"
+  "Root.MountRushmorePage$1$5" -> "Root.MountRushmorePage$1$5$0"
+  "Root.MountRushmorePage$1$5" -> "Root.MountRushmorePage$1$5$1"
   "Root.MountRushmorePage$2" -> "Root.MountRushmorePage$2$0"
   "Root.MountRushmorePage$2$0" -> "Root.MountRushmorePage$2$0$0"
   "Root.MountRushmorePage$3" -> "Root.MountRushmorePage$3$0"

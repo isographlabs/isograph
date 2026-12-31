@@ -65,7 +65,7 @@ export const PetPage = iso(`
 `getPet` sends `GET /pets/p1` when the page is constructed. Its function converts the JSON, so a missing `tagline` is `Option.None`, and the status 404 is `Option.None` for the pet. A call of `save` sends the `PATCH` request.
 
 - It uses `files`, `entity`, `field` and `errors`. The app passes `restFetch` as a global, for example to add a header. The plugin adds no step.
-- The API cannot define a wrapper such as `struct PetId(String)`, so every ID is a `String`. It has no description for a type, a member or a parameter, so the editor shows only the descriptions of the endpoints. The plugin has to convert each name that is not valid in iso, such as the operation `get-pet`, with code of its own.
+- The plugin has to convert each name that is not valid in iso, such as the operation `get-pet`, with code of its own.
 - The size is medium. The endpoints and the simple schemas are little work. `oneOf` without a discriminator, schemas without a name and files that refer to other files are most of the work.
 
 ## 2. Translations that contain only the messages of a page
@@ -520,8 +520,6 @@ A path with a parameter that `Root.PetPage` does not have, or a page that does n
 - An error cannot be at a literal of the project. `errors` is called only for the files of the plugin. An error of `additions` appears only in `isograph compile`, not in `isograph errors` or at a literal in the editor, and its location is not used. Ideas 3 and 5 need it for a selection that no request can contain.
 - `Diagnostic` has no severity, so there is no warning. Ideas 2 and 4 need it for a message or a flag that nothing uses. Idea 1 needs it for an endpoint that is deprecated.
 - `files` returns only paths and receives only the config, so a plugin cannot read all files that match a pattern, or a file that another file refers to. Ideas 2 and 11 need patterns. Ideas 1 and 5 need the files that a file refers to.
-- `Entity` has no wrapper such as `struct PetId(String)`. Ideas 1, 3 and 5 need it for IDs.
-- Only `Field` has a description. `Entity`, the members of `Struct`, the variants and `FieldParameter` have none. Ideas 1, 3 and 5 need it.
 - `ReachedPlan` does not contain the type of its records. The plugin `graphql` finds it from the fields of the plan, and finds nothing if all of them are on every type. Ideas 3, 5 and 8 need it.
 - A plugin cannot supply the value of a global, so the app has to create each store and pass it to each `fn`. Ideas 2, 3, 4 and 5 would need less code in the app.
 - A plugin cannot define a top-level `fn`. Idea 12 needs it to load the page of a route.

@@ -62,9 +62,9 @@ use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
     Addition, ArgumentValue, BOOLEAN, ClientId, CompilationProfile, EmptyDirectiveSet, Entity,
-    Field, FieldOwner, IsoType, IsographDb, LoadablePlanKey, PlanIndex, PlanStep, Plugin,
-    PluginFile, PluginStep, SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct,
-    WithFiles, file_contents, plugin_file, reached_plans, root_type,
+    EntityBody, Field, FieldOwner, IsoType, IsographDb, LoadablePlanKey, Member, PlanIndex,
+    PlanStep, Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet, SelectableKey,
+    StepIndex, Struct, WithFiles, file_contents, plugin_file, reached_plans, root_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico_macros::memo;
@@ -104,10 +104,21 @@ impl Plugin<TypeScriptHostLanguage> for FlagsPlugin {
         let members = flags(db, client, path)
             .clone_err()?
             .keys()
-            .map(|name| (name.as_str().intern().to(), entity_type(BOOLEAN)))
+            .map(|name| {
+                let member = Member {
+                    type_: entity_type(BOOLEAN),
+                    description: None,
+                };
+                (name.as_str().intern().to(), member)
+            })
             .collect();
+        let entity = Entity {
+            description: None,
+            type_parameters: Vec::new(),
+            body: EntityBody::Struct(Struct { id: None, members }),
+        };
         WithFiles {
-            value: Entity::Struct(Struct { id: None, members }),
+            value: entity,
             files: Vec::new(),
         }
         .wrap_some()
@@ -960,10 +971,21 @@ fn entity<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
     let members = flags(db, client, path)
         .clone_err()?
         .keys()
-        .map(|name| (name.as_str().intern().to(), entity_type(BOOLEAN)))
+        .map(|name| {
+            let member = Member {
+                type_: entity_type(BOOLEAN),
+                description: None,
+            };
+            (name.as_str().intern().to(), member)
+        })
         .collect();
+    let entity = Entity {
+        description: None,
+        type_parameters: Vec::new(),
+        body: EntityBody::Struct(Struct { id: None, members }),
+    };
     WithFiles {
-        value: Entity::Struct(Struct { id: None, members }),
+        value: entity,
         files: Vec::new(),
     }
     .wrap_some()
@@ -971,7 +993,7 @@ fn entity<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
 }
 ```
 
-[`Entity`](#entity-1) has the three kinds of types. The files of a type in `entity_names` are always written, even if no literal uses the type. [Errors and where they appear](#errors-and-where-they-appear) describes what happens with an `Err`.
+[`Entity`](#entity-1) has the four kinds of types. The files of a type in `entity_names` are always written, even if no literal uses the type. [Errors and where they appear](#errors-and-where-they-appear) describes what happens with an `Err`.
 
 ### `entity_names`
 
@@ -1163,15 +1185,21 @@ The compiler checks the types and fields in the lists. It reports these errors a
   These fields have the same name, and a record can match more than one of them: `Flags.newCheckout` by the plugin `flags`, `T.newCheckout` by the plugin `probe`.
   ```
 
-- A type or a field uses a type that is not defined or has the wrong number of arguments, or it declares a type parameter twice.
+- A type or a field uses a type that is not defined or has the wrong number of arguments, or it declares a type parameter twice. A field has a type parameter that it does not use, two parameters with the same name, a parameter called `true` or `false`, or a global whose type contains a type parameter. The compiler checks a field in the same way as a `field` of an author.
 
   ```text
   The plugin `probe` gives the field `Root.probe` the target `Nope`. Entity `Nope` is not defined.
   The plugin `probe` gives the field `Root.probe` the target `Array`. Wrong number of type arguments: `Array` takes 1, and this type passes 0.
   The plugin `probe` gives the field `Root.probe` the parameter `a: Nope`. Entity `Nope` is not defined.
   The plugin `probe` gives the field `T.probe` the type parameter `T`. The type parameter `T` is declared more than once.
+  The plugin `probe` gives the field `Root.probe` the type parameter `U`. The type parameter `U` is declared after the name and is in no parameter type and not after `to`.
+  The plugin `probe` gives the field `Root.probe` the parameter `a: Number`. `Root.probe` declares `a` more than once.
+  The plugin `probe` gives the field `Root.probe` the parameter `true: String`. Naming variables `true` or `false` is not allowed.
+  The plugin `probe` gives the field `T.probe` the parameter `a: T`. `a` has the directive `@global`, so its type cannot contain the type parameter `T`.
   The plugin `probe` gives the entity `One` the key `id: Nope`. Entity `Nope` is not defined.
   The plugin `probe` gives the entity `One` the variant `Some(Nope)`. Entity `Nope` is not defined.
+  The plugin `probe` gives the entity `One` the payload `Nope`. Entity `Nope` is not defined.
+  The plugin `probe` gives the entity `One` the type parameter `T`. The type parameter `T` is declared more than once.
   ```
 
 If a plugin and a literal define the same name, the definition of the plugin is used and the error is at the literal: ``Field `Root.banner` is defined more than once. The earlier definition is in the plugin `probe`.`` If a plugin defines a built-in type such as `String`, this error is in the generated file `built_ins.iso`.
@@ -1222,19 +1250,65 @@ let list = IsoType::Entity(EntityType::new(*ARRAY, boolean.wrap_vec()));
 
 ```rust
 /// A type that a plugin defines. Isograph calls every type an entity.
+///
+/// If a type in it does not exist or has the wrong number of arguments, the
+/// error appears at the plugin in the config.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Entity {
+pub struct Entity {
+    /// The text that the editor shows when somebody hovers over the type. It is
+    /// Markdown, like the text of `@description` in a literal.
+    pub description: Option<DescriptionValue>,
+    /// The type parameters after the name, such as `T` in
+    /// `struct Edge<T> { node: T }`. A type in `body` refers to one of them
+    /// with `IsoType::Parameter`.
+    pub type_parameters: Vec<TypeParameterName>,
+    /// What a value of the type is.
+    pub body: EntityBody,
+}
+
+/// What a value of a type is. A literal can declare the same four kinds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EntityBody {
     /// A type that the plugin writes in TypeScript, such as
-    /// `export type Voice = (text: string) => string`. The export has the type.
-    /// This is like an `entity` literal.
+    /// `export type Voice = (text: string) => string`. The export has the type,
+    /// and it needs as many type parameters as the entity. This is like an
+    /// `entity` literal.
     Opaque(PluginExport),
+    /// A value of another type under a name of its own, such as
+    /// `struct PetId(String)`. The item is the type in the parentheses. The
+    /// compiler writes the TypeScript type.
+    Wrapper(IsoType),
     /// A record with members, such as `struct Pet { name: String }`. The
     /// compiler writes its TypeScript type.
     Struct(Struct),
     /// One of several variants, such as `enum Mood { Happy, Hungry(Food) }`.
-    /// The value of the map is the type in the parentheses, or `None` for a
-    /// variant without them. The compiler writes the TypeScript type.
-    Enum(BTreeMap<VariantName, Option<IsoType>>),
+    /// The compiler writes the TypeScript type.
+    Enum(BTreeMap<VariantName, Variant>),
+}
+```
+
+This is the enum `Mood` with a description for the type and for one of its variants, as in `enum Mood @description("How a pet feels.") { Happy, Hungry(Food) @description("The pet wants food.") }`:
+
+```rust
+fn description(text: &str) -> Option<DescriptionValue> {
+    DescriptionValue::from(text.intern()).wrap_some()
+}
+
+let happy = Variant {
+    payload: None,
+    description: None,
+};
+let hungry = Variant {
+    payload: entity_type("Food").wrap_some(),
+    description: description("The pet wants food."),
+};
+Entity {
+    description: description("How a pet feels."),
+    type_parameters: Vec::new(),
+    body: EntityBody::Enum(BTreeMap::from([
+        ("Happy".intern().to(), happy),
+        ("Hungry".intern().to(), hungry),
+    ])),
 }
 ```
 
@@ -1242,7 +1316,7 @@ pub enum Entity {
 
 ```rust
 let file = PluginFile::named("voice", TypeScriptArtifact(VOICE.into()));
-(Entity::Opaque(file.export("Voice")), file.wrap_vec())
+let body = EntityBody::Opaque(file.export("Voice"));
 ```
 
 ```ts title="src/__isograph/plugins/test/voice.ts"
@@ -1253,7 +1327,9 @@ export const voice: Voice = (text) => `${text.toUpperCase()}!`;
 
 The app imports the value `voice` from this file, so the plugin makes it with [`named`](#pluginfile).
 
-A type of a plugin has no type parameters and no description, and it can't be a wrapper such as `struct PetId(String)`.
+The entity and the export need the same number of type parameters. With the parameter `T`, `types.ts` contains `export type Stream<T> = Stream__entity<T>;`, where `Stream__entity` is the export. The compiler doesn't check the number, and `tsc` reports a wrong one.
+
+A type parameter is `IsoType::Parameter`. The plugin of the tests defines `struct SillyPair<T> { first: T, second: T }` this way: its `type_parameters` has `T`, and the type of both members is `IsoType::Parameter("T".intern().to())`. A use of the type passes the argument, as in `EntityType::new("SillyPair".intern().to(), string_type().wrap_vec())`.
 
 ### `Struct`
 
@@ -1268,13 +1344,39 @@ pub struct Struct {
     /// The member that identifies a record, such as `id: PetId @id`. The
     /// function of each field on the type receives its value as `self`. Without
     /// such a member, the function receives the whole record.
-    pub id: Option<(ValueKeyName, IsoType)>,
+    pub id: Option<(ValueKeyName, Member)>,
     /// The other members.
-    pub members: BTreeMap<ValueKeyName, IsoType>,
+    pub members: BTreeMap<ValueKeyName, Member>,
 }
 ```
 
 The value of a struct is an object with these members. If a function of the plugin constructs a record, for example in a field with this type as its target, it has to return all of them. [`@id`](../fields.md#what-the-function-receives) is described with the fields.
+
+### `Member` and `Variant`
+
+```rust
+/// One member of a struct, such as `name: String`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Member {
+    /// The type after the colon.
+    pub type_: IsoType,
+    /// The text that the editor shows when somebody hovers over the member. It
+    /// is Markdown, and also the comment of the member in the TypeScript type.
+    pub description: Option<DescriptionValue>,
+}
+
+/// One variant of an enum, such as `Happy` or `Hungry(Food)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Variant {
+    /// The type in the parentheses, or `None` for a variant without them.
+    pub payload: Option<IsoType>,
+    /// The text that the editor shows when somebody hovers over the variant. It
+    /// is Markdown.
+    pub description: Option<DescriptionValue>,
+}
+```
+
+The value of a wrapper and of an enum has [the TypeScript form](../fields.md#in-typescript) that it has for a type of the project. A variant without a payload has the value `null`.
 
 ### `Field`
 
@@ -1334,6 +1436,9 @@ pub struct FieldParameter {
     /// `Global` is `@global` in a `field` literal. The app passes such a value
     /// once, in the first argument of an entrypoint.
     pub source: ParameterSource,
+    /// The text that the editor shows when somebody hovers over the field or
+    /// over an argument for the parameter. It is Markdown.
+    pub description: Option<DescriptionValue>,
 }
 
 /// Who passes the value of a parameter.
@@ -1353,6 +1458,7 @@ let voice = FieldParameter {
     name: "voice".intern().to(),
     type_: entity_type("Voice"),
     source: ParameterSource::Global,
+    description: description("Changes the name of the pet into a shout."),
 };
 ```
 
@@ -1413,7 +1519,7 @@ If the file of a field is missing in the list, `isograph compile` succeeds and `
 ```rust
 /// A TypeScript file that the compiler writes into
 /// `__isograph/plugins/<plugin>`. The file has the functions of fields and
-/// steps, or the type of an `Entity::Opaque`.
+/// steps, or the type of an `EntityBody::Opaque`.
 ///
 /// Several functions of a plugin can return the same file, and it is written
 /// once. Two files with the same name must have the same content. Otherwise the
@@ -2247,8 +2353,6 @@ Until then, a plugin can find all entrypoints itself with [`loadable_literals`](
 
 An author can write these things in iso, and a plugin has no way to define them yet. Each of them is a missing feature of the API:
 
-- A type can't have type parameters, and it can't be a wrapper.
-- Only a field can have a description. A type, a member, a variant and a parameter can't.
 - A field can't have a selection set, so `data` is always `null`. Its function can still read the members of the record if the type has no `@id`.
 - One plugin can't define several fields with the same name on different instances of a type, such as `Edge<String>.node` and `Edge<Number>.node`.
 

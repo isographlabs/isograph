@@ -1,0 +1,107 @@
+src/page.ts:03:09 Root
+  entity **Root**
+  
+  The start of an application. A `fn` literal selects a field of `Root`.
+  defined at <project>/__isograph/sources/built_ins.iso:33:8
+src/page.ts:03:14 Page
+  field **Root.Page**
+  defined at <project>/src/page.ts:3:14
+src/page.ts:04:05 root
+  field **Root.root**
+  defined at <project>/a.ts:6:37
+src/page.ts:05:05 identified
+  field **Root.identified**: **Identified**
+  defined at <project>/a.ts:7:43
+src/page.ts:05:18 onIdentified
+  field **Identified.onIdentified**
+  defined at <project>/a.ts:14:51
+src/page.ts:05:32 onEvery
+  field **T.onEvery**
+  
+  `T` is `Identified`
+  defined at <project>/a.ts:20:40
+src/page.ts:06:05 record
+  field **Root.record**: **Record**
+  defined at <project>/a.ts:8:39
+src/page.ts:06:14 onRecord
+  field **Record.onRecord**
+  defined at <project>/a.ts:15:43
+src/page.ts:06:24 onEvery
+  field **T.onEvery**
+  
+  `T` is `Record`
+  defined at <project>/a.ts:20:40
+src/page.ts:07:05 mood
+  field **Root.mood**: **Mood**
+  defined at <project>/a.ts:9:37
+src/page.ts:07:12 onMood
+  field **Mood.onMood**
+  defined at <project>/a.ts:16:39
+src/page.ts:07:20 onEvery
+  field **T.onEvery**
+  
+  `T` is `Mood`
+  defined at <project>/a.ts:20:40
+src/page.ts:08:05 wrapper
+  field **Root.wrapper**: **Wrapper**
+  defined at <project>/a.ts:10:40
+src/page.ts:08:15 onWrapper
+  field **Wrapper.onWrapper**
+  defined at <project>/a.ts:17:45
+src/page.ts:08:26 onEvery
+  field **T.onEvery**
+  
+  `T` is `Wrapper`
+  defined at <project>/a.ts:20:40
+src/page.ts:09:05 voice
+  field **Root.voice**: **Voice**
+  defined at <project>/a.ts:11:38
+src/page.ts:09:13 onVoice
+  field **Voice.onVoice**
+  defined at <project>/a.ts:18:41
+src/page.ts:09:22 onEvery
+  field **T.onEvery**
+  
+  `T` is `Voice`
+  defined at <project>/a.ts:20:40
+src/page.ts:10:05 text
+  field **Root.text**: **String**
+  defined at <project>/a.ts:12:37
+src/page.ts:10:12 onString
+  field **String.onString**
+  defined at <project>/a.ts:19:43
+src/page.ts:10:22 onEvery
+  field **T.onEvery**
+  
+  `T` is `String`
+  defined at <project>/a.ts:20:40
+src/page.ts:11:05 list
+  field **Root.list**: **Array<Record>**
+  defined at <project>/a.ts:13:37
+src/page.ts:11:12 onEvery
+  field **T.onEvery**
+  
+  `T` is `Array<Record>`
+  defined at <project>/a.ts:20:40
+src/page.ts:12:05 onEvery
+  field **T.onEvery**
+  
+  `T` is `Root`
+  defined at <project>/a.ts:20:40
+src/page.ts:15:06 fn
+  ```iso
+  fn()
+  ```
+  
+  ```ts
+  (globals: {
+  }) => ItemCleanupPair<Root__Page__output_type>
+  ```
+  
+  Each call constructs its own values. The caller runs the cleanup.
+  
+  Generated file: [__isograph/loadables/7dcb5122cc1a4012/loadable.ts](file://<project>/__isograph/loadables/7dcb5122cc1a4012/loadable.ts)
+  The compiler writes it when the project has no errors.
+src/page.ts:15:14 Page
+  field **Root.Page**
+  defined at <project>/src/page.ts:3:14

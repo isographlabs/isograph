@@ -1,0 +1,4 @@
+src/page.ts:10:09 Leaf
+  -   defined at <project>/a.ts:3:18
+src/page.ts:11:09 Branch
+  -   defined at <project>/a.ts:3:24

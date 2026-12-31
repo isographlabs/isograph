@@ -1,0 +1,264 @@
+src/page.ts:03:13 Owner
+  struct **Owner**
+  defined at <project>/src/page.ts:3:13
+src/page.ts:03:21 id
+  key **id** of `Owner`, of type `String`
+  defined at <project>/src/page.ts:3:21
+src/page.ts:03:25 String
+  entity **String**
+  
+  A piece of text.
+  defined at <project>/__isograph/sources/built_ins.iso:44:8
+src/page.ts:03:33 id
+  Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. The function of a field on the struct receives the ID as `self`. A struct has at most one key with `@id`.
+src/page.ts:03:37 name
+  key **name** of `Owner`, of type `String`
+  defined at <project>/src/page.ts:3:37
+src/page.ts:03:43 String
+  entity **String**
+  
+  A piece of text.
+  defined at <project>/__isograph/sources/built_ins.iso:44:8
+src/page.ts:04:11 Plan
+  enum **Plan**
+  defined at <project>/src/page.ts:4:11
+src/page.ts:04:18 Free
+  variant **Free** of `Plan`
+  defined at <project>/src/page.ts:4:18
+src/page.ts:04:24 Paid
+  variant **Paid** of `Plan`, with a payload of type `Number`
+  defined at <project>/src/page.ts:4:24
+src/page.ts:04:29 Number
+  entity **Number**
+  
+  A 64-bit floating-point number.
+  defined at <project>/__isograph/sources/built_ins.iso:15:8
+src/page.ts:05:13 Edge
+  struct **Edge**
+  defined at <project>/src/page.ts:5:13
+src/page.ts:05:18 T
+  type parameter **T**
+  defined at <project>/src/page.ts:5:18
+src/page.ts:05:23 node
+  key **node** of `Edge<T>`, of type `T`
+  defined at <project>/src/page.ts:5:23
+src/page.ts:05:29 T
+  type parameter **T**
+  defined at <project>/src/page.ts:5:18
+src/page.ts:06:13 OwnerId
+  struct **OwnerId**
+  defined at <project>/src/page.ts:6:13
+src/page.ts:06:21 String
+  entity **String**
+  
+  A piece of text.
+  defined at <project>/__isograph/sources/built_ins.iso:44:8
+src/page.ts:07:33 Root
+  entity **Root**
+  
+  The start of an application. A `fn` literal selects a field of `Root`.
+  defined at <project>/__isograph/sources/built_ins.iso:33:8
+src/page.ts:07:38 owner
+  field **Root.owner**: **Owner**
+  defined at <project>/src/page.ts:7:38
+src/page.ts:07:47 Owner
+  struct **Owner**
+  defined at <project>/src/page.ts:3:13
+src/page.ts:08:32 Root
+  entity **Root**
+  
+  The start of an application. A `fn` literal selects a field of `Root`.
+  defined at <project>/__isograph/sources/built_ins.iso:33:8
+src/page.ts:08:37 plan
+  `field Root.plan(id: OwnerId) to Plan`
+  defined at <project>/src/page.ts:8:37
+src/page.ts:08:42 id
+  `id: OwnerId`
+  defined at <project>/src/page.ts:8:42
+src/page.ts:08:46 OwnerId
+  struct **OwnerId**
+  defined at <project>/src/page.ts:6:13
+src/page.ts:08:58 Plan
+  enum **Plan**
+  defined at <project>/src/page.ts:4:11
+src/page.ts:09:32 Root
+  entity **Root**
+  
+  The start of an application. A `fn` literal selects a field of `Root`.
+  defined at <project>/__isograph/sources/built_ins.iso:33:8
+src/page.ts:09:37 edge
+  field **Root.edge**: **Edge<Pet>**
+  defined at <project>/src/page.ts:9:37
+src/page.ts:09:45 Edge
+  struct **Edge**
+  defined at <project>/src/page.ts:5:13
+src/page.ts:09:50 Pet
+  struct **Pet**
+  defined at <project>/a.ts:1:13
+src/page.ts:10:33 Owner
+  struct **Owner**
+  defined at <project>/src/page.ts:3:13
+src/page.ts:10:39 petOf
+  `field Owner.petOf(kind: Kind) to Pet`
+  defined at <project>/src/page.ts:10:39
+src/page.ts:10:45 kind
+  `kind: Kind`
+  defined at <project>/src/page.ts:10:45
+src/page.ts:10:51 Kind
+  enum **Kind**
+  defined at <project>/a.ts:2:11
+src/page.ts:10:60 Pet
+  struct **Pet**
+  defined at <project>/a.ts:1:13
+src/page.ts:11:32 Pet
+  struct **Pet**
+  defined at <project>/a.ts:1:13
+src/page.ts:11:36 card
+  field **Pet.card**
+  defined at <project>/src/page.ts:11:36
+src/page.ts:11:43 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:1:19
+src/page.ts:11:49 phone
+  field **Pet.phone**
+  defined at <project>/a.ts:7:37
+src/page.ts:12:36 Kind
+  enum **Kind**
+  defined at <project>/a.ts:2:11
+src/page.ts:12:41 kindText
+  field **Kind.kindText**
+  defined at <project>/src/page.ts:12:41
+src/page.ts:13:36 Option
+  enum **Option**
+  
+  A value that can be missing. It is `Some` with a value of type `T`, or `None`.
+  defined at <project>/__isograph/sources/built_ins.iso:19:6
+src/page.ts:13:43 Pet
+  struct **Pet**
+  defined at <project>/a.ts:1:13
+src/page.ts:13:48 maybePet
+  `field Option<Pet>.maybePet`
+  defined at <project>/src/page.ts:13:48
+src/page.ts:15:09 Root
+  entity **Root**
+  
+  The start of an application. A `fn` literal selects a field of `Root`.
+  defined at <project>/__isograph/sources/built_ins.iso:33:8
+src/page.ts:15:14 Page
+  field **Root.Page**
+  defined at <project>/src/page.ts:15:14
+src/page.ts:16:05 owner
+  field **Root.owner**: **Owner**
+  defined at <project>/src/page.ts:7:38
+src/page.ts:17:07 initials
+  field **Owner.initials**
+  defined at <project>/a.ts:3:42
+src/page.ts:18:07 pets
+  field **Owner.pets**: **Array<Pet>**
+  defined at <project>/a.ts:4:38
+src/page.ts:18:14 size
+  field **Array.size**
+  
+  `T` is `Pet`
+  defined at <project>/a.ts:14:44
+src/page.ts:19:07 petOf
+  `field Owner.petOf(kind: Kind) to Pet`
+  defined at <project>/src/page.ts:10:39
+src/page.ts:19:13 Kind
+  enum **Kind**
+  
+  parameter of `Owner.petOf`: `kind: Kind`
+  defined at <project>/a.ts:2:11
+src/page.ts:19:18 Cat
+  variant **Cat** of `Kind`
+src/page.ts:19:25 card
+  field **Pet.card**
+  defined at <project>/src/page.ts:11:36
+src/page.ts:21:05 plan
+  `field Root.plan(id: OwnerId) to Plan`
+  defined at <project>/src/page.ts:8:37
+src/page.ts:21:10 OwnerId
+  struct **OwnerId**
+  
+  parameter of `Root.plan`: `id: OwnerId`
+  defined at <project>/src/page.ts:6:13
+src/page.ts:21:19 o1
+  `String`
+src/page.ts:21:27 price
+  field **Plan.price**
+  defined at <project>/a.ts:5:38
+src/page.ts:22:05 edge
+  field **Root.edge**: **Edge<Pet>**
+  defined at <project>/src/page.ts:9:37
+src/page.ts:22:12 node
+  field **Edge.node**: **Pet**
+  
+  `T` is `Pet`
+  defined at <project>/src/page.ts:5:23
+src/page.ts:22:19 card
+  field **Pet.card**
+  defined at <project>/src/page.ts:11:36
+src/page.ts:22:27 first
+  field **Edge.first**: **Pet**
+  
+  `T` is `Pet`
+  defined at <project>/a.ts:6:44
+src/page.ts:22:35 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:1:19
+src/page.ts:23:05 count
+  field **Root.count**: **Number**
+  defined at <project>/a.ts:8:38
+src/page.ts:23:13 double
+  field **Number.double**
+  defined at <project>/a.ts:9:41
+src/page.ts:23:21 digits
+  field **Number.digits**
+  defined at <project>/a.ts:10:41
+src/page.ts:24:05 maybe
+  field **Root.maybe**: **Option<Pet>**
+  defined at <project>/a.ts:11:38
+src/page.ts:24:13 maybePet
+  `field Option<Pet>.maybePet`
+  defined at <project>/src/page.ts:13:48
+src/page.ts:24:23 orDefault
+  field **Option.orDefault**: **Pet**
+  
+  `T` is `Pet`
+  defined at <project>/a.ts:12:50
+src/page.ts:24:35 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:1:19
+src/page.ts:25:05 many
+  field **Root.many**: **Array<Pet>**
+  defined at <project>/a.ts:13:37
+src/page.ts:25:12 size
+  field **Array.size**
+  
+  `T` is `Pet`
+  defined at <project>/a.ts:14:44
+src/page.ts:25:18 longest
+  field **Array.longest**: **Pet**
+  
+  `T` is `Pet`
+  defined at <project>/a.ts:15:47
+src/page.ts:25:28 card
+  field **Pet.card**
+  defined at <project>/src/page.ts:11:36
+src/page.ts:28:06 fn
+  ```iso
+  fn()
+  ```
+  
+  ```ts
+  (globals: {
+  }) => ItemCleanupPair<Root__Page__output_type>
+  ```
+  
+  Each call constructs its own values. The caller runs the cleanup.
+  
+  Generated file: [__isograph/loadables/7dcb5122cc1a4012/loadable.ts](file://<project>/__isograph/loadables/7dcb5122cc1a4012/loadable.ts)
+  The compiler writes it when the project has no errors.
+src/page.ts:28:14 Page
+  field **Root.Page**
+  defined at <project>/src/page.ts:15:14

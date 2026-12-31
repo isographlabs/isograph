@@ -3,8 +3,8 @@ pub use iso_value_check::{
     ArgumentDefinition, ArgumentValue, ObjectArgumentValue, ParameterSource, VariantArgumentValue,
     WrapperArgumentValue,
 };
+use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
-use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile,
@@ -34,14 +34,13 @@ use crate::resolve_selection::{
 };
 use crate::schema::{FieldLiteral, LiteralContextOf, literal_context, literal_item};
 use crate::selectable_definition::{
-    SelectableFunction, field_argument_definitions, field_function, field_parents, field_target,
-    field_type, field_type_parameters, parent_type_parameters,
+    HeaderPart, ParameterPart, SelectableFunction, definition_of_literal,
+    field_argument_definitions, field_function, field_parents, field_target, field_type,
+    field_type_parameters, parent_type_parameters,
 };
 use crate::validation::{EnumSelection, ParentType, SelectableKey, TypeSource, no_target_message};
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralSpan, written_field_name};
 
-/// The `field` literal that defines `field`. `None` if a `struct` or a plugin
-/// defines it.
 pub(crate) fn field_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -70,7 +69,6 @@ pub fn field_declaration_diagnostic(field: SelectableKey) -> Diagnostic {
     )
 }
 
-/// The type of the parent. Its type parameters stay parameters.
 pub(crate) fn declared_parent<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -83,7 +81,6 @@ pub(crate) fn declared_parent<TProfile: CompilationProfile>(
     record_type(db, client, type_parameters.as_slice(), parent)
 }
 
-/// A parameter as its declaration writes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParameterSignature {
     pub name: VariableName,
@@ -101,7 +98,6 @@ pub fn parameter_signature(parameter: &VariableDeclaration) -> ParameterSignatur
     }
 }
 
-/// One item for each parameter, in order. `Err` when it did not parse.
 pub fn parameter_signatures(list: &VariableDeclarationList) -> Vec<Result<ParameterSignature, ()>> {
     list.0
         .iter()
@@ -112,9 +108,6 @@ pub fn parameter_signatures(list: &VariableDeclarationList) -> Vec<Result<Parame
         .collect()
 }
 
-/// A map from the alias of each selection to the selection. The alias is the
-/// name under which the reader reads the value: the alias that the selection
-/// writes, or else its name.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderSelectionSet<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType>(
     pub BTreeMap<SelectionName, ReaderSelectionItem<TVariable, TTypeArguments, TRecord>>,
@@ -130,25 +123,18 @@ pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>, TRecord =
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
-    /// The type parameters of the function, in order. A plan has none.
     pub type_parameters: Vec<TypeParameterName>,
-    /// The variables that the function's parameters bind, in order.
     pub parameters: Vec<TVariable>,
-    /// The type of each parameter, in order. A plan has `()` here.
     pub parameter_types: TTypeArguments,
-    /// The variables that `selection` uses and that are not `parameters`, each
-    /// once, in the order of first use. In a plan, the globals are the last.
+    /// In a plan, the globals are the last, because `PlanVariable` counts the
+    /// others.
     pub captured: Vec<CapturedVariable<TVariable>>,
     pub selection: Box<ReaderSelectionItem<TVariable, TTypeArguments, TRecord>>,
 }
 
-/// A declaration has the same name `outside` and `inside`. A plan numbers its
-/// variables, so the two numbers can differ.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CapturedVariable<TVariable> {
-    /// The variable of the enclosing declaration or plan, or a global.
     pub outside: TVariable,
-    /// The variable in the selection of the function.
     pub inside: TVariable,
 }
 
@@ -159,10 +145,8 @@ pub struct ReaderVariant<TVariable, TTypeArguments = Vec<IsoType>, TRecord = Iso
     pub selection_set: ReaderSelectionSet<TVariable, TTypeArguments, TRecord>,
 }
 
-/// Two selection sets are compared pair by pair, alias first, and two
-/// selections are compared field by field, in the order in which the fields are
-/// declared here. A change of that order changes the order of the selection
-/// sets under a field with `to`, and so the generated files.
+/// The derived `Ord` decides the order of the selection sets in the generated
+/// files, so another order of these fields changes the files.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderSelection<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
     pub name: SelectableKey,
@@ -171,13 +155,9 @@ pub struct ReaderSelection<TVariable, TTypeArguments = Vec<IsoType>, TRecord = I
     pub target: SelectedTarget<TVariable, TTypeArguments, TRecord>,
 }
 
-/// What a selection reads from the target of its field.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SelectedTarget<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
-    /// The field is declared without `to`.
     Opaque,
-    /// The selection has no selection set. Holds the type of the record, in the
-    /// type parameters of the enclosing declaration.
     WholeRecord(TRecord),
     Body(NestedSelectionSet<TVariable, TTypeArguments, TRecord>),
 }
@@ -237,22 +217,16 @@ pub fn target_detail_of_declaration<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// What the function of a field receives as `self`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FieldSelf<'db> {
-    /// The record itself, which has this type.
     Record(&'db EntityType),
-    /// The record itself. Its type is unknown, because the parent is a type
-    /// parameter, as in `field<T> T.foo`.
     UnknownRecord,
     Id(RecordId<'db>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecordId<'db> {
-    /// The key with `@id`.
     pub member: SelectableKey,
-    /// The type of the record that has the key.
     pub record: &'db EntityType,
 }
 
@@ -280,7 +254,6 @@ pub fn field_self<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// The type of the ID, with the type arguments of the record.
 pub fn record_id_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -290,8 +263,6 @@ pub fn record_id_type<TProfile: CompilationProfile>(
     record_key_type(db, client, id.record, key).map_err(|()| invalid_type())
 }
 
-/// `field_target` with the bindings applied. `Some(Err(_))` also when the
-/// target contains a type parameter that has no binding.
 pub(crate) fn selected_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -301,7 +272,6 @@ pub(crate) fn selected_target<TProfile: CompilationProfile>(
     selected.substitute(target).wrap_some()
 }
 
-/// `field_type` with the bindings applied, as in `selected_target`.
 pub(crate) fn selected_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -311,94 +281,38 @@ pub(crate) fn selected_type<TProfile: CompilationProfile>(
     selected.substitute(ty).wrap_some()
 }
 
-pub(crate) fn mentions(ty: &TypeAnnotation, parameter: TypeParameterName) -> bool {
-    ty.name.item.0 == parameter.unchecked_conversion::<EntityName>()
-        || ty
-            .arguments
-            .iter()
-            .flatten()
-            .flat_map(|args| items_that_parsed(args.item.0.reference()))
-            .any(|item| mentions(item.item.reference(), parameter))
-}
-
-/// `None` when `ty` names `parameter`, or when text of `ty` that did not parse
-/// can name it.
-fn leaves_out(ty: &TypeAnnotation, parameter: TypeParameterName) -> Option<()> {
-    if ty.name.item.0 == parameter.unchecked_conversion::<EntityName>() {
-        return None;
-    }
-    let Some(arguments) = ty.arguments.as_ref() else {
-        return ().wrap_some();
-    };
-    let arguments = arguments.as_ref().ok()?.item.0.reference();
-    complete(arguments)?;
-    items_that_parsed(arguments).try_for_each(|item| leaves_out(item.item.reference(), parameter))
-}
-
-/// `leaves_out` for the types of the parameters and the type after `to`.
-fn header_leaves_out(
-    declaration: &SelectableDeclaration,
-    parameter: TypeParameterName,
-) -> Option<()> {
-    let list = declaration.variable_definitions.iter();
-    complete(list.flat_map(|list| list.item.0.iter()))?;
-    if let Some(Err(())) = declaration.target_type {
-        return None;
-    }
-    header_types(declaration).try_for_each(|ty| leaves_out(ty.item.reference(), parameter))
-}
-
 fn header_types(
     declaration: &SelectableDeclaration,
 ) -> impl Iterator<Item = &WithSpan<TypeAnnotation>> {
-    let mut seen = BTreeSet::new();
     parsed_variables(declaration.variable_definitions.as_ref())
-        .filter(move |parameter| seen.insert(parameter.item.name.item.0))
         .map(|parameter| parameter.item.type_.reference())
         .chain(declaration.target_type.iter().flatten())
 }
 
-fn check_parent_type_parameters<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    declaration: &SelectableDeclaration,
-    scope: &mut IndexSet<TypeParameterName>,
-    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
-) {
-    let annotation = declaration.parent_type.reference();
-    parameters(declaration.parent_type_parameters.as_ref()).for_each(|parameter| {
-        check_type_parameter(db, client, scope, parameter, report);
-        if leaves_out(annotation.item.reference(), parameter.item.0).is_some() {
-            report(Diagnostic::new(
-                format!(
-                    "The type parameter `{}` is declared after `field` and is not in the parent.",
-                    parameter.item.0
-                ),
-                LiteralSpan(parameter.location),
-            ));
+fn span_in_header(declaration: &SelectableDeclaration, part: HeaderPart) -> Option<LiteralSpan> {
+    let (list, name) = match part {
+        HeaderPart::ParentTypeParameter(name) => (&declaration.parent_type_parameters, name),
+        HeaderPart::TypeParameter(name) => (&declaration.type_parameters, name),
+        HeaderPart::Parameter(part) => {
+            return span_of_parameter(declaration.variable_definitions.as_ref()?, part);
         }
-    });
+    };
+    let parameter = parameters(list.as_ref()).find(|parameter| parameter.item.0 == name)?;
+    LiteralSpan(parameter.location).wrap_some()
 }
 
-fn check_own_type_parameters<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    declaration: &SelectableDeclaration,
-    scope: &mut IndexSet<TypeParameterName>,
-    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
-) {
-    parameters(declaration.type_parameters.as_ref()).for_each(|parameter| {
-        check_type_parameter(db, client, scope, parameter, report);
-        if header_leaves_out(declaration, parameter.item.0).is_some() {
-            report(Diagnostic::new(
-                format!(
-                    "The type parameter `{}` is declared after the name and is in no parameter type and not after `to`.",
-                    parameter.item.0
-                ),
-                LiteralSpan(parameter.location),
-            ));
-        }
-    });
+pub(crate) fn span_of_parameter(
+    list: &WithSpan<VariableDeclarationList>,
+    part: ParameterPart,
+) -> Option<LiteralSpan> {
+    let (ParameterPart::Name(index) | ParameterPart::Type(index)) = part;
+    let slot = list.item.0.get(index)?.item.as_ref().ok()?;
+    let parameter = slot.item.item.reference();
+    LiteralSpan(match part {
+        ParameterPart::Name(_) => parameter.name.location,
+        ParameterPart::Type(_) => parameter.type_.location,
+    })
+    .wrap_some()
 }
 
 pub(crate) fn field_header_check<TProfile: CompilationProfile>(
@@ -409,9 +323,20 @@ pub(crate) fn field_header_check<TProfile: CompilationProfile>(
 ) -> (Option<IsoType>, IndexSet<TypeParameterName>) {
     let mut scope = IndexSet::new();
     let annotation = declaration.parent_type.reference();
-    check_parent_type_parameters(db, client, declaration, &mut scope, report);
+    parameters(declaration.parent_type_parameters.as_ref()).for_each(|parameter| {
+        check_type_parameter(db, client, &mut scope, parameter, report);
+    });
     let parent = resolve_type_with(db, client, scope.as_slice(), annotation, report).ok();
-    check_own_type_parameters(db, client, declaration, &mut scope, report);
+    parameters(declaration.type_parameters.as_ref()).for_each(|parameter| {
+        check_type_parameter(db, client, &mut scope, parameter, report);
+    });
+    definition_of_literal(declaration)
+        .header_errors(SelectionOwner::Field(declaration).reference())
+        .into_iter()
+        .filter_map(|(part, message)| {
+            Diagnostic::new(message, span_in_header(declaration, part)?).wrap_some()
+        })
+        .for_each(&mut *report);
     header_types(declaration).for_each(|annotation| {
         let _ = resolve_type_with(db, client, scope.as_slice(), annotation, report);
     });
@@ -534,7 +459,6 @@ fn reader_selection_set<TProfile: CompilationProfile>(
                 .item
                 .item
                 .reference();
-            // A `fn` without a field selects nothing.
             if let SelectionItem::Loadable(loadable) = selection.item.item.reference()
                 && loadable.selection.is_err()
             {
@@ -679,12 +603,10 @@ fn reader_body<TProfile: CompilationProfile>(
     ReaderBody::Match(ReaderMatch { entity, arms }).wrap_ok()
 }
 
-/// The alias of what a `fn` loads, as the only item of a set.
 pub(crate) fn loaded_alias() -> SelectionName {
     "value".intern().to()
 }
 
-/// `Err` when a parameter or the selection has an error.
 pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -756,8 +678,6 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// The variables of the enclosing declarations that `item` uses, in the order
-/// of use.
 fn variables_in_item(
     item: &ReaderSelectionItem<VariableName>,
 ) -> Box<dyn Iterator<Item = VariableName> + '_> {

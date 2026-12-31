@@ -1,0 +1,106 @@
+src/page.ts:04:09 Root
+  entity **Root**
+  
+  The start of an application. A `fn` literal selects a field of `Root`.
+  defined at <project>/__isograph/sources/built_ins.iso:33:8
+src/page.ts:04:14 Page
+  `field Root.Page(size: Number @global)`
+  defined at <project>/src/page.ts:4:14
+src/page.ts:04:19 size
+  `size: Number`
+  defined at <project>/src/page.ts:4:19
+src/page.ts:04:25 Number
+  entity **Number**
+  
+  A 64-bit floating-point number.
+  defined at <project>/__isograph/sources/built_ins.iso:15:8
+src/page.ts:04:33 global
+  Only parameters accept `@global`. It takes no arguments. The type cannot contain a type parameter. If a field or a `fn` reaches two such parameters with one name, they must have one type. The app passes the value of the parameter in the object that is the first argument of a top-level `fn`. A selection does not pass it, and it is not one of the other arguments of a `fn`.
+src/page.ts:05:05 pet
+  `field Root.pet(id: String, cache: Cache @global, size: Number @global) to Pet`
+  defined at <project>/a.ts:4:14
+src/page.ts:05:10 p1
+  `String`
+  
+  parameter of `Root.pet`: `id: String`
+src/page.ts:05:17 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:2:19
+src/page.ts:05:23 sound
+  `field Pet.sound(cache: Cache @global, volume: Number)`
+  defined at <project>/a.ts:6:37
+src/page.ts:06:05 clock
+  `field Root.clock(now: Number @global)`
+  defined at <project>/a.ts:7:38
+src/page.ts:07:05 later
+  `field Root.pet(id: String, cache: Cache @global, size: Number @global) to Pet`
+  defined at <project>/a.ts:4:14
+src/page.ts:07:12 fn
+  ```iso
+  fn(id: String)
+  ```
+src/page.ts:07:15 id
+  `id: String`
+  defined at <project>/src/page.ts:7:15
+src/page.ts:07:19 String
+  entity **String**
+  
+  A piece of text.
+  defined at <project>/__isograph/sources/built_ins.iso:44:8
+src/page.ts:07:30 pet
+  `field Root.pet(id: String, cache: Cache @global, size: Number @global) to Pet`
+  defined at <project>/a.ts:4:14
+src/page.ts:07:34 id
+  `id: String`
+  
+  parameter of `Root.pet`: `id: String`
+  defined at <project>/src/page.ts:7:15
+src/page.ts:07:40 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:2:19
+src/page.ts:10:06 fn
+  ```iso
+  fn()
+  ```
+  
+  ```ts
+  (globals: {
+    readonly cache: Cache;
+    readonly now: number;
+    readonly size: number;
+  }) => ItemCleanupPair<Root__Page__output_type>
+  ```
+  
+  `Pet.sound` needs the global `cache: Cache`.
+  
+  `Root.clock` needs the global `now: Number`.
+  
+  `Root.Page` needs the global `size: Number`.
+  
+  Each call constructs its own values. The caller runs the cleanup.
+  
+  Generated file: [__isograph/loadables/7dcb5122cc1a4012/loadable.ts](file://<project>/__isograph/loadables/7dcb5122cc1a4012/loadable.ts)
+  The compiler writes it when the project has no errors.
+src/page.ts:10:14 Page
+  `field Root.Page(size: Number @global)`
+  defined at <project>/src/page.ts:4:14
+src/page.ts:11:06 fn
+  ```iso
+  fn()
+  ```
+  
+  ```ts
+  (globals: {
+    readonly now: number;
+  }) => ItemCleanupPair<Root__clock__output_type>
+  ```
+  
+  `Root.clock` needs the global `now: Number`.
+  
+  Each call constructs its own values. The caller runs the cleanup.
+  
+  Generated file: [__isograph/loadables/3631f5260f80e0c6/loadable.ts](file://<project>/__isograph/loadables/3631f5260f80e0c6/loadable.ts)
+  The compiler writes it when the project has no errors.
+src/page.ts:11:14 clock
+  `field Root.clock(now: Number @global)`
+  defined at <project>/a.ts:7:38

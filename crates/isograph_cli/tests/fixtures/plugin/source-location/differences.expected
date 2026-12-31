@@ -1,0 +1,8 @@
+src/page.ts:04:05 pet
+  -   defined at <project>/a.ts:9:14
+  +   defined at <project>/schema.graphql:5:3
+src/page.ts:05:10 Mood
+  -   defined at <project>/a.ts:7:11
+  +   defined at <project>/schema.graphql:1:1
+src/page.ts:05:15 Happy
+  -   defined at <project>/a.ts:7:57

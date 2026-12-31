@@ -43,14 +43,10 @@ pub(crate) enum LocalName {
     Alias(EntityName),
     TypeParameter((TypeOwner, TypeParameterName)),
     UnusedParameter((SelectableKey, TypeParameterName)),
-    /// The type that a file of a field exports, in that file.
     FieldType((SelectableKey, FieldArtifact)),
     ConstructedField(SelectableKey),
     Read(SelectableKey),
-    /// The variable of the plan with this index among the variables of the
-    /// file.
     RecordPlan(usize),
-    /// The function that returns the plan with this index.
     GetRecordPlan(usize),
 }
 
@@ -58,35 +54,27 @@ pub(crate) enum LocalName {
 pub(crate) enum TypeOwner {
     Entity(EntityName),
     Field(SelectableKey),
-    /// A `fn` of a literal, which belongs to no field.
     Loadable,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum ImportedName {
-    /// `import type { <name> } from '@isograph/runtime'`
     RuntimeType(RuntimeTypeName),
     RuntimeFunction(RuntimeFunctionName),
-    /// `import type { ItemCleanupPair } from '@isograph/disposable-types'`
     ItemCleanupPair,
     Resolver(SelectableKey),
-    /// The function of an added step.
     PluginFunction(ExportOfPlugin),
     ResolverType(SelectableKey),
     EntityType(EntityName),
     IsoTypeAlias(EntityName),
-    /// The type that a file of a field exports.
     FieldType((SelectableKey, FieldArtifact)),
     Read(SelectableKey),
     Loadable(LoadableHash),
 }
 
-/// What a module exports for an opaque entity.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum EntityExport {
-    /// The value of an `entity` literal. Its type is the type of the entity.
     Value,
-    /// The type that a plugin defines.
     Type,
 }
 
@@ -237,7 +225,6 @@ impl ModuleImports {
         self.identifier(LocalName::Import(ImportedName::RuntimeType(name)))
     }
 
-    /// The identifier of the function of `field`.
     pub(crate) fn resolver(&mut self, field: SelectableKey) -> Result<Expression, IdentifierError> {
         self.identifier(LocalName::Import(ImportedName::Resolver(field)))
             .map(Expression::Identifier)
@@ -251,7 +238,6 @@ impl ModuleImports {
             .map(Expression::Identifier)
     }
 
-    /// The reference to the type `name` that `@isograph/runtime` exports.
     pub(crate) fn runtime_type(
         &mut self,
         name: RuntimeTypeName,
@@ -260,7 +246,6 @@ impl ModuleImports {
             .map(TypeScriptType::reference)
     }
 
-    /// `name<args>`, where `name` is a type that `@isograph/runtime` exports.
     pub(crate) fn generic_runtime_type(
         &mut self,
         name: RuntimeTypeName,
@@ -277,7 +262,6 @@ impl ModuleImports {
             .map(Expression::Identifier)
     }
 
-    /// `ItemCleanupPair<item>`
     pub(crate) fn item_cleanup_pair(
         &mut self,
         item: TypeScriptType,
@@ -286,7 +270,6 @@ impl ModuleImports {
         TypeScriptType::generic(name, item.wrap_vec()).wrap_ok()
     }
 
-    /// The type that the file `artifact` of `field` exports.
     pub(crate) fn field_type(
         &mut self,
         field: SelectableKey,
@@ -297,8 +280,6 @@ impl ModuleImports {
         TypeScriptType::generic(self.identifier(name)?, args).wrap_ok()
     }
 
-    /// `typeof <name>`, where `<name>` is the default export of the
-    /// `loadable.ts` of `loadable`, imported as a type.
     pub(crate) fn loadable_type(
         &mut self,
         loadable: LoadableHash,
@@ -377,8 +358,6 @@ impl ModuleImports {
         self.identifier(LocalName::Import(ImportedName::IsoTypeAlias(entity)))
     }
 
-    /// `<E>__entity`, or `typeof <E>__entity` for a value, where `<E>__entity`
-    /// is the export for `entity`, imported as a type.
     pub(crate) fn entity_type(
         &mut self,
         entity: EntityName,
@@ -388,13 +367,11 @@ impl ModuleImports {
         let name = self.identifier(LocalName::Import(ImportedName::EntityType(entity)))?;
         match export {
             EntityExport::Value => TypeScriptType::typeof_query(name, Vec::new(), args),
-            EntityExport::Type => TypeScriptType::reference(name),
+            EntityExport::Type => TypeScriptType::generic(name, args),
         }
         .wrap_ok()
     }
 
-    /// `typeof resolver`, where `resolver` is the function of `field`, imported
-    /// as a type.
     pub(crate) fn resolver_type(
         &mut self,
         field: SelectableKey,
@@ -403,11 +380,6 @@ impl ModuleImports {
         TypeScriptType::typeof_query(name, Vec::new(), Vec::new()).wrap_ok()
     }
 
-    /// Statements from packages come first and statements from relative modules
-    /// after, and each group is in byte order of the specifier. For one
-    /// specifier, `import type` comes before `import`, a default import comes
-    /// before the named imports, and the named imports are in byte order of
-    /// their local names.
     pub(crate) fn statements<TProfile: CompilationProfile>(
         self,
         db: &IsographDb<TProfile>,
@@ -476,8 +448,7 @@ impl ModuleImports {
     }
 }
 
-/// The derived `Ord` orders import statements. Packages come before relative
-/// modules, and the specifiers of one variant are in byte order.
+/// The order of the variants is the order of the import statements.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum ImportedModule {
     Package(&'static str),
@@ -491,13 +462,10 @@ struct ImportedBinding {
 }
 
 enum Binding {
-    /// `import <local> from`
     Default(Identifier),
-    /// `import { <specifier> } from`
     Named(ImportSpecifier),
 }
 
-/// `<imported> as <local>`. `imported` is an export name of the module.
 struct ImportSpecifier {
     imported: String,
     local: Identifier,
@@ -512,8 +480,6 @@ impl ImportSpecifier {
     }
 }
 
-/// A key of `named` is the local name of a specifier, and its value is the
-/// imported name.
 #[derive(Default)]
 struct Bindings {
     defaults: BTreeSet<Identifier>,
@@ -604,7 +570,6 @@ where
     .wrap_ok()
 }
 
-/// The module and the name of the function of `field`.
 fn field_function_export<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -641,10 +606,6 @@ fn relative_module(importer: GeneratedModule, target: GeneratedModule) -> Import
     module_at(importer, target.path_without_extension().as_str())
 }
 
-/// `target` is a path from the artifact folder. A module in the folder of
-/// `importer` gets the specifier `./<file>`. Any other module gets one `..` for
-/// each folder between the artifact folder and `importer`, followed by
-/// `target`.
 fn module_at(importer: GeneratedModule, target: &str) -> ImportedModule {
     let importer = importer.path_without_extension();
     let importer_folder = importer.rsplit_once('/').map(|(folder, _)| folder);

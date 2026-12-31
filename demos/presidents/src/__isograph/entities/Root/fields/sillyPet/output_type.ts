@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { sillyPet as resolver } from '../../../../plugins/test/functions/silly_ac0fba4a7f66357e';
+import type { sillyPet as resolver } from '../../../../plugins/test/functions/silly_18f1ba95bbac95d3';
 
 export declare function Root__sillyPet__constructed_field(
   constructedField: ReturnType<typeof resolver>,

@@ -1,0 +1,36 @@
+src/page.ts:04:07 Happy
+  -   defined at <project>/a.ts:3:5
+src/page.ts:05:07 Hungry
+  -   defined at <project>/a.ts:4:5
+src/page.ts:06:07 With
+  -   defined at <project>/a.ts:5:5
+src/page.ts:10:07 Among
+  -   defined at <project>/a.ts:6:5
+src/page.ts:11:07 Sleepy
+  -   defined at <project>/a.ts:7:5
+src/page.ts:12:09 Little
+  -   defined at <project>/a.ts:11:20
+src/page.ts:13:09 Very
+  -   defined at <project>/a.ts:11:28
+src/page.ts:15:07 Called
+  -   defined at <project>/a.ts:8:5
+src/page.ts:19:12 Hungry
+  -   defined at <project>/a.ts:4:5
+src/page.ts:20:12 Happy
+  -   defined at <project>/a.ts:3:5
+src/page.ts:22:18 Happy
+  -   defined at <project>/a.ts:3:5
+src/page.ts:23:18 Hungry
+  -   defined at <project>/a.ts:4:5
+src/page.ts:24:18 With
+  -   defined at <project>/a.ts:5:5
+src/page.ts:25:18 With
+  -   defined at <project>/a.ts:5:5
+src/page.ts:26:18 Among
+  -   defined at <project>/a.ts:6:5
+src/page.ts:27:18 Sleepy
+  -   defined at <project>/a.ts:7:5
+src/page.ts:27:32 Very
+  -   defined at <project>/a.ts:11:28
+src/page.ts:28:18 Called
+  -   defined at <project>/a.ts:8:5

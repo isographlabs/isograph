@@ -1,0 +1,195 @@
+src/page.ts:02:09 Root
+  entity **Root**
+  
+  The start of an application. A `fn` literal selects a field of `Root`.
+  defined at <project>/__isograph/sources/built_ins.iso:33:8
+src/page.ts:02:14 Page
+  field **Root.Page**
+  defined at <project>/src/page.ts:2:14
+src/page.ts:03:05 pet
+  field **Root.pet**: **Pet**
+  defined at <project>/a.ts:4:36
+src/page.ts:04:07 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:1:19
+src/page.ts:05:07 a
+  `field<T> T.get<U>(key: U)`
+  
+  `T` is `Pet`
+  
+  `U` is `String`
+  defined at <project>/a.ts:6:36
+src/page.ts:05:10 get
+  `field<T> T.get<U>(key: U)`
+  
+  `T` is `Pet`
+  
+  `U` is `String`
+  defined at <project>/a.ts:6:36
+src/page.ts:05:14 String
+  entity **String**
+  
+  A piece of text.
+  defined at <project>/__isograph/sources/built_ins.iso:44:8
+src/page.ts:05:23 Mimi
+  `String`
+  
+  parameter of `T.get`: `key: U`
+src/page.ts:06:07 b
+  `field<T> T.get<U>(key: U)`
+  
+  `T` is `Pet`
+  
+  `U` is `Number`
+  defined at <project>/a.ts:6:36
+src/page.ts:06:10 get
+  `field<T> T.get<U>(key: U)`
+  
+  `T` is `Pet`
+  
+  `U` is `Number`
+  defined at <project>/a.ts:6:36
+src/page.ts:06:14 Number
+  entity **Number**
+  
+  A 64-bit floating-point number.
+  defined at <project>/__isograph/sources/built_ins.iso:15:8
+src/page.ts:07:07 c
+  `field<T> T.get<U>(key: U)`
+  
+  `T` is `Pet`
+  
+  `U` is `Option<String>`
+  defined at <project>/a.ts:6:36
+src/page.ts:07:10 get
+  `field<T> T.get<U>(key: U)`
+  
+  `T` is `Pet`
+  
+  `U` is `Option<String>`
+  defined at <project>/a.ts:6:36
+src/page.ts:07:14 Option
+  enum **Option**
+  
+  A value that can be missing. It is `Some` with a value of type `T`, or `None`.
+  defined at <project>/__isograph/sources/built_ins.iso:19:6
+src/page.ts:07:21 String
+  entity **String**
+  
+  A piece of text.
+  defined at <project>/__isograph/sources/built_ins.iso:44:8
+src/page.ts:07:30 Option
+  enum **Option**
+  
+  A value that can be missing. It is `Some` with a value of type `T`, or `None`.
+  
+  parameter of `T.get`: `key: U`
+  defined at <project>/__isograph/sources/built_ins.iso:19:6
+src/page.ts:07:37 Some
+  variant **Some** of `Option<T>`, with a payload of type `T`
+  defined at <project>/__isograph/sources/built_ins.iso:23:3
+src/page.ts:07:43 Mimi
+  `String`
+src/page.ts:08:07 pair
+  `field<T> T.pair<U>(other: U) to Pair<T, U>`
+  
+  `T` is `Pet`
+  
+  `U` is `Number`
+  defined at <project>/a.ts:7:37
+src/page.ts:08:12 Number
+  entity **Number**
+  
+  A 64-bit floating-point number.
+  defined at <project>/__isograph/sources/built_ins.iso:15:8
+src/page.ts:08:25 left
+  field **Pair.left**: **Pet**
+  
+  `A` is `Pet`
+  
+  `B` is `Number`
+  defined at <project>/a.ts:2:26
+src/page.ts:08:32 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:1:19
+src/page.ts:08:40 right
+  field **Pair.right**: **Number**
+  
+  `A` is `Pet`
+  
+  `B` is `Number`
+  defined at <project>/a.ts:2:35
+src/page.ts:09:07 both
+  `field Pet.both<A, B>(a: A, b: B)`
+  
+  `A` is `Number`
+  
+  `B` is `String`
+  defined at <project>/a.ts:8:36
+src/page.ts:09:12 Number
+  entity **Number**
+  
+  A 64-bit floating-point number.
+  defined at <project>/__isograph/sources/built_ins.iso:15:8
+src/page.ts:09:20 String
+  entity **String**
+  
+  A piece of text.
+  defined at <project>/__isograph/sources/built_ins.iso:44:8
+src/page.ts:09:32 Mimi
+  `String`
+  
+  parameter of `Pet.both`: `b: B`
+src/page.ts:11:05 edge
+  field **Root.edge**: **Edge<Pet>**
+  defined at <project>/a.ts:5:37
+src/page.ts:12:07 with
+  `field<T> Edge<T>.with<U>(other: U) to Pair<T, U>`
+  
+  `T` is `Pet`
+  
+  `U` is `String`
+  defined at <project>/a.ts:9:48
+src/page.ts:12:12 String
+  entity **String**
+  
+  A piece of text.
+  defined at <project>/__isograph/sources/built_ins.iso:44:8
+src/page.ts:12:21 Mimi
+  `String`
+  
+  parameter of `Edge<T>.with`: `other: U`
+src/page.ts:12:30 left
+  field **Pair.left**: **Pet**
+  
+  `A` is `Pet`
+  
+  `B` is `String`
+  defined at <project>/a.ts:2:26
+src/page.ts:12:37 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:1:19
+src/page.ts:12:45 right
+  field **Pair.right**: **String**
+  
+  `A` is `Pet`
+  
+  `B` is `String`
+  defined at <project>/a.ts:2:35
+src/page.ts:16:06 fn
+  ```iso
+  fn()
+  ```
+  
+  ```ts
+  (globals: {
+  }) => ItemCleanupPair<Root__Page__output_type>
+  ```
+  
+  Each call constructs its own values. The caller runs the cleanup.
+  
+  Generated file: [__isograph/loadables/7dcb5122cc1a4012/loadable.ts](file://<project>/__isograph/loadables/7dcb5122cc1a4012/loadable.ts)
+  The compiler writes it when the project has no errors.
+src/page.ts:16:14 Page
+  field **Root.Page**
+  defined at <project>/src/page.ts:2:14

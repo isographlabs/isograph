@@ -55,8 +55,6 @@ pub(crate) enum WrapperForm {
     Object,
 }
 
-/// `payload` is the entity of the declared payload, or `None` for a type
-/// parameter.
 pub(crate) fn wrapper_form(payload: Option<EntityName>) -> WrapperForm {
     match payload.and_then(native_type) {
         Some(NativeType::String | NativeType::Number | NativeType::Boolean) => {
@@ -88,10 +86,9 @@ pub(crate) fn iso_type_alias(
         Shape::Opaque => {
             let arguments = TypeParam::arguments(type_params.as_slice());
             let type_ = imports.entity_type(name, export, arguments)?;
-            if type_params.is_empty() {
-                type_
-            } else {
-                return_type(type_, imports)?
+            match export {
+                EntityExport::Value if !type_params.is_empty() => return_type(type_, imports)?,
+                EntityExport::Value | EntityExport::Type => type_,
             }
         }
         Shape::Struct(payload) => {

@@ -1,0 +1,213 @@
+src/page.ts:02:09 Root
+  entity **Root**
+  
+  The start of an application. A `fn` literal selects a field of `Root`.
+  defined at <project>/__isograph/sources/built_ins.iso:33:8
+src/page.ts:02:14 Page
+  `field Root.Page(id: PetId)`
+  defined at <project>/src/page.ts:2:14
+src/page.ts:02:19 id
+  `id: PetId`
+  defined at <project>/src/page.ts:2:19
+src/page.ts:02:23 PetId
+  struct **PetId**
+  defined at <project>/a.ts:1:13
+src/page.ts:03:05 pet
+  `field Root.pet(id: PetId) to Pet`
+  defined at <project>/a.ts:4:36
+src/page.ts:03:09 id
+  `id: PetId`
+  
+  parameter of `Root.pet`: `id: PetId`
+  defined at <project>/src/page.ts:2:19
+src/page.ts:03:15 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:2:34
+src/page.ts:03:21 More
+  field **Pet.More**
+  defined at <project>/src/page.ts:7:13
+src/page.ts:07:09 Pet
+  struct **Pet**
+  defined at <project>/a.ts:2:13
+src/page.ts:07:13 More
+  field **Pet.More**
+  defined at <project>/src/page.ts:7:13
+src/page.ts:08:05 more
+  `field Pet.friends(count: Number) to Pet`
+  defined at <project>/a.ts:5:39
+src/page.ts:08:11 fn
+  ```iso
+  fn(count: Number)
+  ```
+src/page.ts:08:14 count
+  `count: Number`
+  defined at <project>/src/page.ts:8:14
+src/page.ts:08:21 Number
+  entity **Number**
+  
+  A 64-bit floating-point number.
+  defined at <project>/__isograph/sources/built_ins.iso:15:8
+src/page.ts:08:32 friends
+  `field Pet.friends(count: Number) to Pet`
+  defined at <project>/a.ts:5:39
+src/page.ts:08:40 count
+  `count: Number`
+  
+  parameter of `Pet.friends`: `count: Number`
+  defined at <project>/src/page.ts:8:14
+src/page.ts:09:07 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:2:34
+src/page.ts:10:15 fn
+  ```iso
+  fn()
+  ```
+src/page.ts:10:25 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:2:34
+src/page.ts:10:31 More
+  field **Pet.More**
+  defined at <project>/src/page.ts:7:13
+src/page.ts:14:06 fn
+  ```iso
+  fn(id: PetId)
+  ```
+  
+  ```ts
+  (globals: {
+  }, id: PetId) => ItemCleanupPair<Root__Page__output_type>
+  ```
+  
+  Each call constructs its own values. The caller runs the cleanup.
+  
+  Generated file: [__isograph/loadables/63e0e8a93a7d4889/loadable.ts](file://<project>/__isograph/loadables/63e0e8a93a7d4889/loadable.ts)
+  The compiler writes it when the project has no errors.
+src/page.ts:14:09 id
+  `id: PetId`
+  defined at <project>/src/page.ts:14:9
+src/page.ts:14:13 PetId
+  struct **PetId**
+  defined at <project>/a.ts:1:13
+src/page.ts:14:23 Page
+  `field Root.Page(id: PetId)`
+  defined at <project>/src/page.ts:2:14
+src/page.ts:14:28 id
+  `id: PetId`
+  
+  parameter of `Root.Page`: `id: PetId`
+  defined at <project>/src/page.ts:14:9
+src/page.ts:15:06 fn
+  ```iso
+  fn()
+  ```
+  
+  ```ts
+  (globals: {
+  }) => ItemCleanupPair<ReturnType<typeof Root__pet__read<{
+    readonly name: string;
+  }>>>
+  ```
+  
+  Each call constructs its own values. The caller runs the cleanup.
+  
+  Generated file: [__isograph/loadables/4c477dfe11cab20b/loadable.ts](file://<project>/__isograph/loadables/4c477dfe11cab20b/loadable.ts)
+  The compiler writes it when the project has no errors.
+src/page.ts:15:14 pet
+  `field Root.pet(id: PetId) to Pet`
+  defined at <project>/a.ts:4:36
+src/page.ts:15:18 PetId
+  struct **PetId**
+  
+  parameter of `Root.pet`: `id: PetId`
+  defined at <project>/a.ts:1:13
+src/page.ts:15:25 p1
+  `String`
+src/page.ts:15:33 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:2:34
+src/page.ts:16:06 fn
+  ```iso
+  fn(id: PetId, mood: Mood)
+  ```
+  
+  ```ts
+  (globals: {
+  }, id: PetId, mood: Mood) => ItemCleanupPair<{
+    readonly feel: Root__feel__output_type;
+    readonly pet: ReturnType<typeof Root__pet__read<{
+      readonly name: string;
+    }>>;
+  }>
+  ```
+  
+  Each call constructs its own values. The caller runs the cleanup.
+  
+  Generated file: [__isograph/loadables/71a05c661acfd569/loadable.ts](file://<project>/__isograph/loadables/71a05c661acfd569/loadable.ts)
+  The compiler writes it when the project has no errors.
+src/page.ts:16:09 id
+  `id: PetId`
+  defined at <project>/src/page.ts:16:9
+src/page.ts:16:13 PetId
+  struct **PetId**
+  defined at <project>/a.ts:1:13
+src/page.ts:16:20 mood
+  `mood: Mood`
+  defined at <project>/src/page.ts:16:20
+src/page.ts:16:26 Mood
+  enum **Mood**
+  defined at <project>/a.ts:3:11
+src/page.ts:16:37 pet
+  `field Root.pet(id: PetId) to Pet`
+  defined at <project>/a.ts:4:36
+src/page.ts:16:41 id
+  `id: PetId`
+  
+  parameter of `Root.pet`: `id: PetId`
+  defined at <project>/src/page.ts:16:9
+src/page.ts:16:47 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:2:34
+src/page.ts:16:55 feel
+  `field Root.feel(mood: Mood)`
+  defined at <project>/a.ts:6:37
+src/page.ts:16:60 mood
+  `mood: Mood`
+  
+  parameter of `Root.feel`: `mood: Mood`
+  defined at <project>/src/page.ts:16:20
+src/page.ts:17:06 fn
+  ```iso
+  fn<T>(value: T)
+  ```
+  
+  ```ts
+  <T>(globals: {
+  }, value: T) => ItemCleanupPair<Root__echo__output_type<T>>
+  ```
+  
+  Each call constructs its own values. The caller runs the cleanup.
+  
+  Generated file: [__isograph/loadables/cfab7129c525f4d4/loadable.ts](file://<project>/__isograph/loadables/cfab7129c525f4d4/loadable.ts)
+  The compiler writes it when the project has no errors.
+src/page.ts:17:09 T
+  type parameter **T**
+  defined at <project>/src/page.ts:17:9
+src/page.ts:17:12 value
+  `value: T`
+  defined at <project>/src/page.ts:17:12
+src/page.ts:17:19 T
+  type parameter **T**
+  defined at <project>/src/page.ts:17:9
+src/page.ts:17:25 echo
+  `field Root.echo<T>(value: T)`
+  
+  `T` is `T`
+  defined at <project>/a.ts:7:37
+src/page.ts:17:30 T
+  type parameter **T**
+  defined at <project>/src/page.ts:17:9
+src/page.ts:17:33 value
+  `value: T`
+  
+  parameter of `Root.echo`: `value: T`
+  defined at <project>/src/page.ts:17:12

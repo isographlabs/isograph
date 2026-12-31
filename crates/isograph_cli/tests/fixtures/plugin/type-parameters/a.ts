@@ -1,0 +1,11 @@
+iso(`struct Edge<T> { node: T, next: Option<Edge<T>>, all: Array<T> }`);
+iso(`struct Pair<A, B> { left: A, right: B }`);
+iso(`struct Box<T>(T)`);
+iso(`enum Reply<Y, N> { Yes(Y), No(N), Both(Pair<Y, N>) }`);
+iso(`struct Pet { name: String }`);
+export const edges = iso(`field Root.edges to Edge<Pet>`)(read);
+export const numbers = iso(`field Root.numbers to Edge<Number>`)(read);
+export const reply = iso(`field Root.reply to Reply<Pet, Number>`)(read);
+export const send = iso(`field Root.send(reply: Reply<String, Number>)`)(read);
+export const wrap = iso(`field Root.wrap(box: Box<String>)`)(read);
+export const label = iso(`field<T> Edge<T>.label`)(read);

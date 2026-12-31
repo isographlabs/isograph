@@ -544,6 +544,7 @@ mod tests {
     mod iso_plugin;
     mod lsp_fixtures;
     mod plugin_calls;
+    mod plugin_fixtures;
     mod project_fixtures;
 
     use std::path::Path;

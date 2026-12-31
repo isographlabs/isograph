@@ -1,0 +1,3 @@
+__isograph/types.ts
+  - export type Voice = typeof Voice__entity;
+  + export type Voice = Voice__entity;

@@ -1,0 +1,18 @@
+iso(`struct Pet { name: String, food: Food }`);
+iso(`struct Cow { id: CowId @id, name: String }`);
+iso(`struct Name(Text)`);
+iso(`enum Mood { Happy, Hungry(Food), With(Option<Friend>) }`);
+iso(`struct Edge<T> { node: T, other: U, next: Edge }`);
+iso(`struct List<A, A> { node: Array<A, A> }`);
+iso(`struct Box<Pet>(Pet)`);
+export const pet = iso(`field Root.pet to Pet`)(read);
+export const find = iso(`field Root.find(id: PetId) to Pet`)(read);
+export const list = iso(`field Root.list to Edge<Dog>`)(read);
+export const count = iso(`field Root.count to Edge`)(read);
+export const own = iso(`field<T> T.own<T>(value: T, other: V)`)(read);
+export const unused = iso(`field Root.unused<U>`)(read);
+export const twice = iso(`field Root.twice(a: String, a: Number)`)(read);
+export const boolean = iso(`field Root.boolean(true: String)`)(read);
+export const global = iso(`field<T> T.global(a: T @global)`)(read);
+export const label = iso(`field Edge.label`)(read);
+export const text = iso(`field Edge<Dog>.text`)(read);

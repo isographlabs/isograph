@@ -93,9 +93,9 @@ pub use iso_types::{
 pub use iso_value_check::ConstructorShape;
 pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
 pub use plugin::{
-    AddedStep, Addition, AnyPlugin, Entity, ExportOfPlugin, Field, FieldParameter, Plugin,
-    PluginExport, PluginFile, PluginName, PluginStep, Plugins, Struct, WithFiles, addition_files,
-    additions, globals_of_steps, plugin_file,
+    AddedStep, Addition, AnyPlugin, Entity, EntityBody, ExportOfPlugin, Field, FieldParameter,
+    Member, Plugin, PluginExport, PluginFile, PluginName, PluginStep, Plugins, Struct, Variant,
+    WithFiles, addition_files, additions, globals_of_steps, plugin_file,
 };
 pub use project_config::{
     ConfigFile, ConfigResult, ConfigText, artifact_folder, config_errors, config_globs,

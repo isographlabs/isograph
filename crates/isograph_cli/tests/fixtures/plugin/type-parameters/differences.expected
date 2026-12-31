@@ -1,0 +1,12 @@
+src/page.ts:14:07 Yes
+  -   defined at <project>/a.ts:4:25
+src/page.ts:15:07 No
+  -   defined at <project>/a.ts:4:33
+src/page.ts:16:07 Both
+  -   defined at <project>/a.ts:4:40
+src/page.ts:18:35 Yes
+  -   defined at <project>/a.ts:4:25
+src/page.ts:19:19 No
+  -   defined at <project>/a.ts:4:33
+src/page.ts:20:19 Both
+  -   defined at <project>/a.ts:4:40

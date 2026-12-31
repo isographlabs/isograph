@@ -1,0 +1,49 @@
+src/page.ts:02:09 Root
+  entity **Root**
+  
+  The start of an application. A `fn` literal selects a field of `Root`.
+  defined at <project>/__isograph/sources/built_ins.iso:33:8
+src/page.ts:02:14 Page
+  field **Root.Page**
+  defined at <project>/src/page.ts:2:14
+src/page.ts:03:05 pet
+  field **Root.pet**: **Pet**
+  defined at <project>/a.ts:4:36
+src/page.ts:04:07 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:1:19
+src/page.ts:05:07 years
+  field **Pet.age**: **Number**
+  defined at <project>/a.ts:1:33
+src/page.ts:05:14 age
+  field **Pet.age**: **Number**
+  defined at <project>/a.ts:1:33
+src/page.ts:06:07 owner
+  field **Pet.owner**: **Owner**
+  defined at <project>/a.ts:1:46
+src/page.ts:07:09 name
+  field **Owner.name**: **String**
+  defined at <project>/a.ts:2:21
+src/page.ts:10:05 whole
+  field **Root.pet**: **Pet**
+  defined at <project>/a.ts:4:36
+src/page.ts:10:12 pet
+  field **Root.pet**: **Pet**
+  defined at <project>/a.ts:4:36
+src/page.ts:13:06 fn
+  ```iso
+  fn()
+  ```
+  
+  ```ts
+  (globals: {
+  }) => ItemCleanupPair<Root__Page__output_type>
+  ```
+  
+  Each call constructs its own values. The caller runs the cleanup.
+  
+  Generated file: [__isograph/loadables/7dcb5122cc1a4012/loadable.ts](file://<project>/__isograph/loadables/7dcb5122cc1a4012/loadable.ts)
+  The compiler writes it when the project has no errors.
+src/page.ts:13:14 Page
+  field **Root.Page**
+  defined at <project>/src/page.ts:2:14

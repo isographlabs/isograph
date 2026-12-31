@@ -1,0 +1,205 @@
+compile
+  - a.ts:1:39: Entity `Food` is not defined.
+  - iso(`struct Pet { name: String, food: Food }`);
+  -                                       ^^^^
+  - iso(`struct Cow { id: CowId @id, name: String }`);
+  - iso(`struct Name(Text)`);
+  - a.ts:2:23: Entity `CowId` is not defined.
+  - iso(`struct Pet { name: String, food: Food }`);
+  - iso(`struct Cow { id: CowId @id, name: String }`);
+  -                       ^^^^^
+  - iso(`struct Name(Text)`);
+  - iso(`enum Mood { Happy, Hungry(Food), With(Option<Friend>) }`);
+  - a.ts:3:18: Entity `Text` is not defined.
+  - iso(`struct Pet { name: String, food: Food }`);
+  - iso(`struct Cow { id: CowId @id, name: String }`);
+  - iso(`struct Name(Text)`);
+  -                  ^^^^
+  - iso(`enum Mood { Happy, Hungry(Food), With(Option<Friend>) }`);
+  - iso(`struct Edge<T> { node: T, other: U, next: Edge }`);
+  - a.ts:4:32: Entity `Food` is not defined.
+  - iso(`struct Cow { id: CowId @id, name: String }`);
+  - iso(`struct Name(Text)`);
+  - iso(`enum Mood { Happy, Hungry(Food), With(Option<Friend>) }`);
+  -                                ^^^^
+  - iso(`struct Edge<T> { node: T, other: U, next: Edge }`);
+  - iso(`struct List<A, A> { node: Array<A, A> }`);
+  - a.ts:4:51: Entity `Friend` is not defined.
+  - iso(`struct Cow { id: CowId @id, name: String }`);
+  - iso(`struct Name(Text)`);
+  - iso(`enum Mood { Happy, Hungry(Food), With(Option<Friend>) }`);
+  -                                                   ^^^^^^
+  - iso(`struct Edge<T> { node: T, other: U, next: Edge }`);
+  - iso(`struct List<A, A> { node: Array<A, A> }`);
+  - a.ts:5:39: Entity `U` is not defined.
+  - iso(`struct Name(Text)`);
+  - iso(`enum Mood { Happy, Hungry(Food), With(Option<Friend>) }`);
+  - iso(`struct Edge<T> { node: T, other: U, next: Edge }`);
+  -                                       ^
+  - iso(`struct List<A, A> { node: Array<A, A> }`);
+  - iso(`struct Box<Pet>(Pet)`);
+  - a.ts:5:48: Wrong number of type arguments: `Edge` takes 1, and this type passes 0.
+  - iso(`struct Name(Text)`);
+  - iso(`enum Mood { Happy, Hungry(Food), With(Option<Friend>) }`);
+  - iso(`struct Edge<T> { node: T, other: U, next: Edge }`);
+  -                                                ^^^^
+  - iso(`struct List<A, A> { node: Array<A, A> }`);
+  - iso(`struct Box<Pet>(Pet)`);
+  - a.ts:6:21: The type parameter `A` is declared more than once.
+  - iso(`enum Mood { Happy, Hungry(Food), With(Option<Friend>) }`);
+  - iso(`struct Edge<T> { node: T, other: U, next: Edge }`);
+  - iso(`struct List<A, A> { node: Array<A, A> }`);
+  -                     ^
+  - iso(`struct Box<Pet>(Pet)`);
+  - export const pet = iso(`field Root.pet to Pet`)(read);
+  - a.ts:6:32: Wrong number of type arguments: `Array` takes 1, and this type passes 2.
+  - iso(`enum Mood { Happy, Hungry(Food), With(Option<Friend>) }`);
+  - iso(`struct Edge<T> { node: T, other: U, next: Edge }`);
+  - iso(`struct List<A, A> { node: Array<A, A> }`);
+  -                                ^^^^^^^^^^^
+  - iso(`struct Box<Pet>(Pet)`);
+  - export const pet = iso(`field Root.pet to Pet`)(read);
+  - a.ts:7:17: The type parameter `Pet` has the name of a type, so the name would refer to two types.
+  - iso(`struct Edge<T> { node: T, other: U, next: Edge }`);
+  - iso(`struct List<A, A> { node: Array<A, A> }`);
+  - iso(`struct Box<Pet>(Pet)`);
+  -                 ^^^
+  - export const pet = iso(`field Root.pet to Pet`)(read);
+  - export const find = iso(`field Root.find(id: PetId) to Pet`)(read);
+  - a.ts:9:46: Entity `PetId` is not defined.
+  - iso(`struct Box<Pet>(Pet)`);
+  - export const pet = iso(`field Root.pet to Pet`)(read);
+  - export const find = iso(`field Root.find(id: PetId) to Pet`)(read);
+  -                                              ^^^^^
+  - export const list = iso(`field Root.list to Edge<Dog>`)(read);
+  - export const count = iso(`field Root.count to Edge`)(read);
+  - a.ts:10:50: Entity `Dog` is not defined.
+  - export const pet = iso(`field Root.pet to Pet`)(read);
+  - export const find = iso(`field Root.find(id: PetId) to Pet`)(read);
+  - export const list = iso(`field Root.list to Edge<Dog>`)(read);
+  -                                                  ^^^
+  - export const count = iso(`field Root.count to Edge`)(read);
+  - export const own = iso(`field<T> T.own<T>(value: T, other: V)`)(read);
+  - a.ts:11:47: Wrong number of type arguments: `Edge` takes 1, and this type passes 0.
+  - export const find = iso(`field Root.find(id: PetId) to Pet`)(read);
+  - export const list = iso(`field Root.list to Edge<Dog>`)(read);
+  - export const count = iso(`field Root.count to Edge`)(read);
+  -                                               ^^^^
+  - export const own = iso(`field<T> T.own<T>(value: T, other: V)`)(read);
+  - export const unused = iso(`field Root.unused<U>`)(read);
+  - a.ts:12:40: The type parameter `T` is declared more than once.
+  - export const list = iso(`field Root.list to Edge<Dog>`)(read);
+  - export const count = iso(`field Root.count to Edge`)(read);
+  - export const own = iso(`field<T> T.own<T>(value: T, other: V)`)(read);
+  -                                        ^
+  - export const unused = iso(`field Root.unused<U>`)(read);
+  - export const twice = iso(`field Root.twice(a: String, a: Number)`)(read);
+  - a.ts:12:60: Entity `V` is not defined.
+  - export const list = iso(`field Root.list to Edge<Dog>`)(read);
+  - export const count = iso(`field Root.count to Edge`)(read);
+  - export const own = iso(`field<T> T.own<T>(value: T, other: V)`)(read);
+  -                                                            ^
+  - export const unused = iso(`field Root.unused<U>`)(read);
+  - export const twice = iso(`field Root.twice(a: String, a: Number)`)(read);
+  - a.ts:13:46: The type parameter `U` is declared after the name and is in no parameter type and not after `to`.
+  - export const count = iso(`field Root.count to Edge`)(read);
+  - export const own = iso(`field<T> T.own<T>(value: T, other: V)`)(read);
+  - export const unused = iso(`field Root.unused<U>`)(read);
+  -                                              ^
+  - export const twice = iso(`field Root.twice(a: String, a: Number)`)(read);
+  - export const boolean = iso(`field Root.boolean(true: String)`)(read);
+  - a.ts:14:55: `Root.twice` declares `a` more than once.
+  - export const own = iso(`field<T> T.own<T>(value: T, other: V)`)(read);
+  - export const unused = iso(`field Root.unused<U>`)(read);
+  - export const twice = iso(`field Root.twice(a: String, a: Number)`)(read);
+  -                                                       ^
+  - export const boolean = iso(`field Root.boolean(true: String)`)(read);
+  - export const global = iso(`field<T> T.global(a: T @global)`)(read);
+  - a.ts:15:48: Naming variables `true` or `false` is not allowed.
+  - export const unused = iso(`field Root.unused<U>`)(read);
+  - export const twice = iso(`field Root.twice(a: String, a: Number)`)(read);
+  - export const boolean = iso(`field Root.boolean(true: String)`)(read);
+  -                                                ^^^^
+  - export const global = iso(`field<T> T.global(a: T @global)`)(read);
+  - export const label = iso(`field Edge.label`)(read);
+  - a.ts:16:49: `a` has the directive `@global`, so its type cannot contain the type parameter `T`.
+  - export const twice = iso(`field Root.twice(a: String, a: Number)`)(read);
+  - export const boolean = iso(`field Root.boolean(true: String)`)(read);
+  - export const global = iso(`field<T> T.global(a: T @global)`)(read);
+  -                                                 ^
+  - export const label = iso(`field Edge.label`)(read);
+  - export const text = iso(`field Edge<Dog>.text`)(read);
+  - a.ts:17:33: Wrong number of type arguments: `Edge` takes 1, and this type passes 0.
+  - export const boolean = iso(`field Root.boolean(true: String)`)(read);
+  - export const global = iso(`field<T> T.global(a: T @global)`)(read);
+  - export const label = iso(`field Edge.label`)(read);
+  -                                 ^^^^
+  - export const text = iso(`field Edge<Dog>.text`)(read);
+  - a.ts:18:37: Entity `Dog` is not defined.
+  - export const global = iso(`field<T> T.global(a: T @global)`)(read);
+  - export const label = iso(`field Edge.label`)(read);
+  - export const text = iso(`field Edge<Dog>.text`)(read);
+  -                                     ^^^
+  + isograph.config.json:1:43: The plugin `a` gives the entity `Pet` the key `food: Food`. Entity `Food` is not defined.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the entity `Cow` the key `id: CowId`. Entity `CowId` is not defined.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the entity `Name` the payload `Text`. Entity `Text` is not defined.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the entity `Mood` the variant `Hungry(Food)`. Entity `Food` is not defined.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the entity `Mood` the variant `With(Option<Friend>)`. Entity `Friend` is not defined.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the entity `Edge` the key `next: Edge`. Wrong number of type arguments: `Edge` takes 1, and this type passes 0.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the entity `Edge` the key `other: U`. Entity `U` is not defined.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the entity `List` the type parameter `A`. The type parameter `A` is declared more than once.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the entity `List` the key `node: Array<A, A>`. Wrong number of type arguments: `Array` takes 1, and this type passes 2.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the entity `Box` the type parameter `Pet`. The type parameter `Pet` has the name of a type, so the name would refer to two types.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the field `Edge.label` the parent `Edge`. Wrong number of type arguments: `Edge` takes 1, and this type passes 0.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the field `Edge<Dog>.text` the parent `Edge<Dog>`. Entity `Dog` is not defined.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the field `Root.find` the parameter `id: PetId`. Entity `PetId` is not defined.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the field `Root.list` the target `Edge<Dog>`. Entity `Dog` is not defined.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the field `Root.count` the target `Edge`. Wrong number of type arguments: `Edge` takes 1, and this type passes 0.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the field `Root.unused` the type parameter `U`. The type parameter `U` is declared after the name and is in no parameter type and not after `to`.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the field `Root.twice` the parameter `a: Number`. `Root.twice` declares `a` more than once.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the field `Root.boolean` the parameter `true: String`. Naming variables `true` or `false` is not allowed.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the field `T.own` the type parameter `T`. The type parameter `T` is declared more than once.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the field `T.own` the parameter `other: V`. Entity `V` is not defined.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^
+  + isograph.config.json:1:43: The plugin `a` gives the field `T.global` the parameter `a: T`. `a` has the directive `@global`, so its type cannot contain the type parameter `T`.
+  + {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+  +                                           ^^^^^^^^

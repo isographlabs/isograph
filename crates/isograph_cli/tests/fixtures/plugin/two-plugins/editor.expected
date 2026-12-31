@@ -1,0 +1,74 @@
+src/page.ts:02:09 Root
+  entity **Root**
+  
+  The start of an application. A `fn` literal selects a field of `Root`.
+  defined at <project>/__isograph/sources/built_ins.iso:33:8
+src/page.ts:02:14 Page
+  field **Root.Page**
+  defined at <project>/src/page.ts:2:14
+src/page.ts:03:05 pet
+  field **Root.pet**: **Pet**
+  defined at <project>/a.ts:4:36
+src/page.ts:04:07 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:1:34
+src/page.ts:05:07 owner
+  field **Pet.owner**: **Owner**
+  defined at <project>/a.ts:1:48
+src/page.ts:05:15 name
+  field **Owner.name**: **String**
+  defined at <project>/b.ts:1:21
+src/page.ts:05:21 pets
+  field **Owner.pets**: **Array<Pet>**
+  defined at <project>/a.ts:5:38
+src/page.ts:05:28 log
+  field **T.log**
+  
+  `T` is `Array<Pet>`
+  defined at <project>/a.ts:6:36
+src/page.ts:05:35 greet
+  `field Owner.greet(mood: Mood)`
+  defined at <project>/b.ts:2:39
+src/page.ts:05:41 Mood
+  enum **Mood**
+  
+  parameter of `Owner.greet`: `mood: Mood`
+  defined at <project>/a.ts:3:11
+src/page.ts:05:46 Happy
+  variant **Happy** of `Mood`
+src/page.ts:06:07 sound
+  field **Pet.sound**
+  defined at <project>/b.ts:3:37
+src/page.ts:07:07 mood
+  field **Pet.mood**: **Mood**
+  defined at <project>/a.ts:1:62
+src/page.ts:07:14 text
+  field **Mood.text**
+  defined at <project>/b.ts:4:37
+src/page.ts:09:05 copy
+  field **T.copy**: **Root**
+  
+  `T` is `Root`
+  defined at <project>/b.ts:5:37
+src/page.ts:09:12 log
+  field **T.log**
+  
+  `T` is `Root`
+  defined at <project>/a.ts:6:36
+src/page.ts:12:06 fn
+  ```iso
+  fn()
+  ```
+  
+  ```ts
+  (globals: {
+  }) => ItemCleanupPair<Root__Page__output_type>
+  ```
+  
+  Each call constructs its own values. The caller runs the cleanup.
+  
+  Generated file: [__isograph/loadables/7dcb5122cc1a4012/loadable.ts](file://<project>/__isograph/loadables/7dcb5122cc1a4012/loadable.ts)
+  The compiler writes it when the project has no errors.
+src/page.ts:12:14 Page
+  field **Root.Page**
+  defined at <project>/src/page.ts:2:14

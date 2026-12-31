@@ -1,0 +1,4 @@
+src/page.ts:12:62 Small
+  -   defined at <project>/a.ts:3:18
+src/page.ts:18:21 Large
+  -   defined at <project>/a.ts:3:25

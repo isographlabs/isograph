@@ -25,16 +25,16 @@ use indexmap::IndexSet;
 use indexmap::set::Slice;
 use intern::Lookup;
 use intern::string_key::{Intern, StringKey};
-use iso_types::{IsoType, OpaqueBuiltIn, TypeParameterName, root_type};
+use iso_types::{IsoType, OpaqueBuiltIn, root_type};
 use iso_value_check::MemberNames;
 use isograph_parser::{
     AliasedSelection, ArmPattern, Boolean, EntityDeclaration, EntityNameWrapper, IsoLiteralItem,
     IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParsedIsoLiteral,
-    SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, TypeAnnotation,
+    SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet,
     UnparsedChunkItems, VariableDeclarationList, complete, items_that_parsed,
 };
 use pico_macros::memo;
-use prelude::{DuplicateKey, Postfix, insert_into_set_if_unique};
+use prelude::Postfix;
 use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::check_value::{
@@ -44,9 +44,11 @@ use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_
 use crate::declaration_index::{
     definitions_of_entity, entity_names_ignoring_case, field_names_ignoring_case,
 };
-use crate::directive_set::{is_global, provided_directive_of};
+use crate::directive_set::provided_directive_of;
 use crate::entity_definition::{EntityDefinitionId, declared_type};
-use crate::field_declaration::{argument_definitions, field_header_check, field_literal, mentions};
+use crate::field_declaration::{
+    argument_definitions, field_header_check, field_literal, span_of_parameter,
+};
 use crate::field_key::FieldOwner;
 use crate::globals::{global_type, reachable_globals};
 use crate::growing_argument::growing_argument_errors;
@@ -58,18 +60,18 @@ use crate::resolve_selection::{
 use crate::schema::{
     EntityKeyword, declared_keys, keyword_of_declaration, literal_context, literal_item,
 };
-use crate::selectable_definition::SelectableDefinitionId;
+use crate::selectable_definition::{
+    SelectableDefinitionId, parameter_errors, selectable_parameters,
+};
 use crate::self_selection::self_selection_errors;
 use crate::type_parameter_for_path::{
     parameter_uses, parameters, parsed_variables, undeclared_variable,
 };
 use crate::{
-    ArgumentDefinition, ClientId, CompilationProfile, FileSpan, IsographDb, LiteralEdit, LiteralId,
-    LiteralSpan, QuickFix, iso_literal, iso_literal_starts_in_file, parsed_iso_literal,
-    written_field_name,
+    ClientId, CompilationProfile, FileSpan, IsographDb, LiteralEdit, LiteralId, LiteralSpan,
+    QuickFix, iso_literal, iso_literal_starts_in_file, parsed_iso_literal, written_field_name,
 };
 
-/// What a list of directives stands on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::Display)]
 pub enum DirectiveTarget {
     #[strum(to_string = "`{0}` declarations")]
@@ -144,9 +146,6 @@ fn removal(span: Span, title: StringKey) -> QuickFix {
     })
 }
 
-/// `None` when `field` has several definitions, or when text of its header or
-/// after its declaration did not parse. That text can hold a parameter or the
-/// type after `to`.
 pub(crate) fn unique_declaration<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -240,8 +239,6 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
         .boxed()
 }
 
-/// The error of a declaration in a `.iso` file that needs the code around an
-/// iso call.
 fn standalone_declaration_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -334,8 +331,6 @@ fn loadable_errors<TProfile: CompilationProfile>(
     problems.into_iter()
 }
 
-/// Reports at `location` each global that `owner`, the declaration in the
-/// literal, reaches with more than one type.
 fn global_type_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -390,15 +385,10 @@ fn global_type_errors<TProfile: CompilationProfile>(
         })
 }
 
-/// The text around a selection, which decides how a quick fix may edit it.
 #[derive(Clone, Copy)]
 struct Surroundings<'a> {
-    /// The text of the literal.
     text: &'a str,
-    /// The set whose names a new selection cannot have. `None` for a selection
-    /// with an alias and for the `fn` of a literal.
     set: Option<&'a SelectionSet>,
-    /// The items that did not parse after the selection.
     extra: Option<&'a WithSpan<UnparsedChunkItems>>,
 }
 
@@ -434,11 +424,18 @@ fn validate_loadable<TProfile: CompilationProfile>(
             report,
         );
     });
-    duplicate_argument_definition_errors(scope.owner, scope.variables, list)
-        .map(|(error, _)| error)
-        .chain(literal_argument_name_errors(list))
-        .chain(generic_global_errors(list, scope.type_parameters))
-        .for_each(&mut *report);
+    let enclosing = scope.variables.iter().map(|variable| variable.name);
+    parameter_errors(
+        scope.owner.reference(),
+        enclosing,
+        scope.type_parameters,
+        selectable_parameters(scope.type_parameters, list).as_slice(),
+    )
+    .into_iter()
+    .filter_map(|(part, message)| {
+        Diagnostic::new(message, span_of_parameter(list?, part)?).wrap_some()
+    })
+    .for_each(&mut *report);
     check_parameter_directives(db, client, list, report);
     let Ok(selection) = loadable.selection.as_ref() else {
         return;
@@ -477,8 +474,6 @@ fn undeclared_variable_errors(
     });
 }
 
-/// Reports each parameter and each type parameter of a `fn` that nothing
-/// in the literal uses.
 fn unused_parameter_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     text: &str,
@@ -519,7 +514,6 @@ fn unused_parameter_errors<TProfile: CompilationProfile>(
     });
 }
 
-/// A use of a name that the list declares twice counts for both.
 fn unused_names<TName: Copy + Ord>(
     names: impl Iterator<Item = WithSpan<TName>>,
     used: &BTreeSet<Span>,
@@ -531,8 +525,6 @@ fn unused_names<TName: Copy + Ord>(
     })
 }
 
-/// The error of `@provided` on an entity that has a type from its iso call, or
-/// for which the host language has no type.
 fn provided_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -555,7 +547,6 @@ fn provided_error<TProfile: CompilationProfile>(
     Diagnostic::new(message, LiteralSpan(directive.location)).wrap_some()
 }
 
-/// The error of a declaration that is not the first definition of its name.
 fn duplicate_entity_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -570,8 +561,6 @@ fn duplicate_entity_error<TProfile: CompilationProfile>(
     earlier_entity_error(db, message, first, LiteralSpan(name.location))
 }
 
-/// The error `message` of a declaration, with the place of the definition
-/// `earlier`.
 fn earlier_entity_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     message: String,
@@ -595,8 +584,6 @@ fn earlier_entity_error<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The definitions of entities whose names are `name` when case is ignored, in
-/// their order. Empty when no entity has such a name that differs from `name`.
 pub fn entities_ignoring_case<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -613,9 +600,6 @@ pub fn entities_ignoring_case<TProfile: CompilationProfile>(
         .map(|(definition, name)| (name.dereference(), definition.dereference()))
 }
 
-/// The definitions of fields on `entity` whose names are `name` when case is
-/// ignored, in the order of the project. Empty when the project writes `name`
-/// in no other case. A field whose parent does not resolve is left out.
 pub fn fields_ignoring_case<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -643,8 +627,6 @@ pub fn fields_ignoring_case<TProfile: CompilationProfile>(
         .map(|((id, _, _), key)| (key, id))
 }
 
-/// The error of a declaration whose name differs only in case from the name of
-/// an earlier definition.
 fn entity_case_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -658,9 +640,6 @@ fn entity_case_error<TProfile: CompilationProfile>(
     earlier_entity_error(db, message, earlier, LiteralSpan(name.location))
 }
 
-/// The errors of the definition of `name` on `parent` in `literal`, when an
-/// earlier definition has its name, or a name on the same entity that differs
-/// only in case.
 fn repeated_definition_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -706,7 +685,6 @@ fn repeated_definition_errors<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The definition of the selectable `name` in `literal`.
 fn earlier_selectable<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -754,18 +732,6 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     }
     let owner = SelectionOwner::Field(declaration);
     let variables = declaration.variable_definitions.as_ref();
-    duplicate_argument_definition_errors(owner, &[], variables).for_each(|(error, annotation)| {
-        problems.push(error);
-        let _ = resolve_type_with(
-            db,
-            client,
-            parameters.as_slice(),
-            annotation,
-            &mut |error| problems.push(error),
-        );
-    });
-    problems.extend(literal_argument_name_errors(variables));
-    problems.extend(generic_global_errors(variables, parameters.as_slice()));
     let Some(selection_set) = declaration.selection_set.as_ref() else {
         return problems.into_iter();
     };
@@ -821,64 +787,6 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
         });
     }
     problems.into_iter()
-}
-
-/// The names of `enclosing` count as declared.
-fn duplicate_argument_definition_errors<'a>(
-    owner: SelectionOwner<'a>,
-    enclosing: &[ArgumentDefinition],
-    variables: Option<&'a WithSpan<VariableDeclarationList>>,
-) -> impl Iterator<Item = (Diagnostic<LiteralSpan>, &'a WithSpan<TypeAnnotation>)> + use<'a> {
-    let mut seen = enclosing
-        .iter()
-        .map(|definition| definition.name)
-        .collect::<BTreeSet<_>>();
-    parsed_variables(variables).filter_map(move |variable| {
-        let name = variable.item.name.reference();
-        let DuplicateKey(duplicate) = insert_into_set_if_unique(&mut seen, name.item.0).err()?;
-        let message = format!("`{owner}` declares `{duplicate}` more than once.");
-        (
-            Diagnostic::new(message, LiteralSpan(name.location)),
-            variable.item.type_.reference(),
-        )
-            .wrap_some()
-    })
-}
-
-fn literal_argument_name_errors(
-    variables: Option<&WithSpan<VariableDeclarationList>>,
-) -> impl Iterator<Item = Diagnostic<LiteralSpan>> + '_ {
-    parsed_variables(variables).filter_map(|variable| {
-        let name = variable.item.name;
-        variable_name_error(name.item.0)
-            .map(|message| Diagnostic::new(message, LiteralSpan(name.location)))
-    })
-}
-
-/// Reports each parameter with `@global` whose type contains one of
-/// `type_parameters`. A page has one value for each global, so the type of a
-/// global cannot depend on a selection or a call.
-fn generic_global_errors(
-    parameters: Option<&WithSpan<VariableDeclarationList>>,
-    type_parameters: &Slice<TypeParameterName>,
-) -> impl Iterator<Item = Diagnostic<LiteralSpan>> {
-    parsed_variables(parameters)
-        .filter(|parameter| matches!(is_global(parameter.item.reference()), Ok(true)))
-        .filter_map(|parameter| {
-            let annotation = parameter.item.type_.reference();
-            let type_parameter = type_parameters
-                .iter()
-                .copied()
-                .find(|name| mentions(annotation.item.reference(), name.dereference()))?;
-            Diagnostic::new(
-                format!(
-                    "`{}` has the directive `@global`, so its type cannot contain the type parameter `{type_parameter}`.",
-                    parameter.item.name.item.0
-                ),
-                LiteralSpan(annotation.location),
-            )
-            .wrap_some()
-        })
 }
 
 fn check_parameter_directives<TProfile: CompilationProfile>(
@@ -948,8 +856,6 @@ fn repeated_name_errors(
     });
 }
 
-/// Checks the names, the aliases, the directives and the patterns of the arms
-/// in `body`, but not what a field in it selects.
 fn check_names_in_body<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -1002,7 +908,6 @@ fn check_names_in_item<TProfile: CompilationProfile>(
     }
 }
 
-/// Checks the alias and the directives of `selection`, but not what it selects.
 fn check_alias_and_directives<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -1027,7 +932,6 @@ fn check_alias_and_directives<TProfile: CompilationProfile>(
     }
 }
 
-/// The set, with or without `fn` in front of it.
 fn selected_set(item: &SelectionItem) -> Option<&SelectionSet> {
     match item {
         SelectionItem::SelectionSet(set) => set.wrap_some(),
@@ -1272,8 +1176,6 @@ fn validate_body<TProfile: CompilationProfile>(
     check_coverage(arms.with_span(body.location), variants, report);
 }
 
-/// Reports each arm that repeats a variant and each wildcard in front of
-/// another arm.
 fn arm_errors(
     literal: LiteralId,
     arms: &MatchArms,
@@ -1318,9 +1220,6 @@ fn arm_errors(
         });
 }
 
-/// Reports each variant without an arm. Reports the wildcard if no variant is
-/// left for it, unless another arm follows it. Reports nothing if text of the
-/// arms or of the variants did not parse.
 fn check_coverage(
     arms: WithSpan<&MatchArms>,
     variants: &MemberNames<VariantName, Option<()>>,

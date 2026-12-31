@@ -10,10 +10,10 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
-    ClientId, CompilationProfile, DisposableDirectiveSet, EmptyDirectiveSet, Entity, Field,
-    FieldOwner, FieldParameter, FileSpan, HostLanguage, IsoLiteralExtraction, IsoType, IsographDb,
-    LiteralSpan, ParameterSource, Plugin, PluginExport, PluginFile,
-    SelectableDeclarationDirectiveSet, SourcePosition, Struct, WithFiles, file_contents,
+    ClientId, CompilationProfile, DisposableDirectiveSet, EmptyDirectiveSet, Entity, EntityBody,
+    Field, FieldOwner, FieldParameter, FileSpan, HostLanguage, IsoLiteralExtraction, IsoType,
+    IsographDb, LiteralSpan, Member, ParameterSource, Plugin, PluginExport, PluginFile,
+    SelectableDeclarationDirectiveSet, SourcePosition, Struct, Variant, WithFiles, file_contents,
     plugin_file, written_description, written_source,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
@@ -271,35 +271,53 @@ fn directive_set(is_disposable: Option<()>) -> SelectableDeclarationDirectiveSet
 }
 
 fn entity_of_literal(declaration: &Declaration, entity: &EntityDeclaration) -> Entity {
-    let Some(body) = entity.body.as_ref() else {
-        return Entity::Opaque(declaration.export(functions().reference()));
-    };
-    match body.as_ref().expect(PARSES).item.reference() {
-        isograph_parser::EntityBody::Wrapper(_) => panic!("a plugin cannot define a wrapper"),
-        isograph_parser::EntityBody::Record(record) => {
-            let mut id = None;
-            let mut members = BTreeMap::new();
-            for key in items_that_parsed(&record.0) {
-                let key = key.item.reference();
-                let type_ = iso_type(&[], key.type_.item.reference());
-                match has_directive(key.directive_set.as_ref(), "id") {
-                    Some(()) => id = (key.key.item.0, type_).wrap_some(),
-                    None => {
-                        members.insert(key.key.item.0, type_);
+    let list = entity.type_parameters.as_ref();
+    let type_parameters =
+        type_parameters(list.map(|list| list.as_ref().expect(PARSES).item.reference()));
+    let scope = type_parameters.as_slice();
+    let body = match entity.body.as_ref() {
+        None => EntityBody::Opaque(declaration.export(functions().reference())),
+        Some(body) => match body.as_ref().expect(PARSES).item.reference() {
+            isograph_parser::EntityBody::Wrapper(payload) => {
+                EntityBody::Wrapper(wrapped_type(scope, payload))
+            }
+            isograph_parser::EntityBody::Record(record) => {
+                let mut id = None;
+                let mut members = BTreeMap::new();
+                for key in items_that_parsed(&record.0) {
+                    let key = key.item.reference();
+                    let member = Member {
+                        type_: iso_type(scope, key.type_.item.reference()),
+                        description: written_description(key.directive_set.as_ref()),
+                    };
+                    match has_directive(key.directive_set.as_ref(), "id") {
+                        Some(()) => id = (key.key.item.0, member).wrap_some(),
+                        None => {
+                            members.insert(key.key.item.0, member);
+                        }
                     }
                 }
+                EntityBody::Struct(Struct { id, members })
             }
-            Entity::Struct(Struct { id, members })
-        }
-        isograph_parser::EntityBody::Enum(variants) => {
-            let variants = items_that_parsed(&variants.0).map(|variant| {
-                let variant = variant.item.reference();
-                let payload = variant.payload.as_ref();
-                let payload = payload.map(|payload| wrapped_type(&[], payload.item.reference()));
-                (variant.name.item.0, payload)
-            });
-            Entity::Enum(variants.collect())
-        }
+            isograph_parser::EntityBody::Enum(variants) => {
+                let variants = items_that_parsed(&variants.0).map(|variant| {
+                    let variant = variant.item.reference();
+                    let payload = variant.payload.as_ref();
+                    let definition = Variant {
+                        payload: payload
+                            .map(|payload| wrapped_type(scope, payload.item.reference())),
+                        description: written_description(variant.directive_set.as_ref()),
+                    };
+                    (variant.name.item.0, definition)
+                });
+                EntityBody::Enum(variants.collect())
+            }
+        },
+    };
+    Entity {
+        description: written_description(entity.directive_set.as_ref()),
+        type_parameters,
+        body,
     }
 }
 
@@ -325,6 +343,7 @@ fn field_of_literal(declaration: &Declaration, field: &SelectableDeclaration) ->
                     Some(()) => ParameterSource::Global,
                     None => ParameterSource::Caller,
                 },
+                description: written_description(directives),
             }
         });
     let target = field.target_type.as_ref();

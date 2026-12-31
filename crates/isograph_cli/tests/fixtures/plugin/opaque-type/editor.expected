@@ -1,0 +1,76 @@
+src/page.ts:02:09 Root
+  entity **Root**
+  
+  The start of an application. A `fn` literal selects a field of `Root`.
+  defined at <project>/__isograph/sources/built_ins.iso:33:8
+src/page.ts:02:14 Page
+  `field Root.Page(voice: Voice)`
+  defined at <project>/src/page.ts:2:14
+src/page.ts:02:19 voice
+  `voice: Voice`
+  defined at <project>/src/page.ts:2:19
+src/page.ts:02:26 Voice
+  entity **Voice**
+  defined at <project>/a.ts:1:34
+src/page.ts:03:05 voice
+  field **Root.voice**: **Voice**
+  defined at <project>/a.ts:3:38
+src/page.ts:03:13 play
+  field **Voice.play**
+  defined at <project>/a.ts:6:38
+src/page.ts:04:05 hear
+  `field Root.hear(voice: Voice)`
+  defined at <project>/a.ts:4:37
+src/page.ts:04:10 voice
+  `voice: Voice`
+  
+  parameter of `Root.hear`: `voice: Voice`
+  defined at <project>/src/page.ts:2:19
+src/page.ts:05:05 boxed
+  field **Root.boxed**: **Box<String>**
+  defined at <project>/a.ts:5:38
+src/page.ts:05:13 get
+  field **Box.get**
+  
+  `T` is `String`
+  defined at <project>/a.ts:7:41
+src/page.ts:08:34 Voice
+  entity **Voice**
+  defined at <project>/a.ts:1:34
+src/page.ts:08:40 Louder
+  `field Voice.Louder(other: Voice)`
+  defined at <project>/src/page.ts:8:40
+src/page.ts:08:47 other
+  `other: Voice`
+  defined at <project>/src/page.ts:8:47
+src/page.ts:08:54 Voice
+  entity **Voice**
+  defined at <project>/a.ts:1:34
+src/page.ts:09:06 fn
+  ```iso
+  fn(voice: Voice)
+  ```
+  
+  ```ts
+  (globals: {
+  }, voice: Voice) => ItemCleanupPair<Root__Page__output_type>
+  ```
+  
+  Each call constructs its own values. The caller runs the cleanup.
+  
+  Generated file: [__isograph/loadables/03af25566b28e35f/loadable.ts](file://<project>/__isograph/loadables/03af25566b28e35f/loadable.ts)
+  The compiler writes it when the project has no errors.
+src/page.ts:09:09 voice
+  `voice: Voice`
+  defined at <project>/src/page.ts:9:9
+src/page.ts:09:16 Voice
+  entity **Voice**
+  defined at <project>/a.ts:1:34
+src/page.ts:09:26 Page
+  `field Root.Page(voice: Voice)`
+  defined at <project>/src/page.ts:2:14
+src/page.ts:09:31 voice
+  `voice: Voice`
+  
+  parameter of `Root.Page`: `voice: Voice`
+  defined at <project>/src/page.ts:9:9

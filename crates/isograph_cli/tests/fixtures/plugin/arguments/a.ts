@@ -1,0 +1,14 @@
+iso(`struct PetId(String)`);
+iso(`struct Filter { name: Option<String>, size: Size, tags: Array<String> }`);
+iso(`enum Size { Small, Large(Number) }`);
+export const none = iso(`field Root.none`)(read);
+export const text = iso(`field Root.text(value: String)`)(read);
+export const number = iso(`field Root.number(value: Number)`)(read);
+export const boolean = iso(`field Root.boolean(value: Boolean)`)(read);
+export const wrapper = iso(`field Root.wrapper(value: PetId)`)(read);
+export const record = iso(`field Root.record(value: Filter)`)(read);
+export const list = iso(`field Root.list(value: Array<String>)`)(read);
+export const maybe = iso(`field Root.maybe(value: Option<PetId>)`)(read);
+export const variant = iso(`field Root.variant(value: Size)`)(read);
+export const unit = iso(`field Root.unit(value: Unit)`)(read);
+export const several = iso(`field Root.several(b: String, a: Number, c: PetId)`)(read);

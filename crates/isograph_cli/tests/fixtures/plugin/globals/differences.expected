@@ -1,0 +1,3 @@
+__isograph/types.ts
+  - export type Cache = typeof Cache__entity;
+  + export type Cache = Cache__entity;

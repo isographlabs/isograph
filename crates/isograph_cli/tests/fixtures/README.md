@@ -5,10 +5,11 @@ Each folder here has one kind of fixtures, and each folder in it is a case.
 - [`lsp`](lsp/README.md) has the requests of an editor and the responses of the language server.
 - `compile` has projects and what `isograph compile` does with them.
 - `format` has projects and what `isograph format` does with them.
+- `plugin` has definitions that are compiled once as literals of a project and once as definitions of a plugin, and the differences.
 
 ## Projects
 
-A case of `compile` or `format` is a project, with the paths that its files have in a real project. The project can have a file `isograph.config.json`. Without this file, `src/**` are its source files. The test copies the project to a temporary folder and runs the command there. A path in an expected file has `/` between its names on every system, and `<project>` stands for the temporary folder.
+A case of `compile`, `format` or `plugin` is a project, with the paths that its files have in a real project. The project can have a file `isograph.config.json`. Without this file, `src/**` are its source files. The test copies the project to a temporary folder and runs the command there. A path in an expected file has `/` between its names on every system, and `<project>` stands for the temporary folder.
 
 ## Compile fixtures
 
@@ -53,6 +54,23 @@ struct User {
 
 1 error
 ```
+
+## Plugin fixtures
+
+A case has the files `a.ts` and `b.ts`, or only `a.ts`, and the files of the project in `src`. The test compiles it twice. The first time, `a.ts` and `b.ts` are source files of the project, so their literals define the types and fields. The second time, they are the files of the plugins `a` and `b`, which define the same.
+
+- `compile.expected` is the text that `isograph compile` prints with the plugins.
+- `editor.expected` has the hover and the definition of each identifier in `src` with the plugins.
+- `differences.expected` has each line that only one version has, after `-` for the literals and after `+` for the plugins. It compares the text of `isograph compile`, the generated files, and the hover, the definition and the completion at each identifier in `src`. The file is empty if a plugin and a literal give the same result.
+
+These differences are right and are in the expected files:
+
+- A variant of a plugin has no definition to go to, because a plugin cannot return its place.
+- An opaque type of a plugin is the exported type. An opaque type of a literal is the type of the exported value.
+- An error in a definition of a plugin is at the plugin in the config, because the definition has no place in a literal.
+- Go to Definition of a literal with `@source` goes to the literal, and that of a plugin to the place that the plugin returns.
+
+The test leaves out `iso.ts` and the files in `plugins`, and also `param_type.ts` and `parameters_type.ts` of a field in `a.ts` or `b.ts`, because they have the types for the function of a literal.
 
 ## Format fixtures
 

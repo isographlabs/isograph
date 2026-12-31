@@ -1,0 +1,222 @@
+src/page.ts:5:11: Field `Pet.missing` is not defined.
+export const Page = iso(`
+  field Root.Page(text: String) {
+    pet { missing, nam }
+          ^^^^^^^
+    a: pet("p1") { name }
+    b: find { name }
+
+src/page.ts:5:20: Field `Pet.nam` is not defined.
+export const Page = iso(`
+  field Root.Page(text: String) {
+    pet { missing, nam }
+                   ^^^
+    a: pet("p1") { name }
+    b: find { name }
+
+src/page.ts:6:12: Too many arguments for `Root.pet`. Expected 0, got 1.
+  field Root.Page(text: String) {
+    pet { missing, nam }
+    a: pet("p1") { name }
+           ^^^^
+    b: find { name }
+    c: find("p1") { name }
+
+src/page.ts:7:8: Missing argument `id` for `Root.find`.
+    pet { missing, nam }
+    a: pet("p1") { name }
+    b: find { name }
+       ^^^^
+    c: find("p1") { name }
+    d: find(PetId(3)) { name }
+
+src/page.ts:8:13: A value of type `String` does not fit `PetId`.
+    a: pet("p1") { name }
+    b: find { name }
+    c: find("p1") { name }
+            ^^^^
+    d: find(PetId(3)) { name }
+    e: find(text) { name }
+
+src/page.ts:9:19: A value of type `Number` does not fit `String`.
+    b: find { name }
+    c: find("p1") { name }
+    d: find(PetId(3)) { name }
+                  ^
+    e: find(text) { name }
+    f: find(PetId("p1"), 3) { name }
+
+src/page.ts:10:13: `Root.find` expects `PetId`, but `Root.Page` declares `text` as `String`.
+    c: find("p1") { name }
+    d: find(PetId(3)) { name }
+    e: find(text) { name }
+            ^^^^
+    f: find(PetId("p1"), 3) { name }
+    text { name }
+
+src/page.ts:11:26: Too many arguments for `Root.find`. Expected 1, got 2.
+    d: find(PetId(3)) { name }
+    e: find(text) { name }
+    f: find(PetId("p1"), 3) { name }
+                         ^
+    text { name }
+    g: feel(Mood.Sad)
+
+src/page.ts:12:10: Field `Root.text` has no target to select into.
+    e: find(text) { name }
+    f: find(PetId("p1"), 3) { name }
+    text { name }
+         ^^^^^^^^
+    g: feel(Mood.Sad)
+    h: feel(Mood.Hungry)
+
+src/page.ts:13:18: `Mood` declares no variant `Sad`.
+    f: find(PetId("p1"), 3) { name }
+    text { name }
+    g: feel(Mood.Sad)
+                 ^^^
+    h: feel(Mood.Hungry)
+    i: feel(Mood.Happy(3))
+
+src/page.ts:14:13: `Mood.Hungry` takes one value, so it is written `Mood.Hungry(<value>)`.
+    text { name }
+    g: feel(Mood.Sad)
+    h: feel(Mood.Hungry)
+            ^^^^^^^^^^^
+    i: feel(Mood.Happy(3))
+    j: filter(Filter { name: "a" })
+
+src/page.ts:15:13: `Mood.Happy` takes no payload, so its value is written `Mood.Happy`.
+    g: feel(Mood.Sad)
+    h: feel(Mood.Hungry)
+    i: feel(Mood.Happy(3))
+            ^^^^^^^^^^^^^
+    j: filter(Filter { name: "a" })
+    k: filter(Filter { name: "a", age: 3, size: 3 })
+
+src/page.ts:16:15: This record does not write the key `age`.
+    h: feel(Mood.Hungry)
+    i: feel(Mood.Happy(3))
+    j: filter(Filter { name: "a" })
+              ^^^^^^^^^^^^^^^^^^^^
+    k: filter(Filter { name: "a", age: 3, size: 3 })
+    match mood { Happy => {} }
+
+src/page.ts:17:43: The constructor of this record declares no key `size`.
+    i: feel(Mood.Happy(3))
+    j: filter(Filter { name: "a" })
+    k: filter(Filter { name: "a", age: 3, size: 3 })
+                                          ^^^^
+    match mood { Happy => {} }
+    mood2: match mood { Happy => {}, Hungry => {}, Sad => {} }
+
+src/page.ts:18:16: This match needs an arm for `Hungry`.
+    j: filter(Filter { name: "a" })
+    k: filter(Filter { name: "a", age: 3, size: 3 })
+    match mood { Happy => {} }
+               ^^^^^^^^^^^^^^^
+    mood2: match mood { Happy => {}, Hungry => {}, Sad => {} }
+    pet
+
+src/page.ts:19:52: `Mood` declares no variant `Sad`.
+    k: filter(Filter { name: "a", age: 3, size: 3 })
+    match mood { Happy => {} }
+    mood2: match mood { Happy => {}, Hungry => {}, Sad => {} }
+                                                   ^^^
+    pet
+    pet { name }
+
+src/page.ts:20:5: `pet` is already selected here. Give one of them an alias, like `other: pet`.
+    match mood { Happy => {} }
+    mood2: match mood { Happy => {}, Hungry => {}, Sad => {} }
+    pet
+    ^^^
+    pet { name }
+    l: get<Missing>(3)
+
+src/page.ts:5:5: The first selection.
+export const Page = iso(`
+  field Root.Page(text: String) {
+    pet { missing, nam }
+    ^^^
+    a: pet("p1") { name }
+    b: find { name }
+
+src/page.ts:21:5: `pet` is already selected here. Give one of them an alias, like `other: pet`.
+    mood2: match mood { Happy => {}, Hungry => {}, Sad => {} }
+    pet
+    pet { name }
+    ^^^
+    l: get<Missing>(3)
+    m: cached(3)
+
+src/page.ts:5:5: The first selection.
+export const Page = iso(`
+  field Root.Page(text: String) {
+    pet { missing, nam }
+    ^^^
+    a: pet("p1") { name }
+    b: find { name }
+
+src/page.ts:22:12: Entity `Missing` is not defined.
+    pet
+    pet { name }
+    l: get<Missing>(3)
+           ^^^^^^^
+    m: cached(3)
+    edge { onEdge }
+
+src/page.ts:23:15: Too many arguments for `Root.cached`. Expected 0, got 1.
+    pet { name }
+    l: get<Missing>(3)
+    m: cached(3)
+              ^
+    edge { onEdge }
+  }
+
+src/page.ts:24:12: Field `Edge<String>.onEdge` is not defined.
+    l: get<Missing>(3)
+    m: cached(3)
+    edge { onEdge }
+           ^^^^^^
+  }
+`)(read);
+
+src/page.ts:27:55: Entity `Petid` is not defined.
+  }
+`)(read);
+export const onMissing = iso(`field Pet.onMissing(id: Petid, edge: Edge, two: Edge<Pet, Pet>)`)(read);
+                                                      ^^^^^
+iso(`fn() => Page`);
+iso(`fn() => missing`);
+
+src/page.ts:27:68: Wrong number of type arguments: `Edge` takes 1, and this type passes 0.
+  }
+`)(read);
+export const onMissing = iso(`field Pet.onMissing(id: Petid, edge: Edge, two: Edge<Pet, Pet>)`)(read);
+                                                                   ^^^^
+iso(`fn() => Page`);
+iso(`fn() => missing`);
+
+src/page.ts:27:79: Wrong number of type arguments: `Edge` takes 1, and this type passes 2.
+  }
+`)(read);
+export const onMissing = iso(`field Pet.onMissing(id: Petid, edge: Edge, two: Edge<Pet, Pet>)`)(read);
+                                                                              ^^^^^^^^^^^^^^
+iso(`fn() => Page`);
+iso(`fn() => missing`);
+
+src/page.ts:28:14: Missing argument `text` for `Root.Page`.
+`)(read);
+export const onMissing = iso(`field Pet.onMissing(id: Petid, edge: Edge, two: Edge<Pet, Pet>)`)(read);
+iso(`fn() => Page`);
+             ^^^^
+iso(`fn() => missing`);
+
+src/page.ts:29:14: Field `Root.missing` is not defined.
+export const onMissing = iso(`field Pet.onMissing(id: Petid, edge: Edge, two: Edge<Pet, Pet>)`)(read);
+iso(`fn() => Page`);
+iso(`fn() => missing`);
+             ^^^^^^^
+
+26 errors

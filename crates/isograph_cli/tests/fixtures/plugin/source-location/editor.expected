@@ -1,0 +1,44 @@
+src/page.ts:03:09 Root
+  entity **Root**
+  
+  The start of an application. A `fn` literal selects a field of `Root`.
+  defined at <project>/__isograph/sources/built_ins.iso:33:8
+src/page.ts:03:14 Page
+  field **Root.Page**
+  defined at <project>/src/page.ts:3:14
+src/page.ts:04:05 pet
+  field **Root.pet**: **Pet**
+  defined at <project>/schema.graphql:5:3
+src/page.ts:04:11 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:3:5
+src/page.ts:04:17 age
+  field **Pet.age**: **Number**
+  defined at <project>/a.ts:4:5
+src/page.ts:05:05 show
+  `field Root.show(mood: Mood)`
+  defined at <project>/a.ts:11:37
+src/page.ts:05:10 Mood
+  enum **Mood**
+  
+  parameter of `Root.show`: `mood: Mood`
+  defined at <project>/schema.graphql:1:1
+src/page.ts:05:15 Happy
+  variant **Happy** of `Mood`
+src/page.ts:08:06 fn
+  ```iso
+  fn()
+  ```
+  
+  ```ts
+  (globals: {
+  }) => ItemCleanupPair<Root__Page__output_type>
+  ```
+  
+  Each call constructs its own values. The caller runs the cleanup.
+  
+  Generated file: [__isograph/loadables/7dcb5122cc1a4012/loadable.ts](file://<project>/__isograph/loadables/7dcb5122cc1a4012/loadable.ts)
+  The compiler writes it when the project has no errors.
+src/page.ts:08:14 Page
+  field **Root.Page**
+  defined at <project>/src/page.ts:3:14

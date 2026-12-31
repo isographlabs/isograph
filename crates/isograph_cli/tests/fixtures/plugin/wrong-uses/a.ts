@@ -1,0 +1,15 @@
+iso(`struct PetId(String)`);
+iso(`struct Pet { name: String }`);
+iso(`struct Filter { name: String, age: Number }`);
+iso(`struct Edge<T> { node: T }`);
+iso(`enum Mood { Happy, Hungry(String) }`);
+export const pet = iso(`field Root.pet to Pet`)(read);
+export const find = iso(`field Root.find(id: PetId) to Pet`)(read);
+export const text = iso(`field Root.text`)(read);
+export const mood = iso(`field Root.mood to Mood`)(read);
+export const feel = iso(`field Root.feel(mood: Mood)`)(read);
+export const filter = iso(`field Root.filter(filter: Filter)`)(read);
+export const get = iso(`field Root.get<T>(value: T)`)(read);
+export const cached = iso(`field Root.cached(size: Number @global)`)(read);
+export const edge = iso(`field Root.edge to Edge<String>`)(read);
+export const onEdge = iso(`field Edge<Pet>.onEdge`)(read);

@@ -11,8 +11,8 @@ use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
     Addition, ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText,
-    EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, HostLanguage, IsoType,
-    IsographDb, LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin, PluginFile,
+    EmptyDirectiveSet, Entity, EntityBody, Field, FieldOwner, FieldParameter, HostLanguage,
+    IsoType, IsographDb, LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin, PluginFile,
     PluginStep, SelectableDeclarationDirectiveSet, SelectableFunction, StepIndex, WithFiles,
     field_function, reached_plans, selected_plugin_fields,
 };
@@ -71,6 +71,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                 name: name.intern().to(),
                 type_: IsoType::Entity(type_),
                 source,
+                description: None,
             }
             .wrap_some()
         });
@@ -106,8 +107,16 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             return None.wrap_ok();
         };
         let file = file(type_);
+        let type_parameter = config.get(format!("parameter {name}").as_str());
+        let type_parameters = type_parameter
+            .into_iter()
+            .map(|(name, _)| name.intern().to());
         WithFiles {
-            value: Entity::Opaque(file.export(type_.0.as_str())),
+            value: Entity {
+                description: None,
+                type_parameters: type_parameters.collect(),
+                body: EntityBody::Opaque(file.export(type_.0.as_str())),
+            },
             files: file.wrap_vec(),
         }
         .wrap_some()
@@ -2215,6 +2224,19 @@ fn an_opaque_entity_of_a_plugin_is_a_type_that_a_file_of_the_plugin_exports() {
         "import type { Dark as Theme__entity } from './plugins/test/Dark';",
     );
     position(types, "export type Theme = Theme__entity;");
+}
+
+#[test]
+fn an_opaque_entity_of_a_plugin_passes_its_type_parameters_to_the_type() {
+    let db = project_with_plugin(
+        r#"{ "opaque Stream": ["Stream", ""], "parameter Stream": ["Item", ""] }"#,
+        "",
+    );
+    let artifacts = artifacts_of(db.reference());
+    position(
+        text_at(artifacts.as_slice(), "types.ts"),
+        "export type Stream<Item> = Stream__entity<Item>;",
+    );
 }
 
 #[test]

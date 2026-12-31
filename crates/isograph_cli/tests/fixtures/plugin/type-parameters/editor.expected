@@ -1,0 +1,185 @@
+src/page.ts:02:09 Root
+  entity **Root**
+  
+  The start of an application. A `fn` literal selects a field of `Root`.
+  defined at <project>/__isograph/sources/built_ins.iso:33:8
+src/page.ts:02:14 Page
+  field **Root.Page**
+  defined at <project>/src/page.ts:2:14
+src/page.ts:03:05 edges
+  field **Root.edges**: **Edge<Pet>**
+  defined at <project>/a.ts:6:38
+src/page.ts:04:07 node
+  field **Edge.node**: **Pet**
+  
+  `T` is `Pet`
+  defined at <project>/a.ts:1:23
+src/page.ts:04:14 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:5:19
+src/page.ts:05:13 next
+  field **Edge.next**: **Option<Edge<Pet>>**
+  
+  `T` is `Pet`
+  defined at <project>/a.ts:1:32
+src/page.ts:06:09 Some
+  variant **Some** of `Option<Edge<Pet>>`, with a payload of type `Edge<Pet>`
+  defined at <project>/__isograph/sources/built_ins.iso:23:3
+src/page.ts:06:19 node
+  field **Edge.node**: **Pet**
+  
+  `T` is `Pet`
+  defined at <project>/a.ts:1:23
+src/page.ts:06:26 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:5:19
+src/page.ts:06:34 label
+  field **Edge.label**
+  
+  `T` is `Pet`
+  defined at <project>/a.ts:11:44
+src/page.ts:07:09 None
+  variant **None** of `Option<Edge<Pet>>`
+  defined at <project>/__isograph/sources/built_ins.iso:22:3
+src/page.ts:09:07 all
+  field **Edge.all**: **Array<Pet>**
+  
+  `T` is `Pet`
+  defined at <project>/a.ts:1:55
+src/page.ts:09:13 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:5:19
+src/page.ts:10:07 label
+  field **Edge.label**
+  
+  `T` is `Pet`
+  defined at <project>/a.ts:11:44
+src/page.ts:12:05 numbers
+  field **Root.numbers**: **Edge<Number>**
+  defined at <project>/a.ts:7:40
+src/page.ts:12:15 node
+  field **Edge.node**: **Number**
+  
+  `T` is `Number`
+  defined at <project>/a.ts:1:23
+src/page.ts:13:11 reply
+  field **Root.reply**: **Reply<Pet, Number>**
+  defined at <project>/a.ts:8:38
+src/page.ts:14:07 Yes
+  variant **Yes** of `Reply<Pet, Number>`, with a payload of type `Pet`
+src/page.ts:14:16 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:5:19
+src/page.ts:15:07 No
+  variant **No** of `Reply<Pet, Number>`, with a payload of type `Number`
+src/page.ts:16:07 Both
+  variant **Both** of `Reply<Pet, Number>`, with a payload of type `Pair<Pet, Number>`
+src/page.ts:16:17 left
+  field **Pair.left**: **Pet**
+  
+  `A` is `Pet`
+  
+  `B` is `Number`
+  defined at <project>/a.ts:2:26
+src/page.ts:16:24 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:5:19
+src/page.ts:16:32 right
+  field **Pair.right**: **Number**
+  
+  `A` is `Pet`
+  
+  `B` is `Number`
+  defined at <project>/a.ts:2:35
+src/page.ts:18:05 a
+  `field Root.send(reply: Reply<String, Number>)`
+  defined at <project>/a.ts:9:37
+src/page.ts:18:08 send
+  `field Root.send(reply: Reply<String, Number>)`
+  defined at <project>/a.ts:9:37
+src/page.ts:18:13 Reply
+  enum **Reply**
+  
+  parameter of `Root.send`: `reply: Reply<String, Number>`
+  defined at <project>/a.ts:4:11
+src/page.ts:18:19 String
+  entity **String**
+  
+  A piece of text.
+  defined at <project>/__isograph/sources/built_ins.iso:44:8
+src/page.ts:18:27 Number
+  entity **Number**
+  
+  A 64-bit floating-point number.
+  defined at <project>/__isograph/sources/built_ins.iso:15:8
+src/page.ts:18:35 Yes
+  variant **Yes** of `Reply<String, Number>`, with a payload of type `String`
+src/page.ts:18:40 yes
+  `String`
+src/page.ts:19:05 b
+  `field Root.send(reply: Reply<String, Number>)`
+  defined at <project>/a.ts:9:37
+src/page.ts:19:08 send
+  `field Root.send(reply: Reply<String, Number>)`
+  defined at <project>/a.ts:9:37
+src/page.ts:19:13 Reply
+  enum **Reply**
+  
+  parameter of `Root.send`: `reply: Reply<String, Number>`
+  defined at <project>/a.ts:4:11
+src/page.ts:19:19 No
+  variant **No** of `Reply<Y, N>`, with a payload of type `N`
+src/page.ts:20:05 c
+  `field Root.send(reply: Reply<String, Number>)`
+  defined at <project>/a.ts:9:37
+src/page.ts:20:08 send
+  `field Root.send(reply: Reply<String, Number>)`
+  defined at <project>/a.ts:9:37
+src/page.ts:20:13 Reply
+  enum **Reply**
+  
+  parameter of `Root.send`: `reply: Reply<String, Number>`
+  defined at <project>/a.ts:4:11
+src/page.ts:20:19 Both
+  variant **Both** of `Reply<Y, N>`, with a payload of type `Pair<Y, N>`
+src/page.ts:20:24 Pair
+  struct **Pair**
+  defined at <project>/a.ts:2:13
+src/page.ts:20:31 left
+  key **left** of `Pair<A, B>`, of type `A`
+  defined at <project>/a.ts:2:26
+src/page.ts:20:38 yes
+  `String`
+src/page.ts:20:44 right
+  key **right** of `Pair<A, B>`, of type `B`
+  defined at <project>/a.ts:2:35
+src/page.ts:21:05 d
+  `field Root.wrap(box: Box<String>)`
+  defined at <project>/a.ts:10:37
+src/page.ts:21:08 wrap
+  `field Root.wrap(box: Box<String>)`
+  defined at <project>/a.ts:10:37
+src/page.ts:21:13 Box
+  struct **Box**
+  
+  parameter of `Root.wrap`: `box: Box<String>`
+  defined at <project>/a.ts:3:13
+src/page.ts:21:18 yes
+  `String`
+src/page.ts:24:06 fn
+  ```iso
+  fn()
+  ```
+  
+  ```ts
+  (globals: {
+  }) => ItemCleanupPair<Root__Page__output_type>
+  ```
+  
+  Each call constructs its own values. The caller runs the cleanup.
+  
+  Generated file: [__isograph/loadables/7dcb5122cc1a4012/loadable.ts](file://<project>/__isograph/loadables/7dcb5122cc1a4012/loadable.ts)
+  The compiler writes it when the project has no errors.
+src/page.ts:24:14 Page
+  field **Root.Page**
+  defined at <project>/src/page.ts:2:14

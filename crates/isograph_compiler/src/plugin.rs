@@ -8,7 +8,7 @@ use common_lang_types::{
     LiteralSpan, LoadableText, Location, PluginFileName, RelativePathToSourceFile, SelectableName,
     ValueKeyName, VariableName, VariantName, relative_path_from_absolute_and_working_directory,
 };
-use indexmap::set::Slice;
+use indexmap::IndexSet;
 use intern::string_key::Intern;
 use iso_types::{IsoType, TypeParameterName};
 use iso_value_check::{ArgumentValue, ConstructorShape};
@@ -24,7 +24,10 @@ use crate::entity_definition::{EntityDefinitionId, declared_key, entity_body};
 use crate::project_config::{compiler_config, config_directory};
 use crate::resolve_selection::definitions_on;
 use crate::schema::loadable_literals;
-use crate::selectable_definition::{SelectableDefinitionId, type_parameters_in};
+use crate::selectable_definition::{
+    HeaderPart, ParameterPart, SelectableDefinitionId, definition_of_plugin_field,
+    type_parameters_in,
+};
 use crate::{
     ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, LoadablePlanKey,
     LocalOrGlobal, ParameterSource, PlanIndex, SelectableDeclarationDirectiveSet, StepIndex,
@@ -357,19 +360,40 @@ pub struct PluginStep {
 }
 
 /// A type that a plugin defines. Isograph calls every type an entity.
+///
+/// If a type in it does not exist or has the wrong number of arguments, the
+/// error appears at the plugin in the config.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Entity {
+pub struct Entity {
+    /// The text that the editor shows when somebody hovers over the type. It is
+    /// Markdown, like the text of `@description` in a literal.
+    pub description: Option<DescriptionValue>,
+    /// The type parameters after the name, such as `T` in
+    /// `struct Edge<T> { node: T }`. A type in `body` refers to one of them
+    /// with `IsoType::Parameter`.
+    pub type_parameters: Vec<TypeParameterName>,
+    /// What a value of the type is.
+    pub body: EntityBody,
+}
+
+/// What a value of a type is. A literal can declare the same four kinds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum EntityBody {
     /// A type that the plugin writes in TypeScript, such as
-    /// `export type Voice = (text: string) => string`. The export has the type.
-    /// This is like an `entity` literal.
+    /// `export type Voice = (text: string) => string`. The export has the type,
+    /// and it needs as many type parameters as the entity. This is like an
+    /// `entity` literal.
     Opaque(PluginExport),
+    /// A value of another type under a name of its own, such as
+    /// `struct PetId(String)`. The item is the type in the parentheses. The
+    /// compiler writes the TypeScript type.
+    Wrapper(IsoType),
     /// A record with members, such as `struct Pet { name: String }`. The
     /// compiler writes its TypeScript type.
     Struct(Struct),
     /// One of several variants, such as `enum Mood { Happy, Hungry(Food) }`.
-    /// The value of the map is the type in the parentheses, or `None` for a
-    /// variant without them. The compiler writes the TypeScript type.
-    Enum(BTreeMap<VariantName, Option<IsoType>>),
+    /// The compiler writes the TypeScript type.
+    Enum(BTreeMap<VariantName, Variant>),
 }
 
 /// The members of a struct. A selection can read each of them, so a plugin does
@@ -382,9 +406,29 @@ pub struct Struct {
     /// The member that identifies a record, such as `id: PetId @id`. The
     /// function of each field on the type receives its value as `self`. Without
     /// such a member, the function receives the whole record.
-    pub id: Option<(ValueKeyName, IsoType)>,
+    pub id: Option<(ValueKeyName, Member)>,
     /// The other members.
-    pub members: BTreeMap<ValueKeyName, IsoType>,
+    pub members: BTreeMap<ValueKeyName, Member>,
+}
+
+/// One member of a struct, such as `name: String`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Member {
+    /// The type after the colon.
+    pub type_: IsoType,
+    /// The text that the editor shows when somebody hovers over the member. It
+    /// is Markdown, and also the comment of the member in the TypeScript type.
+    pub description: Option<DescriptionValue>,
+}
+
+/// One variant of an enum, such as `Happy` or `Hungry(Food)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Variant {
+    /// The type in the parentheses, or `None` for a variant without them.
+    pub payload: Option<IsoType>,
+    /// The text that the editor shows when somebody hovers over the variant. It
+    /// is Markdown.
+    pub description: Option<DescriptionValue>,
 }
 
 /// Something that a plugin defines, together with the generated files that it
@@ -402,7 +446,7 @@ pub struct WithFiles<T, THostLanguage: HostLanguage> {
 
 /// A TypeScript file that the compiler writes into
 /// `__isograph/plugins/<plugin>`. The file has the functions of fields and
-/// steps, or the type of an `Entity::Opaque`.
+/// steps, or the type of an `EntityBody::Opaque`.
 ///
 /// Several functions of a plugin can return the same file, and it is written
 /// once. Two files with the same name must have the same content. Otherwise the
@@ -531,6 +575,9 @@ pub struct FieldParameter {
     /// `Global` is `@global` in a `field` literal. The app passes such a value
     /// once, in the first argument of an entrypoint.
     pub source: ParameterSource,
+    /// The text that the editor shows when somebody hovers over the field or
+    /// over an argument for the parameter. It is Markdown.
+    pub description: Option<DescriptionValue>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, derive_more::Display)]
@@ -1405,6 +1452,32 @@ pub(crate) fn plugin_entity_conflicts<TProfile: CompilationProfile>(
     })
 }
 
+fn part_errors<'a, TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    mut scope: IndexSet<TypeParameterName>,
+    type_parameters: &[TypeParameterName],
+    types: impl Iterator<Item = (String, &'a IsoType)>,
+) -> Vec<(String, String)> {
+    let mut errors = Vec::new();
+    for parameter in type_parameters {
+        check_type_parameter_name(
+            db,
+            client,
+            &mut scope,
+            parameter.dereference(),
+            &mut |error| {
+                errors.push((format!("type parameter `{parameter}`"), error));
+            },
+        );
+    }
+    errors.extend(types.filter_map(|(part, type_)| {
+        let error = check_type(db, client, scope.as_slice(), type_).err()??;
+        (part, error).wrap_some()
+    }));
+    errors
+}
+
 pub(crate) fn plugin_entity_type_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -1416,34 +1489,51 @@ pub(crate) fn plugin_entity_type_errors<TProfile: CompilationProfile>(
     entities
         .filter_map(move |(plugin, name)| {
             let entity = plugin_entity(db, client, plugin, name).ok()??.value;
-            let types = match entity.reference() {
-                Entity::Opaque(_) => Vec::new(),
-                Entity::Struct(Struct { id, members }) => members
+            let types = match entity.body.reference() {
+                EntityBody::Opaque(_) => Vec::new(),
+                EntityBody::Wrapper(type_) => (format!("payload `{type_}`"), type_).wrap_vec(),
+                EntityBody::Struct(Struct { id, members }) => members
                     .iter()
-                    .chain(id.as_ref().map(|(key, type_)| (key, type_)))
-                    .map(|(key, type_)| (format!("key `{key}: {type_}`"), type_))
+                    .chain(id.as_ref().map(|(key, member)| (key, member)))
+                    .map(|(key, Member { type_, .. })| (format!("key `{key}: {type_}`"), type_))
                     .collect(),
-                Entity::Enum(variants) => variants
+                EntityBody::Enum(variants) => variants
                     .iter()
-                    .filter_map(|(name, payload)| {
-                        let type_ = payload.as_ref()?;
+                    .filter_map(|(name, variant)| {
+                        let type_ = variant.payload.as_ref()?;
                         (format!("variant `{name}({type_})`"), type_).wrap_some()
                     })
                     .collect(),
             };
-            types
+            let type_parameters = entity.type_parameters.as_slice();
+            let types = types.into_iter();
+            part_errors(db, client, IndexSet::new(), type_parameters, types)
                 .into_iter()
-                .filter_map(|(part, type_)| {
-                    let error = check_type(db, client, Slice::new(), type_).err()??;
+                .map(|(part, error)| {
                     let message = format!(
                         "The plugin `{plugin}` gives the entity `{name}` the {part}. {error}"
                     );
-                    (plugin, message).wrap_some()
+                    (plugin, message)
                 })
                 .collect::<Vec<_>>()
                 .wrap_some()
         })
         .flatten()
+}
+
+fn text_of_part(field: &Field, part: HeaderPart) -> String {
+    match part {
+        HeaderPart::ParentTypeParameter(name) | HeaderPart::TypeParameter(name) => {
+            format!("type parameter `{name}`")
+        }
+        HeaderPart::Parameter(ParameterPart::Name(index) | ParameterPart::Type(index)) => {
+            text_of_parameter(field.parameters[index].reference())
+        }
+    }
+}
+
+fn text_of_parameter(parameter: &FieldParameter) -> String {
+    format!("parameter `{}: {}`", parameter.name, parameter.type_)
 }
 
 pub(crate) fn plugin_type_errors<TProfile: CompilationProfile>(
@@ -1461,33 +1551,35 @@ pub(crate) fn plugin_type_errors<TProfile: CompilationProfile>(
             let parent = field.parent.reference();
             let target = field.target.as_ref();
             let target = target.map(|type_| (format!("target `{type_}`"), type_));
-            let parameters = field.parameters.iter().map(|parameter| {
-                let type_ = parameter.type_.reference();
-                (format!("parameter `{}: {type_}`", parameter.name), type_)
-            });
-            let mut scope = type_parameters_in(parent);
-            let mut errors = Vec::new();
-            field.type_parameters.iter().for_each(|parameter| {
-                check_type_parameter_name(db, client, &mut scope, parameter.dereference(), &mut |error| {
-                    errors.push((format!("type parameter `{parameter}`"), error));
-                });
-            });
+            let parameters = field
+                .parameters
+                .iter()
+                .map(|parameter| (text_of_parameter(parameter), parameter.type_.reference()));
             let types = std::iter::once((format!("parent `{parent}`"), parent));
             let types = types.chain(target).chain(parameters);
-            errors.extend(types.filter_map(|(part, type_)| {
-                let error = check_type(db, client, scope.as_slice(), type_).err()??;
-                (part, error).wrap_some()
-            }));
-            errors
+            let type_parameters = field.type_parameters.as_slice();
+            let written = format!("{parent}.{name}");
+            let of_header = definition_of_plugin_field(plugin, field.reference())
+                .header_errors(written.reference())
                 .into_iter()
-                .map(|(part, error)| {
-                    let message = format!(
-                        "The plugin `{plugin}` gives the field `{parent}.{name}` the {part}. {error}"
-                    );
-                    (plugin, message)
-                })
-                .collect::<Vec<_>>()
-                .wrap_some()
+                .map(|(part, error)| (text_of_part(field.reference(), part), error));
+            part_errors(
+                db,
+                client,
+                type_parameters_in(parent),
+                type_parameters,
+                types,
+            )
+            .into_iter()
+            .chain(of_header)
+            .map(|(part, error)| {
+                let message = format!(
+                    "The plugin `{plugin}` gives the field `{written}` the {part}. {error}"
+                );
+                (plugin, message)
+            })
+            .collect::<Vec<_>>()
+            .wrap_some()
         })
         .flatten()
 }

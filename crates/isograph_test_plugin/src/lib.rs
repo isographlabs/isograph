@@ -10,10 +10,10 @@ use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
     Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
-    EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, FileSpan, IsoType, IsographDb,
-    LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin, PluginFile, PluginStep,
-    SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct, WithFiles, file_contents,
-    plugin_file, reached_plans, string_type,
+    EmptyDirectiveSet, Entity, EntityBody, Field, FieldOwner, FieldParameter, FileSpan, IsoType,
+    IsographDb, LoadablePlanKey, Member, ParameterSource, PlanIndex, PlanStep, Plugin, PluginFile,
+    PluginStep, SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct, Variant,
+    WithFiles, file_contents, plugin_file, reached_plans, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::{ErrClone, Postfix};
@@ -47,15 +47,17 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
     ) -> DiagnosticResult<Option<WithFiles<Field, TypeScriptHostLanguage>>> {
         if owner == FieldOwner::EveryType && name == "log" {
             let file = log_file();
-            let description = "Prints `text` when it is constructed and at its cleanup.";
             let field = Field {
-                description: DescriptionValue::from(description.intern()).wrap_some(),
+                description: description(
+                    "Prints `text` when it is constructed and at its cleanup.",
+                ),
                 parent: every_type(),
                 type_parameters: Vec::new(),
                 parameters: FieldParameter {
                     name: "text".intern().to(),
                     type_: string_type(),
                     source: ParameterSource::Caller,
+                    description: description("The text to print."),
                 }
                 .wrap_vec(),
                 target: None,
@@ -95,6 +97,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                     name: "voice".intern().to(),
                     type_: entity_type("Voice"),
                     source: ParameterSource::Global,
+                    description: description("Changes the name of the pet into a shout."),
                 };
                 let shout = TypeScriptArtifact(SHOUT.to());
                 let file = PluginFile::hashed("functions/shout", shout);
@@ -106,6 +109,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                     name: "toy".intern().to(),
                     type_: IsoType::Parameter(type_parameter),
                     source: ParameterSource::Caller,
+                    description: description("What the pet brings."),
                 };
                 let bring = TypeScriptArtifact(BRING.to());
                 let file = PluginFile::hashed("functions/bring", bring);
@@ -160,30 +164,68 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         _: &TestConfig,
         name: EntityName,
     ) -> DiagnosticResult<Option<WithFiles<Entity, TypeScriptHostLanguage>>> {
-        let (entity, files) = match name.lookup() {
+        let (text, type_parameters, body, files) = match name.lookup() {
             "Voice" => {
                 let file = PluginFile::named("voice", TypeScriptArtifact(VOICE.to()));
-                (Entity::Opaque(file.export("Voice")), file.wrap_vec())
+                let body = EntityBody::Opaque(file.export("Voice"));
+                ("How a pet shouts.", Vec::new(), body, file.wrap_vec())
+            }
+            "SillyName" => {
+                let body = EntityBody::Wrapper(string_type());
+                ("The name of a pet.", Vec::new(), body, Vec::new())
+            }
+            "SillyPair" => {
+                let type_parameter = "T".intern().to();
+                let body = struct_body([
+                    ("first", IsoType::Parameter(type_parameter), "One of them."),
+                    (
+                        "second",
+                        IsoType::Parameter(type_parameter),
+                        "The other one.",
+                    ),
+                ]);
+                let text = "Two values of the same type.";
+                (text, type_parameter.wrap_vec(), body, Vec::new())
             }
             "SillyPet" => {
-                let members = BTreeMap::from([
-                    ("name".intern().to(), string_type()),
-                    ("mood".intern().to(), entity_type("SillyMood")),
+                let toys = EntityType::new("SillyPair".intern().to(), string_type().wrap_vec());
+                let body = struct_body([
+                    ("name", entity_type("SillyName"), "What the pet is called."),
+                    ("mood", entity_type("SillyMood"), "How the pet feels."),
+                    ("toys", IsoType::Entity(toys), "What the pet hides."),
                 ]);
-                (Entity::Struct(Struct { id: None, members }), Vec::new())
+                let text = "A pet that no literal declares.";
+                (text, Vec::new(), body, Vec::new())
             }
             "SillyMood" => {
-                let variants = BTreeMap::from([
-                    ("Happy".intern().to(), None),
-                    ("Hungry".intern().to(), entity_type("SillyFood").wrap_some()),
-                ]);
-                (Entity::Enum(variants), Vec::new())
+                let variants = [
+                    ("Happy", None, "The pet needs nothing."),
+                    (
+                        "Hungry",
+                        entity_type("SillyFood").wrap_some(),
+                        "The pet wants something.",
+                    ),
+                ];
+                let variants = variants.map(|(name, payload, text)| {
+                    let variant = Variant {
+                        payload,
+                        description: description(text),
+                    };
+                    (name.intern().to(), variant)
+                });
+                let body = EntityBody::Enum(BTreeMap::from(variants));
+                ("How a pet feels.", Vec::new(), body, Vec::new())
             }
             "SillyFood" => {
-                let members = BTreeMap::from([("wants".intern().to(), string_type())]);
-                (Entity::Struct(Struct { id: None, members }), Vec::new())
+                let body = struct_body([("wants", string_type(), "What the pet wants.")]);
+                ("What a hungry pet wants.", Vec::new(), body, Vec::new())
             }
             _ => return None.wrap_ok(),
+        };
+        let entity = Entity {
+            description: description(text),
+            type_parameters,
+            body,
         };
         WithFiles {
             value: entity,
@@ -198,10 +240,17 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         _: ClientId,
         _: &TestConfig,
     ) -> DiagnosticResult<Vec<EntityName>> {
-        ["SillyPet", "SillyMood", "SillyFood", "Voice"]
-            .map(|name| name.intern().to())
-            .to_vec()
-            .wrap_ok()
+        [
+            "SillyPet",
+            "SillyMood",
+            "SillyFood",
+            "SillyName",
+            "SillyPair",
+            "Voice",
+        ]
+        .map(|name| name.intern().to())
+        .to_vec()
+        .wrap_ok()
     }
 
     fn field_location<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -287,6 +336,24 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
     }
 }
 
+fn description(text: &str) -> Option<DescriptionValue> {
+    DescriptionValue::from(text.intern()).wrap_some()
+}
+
+fn struct_body<const N: usize>(members: [(&str, IsoType, &str); N]) -> EntityBody {
+    let members = members.map(|(name, type_, text)| {
+        let member = Member {
+            type_,
+            description: description(text),
+        };
+        (name.intern().to(), member)
+    });
+    EntityBody::Struct(Struct {
+        id: None,
+        members: BTreeMap::from(members),
+    })
+}
+
 fn entity_type(name: &str) -> IsoType {
     IsoType::Entity(EntityType::new(name.intern().to(), Vec::new()))
 }
@@ -346,6 +413,7 @@ export const sillyPet = () =>
   applyDirectly({
     name: 'Henry',
     mood: { kind: 'SillyMood.Hungry', value: { wants: 'a bone' } },
+    toys: { first: 'a sock', second: 'a shoe' },
   });
 ";
 

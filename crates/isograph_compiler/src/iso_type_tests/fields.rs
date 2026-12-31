@@ -616,12 +616,12 @@ fn an_error_in_a_type_of_a_plugin_is_at_the_plugin_in_the_config() {
             "The plugin `a` gives the field `Root.silly` the target `String<T>`. The type parameter `T` is not declared.",
         ),
         (
-            r#"["T", "silly<T>"]"#,
+            r#"["T", "silly<T>(value: T)"]"#,
             "The plugin `a` gives the field `T.silly` the type parameter `T`. The type parameter `T` is declared more than once.",
         ),
         (
-            r#"["Root", "silly<String>"]"#,
-            "The plugin `a` gives the field `Root.silly` the type parameter `String`. The type parameter `String` has the name of a type, so the name would refer to two types.",
+            r#"["U", "struct name: String"], ["Root", "silly<U>(value: U)"]"#,
+            "The plugin `a` gives the field `Root.silly` the type parameter `U`. The type parameter `U` has the name of a type, so the name would refer to two types.",
         ),
         (
             r#"["Pet", "struct mood: Missing"]"#,
@@ -630,6 +630,14 @@ fn an_error_in_a_type_of_a_plugin_is_at_the_plugin_in_the_config() {
         (
             r#"["Mood", "enum Happy, Hungry: Missing"]"#,
             "The plugin `a` gives the entity `Mood` the variant `Hungry(Missing)`. Entity `Missing` is not defined.",
+        ),
+        (
+            r#"["Name", "wrapper Missing"]"#,
+            "The plugin `a` gives the entity `Name` the payload `Missing`. Entity `Missing` is not defined.",
+        ),
+        (
+            r#"["Pair", "<T, T> struct first: T"]"#,
+            "The plugin `a` gives the entity `Pair` the type parameter `T`. The type parameter `T` is declared more than once.",
         ),
     ] {
         let plugins = format!(r#"{{ "a": ^[{definition}]^, "b": [] }}"#);
@@ -642,7 +650,6 @@ fn an_error_in_a_type_of_a_plugin_is_at_the_plugin_in_the_config() {
     }
 }
 
-/// The field `loud` has no error.
 #[test]
 fn an_error_that_a_plugin_returns_is_at_the_plugin_in_the_config_once() {
     for (definitions, page) in [
@@ -683,7 +690,6 @@ fn an_error_that_a_plugin_returns_is_at_the_plugin_in_the_config_once() {
 fn an_error_of_additions_is_reported_unless_the_fn_reaches_another_error() {
     for (page, expected) in [
         ("field Root.Page { x: fn() => Page }", ["No."].as_slice()),
-        // The plans of this page have no end.
         ("field Root.Page { Page }", &[]),
     ] {
         let config = config_with(r#"{ "a": [["additions", "unlisted error: No."]] }"#);
@@ -861,6 +867,25 @@ fn a_value_of_an_entity_of_a_plugin_is_checked() {
             "1",
             "A value of type `Number` does not fit `String`."
         )]
+    );
+}
+
+#[test]
+fn a_plugin_can_define_a_wrapper_and_a_type_with_a_type_parameter() {
+    let db = plugin_db(
+        r#"{ "a": [["Name", "wrapper String"], ["Pair", "<T> struct first: T"]] }"#,
+        &[
+            "field Root.greet(name: Name)",
+            "field Root.Page { greet(Name(1)) }",
+            "field Pair<Name>.Card { first { missing } }",
+        ],
+    );
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [
+            error("1", "A value of type `Number` does not fit `String`."),
+            error("missing", "Field `Name.missing` is not defined."),
+        ]
     );
 }
 

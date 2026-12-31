@@ -1,0 +1,15 @@
+iso(`struct Pet { name: String, owner: Owner }`);
+iso(`enum Kind { Cat, Dog }`);
+export const initials = iso(`field Owner.initials`)(read);
+export const pets = iso(`field Owner.pets to Array<Pet>`)(read);
+export const price = iso(`field Plan.price`)(read);
+export const first = iso(`field<T> Edge<T>.first to T`)(read);
+export const phone = iso(`field Pet.phone`)(read);
+export const count = iso(`field Root.count to Number`)(read);
+export const double = iso(`field Number.double`)(read);
+export const digits = iso(`field Number.digits`)(read);
+export const maybe = iso(`field Root.maybe to Option<Pet>`)(read);
+export const orDefault = iso(`field<T> Option<T>.orDefault to T`)(read);
+export const many = iso(`field Root.many to Array<Pet>`)(read);
+export const size = iso(`field<T> Array<T>.size`)(read);
+export const longest = iso(`field<T> Array<T>.longest to T`)(read);

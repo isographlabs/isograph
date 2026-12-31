@@ -1,0 +1,10 @@
+src/page.ts:14:18 Hungry
+  -   defined at <project>/a.ts:5:25
+src/page.ts:15:18 Happy
+  -   defined at <project>/a.ts:5:18
+src/page.ts:18:18 Happy
+  -   defined at <project>/a.ts:5:18
+src/page.ts:19:25 Happy
+  -   defined at <project>/a.ts:5:18
+src/page.ts:19:38 Hungry
+  -   defined at <project>/a.ts:5:25

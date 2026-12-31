@@ -1,0 +1,17 @@
+iso(`struct Pet { name: String }`);
+iso(`struct Edge<T> { node: T }`);
+iso(`enum Mood { Happy, Hungry(String) }`);
+export const nothing = iso(`field Root.nothing`)(read);
+export const text = iso(`field Root.text to String`)(read);
+export const pet = iso(`field Root.pet to Pet`)(read);
+export const maybe = iso(`field Root.maybe to Option<Pet>`)(read);
+export const several = iso(`field Root.several to Pet @description("A list.")`)(read);
+export const list = iso(`field Root.list to Array<Pet>`)(read);
+export const lists = iso(`field Root.lists to Array<Array<Pet>>`)(read);
+export const maybeList = iso(`field Root.maybeList to Option<Array<Pet>>`)(read);
+export const result = iso(`field Root.result to Result<Pet, String>`)(read);
+export const mood = iso(`field Root.mood to Mood`)(read);
+export const edge = iso(`field Root.edge to Edge<Pet>`)(read);
+export const pair = iso(`field Root.pair to Pet`)(read);
+export const copy = iso(`field<T> T.copy to T`)(read);
+export const copies = iso(`field<T> T.copies to Array<T>`)(read);

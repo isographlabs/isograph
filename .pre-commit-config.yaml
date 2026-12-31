@@ -13,7 +13,7 @@ repos:
       - id: detect-private-key
       - id: end-of-file-fixer
         # The whitespace of these texts is part of the test.
-        exclude: &fixtures '/tests/fixtures/(lsp/.*\.(input|expected|disk)|(compile|format)/.*/.*)$'
+        exclude: &fixtures '/tests/fixtures/(lsp/.*\.(input|expected|disk)|(compile|format|plugin)/.*/.*)$'
       - id: mixed-line-ending
         exclude: *fixtures
       - id: trailing-whitespace
@@ -33,7 +33,6 @@ repos:
         language: system
         files: '\.rs$'
         pass_filenames: false
-      # Checks only the changed files; prettier skips files it ignores or cannot parse.
       - id: prettier
         name: prettier
         entry: pnpm exec prettier --experimental-cli --cache --config-path ./.prettierrc.json --check --ignore-unknown --no-error-on-unmatched-pattern

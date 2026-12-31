@@ -23,9 +23,9 @@ use crate::host_language::{
 use crate::validation::SelectableKey;
 use crate::{
     Addition, ArtifactPath, ClientId, ConfigFile, ConfigText, DisposableDirectiveSet,
-    EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, FileSpan, IsoLiteralStartIndex,
-    IsographDb, LiteralSpan, LoadablePlanKey, ParameterSource, Plugin, PluginFile, PluginName,
-    SelectableDeclarationDirectiveSet, Struct, WithFiles,
+    EmptyDirectiveSet, Entity, EntityBody, Field, FieldOwner, FieldParameter, FileSpan,
+    IsoLiteralStartIndex, IsographDb, LiteralSpan, LoadablePlanKey, Member, ParameterSource,
+    Plugin, PluginFile, PluginName, SelectableDeclarationDirectiveSet, Struct, Variant, WithFiles,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -203,6 +203,7 @@ fn test_field((parent, header): &(String, String)) -> (SelectableName, Field) {
             name: name.intern().to(),
             type_: parent_type(type_),
             source,
+            description: None,
         }
     });
     let field = Field {
@@ -218,6 +219,23 @@ fn test_field((parent, header): &(String, String)) -> (SelectableName, Field) {
 }
 
 fn test_entity(text: &str) -> Option<Entity> {
+    let (type_parameters, text) = text
+        .strip_prefix('<')
+        .and_then(|text| text.split_once("> "))
+        .unwrap_or(("", text));
+    let type_parameters = type_parameters.split_terminator(", ");
+    Entity {
+        description: None,
+        type_parameters: type_parameters.map(|name| name.intern().to()).collect(),
+        body: test_entity_body(text)?,
+    }
+    .wrap_some()
+}
+
+fn test_entity_body(text: &str) -> Option<EntityBody> {
+    if let Some(payload) = text.strip_prefix("wrapper ") {
+        return EntityBody::Wrapper(parent_type(payload)).wrap_some();
+    }
     if let Some(variants) = text.strip_prefix("enum ") {
         let variants = variants.split(", ").map(|variant| {
             let (name, payload) = variant
@@ -225,19 +243,27 @@ fn test_entity(text: &str) -> Option<Entity> {
                 .map_or((variant, None), |(name, type_)| {
                     (name, parent_type(type_).wrap_some())
                 });
-            (name.intern().to(), payload)
+            let variant = Variant {
+                payload,
+                description: None,
+            };
+            (name.intern().to(), variant)
         });
-        return Entity::Enum(variants.collect()).wrap_some();
+        return EntityBody::Enum(variants.collect()).wrap_some();
     }
     let (id, members) = text.strip_prefix("struct")?.split_once(' ')?;
     let id = id.strip_prefix('(').and_then(|id| id.strip_suffix(')'));
     let members = members.split(", ").map(|member| {
         let (name, type_) = member.split_once(": ").expect("each member has a type");
-        (name.intern().to(), parent_type(type_))
+        let member = Member {
+            type_: parent_type(type_),
+            description: None,
+        };
+        (name.intern().to(), member)
     });
     let mut members = members.collect::<BTreeMap<ValueKeyName, _>>();
     let id = id.and_then(|id| members.remove_entry(&id.intern().to()));
-    Entity::Struct(Struct { id, members }).wrap_some()
+    EntityBody::Struct(Struct { id, members }).wrap_some()
 }
 
 fn check_for_error(TestFields(definitions): &TestFields, key: &str) -> DiagnosticResult<()> {

@@ -1,0 +1,93 @@
+isograph.config.json:1:43: The plugin `a` gives the entity `Pet` the key `food: Food`. Entity `Food` is not defined.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the entity `Cow` the key `id: CowId`. Entity `CowId` is not defined.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the entity `Name` the payload `Text`. Entity `Text` is not defined.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the entity `Mood` the variant `Hungry(Food)`. Entity `Food` is not defined.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the entity `Mood` the variant `With(Option<Friend>)`. Entity `Friend` is not defined.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the entity `Edge` the key `next: Edge`. Wrong number of type arguments: `Edge` takes 1, and this type passes 0.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the entity `Edge` the key `other: U`. Entity `U` is not defined.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the entity `List` the type parameter `A`. The type parameter `A` is declared more than once.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the entity `List` the key `node: Array<A, A>`. Wrong number of type arguments: `Array` takes 1, and this type passes 2.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the entity `Box` the type parameter `Pet`. The type parameter `Pet` has the name of a type, so the name would refer to two types.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the field `Edge.label` the parent `Edge`. Wrong number of type arguments: `Edge` takes 1, and this type passes 0.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the field `Edge<Dog>.text` the parent `Edge<Dog>`. Entity `Dog` is not defined.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the field `Root.find` the parameter `id: PetId`. Entity `PetId` is not defined.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the field `Root.list` the target `Edge<Dog>`. Entity `Dog` is not defined.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the field `Root.count` the target `Edge`. Wrong number of type arguments: `Edge` takes 1, and this type passes 0.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the field `Root.unused` the type parameter `U`. The type parameter `U` is declared after the name and is in no parameter type and not after `to`.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the field `Root.twice` the parameter `a: Number`. `Root.twice` declares `a` more than once.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the field `Root.boolean` the parameter `true: String`. Naming variables `true` or `false` is not allowed.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the field `T.own` the type parameter `T`. The type parameter `T` is declared more than once.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the field `T.own` the parameter `other: V`. Entity `V` is not defined.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the field `T.global` the parameter `a: T`. `a` has the directive `@global`, so its type cannot contain the type parameter `T`.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+src/page.ts:5:17: Field `Pet.missing` is not defined.
+export const Page = iso(`
+  field Root.Page {
+    pet { name, missing }
+                ^^^^^^^
+    list { node }
+    find("p1") { name }
+
+22 errors

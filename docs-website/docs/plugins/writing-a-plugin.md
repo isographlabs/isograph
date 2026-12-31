@@ -328,10 +328,21 @@ fn entity<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
     let members = flags(db, client, path)
         .clone_err()?
         .keys()
-        .map(|name| (name.as_str().intern().to(), entity_type(BOOLEAN)))
+        .map(|name| {
+            let member = Member {
+                type_: entity_type(BOOLEAN),
+                description: None,
+            };
+            (name.as_str().intern().to(), member)
+        })
         .collect();
+    let entity = Entity {
+        description: None,
+        type_parameters: Vec::new(),
+        body: EntityBody::Struct(Struct { id: None, members }),
+    };
     WithFiles {
-        value: Entity::Struct(Struct { id: None, members }),
+        value: entity,
         files: Vec::new(),
     }
     .wrap_some()
@@ -352,6 +363,8 @@ fn entity_type(name: &str) -> IsoType {
     IsoType::Entity(EntityType::new(name.intern().to(), Vec::new()))
 }
 ```
+
+A type can have the same parts as one that you declare in a literal. A description, for example, is what the editor shows when you hover over the name, but our JSON file doesn't have any. `EntityBody` also has the other kinds of types, such as an enum.
 
 Once you've built and restarted, the app can declare fields of its own on `Flags`:
 
@@ -543,9 +556,9 @@ use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
     Addition, ArgumentValue, BOOLEAN, ClientId, CompilationProfile, EmptyDirectiveSet, Entity,
-    Field, FieldOwner, IsoType, IsographDb, LoadablePlanKey, PlanIndex, PlanStep, Plugin,
-    PluginFile, PluginStep, SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct,
-    WithFiles, file_contents, plugin_file, reached_plans, root_type,
+    EntityBody, Field, FieldOwner, IsoType, IsographDb, LoadablePlanKey, Member, PlanIndex,
+    PlanStep, Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet, SelectableKey,
+    StepIndex, Struct, WithFiles, file_contents, plugin_file, reached_plans, root_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico_macros::memo;
@@ -585,10 +598,21 @@ impl Plugin<TypeScriptHostLanguage> for FlagsPlugin {
         let members = flags(db, client, path)
             .clone_err()?
             .keys()
-            .map(|name| (name.as_str().intern().to(), entity_type(BOOLEAN)))
+            .map(|name| {
+                let member = Member {
+                    type_: entity_type(BOOLEAN),
+                    description: None,
+                };
+                (name.as_str().intern().to(), member)
+            })
             .collect();
+        let entity = Entity {
+            description: None,
+            type_parameters: Vec::new(),
+            body: EntityBody::Struct(Struct { id: None, members }),
+        };
         WithFiles {
-            value: Entity::Struct(Struct { id: None, members }),
+            value: entity,
             files: Vec::new(),
         }
         .wrap_some()

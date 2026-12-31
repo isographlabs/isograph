@@ -1,0 +1,358 @@
+src/page.ts:04:09 Root
+  entity **Root**
+  
+  The start of an application. A `fn` literal selects a field of `Root`.
+  defined at <project>/__isograph/sources/built_ins.iso:33:8
+src/page.ts:04:14 Page
+  `field Root.Page(id: PetId, filter: Filter, names: Array<String>, size: Size, unit: Unit)`
+  defined at <project>/src/page.ts:4:14
+src/page.ts:04:19 id
+  `id: PetId`
+  defined at <project>/src/page.ts:4:19
+src/page.ts:04:23 PetId
+  struct **PetId**
+  defined at <project>/a.ts:1:13
+src/page.ts:04:30 filter
+  `filter: Filter`
+  defined at <project>/src/page.ts:4:30
+src/page.ts:04:38 Filter
+  struct **Filter**
+  defined at <project>/a.ts:2:13
+src/page.ts:04:46 names
+  `names: Array<String>`
+  defined at <project>/src/page.ts:4:46
+src/page.ts:04:53 Array
+  entity **Array**
+  
+  A list. Every item has the type `T`.
+  defined at <project>/__isograph/sources/built_ins.iso:5:8
+src/page.ts:04:59 String
+  entity **String**
+  
+  A piece of text.
+  defined at <project>/__isograph/sources/built_ins.iso:44:8
+src/page.ts:04:68 size
+  `size: Size`
+  defined at <project>/src/page.ts:4:68
+src/page.ts:04:74 Size
+  enum **Size**
+  defined at <project>/a.ts:3:11
+src/page.ts:04:80 unit
+  `unit: Unit`
+  defined at <project>/src/page.ts:4:80
+src/page.ts:04:86 Unit
+  entity **Unit**
+  
+  A type with only one value. A variant that declares no type, such as `None`, holds this value.
+  defined at <project>/__isograph/sources/built_ins.iso:46:8
+src/page.ts:05:05 a
+  `field Root.text(value: String)`
+  defined at <project>/a.ts:5:37
+src/page.ts:05:08 text
+  `field Root.text(value: String)`
+  defined at <project>/a.ts:5:37
+src/page.ts:05:14 Mimi
+  `String`
+  
+  parameter of `Root.text`: `value: String`
+src/page.ts:06:05 b
+  `field Root.number(value: Number)`
+  defined at <project>/a.ts:6:39
+src/page.ts:06:08 number
+  `field Root.number(value: Number)`
+  defined at <project>/a.ts:6:39
+src/page.ts:07:05 c
+  `field Root.number(value: Number)`
+  defined at <project>/a.ts:6:39
+src/page.ts:07:08 number
+  `field Root.number(value: Number)`
+  defined at <project>/a.ts:6:39
+src/page.ts:08:05 d
+  `field Root.boolean(value: Boolean)`
+  defined at <project>/a.ts:7:40
+src/page.ts:08:08 boolean
+  `field Root.boolean(value: Boolean)`
+  defined at <project>/a.ts:7:40
+src/page.ts:08:16 true
+  `Boolean`
+  
+  parameter of `Root.boolean`: `value: Boolean`
+src/page.ts:09:05 e
+  `field Root.wrapper(value: PetId)`
+  defined at <project>/a.ts:8:40
+src/page.ts:09:08 wrapper
+  `field Root.wrapper(value: PetId)`
+  defined at <project>/a.ts:8:40
+src/page.ts:09:16 id
+  `id: PetId`
+  
+  parameter of `Root.wrapper`: `value: PetId`
+  defined at <project>/src/page.ts:4:19
+src/page.ts:10:05 f
+  `field Root.wrapper(value: PetId)`
+  defined at <project>/a.ts:8:40
+src/page.ts:10:08 wrapper
+  `field Root.wrapper(value: PetId)`
+  defined at <project>/a.ts:8:40
+src/page.ts:10:16 PetId
+  struct **PetId**
+  
+  parameter of `Root.wrapper`: `value: PetId`
+  defined at <project>/a.ts:1:13
+src/page.ts:10:23 p1
+  `String`
+src/page.ts:11:05 g
+  `field Root.record(value: Filter)`
+  defined at <project>/a.ts:9:39
+src/page.ts:11:08 record
+  `field Root.record(value: Filter)`
+  defined at <project>/a.ts:9:39
+src/page.ts:11:15 filter
+  `filter: Filter`
+  
+  parameter of `Root.record`: `value: Filter`
+  defined at <project>/src/page.ts:4:30
+src/page.ts:12:05 h
+  `field Root.record(value: Filter)`
+  defined at <project>/a.ts:9:39
+src/page.ts:12:08 record
+  `field Root.record(value: Filter)`
+  defined at <project>/a.ts:9:39
+src/page.ts:12:15 Filter
+  struct **Filter**
+  
+  parameter of `Root.record`: `value: Filter`
+  defined at <project>/a.ts:2:13
+src/page.ts:12:24 name
+  key **name** of `Filter`, of type `Option<String>`
+  defined at <project>/a.ts:2:22
+src/page.ts:12:30 Option
+  enum **Option**
+  
+  A value that can be missing. It is `Some` with a value of type `T`, or `None`.
+  defined at <project>/__isograph/sources/built_ins.iso:19:6
+src/page.ts:12:37 Some
+  variant **Some** of `Option<T>`, with a payload of type `T`
+  defined at <project>/__isograph/sources/built_ins.iso:23:3
+src/page.ts:12:43 Mimi
+  `String`
+src/page.ts:12:51 size
+  key **size** of `Filter`, of type `Size`
+  defined at <project>/a.ts:2:44
+src/page.ts:12:57 Size
+  enum **Size**
+  defined at <project>/a.ts:3:11
+src/page.ts:12:62 Small
+  variant **Small** of `Size`
+src/page.ts:12:69 tags
+  key **tags** of `Filter`, of type `Array<String>`
+  defined at <project>/a.ts:2:56
+src/page.ts:12:77 a
+  `String`
+src/page.ts:12:82 b
+  `String`
+src/page.ts:13:05 i
+  `field Root.list(value: Array<String>)`
+  defined at <project>/a.ts:10:37
+src/page.ts:13:08 list
+  `field Root.list(value: Array<String>)`
+  defined at <project>/a.ts:10:37
+src/page.ts:13:13 names
+  `names: Array<String>`
+  
+  parameter of `Root.list`: `value: Array<String>`
+  defined at <project>/src/page.ts:4:46
+src/page.ts:14:05 j
+  `field Root.list(value: Array<String>)`
+  defined at <project>/a.ts:10:37
+src/page.ts:14:08 list
+  `field Root.list(value: Array<String>)`
+  defined at <project>/a.ts:10:37
+src/page.ts:14:15 Mimi
+  `String`
+src/page.ts:14:23 Kiki
+  `String`
+src/page.ts:15:05 k
+  `field Root.maybe(value: Option<PetId>)`
+  defined at <project>/a.ts:11:38
+src/page.ts:15:08 maybe
+  `field Root.maybe(value: Option<PetId>)`
+  defined at <project>/a.ts:11:38
+src/page.ts:15:14 Option
+  enum **Option**
+  
+  A value that can be missing. It is `Some` with a value of type `T`, or `None`.
+  
+  parameter of `Root.maybe`: `value: Option<PetId>`
+  defined at <project>/__isograph/sources/built_ins.iso:19:6
+src/page.ts:15:21 None
+  variant **None** of `Option<T>`
+  defined at <project>/__isograph/sources/built_ins.iso:22:3
+src/page.ts:16:05 l
+  `field Root.maybe(value: Option<PetId>)`
+  defined at <project>/a.ts:11:38
+src/page.ts:16:08 maybe
+  `field Root.maybe(value: Option<PetId>)`
+  defined at <project>/a.ts:11:38
+src/page.ts:16:14 Option
+  enum **Option**
+  
+  A value that can be missing. It is `Some` with a value of type `T`, or `None`.
+  
+  parameter of `Root.maybe`: `value: Option<PetId>`
+  defined at <project>/__isograph/sources/built_ins.iso:19:6
+src/page.ts:16:21 Some
+  variant **Some** of `Option<T>`, with a payload of type `T`
+  defined at <project>/__isograph/sources/built_ins.iso:23:3
+src/page.ts:16:26 id
+  `id: PetId`
+  defined at <project>/src/page.ts:4:19
+src/page.ts:17:05 m
+  `field Root.variant(value: Size)`
+  defined at <project>/a.ts:12:40
+src/page.ts:17:08 variant
+  `field Root.variant(value: Size)`
+  defined at <project>/a.ts:12:40
+src/page.ts:17:16 size
+  `size: Size`
+  
+  parameter of `Root.variant`: `value: Size`
+  defined at <project>/src/page.ts:4:68
+src/page.ts:18:05 n
+  `field Root.variant(value: Size)`
+  defined at <project>/a.ts:12:40
+src/page.ts:18:08 variant
+  `field Root.variant(value: Size)`
+  defined at <project>/a.ts:12:40
+src/page.ts:18:16 Size
+  enum **Size**
+  
+  parameter of `Root.variant`: `value: Size`
+  defined at <project>/a.ts:3:11
+src/page.ts:18:21 Large
+  variant **Large** of `Size`, with a payload of type `Number`
+src/page.ts:19:05 o
+  `field Root.unit(value: Unit)`
+  defined at <project>/a.ts:13:37
+src/page.ts:19:08 unit
+  `field Root.unit(value: Unit)`
+  defined at <project>/a.ts:13:37
+src/page.ts:19:13 unit
+  `unit: Unit`
+  
+  parameter of `Root.unit`: `value: Unit`
+  defined at <project>/src/page.ts:4:80
+src/page.ts:20:05 p
+  `field Root.several(b: String, a: Number, c: PetId)`
+  defined at <project>/a.ts:14:40
+src/page.ts:20:08 several
+  `field Root.several(b: String, a: Number, c: PetId)`
+  defined at <project>/a.ts:14:40
+src/page.ts:20:17 Mimi
+  `String`
+  
+  parameter of `Root.several`: `b: String`
+src/page.ts:20:27 id
+  `id: PetId`
+  
+  parameter of `Root.several`: `c: PetId`
+  defined at <project>/src/page.ts:4:19
+src/page.ts:21:05 q
+  `field Root.several(b: String, a: Number, c: PetId)`
+  defined at <project>/a.ts:14:40
+src/page.ts:21:08 several
+  `field Root.several(b: String, a: Number, c: PetId)`
+  defined at <project>/a.ts:14:40
+src/page.ts:21:17 Mimi
+  `String`
+  
+  parameter of `Root.several`: `b: String`
+src/page.ts:21:27 id
+  `id: PetId`
+  
+  parameter of `Root.several`: `c: PetId`
+  defined at <project>/src/page.ts:4:19
+src/page.ts:22:05 none
+  field **Root.none**
+  defined at <project>/a.ts:4:37
+src/page.ts:26:03 fn
+  ```iso
+  fn(id: PetId, filter: Filter, names: Array<String>, size: Size, unit: Unit)
+  ```
+  
+  ```ts
+  (globals: {
+  }, id: PetId, filter: Filter, names: ReadonlyArray<string>, size: Size, unit: null) => ItemCleanupPair<Root__Page__output_type>
+  ```
+  
+  Each call constructs its own values. The caller runs the cleanup.
+  
+  Generated file: [__isograph/loadables/49fe18db27ddeb7a/loadable.ts](file://<project>/__isograph/loadables/49fe18db27ddeb7a/loadable.ts)
+  The compiler writes it when the project has no errors.
+src/page.ts:26:06 id
+  `id: PetId`
+  defined at <project>/src/page.ts:26:6
+src/page.ts:26:10 PetId
+  struct **PetId**
+  defined at <project>/a.ts:1:13
+src/page.ts:26:17 filter
+  `filter: Filter`
+  defined at <project>/src/page.ts:26:17
+src/page.ts:26:25 Filter
+  struct **Filter**
+  defined at <project>/a.ts:2:13
+src/page.ts:26:33 names
+  `names: Array<String>`
+  defined at <project>/src/page.ts:26:33
+src/page.ts:26:40 Array
+  entity **Array**
+  
+  A list. Every item has the type `T`.
+  defined at <project>/__isograph/sources/built_ins.iso:5:8
+src/page.ts:26:46 String
+  entity **String**
+  
+  A piece of text.
+  defined at <project>/__isograph/sources/built_ins.iso:44:8
+src/page.ts:26:55 size
+  `size: Size`
+  defined at <project>/src/page.ts:26:55
+src/page.ts:26:61 Size
+  enum **Size**
+  defined at <project>/a.ts:3:11
+src/page.ts:26:67 unit
+  `unit: Unit`
+  defined at <project>/src/page.ts:26:67
+src/page.ts:26:73 Unit
+  entity **Unit**
+  
+  A type with only one value. A variant that declares no type, such as `None`, holds this value.
+  defined at <project>/__isograph/sources/built_ins.iso:46:8
+src/page.ts:26:82 Page
+  `field Root.Page(id: PetId, filter: Filter, names: Array<String>, size: Size, unit: Unit)`
+  defined at <project>/src/page.ts:4:14
+src/page.ts:27:05 id
+  `id: PetId`
+  
+  parameter of `Root.Page`: `id: PetId`
+  defined at <project>/src/page.ts:26:6
+src/page.ts:27:09 filter
+  `filter: Filter`
+  
+  parameter of `Root.Page`: `filter: Filter`
+  defined at <project>/src/page.ts:26:17
+src/page.ts:27:17 names
+  `names: Array<String>`
+  
+  parameter of `Root.Page`: `names: Array<String>`
+  defined at <project>/src/page.ts:26:33
+src/page.ts:27:24 size
+  `size: Size`
+  
+  parameter of `Root.Page`: `size: Size`
+  defined at <project>/src/page.ts:26:55
+src/page.ts:27:30 unit
+  `unit: Unit`
+  
+  parameter of `Root.Page`: `unit: Unit`
+  defined at <project>/src/page.ts:26:67

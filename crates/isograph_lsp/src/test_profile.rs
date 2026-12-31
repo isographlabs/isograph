@@ -10,9 +10,9 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
     Addition, ClientId, CompilationProfile, ConfigFile, ConfigText, EmptyDirectiveSet, Entity,
-    Field, FieldOwner, FieldParameter, IsographDb, LoadablePlanKey, ParameterSource, PlanIndex,
-    Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet, StepIndex, Struct,
-    WithFiles, root_type, string_type,
+    EntityBody, Field, FieldOwner, FieldParameter, IsographDb, LoadablePlanKey, Member,
+    ParameterSource, PlanIndex, Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet,
+    StepIndex, Struct, Variant, WithFiles, root_type, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -93,13 +93,14 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         let on_root = owner == FieldOwner::from(root_type().reference());
         let file = PluginFile::named("silly", TypeScriptArtifact("".to()));
         let field = Field {
-            description: DescriptionValue::from("The *silly* text.".intern()).wrap_some(),
+            description: description("The *silly* text."),
             parent: root_type(),
             type_parameters: Vec::new(),
             parameters: FieldParameter {
                 name: "text".intern().to(),
                 type_: string_type(),
                 source: ParameterSource::Caller,
+                description: description("What it says."),
             }
             .wrap_vec(),
             target: string_type().wrap_some(),
@@ -122,14 +123,31 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         name: EntityName,
     ) -> DiagnosticResult<Option<WithFiles<Entity, TypeScriptHostLanguage>>> {
         let entity = match name.lookup() {
-            "SillyPet" => Entity::Struct(Struct {
-                id: None,
-                members: BTreeMap::from([("name".intern().to(), string_type())]),
-            }),
-            "SillyMood" => Entity::Enum(BTreeMap::from([(
-                "Hungry".intern().to(),
-                string_type().wrap_some(),
-            )])),
+            "SillyPet" => {
+                let name = Member {
+                    type_: string_type(),
+                    description: description("What it is called."),
+                };
+                Entity {
+                    description: description("A pet of the plugin."),
+                    type_parameters: Vec::new(),
+                    body: EntityBody::Struct(Struct {
+                        id: None,
+                        members: BTreeMap::from([("name".intern().to(), name)]),
+                    }),
+                }
+            }
+            "SillyMood" => {
+                let hungry = Variant {
+                    payload: string_type().wrap_some(),
+                    description: description("It wants something."),
+                };
+                Entity {
+                    description: None,
+                    type_parameters: Vec::new(),
+                    body: EntityBody::Enum(BTreeMap::from([("Hungry".intern().to(), hungry)])),
+                }
+            }
             "SillyError" => return Diagnostic::new("No.", None).wrap_err(),
             _ => return None.wrap_ok(),
         };
@@ -195,6 +213,10 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
     ) -> Option<DefinitionLocation> {
         silly_location(name.lookup())
     }
+}
+
+fn description(text: &str) -> Option<DescriptionValue> {
+    DescriptionValue::from(text.intern()).wrap_some()
 }
 
 pub(crate) const SILLY_TEXT: &str = "silly SillyPet name SillyMood";
