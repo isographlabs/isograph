@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, DescriptionValue, Diagnostic, DiagnosticResult,
-    EntityName, RelativePathToSourceFile, SelectableName,
+    AbsolutePath, CurrentWorkingDirectory, DefinitionLocation, DescriptionValue, Diagnostic,
+    DiagnosticResult, EntityName, FileSpan, RelativePathToSourceFile, SelectableName,
     relative_path_from_absolute_and_working_directory,
 };
 use intern::Lookup;
@@ -17,6 +17,7 @@ use isograph_compiler::{
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
 use prelude::Postfix;
+use span::Span;
 use typescript_artifacts::TypeScriptArtifact;
 
 use crate::hover_for_position;
@@ -74,6 +75,7 @@ fn set_files(db: &mut IsographDb<TestProfile>, files: &[(&str, &str)]) {
 /// `struct SillyPet { name: String }` and `enum SillyMood { Hungry(String) }`.
 /// The plan of each `fn` starts with a step that needs the global
 /// `cache: String`. It lists `SillyError` too, and returns an error for it.
+/// The location of a name is in `SILLY_TEXT`, the text of `silly.txt`.
 #[derive(Debug)]
 struct SillyPlugin;
 
@@ -179,6 +181,36 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         }
         .wrap_ok()
     }
+
+    fn entity_location<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        (): &(),
+        entity: EntityName,
+    ) -> Option<DefinitionLocation> {
+        silly_location(entity.lookup())
+    }
+
+    fn field_location<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        (): &(),
+        _: FieldOwner,
+        name: SelectableName,
+    ) -> Option<DefinitionLocation> {
+        silly_location(name.lookup())
+    }
+}
+
+pub(crate) const SILLY_TEXT: &str = "silly SillyPet name SillyMood";
+
+fn silly_location(name: &str) -> Option<DefinitionLocation> {
+    let start = SILLY_TEXT.find(name)?;
+    DefinitionLocation {
+        path: source_path("silly.txt"),
+        span: FileSpan(Span::from_usize(start, start + name.len())),
+    }
+    .wrap_some()
 }
 
 pub(crate) fn db_with_silly_plugin(files: &[(&str, &str)]) -> IsographDb<TestProfile> {

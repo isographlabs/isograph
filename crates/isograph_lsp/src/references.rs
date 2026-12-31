@@ -137,7 +137,7 @@ fn entity_references<TProfile: CompilationProfile>(
     references_to(db, client, definitions, entity_uses(db, client, name))
 }
 
-/// `None` when nothing defines `field`. A field of a plugin has no declaration.
+/// `None` when nothing defines `field`.
 #[memo]
 fn selectable_references<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -181,7 +181,7 @@ fn parameter_references<TProfile: CompilationProfile>(
 }
 
 /// `None` when there is no definition. `None` in `definitions` is a definition
-/// in a plugin, which has no declaration.
+/// in a plugin that does not return its location.
 fn references_to<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

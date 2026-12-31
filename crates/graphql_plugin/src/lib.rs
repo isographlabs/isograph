@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, FileSpan, RelativePathToSourceFile, SelectableName,
-    VariableName,
+    DefinitionLocation, Diagnostic, DiagnosticResult, EntityName, FileSpan,
+    RelativePathToSourceFile, SelectableName, VariableName,
 };
 use graphql_schema_parser::ParsedSchema;
 use intern::Lookup;
@@ -27,7 +27,7 @@ mod schema;
 use crate::request::{Request, RequestRoot, request};
 use crate::schema::{
     GraphQLType, NonNullType, ObjectField, has_id, object_field, object_field_description,
-    object_fields, object_names, parsed_schema, query_type,
+    object_field_location, object_fields, object_location, object_names, parsed_schema, query_type,
 };
 
 /// The type of the global `graphqlStore`.
@@ -190,6 +190,29 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             .filter(|name| defined_field(db, client, config, entity, name.dereference()).is_some())
             .collect::<Vec<_>>()
             .wrap_ok()
+    }
+
+    fn entity_location<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &GraphQLConfig,
+        entity: EntityName,
+    ) -> Option<DefinitionLocation> {
+        object_location(db, client, config, entity)
+    }
+
+    fn field_location<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &GraphQLConfig,
+        owner: FieldOwner,
+        name: SelectableName,
+    ) -> Option<DefinitionLocation> {
+        let FieldOwner::Entity(entity) = owner else {
+            return None;
+        };
+        let object = object_of_entity(db, client, config, entity)?;
+        object_field_location(db, client, config, object, name)
     }
 
     fn errors<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -490,15 +513,16 @@ mod tests {
     use std::sync::Once;
 
     use common_lang_types::{
-        AbsolutePath, CurrentWorkingDirectory, Diagnostic, FileSpan, RelativePathToSourceFile,
-        SelectableName,
+        AbsolutePath, CurrentWorkingDirectory, DefinitionLocation, Diagnostic, FileSpan,
+        RelativePathToSourceFile, SelectableName,
     };
     use intern::Lookup;
     use intern::string_key::Intern;
     use iso_types::ROOT;
     use isograph_compiler::{
         ClientId, CompilationProfile, ConfigFile, ConfigText, FieldOwner, IsographDb, Plugin,
-        compiler_errors_in_file, config_errors, plugin_file,
+        SelectableKey, compiler_errors_in_file, config_errors, entity_definition_locations,
+        plugin_file, selectable_definition_locations,
     };
     use isograph_extract_typescript::TypeScriptHostLanguage;
     use pico::Database;
@@ -627,6 +651,40 @@ mod tests {
                 ("name", None),
             ]
         );
+    }
+
+    #[test]
+    fn a_type_and_a_field_are_defined_at_their_names_in_the_schema() {
+        let schema = "type Query { pet: Pet } type Pet { id: ID! }";
+        let extension = "extend type Pet { name: String }";
+        let mut db = project();
+        write(&mut db, "schema.graphql", schema);
+        write(&mut db, "extension.graphql", extension);
+        let db = db.reference();
+        let at = |file: &str, text: &str, name: &str, after: &str| {
+            let start = text
+                .find(format!("{name}{after}").as_str())
+                .expect("the text contains the name");
+            DefinitionLocation {
+                path: path(db, file),
+                span: FileSpan(Span::from_usize(start, start + name.len())),
+            }
+        };
+        assert_eq!(
+            entity_definition_locations(db, CLIENT, "Pet".intern().to()).collect::<Vec<_>>(),
+            [at("schema.graphql", schema, "Pet", " {").wrap_some()]
+        );
+        for (entity, name, file, text) in [
+            ("Root", "pet", "schema.graphql", schema),
+            ("Pet", "id", "schema.graphql", schema),
+            ("Pet", "name", "extension.graphql", extension),
+        ] {
+            let field = SelectableKey::bare(entity.intern().to(), name.intern().to());
+            assert_eq!(
+                selectable_definition_locations(db, CLIENT, field).collect::<Vec<_>>(),
+                [at(file, text, name, ":")]
+            );
+        }
     }
 
     #[test]

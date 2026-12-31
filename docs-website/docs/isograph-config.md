@@ -72,6 +72,8 @@ This plugin reads a GraphQL schema and reports the first syntax error of each de
 
 It does not define a field of any other type, or a field with an argument that is not made of these scalars, yet. A selection of such a field is an error with that type.
 
+Go to definition on a type, a member or a field that the plugin defines opens its name in the schema. A rename of one of them is refused.
+
 The value of each field is a `ReadonlyCell<PromiseWrapper<...>>`, which reads from the global `graphqlStore`. It is pending until the store has a value, and a later value reaches the components that read the field. The file `__isograph/plugins/graphql/store.ts` exports `createGraphQLStore`. A call of a `fn` that constructs a field of the query type sends one request for the GraphQL fields that the call constructs. It calls the global `graphqlFetch` with the text and the variables, and writes the response into the store. If the request fails, each of its fields that has no value throws the error, until the next request for that field. The app passes both globals:
 
 ```ts

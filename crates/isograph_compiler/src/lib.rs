@@ -111,10 +111,11 @@ pub use resolve_selection::{SelectionDetails, overlapping_field_definitions};
 pub use schema::{
     CompletionCandidate, EntityKeyword, LiteralContextOf, SelectableKind, VariantCandidate,
     declared_field_keys, embedded_entity_names, entity_definition_locations,
-    entity_literal_context, entity_names, key_signature_of_declaration, keyword_of_declaration,
-    literal_context, loadable_literals, loadable_text, member_key, name_location,
-    selectable_definition_locations, selectables_for_record, variant_definitions,
-    variant_signature, variant_signature_of_declaration, variants_for_record,
+    entity_literal_context, entity_locations_in_literals, entity_names,
+    key_signature_of_declaration, keyword_of_declaration, literal_context, loadable_literals,
+    loadable_text, member_key, name_location, selectable_definition_locations,
+    selectables_for_record, variant_definitions, variant_signature,
+    variant_signature_of_declaration, variants_for_record,
 };
 pub use selectable_definition::{
     SelectableFunction, field_argument_definitions, field_argument_names, field_description,

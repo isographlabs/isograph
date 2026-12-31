@@ -168,6 +168,17 @@ impl LineIndex {
     }
 }
 
+/// The index of the whole text of a file.
+#[memo]
+pub fn file_line_index<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
+) -> Option<LineIndex> {
+    let contents = file_contents(db, client, path).as_deref()?;
+    LineIndex::new(contents).wrap_some()
+}
+
 /// The index of the document text from its start through the end of the last
 /// iso literal or comment of a `.iso` file. An edit after it leaves the index
 /// equal.

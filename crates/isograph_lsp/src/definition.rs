@@ -199,7 +199,7 @@ mod tests {
 
     use super::{DefinitionTarget, definition_at_lsp_position};
     use crate::test_profile::{
-        TestProfile, client, db_with, db_with_silly_plugin, hover_text, source_path,
+        SILLY_TEXT, TestProfile, client, db_with, db_with_silly_plugin, hover_text, source_path,
     };
     use crate::{ReferencesUnderCursor, references_at_lsp_position};
 
@@ -368,7 +368,7 @@ mod tests {
     }
 
     #[test]
-    fn a_field_of_a_plugin_has_a_hover_text_and_no_definition() {
+    fn a_field_of_a_plugin_has_a_hover_text_and_a_definition() {
         let selecting = "iso(`field Root.x { silly(\"loud\") }`)";
         let db = db_with_silly_plugin(&[("src/x.ts", selecting)]);
         let at = position_of(selecting, "silly");
@@ -380,11 +380,14 @@ mod tests {
             hover_text(&db, "src/x.ts", position_of(selecting, "loud")).as_deref(),
             "`String`\n\nparameter of `Root.silly`: `text: String`".wrap_some()
         );
-        assert_eq!(definition(&db, "src/x.ts", at), []);
+        assert_eq!(
+            definition(&db, "src/x.ts", at),
+            [located("silly.txt", SILLY_TEXT, "silly")]
+        );
     }
 
     #[test]
-    fn an_entity_of_a_plugin_has_a_hover_text_and_no_definition() {
+    fn an_entity_of_a_plugin_has_a_hover_text_and_a_definition() {
         let text = "iso(`field SillyPet.x { name }`)";
         let db = db_with_silly_plugin(&[("src/x.ts", text)]);
         for (name, expected) in [
@@ -396,7 +399,25 @@ mod tests {
                 hover_text(&db, "src/x.ts", at).as_deref(),
                 expected.wrap_some()
             );
-            assert_eq!(definition(&db, "src/x.ts", at), []);
+            assert_eq!(
+                definition(&db, "src/x.ts", at),
+                [located("silly.txt", SILLY_TEXT, name)]
+            );
+        }
+    }
+
+    #[test]
+    fn a_name_that_a_plugin_and_a_literal_define_leads_to_both() {
+        let text = "iso(`entity SillyPet`) iso(`field Root.silly`)";
+        let db = db_with_silly_plugin(&[("src/x.ts", text)]);
+        for name in ["SillyPet", "silly"] {
+            assert_eq!(
+                definition(&db, "src/x.ts", position_of(text, name)),
+                [
+                    located("silly.txt", SILLY_TEXT, name),
+                    located("src/x.ts", text, name)
+                ]
+            );
         }
     }
 
@@ -863,14 +884,26 @@ mod tests {
     }
 
     #[test]
-    fn the_references_of_a_name_that_a_plugin_defines_are_its_uses() {
-        for (text, name, after) in [
-            ("iso(`field Root.x { silly }`)", "silly", " }`"),
-            ("iso(`field SillyMood.x`)", "SillyMood", ".x"),
+    fn the_references_of_a_name_that_a_plugin_defines_are_its_place_and_its_uses() {
+        let place = |name| located("silly.txt", SILLY_TEXT, name).wrap_vec();
+        for (text, name, after, declarations) in [
+            (
+                "iso(`field Root.x { silly }`)",
+                "silly",
+                " }`",
+                place("silly"),
+            ),
+            (
+                "iso(`field SillyMood.x`)",
+                "SillyMood",
+                ".x",
+                place("SillyMood"),
+            ),
             (
                 "iso(`field SillyMood.x { when Hungry {} }`)",
                 "Hungry",
                 " {}",
+                Vec::new(),
             ),
         ] {
             let db = db_with_silly_plugin(&[("src/x.ts", text)]);
@@ -878,7 +911,7 @@ mod tests {
             assert_eq!(
                 references_at_lsp_position(db.reference(), client(), source_path("src/x.ts"), at),
                 ReferencesUnderCursor::Target(crate::References {
-                    declarations: Vec::new(),
+                    declarations,
                     references: std::collections::BTreeMap::from([(
                         source_path("src/x.ts"),
                         lsp_types::Range::new(at, position_of(text, after)).wrap_vec()

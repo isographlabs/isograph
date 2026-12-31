@@ -9,10 +9,11 @@ use intern::{Lookup, string_key::StringKey};
 use isograph_compiler::{
     ClientId, CompilationProfile, DefinitionLocation, FileOffset, FileSpan, IsoType, IsographDb,
     LiteralId, LiteralSpan, RecordStep, SelectableKey, annotation_that_can_name_a_type_parameter,
-    editable_calls, entities_ignoring_case, entity_definition_locations, entity_name_error,
-    field_parent, fields_ignoring_case, iso_literals_in_file, item_context, item_context_with,
-    member_key, overlapping_field_definitions, parsed_iso_literal, read_only_declaration,
-    root_type, selectable_for_selectable_name_path, selection_body_context_with, selection_key,
+    editable_calls, entities_ignoring_case, entity_definition_locations,
+    entity_locations_in_literals, entity_name_error, field_parent, fields_ignoring_case,
+    iso_literals_in_file, item_context, item_context_with, member_key,
+    overlapping_field_definitions, parsed_iso_literal, read_only_declaration, root_type,
+    selectable_for_selectable_name_path, selection_body_context_with, selection_key,
     source_file_paths, type_parameter_for_path, type_parameter_name_error, unreadable_source_files,
     variable_for_path, variable_name_error, variant_definitions, variant_name_error,
     written_field_name,
@@ -213,7 +214,7 @@ fn entity_places<TProfile: CompilationProfile>(
     name: EntityName,
 ) -> LSPRuntimeResult<RangesByFile> {
     let definition =
-        one_definition_in_literal(name, entity_definition_locations(db, client, name))?;
+        one_definition_in_literal(name, entity_locations_in_literals(db, client, name))?;
     places_in_project(db, client, definition, entity_uses(db, client, name))
 }
 
@@ -731,7 +732,7 @@ fn check_parent_entity<TProfile: CompilationProfile>(
     client: ClientId,
     name: EntityName,
 ) -> LSPRuntimeResult<()> {
-    let mut definitions = entity_definition_locations(db, client, name);
+    let mut definitions = entity_locations_in_literals(db, client, name);
     let definition = definitions.next().ok_or(LSPRuntimeError::ExpectedError)?;
     if definitions.next().is_some() {
         return LSPRuntimeError::RequestFailed(format!(

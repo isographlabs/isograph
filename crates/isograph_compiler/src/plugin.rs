@@ -3,10 +3,10 @@ use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, DescriptionValue, Diagnostic, DiagnosticResult,
-    EmbeddedLocation, EntityName, ExportName, FileSpan, IsoLiteralStartIndex, LiteralSpan,
-    LoadableText, Location, PluginFileName, RelativePathToSourceFile, SelectableName, ValueKeyName,
-    VariableName, VariantName, relative_path_from_absolute_and_working_directory,
+    AbsolutePath, CurrentWorkingDirectory, DefinitionLocation, DescriptionValue, Diagnostic,
+    DiagnosticResult, EmbeddedLocation, EntityName, ExportName, FileSpan, IsoLiteralStartIndex,
+    LiteralSpan, LoadableText, Location, PluginFileName, RelativePathToSourceFile, SelectableName,
+    ValueKeyName, VariableName, VariantName, relative_path_from_absolute_and_working_directory,
 };
 use indexmap::IndexSet;
 use indexmap::set::Slice;
@@ -124,6 +124,34 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         owner: FieldOwner,
     ) -> DiagnosticResult<Vec<SelectableName>> {
         Vec::new().wrap_ok()
+    }
+
+    /// The place of the name of `entity` in the text that `file_contents`
+    /// returns for its file. The editor opens it for "Go to Definition". `None`
+    /// if the plugin has no such place.
+    ///
+    /// The place is not a part of the entity, because each edit above it
+    /// changes it. The compiler asks only for an entity that `entity` returns.
+    fn entity_location<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &Self::Config,
+        entity: EntityName,
+    ) -> Option<DefinitionLocation> {
+        None
+    }
+
+    /// The place of the name of a field, as in `entity_location`. The compiler
+    /// asks for a field that `field` returns, and for a member of a struct that
+    /// `entity` returns.
+    fn field_location<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &Self::Config,
+        owner: FieldOwner,
+        name: SelectableName,
+    ) -> Option<DefinitionLocation> {
+        None
     }
 
     /// The errors in `path`, which is one of `files`. The compiler asks for them
@@ -384,6 +412,21 @@ pub trait ConfiguredPlugin<TProfile: CompilationProfile> {
         owner: FieldOwner,
     ) -> DiagnosticResult<Vec<SelectableName>>;
 
+    fn entity_location(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        entity: EntityName,
+    ) -> Option<DefinitionLocation>;
+
+    fn field_location(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        owner: FieldOwner,
+        name: SelectableName,
+    ) -> Option<DefinitionLocation>;
+
     fn errors(
         &self,
         db: &IsographDb<TProfile>,
@@ -459,6 +502,25 @@ impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile>
         owner: FieldOwner,
     ) -> DiagnosticResult<Vec<SelectableName>> {
         TPlugin::field_names(db, client, self.0.reference(), owner)
+    }
+
+    fn entity_location(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        entity: EntityName,
+    ) -> Option<DefinitionLocation> {
+        TPlugin::entity_location(db, client, self.0.reference(), entity)
+    }
+
+    fn field_location(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        owner: FieldOwner,
+        name: SelectableName,
+    ) -> Option<DefinitionLocation> {
+        TPlugin::field_location(db, client, self.0.reference(), owner, name)
     }
 
     fn errors(
@@ -743,6 +805,29 @@ fn plugin_field_names<TProfile: CompilationProfile>(
         return Vec::new().wrap_ok();
     };
     config.plugin.field_names(db, client, owner)
+}
+
+/// See `Plugin::entity_location`.
+pub(crate) fn plugin_entity_location<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    plugin: PluginName,
+    entity: EntityName,
+) -> Option<DefinitionLocation> {
+    let config = plugin_config(db, plugin).as_ref().ok()?.as_ref()?;
+    config.plugin.entity_location(db, client, entity)
+}
+
+/// See `Plugin::field_location`.
+pub(crate) fn plugin_field_location<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    plugin: PluginName,
+    owner: FieldOwner,
+    name: SelectableName,
+) -> Option<DefinitionLocation> {
+    let config = plugin_config(db, plugin).as_ref().ok()?.as_ref()?;
+    config.plugin.field_location(db, client, owner, name)
 }
 
 /// Fails if a plugin returned an error for the entity `name`. The message is

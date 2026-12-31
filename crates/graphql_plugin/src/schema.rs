@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 
 use common_lang_types::{
-    DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, VariableName,
+    DefinitionLocation, DescriptionValue, EntityName, FileSpan, RelativePathToSourceFile,
+    SelectableName, VariableName,
 };
 use graphql_schema_parser::{
     FieldDefinition, ListTypeAnnotation, NamedTypeAnnotation, NonNullTypeAnnotation,
@@ -100,18 +101,71 @@ pub(crate) fn parsed_schema<TProfile: CompilationProfile>(
     file_contents(db, client, path).as_deref().map(parse_schema)
 }
 
-/// The definitions and the extensions that have no syntax error.
+/// The definitions and the extensions that have no syntax error, with their
+/// files.
+fn definitions_in_files<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    config: &'a GraphQLConfig,
+) -> impl Iterator<
+    Item = (
+        RelativePathToSourceFile,
+        &'a TypeSystemDefinitionOrExtension,
+    ),
+> {
+    config
+        .files()
+        .map(|file| plugin_file(db, file))
+        .filter_map(move |path| (path, parsed_schema(db, client, path).as_ref()?).wrap_some())
+        .flat_map(|(path, ParsedSchema(definitions))| {
+            let definitions = definitions.iter().flatten();
+            definitions.map(move |definition| (path, definition.item.reference()))
+        })
+}
+
+/// See `definitions_in_files`.
 fn definitions<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     config: &'a GraphQLConfig,
 ) -> impl Iterator<Item = &'a TypeSystemDefinitionOrExtension> {
-    config
-        .files()
-        .filter_map(move |file| parsed_schema(db, client, plugin_file(db, file)).as_ref())
-        .flat_map(|ParsedSchema(definitions)| definitions)
-        .flatten()
-        .map(|definition| definition.item.reference())
+    definitions_in_files(db, client, config).map(|(_, definition)| definition)
+}
+
+/// The place of the name in the definition of the object type `name`.
+pub(crate) fn object_location<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> Option<DefinitionLocation> {
+    definitions_in_files(db, client, config).find_map(|(path, definition)| match definition {
+        TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
+            TypeDefinition::Object(object),
+        )) if object.name.item.0 == name => DefinitionLocation {
+            path,
+            span: FileSpan(object.name.location),
+        }
+        .wrap_some(),
+        _ => None,
+    })
+}
+
+/// The place of the name in the definition that `object_field` returns.
+pub(crate) fn object_field_location<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    object: EntityName,
+    name: SelectableName,
+) -> Option<DefinitionLocation> {
+    field_definitions(db, client, config, object)
+        .filter(|(_, field)| field.name.item.0 == name)
+        .last()
+        .map(|(path, field)| DefinitionLocation {
+            path,
+            span: FileSpan(field.name.location),
+        })
 }
 
 pub(crate) fn object_names<'a, TProfile: CompilationProfile>(
@@ -128,26 +182,28 @@ pub(crate) fn object_names<'a, TProfile: CompilationProfile>(
 }
 
 /// The definitions of the fields of the object type `object`, also those in its
-/// extensions.
+/// extensions, with their files.
 fn field_definitions<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     config: &'a GraphQLConfig,
     object: EntityName,
-) -> impl Iterator<Item = &'a FieldDefinition> {
-    definitions(db, client, config)
-        .filter_map(|definition| match definition {
+) -> impl Iterator<Item = (RelativePathToSourceFile, &'a FieldDefinition)> {
+    definitions_in_files(db, client, config)
+        .filter_map(|(path, definition)| match definition {
             TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
                 TypeDefinition::Object(object),
-            )) => (object.name.item.0, object.fields.reference()).wrap_some(),
+            )) => (path, object.name.item.0, object.fields.reference()).wrap_some(),
             TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Type(
                 TypeExtension::Object(extension),
-            )) => (extension.name.item.0, extension.fields.reference()).wrap_some(),
+            )) => (path, extension.name.item.0, extension.fields.reference()).wrap_some(),
             _ => None,
         })
-        .filter(move |(name, _)| *name == object)
-        .flat_map(|(_, fields)| fields)
-        .map(|field| field.item.reference())
+        .filter(move |(_, name, _)| *name == object)
+        .flat_map(|(path, _, fields)| {
+            let fields = fields.iter();
+            fields.map(move |field| (path, field.item.reference()))
+        })
 }
 
 /// The fields of the object type `object`. The last definition of a field, if
@@ -160,7 +216,7 @@ pub(crate) fn object_fields<TProfile: CompilationProfile>(
     object: EntityName,
 ) -> BTreeMap<SelectableName, ObjectField> {
     field_definitions(db, client, config, object)
-        .map(|field| (field.name.item.0, field.to()))
+        .map(|(_, field)| (field.name.item.0, field.to()))
         .collect()
 }
 
@@ -175,7 +231,7 @@ fn object_field_descriptions<TProfile: CompilationProfile>(
     object: EntityName,
 ) -> BTreeMap<SelectableName, Option<DescriptionValue>> {
     field_definitions(db, client, config, object)
-        .map(|field| {
+        .map(|(_, field)| {
             let description = field.description.as_ref();
             (
                 field.name.item.0,

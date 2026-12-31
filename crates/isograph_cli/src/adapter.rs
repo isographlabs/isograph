@@ -160,7 +160,7 @@ pub(crate) fn definition_lsp_location<TProfile: CompilationProfile>(
 ) -> LSPRuntimeResult<lsp_types::Location> {
     let uri = uri_for_path(db, definition.path)
         .map_err(|error| LSPRuntimeError::UnexpectedError(error.to_string()))?;
-    let line_index = isograph_lsp::iso_literal_line_index(db, client, definition.path)
+    let index = isograph_lsp::file_line_index(db, client, definition.path)
         .as_ref()
         .ok_or_else(|| {
             LSPRuntimeError::UnexpectedError(format!(
@@ -170,7 +170,7 @@ pub(crate) fn definition_lsp_location<TProfile: CompilationProfile>(
         })?;
     lsp_types::Location {
         uri,
-        range: line_index.range(definition.span),
+        range: index.range(definition.span),
     }
     .wrap_ok()
 }
@@ -577,15 +577,16 @@ fn format_iso_literals<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 pub(crate) mod tests {
-    use crate::discover::absolute_path_for_test;
-    use crate::test_profile::{TestProfile, db_with, source_path};
+    use crate::discover::{absolute_path_for_test, config_path_for_test};
+    use crate::test_profile::{PLUGINS, TestProfile, db_with, source_path};
     use common_lang_types::{AbsolutePath, RelativePathToSourceFile};
-    use isograph_compiler::{ClientId, IsographDb};
+    use isograph_compiler::{ClientId, ConfigFile, ConfigText, IsographDb};
+    use pico::Database;
     use prelude::Postfix;
 
     use super::{
-        PathUriError, UriPathError, definition_lsp_location, file_path, format_iso_literals,
-        relative_from_uri, uri_for_path,
+        PathUriError, UriPathError, definition_lsp_location, definition_response, file_path,
+        format_iso_literals, relative_from_uri, uri_for_path,
     };
 
     const PRETTY: &str = "export const fullName = iso(`\n  field Pet.fullName(bar: Int, baz: String) {\n    id\n  }\n`);\n";
@@ -940,6 +941,44 @@ pub(crate) mod tests {
         };
         assert_eq!(range_for(client()), line_range(2, 11, 16).wrap_ok());
         assert_eq!(range_for(ClientId(2)), line_range(1, 12, 17).wrap_ok());
+    }
+
+    #[test]
+    fn a_field_of_a_plugin_leads_to_the_lines_in_the_file_of_the_plugin() {
+        let mut db = IsographDb::<TestProfile>::new(PLUGINS);
+        db.set(config_path_for_test(std::path::Path::new("/tmp/proj")).directory());
+        db.set(ConfigFile::Readable(ConfigText::Json(
+            r#"{"source_files":["src/**"],"plugins":{"test":{"file":"a.txt"}}}"#.to_owned(),
+        )));
+        db.insert_disk_file(source_path("a.txt"), "a\nbc".to_owned());
+        db.insert_disk_file(
+            source_path("src/x.iso"),
+            "field Root.x { silly }".to_owned(),
+        );
+        let uri = |path: &str| {
+            uri_for_path(db.reference(), source_path(path)).expect("the path has a URI")
+        };
+        let params = lsp_types::GotoDefinitionParams {
+            text_document_position_params: lsp_types::TextDocumentPositionParams::new(
+                lsp_types::TextDocumentIdentifier::new(uri("src/x.iso")),
+                lsp_types::Position::new(0, 15),
+            ),
+            work_done_progress_params: Default::default(),
+            partial_result_params: Default::default(),
+        };
+        let location = lsp_types::Location {
+            uri: uri("a.txt"),
+            range: lsp_types::Range::new(
+                lsp_types::Position::new(0, 0),
+                lsp_types::Position::new(1, 2),
+            ),
+        };
+        assert_eq!(
+            definition_response(db.reference(), client(), params),
+            lsp_types::GotoDefinitionResponse::Array(location.wrap_vec())
+                .wrap_some()
+                .wrap_ok()
+        );
     }
 
     #[test]

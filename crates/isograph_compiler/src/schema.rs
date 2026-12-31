@@ -21,11 +21,14 @@ use crate::declaration_index::{
 };
 use crate::directive_set::written_description;
 use crate::entity_definition::{
-    KeySignature, declared_type, declared_variant, entity_definitions, variant_candidate,
-    variant_payload, variants_for_entity,
+    EntityDefinitionId, KeySignature, declared_type, declared_variant, entity_definitions,
+    variant_candidate, variant_payload, variants_for_entity,
 };
 use crate::field_declaration::selected_type;
-use crate::plugin::{plugin_entity_names, plugin_names};
+use crate::plugin::{
+    PluginFieldId, PluginKeyId, plugin_entity_location, plugin_entity_names, plugin_field_location,
+    plugin_names,
+};
 use crate::resolve_selection::{
     SelectedField, definitions_of_field, field_key, first_field_parents, selected_field,
 };
@@ -66,7 +69,7 @@ pub fn name_location<TProfile: CompilationProfile>(
 }
 
 /// The location of each definition of `name`, the first one first. `None` for a
-/// definition in a plugin.
+/// definition in a plugin that does not return its location.
 pub fn entity_definition_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -74,16 +77,41 @@ pub fn entity_definition_locations<TProfile: CompilationProfile>(
 ) -> impl Iterator<Item = Option<DefinitionLocation>> {
     definitions_of_entity(db, client, name)
         .iter()
-        .filter_map(|definition| {
-            let Some(literal) = definition.literal() else {
-                return None.wrap_some();
-            };
-            let name = literal_item(db, literal)?.entity()?.item.name;
-            name_location(db, literal, name.location).map(Some)
+        .filter_map(move |definition| match definition.dereference() {
+            EntityDefinitionId::Plugin(plugin) => {
+                plugin_entity_location(db, client, plugin, name).wrap_some()
+            }
+            EntityDefinitionId::ReadOnly(literal) | EntityDefinitionId::Literal(literal) => {
+                entity_name_location(db, literal).map(Some)
+            }
         })
 }
 
-/// The location of each definition in a literal, the first one first.
+/// The location of each definition of `name`, the first one first. `None` for a
+/// definition in a plugin.
+pub fn entity_locations_in_literals<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> impl Iterator<Item = Option<DefinitionLocation>> {
+    definitions_of_entity(db, client, name)
+        .iter()
+        .filter_map(|definition| match definition.literal() {
+            None => None.wrap_some(),
+            Some(literal) => entity_name_location(db, literal).map(Some),
+        })
+}
+
+fn entity_name_location<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+) -> Option<DefinitionLocation> {
+    let name = literal_item(db, literal)?.entity()?.item.name;
+    name_location(db, literal, name.location)
+}
+
+/// The location of each definition, the first one first. A definition in a
+/// plugin that does not return its location has none.
 pub fn selectable_definition_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -91,8 +119,24 @@ pub fn selectable_definition_locations<TProfile: CompilationProfile>(
 ) -> impl Iterator<Item = DefinitionLocation> {
     definitions_of_field(db, client, key)
         .into_iter()
-        .filter_map(SelectableDefinitionId::literal)
-        .flat_map(move |literal| selectable_name_locations(db, literal, key.selectable))
+        .flat_map(move |definition| {
+            let in_plugin = |plugin, owner| {
+                plugin_field_location(db, client, plugin, owner, key.selectable)
+                    .into_iter()
+                    .collect::<Vec<_>>()
+            };
+            match definition {
+                SelectableDefinitionId::PluginKey(PluginKeyId { plugin, entity }) => {
+                    in_plugin(plugin, FieldOwner::Entity(entity))
+                }
+                SelectableDefinitionId::Plugin(PluginFieldId { plugin, owner }) => {
+                    in_plugin(plugin, owner)
+                }
+                SelectableDefinitionId::Literal(literal) => {
+                    selectable_name_locations(db, literal, key.selectable).collect()
+                }
+            }
+        })
 }
 
 /// The locations of `name` where `literal` defines a selectable with this name.

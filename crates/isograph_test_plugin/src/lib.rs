@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use common_lang_types::{
-    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, Location, RelativePathToSourceFile,
-    SelectableName, TextSource,
+    DefinitionLocation, DescriptionValue, Diagnostic, DiagnosticResult, EntityName, Location,
+    RelativePathToSourceFile, SelectableName, TextSource,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
@@ -31,6 +31,7 @@ use typescript_artifacts::TypeScriptArtifact;
 /// `SillyMood`, `SillyFood` and `Voice`, and the fields
 /// `Root.sillyPet to SillyPet`, `SillyPet.shout(voice: Voice @global)` and
 /// `SillyPet.bring<U>(toy: U)`, whose value is its argument.
+/// The two fields that read the file have the whole text as their location.
 #[derive(Debug)]
 pub struct TestPlugin;
 
@@ -212,6 +213,25 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             .map(|name| name.intern().to())
             .to_vec()
             .wrap_ok()
+    }
+
+    fn field_location<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &TestConfig,
+        owner: FieldOwner,
+        name: SelectableName,
+    ) -> Option<DefinitionLocation> {
+        (owner == FieldOwner::Entity("Root".intern().to())
+            && matches!(name.lookup(), "silly" | "sillyPet"))
+        .to_option()?;
+        let path = plugin_file(db, config.file.as_path());
+        let text = file_contents(db, client, path).as_ref()?;
+        DefinitionLocation {
+            path,
+            span: FileSpan(Span::from_usize(0, text.len())),
+        }
+        .wrap_some()
     }
 
     fn errors<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
