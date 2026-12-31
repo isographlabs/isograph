@@ -22,6 +22,7 @@ This is about the design. What gets built is still only what the owner asked for
 
 - Build what the owner asked for and nothing else. No extra rule, special case, option, type or helper.
 - Do not insert unnecessary restrictions that complicate the underlying model.
+- Solve the general case with simple primitives that can be combined, and do not hard-code the cases that occur today. For example, a type is built from lists, `Option` and a named type, so there is one function for each of these, and `[[Pet]]` needs no code of its own. If a later PR has to add a case that follows from a general rule, the first PR was wrong: fix it there.
 - Use no new pattern without a reason. Before you choose how to pass, return or store something, find out how the code does it for the same kind of thing, and do the same. If you deviate, tell the owner why before the PR.
 - Before you design something that happens at run time, such as a store or a request, read how upstream does it (`~/code/isograph`), and do the same. List each difference and its reason for the owner before the PR.
 - If the reason for a difference is a bug upstream, fix the bug on both branches: here, and on `main` in a PR of its own.
