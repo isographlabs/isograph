@@ -36,7 +36,6 @@ export function wrapPromise<T>(
   return wrapPromiseWithResult(promise, null);
 }
 
-/** A wrapper that holds `result` until `promise` settles. */
 function wrapPromiseWithResult<T, E>(
   promise: Promise<T>,
   result: Result<T, E> | null,
@@ -131,12 +130,7 @@ export function mapPromiseWrapper<T, U, E, F = E>(
   }
 }
 
-/**
- * Converts a promised pair of an item and a cleanup into a pair of a promised
- * item and a cleanup. The returned wrapper resolves with the inner item when
- * `wrapper` resolves, and rejects with the same error when `wrapper` rejects.
- * The returned cleanup runs the inner cleanup once the inner pair exists.
- */
+/** The returned cleanup runs the inner cleanup once the inner pair exists. */
 export function transpose<T>(
   wrapper: PromiseWrapper<ItemCleanupPair<T>, unknown>,
 ): ItemCleanupPair<PromiseWrapper<T, unknown>> {

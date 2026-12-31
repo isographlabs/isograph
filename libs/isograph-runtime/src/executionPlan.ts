@@ -20,9 +20,6 @@ type ExecutionPlanStep =
   | LoadableStep;
 
 /**
- * Calls the function of a field declared with `to` and without `@disposable`.
- * The function returns a `ConstructedField`.
- *
  * `nested` returns the plan of the records that the field points to. The step
  * calls `mergedSelectionSet` once, with a `constructRecord` that runs that
  * plan's `steps` on one record. The step then calls `readerSelectionSet` once
@@ -42,10 +39,6 @@ type ConstructFieldStep = {
   readonly nested: () => NestedPlan;
 };
 
-/**
- * A `ConstructField` step for a field declared with `@disposable`. The field's
- * function returns the `ConstructedField` in a pair with a cleanup.
- */
 type ConstructDisposableFieldStep = {
   readonly kind: 'ConstructDisposableField';
   readonly field: DisposableFieldFn<never, never>;
@@ -55,10 +48,6 @@ type ConstructDisposableFieldStep = {
   readonly nested: () => NestedPlan;
 };
 
-/**
- * Calls the function of a field declared without `to` and without
- * `@disposable`, and appends the value that the function returns.
- */
 type ConstructOpaqueFieldStep = {
   readonly kind: 'ConstructOpaqueField';
   readonly field: OpaqueFieldFn<never>;
@@ -67,10 +56,6 @@ type ConstructOpaqueFieldStep = {
   readonly data: SelectionSet | null;
 };
 
-/**
- * A `ConstructOpaqueField` step for a field declared with `@disposable`. The
- * field's function returns the value in a pair with a cleanup.
- */
 type ConstructDisposableOpaqueFieldStep = {
   readonly kind: 'ConstructDisposableOpaqueField';
   readonly field: DisposableOpaqueFieldFn<never>;
@@ -117,45 +102,30 @@ declare const selectionNameBrand: unique symbol;
 export type SelectionName = string & { readonly [selectionNameBrand]: true };
 
 declare const valueIndexBrand: unique symbol;
-/** The position of a value in the values of a plan. */
 export type ValueIndex = number & { readonly [valueIndexBrand]: true };
 
 declare const variableIndexBrand: unique symbol;
-/** The position of a variable in the variables with which a plan runs. */
 export type VariableIndex = number & { readonly [variableIndexBrand]: true };
 
-/**
- * The name and the value of each parameter of the step's field, in the order of
- * the declaration.
- */
 type Args = ReadonlyArray<readonly [string, ArgumentValue]>;
 
 type SelectionSet = ReadonlyArray<Selection>;
 
 type Reader = (constructedRecord: ConstructedRecord) => unknown;
 
-/**
- * What the steps of a plan constructed on `record`. The object is never null,
- * although `record` can be.
- */
+/** The object is never null, although `record` can be. */
 type ConstructedRecord = {
   readonly values: Values;
   readonly record: unknown;
 };
 
-/** An array of values. Only a `ValueIndex` can read from it. */
 type Values = { readonly [index: ValueIndex]: unknown };
 
-/**
- * The property `alias` of a selection set's object holds the value at
- * `valueIndex` in the plan's values.
- */
 type Selection = {
   readonly alias: SelectionName;
   readonly valueIndex: ValueIndex;
 };
 
-/** The object of a selection set. */
 type SelectionData = { readonly [alias: SelectionName]: unknown };
 
 type ArgumentValue =
@@ -171,19 +141,12 @@ type ArgumentValue =
     }
   | { readonly kind: 'List'; readonly value: ReadonlyArray<ArgumentValue> };
 
-/** An array of variables. Only a `VariableIndex` can read from it. */
 type Variables = { readonly [index: VariableIndex]: unknown };
 
-/**
- * The first argument of a top-level `fn`. Fields receive its values unchanged.
- */
 type Globals = { readonly [name: string]: unknown };
 
 type FieldInput = {
-  /**
-   * The object of the selection set that the field's declaration reads, in a
-   * cell. The objects of nested selection sets are not in cells.
-   */
+  /** The objects of nested selection sets are not in cells. */
   readonly data: ReadonlyCell<SelectionData> | null;
   readonly parameters: { readonly [name: string]: unknown };
   readonly self: unknown;
@@ -221,11 +184,6 @@ export type ConstructedField<R, TConstructed = never> = {
   ) => unknown;
 };
 
-/**
- * The `ConstructedField` of a field whose record exists when the field is
- * constructed. A reader without a selection set receives `record`, and a reader
- * with a selection set receives its object for `record`.
- */
 export const applyDirectly = <R>(
   record: R,
 ): {
@@ -263,17 +221,11 @@ export function selectVariant(kind: `${string}.${string}`) {
     self.kind === kind ? applyDirectly(self.value) : inactiveVariant;
 }
 
-/** The function of the step of the member `name` of a struct. */
 export const selectMember =
   <Name extends string>(name: Name) =>
   ({ self }: { readonly self: { readonly [member in Name]: unknown } }) =>
     applyDirectly(self[name]);
 
-/**
- * The function of the step of the member `name` of a struct when the member is
- * a list. Each item is a record. A reader without a selection set receives the
- * list itself.
- */
 export const selectListMember =
   <Name extends string>(name: Name) =>
   ({
@@ -292,7 +244,6 @@ export const selectListMember =
       read === readRecord ? self[name] : constructed.map(read),
   });
 
-/** The function of the step whose value is the object of a selection set. */
 export const returnData = <D>({
   data,
 }: {
@@ -363,11 +314,6 @@ export function execute(
   return [values[values.length - 1], dispose];
 }
 
-/**
- * Runs each step of `plan` on `record`. The cleanup in the returned pair
- * disposes, in reverse order of construction, everything that the steps and the
- * calls of the plan's `fn`s constructed.
- */
 function runPlan(
   plan: ExecutionPlan,
   variables: Variables,
@@ -436,10 +382,6 @@ function runPlan(
   ];
 }
 
-/**
- * Returns the `ConstructedField` of the field, without the cleanup of a
- * `@disposable` one, which it passes to `addCleanup`.
- */
 function callField(
   step: ConstructFieldStep | ConstructDisposableFieldStep,
   input: FieldInput,
@@ -458,10 +400,6 @@ function callField(
   }
 }
 
-/**
- * Returns the value of a field declared without `to`, without the cleanup of a
- * `@disposable` one, which it passes to `addCleanup`.
- */
 function callOpaqueField(
   step: ConstructOpaqueFieldStep | ConstructDisposableOpaqueFieldStep,
   input: FieldInput,
@@ -480,11 +418,6 @@ function callOpaqueField(
   }
 }
 
-/**
- * Appends the value of each distinct reader of the field to `mutableValues`.
- * `mergedSelectionSet` constructs the selected fields on each record that the
- * field points to. Returns the cleanup of what it constructed.
- */
 function pushSelectionSetResults(
   mutableValues: Array<unknown>,
   constructedField: ConstructedField<unknown, unknown>,
@@ -502,7 +435,6 @@ function pushSelectionSetResults(
   return dispose;
 }
 
-/** The returned function adds the cleanup of each call to `mutableCleanups`. */
 function constructLoadable(
   step: LoadableStep,
   variables: Variables,
@@ -539,12 +471,10 @@ function constructLoadable(
   };
 }
 
-/** The reader of a selection without a selection set. */
 export const readRecord: Reader = ({ record }) => record;
 
 const wholeRecordPlan: NestedPlan = { steps: [], selectionSets: [readRecord] };
 
-/** The plan of a record that is read only without a selection set. */
 export const wholeRecord = (): NestedPlan => wholeRecordPlan;
 
 export function readFields(selectionSet: SelectionSet): Reader {

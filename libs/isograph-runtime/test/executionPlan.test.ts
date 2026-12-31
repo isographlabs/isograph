@@ -50,10 +50,8 @@ const variable = (index: number) => ({
   index: index as VariableIndex,
 });
 
-/** Returns the object of the field's selection set. */
 const selected = ({ data }: Input) => data!.getUnsafe();
 
-/** A promise and the function that resolves it, which only the test calls. */
 function deferred<T>(): {
   readonly promise: Promise<T>;
   readonly resolve: (value: T) => void;
@@ -68,27 +66,20 @@ function deferred<T>(): {
   return { promise, resolve, reject };
 }
 
-/** A field declared without `to`. */
 const opaque =
   (name: string, value: (input: Input) => unknown) => (input: Input) => {
     log.push(`construct ${name}`);
     return value(input);
   };
 
-/** A record whose name the log can show. */
 type Named = { readonly name: string };
 
-/**
- * A field declared without `to`. Its line in the log names the record that it
- * is constructed on.
- */
 const opaqueOn =
   (name: string, value: (input: Input) => unknown) => (input: Input) => {
     log.push(`construct ${name} on ${(input.self as Named).name}`);
     return value(input);
   };
 
-/** A field declared without `to` and with `@disposable`. */
 const disposableOpaque =
   (name: string, value: (input: Input) => unknown) =>
   (input: Input): ItemCleanupPair<unknown> => {
@@ -96,17 +87,12 @@ const disposableOpaque =
     return [value(input), () => log.push(`dispose ${name}`)];
   };
 
-/** A field declared with `to` that points to `record(input)`. */
 const direct =
   (name: string, record: (input: Input) => unknown) => (input: Input) => {
     log.push(`construct ${name}`);
     return applyDirectly(record(input));
   };
 
-/**
- * A field declared with `to` that points to `record(input)`, or to no record
- * when `record(input)` is null.
- */
 const directOrNull =
   <R>(name: string, record: (input: Input) => R | null) =>
   (input: Input) => {
@@ -124,7 +110,6 @@ const directOrNull =
     };
   };
 
-/** A field declared with `to` that points to a record that arrives later. */
 const promised =
   <R>(name: string, record: Promise<R>) =>
   () => {
@@ -141,10 +126,6 @@ const promised =
     };
   };
 
-/**
- * A field declared with `to` that points to a record that arrives later, or to
- * no record when the promise resolves to null.
- */
 const nullable =
   <R>(name: string, record: Promise<R | null>) =>
   () => {
@@ -173,7 +154,6 @@ const nullable =
     };
   };
 
-/** A field declared with `to` that points to a list of records. */
 const list =
   <R>(name: string, records: ReadonlyArray<R>) =>
   () => {
@@ -190,10 +170,6 @@ const list =
     };
   };
 
-/**
- * A field declared with `to` that points to a list of records, each of which
- * arrives later.
- */
 const listOfPromised =
   <R>(name: string, records: ReadonlyArray<Promise<R>>) =>
   () => {
@@ -215,10 +191,6 @@ const listOfPromised =
     };
   };
 
-/**
- * `field` with `@disposable`: the pair of what `field` returns and a cleanup
- * that writes to the log.
- */
 const disposable =
   <TInput, TField>(name: string, field: (input: TInput) => TField) =>
   (input: TInput): ItemCleanupPair<TField> => [
@@ -229,7 +201,6 @@ const disposable =
 const count = (line: string): number =>
   log.filter((entry) => entry === line).length;
 
-/** The lines that `opaqueOn(name, ...)` wrote to the log, in order. */
 const constructionsOf = (name: string): ReadonlyArray<string> =>
   log.filter((entry) => entry.startsWith(`construct ${name} on `));
 
@@ -1126,10 +1097,8 @@ describe('execute', () => {
         'foo',
         ({ self }) => `foo of ${(self as Named).name}`,
       );
-      // on the best friend's record
       const bestFriendWithCardAndFoo = (): NestedPlan => ({
         steps: [
-          // value 0: `foo` under `bestFriend` and `foo` in the braces of `Card`
           {
             kind: 'ConstructOpaqueField',
             field: foo,
@@ -1137,7 +1106,6 @@ describe('execute', () => {
             args: [],
             data: null,
           },
-          // value 1
           {
             kind: 'ConstructOpaqueField',
             field: opaque('Card', selected),
@@ -1148,10 +1116,8 @@ describe('execute', () => {
         ],
         selectionSets: [readFields([select('Card', 1), select('foo', 0)])],
       });
-      // on the user's record
       const userWithFooAndBestFriend = (): NestedPlan => ({
         steps: [
-          // value 0
           {
             kind: 'ConstructOpaqueField',
             field: foo,
@@ -1159,7 +1125,6 @@ describe('execute', () => {
             args: [],
             data: null,
           },
-          // value 1: the braces { Card foo } under `bestFriend`
           {
             kind: 'ConstructField',
             field: direct('bestFriend', () => mia),
@@ -1174,7 +1139,6 @@ describe('execute', () => {
         ],
       });
       const plan: ExecutionPlan = [
-        // value 0: the braces { foo bestFriend { Card foo } } under `user`
         {
           kind: 'ConstructField',
           field: direct('user', () => sam),
@@ -1183,7 +1147,6 @@ describe('execute', () => {
           data: null,
           nested: userWithFooAndBestFriend,
         },
-        // value 1
         {
           kind: 'ConstructOpaqueField',
           field: opaque('Page', selected),
@@ -1249,7 +1212,6 @@ describe('execute', () => {
     test('the steps under a field run when its record arrives, and its siblings do not wait', async () => {
       const user = deferred<{ readonly name: string }>();
       const plan: ExecutionPlan = [
-        // value 0: the braces { name } under `user`
         {
           kind: 'ConstructField',
           field: promised('user', user.promise),
@@ -1258,7 +1220,6 @@ describe('execute', () => {
           data: null,
           nested: () => ({
             steps: [
-              // value 0
               {
                 kind: 'ConstructOpaqueField',
                 field: opaque(
@@ -1273,7 +1234,6 @@ describe('execute', () => {
             selectionSets: [readFields([select('name', 0)])],
           }),
         },
-        // value 1
         {
           kind: 'ConstructOpaqueField',
           field: opaque('Page', selected),
@@ -1686,11 +1646,9 @@ describe('execute', () => {
     const alice: Person = { name: 'Alice', friend: bob };
 
     /**
-     * The plan of `Page { me { Card } }` with
-     * `Card { name friend { Card } }`. The braces under `me` and the braces
-     * under `friend` are one record plan, so the step of `friend` holds the
-     * record plan that it is in.
-     * `friend(record)` is the record that `friend` points to from `record`.
+     * The plan of `Page { me { Card } }` with `Card { name friend { Card } }`.
+     * The braces under `me` and the braces under `friend` are one record plan,
+     * so the step of `friend` holds the record plan that it is in.
      */
     const cardPlan = <R extends Named>(
       me: R,
@@ -1698,7 +1656,6 @@ describe('execute', () => {
     ): ExecutionPlan => {
       const recordWithCard = (): NestedPlan => ({
         steps: [
-          // value 0
           {
             kind: 'ConstructOpaqueField',
             field: opaque('name', ({ self }) => (self as R).name),
@@ -1706,7 +1663,6 @@ describe('execute', () => {
             args: [],
             data: null,
           },
-          // value 1: the braces { Card } under `friend`
           {
             kind: 'ConstructField',
             field: directOrNull('friend', ({ self }) => friend(self as R)),
@@ -1715,7 +1671,6 @@ describe('execute', () => {
             data: null,
             nested: recordWithCard,
           },
-          // value 2
           {
             kind: 'ConstructOpaqueField',
             field: opaqueOn('Card', selected),
@@ -1727,7 +1682,6 @@ describe('execute', () => {
         selectionSets: [readFields([select('Card', 2)])],
       });
       return [
-        // value 0: the braces { Card } under `me`
         {
           kind: 'ConstructField',
           field: direct('me', () => me),
@@ -1736,7 +1690,6 @@ describe('execute', () => {
           data: null,
           nested: recordWithCard,
         },
-        // value 1
         {
           kind: 'ConstructOpaqueField',
           field: opaque('Page', selected),
@@ -2055,10 +2008,6 @@ describe('execute', () => {
     });
 
     test('the cleanup disposes what was constructed on every record of a chain, in reverse order', () => {
-      /**
-       * `field` with `@disposable`. The line that its cleanup writes to the
-       * log names the record.
-       */
       const disposableOn =
         <TField>(name: string, field: (input: Input) => TField) =>
         (input: Input): ItemCleanupPair<TField> => [
@@ -2118,10 +2067,6 @@ describe('execute', () => {
     });
 
     test('for data with a cycle, a field that passes no record that it has passed before ends the recursion, and each record is constructed once', () => {
-      /**
-       * A user, and the names of the users on the path from the first user to
-       * this one.
-       */
       type Visit = {
         readonly name: string;
         readonly passed: ReadonlySet<string>;
@@ -2160,7 +2105,6 @@ describe('execute', () => {
       ...parameters: ReadonlyArray<unknown>
     ) => ItemCleanupPair<unknown>;
 
-    /** The plan of a `fn` in front of `field`. */
     const planOf = (
       field: (input: Input) => ItemCleanupPair<unknown>,
       args: ReadonlyArray<readonly [string, ReturnType<typeof variable>]>,
@@ -2180,7 +2124,6 @@ describe('execute', () => {
       return () => plan;
     };
 
-    /** The step of a field whose value is its name. */
     const constant = (name: string): ExecutionPlan[number] => ({
       kind: 'ConstructOpaqueField',
       field: opaque(name, () => name),
@@ -2851,7 +2794,6 @@ describe('execute', () => {
       'name',
       ({ self }) => (self as PresidentRecord).name,
     );
-    // One function for each record plan.
     const stringWithUppercase = (): NestedPlan => ({
       steps: [
         {
@@ -3001,8 +2943,6 @@ describe('execute', () => {
       readonly featuredPresident: PromiseWrapper<HomePagePresident>;
     };
 
-    // Nothing under featuredPresident is constructed before the president
-    // record arrives.
     expect(log).toEqual([
       'construct featuredPresident',
       'construct Header',
@@ -3013,8 +2953,6 @@ describe('execute', () => {
     );
     expect(getPromiseState(homePage.featuredPresident).kind).toBe('Pending');
 
-    // When the president record arrives, the fields under featuredPresident
-    // are constructed in plan order.
     featuredPresident.resolve(jefferson);
     const headerPresident = await homePage.Header.featuredPresident.promise;
     const homePagePresident = await homePage.featuredPresident.promise;
@@ -3037,7 +2975,6 @@ describe('execute', () => {
       'predecessor',
     ]);
 
-    // When the predecessor record arrives, its name is constructed.
     const beforePredecessor = log.length;
     predecessor.resolve(adams);
     await expect(homePagePresident.predecessor.promise).resolves.toEqual({
@@ -3045,8 +2982,6 @@ describe('execute', () => {
     });
     expect(log.slice(beforePredecessor)).toEqual(['construct name']);
 
-    // When each record of the list arrives, that president's name is
-    // constructed.
     const [firstWrapper, secondWrapper] =
       homePagePresident.othersOnMountRushmore;
     const beforeFirstOther = log.length;
@@ -3062,8 +2997,6 @@ describe('execute', () => {
     });
     expect(log.slice(beforeSecondOther)).toEqual(['construct name']);
 
-    // The root plan disposes Header, then what was constructed under
-    // featuredPresident, then featuredPresident.
     cleanup();
     expect(log.slice(-4)).toEqual([
       'dispose Header',

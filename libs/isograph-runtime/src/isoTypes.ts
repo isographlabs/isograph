@@ -1,7 +1,5 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 
-// The generated `iso.ts` and the generated output types use these types.
-
 type WhitespaceCharacter = ' ' | '\t' | '\n' | '\r' | '\f' | '\uFEFF';
 type Whitespace<In> = In extends `${WhitespaceCharacter}${infer In}`
   ? Whitespace<In>
@@ -10,46 +8,30 @@ export type MatchesWhitespaceAndString<TString extends string, T> =
   Whitespace<T> extends `${TString}${string}` ? T : never;
 
 /**
- * `T` when it is `TString`, including the whitespace. TypeScript offers a
- * parameter type of `TString` itself as a completion in every `iso` literal.
+ * TypeScript offers a parameter type of `TString` itself as a completion in
+ * every `iso` literal.
  */
 export type MatchesExactString<TString extends string, T> = T extends TString
   ? T
   : never;
 
-/**
- * The type of `iso` for a field declared without `to`. The type of the field's
- * value is inferred from its function.
- */
 export type IdentityWithInput<TInput> = <TValue>(
   field: (input: TInput) => TValue,
 ) => (input: TInput) => TValue;
 
-/**
- * The type of `iso` for a field declared without `to` and with `@disposable`.
- */
 export type DisposableIdentityWithInput<TInput> = <TValue>(
   field: (input: TInput) => ItemCleanupPair<TValue>,
 ) => (input: TInput) => ItemCleanupPair<TValue>;
 
-/**
- * The type of `iso` for an entity. The const it is assigned to has the entity's
- * backing type.
- */
 export type Entity = <TBacking>() => TBacking;
 
 declare const constructedOnRecordBrand: unique symbol;
 
-/**
- * A branded type for the fields constructed on one record. No other type is
- * assignable to it.
- */
 export type ConstructedOnRecord = { readonly [constructedOnRecordBrand]: true };
 
 /**
- * Resolves to `TConstructedField`. The type compiles only when the return type
- * of `TMergedSelectionSet` is assignable to the `constructed` parameter of
- * `TReaderSelectionSet`.
+ * The type compiles only when the return type of `TMergedSelectionSet` is
+ * assignable to the `constructed` parameter of `TReaderSelectionSet`.
  */
 export type CheckedConstructedField<
   TConstructedField,
@@ -69,7 +51,6 @@ type ObjectInput<T> = T extends Branded
     : Omit<T, typeof nominal>
   : Omit<T, typeof nominal>;
 
-/** The underlying value of a branded type. */
 export type Unbranded<T> = T extends string
   ? string
   : T extends number
@@ -78,7 +59,6 @@ export type Unbranded<T> = T extends string
       ? boolean
       : ObjectInput<T>;
 
-/** The brand exists only in the type. */
 export function brand<T extends Branded>(value: Unbranded<T>): T {
   return value as unknown as T;
 }
