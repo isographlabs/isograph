@@ -49,7 +49,7 @@ The compiler deletes every file in `__isograph` that it did not generate from th
 
 ### `plugins`
 
-This key is optional. It contains one key for each plugin that the project uses, and the plugin decides what the value can be. A key in the value that the plugin does not know is an error. A plugin is compiled into the compiler, and a name that the compiler does not have is an error. The compiler `isograph` has the plugin [`graphql`](#the-plugin-graphql).
+This key is optional. It contains one key for each plugin that the project uses, and the plugin decides what the value can be. A key in the value that the plugin does not know is an error. A plugin is compiled into the compiler, and a name that the compiler does not have is an error. The compiler `isograph` has the plugin [`graphql`](#the-plugin-graphql). To use a plugin of your own, [build a compiler that contains it](./plugins/writing-a-plugin.md).
 
 A plugin can need files, such as a schema. A relative path of such a file starts at the folder of the config.
 

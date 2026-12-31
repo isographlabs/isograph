@@ -31,6 +31,11 @@ const sidebars: SidebarsConfig = {
     'presidents-demo',
     {
       type: 'category',
+      label: 'Plugins',
+      items: ['plugins/writing-a-plugin', 'plugins/plugin-api'],
+    },
+    {
+      type: 'category',
       label: 'How Isograph works',
       items: [
         'how-isograph-works/compiler',

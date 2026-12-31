@@ -23,7 +23,7 @@ Three questions before you write a memo or call one:
 - Does the caller need one item? Then it asks for that item, as in "the field `name` on `User`". Only code that shows or checks everything asks for a list, such as completion and `project_errors`.
 - If another part of the definition is broken, does the caller still get its answer?
 
-The same holds for a plugin. The functions of its trait receive the database and one name, and return what belongs to that name. [How we design Isograph](./isograph-standards.md#definitions) applies this to types and fields.
+The same holds for a [plugin](../plugins/plugin-api.md). The functions of its trait receive the database and one name, and return what belongs to that name. [How we design Isograph](./isograph-standards.md#definitions) applies this to types and fields.
 
 ## Arguments
 

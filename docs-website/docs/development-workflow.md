@@ -51,7 +51,7 @@ cargo test
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-The first command writes the program to `target/debug/isograph`.
+The first command writes the program to `target/debug/isograph`. [Writing a plugin](./plugins/writing-a-plugin.md) shows how to build a program with a plugin of your own.
 
 Some tests compare the output of the compiler and the answers of the language server with files in `crates/isograph_cli/tests/fixtures`. If a change of this output is intended, update the files with `scripts/regenerate-lsp-fixtures.sh` and read the diff.
 
