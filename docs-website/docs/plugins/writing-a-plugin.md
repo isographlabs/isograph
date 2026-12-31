@@ -1,32 +1,16 @@
 # Writing a plugin
 
-A plugin of the compiler defines types and fields that no `iso` literal declares. It can read files, such as a schema, and it writes the TypeScript code of its fields. The app selects these fields like all others. The plugin [`graphql`](../isograph-config.md#the-plugin-graphql) makes types, fields and requests from a GraphQL schema in this way.
+Often, the types and fields that an app needs are already described in some other file, like a GraphQL schema or a JSON file of feature flags. A compiler plugin can read that file and define the types and fields for you, so you don't have to write an `iso` literal for each of them and keep it up to date. That's how [the GraphQL plugin](./graphql.md) works.
 
-A plugin can do four things:
+In this guide, we'll write a plugin for feature flags. By the end, an app will be able to select `flags { newCheckout }` on `Root` without declaring any of it, and TypeScript will know that `newCheckout` is a boolean. Plugins are written in Rust and generate TypeScript, so you should be comfortable reading both.
 
-- It defines types: a struct, an enum, or an opaque type whose TypeScript type it writes.
-- It defines fields, with and without `to`.
-- It adds steps to the plan of a `fn`, for example a step that sends a request before the fields are constructed.
-- It reports errors in the files that it reads.
+We'll only cover what you need for a first plugin. [The plugin API](./plugin-api.md) is the complete reference.
 
-A plugin is Rust code that is a part of the compiler. It runs only while the compiler runs, on your computer or in CI. The compiler trusts it. A plugin that panics stops the compiler. A plugin does not change the runtime or React. In the browser, only the TypeScript code that it generated runs.
+## Set up your own compiler
 
-This page builds a small plugin step by step. [The plugin API](./plugin-api.md) describes every function and type.
+The compiler can't load plugins at run time. To use your own, you have to build a version of the compiler that contains it. That takes two small crates in the Isograph repository: one for the plugin, and one for the program that runs it. Your app also has to be in that repository for now, because the npm packages for this version of Isograph aren't published yet.
 
-## You build the compiler yourself
-
-The compiler does not load plugins at run time, and there is no package or key in the config that adds one. The list of plugins is an argument of the function that starts the compiler. So a project with its own plugin needs its own build of the compiler:
-
-1. Get the repository of Isograph.
-2. Add a crate with the plugin.
-3. Add a crate with a program that starts the compiler with the plugin.
-4. Build this program, and use it in place of `isograph` in the terminal, in CI and in the editor.
-
-The app has to be in the same repository for now, because [the npm packages of i2 are not published](../quickstart.md#get-the-repository).
-
-### Get the repository
-
-You need Git, the latest stable version of Rust from [rustup](https://rustup.rs/), Node 24.12.0 and pnpm 10.15.0. [The quickstart](../quickstart.md#get-the-repository) has the details. The code is on the branch `i2`:
+If you haven't already, install the tools listed in [the quickstart](../quickstart.md#get-the-repository) and clone the repository:
 
 ```sh
 git clone --branch i2 https://github.com/isographlabs/isograph.git
@@ -34,9 +18,7 @@ cd isograph
 pnpm install
 ```
 
-### Create the crate of the plugin
-
-Every folder in `crates` is a member of the Cargo workspace, so the root `Cargo.toml` does not change. The plugin of this page is in the crate `flags_plugin`:
+Start with the crate for the plugin. Cargo picks up every folder in `crates`, so you don't have to register it anywhere.
 
 ```toml title="crates/flags_plugin/Cargo.toml"
 [package]
@@ -64,11 +46,9 @@ typescript_artifacts = { path = "../typescript_artifacts" }
 workspace = true
 ```
 
-The first step of the plugin does not use all of these crates. The later steps do. `pico` and `tracing` are not in a `use` line, but the code that `#[memo]` generates needs them.
+We won't use all of these dependencies right away. You'll never import `pico` and `tracing` yourself, but the code that the `#[memo]` macro generates needs them.
 
-### Create the program
-
-The crate `flags_cli` has only a `main` function. It passes the plugins to `isograph_cli::run`:
+The second crate is the program. Its `main` function passes the list of plugins to `isograph_cli::run`, which does the rest:
 
 ```toml title="crates/flags_cli/Cargo.toml"
 [package]
@@ -109,11 +89,11 @@ fn main() -> ExitCode {
 }
 ```
 
-`TypeScript` tells the compiler which host language it generates. The list can have several plugins. For example, `&[&GraphQLPlugin, &FlagsPlugin]` with the crate `graphql_plugin` is a compiler with both.
+If your app uses GraphQL too, add a dependency on `graphql_plugin` and pass `&[&GraphQLPlugin, &FlagsPlugin]`.
 
 ## Step 1: a field
 
-The first version of the plugin defines the field `Root.environment`. Its value comes from the config.
+Before we get to the flags, let's define a single field, `Root.environment`, and take its value from the config.
 
 ```rust title="crates/flags_plugin/src/lib.rs"
 use common_lang_types::{DescriptionValue, DiagnosticResult, SelectableName};
@@ -196,31 +176,25 @@ fn environment_field(config: &FlagsConfig) -> WithFiles<Field, TypeScriptHostLan
 }
 ```
 
-These are the parts:
+When a literal selects `environment` on `Root`, the compiler calls `field` with that type and that name, and the plugin returns either a definition or `None`. The compiler also needs to know which fields exist before anybody selects them, for example to complete their names in the editor. That's what `field_names` is for. Whenever you add a field, you'll have to change both functions.
 
-- `NAME` is the key of the plugin in the config.
-- `Config` is the type of the value under this key. The compiler reads it with `serde`.
-- `field` gets an owner and a name, and returns the field with this name or `None`. The compiler asks every plugin about every field that a literal selects.
-- `field_names` returns the names for which `field` returns a field. Completion and the search for conflicts and errors use this list.
-- `Field` says what the compiler has to know about the field. `parent` is the type that has it. `target` is `None`, so this is a field without `to`. `function` points to the TypeScript function that constructs the value.
-- `PluginFile::hashed` is a file that the compiler writes. Its name contains a hash of its content. The field and its files are returned together in a `WithFiles`.
+Like any other field, `environment` needs a TypeScript function that returns its value, and `environment_field` generates one. It puts the source code into a `PluginFile`, sets `function` to an export of that file, and returns the field and the file together. The compiler doesn't check the code that you generate, so if you misspell the export, the error will come from `tsc`.
 
-The names in this API are not strings. `"environment".intern().to()` makes one, and `name.lookup()` returns its text. `wrap_ok()`, `wrap_some()` and `wrap_vec()` are other ways to write `Ok(…)`, `Some(…)` and `vec![…]`. They come from the trait `Postfix` of the crate `prelude`.
+`NAME` is the key that turns the plugin on in the config of a project. The value under that key is deserialized into `FlagsConfig`.
 
-### Build it
+Two conventions of the codebase may be unfamiliar. Names are interned, so you create one with `"environment".intern().to()` and get its text back with `name.lookup()`. And `x.wrap_some()` is another way to write `Some(x)`, as `wrap_ok()` is for `Ok(x)`.
+
+### Try it out
+
+Build the compiler:
 
 ```sh
 cargo build --bin isograph-flags
 ```
 
-The program is `target/debug/isograph-flags`. It has all [commands](../workflow.md#commands) of `isograph`.
+You can now run `target/debug/isograph-flags` wherever you'd normally run `isograph`.
 
-### Use it in a project
-
-[The quickstart](../quickstart.md#start-a-project-of-your-own) shows how to create a project in the folder `demos`. The one of this page is `demos/flags-app`. Two files of it refer to the plugin:
-
-- In `package.json`, the script `iso` is `../../target/debug/isograph-flags`.
-- The config turns the plugin on. A plugin without a key in `plugins` is off.
+Next, you need an app. [The quickstart](../quickstart.md#start-a-project-of-your-own) shows which files to copy from the presidents demo into a new folder, which we'll call `demos/flags-app`. You can skip the source files that it adds after that, because we'll write our own. In `package.json`, change the `name` and set the script `iso` to `../../target/debug/isograph-flags`. Then run `pnpm install` again, and replace the config with one that turns the plugin on:
 
 ```json title="demos/flags-app/isograph.config.json"
 {
@@ -232,7 +206,7 @@ The program is `target/debug/isograph-flags`. It has all [commands](../workflow.
 }
 ```
 
-The app selects the field and does not declare it:
+The app can now select `environment` as if it had declared the field itself:
 
 ```ts title="demos/flags-app/src/page.ts"
 import { iso } from './__isograph/iso';
@@ -249,46 +223,33 @@ export const banner = iso(`
 export const loadBanner = iso(`fn() => banner`);
 ```
 
-This command compiles the project:
+Compile it from the root of the repository:
 
 ```sh
 target/debug/isograph-flags compile --config demos/flags-app/isograph.config.json
 ```
 
-The compiler wrote the file of the plugin into the generated files. The plan of ``iso(`fn() => banner`)`` imports the function from it, and TypeScript knows that `environment` is a string.
+One of the generated files contains the function from the plugin:
 
 <!-- prettier-ignore -->
 ```ts title="demos/flags-app/src/__isograph/plugins/flags/environment_e61a9b5c6faf72bc.ts"
 export const environment = () => "production";
 ```
 
-`loadBanner({})` returns a pair of the text `This is production.` and a cleanup.
+If you call `loadBanner({})`, you get back a pair of the text `This is production.` and a cleanup function.
 
-### After a change of the plugin
-
-Build the program again, and restart the daemon, because the running one still has the old plugin:
+The compiler keeps running in the background after the command finishes, and it doesn't pick up a new build by itself. After each change to the plugin, build and restart:
 
 ```sh
 cargo build --bin isograph-flags
 target/debug/isograph-flags restart --config demos/flags-app/isograph.config.json
 ```
 
-If you forget the restart, the next command reports that the daemon is from another build. A change of the config needs no restart.
-
-### Use it in the editor
-
-An editor runs the same program as its language server. With the program `isograph`, the editor would report ``This compiler has no plugin `flags`.``
-
-- In VS Code, set `isograph.pathToIsograph` in the settings of the workspace to the absolute path of `target/debug/isograph-flags`. After a new build, run `Developer: Reload Window`. [The development workflow](../development-workflow.md#the-vs-code-extension) explains how to run the extension.
-- In Zed, set `lsp.isograph.binary.path` to the same path and `lsp.isograph.binary.arguments` to `["lsp"]`. [The README of the extension](https://github.com/isographlabs/isograph/blob/i2/zed-extension/README.md) has an example.
-
-Hover on `environment` now shows its description, and completion in `Root` contains it.
+Your editor has to run this compiler too. In VS Code, set `isograph.pathToIsograph` in the workspace settings to the absolute path of `target/debug/isograph-flags`. For Zed, [the README of the extension](https://github.com/isographlabs/isograph/blob/i2/zed-extension/README.md#the-isograph-binary) shows the equivalent setting. When you hover over `environment`, you should then get the description that we wrote in `environment_field`. If you don't have the VS Code extension yet, [the development workflow](../development-workflow.md#the-vs-code-extension) explains how to run it.
 
 ## Step 2: a type from a file
 
-From here on, the page shows only the code that is new. A function of the trait goes into the `impl` block, and the others stand next to it. [The end of the page](#the-whole-plugin) has the whole file with its imports.
-
-The next version reads the flags of the app from a JSON file:
+Now for the flags. They're in a JSON file next to the config, and the config contains its path:
 
 ```json title="demos/flags-app/flags.json"
 {
@@ -296,8 +257,6 @@ The next version reads the flags of the app from a JSON file:
   "darkMode": false
 }
 ```
-
-The path of the file is in the config:
 
 ```json title="demos/flags-app/isograph.config.json"
 {
@@ -309,7 +268,9 @@ The path of the file is in the config:
 }
 ```
 
-`FlagsConfig` gets the key, and the function `files` tells the compiler about the file. The compiler reads it, and reads it again after each change. A plugin does not open files itself.
+From here on, we'll only show the code that's new. Functions of the trait go into the `impl` block and everything else goes below it. You can copy the imports from [the whole plugin](#the-whole-plugin).
+
+First, add the path to `FlagsConfig` and return it from `files`. The compiler reads the files in this list and compiles again when one of them changes. If the plugin opened the file on its own, the compiler wouldn't notice a change.
 
 ```rust
 #[derive(Deserialize)]
@@ -325,7 +286,7 @@ fn files(config: &FlagsConfig) -> DiagnosticResult<Vec<PathBuf>> {
 }
 ```
 
-A function with `#[memo]` parses the text. [Pico](../design-docs/pico.md) keeps its result, so all functions that need the flags share one parse of the file.
+More than one function is going to need the flags, so we parse them in a function with `#[memo]`. The compiler stores its result and only calls it again after `flags.json` has changed.
 
 ```rust
 /// The value of each flag. The compiler reports a file that it cannot read.
@@ -349,9 +310,9 @@ fn flags<TProfile: CompilationProfile>(
 }
 ```
 
-If the file is not valid, `flags` returns an error with a location. Each function that uses it passes this error on with `?`. The compiler reports it once.
+The compiler already reports a missing file, so in that case we return an empty map. If the JSON is invalid, we return a `Diagnostic` with a location in `flags.json`.
 
-`entity` and `entity_names` define the type `Flags`, a struct with one member for each key of the file:
+Now we can define the type `Flags`, a struct with a boolean for each key in the file. This works like defining a field: `entity` returns the definition for a name, and `entity_names` lists the names.
 
 ```rust
 fn entity<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -392,7 +353,7 @@ fn entity_type(name: &str) -> IsoType {
 }
 ```
 
-The app can now declare its own fields on `Flags`:
+Once you've built and restarted, the app can declare fields of its own on `Flags`:
 
 ```ts title="demos/flags-app/src/checkoutUrl.ts"
 import { iso } from './__isograph/iso';
@@ -407,18 +368,7 @@ export const checkoutUrl = iso(`
 });
 ```
 
-The compiler writes the type into `types.ts`. A struct needs no file of the plugin.
-
-```ts title="demos/flags-app/src/__isograph/types.ts"
-export type Flags = {
-  readonly darkMode: boolean;
-  readonly newCheckout: boolean;
-} & {
-  readonly [nominal]: readonly ['Flags'];
-};
-```
-
-With `"newCheckout": "yes"` in the file, `isograph-flags errors` prints this:
+To try out the error, change `true` to `"yes"` in `flags.json` and run `target/debug/isograph-flags errors --config demos/flags-app/isograph.config.json`:
 
 ```text
 demos/flags-app/flags.json:1:1: invalid type: string "yes", expected a boolean at line 2 column 22
@@ -434,23 +384,23 @@ demos/flags-app/flags.json:1:1: invalid type: string "yes", expected a boolean a
 1 error
 ```
 
-If the file does not exist, the compiler reports that itself. This is why `flags` returns an empty map in this case, and no error.
+Change it back before you go on, because the compiler doesn't write any files while the project has an error.
 
-## Step 3: a field that leads to the type
+## Step 3: the field `Root.flags`
 
-Nothing leads to a record of the type `Flags` yet. This step adds `field Root.flags to Flags`. The match in `field` gets one more line. `field` now uses `db` and `client`, so their parameters get names.
+The app has no way to select the flags yet, because no field on `Root` has the type `Flags`. In a literal, we'd declare `field Root.flags to Flags`. In the plugin, we add a line to the `match` in `field`. That line uses `db` and `client`, so you also have to name the first two parameters of `field`, which were `_` until now.
 
 ```rust
 ("Root", "flags") => flags_field(db, client, config)?.wrap_some(),
 ```
 
-The list in `field_names` gets the name too:
+The new field also goes into `field_names`:
 
 ```rust
 FieldOwner::Entity(entity) if entity.lookup() == "Root" => &["environment", "flags"],
 ```
 
-`flags_field` returns the field with two files:
+And this is the function that creates it:
 
 ```rust
 fn flags_field<TProfile: CompilationProfile>(
@@ -486,28 +436,11 @@ export const flags = () => applyDirectly(values);
 ";
 ```
 
-- `target` is the type after `to`.
-- The function of a field with `to` returns what the function of such a field in a literal returns. Here that is [`applyDirectly(value)`](../fields.md#fields-with-to), because the record exists already. The function of a field that has to wait for its records returns something else, as in [Fetching data](../external-data-sources.md#a-field-that-leads-to-a-record).
-- `PluginFile::named` makes a file without a hash in its name. The other file imports it, so its path must not change with its content.
+The `target` is what you'd write after `to` in a literal. When a field has one, its function has to tell Isograph how to construct what's selected under it. We already have the flags, so [`applyDirectly`](../fields.md#fields-with-to) is enough. For a plugin that fetches its data, [Fetching data](../external-data-sources.md#a-field-that-leads-to-a-record) shows what to return.
 
-These are the two generated files:
+The values are in a file of their own, which `PluginFile::named` creates. We can't use `PluginFile::hashed` for it, because that adds a hash of the content to the file name. The name would change with every edit of `flags.json`, and the import of `./values` would break.
 
-```ts title="demos/flags-app/src/__isograph/plugins/flags/flags_f5bc174b14ffa1cb.ts"
-import { applyDirectly } from '@isograph/runtime';
-import { values } from './values';
-
-export const flags = () => applyDirectly(values);
-```
-
-<!-- prettier-ignore -->
-```ts title="demos/flags-app/src/__isograph/plugins/flags/values.ts"
-export const values = {
-  "darkMode": false,
-  "newCheckout": true
-};
-```
-
-The app selects the field with a selection set. `checkoutUrl` is the field that the app declares on the type of the plugin:
+Now `banner` can select the flags, including the `checkoutUrl` that the app declared in the last step:
 
 ```ts title="demos/flags-app/src/page.ts"
 import { iso } from './__isograph/iso';
@@ -527,11 +460,13 @@ export const banner = iso(`
 export const loadBanner = iso(`fn() => banner`);
 ```
 
-The text is now `This is production. The checkout is at /new-checkout.`
+Build and restart again, and the text becomes `This is production. The checkout is at /new-checkout.`
 
 ## Step 4: an added step
 
-A `fn` runs a [plan](../how-isograph-works/generated-artifacts.md#record-plans), which is a list of steps. Most steps construct one field. A plugin can read this list and add steps of its own. This plugin adds a step that writes a line to the console after each step that constructs `Root.flags`:
+A plugin can also run code of its own when the app calls a `fn`. The GraphQL plugin sends its requests this way. We'll do something simpler and log a message whenever the flags are read.
+
+For each `fn`, the compiler generates a [plan](../how-isograph-works/generated-artifacts.md#record-plans), which is the list of steps that the runtime executes. Most steps construct a field. We want to add one right after the step that constructs `Root.flags`:
 
 ```rust
 fn additions<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -563,6 +498,10 @@ fn additions<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>
 }
 ```
 
+The fields selected under `flags` have a plan of their own, so one `fn` usually has several plans. `reached_plans` returns all of them, and we search each one for the step that constructs `Root.flags`. An added step runs before the step at its `index`, which is why we use `index + 1`.
+
+The step consists of a function and its arguments. As before, we generate the function:
+
 ```rust
 fn log_read_step(config: &FlagsConfig, file: &PluginFile<TypeScriptHostLanguage>) -> PluginStep {
     let environment = ArgumentValue::String(config.environment.as_str().intern().to());
@@ -584,62 +523,7 @@ export const logRead = ({ parameters: { environment } }: Input) => {
 ";
 ```
 
-- The compiler calls `additions` for each plan of a `fn`. `root` is the key of this plan.
-- `reached_plans` returns the plan of the `fn` and every plan below it, such as the one for the records of `Root.flags`. `steps` returns the steps of one plan.
-- An `Addition` says where the new step goes. `plan` is a position in the list of `reached_plans`. The new step runs before the step at `index`, so `index + 1` is the place after the step that was found.
-- `arguments` are values that the function receives in `parameters`.
-
-The app does not change. Its plan has one more step, between `Root.flags` and `Root.banner`:
-
-```ts title="demos/flags-app/src/__isograph/loadables/0f9ce83b41071232/loadable.ts"
-// …
-{
-  kind: 'ConstructField',
-  field: Root__flags__resolver,
-  selfKey: null,
-  args: [],
-  data: null,
-  nested: getRecordPlan1,
-},
-{
-  kind: 'ConstructOpaqueField',
-  field: logRead,
-  selfKey: null,
-  args: [
-    [
-      'environment',
-      {
-        kind: 'Literal',
-        value: 'production',
-      },
-    ],
-  ],
-  data: null,
-},
-// …
-```
-
-A call of `loadBanner({})` writes `read the flags of production` to the console.
-
-An added step can also return a cleanup, and it can need a [global](../parameters.md#globals) that the app passes. [The reference](./plugin-api.md#pluginstep) describes both. The plugin `graphql` uses such a step to send one request for each `fn`.
-
-## How a plugin stays fast
-
-After each edit, the compiler runs only the functions whose input has changed. A plugin takes part in this, because the compiler keeps the result of each of its functions for each name. Three rules follow:
-
-- A function answers for one name. `entity` returns the entity that it was asked for, and does not make a list of all entities and pick one.
-- Work that several answers need is in a function with `#[memo]`, such as `flags` above. Each memo returns as little as its callers need. In a plugin with a large file, a memo for each definition of the file is better than one memo with all of them, because an edit of one definition then leaves the results for the others as they are.
-- A function of a plugin reads files only with `file_contents`. It does not read a clock or an environment variable, because the compiler does not notice when they change.
-
-[Working with Pico](../design-docs/pico.md) has the reasons and more examples.
-
-`field` and `field_names` must not ask the compiler for fields, and `entity` and `entity_names` must not ask it for entities or fields. The answer would depend on itself, and the compiler panics. [The reference](./plugin-api.md#what-a-function-can-read) has the exact rule.
-
-## Find mistakes
-
-- `isograph-flags compile` prints an error that occurs when the files are generated, such as an error that `additions` returns. `isograph-flags errors` and the editor do not show such an error.
-- If the plugin panics, the command prints that the connection closed or that the daemon exited. `isograph-flags logs` prints the message of the panic.
-- `tsc` checks the generated files. It reports a file without the export that a field points to, and a function that returns a value of the wrong form.
+The app stays the same. Build and restart, and `loadBanner({})` will log `read the flags of production`. If you're curious, search for `logRead` in `src/__isograph/loadables` to find the new step in the plan.
 
 ## The whole plugin
 
@@ -880,4 +764,8 @@ export const logRead = ({ parameters: { environment } }: Input) => {
 
 </details>
 
-The repository contains two larger plugins. [`graphql_plugin`](https://github.com/isographlabs/isograph/tree/i2/crates/graphql_plugin) is the plugin `graphql`. [`isograph_test_plugin`](https://github.com/isographlabs/isograph/tree/i2/crates/isograph_test_plugin) is a small one for the tests and [the presidents demo](../presidents-demo.md). It has an opaque type, an enum, a global, a field on every type and a step with a cleanup.
+## Where to go from here
+
+If your plugin will read a large file, such as a schema, read [Working with Pico](../design-docs/pico.md) first. It explains how to divide the work into memos, so that a small edit doesn't cause the compiler to do everything again.
+
+There are two more plugins in the repository. [`isograph_test_plugin`](https://github.com/isographlabs/isograph/tree/i2/crates/isograph_test_plugin), which [the presidents demo](../presidents-demo.md) uses, is small and shows a few things that we skipped, such as an enum and a step with a cleanup. [`graphql_plugin`](https://github.com/isographlabs/isograph/tree/i2/crates/graphql_plugin) is a lot bigger, and it's the one to read if you want to generate requests.
