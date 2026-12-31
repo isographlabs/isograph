@@ -10,27 +10,12 @@ use std::fmt;
 use logos::Lexer;
 use logos::Logos;
 
-#[derive(Default, Eq, PartialEq)]
-pub struct TokenKindExtras {
-    /// Token callbacks might store an error token kind in here before failing.
-    /// This is then picked up in the parser to turn the `Error` token into a
-    /// more specific variant.
-    pub error_token: Option<TokenKind>,
-}
-
 /// Lexer for the GraphQL specification: <http://spec.graphql.org/>
-#[derive(Logos, Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash, serde::Serialize)]
-#[serde(tag = "type")]
-#[logos(extras = TokenKindExtras)]
-pub enum TokenKind {
+#[derive(Logos, Copy, Clone, Debug, Eq, PartialEq)]
+pub(crate) enum TokenKind {
     #[regex(r"[ \t\r\n\f,\ufeff]+|#[^\n\r]*", logos::skip)]
     #[error]
     Error,
-
-    ErrorUnterminatedString,
-    ErrorUnsupportedStringCharacter,
-    ErrorUnterminatedBlockString,
-    Empty,
 
     // Valid tokens
     #[token("&")]
@@ -111,8 +96,8 @@ pub enum TokenKind {
     BlockStringLiteral,
 }
 
-#[derive(Logos, Debug)]
-pub enum StringToken {
+#[derive(Logos)]
+enum StringToken {
     #[error]
     Error,
 
@@ -143,19 +128,14 @@ fn lex_string(lexer: &mut Lexer<'_, TokenKind>) -> bool {
             }
             StringToken::LineTerminator => {
                 lexer.bump(string_lexer.span().start);
-                lexer.extras.error_token = Some(TokenKind::ErrorUnterminatedString);
                 return false;
             }
             StringToken::EscapedCharacter
             | StringToken::EscapedUnicode
             | StringToken::StringCharacters => {}
-            StringToken::Error => {
-                lexer.extras.error_token = Some(TokenKind::ErrorUnsupportedStringCharacter);
-                return false;
-            }
+            StringToken::Error => return false,
         }
     }
-    lexer.extras.error_token = Some(TokenKind::ErrorUnterminatedString);
     false
 }
 
@@ -172,12 +152,11 @@ fn lex_block_string(lexer: &mut Lexer<'_, TokenKind>) -> bool {
             BlockStringToken::Error => unreachable!(),
         }
     }
-    lexer.extras.error_token = Some(TokenKind::ErrorUnterminatedBlockString);
     false
 }
 
-#[derive(Logos, Copy, Clone, Debug, Eq, PartialEq, Ord, PartialOrd, Hash)]
-pub enum BlockStringToken {
+#[derive(Logos)]
+enum BlockStringToken {
     #[error]
     Error,
 
@@ -222,10 +201,6 @@ impl fmt::Display for TokenKind {
                 "unsupported number (int or float) literal"
             }
             TokenKind::StringLiteral => "string literal (e.g. '\"...\"')",
-            TokenKind::ErrorUnterminatedString => "unterminated string",
-            TokenKind::ErrorUnsupportedStringCharacter => "unsupported character in string",
-            TokenKind::ErrorUnterminatedBlockString => "unterminated block string",
-            TokenKind::Empty => "missing expected kind",
         };
         f.write_str(message)
     }
@@ -425,10 +400,6 @@ mod tests {
         assert_eq!(lexer.slice(), r#""escaped \" quote""#);
 
         assert_eq!(lexer.next(), Some(TokenKind::Error));
-        assert_eq!(
-            lexer.extras.error_token,
-            Some(TokenKind::ErrorUnterminatedString)
-        );
         assert_eq!(lexer.slice(), "\"unterminated");
     }
 
@@ -503,10 +474,6 @@ mod tests {
         );
 
         assert_eq!(lexer.next(), Some(TokenKind::Error));
-        assert_eq!(
-            lexer.extras.error_token,
-            Some(TokenKind::ErrorUnterminatedBlockString)
-        );
         // Unterminated string just consumes the starting quotes
         assert_eq!(lexer.slice(), r#"""""#);
     }

@@ -4,7 +4,6 @@ use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, EnumLiteralValue, Location,
     StringLiteralValue, TextSource, WithEmbeddedLocation, WithLocationPostfix,
 };
-use graphql_syntax::TokenKind;
 use intern::{
     Lookup,
     string_key::{Intern, StringKey},
@@ -23,7 +22,9 @@ use graphql_lang_types::{
 };
 use prelude::Postfix;
 
-use super::{description::parse_optional_description, peekable_lexer::PeekableLexer};
+use super::{
+    description::parse_optional_description, peekable_lexer::PeekableLexer, relay_lexer::TokenKind,
+};
 
 pub fn parse_schema(
     source: &str,
