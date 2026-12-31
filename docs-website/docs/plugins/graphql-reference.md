@@ -2,7 +2,7 @@
 
 This page is for coding agents, and for anyone who needs the exact behavior of the plugin `graphql`. If you have not used the plugin before, [the guide](./graphql.md) introduces it with an example.
 
-The plugin defines the types and fields of a GraphQL schema in Isograph, and it adds a query to each `fn` that needs data from the server. The examples use the schema of [the pets demo](https://github.com/isographlabs/isograph/tree/i2/demos/pets). A top-level `fn` is an `iso` literal that the app calls, which is also called an entry point. A nested `fn` is in a selection set.
+The plugin defines the types and fields of a GraphQL schema in Isograph, and it adds a query to each `fn` that needs data from the server. The examples use the schema of [the pets demo](https://github.com/isographlabs/isograph/tree/i2/demos/pets). A top-level `fn` is an `iso` literal that the app calls, which is also called an entrypoint. A nested `fn` is in a selection set.
 
 ## Config
 
@@ -121,13 +121,13 @@ Outside a component, `pet.name.getUnsafe()` returns the current `PromiseWrapper`
 
 ## `graphqlFetch` and `graphqlStore`
 
-The app passes these two values in the first argument of an entry point. They are [globals](../parameters.md#globals), so no selection passes them.
+The app passes these two values in the first argument of an entrypoint. They are [globals](../parameters.md#globals), so no selection passes them.
 
 ```tsx title="demos/pets/src/App.tsx"
 iso(`fn() => HomePage`)({ graphqlStore, graphqlFetch });
 ```
 
-An entry point needs `graphqlStore` if it reaches a GraphQL field. It needs `graphqlFetch` if it sends a query itself or contains a nested `fn` that does. TypeScript reports a missing one.
+An entrypoint needs `graphqlStore` if it reaches a GraphQL field. It needs `graphqlFetch` if it sends a query itself or contains a nested `fn` that does. TypeScript reports a missing one.
 
 ### `graphqlFetch`
 
@@ -225,7 +225,7 @@ The plugin can write this query only if both of these conditions are true. Other
 - The query type has the field `node(id: ID!): Node`, with exactly this argument and this type. `Node!` does not count.
 - The type of the object has `Node` in its own `implements`, in the schema or in an extension.
 
-A nested `fn` on `Root`, such as `loadPet: fn(id: String) => pet(id) { … }`, does not need `node`. It sends a query like the one of an entry point. If a nested `fn` on an object also reaches fields of `Root`, a call sends two queries.
+A nested `fn` on `Root`, such as `loadPet: fn(id: String) => pet(id) { … }`, does not need `node`. It sends a query like the one of an entrypoint. If a nested `fn` on an object also reaches fields of `Root`, a call sends two queries.
 
 If the page has a field already and the nested `fn` selects this field itself, the query does not contain it. `PetCard` on the page of a pet selects `name`, so `fn() => { name, PetDetails }` gives the component the name and sends the same query as `fn() => PetDetails`. There are two limits:
 
@@ -265,7 +265,7 @@ The compiler writes these files into `__isograph/plugins/graphql`:
 - `Pet$fields.ts` has the functions of the fields of `Pet`. There is one such file for each type with a field that a literal selects. The file for `Root` has the name of the query type, such as `Query$fields.ts`.
 - `requests/Query_<hash>.ts` and `requests/Pet_<hash>.ts` each contain one query. The first part of the name is the query type or the type of the object of a nested `fn`. The hash is computed from the content, so a change of the query changes the name.
 
-An app imports only `createGraphQLStore` and the two types. To see which query a page sends, look for the import from `requests` in the file of the entry point in `__isograph/loadables`. [Generated files](../how-isograph-works/generated-artifacts.md) describes the rest of the folder.
+An app imports only `createGraphQLStore` and the two types. To see which query a page sends, look for the import from `requests` in the file of the entrypoint in `__isograph/loadables`. [Generated files](../how-isograph-works/generated-artifacts.md) describes the rest of the folder.
 
 ## In the editor
 

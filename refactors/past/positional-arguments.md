@@ -298,7 +298,7 @@ const parentObjectEntityNameAndSelectableNameRegex = new RegExp(
 
 `crates/swc_isograph_plugin/src/lib.rs` has the same expression in `OPERATION_REGEX`.
 
-The owner decided (a): "I think the parameters we pass to the entry point function should be the ones that the field accepts." An entrypoint is the field called on a record, so it has the field's signature after `record`, as the field's function has it after its object under 4(c). An entrypoint on a field without arguments takes `record` only, as today. The `context` parameter of [runtime/parameters.md](runtime/parameters.md) P5 is not part of this work, and these docs neither add it nor reserve a place for it.
+The owner decided (a): "I think the parameters we pass to the entrypoint function should be the ones that the field accepts." An entrypoint is the field called on a record, so it has the field's signature after `record`, as the field's function has it after its object under 4(c). An entrypoint on a field without arguments takes `record` only, as today. The `context` parameter of [runtime/parameters.md](runtime/parameters.md) P5 is not part of this work, and these docs neither add it nor reserve a place for it.
 
 ## 7. Variables, and where arguments are composed
 

@@ -77,7 +77,7 @@ The pets in the demo, its tests and the docs are Makayla, Mimi, Henry, Tiberius,
 
 In chat, PRs, docs, comments and code, always say which `fn` is meant:
 
-- A top-level `fn` is an `iso` literal that the app calls, such as ``iso(`fn() => HomePage`)``. An entry point (`entrypoint` in code) is the same thing.
+- A top-level `fn` is an `iso` literal that the app calls, such as ``iso(`fn() => HomePage`)``. An entrypoint is the same thing. It is one word.
 - A nested `fn` is in a selection set, such as `loadMore: fn() => { age }`.
 
 Write only `fn` if the sentence is about both.

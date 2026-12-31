@@ -194,7 +194,7 @@ Host-language call in `isograph_cli`:
 
 was `THostLanguage::should_skip_source_file(...)`. Same in `diagnostics.rs`.
 
-Entry point:
+Entrypoint:
 
 ```rust
 // from crates/isograph_cli/src/lib.rs

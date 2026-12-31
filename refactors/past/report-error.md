@@ -424,7 +424,7 @@ pub fn parse_iso_literal(
 }
 ```
 
-The entry point takes `&mut Vec<WithSpan<ParseError>>`, same shape as `tokens`. Artifact generation is `errors.is_empty()` (and the earlier-stage lists empty). Tests read that vec.
+The entrypoint takes `&mut Vec<WithSpan<ParseError>>`, same shape as `tokens`. Artifact generation is `errors.is_empty()` (and the earlier-stage lists empty). Tests read that vec.
 
 `parse_iso_literal_item` is passed directly. It does not take a sink. `parse_entrypoint` is unchanged.
 

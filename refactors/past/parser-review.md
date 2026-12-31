@@ -30,7 +30,7 @@ The float regex is live. `1.5`, `12.34`, `0.0`, `-1.5`, `1e2`, and `1.5e2` are `
 
 Moved to type-annotation-null.md.
 
-### `parse_iso_literal` has no single entry point and three error channels (moved)
+### `parse_iso_literal` has no single entrypoint and three error channels (moved)
 
 Moved to parse-iso-literal-entry.md.
 

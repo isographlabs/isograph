@@ -269,7 +269,7 @@ fn parse_chunk<'a, P, TTokens: SemanticTokens>(
 }
 ```
 
-### Entry point
+### Entrypoint
 
 `parse_iso_literal` is generic. The caller constructs the collector.
 
@@ -409,4 +409,4 @@ if /* push_error was called, or tree.has_errors() */ {
 
 The LSP path always constructs with `CollectedSemanticTokens::new()` and `TSpan = Span`. One function, two instantiations of each parameter, same consume-time recording. The two trees cannot disagree about structure.
 
-`TSpan` is the tree's parameter. `TTokens` is the cursor's. They are chosen together at the entry point by which values are constructed. `require_token` names neither parameter.
+`TSpan` is the tree's parameter. `TTokens` is the cursor's. They are chosen together at the entrypoint by which values are constructed. `require_token` names neither parameter.

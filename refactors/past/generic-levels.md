@@ -271,7 +271,7 @@ RawToken::Open(inner) => Self::ResolvedNode::OpenBracket(
 
 ## Tests
 
-The bracket suite keeps every assertion; the renames are mechanical: `ResolvedBracketNode::MatchedBrackets` → `::Level`, `::Bracketed` → `::Group`, `MatchedBracketsParent` → `LevelParent`, `BracketedPath<'a>` → `GroupPath<'a, BracketItem>`, and the resolve entry point becomes `tree.resolve(LevelParent::Root, span)`.
+The bracket suite keeps every assertion; the renames are mechanical: `ResolvedBracketNode::MatchedBrackets` → `::Level`, `::Bracketed` → `::Group`, `MatchedBracketsParent` → `LevelParent`, `BracketedPath<'a>` → `GroupPath<'a, BracketItem>`, and the resolve entrypoint becomes `tree.resolve(LevelParent::Root, span)`.
 
 One addition proves the generics in fact, ahead of the chunk stage: a `#[cfg(test)]` second stage whose item is a run of tokens hosting its own tokens, exercising a `TokenHost` that is not the level and an inhabited `Item` slot.
 

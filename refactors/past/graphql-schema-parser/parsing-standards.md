@@ -20,7 +20,7 @@ pub fn parse_schema(text: &str) -> ParsedSchema
 
 The iso parser also matches brackets and chunks. Those stages exist so that an error stays inside its bracket group or chunk and the rest of the literal still parses. The schema parser recovers only between top-level definitions, which needs a bracket depth counter inside one skip loop and no bracket tree. Nothing would read a bracket tree or a chunk tree, so neither stage exists here.
 
-Every file is parsed as a spec 3.1 `TypeSystemExtensionDocument`: definitions and extensions in any order, in any file. Config names schema files with one glob list. There is no main schema file and no separate extensions entry point.
+Every file is parsed as a spec 3.1 `TypeSystemExtensionDocument`: definitions and extensions in any order, in any file. Config names schema files with one glob list. There is no main schema file and no separate extensions entrypoint.
 
 ```rust
 // from crates/graphql_schema_parser/src/parse_schema.rs

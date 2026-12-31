@@ -119,7 +119,7 @@ export const HomePage = iso(`
 
 ## Show the page
 
-To get the page, the app calls an entry point with the store and the function from above:
+To get the page, the app calls an entrypoint with the store and the function from above:
 
 ```tsx title="demos/pets/src/App.tsx"
 iso(`fn() => HomePage`)({ graphqlStore, graphqlFetch });
@@ -183,7 +183,7 @@ export const PetPage = iso(`
 });
 ```
 
-You pass arguments by position, in the order of the schema, so it's `pet(id)`. The app passes the actual ID when it calls the entry point:
+You pass arguments by position, in the order of the schema, so it's `pet(id)`. The app passes the actual ID when it calls the entrypoint:
 
 ```tsx title="demos/pets/src/App.tsx"
 iso(`fn(id: String) => PetPage(id)`)({ graphqlStore, graphqlFetch }, petId);

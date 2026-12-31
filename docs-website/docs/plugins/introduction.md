@@ -3,14 +3,14 @@
 A plugin is Rust code that runs inside the Isograph compiler. It can do three things:
 
 - Define types and fields. Components select them like the ones that you declare in `iso` literals.
-- Add a step to a page. The step runs when the app calls the page's entry point, before the page renders. It can send a request, for example.
+- Add a step to a page. The step runs when the app calls the page's entrypoint, before the page renders. It can send a request, for example.
 - Report errors, which appear in the editor and in the terminal.
 
 The GraphQL plugin does all three. It defines the types and fields of your GraphQL schema, generates one query for each page, and sends the query when the app opens the page.
 
 ## Why write a plugin
 
-Write a plugin if your types and fields are already described somewhere else, such as in a schema. The plugin reads that file, so you don't have to declare each field again in an `iso` literal.
+Write a plugin if your types and fields are already described somewhere else, such as in a GraphQL schema. The plugin reads that file, so you don't have to declare each field again in an `iso` literal.
 
 Write a plugin if a page should load all of its data in one request. The compiler knows every field that a page selects, including the fields that its components select. It gives the plugin this list, and the plugin generates the request from it.
 

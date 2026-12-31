@@ -655,7 +655,7 @@ fn parse_type_system_definition(
 }
 ```
 
-Origin: upstream isograph `parse_schema`, `parse_schema_extensions`, `parse_type_system_document`, `parse_type_system_extension_document`, `peek_type_system_doc_type`, and `parse_type_system_definition`. Delta: one entry point for definitions and extensions; per-definition results with recovery; keyword dispatch (the unknown word is the error's span and is not consumed); a description before `extend` is an error at `extend`.
+Origin: upstream isograph `parse_schema`, `parse_schema_extensions`, `parse_type_system_document`, `parse_type_system_extension_document`, `peek_type_system_doc_type`, and `parse_type_system_definition`. Delta: one entrypoint for definitions and extensions; per-definition results with recovery; keyword dispatch (the unknown word is the error's span and is not consumed); a description before `extend` is an error at `extend`.
 
 Tests (`parse_schema`):
 

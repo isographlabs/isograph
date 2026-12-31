@@ -1,6 +1,6 @@
 # Parsing plan: the grammar stage
 
-The grammar stage turns a chunked literal into a declaration. The caller composes `tokenize`, `match_brackets`, `chunk`, and then this stage's entry point.
+The grammar stage turns a chunked literal into a declaration. The caller composes `tokenize`, `match_brackets`, `chunk`, and then this stage's entrypoint.
 
 ```rust
 // from crates/isograph_parser/src/parse_iso_literal.rs

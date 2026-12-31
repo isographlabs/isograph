@@ -148,7 +148,7 @@ The one construction site threads the `Option` into its existing `ok_or`:
 
 ## Change 3: one `SyntaxContext`, computed at entry
 
-The visitor carries `unresolved_mark: Option<Mark>`, and three separate sites each rebuild the same context with `.map(|m| SyntaxContext::empty().apply_mark(m)).unwrap_or_default()`. The decision moves to the two entry points: the wasm entry applies the mark once, the test entry passes `SyntaxContext::empty()` (what `None` produced), and everything below carries a plain `SyntaxContext`.
+The visitor carries `unresolved_mark: Option<Mark>`, and three separate sites each rebuild the same context with `.map(|m| SyntaxContext::empty().apply_mark(m)).unwrap_or_default()`. The decision moves to the two entrypoints: the wasm entry applies the mark once, the test entry passes `SyntaxContext::empty()` (what `None` produced), and everything below carries a plain `SyntaxContext`.
 
 ```rust
 // from crates/swc_isograph_plugin/src/lib.rs (before)
@@ -296,7 +296,7 @@ In `handle_valid_isograph_entrypoint_literal`, the three uses become `self.unres
 
 `Mark` leaves the `use swc_core::common::...` list in `lib.rs`; nothing names the type after this change.
 
-The two test entry points pass the empty context:
+The two test entrypoints pass the empty context:
 
 ```rust
 // from crates/swc_isograph_plugin/tests/transform.rs (after)
