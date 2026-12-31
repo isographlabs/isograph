@@ -64,7 +64,5 @@ function eightyColumns() {
   const screens = iso(`fn() => MountRushmorePage`)(undefined, initialParameters)
 }
 function eightyOneColumns() {
-  const screens = iso(`
-    fn() => MountRushmorePage
-  `)(undefined, initialParameters);
+  const screens = iso(`fn() => MountRushmorePage`)(undefined, initialParameters);
 }
