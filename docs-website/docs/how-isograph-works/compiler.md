@@ -34,7 +34,7 @@ The compiler does not know TypeScript types. It does not check what the function
 ## Crates
 
 - `isograph_cli` has the commands and the daemon. `ts_graphql_react_isograph_cli` builds the program `isograph` from it. `isograph_test_plugin_cli` builds the program `isograph-test-plugin`, which also contains the plugin of the crate `isograph_test_plugin`. This plugin defines some of the fields and types that the presidents demo uses, and adds steps that log the start and the end of each `fn` and of each president that `PresidentRef.fetch` loads. The tests of `isograph_cli` use it too.
-- `graphql_plugin` is the plugin `graphql`, which both programs contain. It reads a GraphQL schema with the parser in `graphql_schema_parser`, and defines fields from it.
+- `graphql_plugin` is the plugin `graphql`, which both programs contain. It reads a GraphQL schema with the parser in `graphql_schema_parser`, and defines types and fields from it.
 - `isograph_config` has the type of the config.
 - `iso_calls` finds the `iso` calls in the syntax tree of a source file and says what replaces them. The compiler, the Babel plugin and the SWC plugin use it.
 - `isograph_extract_typescript` reads and formats the literals in a source file.

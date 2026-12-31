@@ -61,18 +61,23 @@ A plugin can need files, such as a schema. A relative path of such a file starts
 
 #### The plugin `graphql`
 
-This plugin reads a GraphQL schema and reports the first syntax error of each definition. It defines the fields of the query type as fields on `Root`. The query type is `Query`, unless a `schema` definition has another one.
+This plugin reads a GraphQL schema and reports the first syntax error of each definition. It defines these types and fields:
 
-- `String` and `ID` are `string` in TypeScript, `Int` and `Float` are `number`, and `Boolean` is `boolean`. A list is a `ReadonlyArray`. A type that can be null is an `Option`, so the value of `motto: String` is an `Option<string>`.
+- An object type with a field `id: ID!` is a struct with the member `id`. Its other fields are fields on the struct.
+- The fields of the query type are fields on `Root`. This type is `Query`, unless a `schema` definition has another one.
+- `String` and `ID` are `string` in TypeScript, `Int` and `Float` are `number`, and `Boolean` is `boolean`. A list is a `ReadonlyArray`. A type that can be null is an `Option`, so the value of `nickname: String` is an `Option<string>`.
+- If `T` is a type with an ID, a field of type `T!` or `[T!]!` is a field `to T`, and a field of type `T` is a field `to Option<T>`.
 - An argument is a parameter, such as `id: String` for `id: ID!` and `first: Option<Number>` for `first: Int`. A selection passes every argument, and the plugin ignores a default value in the schema.
 
-It does not define a field yet if its type or the type of an argument is not made of these scalars.
+It does not define a field of any other type, or a field with an argument that is not made of these scalars, yet.
 
-The value of each field is a `ReadonlyCell<PromiseWrapper<...>>`, which reads from the global `graphqlStore`. It is pending until the store has a value, and a later value reaches the components that read the field. The file `__isograph/plugins/graphql/store.ts` exports `createGraphQLStore`. The plugin does not send requests yet, so your code writes the values into the store:
+The value of each field is a `ReadonlyCell<PromiseWrapper<...>>`, which reads from the global `graphqlStore`. It is pending until the store has a value, and a later value reaches the components that read the field. The file `__isograph/plugins/graphql/store.ts` exports `createGraphQLStore`. The plugin does not send requests yet, so your code writes the values into the store. The value of an object is its ID:
 
 ```ts
 const graphqlStore = createGraphQLStore();
-graphqlStore.cell('vicePresidentCount', { until: 1805 }).write(3);
+graphqlStore.cell('Query', null, 'vicePresident', { id: '3' }).write('3');
+graphqlStore.cell('VicePresident', '3', 'name', {}).write('Aaron Burr');
+graphqlStore.cell('VicePresident', '3', 'nickname', {}).write(null);
 ```
 
 This is a config with the plugin:

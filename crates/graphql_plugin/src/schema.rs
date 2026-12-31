@@ -7,6 +7,7 @@ use graphql_schema_parser::{
     TypeExtension, TypeSystemDefinition, TypeSystemDefinitionOrExtension, TypeSystemExtension,
     parse_schema,
 };
+use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{ClientId, CompilationProfile, IsographDb, file_contents, plugin_file};
 use pico_macros::memo;
@@ -107,6 +108,19 @@ fn definitions<'a, TProfile: CompilationProfile>(
         .map(|definition| definition.item.reference())
 }
 
+pub(crate) fn object_names<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    config: &'a GraphQLConfig,
+) -> impl Iterator<Item = EntityName> + use<'a, TProfile> {
+    definitions(db, client, config).filter_map(|definition| match definition {
+        TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
+            TypeDefinition::Object(object),
+        )) => object.name.item.0.wrap_some(),
+        _ => None,
+    })
+}
+
 /// The fields of the object type `object`, also those in its extensions. The
 /// last definition of a field, if the schema has several.
 #[memo]
@@ -143,6 +157,24 @@ pub(crate) fn object_field<TProfile: CompilationProfile>(
     object_fields(db, client, config, object)
         .get(name.reference())
         .cloned()
+}
+
+/// Whether the object type `name` has the field `id: ID!`.
+#[memo]
+pub(crate) fn has_id<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> bool {
+    object_field(db, client, config, name, "id".intern().to())
+        .as_ref()
+        .is_some_and(|field| {
+            matches!(
+                field.type_,
+                GraphQLType::NonNull(NonNullType::Named(type_)) if type_.lookup() == "ID"
+            )
+        })
 }
 
 /// The object type whose fields are fields of `Root`.

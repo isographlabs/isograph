@@ -1,9 +1,1 @@
-src/page.ts:6:29: Entity `Pet` is not defined.
-
-export const favoritePet = iso(`
-  field Root.favoritePet to Pet
-                            ^^^
-`)(() => applyDirectly({ id: '1' }));
-
-
-1 error
+0 errors

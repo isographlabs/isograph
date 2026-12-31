@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use common_lang_types::{
@@ -6,11 +7,11 @@ use common_lang_types::{
 use graphql_schema_parser::ParsedSchema;
 use intern::Lookup;
 use intern::string_key::Intern;
-use iso_types::{ARRAY, BOOLEAN, EntityType, NUMBER, ROOT, STRING, option_type, root_type};
+use iso_types::{ARRAY, BOOLEAN, EntityType, NUMBER, ROOT, STRING, option_type};
 use isograph_compiler::{
     ClientId, CompilationProfile, EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter,
     IsoType, IsographDb, ParameterSource, Plugin, PluginFile, SelectableDeclarationDirectiveSet,
-    WithFiles,
+    Struct, WithFiles, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico_macros::memo;
@@ -21,7 +22,8 @@ use typescript_artifacts::TypeScriptArtifact;
 mod schema;
 
 use crate::schema::{
-    GraphQLType, NonNullType, ObjectField, object_field, object_fields, parsed_schema, query_type,
+    GraphQLType, NonNullType, ObjectField, has_id, object_field, object_fields, object_names,
+    parsed_schema, query_type,
 };
 
 /// The type of the global `graphqlStore`.
@@ -30,10 +32,12 @@ const STORE: &str = "GraphQLStore";
 /// A bundler removes a call with this mark if nothing uses its result.
 const PURE: &str = "/* @__PURE__ */";
 
-/// Reports the syntax errors of a GraphQL schema, and defines the fields of the
+/// Reports the syntax errors of a GraphQL schema, and defines a struct and the
+/// fields of each object type with a field `id: ID!`, and the fields of the
 /// query type on `Root`. A field reads from the global `graphqlStore`. The
-/// plugin defines only fields whose type and arguments are made of built-in
-/// scalars.
+/// plugin defines only fields whose type is made of built-in scalars or is `T`,
+/// `T!` or `[T!]!`, where `T` is such an object type. The types of their
+/// arguments are made of built-in scalars.
 #[derive(Debug)]
 pub struct GraphQLPlugin;
 
@@ -61,26 +65,40 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
     }
 
     fn entity<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
-        _: &IsographDb<TProfile>,
-        _: ClientId,
-        _: &GraphQLConfig,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &GraphQLConfig,
         name: EntityName,
     ) -> Option<WithFiles<Entity, TypeScriptHostLanguage>> {
-        (name == STORE).to_option().map(|()| {
+        if name == STORE {
             let file = store_file();
-            WithFiles {
+            return WithFiles {
                 value: Entity::Opaque(file.export(STORE)),
                 files: file.wrap_vec(),
             }
-        })
+            .wrap_some();
+        }
+        has_id(db, client, config, name)
+            .dereference()
+            .to_option()
+            .map(|()| WithFiles {
+                value: Entity::Struct(Struct {
+                    id: ("id".intern().to(), string_type()).wrap_some(),
+                    members: BTreeMap::new(),
+                }),
+                files: Vec::new(),
+            })
     }
 
     fn entity_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
-        _: &IsographDb<TProfile>,
-        _: ClientId,
-        _: &GraphQLConfig,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &GraphQLConfig,
     ) -> Vec<EntityName> {
-        STORE.intern().to::<EntityName>().wrap_vec()
+        object_names(db, client, config)
+            .filter(|name| has_id(db, client, config, name.dereference()).dereference())
+            .chain(std::iter::once(STORE.intern().to()))
+            .collect()
     }
 
     fn field<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -94,7 +112,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             return None;
         };
         let (object, field) = defined_field(db, client, config, entity, name)?;
-        let mut parameters = signature(field)?;
+        let (mut parameters, target) = signature(db, client, config, field)?;
         parameters.push(FieldParameter {
             name: "graphqlStore".intern().to(),
             type_: entity_type(STORE.intern().to(), Vec::new()),
@@ -105,9 +123,9 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             TypeScriptArtifact(fields_text(db, client, config, object).clone()),
         );
         let field = Field {
-            parent: root_type(),
+            parent: entity_type(entity, Vec::new()),
             parameters,
-            target: None,
+            target,
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
             function: file.export(format!("{object}${name}").as_str()),
         };
@@ -127,9 +145,9 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         let FieldOwner::Entity(entity) = owner else {
             return Vec::new();
         };
-        let object = query_type(db, client, config).dereference();
-        object_fields(db, client, config, object)
-            .keys()
+        object_of_entity(db, client, config, entity)
+            .into_iter()
+            .flat_map(|object| object_fields(db, client, config, object).keys())
             .copied()
             .filter(|name| defined_field(db, client, config, entity, name.dereference()).is_some())
             .collect()
@@ -167,13 +185,26 @@ fn fields_text<TProfile: CompilationProfile>(
     config: &GraphQLConfig,
     object: EntityName,
 ) -> String {
+    let is_query_type = object == query_type(db, client, config).dereference();
     let exports = object_fields(db, client, config, object)
         .iter()
+        // Only `Root` has a field `id`.
+        .filter(|(name, _)| is_query_type || **name != "id")
         .filter_map(|(name, field)| {
-            signature(field)?;
-            let convert = conversion(field.type_.reference())?;
+            let (_, target) = signature(db, client, config, field)?;
+            let type_ = field.type_.reference();
+            let (function, value) = match (target, type_) {
+                (None, _) => ("readScalar", type_),
+                (Some(_), GraphQLType::NonNull(NonNullType::List(item))) => {
+                    ("readLinks", item.as_ref())
+                }
+                (Some(_), GraphQLType::NonNull(_) | GraphQLType::Nullable(_)) => {
+                    ("readLink", type_)
+                }
+            };
+            let convert = conversion(value);
             format!(
-                "export const {object}${name} = {PURE} store.readScalar('{name}', {convert});\n"
+                "export const {object}${name} = {PURE} store.{function}('{object}', '{name}', {convert});\n"
             )
             .wrap_some()
         })
@@ -191,20 +222,39 @@ fn defined_field<'a, TProfile: CompilationProfile>(
     entity: EntityName,
     name: SelectableName,
 ) -> Option<(EntityName, &'a ObjectField)> {
-    if entity != *ROOT {
+    // The ID of a struct is a member and not a field.
+    if entity != *ROOT && name == "id" {
         return None;
     }
-    let object = query_type(db, client, config).dereference();
+    let object = object_of_entity(db, client, config, entity)?;
     let field = object_field(db, client, config, object, name).as_ref()?;
-    signature(field)?;
+    signature(db, client, config, field)?;
     (object, field).wrap_some()
 }
 
-/// The parameters that a selection passes. `None` if the plugin does not define
-/// the field, because one of its types is not made of built-in scalars.
-fn signature(field: &ObjectField) -> Option<Vec<FieldParameter>> {
-    scalar_type(field.type_.reference())?;
-    field
+/// The parameters that a selection passes, and the target. `None` if the plugin
+/// does not define the field, because it has no iso type for one of its types.
+fn signature<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    field: &ObjectField,
+) -> Option<(Vec<FieldParameter>, Option<IsoType>)> {
+    let target = match linked_object(db, client, config, field.type_.reference()) {
+        Some(linked) => {
+            let record = entity_type(linked, Vec::new());
+            match field.type_ {
+                GraphQLType::NonNull(_) => record,
+                GraphQLType::Nullable(_) => option_type(record),
+            }
+            .wrap_some()
+        }
+        None => {
+            scalar_type(field.type_.reference())?;
+            None
+        }
+    };
+    let parameters = field
         .arguments
         .iter()
         .map(|argument| {
@@ -215,11 +265,52 @@ fn signature(field: &ObjectField) -> Option<Vec<FieldParameter>> {
             }
             .wrap_some()
         })
-        .collect()
+        .collect::<Option<_>>()?;
+    (parameters, target).wrap_some()
 }
 
 fn entity_type(name: EntityName, arguments: Vec<IsoType>) -> IsoType {
     IsoType::Entity(EntityType::new(name, arguments))
+}
+
+/// The object type whose fields the plugin defines on `entity`.
+fn object_of_entity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    entity: EntityName,
+) -> Option<EntityName> {
+    if entity == *ROOT {
+        return query_type(db, client, config).dereference().wrap_some();
+    }
+    has_id(db, client, config, entity)
+        .dereference()
+        .to_option()
+        .map(|()| entity)
+}
+
+/// The object type `T` if `type_` is `T`, `T!` or `[T!]!` and the plugin
+/// defines a struct for `T`.
+fn linked_object<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    type_: &GraphQLType,
+) -> Option<EntityName> {
+    let object = match type_ {
+        GraphQLType::NonNull(NonNullType::List(item)) => match item.as_ref() {
+            GraphQLType::NonNull(object) => object,
+            GraphQLType::Nullable(_) => return None,
+        },
+        GraphQLType::NonNull(object) | GraphQLType::Nullable(object) => object,
+    };
+    let NonNullType::Named(name) = object else {
+        return None;
+    };
+    has_id(db, client, config, name.dereference())
+        .dereference()
+        .to_option()
+        .map(|()| name.dereference())
 }
 
 /// `None` if `type_` contains a type that is not a built-in scalar.
@@ -252,27 +343,24 @@ fn scalar(name: EntityName) -> Option<&'static str> {
 }
 
 /// The function of `store.ts` that makes the value of a reader from the value
-/// of `type_` in the store. `None` if `type_` contains a type that is not a
-/// built-in scalar.
-fn conversion(type_: &GraphQLType) -> Option<String> {
+/// of `type_` in the store.
+fn conversion(type_: &GraphQLType) -> String {
     match type_ {
         GraphQLType::NonNull(type_) => non_null_conversion(type_),
         GraphQLType::Nullable(type_) => {
-            let convert = non_null_conversion(type_)?;
-            format!("{PURE} store.option({convert})").wrap_some()
+            format!("{PURE} store.option({})", non_null_conversion(type_))
         }
     }
 }
 
-fn non_null_conversion(type_: &NonNullType) -> Option<String> {
+fn non_null_conversion(type_: &NonNullType) -> String {
     match type_ {
-        NonNullType::Named(name) => {
-            let scalar = scalar(name.dereference())?;
-            format!("store.value<{}>", scalar.to_lowercase())
-        }
-        NonNullType::List(item) => format!("{PURE} store.list({})", conversion(item)?),
+        NonNullType::Named(name) => match scalar(name.dereference()) {
+            Some(scalar) => format!("store.value<{}>", scalar.to_lowercase()),
+            None => format!("store.record<import('../../types').{name}>"),
+        },
+        NonNullType::List(item) => format!("{PURE} store.list({})", conversion(item)),
     }
-    .wrap_some()
 }
 
 #[cfg(test)]
@@ -285,6 +373,7 @@ mod tests {
         AbsolutePath, CurrentWorkingDirectory, Diagnostic, FileSpan, RelativePathToSourceFile,
         SelectableName,
     };
+    use intern::Lookup;
     use intern::string_key::Intern;
     use iso_types::ROOT;
     use isograph_compiler::{
@@ -382,6 +471,42 @@ mod tests {
     }
 
     #[test]
+    fn root_has_the_id_of_the_query_type() {
+        let mut db = project();
+        write(&mut db, "schema.graphql", "type Query { id: ID! }");
+        assert_eq!(root_field_names(db.reference()), ["id"]);
+    }
+
+    #[test]
+    fn an_object_type_with_an_id_has_fields_and_links() {
+        let mut db = project();
+        write(
+            &mut db,
+            "schema.graphql",
+            "type Pet { id: ID! name: String! friend: Pet friends: [Pet!]! food: Food! } type Food { name: String! }",
+        );
+        let db = db.reference();
+        let pet = FieldOwner::Entity("Pet".intern().to());
+        let names = GraphQLPlugin::field_names(db, CLIENT, config().reference(), pet);
+        assert_eq!(
+            names
+                .into_iter()
+                .map(|name| {
+                    let field = GraphQLPlugin::field(db, CLIENT, config().reference(), pet, name)
+                        .expect("the plugin returned the name");
+                    let target = field.value.target.map(|target| target.to_string());
+                    (name.lookup(), target)
+                })
+                .collect::<Vec<_>>(),
+            [
+                ("friend", "Option<Pet>".to_owned().wrap_some()),
+                ("friends", "Pet".to_owned().wrap_some()),
+                ("name", None),
+            ]
+        );
+    }
+
+    #[test]
     fn an_argument_is_a_parameter_and_a_nullable_type_is_an_option() {
         let mut db = project();
         write(
@@ -411,7 +536,7 @@ mod tests {
             field.files[0].content().0,
             "import * as store from './store';
 
-export const Query$tags = /* @__PURE__ */ store.readScalar('tags', /* @__PURE__ */ store.option(/* @__PURE__ */ store.list(store.value<string>)));
+export const Query$tags = /* @__PURE__ */ store.readScalar('Query', 'tags', /* @__PURE__ */ store.option(/* @__PURE__ */ store.list(store.value<string>)));
 "
         );
     }

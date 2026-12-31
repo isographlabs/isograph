@@ -39,10 +39,21 @@ const tabs: {
 
 const kinds = Object.keys(tabs) as ReadonlyArray<Route['kind']>;
 
-// The plugin does not send requests yet, so this write stands in for a
+// The plugin does not send requests yet, so these writes stand in for a
 // response.
 const graphqlStore = createGraphQLStore();
-graphqlStore.cell('vicePresidentCount', { until: 1805 }).write(3);
+graphqlStore
+  .cell('Query', null, 'vicePresidentCount', { until: 1805 })
+  .write(3);
+graphqlStore.cell('Query', null, 'vicePresidents', {}).write(['1', '2', '3']);
+graphqlStore.cell('Query', null, 'firstVicePresident', {}).write('1');
+graphqlStore.cell('Query', null, 'vicePresident', { id: '3' }).write('3');
+graphqlStore.cell('VicePresident', '1', 'name', {}).write('John Adams');
+graphqlStore.cell('VicePresident', '1', 'nickname', {}).write('His Rotundity');
+graphqlStore.cell('VicePresident', '2', 'name', {}).write('Thomas Jefferson');
+graphqlStore.cell('VicePresident', '2', 'nickname', {}).write('Long Tom');
+graphqlStore.cell('VicePresident', '3', 'name', {}).write('Aaron Burr');
+graphqlStore.cell('VicePresident', '3', 'nickname', {}).write(null);
 
 function load(route: Route, cache: ResponseCache) {
   switch (route.kind) {
@@ -59,7 +70,9 @@ function load(route: Route, cache: ResponseCache) {
     case 'Favorites':
       return loadFavoritesPage(cache, favoriteIds());
     case 'VicePresidents':
-      return iso(`fn() => VicePresidentsPage`)({ graphqlStore });
+      return iso(`
+        fn(id: String) => VicePresidentsPage(id)
+      `)({ graphqlStore }, '3');
     case 'Timeline':
       return iso(`
         fn(pageSize: Number) => TimelinePage(pageSize)

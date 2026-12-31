@@ -1,0 +1,15 @@
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import { execute } from '@isograph/runtime';
+import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
+import record_plan__b21236f7540a6b3e from '../../record_plans/b21236f7540a6b3e';
+import type { GraphQLStore } from '../../types';
+
+export default (globals: {
+  readonly graphqlStore: GraphQLStore;
+}, ...parameters: readonly [id: string]) =>
+  execute(
+    record_plan__b21236f7540a6b3e().steps,
+    parameters,
+    globals,
+    null,
+  ) as ItemCleanupPair<Root__Page__output_type>;

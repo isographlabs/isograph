@@ -1,17 +1,1 @@
-src/page.ts:4:9: Entity `Pet` is not defined.
-// not ask for the `name`, which the page already has.
-export const PetCard = iso(`
-  field Pet.PetCard {
-        ^^^
-    name
-    loadMore: fn() => {
-
-src/page.ts:15:5: Field `Root.pet` is not defined.
-export const Page = iso(`
-  field Root.Page(id: String) {
-    pet(id) {
-    ^^^
-      PetCard
-    }
-
-2 errors
+0 errors

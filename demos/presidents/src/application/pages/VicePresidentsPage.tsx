@@ -5,8 +5,20 @@ import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 
 export const VicePresidentsPage = iso(`
-  field Root.VicePresidentsPage {
+  field Root.VicePresidentsPage(id: String) {
     vicePresidentCount(1805)
+    firstVicePresident {
+      Nameplate
+    }
+    vicePresident(id) {
+      when Some {
+        Nameplate
+      }
+    }
+    vicePresidents {
+      id
+      Nameplate
+    }
   }
 `)(({ data }) => {
   log('constructing', 'Root.VicePresidentsPage');
@@ -14,7 +26,27 @@ export const VicePresidentsPage = iso(`
   function Content() {
     const cells = useCell(data);
     const count = readPromise(useCell(cells.vicePresidentCount));
-    return <p>{count} until 1805</p>;
+    const first = useCell(cells.firstVicePresident);
+    const selected = useCell(cells.vicePresident);
+    const all = useCell(cells.vicePresidents);
+    const { Nameplate: First } = readPromise(first);
+    const { Some: found } = readPromise(selected);
+    return (
+      <>
+        <p>{count} until 1805</p>
+        <p>
+          First: <First />
+        </p>
+        <p>Selected: {found == null ? 'nobody' : <found.Nameplate />}</p>
+        <ol>
+          {readPromise(all).map(({ id, Nameplate }) => (
+            <li key={id}>
+              <Nameplate />
+            </li>
+          ))}
+        </ol>
+      </>
+    );
   }
 
   return function VicePresidentsPageComponent() {
@@ -26,5 +58,23 @@ export const VicePresidentsPage = iso(`
         </Suspense>
       </main>
     );
+  };
+});
+
+export const VicePresidentNameplate = iso(`
+  field VicePresident.Nameplate {
+    name
+    nickname
+  }
+`)(({ data, self }) => {
+  log('constructing', `VicePresident(${self}).Nameplate`);
+
+  return function VicePresidentNameplateComponent() {
+    const cells = useCell(data);
+    const name = readPromise(useCell(cells.name));
+    const nickname = readPromise(useCell(cells.nickname));
+    return nickname.kind === 'Option.None'
+      ? name
+      : `${name}, “${nickname.value}”`;
   };
 });

@@ -187,6 +187,11 @@ export type TermRef = {
   readonly kind: 'TermRef.Record';
   readonly value: Term;
 };
+export type VicePresident = {
+  readonly id: string;
+} & {
+  readonly [nominal]: readonly ['VicePresident'];
+};
 export type Voice = Voice__entity;
 export type Year = number & {
   readonly [nominal]: readonly ['Year'];
