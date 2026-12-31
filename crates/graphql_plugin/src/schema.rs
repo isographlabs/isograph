@@ -15,6 +15,7 @@ use intern::string_key::Intern;
 use isograph_compiler::{ClientId, CompilationProfile, IsographDb, file_contents, plugin_file};
 use pico_macros::memo;
 use prelude::Postfix;
+use serde::Serialize;
 
 use crate::GraphQLConfig;
 
@@ -29,6 +30,17 @@ pub(crate) struct ObjectField {
 pub(crate) struct ObjectFieldArgument {
     pub(crate) name: VariableName,
     pub(crate) type_: GraphQLType,
+}
+
+/// Where the ID of an object in the store comes from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub(crate) enum ObjectId {
+    /// From the field `id: ID!`.
+    Field,
+    /// The query type has one object, which always has the same ID.
+    Root,
+    /// From the link that leads to the object.
+    Generated,
 }
 
 /// `[Int!]` is `Nullable(List(NonNull(Named(Int))))`.
@@ -268,26 +280,30 @@ pub(crate) fn object_field<TProfile: CompilationProfile>(
         .cloned()
 }
 
-/// Whether the object type `name` has the field `id: ID!`.
+/// `None` if the schema has no object type `name`.
 #[memo]
-pub(crate) fn has_id<TProfile: CompilationProfile>(
+pub(crate) fn object_id<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     config: &GraphQLConfig,
     name: EntityName,
-) -> bool {
-    object_field(db, client, config, name, "id".intern().to())
-        .as_ref()
-        .is_some_and(|field| {
-            matches!(
-                field.type_,
-                GraphQLType::NonNull(NonNullType::Named(type_)) if type_.lookup() == "ID"
-            )
-        })
+) -> Option<ObjectId> {
+    object_names(db, client, config).find(|object| *object == name)?;
+    if name == *query_type(db, client, config) {
+        return ObjectId::Root.wrap_some();
+    }
+    let id = object_field(db, client, config, name, "id".intern().to()).as_ref();
+    match id.map(|field| field.type_.reference()) {
+        Some(GraphQLType::NonNull(NonNullType::Named(type_))) if type_.lookup() == "ID" => {
+            ObjectId::Field
+        }
+        _ => ObjectId::Generated,
+    }
+    .wrap_some()
 }
 
 /// Whether the query type has the field `node(id: ID!): Node`, and the object
-/// type `name` implements `Node`.
+/// type `name` implements `Node` and has the field `id: ID!`.
 #[memo]
 pub(crate) fn is_node<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -307,6 +323,7 @@ pub(crate) fn is_node<TProfile: CompilationProfile>(
     let query_type = query_type(db, client, config).dereference();
     object_field(db, client, config, query_type, "node".intern().to()).as_ref()
         == node_field.reference().wrap_some()
+        && *object_id(db, client, config, name) == ObjectId::Field.wrap_some()
         && definitions(db, client, config).any(|definition| {
             let (object, interfaces) = match definition {
                 TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(

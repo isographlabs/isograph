@@ -16,7 +16,7 @@ import {
   Pet$name as Pet__name__resolver,
 } from '../../plugins/graphql/Pet$fields';
 import { Query$pet as Root__pet__resolver } from '../../plugins/graphql/Query$fields';
-import { request } from '../../plugins/graphql/requests/Query_4c3a656c2adeb577';
+import { request } from '../../plugins/graphql/requests/Query_674d6790084071f6';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

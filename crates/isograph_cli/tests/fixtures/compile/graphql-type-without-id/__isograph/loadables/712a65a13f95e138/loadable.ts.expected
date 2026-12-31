@@ -1,0 +1,334 @@
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type {
+  NestedPlan,
+  SelectionName,
+  ValueIndex,
+  VariableIndex,
+} from '@isograph/runtime';
+import {
+  execute,
+  readFields,
+  returnData,
+  wholeRecord,
+} from '@isograph/runtime';
+import { Page as Root__Page__resolver } from '../../../src/page.ts';
+import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
+import {
+  Pet$collar as Pet__collar__resolver,
+  Pet$query as Pet__query__resolver,
+  Pet$stats as Pet__stats__resolver,
+} from '../../plugins/graphql/Pet$fields';
+import {
+  PetStats$age as PetStats__age__resolver,
+  PetStats$weight as PetStats__weight__resolver,
+} from '../../plugins/graphql/PetStats$fields';
+import {
+  Query$id as Query__id__resolver,
+  Query$pet as Root__pet__resolver,
+} from '../../plugins/graphql/Query$fields';
+import { request } from '../../plugins/graphql/requests/Query_e5cfb454442c2f98';
+import type { GraphQLFetch, GraphQLStore } from '../../types';
+
+let recordPlan0: NestedPlan | null = null;
+const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
+  steps: [
+    {
+      kind: 'ConstructDisposableOpaqueField',
+      field: request,
+      selfKey: null,
+      args: [
+        [
+          'variables',
+          {
+            kind: 'List',
+            value: [
+              {
+                kind: 'Variable',
+                index: 0 as VariableIndex,
+              },
+            ],
+          },
+        ],
+        [
+          'graphqlFetch',
+          {
+            kind: 'Global',
+            name: 'graphqlFetch',
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: Root__pet__resolver,
+      selfKey: null,
+      args: [
+        [
+          'id',
+          {
+            kind: 'Variable',
+            index: 0 as VariableIndex,
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+      nested: getRecordPlan1,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__Page__resolver,
+      selfKey: null,
+      args: [
+        [
+          'id',
+          {
+            kind: 'Variable',
+            index: 0 as VariableIndex,
+          },
+        ],
+      ],
+      data: [
+        {
+          alias: 'pet' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'value' as SelectionName,
+        valueIndex: 2 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan1: NestedPlan | null = null;
+const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: Pet__collar__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: Pet__query__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+      nested: getRecordPlan2,
+    },
+    {
+      kind: 'ConstructField',
+      field: Pet__stats__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+      nested: getRecordPlan3,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'collar' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        alias: 'query' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+      {
+        alias: 'stats' as SelectionName,
+        valueIndex: 2 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan2: NestedPlan | null = null;
+const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
+  steps: [
+    {
+      kind: 'Loadable',
+      plan: getRecordPlan4,
+      capturedVariables: [],
+      capturedValues: [],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'loadId' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan3: NestedPlan | null = null;
+const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
+  steps: [
+    {
+      kind: 'Loadable',
+      plan: getRecordPlan5,
+      capturedVariables: [],
+      capturedValues: [],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: PetStats__weight__resolver,
+      selfKey: null,
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'load' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        alias: 'weight' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan4: NestedPlan | null = null;
+const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
+  steps: [
+    {
+      kind: 'ConstructOpaqueField',
+      field: Query__id__resolver,
+      selfKey: null,
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'id' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'value' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan5: NestedPlan | null = null;
+const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
+  steps: [
+    {
+      kind: 'ConstructOpaqueField',
+      field: PetStats__age__resolver,
+      selfKey: null,
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'age' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'value' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+export default (globals: {
+  readonly graphqlFetch: GraphQLFetch;
+  readonly graphqlStore: GraphQLStore;
+}, ...parameters: readonly [id: string]) =>
+  execute(getRecordPlan0().steps, parameters, globals, null) as ItemCleanupPair<
+    Root__Page__output_type
+  >;

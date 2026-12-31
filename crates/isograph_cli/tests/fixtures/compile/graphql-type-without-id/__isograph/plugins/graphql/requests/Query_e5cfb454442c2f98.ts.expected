@@ -1,0 +1,57 @@
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query ($v0: ID!) { pet__v0: pet(id: $v0) { id collar { __typename } query { __typename } stats { weight } } }", 'Query', 'Query', [
+  {
+    "responseKey": "pet__v0",
+    "field": "pet",
+    "args": [
+      [
+        "id",
+        0
+      ]
+    ],
+    "link": {
+      "type": "Pet",
+      "id": "Field",
+      "selections": [
+        {
+          "responseKey": "collar",
+          "field": "collar",
+          "args": [],
+          "link": {
+            "type": "Collar",
+            "id": "Generated",
+            "selections": []
+          }
+        },
+        {
+          "responseKey": "query",
+          "field": "query",
+          "args": [],
+          "link": {
+            "type": "Query",
+            "id": "Root",
+            "selections": []
+          }
+        },
+        {
+          "responseKey": "stats",
+          "field": "stats",
+          "args": [],
+          "link": {
+            "type": "PetStats",
+            "id": "Generated",
+            "selections": [
+              {
+                "responseKey": "weight",
+                "field": "weight",
+                "args": [],
+                "link": null
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+]);

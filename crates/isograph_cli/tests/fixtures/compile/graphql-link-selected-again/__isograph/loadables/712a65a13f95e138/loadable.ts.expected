@@ -13,8 +13,8 @@ import {
   Pet$name as Pet__name__resolver,
 } from '../../plugins/graphql/Pet$fields';
 import { Query$pet as Root__pet__resolver } from '../../plugins/graphql/Query$fields';
-import { request as $request } from '../../plugins/graphql/requests/Query_56dd862c1de6e3fc';
-import { request } from '../../plugins/graphql/requests/Query_6b0ab6f3c02db3bc';
+import { request as $request } from '../../plugins/graphql/requests/Query_0dff05c88d854225';
+import { request } from '../../plugins/graphql/requests/Query_87cc2d08670f8ad1';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

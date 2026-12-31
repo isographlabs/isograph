@@ -7,6 +7,7 @@ export const request = sendRequest("query { viewer { id pets { id age name tagli
     "args": [],
     "link": {
       "type": "Person",
+      "id": "Field",
       "selections": [
         {
           "responseKey": "pets",
@@ -14,6 +15,7 @@ export const request = sendRequest("query { viewer { id pets { id age name tagli
           "args": [],
           "link": {
             "type": "Pet",
+            "id": "Field",
             "selections": [
               {
                 "responseKey": "age",

@@ -58,7 +58,7 @@ test('a call of loadDetails requests the details of the pet', async ({
   onTestFinished(dispose);
   expect(globals.graphqlFetch.mock.calls).toEqual([
     [
-      'query ($id: ID!) { node(id: $id) { ... on Pet { id favoritePhrase nicknames potentialBestFriends { id age name tagline } } } }',
+      'query ($id: ID!) { node(id: $id) { ... on Pet { id favoritePhrase nicknames potentialBestFriends { id age name tagline } stats { cuteness intelligence } } } }',
       { id: 'pet-1' },
     ],
   ]);
@@ -66,4 +66,5 @@ test('a call of loadDetails requests the details of the pet', async ({
     renderToStaticMarkup(createElement(PetDetails)),
   );
   expect(html).toContain('Princess');
+  expect(html).toContain('Cuteness: 50, intelligence: 100');
 });

@@ -26,8 +26,9 @@ mod schema;
 
 use crate::request::{Request, RequestRoot, request};
 use crate::schema::{
-    GraphQLType, NonNullType, ObjectField, has_id, object_field, object_field_description,
-    object_field_location, object_fields, object_location, object_names, parsed_schema, query_type,
+    GraphQLType, NonNullType, ObjectField, ObjectId, object_field, object_field_description,
+    object_field_location, object_fields, object_id, object_location, object_names, parsed_schema,
+    query_type,
 };
 
 /// The type of the global `graphqlStore`.
@@ -36,16 +37,21 @@ const STORE: &str = "GraphQLStore";
 /// The type of the global `graphqlFetch`.
 const FETCH: &str = "GraphQLFetch";
 
+/// The type of an object that is not a struct. Its value is the ID that the
+/// store has for the object.
+const DATA_ID: &str = "DataId";
+
 /// A bundler removes a call with this mark if nothing uses its result.
 const PURE: &str = "/* @__PURE__ */";
 
-/// Reports the syntax errors of a GraphQL schema, and defines a struct and the
-/// fields of each object type with a field `id: ID!`, and the fields of the
-/// query type on `Root`. A field reads from the global `graphqlStore`. The
+/// Reports the syntax errors of a GraphQL schema, and defines each object type
+/// with its fields, and the fields of the query type on `Root`. An object type
+/// with a field `id: ID!` is a struct. Every other one is an opaque type, and
+/// so is the query type. A field reads from the global `graphqlStore`. The
 /// plugin defines only fields whose type is made of built-in scalars or is `T`,
-/// `T!` or `[T!]!`, where `T` is such an object type. The types of their
-/// arguments are made of built-in scalars. A selection of another field of the
-/// schema is an error with the type that the plugin does not support.
+/// `T!` or `[T!]!`, where `T` is an object type. The types of their arguments
+/// are made of built-in scalars. A selection of another field of the schema is
+/// an error with the type that the plugin does not support.
 ///
 /// The first step of each plan of a `fn` that constructs a field of the query
 /// type sends a request with the global `graphqlFetch` and writes the response
@@ -84,34 +90,26 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         name: EntityName,
     ) -> DiagnosticResult<Option<WithFiles<Entity, TypeScriptHostLanguage>>> {
         if name == STORE {
-            let file = store_file();
-            return WithFiles {
-                value: Entity::Opaque(file.export(STORE)),
-                files: file.wrap_vec(),
-            }
-            .wrap_some()
-            .wrap_ok();
+            return opaque(store_file(), STORE).wrap_some().wrap_ok();
         }
         if name == FETCH {
-            let file = fetch_file();
-            return WithFiles {
-                value: Entity::Opaque(file.export(FETCH)),
-                files: file.wrap_vec(),
-            }
-            .wrap_some()
-            .wrap_ok();
+            return opaque(fetch_file(), FETCH).wrap_some().wrap_ok();
         }
-        has_id(db, client, config, name)
-            .dereference()
-            .to_option()
-            .map(|()| WithFiles {
+        let Some(id) = object_id(db, client, config, name) else {
+            return None.wrap_ok();
+        };
+        match id {
+            ObjectId::Field => WithFiles {
                 value: Entity::Struct(Struct {
                     id: ("id".intern().to(), string_type()).wrap_some(),
                     members: BTreeMap::new(),
                 }),
                 files: Vec::new(),
-            })
-            .wrap_ok()
+            },
+            ObjectId::Root | ObjectId::Generated => opaque(store_file(), DATA_ID),
+        }
+        .wrap_some()
+        .wrap_ok()
     }
 
     fn entity_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -120,7 +118,6 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         config: &GraphQLConfig,
     ) -> DiagnosticResult<Vec<EntityName>> {
         object_names(db, client, config)
-            .filter(|name| has_id(db, client, config, name.dereference()).dereference())
             .chain([STORE, FETCH].map(|name| name.intern().to()))
             .collect::<Vec<_>>()
             .wrap_ok()
@@ -139,7 +136,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         let Some((object, field)) = schema_field(db, client, config, entity, name) else {
             return None.wrap_ok();
         };
-        let (mut parameters, target) =
+        let (mut parameters, linked) =
             signature(db, client, config, field).map_err(|UnsupportedType { argument, type_ }| {
                 let argument = argument.map(|name| format!("an argument `{name}` of "));
                 let argument = argument.unwrap_or_default();
@@ -148,6 +145,13 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
                 );
                 Diagnostic::new(message, None)
             })?;
+        let target = linked.map(|(linked, _)| {
+            let record = entity_type(linked, Vec::new());
+            match field.type_ {
+                GraphQLType::NonNull(_) => record,
+                GraphQLType::Nullable(_) => option_type(record),
+            }
+        });
         parameters.push(FieldParameter {
             name: "graphqlStore".intern().to(),
             type_: entity_type(STORE.intern().to(), Vec::new()),
@@ -283,6 +287,17 @@ fn addition(request: Request, function: PluginExport) -> Addition {
     }
 }
 
+/// The opaque type that `file` exports as `name`.
+fn opaque(
+    file: PluginFile<TypeScriptHostLanguage>,
+    name: &str,
+) -> WithFiles<Entity, TypeScriptHostLanguage> {
+    WithFiles {
+        value: Entity::Opaque(file.export(name)),
+        files: file.wrap_vec(),
+    }
+}
+
 fn store_file() -> PluginFile<TypeScriptHostLanguage> {
     let text = include_str!("store.ts").to_owned();
     PluginFile::named("store", TypeScriptArtifact(text))
@@ -302,24 +317,29 @@ fn fields_text<TProfile: CompilationProfile>(
     config: &GraphQLConfig,
     object: EntityName,
 ) -> String {
-    let is_query_type = object == query_type(db, client, config).dereference();
     let exports = object_fields(db, client, config, object)
         .iter()
-        // Only `Root` has a field `id`.
-        .filter(|(name, _)| is_query_type || **name != "id")
+        .filter(|(name, _)| !is_id_member(db, client, config, object, **name))
         .filter_map(|(name, field)| {
-            let (_, target) = signature(db, client, config, field).ok()?;
-            let type_ = field.type_.reference();
-            let (function, value) = match (target, type_) {
-                (None, _) => ("readScalar", type_),
-                (Some(_), GraphQLType::NonNull(NonNullType::List(item))) => {
-                    ("readLinks", item.as_ref())
-                }
-                (Some(_), GraphQLType::NonNull(_) | GraphQLType::Nullable(_)) => {
-                    ("readLink", type_)
+            let (_, linked) = signature(db, client, config, field).ok()?;
+            let (function, convert) = match linked {
+                None => ("readScalar", conversion(field.type_.reference())?),
+                Some((linked, id)) => {
+                    let record = match id {
+                        ObjectId::Field => {
+                            format!("store.record<import('../../types').{linked}>")
+                        }
+                        ObjectId::Root | ObjectId::Generated => "store.dataId".to_owned(),
+                    };
+                    match field.type_ {
+                        GraphQLType::NonNull(NonNullType::List(_)) => ("readLinks", record),
+                        GraphQLType::NonNull(NonNullType::Named(_)) => ("readLink", record),
+                        GraphQLType::Nullable(_) => {
+                            ("readLink", format!("{PURE} store.option({record})"))
+                        }
+                    }
                 }
             };
-            let convert = conversion(value);
             format!(
                 "export const {object}${name} = {PURE} store.{function}('{object}', '{name}', {convert});\n"
             )
@@ -328,6 +348,18 @@ fn fields_text<TProfile: CompilationProfile>(
         .collect::<Vec<_>>()
         .concat();
     format!("import * as store from './store';\n\n{exports}")
+}
+
+/// Whether `name` is the member `id` of the struct for `object`, and not a
+/// field.
+fn is_id_member<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    object: EntityName,
+    name: SelectableName,
+) -> bool {
+    name == "id" && *object_id(db, client, config, object) == ObjectId::Field.wrap_some()
 }
 
 /// The field `name` that the plugin defines on `entity`, and the object type
@@ -352,14 +384,15 @@ fn schema_field<'a, TProfile: CompilationProfile>(
     entity: EntityName,
     name: SelectableName,
 ) -> Option<(EntityName, &'a ObjectField)> {
-    // The ID of a struct is a member and not a field.
-    if entity != *ROOT && name == "id" {
+    let object = object_of_entity(db, client, config, entity)?;
+    if is_id_member(db, client, config, object, name) {
         return None;
     }
-    let object = object_of_entity(db, client, config, entity)?;
     let field = object_field(db, client, config, object, name).as_ref()?;
     (object, field).wrap_some()
 }
+
+type LinkedObject = (EntityName, ObjectId);
 
 /// A type in a field of the schema for which the plugin has no iso type.
 struct UnsupportedType<'a> {
@@ -368,31 +401,23 @@ struct UnsupportedType<'a> {
     type_: &'a GraphQLType,
 }
 
-/// The parameters that a selection passes, and the target.
+/// The parameters that a selection passes, and the object type that the field
+/// leads to.
 fn signature<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     config: &GraphQLConfig,
     field: &'a ObjectField,
-) -> Result<(Vec<FieldParameter>, Option<IsoType>), UnsupportedType<'a>> {
-    let target = match linked_object(db, client, config, field.type_.reference()) {
-        Some(linked) => {
-            let record = entity_type(linked, Vec::new());
-            match field.type_ {
-                GraphQLType::NonNull(_) => record,
-                GraphQLType::Nullable(_) => option_type(record),
-            }
-            .wrap_some()
+) -> Result<(Vec<FieldParameter>, Option<LinkedObject>), UnsupportedType<'a>> {
+    let type_ = field.type_.reference();
+    let linked = linked_object(db, client, config, type_);
+    if linked.is_none() && scalar_type(type_).is_none() {
+        return UnsupportedType {
+            argument: None,
+            type_,
         }
-        None => {
-            let type_ = field.type_.reference();
-            scalar_type(type_).ok_or(UnsupportedType {
-                argument: None,
-                type_,
-            })?;
-            None
-        }
-    };
+        .wrap_err();
+    }
     let parameters = field
         .arguments
         .iter()
@@ -409,7 +434,7 @@ fn signature<'a, TProfile: CompilationProfile>(
             .wrap_ok()
         })
         .collect::<Result<_, _>>()?;
-    (parameters, target).wrap_ok()
+    (parameters, linked).wrap_ok()
 }
 
 fn entity_type(name: EntityName, arguments: Vec<IsoType>) -> IsoType {
@@ -426,20 +451,16 @@ fn object_of_entity<TProfile: CompilationProfile>(
     if entity == *ROOT {
         return query_type(db, client, config).dereference().wrap_some();
     }
-    has_id(db, client, config, entity)
-        .dereference()
-        .to_option()
-        .map(|()| entity)
+    object_id(db, client, config, entity).map(|_| entity)
 }
 
-/// The object type `T` if `type_` is `T`, `T!` or `[T!]!` and the plugin
-/// defines a struct for `T`.
+/// The object type `T` if `type_` is `T`, `T!` or `[T!]!`.
 fn linked_object<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     config: &GraphQLConfig,
     type_: &GraphQLType,
-) -> Option<EntityName> {
+) -> Option<LinkedObject> {
     let object = match type_ {
         GraphQLType::NonNull(NonNullType::List(item)) => match item.as_ref() {
             GraphQLType::NonNull(object) => object,
@@ -450,10 +471,8 @@ fn linked_object<TProfile: CompilationProfile>(
     let NonNullType::Named(name) = object else {
         return None;
     };
-    has_id(db, client, config, name.dereference())
-        .dereference()
-        .to_option()
-        .map(|()| name.dereference())
+    let name = name.dereference();
+    object_id(db, client, config, name).map(|id| (name, id))
 }
 
 /// `None` if `type_` contains a type that is not a built-in scalar.
@@ -486,24 +505,30 @@ fn scalar(name: EntityName) -> Option<&'static str> {
 }
 
 /// The function of `store.ts` that makes the value of a reader from the value
-/// of `type_` in the store.
-fn conversion(type_: &GraphQLType) -> String {
+/// of `type_` in the store. `None` if `type_` contains a type that is not a
+/// built-in scalar.
+fn conversion(type_: &GraphQLType) -> Option<String> {
     match type_ {
         GraphQLType::NonNull(type_) => non_null_conversion(type_),
         GraphQLType::Nullable(type_) => {
-            format!("{PURE} store.option({})", non_null_conversion(type_))
+            let convert = non_null_conversion(type_)?;
+            format!("{PURE} store.option({convert})").wrap_some()
         }
     }
 }
 
-fn non_null_conversion(type_: &NonNullType) -> String {
+fn non_null_conversion(type_: &NonNullType) -> Option<String> {
     match type_ {
-        NonNullType::Named(name) => match scalar(name.dereference()) {
-            Some(scalar) => format!("store.value<{}>", scalar.to_lowercase()),
-            None => format!("store.record<import('../../types').{name}>"),
-        },
-        NonNullType::List(item) => format!("{PURE} store.list({})", conversion(item)),
+        NonNullType::Named(name) => {
+            let scalar = scalar(name.dereference())?;
+            format!("store.value<{}>", scalar.to_lowercase())
+        }
+        NonNullType::List(item) => {
+            let convert = conversion(item)?;
+            format!("{PURE} store.list({convert})")
+        }
     }
+    .wrap_some()
 }
 
 #[cfg(test)]
@@ -520,8 +545,8 @@ mod tests {
     use intern::string_key::Intern;
     use iso_types::ROOT;
     use isograph_compiler::{
-        ClientId, CompilationProfile, ConfigFile, ConfigText, FieldOwner, IsographDb, Plugin,
-        SelectableKey, compiler_errors_in_file, config_errors, entity_definition_locations,
+        ClientId, CompilationProfile, ConfigFile, ConfigText, Entity, FieldOwner, IsographDb,
+        Plugin, SelectableKey, compiler_errors_in_file, config_errors, entity_definition_locations,
         plugin_file, selectable_definition_locations,
     };
     use isograph_extract_typescript::TypeScriptHostLanguage;
@@ -623,7 +648,7 @@ mod tests {
     }
 
     #[test]
-    fn an_object_type_with_an_id_has_fields_and_links() {
+    fn an_object_type_has_fields_and_links() {
         let mut db = project();
         write(
             &mut db,
@@ -646,6 +671,7 @@ mod tests {
                 })
                 .collect::<Vec<_>>(),
             [
+                ("food", "Food".to_owned().wrap_some()),
                 ("friend", "Option<Pet>".to_owned().wrap_some()),
                 ("friends", "Pet".to_owned().wrap_some()),
                 ("name", None),
@@ -737,6 +763,27 @@ mod tests {
                     .map(Lookup::lookup)
             }),
             ["The version.".wrap_some(), "The count.".wrap_some(), None]
+        );
+    }
+
+    #[test]
+    fn only_a_type_with_an_id_that_is_not_the_query_type_is_a_struct() {
+        let mut db = project();
+        write(
+            &mut db,
+            "schema.graphql",
+            "type Query { id: ID! } type Pet { id: ID! } type Food { id: ID }",
+        );
+        let is_struct = |name: &str| {
+            let name = name.intern().to();
+            let entity = GraphQLPlugin::entity(db.reference(), CLIENT, config().reference(), name)
+                .expect("the plugin defines each object type")
+                .expect("the schema has the type");
+            matches!(entity.value, Entity::Struct(_))
+        };
+        assert_eq!(
+            ["Query", "Pet", "Food"].map(is_struct),
+            [false, true, false]
         );
     }
 

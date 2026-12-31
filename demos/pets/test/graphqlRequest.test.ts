@@ -11,6 +11,54 @@ const sendName = sendRequest('query { name }', 'Query', 'Query', [
   { ...selection, responseKey: 'name', field: 'name' },
 ]);
 
+test('the ID of an object without a field `id` is made of the link to it', async () => {
+  const graphqlStore = createGraphQLStore();
+  const pet = { id: '3', stats: {}, walks__v0: [{}, {}], query: {} };
+  const response = Promise.resolve({ data: { pet } });
+  const stats = { type: 'PetStats', id: 'Generated', selections: [] } as const;
+  const walks = { type: 'Walk', id: 'Generated', selections: [] } as const;
+  const root = { type: 'Query', id: 'Root', selections: [] } as const;
+  const link = {
+    type: 'Pet',
+    id: 'Field',
+    selections: [
+      { ...selection, responseKey: 'stats', field: 'stats', link: stats },
+      {
+        responseKey: 'walks__v0',
+        field: 'walks',
+        args: [['year', 0]],
+        link: walks,
+      },
+      { ...selection, responseKey: 'query', field: 'query', link: root },
+    ],
+  } as const;
+  sendRequest('', 'Query', 'Query', [
+    { ...selection, responseKey: 'pet', field: 'pet', link },
+  ])({
+    self: null,
+    parameters: {
+      graphqlStore,
+      graphqlFetch: () => response,
+      variables: [2020],
+    },
+  });
+  await new Promise((resolve) => setTimeout(resolve));
+  const valueOf = (key: string) =>
+    graphqlStore['Pet']!['3']![key]!.getUnsafe().result;
+  expect(valueOf('stats')).toEqual({
+    kind: 'Ok',
+    value: { __link: 'Pet:3.stats', __typename: 'PetStats' },
+  });
+  expect(valueOf('walks____year___2020')).toEqual({
+    kind: 'Ok',
+    value: [
+      { __link: 'Pet:3.walks.0____year___2020', __typename: 'Walk' },
+      { __link: 'Pet:3.walks.1____year___2020', __typename: 'Walk' },
+    ],
+  });
+  expect(valueOf('query')).toEqual({ kind: 'Ok', value: query });
+});
+
 test('an Option in a variable of a GraphQL request is its value or null', () => {
   const graphqlFetch = vi.fn(async () => ({ data: {} }));
   const variables = [

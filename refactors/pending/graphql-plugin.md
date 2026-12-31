@@ -28,10 +28,10 @@ input PetFilter { species: [Species!]  minimumAge: Int! = 0 }
 The plugin defines these types and fields. They are written as iso here only for the reader. [The reference of the plugin](../../docs-website/docs/plugins/graphql-reference.md#what-does-not-work-yet) says which of them the plugin does not define yet. A field of a scalar or an enum has no `to`. The comment has the function of `store.ts` that the field uses, and for a scalar the type of its value.
 
 ```iso
-struct Query {}
+entity Query
 struct Person { id: String @id }
 struct Pet { id: String @id }
-struct PetStats {}
+entity PetStats
 struct Clinic { id: String @id }
 enum Species { CAT, DOG }
 enum SearchResult { Pet(Pet), Clinic(Clinic) }
@@ -53,9 +53,10 @@ field Clinic.name                                                        // read
 ### Structs and fields
 
 - A struct says that each of its members is there. A GraphQL response has only what the request selected. The struct of a GraphQL type therefore has only `id`, and each other field of the type is a `field`, also a scalar and an enum.
-- `id: String @id` is a member if the type has the field `id: ID!`. The ID has to be unique among the objects of the type, because the store has the type and the ID as the key. The struct of any other type is empty, and its `id` is a `field` like the others.
+- `id: String @id` is a member if the type has the field `id: ID!`. The ID has to be unique among the objects of the type, because the store has the type and the ID as the key.
+- Any other object type is an opaque type, because the author has no ID to select. Its value is the ID that the store generates for the object ([graphql-store.md](graphql-store.md#objects-without-an-id)). If the type has a field `id` of another type, it is a `field` like the others.
 - An input object is a struct with all its members, because the author writes the whole value.
-- Each field of the query type is a `field` on `Root`, so the author writes no field for the request. The query type is also a struct with the same fields and the same functions, because a field of another type can have the query type as its type.
+- Each field of the query type is a `field` on `Root`, so the author writes no field for the request. The query type is also an opaque type with the same fields and the same functions, because a field of another type can have the query type as its type.
 - An author's field on `Root` cannot have the name of a field of the query type. Core reports "Field `Root.viewer` is defined more than once." at the declaration that is later in its order of the files. For a name that differs only in case, such as a page `Root.Viewer`, it reports "The names of the fields `Root.Viewer` and `Root.viewer` differ only in case." The author renames their field.
 
 ### Types
@@ -68,7 +69,7 @@ field Clinic.name                                                        // read
 - An interface is an enum too, with one variant for each object type that names it after `implements`. GraphQL requires that an object type names each of its interfaces itself, also those that another interface implements. `interface Actor { login: String! }` with the types `User` and `Bot` is `enum Actor { Bot(Bot), User(User) }`. An interface is never a variant. An interface that no type implements is an enum without variants.
 - A field of an interface is a `field` on the enum, such as `field Actor.login`. A selection can use it beside a variant: `actor { login, when User { name } }`. The function of such a field, and the function of an author's field on an interface, receive the value of the enum as `self`, such as `{ kind: 'Actor.User', value: … }`, and not an ID. This also holds for `Node`, whose `id` is a `field`.
 - The author declares the type of a custom scalar: ``export const DateTime = iso(`entity DateTime`)<string>();``. Without the declaration, each field with this type has the error "Entity `DateTime` is not defined.", also if nothing selects the field (open question 1).
-- `Mutation` and `Subscription` are structs with fields like every other object type. At first, `Root` has no field for them, so a page cannot select them.
+- `Mutation` and `Subscription` are types with fields like every other object type. At first, `Root` has no field for them, so a page cannot select them.
 
 ### Names
 
@@ -144,7 +145,7 @@ graphql_plugin --functions of fields and requests-----> src/__isograph/plugins/g
 
 ## 3. Pull requests
 
-1. The plugin defines object types without an ID, enums, unions, input objects and interfaces, in one PR each.
+1. The plugin defines enums, unions, input objects and interfaces, in one PR each.
 2. The plugin changes the names that are not valid or not free in iso, and reports the errors of the schema that are not syntax errors.
 3. `demos/pets` has its pages. CI compiles them with the binary `isograph`, compares the generated files with the checked-in ones, and checks the types.
 4. The VS Code extension sends the unsaved text of a schema.

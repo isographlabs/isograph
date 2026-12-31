@@ -1,24 +1,18 @@
 import { sendRequest } from '../fetch';
 
-export const request = sendRequest("query ($id: ID!) { node(id: $id) { ... on Pet { id favoritePhrase nicknames potentialBestFriends { id age name tagline } } } }", 'Node', 'Pet', [
+export const request = sendRequest("query ($v0: ID!) { pet__v0: pet(id: $v0) { id age name tagline } }", 'Query', 'Query', [
   {
-    "responseKey": "favoritePhrase",
-    "field": "favoritePhrase",
-    "args": [],
-    "link": null
-  },
-  {
-    "responseKey": "nicknames",
-    "field": "nicknames",
-    "args": [],
-    "link": null
-  },
-  {
-    "responseKey": "potentialBestFriends",
-    "field": "potentialBestFriends",
-    "args": [],
+    "responseKey": "pet__v0",
+    "field": "pet",
+    "args": [
+      [
+        "id",
+        0
+      ]
+    ],
     "link": {
       "type": "Pet",
+      "id": "Field",
       "selections": [
         {
           "responseKey": "age",

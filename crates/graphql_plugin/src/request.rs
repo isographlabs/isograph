@@ -12,7 +12,7 @@ use serde::Serialize;
 use serde_json::json;
 use typescript_artifacts::TypeScriptArtifact;
 
-use crate::schema::{GraphQLType, is_node, query_type};
+use crate::schema::{GraphQLType, ObjectId, is_node, query_type};
 use crate::{GraphQLConfig, defined_field, linked_object};
 
 /// The fields of one object that the plan of a `fn` constructs.
@@ -61,6 +61,7 @@ struct SelectedField {
 #[derive(Debug)]
 struct LinkedSelections {
     object: EntityName,
+    id: ObjectId,
     selections: Selections,
 }
 
@@ -73,7 +74,7 @@ impl Request {
                 format!(
                     "node(id: $id) {{ ... on {} {} }}",
                     self.object,
-                    self.selections.text_with_id()
+                    self.selections.text_of_object(ObjectId::Field)
                 ),
             ),
         };
@@ -118,20 +119,21 @@ impl Selections {
             .map(|(field, link)| {
                 let link = link
                     .as_ref()
-                    .map_or_default(|link| format!(" {}", link.selections.text_with_id()));
+                    .map_or_default(|link| format!(" {}", link.selections.text_of_object(link.id)));
                 format!("{}{link}", field.text())
             })
             .collect::<Vec<_>>()
             .join(" ")
     }
 
-    /// The selection set of an object that has an ID.
-    fn text_with_id(&self) -> String {
+    /// The selection set of an object. GraphQL does not allow an empty one.
+    fn text_of_object(&self, id: ObjectId) -> String {
         let selections = self.text();
-        if selections.is_empty() {
-            "{ id }".to_owned()
-        } else {
-            format!("{{ id {selections} }}")
+        match (id, selections.is_empty()) {
+            (ObjectId::Field, true) => "{ id }".to_owned(),
+            (ObjectId::Field, false) => format!("{{ id {selections} }}"),
+            (ObjectId::Root | ObjectId::Generated, true) => "{ __typename }".to_owned(),
+            (ObjectId::Root | ObjectId::Generated, false) => format!("{{ {selections} }}"),
         }
     }
 
@@ -145,7 +147,11 @@ impl Selections {
                     "field": field.name,
                     "args": field.arguments,
                     "link": link.as_ref().map(|link| {
-                        json!({ "type": link.object, "selections": link.selections.written() })
+                        json!({
+                            "type": link.object,
+                            "id": link.id,
+                            "selections": link.selections.written(),
+                        })
                     }),
                 })
             })
@@ -317,8 +323,9 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
             .0
             .entry(SelectedField { name, arguments })
             .or_insert_with(|| {
-                link.map(|object| LinkedSelections {
+                link.map(|(object, id)| LinkedSelections {
                     object,
+                    id,
                     selections: Selections::default(),
                 })
             });

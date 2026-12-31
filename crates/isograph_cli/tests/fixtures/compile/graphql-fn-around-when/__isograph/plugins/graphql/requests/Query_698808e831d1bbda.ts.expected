@@ -12,6 +12,7 @@ export const request = sendRequest("query ($v0: ID!) { pet__v0: pet(id: $v0) { i
     ],
     "link": {
       "type": "Pet",
+      "id": "Field",
       "selections": []
     }
   }

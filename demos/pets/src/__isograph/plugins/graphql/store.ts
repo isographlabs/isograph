@@ -22,9 +22,15 @@ type StoreCell = ReadonlyCell<PromiseWrapper<unknown>> & {
   readonly clearError: () => void;
 };
 
+/**
+ * The ID of an object. It is `__ROOT` for the query type. Any other object
+ * without the field `id: ID!` has a generated one, such as `Pet:3.stats`.
+ */
+export type DataId = string;
+
 /** The type and the ID of an object. */
 export type StoreLink = {
-  readonly __link: string;
+  readonly __link: DataId;
   readonly __typename: string;
 };
 
@@ -35,7 +41,7 @@ type StoreRecord = { [parentRecordKey: string]: StoreCell };
  * The value of a cell is the one in a response, but an object is a `StoreLink`.
  */
 export type GraphQLStore = {
-  [typename: string]: { [id: string]: StoreRecord };
+  [typename: string]: { [id: DataId]: StoreRecord };
 };
 
 /** The ID of the query type. */
@@ -129,7 +135,7 @@ export function graphqlValue(value: unknown): unknown {
 /** The arguments of a field, in the order of the schema. */
 type Arguments = { readonly [argument: string]: unknown };
 
-const getParentRecordKey = (field: string, args: Arguments) =>
+export const getParentRecordKey = (field: string, args: Arguments) =>
   Object.entries(args).reduce(
     (key, [name, value]) =>
       `${key}____${name}___${JSON.stringify(graphqlValue(value))}`,
@@ -172,8 +178,11 @@ type Convert<T> = (value: unknown) => T;
 
 export const value = <T>(value: unknown) => value as T;
 
-export const record = <R extends { readonly id: string }>(link: unknown) =>
-  ({ id: (link as StoreLink).__link }) as R;
+/** The record of an object without the field `id: ID!`. */
+export const dataId = (link: unknown): DataId => (link as StoreLink).__link;
+
+export const record = <R extends { readonly id: DataId }>(link: unknown) =>
+  ({ id: dataId(link) }) as R;
 
 export const list =
   <T>(convert: Convert<T>): Convert<ReadonlyArray<T>> =>

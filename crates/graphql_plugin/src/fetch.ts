@@ -1,5 +1,7 @@
 import {
+  type DataId,
   getOrCreateCell,
+  getParentRecordKey,
   type GraphQLStore,
   graphqlValue,
   ROOT_ID,
@@ -29,6 +31,11 @@ type Selection = {
   readonly args: ReadonlyArray<readonly [string, number]>;
   readonly link: {
     readonly type: string;
+    /**
+     * Where the ID of an object comes from: its field `id`, the constant
+     * `ROOT_ID` for the query type, or the link itself.
+     */
+    readonly id: 'Field' | 'Root' | 'Generated';
     readonly selections: ReadonlyArray<Selection>;
   } | null;
 };
@@ -63,14 +70,14 @@ export const sendRequest =
   ({ self, parameters: { graphqlStore, graphqlFetch, variables } }: Input) => {
     const id = root === 'Node' ? (self as { readonly id: string }).id : null;
     const rootLink = { __link: id ?? ROOT_ID, __typename: type };
-    const cellOf = (link: StoreLink, { field, args }: Selection) =>
+    const argumentsOf = ({ args }: Selection) =>
+      Object.fromEntries(args.map(([name, index]) => [name, variables[index]]));
+    const cellOf = (link: StoreLink, selection: Selection) =>
       getOrCreateCell(
         graphqlStore,
         link,
-        field,
-        Object.fromEntries(
-          args.map(([name, index]) => [name, variables[index]]),
-        ),
+        selection.field,
+        argumentsOf(selection),
       );
 
     // The fields of an object are written before the link to it, so a reader
@@ -88,11 +95,19 @@ export const sendRequest =
           cell.write(value);
           continue;
         }
-        const objects = itemsOf(value) as ReadonlyArray<
-          ResponseObject & { readonly id: string }
-        >;
-        const links = objects.map((object) => {
-          const child = { __link: object.id, __typename: link.type };
+        const objects = itemsOf(value) as ReadonlyArray<ResponseObject>;
+        const links = objects.map((object, index) => {
+          const suffix = Array.isArray(value) ? `.${index}` : '';
+          const key = getParentRecordKey(
+            `${selection.field}${suffix}`,
+            argumentsOf(selection),
+          );
+          const id = {
+            Field: object['id'] as DataId,
+            Root: ROOT_ID,
+            Generated: `${parent.__typename}:${parent.__link}.${key}`,
+          }[link.id];
+          const child = { __link: id, __typename: link.type };
           write(child, link.selections, object);
           return child;
         });

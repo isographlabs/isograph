@@ -1,6 +1,6 @@
 import { sendRequest } from '../fetch';
 
-export const request = sendRequest("query ($v0: ID!) { pet__v0: pet(id: $v0) { id friend { id } name } }", 'Query', 'Query', [
+export const request = sendRequest("query ($v0: ID!) { pet__v0: pet(id: $v0) { id age name } }", 'Query', 'Query', [
   {
     "responseKey": "pet__v0",
     "field": "pet",
@@ -12,15 +12,13 @@ export const request = sendRequest("query ($v0: ID!) { pet__v0: pet(id: $v0) { i
     ],
     "link": {
       "type": "Pet",
+      "id": "Field",
       "selections": [
         {
-          "responseKey": "friend",
-          "field": "friend",
+          "responseKey": "age",
+          "field": "age",
           "args": [],
-          "link": {
-            "type": "Pet",
-            "selections": []
-          }
+          "link": null
         },
         {
           "responseKey": "name",
