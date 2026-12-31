@@ -25,7 +25,9 @@ pub(super) fn check_fixtures(
     let update = std::env::var("UPDATE_ISOGRAPH_LSP_FIXTURES").is_ok_and(|value| value == "1");
     for case in cases {
         let actual = outputs(case.as_path());
-        let expected = files(case.as_path(), ".expected");
+        let mut expected = files(case.as_path(), ".expected");
+        // A Vitest test in `demos/pets` writes `run.expected`.
+        expected.remove("run");
         for name in actual
             .keys()
             .chain(expected.keys())

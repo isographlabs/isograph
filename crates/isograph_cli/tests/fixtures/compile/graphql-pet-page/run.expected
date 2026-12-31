@@ -1,0 +1,29 @@
+# fn(id: String) => Page(id)
+
+Arguments: [ '1' ]
+
+## The first call
+
+Request 1:
+query ($v0: ID!) {
+  pet__v0: pet(id: $v0) {
+    id
+    name
+  }
+}
+Variables: { v0: '1' }
+Response: { data: { pet__v0: { id: '1', name: 'Makayla' } } }
+
+Store: { 'Pet 1.name': 'Makayla', "Query.pet(id: '1')": '1' }
+
+Page: { pet: { PetCard: { name: 'Makayla' } } }
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

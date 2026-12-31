@@ -29,5 +29,5 @@
       "@isograph/runtime": ["../../libs/isograph-runtime/src/index.ts"]
     }
   },
-  "include": ["server", "src", "test", "vite.config.ts"]
+  "include": ["server", "src", "test", "vite.config.ts", "vitest.config.ts"]
 }
