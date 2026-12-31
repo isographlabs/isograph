@@ -68,6 +68,15 @@ The demo has as little logic as possible. The simulated server is a map from URL
 - A shell call is one plain command, or a few joined by `&&` or `;`, with absolute paths. No variables, `$(...)`, loops, heredocs, `sed -i`, `xargs` or inline Python. Anything else is a Python script in the scratch folder. Tell every subagent.
 - No benchmarks unless the owner asks.
 
+## Terms
+
+In chat, PRs, docs, comments and code, always say which `fn` is meant:
+
+- A top-level `fn` is an `iso` literal that the app calls, such as ``iso(`fn() => HomePage`)``.
+- A nested `fn` is in a selection set, such as `loadMore: fn() => { age }`.
+
+Write only `fn` if the sentence is about both.
+
 ## Docs
 
 - Designs are in `refactors/pending`, and move to `refactors/past` when they are done. Known bugs and postponed ideas are one line each in `~/code/pico/plan-iso/i2/known-bugs.md`.
