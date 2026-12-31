@@ -675,7 +675,7 @@ Three functions that match on `ArgumentValue` get an arm.
     },
 ```
 
-A record plan that names a global is the same for every page, so pages keep sharing record plans.
+A record plan with a global is the same for every page.
 
 ### The globals of a page
 
@@ -785,7 +785,6 @@ The module of a top-level `fn` takes the object of globals as its first paramete
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type { Environment } from '@isograph/runtime';
 import type { Root__GalleryPage__output_type } from '../../entities/Root/fields/GalleryPage/output_type';
-import record_plan__1db94dea6d192caf from '../../record_plans/1db94dea6d192caf';
 import type { TermId } from '../../types';
 
 export default (
@@ -793,7 +792,7 @@ export default (
   ...parameters: readonly [termId: TermId]
 ) =>
   environment.store.execute(
-    record_plan__1db94dea6d192caf().steps,
+    getRecordPlan0().steps,
     parameters,
     null,
   ) as ItemCleanupPair<Root__GalleryPage__output_type>;
@@ -804,7 +803,6 @@ export default (
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import { executePlan } from '@isograph/runtime';
 import type { Root__GalleryPage__output_type } from '../../entities/Root/fields/GalleryPage/output_type';
-import record_plan__1db94dea6d192caf from '../../record_plans/1db94dea6d192caf';
 import type { ResponseCache, TermId } from '../../types';
 
 export default (
@@ -812,7 +810,7 @@ export default (
   ...parameters: readonly [termId: TermId]
 ) =>
   executePlan(
-    record_plan__1db94dea6d192caf().steps,
+    getRecordPlan0().steps,
     parameters,
     globals,
     null,

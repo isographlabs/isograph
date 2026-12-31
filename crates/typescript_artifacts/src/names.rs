@@ -9,13 +9,7 @@ use common_lang_types::{
 use intern::Lookup;
 use iso_calls::{ISO_FILE, LoadableHash};
 use iso_types::{ParentKey, ParentKeyKind};
-use isograph_compiler::{
-    ArtifactPath, CompilationProfile, FieldOwner, IsographDb, PluginName, SelectableKey,
-};
-use prelude::Postfix;
-use sha2::{Digest, Sha256};
-
-use crate::execution_plan::{GeneratedPlan, PlanWithAdditions};
+use isograph_compiler::{ArtifactPath, FieldOwner, PluginName, SelectableKey};
 
 pub(crate) const RESOLVER: &str = "resolver";
 pub(crate) const CONSTRUCTED_FIELD: &str = "constructedField";
@@ -57,7 +51,6 @@ pub(crate) enum GeneratedModule {
     Types,
     Entities(EntityFieldFile),
     EveryType(FieldFile),
-    RecordPlans(RecordPlanHash),
     Loadables(LoadableHash),
     Plugins(PluginModule),
 }
@@ -126,7 +119,6 @@ impl GeneratedModule {
             Self::EveryType(FieldFile { field, artifact }) => {
                 format!("every_type/fields/{field}/{}", artifact.stem())
             }
-            Self::RecordPlans(RecordPlanHash(hash)) => format!("record_plans/{hash:016x}"),
             Self::Loadables(hash) => hash.path_without_extension(),
             Self::Plugins(PluginModule { plugin, file }) => format!("plugins/{plugin}/{file}"),
         }
@@ -223,36 +215,6 @@ pub(crate) fn variant_tag(entity: EntityName, variant: VariantName) -> String {
 
 pub(crate) fn entity_alias(name: EntityName) -> String {
     format!("{name}__entity")
-}
-
-/// The hash of the JSON text of a `GeneratedPlan`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) struct RecordPlanHash(u64);
-
-/// Two plans that are not equal have different JSON texts.
-pub(crate) fn record_plan_hash<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    plan: &GeneratedPlan,
-) -> RecordPlanHash {
-    let json = match plan {
-        GeneratedPlan::WithoutAdditions(key) => {
-            serde_json::to_vec(key.serializable(db).reference())
-        }
-        GeneratedPlan::WithAdditions(PlanWithAdditions { root, plan }) => {
-            serde_json::to_vec((root.serializable(db), plan.0).reference())
-        }
-    }
-    .expect("a plan key has a JSON form, because the keys of its maps are names");
-    // The first 8 bytes, most significant byte first.
-    let hash = Sha256::digest(json)
-        .iter()
-        .take(8)
-        .fold(0, |hash, byte| (hash << 8) | byte.dereference().to::<u64>());
-    RecordPlanHash(hash)
-}
-
-pub(crate) fn record_plan_alias(hash: RecordPlanHash) -> String {
-    format!("record_plan__{:016x}", hash.0)
 }
 
 #[cfg(test)]

@@ -64,8 +64,8 @@ type ConstructFieldStep = {
 `ConstructDisposableFieldStep` gets the same property.
 
 ```ts
-// from demos/presidents/src/__isograph/record_plans/3d9d379d35716af0.ts, if a file were registered
-import President__onNormalize from '../../data-layer/onPresident';
+// from demos/presidents/src/__isograph/loadables/<hash>/loadable.ts, if a file were registered
+import President__onNormalize from '../../../data-layer/onPresident';
 
 {
   kind: 'ConstructField',
@@ -74,7 +74,7 @@ import President__onNormalize from '../../data-layer/onPresident';
 }
 ```
 
-The import is a normal import. A lazy import would arrive after the record is constructed. Only the plans that reach a `President` import the file.
+The import is a normal import. A lazy import would arrive after the record is constructed. Only the files with a plan that reaches a `President` import it.
 
 The runtime calls it in `pushSelectionSetResults`, where a step constructs its records:
 

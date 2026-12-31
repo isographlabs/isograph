@@ -102,7 +102,7 @@ fn format_fixtures() {
 /// Whether the generated file `path` has a plan, or a function of a plugin that
 /// depends on the project.
 fn shows_a_plan(path: &str) -> bool {
-    ["/loadables/", "/record_plans/", "/plugins/"]
+    ["/loadables/", "/plugins/"]
         .iter()
         .any(|folder| path.contains(folder))
         && !["/plugins/graphql/store.ts", "/plugins/graphql/fetch.ts"]

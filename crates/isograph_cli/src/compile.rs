@@ -1032,14 +1032,13 @@ mod generation_tests {
     const HOME_ROUTE: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const HomeRoute = iso(`field Root.HomeRoute { id }`)(() => null);\niso(`fn() => HomeRoute`)\n";
     const BROKEN: &str = "iso(`fn`)";
 
-    const ARTIFACT_FILES: [&str; 10] = [
+    const ARTIFACT_FILES: [&str; 9] = [
         "entities/Root/fields/HomeRoute/output_type.ts",
         "entities/Root/fields/HomeRoute/param_type.ts",
         "entities/Root/fields/id/output_type.ts",
         "entities/Root/fields/id/param_type.ts",
         "iso.ts",
         "loadables/ec89c1d503b6a7b9/loadable.ts",
-        "record_plans/d8a2f7577a778b60.ts",
         "sources/built_ins.iso",
         "tsconfig.json",
         "types.ts",
@@ -1567,7 +1566,7 @@ mod generation_tests {
     }
 
     #[test]
-    fn removing_the_loadable_literal_removes_its_two_files() {
+    fn removing_the_top_level_fn_removes_its_file() {
         let mut state = state();
         present(
             &mut state,
@@ -1580,7 +1579,7 @@ mod generation_tests {
             paths(generated(&mut state).reference()),
             ARTIFACT_FILES
                 .into_iter()
-                .filter(|path| !path.starts_with("loadables/") && !path.starts_with("record_plans/"))
+                .filter(|path| !path.starts_with("loadables/"))
                 .collect::<Vec<_>>()
         );
     }

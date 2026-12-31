@@ -1,5 +1,5 @@
 use std::cell::Cell;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -275,29 +275,8 @@ fn in_loadable(text: &str, file: &str) -> String {
     format!("loadables/{}/{file}", &hash[..16])
 }
 
-/// The hash of the record plan that the file of the loadable `text` imports.
-fn plan_hash_of_loadable<'a>(artifacts: &'a [(ArtifactPath, String)], text: &str) -> &'a str {
-    text_at(artifacts, in_loadable(text, "loadable.ts").as_str())
-        .split("/record_plans/")
-        .nth(1)
-        .and_then(|rest| rest.split('\'').next())
-        .expect("a loadable imports its record plan")
-}
-
 fn plan_of_loadable<'a>(artifacts: &'a [(ArtifactPath, String)], text: &str) -> &'a str {
-    record_plan(artifacts, plan_hash_of_loadable(artifacts, text))
-}
-
-fn record_plan<'a>(artifacts: &'a [(ArtifactPath, String)], hash: &str) -> &'a str {
-    text_at(artifacts, format!("record_plans/{hash}.ts").as_str())
-}
-
-/// The hash of the one record plan that `plan` imports.
-fn nested_plan_hash(plan: &str) -> &str {
-    plan.split("from './")
-        .nth(1)
-        .and_then(|rest| rest.split('\'').next())
-        .expect("the plan imports a record plan")
+    text_at(artifacts, in_loadable(text, "loadable.ts").as_str())
 }
 
 /// Assertions compare text without whitespace so that they do not depend on
@@ -371,7 +350,6 @@ fn each_folder_has_only_fixed_names_or_only_the_keys_of_a_map() {
             "every_type/fields/foo/param_type.ts",
             "iso.ts",
             in_loadable("fn() => foo", "loadable.ts").as_str(),
-            "record_plans/813c17ec2631bb11.ts",
             "tsconfig.json",
             "types.ts",
         ]
@@ -725,35 +703,6 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
 }
 
 #[test]
-fn a_fn_in_a_selection_set_shares_the_record_plan_file_of_an_equal_fn_outside() {
-    let artifacts = generated(&[(
-        HOME_PAGE,
-        "
-            export const Card = iso(`field Root.Card`)(() => null);
-            export const Photo = iso(`field Root.Photo(size: Number)`)(() => null);
-            export const A = iso(`field Root.A { load: fn() => Card }`)(() => null);
-            export const B = iso(`field Root.B(size: Number) { load: fn() => Photo(size) }`)(() => null);
-            iso(`fn() => A`);
-            iso(`fn() => Card`);
-            iso(`fn(size: Number) => B(size)`);
-            iso(`fn(size: Number) => Photo(size)`);
-        ",
-    )]);
-    for (page, outside) in [
-        ("fn() => A", "fn() => Card"),
-        (
-            "fn(size: Number) => B(size)",
-            "fn(size: Number) => Photo(size)",
-        ),
-    ] {
-        assert_eq!(
-            nested_plan_hash(plan_of_loadable(artifacts.as_slice(), page)),
-            plan_hash_of_loadable(artifacts.as_slice(), outside),
-        );
-    }
-}
-
-#[test]
 fn the_step_of_a_loadable_in_a_field_holds_the_plan_of_the_field_under_it() {
     let literal = "fn(pageSize: Number) => Page(pageSize)";
     let page = format!(
@@ -769,20 +718,13 @@ fn the_step_of_a_loadable_in_a_field_holds_the_plan_of_the_field_under_it() {
     );
     let artifacts = generated(&[(HOME_PAGE, page.as_str())]);
     let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), literal));
-    let hash = plan
-        .split("plan:record_plan__")
-        .nth(1)
-        .and_then(|rest| rest.split(',').next())
-        .expect("the plan has a step for the `fn`");
-    let step = format!(
-        "{{kind:'Loadable',plan:record_plan__{hash},capturedVariables:[0asVariableIndex,],capturedValues:[],}}"
-    );
-    assert!(plan.contains(step.as_str()), "{plan}");
-    let record_plan = without_whitespace(record_plan(artifacts.as_slice(), hash));
-    assert!(
-        record_plan.contains("args:[['after',{kind:'Variable',index:1asVariableIndex,},],['count',{kind:'Variable',index:0asVariableIndex,},],]"),
-        "{record_plan}"
-    );
+    for expected in [
+        "{kind:'Loadable',plan:getRecordPlan1,capturedVariables:[0asVariableIndex,],capturedValues:[],}",
+        "(recordPlan1??={steps:[{kind:'ConstructOpaqueField',field:Root__termsAfter__resolver,",
+        "args:[['after',{kind:'Variable',index:1asVariableIndex,},],['count',{kind:'Variable',index:0asVariableIndex,},],]",
+    ] {
+        position(plan.as_str(), expected);
+    }
 }
 
 #[test]
@@ -817,19 +759,16 @@ fn a_fn_captures_the_variables_inside_a_record_a_wrapper_and_a_variant() {
             iso(`fn(x: Number, y: Number, z: Number) => Page(x, y, z)`);
         ",
     )]);
-    let plan = plan_of_loadable(
+    let plan = without_whitespace(plan_of_loadable(
         artifacts.as_slice(),
         "fn(x: Number, y: Number, z: Number) => Page(x, y, z)",
-    );
-    let captured = without_whitespace(plan);
+    ));
     assert!(
-        captured
-            .contains("capturedVariables:[0asVariableIndex,1asVariableIndex,2asVariableIndex,],"),
-        "{captured}"
+        plan.contains("capturedVariables:[0asVariableIndex,1asVariableIndex,2asVariableIndex,],"),
+        "{plan}"
     );
-    let nested = without_whitespace(record_plan(artifacts.as_slice(), nested_plan_hash(plan)));
     assert!(
-        nested.contains(
+        plan.contains(
             "args:[\
              ['range',{kind:'Object',value:[\
              ['from',{kind:'Variable',index:0asVariableIndex,},],\
@@ -842,12 +781,12 @@ fn a_fn_captures_the_variables_inside_a_record_a_wrapper_and_a_variant() {
              ],},],\
              ],"
         ),
-        "{nested}"
+        "{plan}"
     );
 }
 
 #[test]
-fn fns_with_equal_selections_have_different_files_if_they_capture_different_values() {
+fn nested_fns_with_equal_selections_have_different_plans_if_they_capture_different_values() {
     let page = "
         export const a = iso(`field Root.a to User`)(get);
         export const b = iso(`field Root.b to User`)(get);
@@ -860,49 +799,16 @@ fn fns_with_equal_selections_have_different_files_if_they_capture_different_valu
         iso(`fn() => Page`);
     ";
     let artifacts = generated(&[(HOME_PAGE, [PEOPLE, page].concat().as_str())]);
+    let plan = plan_of_loadable(artifacts.as_slice(), "fn() => Page");
     assert_eq!(
-        artifacts
-            .iter()
-            .map(|(path, _)| path.as_str())
-            .filter(|path| path.starts_with("record_plans/"))
-            .collect::<BTreeSet<_>>()
-            .len(),
-        3,
-        "the top-level `fn` and each nested `fn` have a plan"
+        plan.matches("selectionSets: [").count(),
+        7,
+        "`Page`, `a`, `b`, both selections of `friend` and each nested `fn` have a plan"
     );
 }
 
 #[test]
-fn the_name_of_a_plan_file_depends_on_whether_a_selected_field_has_a_target() {
-    let plan_paths = |name: &str| {
-        let page = "
-            export const user = iso(`field Root.user to User`)(get);
-            export const Page = iso(`field Root.Page { user { load: fn() => name } }`)(read);
-            iso(`fn() => Page`);
-        ";
-        generated(&[(
-            HOME_PAGE,
-            [
-                "export const User = iso(`entity User`)<null>();",
-                name,
-                page,
-            ]
-            .concat()
-            .as_str(),
-        )])
-        .into_iter()
-        .map(|(path, _)| path.as_str().to_owned())
-        .filter(|path| path.starts_with("record_plans/"))
-        .collect::<BTreeSet<_>>()
-    };
-    assert_ne!(
-        plan_paths("export const name = iso(`field User.name`)(get);"),
-        plan_paths("export const name = iso(`field User.name to String`)(get);")
-    );
-}
-
-#[test]
-fn a_rename_of_a_type_parameter_does_not_change_a_plan_file() {
+fn a_rename_of_a_type_parameter_does_not_change_a_plan() {
     let plans = |wrapper: &str| {
         let open = "
             export const open = iso(`field Root.open(box: Box<Number>)`)(get);
@@ -910,7 +816,7 @@ fn a_rename_of_a_type_parameter_does_not_change_a_plan_file() {
         ";
         generated(&[(HOME_PAGE, [wrapper, open].concat().as_str())])
             .into_iter()
-            .filter(|(path, _)| path.as_str().starts_with("record_plans/"))
+            .filter(|(path, _)| path.as_str().starts_with("loadables/"))
             .collect::<Vec<_>>()
     };
     assert_eq!(
@@ -938,7 +844,7 @@ fn the_order_of_declarations_and_selections_does_not_change_what_a_fn_captures()
     let plans = |declarations: &[&str]| {
         generated(&[(HOME_PAGE, declarations.concat().as_str())])
             .into_iter()
-            .filter(|(path, _)| path.as_str().starts_with("record_plans/"))
+            .filter(|(path, _)| path.as_str().starts_with("loadables/"))
             .collect::<Vec<_>>()
     };
     assert_eq!(plans(declarations.as_slice()), plans(reordered.as_slice()));
@@ -997,7 +903,7 @@ fn a_unit_variant_dispatches_by_qualified_tag_and_has_a_nullable_empty_reader() 
     )]);
     let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => page"));
     assert!(
-        plan.contains("import{readFields,selectVariant}from'@isograph/runtime'"),
+        plan.contains("import{execute,readFields,selectVariant}from'@isograph/runtime'"),
         "{plan}"
     );
     assert!(plan.contains("field:selectVariant('Mode.Off')"), "{plan}");
@@ -1102,6 +1008,22 @@ fn the_plan_of_a_field_that_selects_itself_points_to_itself() {
         card,
         format!("field:User__bestFriend__resolver,selfKey:null,args:[],data:null,{nested}")
             .as_str(),
+    );
+}
+
+#[test]
+fn a_nested_fn_can_point_to_the_plan_of_the_top_level_fn() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Page = iso(`field Root.Page { next: fn() => Page }`)(read);
+            iso(`fn() => Page`);
+        ",
+    )]);
+    let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
+    position(
+        plan.as_str(),
+        "(recordPlan0??={steps:[{kind:'Loadable',plan:getRecordPlan0,",
     );
 }
 
@@ -1333,7 +1255,7 @@ fn a_loadable_passes_an_empty_list_of_variables() {
     let loadable = without_whitespace(loadable);
     for expected in [
         "exportdefault(globals:{})=>execute(",
-        "().steps,[],globals,null,)",
+        "().steps,[],globals,null)",
     ] {
         assert!(loadable.contains(expected), "{loadable}");
     }
@@ -1478,44 +1400,29 @@ fn the_argument_for_a_global_names_a_property_of_the_globals() {
             iso(`fn() => Page(1)`);
         ",
     )]);
-    let plan = plan_of_loadable(artifacts.as_slice(), literal);
-    let of_fn = record_plan(artifacts.as_slice(), nested_plan_hash(plan));
-    let [plan, of_fn] = [plan, of_fn].map(without_whitespace);
+    let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), literal));
     let global = |name: &str| format!("{{kind:'Global',name:'{name}',}}");
-    let expected = [
-        (
-            plan.as_str(),
-            format!(
-                "args:[['cache',{},],['id',{{kind:'Literal',value:1,}},],]",
-                global("cache")
-            ),
+    for expected in [
+        format!(
+            "args:[['cache',{},],['id',{{kind:'Literal',value:1,}},],]",
+            global("cache")
         ),
-        (
-            plan.as_str(),
-            format!(
-                "args:[['texts',{{kind:'List',value:[{},],}},],]",
-                global("name")
-            ),
+        format!(
+            "args:[['texts',{{kind:'List',value:[{},],}},],]",
+            global("name")
         ),
-        (plan.as_str(), "capturedVariables:[],".to_owned()),
-        (
-            of_fn.as_str(),
-            format!(
-                "args:[['cache',{},],['id',{{kind:'Variable',index:0asVariableIndex,}},],]",
-                global("cache")
-            ),
+        "capturedVariables:[],".to_owned(),
+        format!(
+            "args:[['cache',{},],['id',{{kind:'Variable',index:0asVariableIndex,}},],]",
+            global("cache")
         ),
-        (
-            of_fn.as_str(),
-            format!(
-                "args:[['texts',{{kind:'List',value:[{},{},],}},],]",
-                global("own"),
-                global("name")
-            ),
+        format!(
+            "args:[['texts',{{kind:'List',value:[{},{},],}},],]",
+            global("own"),
+            global("name")
         ),
-    ];
-    for (plan, expected) in expected {
-        assert!(plan.contains(expected.as_str()), "{expected}\n{plan}");
+    ] {
+        position(plan.as_str(), expected.as_str());
     }
 }
 
@@ -1538,12 +1445,10 @@ fn a_parameter_of_a_loadable_does_not_shadow_the_globals() {
         in_loadable(literal, "loadable.ts").as_str(),
     );
     let loadable = without_whitespace(loadable);
-    for expected in [
-        "(globals:{},...parameters:readonly[globals:Int])=>execute(record_plan__",
-        "().steps,parameters,globals,null,)",
-    ] {
-        assert!(loadable.contains(expected), "{loadable}");
-    }
+    position(
+        loadable.as_str(),
+        "(globals:{},...parameters:readonly[globals:Int])=>execute(getRecordPlan0().steps,parameters,globals,null)",
+    );
 }
 
 #[test]
@@ -1737,72 +1642,6 @@ fn reserved_argument_names_are_not_escaped() {
 }
 
 #[test]
-fn two_selection_sets_that_differ_in_one_place_have_two_record_plan_files() {
-    let plan_of_user = |selection: &str| {
-        let page = format!(
-            "export const Page = iso(`field Root.Page {{ user {{ load: fn() => {{ {selection} }} }} }}`)(read);"
-        );
-        let artifacts = generated(&[(
-            HOME_PAGE,
-            [
-                "
-                    export const User = iso(`entity User`)<null>();
-                    iso(`struct Range { from: Number }`);
-                    iso(`struct Id(Number)`);
-                    iso(`enum Size { Compact, Full, Custom(Number) }`);
-                    export const user = iso(`field Root.user to User`)(get);
-                    export const friend = iso(`field User.friend to User`)(get);
-                    export const last = iso(`field User.last to Option<User>`)(get);
-                    export const name = iso(`field User.name`)(get);
-                    export const age = iso(`field User.age`)(get);
-                    export const text = iso(`field User.text(value: String)`)(get);
-                    export const flag = iso(`field User.flag(value: Boolean)`)(get);
-                    export const count = iso(`field User.count(value: Number)`)(get);
-                    export const range = iso(`field User.range(value: Range)`)(get);
-                    export const id = iso(`field User.id(value: Id)`)(get);
-                    export const size = iso(`field User.size(value: Size)`)(get);
-                    export const list = iso(`field User.list(value: Array<Number>)`)(get);
-                    iso(`fn() => Page`);
-                ",
-                page.as_str(),
-            ]
-            .concat()
-            .as_str(),
-        )]);
-        nested_plan_hash(plan_of_loadable(artifacts.as_slice(), "fn() => Page")).to_owned()
-    };
-    for (one, other) in [
-        ("name", "age"),
-        ("x: name", "y: name"),
-        ("text(\"a\")", "text(\"b\")"),
-        ("flag(true)", "flag(false)"),
-        ("count(1)", "count(2)"),
-        ("range(Range { from: 1 })", "range(Range { from: 2 })"),
-        ("id(Id(1))", "id(Id(2))"),
-        ("size(Size.Compact)", "size(Size.Full)"),
-        ("size(Size.Custom(1))", "size(Size.Custom(2))"),
-        ("list([1, 2])", "list([12])"),
-        ("friend { name }", "friend { age }"),
-        ("x: { name }", "x: { age }"),
-        (
-            "last { x: when Some { name } }",
-            "last { x: when Some { age } }",
-        ),
-        (
-            "match last { Some => { name }, None => {} }",
-            "match last { Some => { age }, None => {} }",
-        ),
-        ("load: fn() => name", "load: fn() => age"),
-        (
-            "load: fn(a: Number, b: Number) => count(a)",
-            "load: fn(a: Number, b: Number) => count(b)",
-        ),
-    ] {
-        assert_ne!(plan_of_user(one), plan_of_user(other), "{one}, {other}");
-    }
-}
-
-#[test]
 fn an_import_has_the_name_with_which_the_file_exports_the_literal() {
     let artifacts = generated(&[
         (
@@ -1891,7 +1730,7 @@ fn an_output_directory_outside_the_config_directory_is_supported() {
     let artifacts = artifacts_of(db.reference());
     let plan = plan_of_loadable(artifacts.as_slice(), "fn() => Only");
     assert!(
-        plan.contains("'../../../project/src/HomePage.tsx'"),
+        plan.contains("'../../../../project/src/HomePage.tsx'"),
         "{plan}"
     );
 }
@@ -2074,7 +1913,7 @@ fn a_match_on_an_empty_enum_returns_never_inside_the_reader() {
 }
 
 #[test]
-fn arm_order_does_not_change_record_plan_files() {
+fn arm_order_does_not_change_a_plan() {
     let plans = |arms: &str| {
         generated(&[(
             HOME_PAGE,
@@ -2088,7 +1927,7 @@ fn arm_order_does_not_change_record_plan_files() {
             .as_str(),
         )])
         .into_iter()
-        .filter(|(path, _)| path.as_str().starts_with("record_plans/"))
+        .filter(|(path, _)| path.as_str().starts_with("loadables/"))
         .collect::<Vec<_>>()
     };
     let original = plans("None => {}, Some => {}");
@@ -2197,7 +2036,7 @@ fn the_step_of_a_member_calls_a_function_of_the_runtime() {
     let artifacts = generated(&[(HOME_PAGE, MEMBERS)]);
     let plans = artifacts
         .iter()
-        .filter(|(path, _)| path.as_str().contains("record_plans/"))
+        .filter(|(path, _)| path.as_str().starts_with("loadables/"))
         .map(|(_, text)| without_whitespace(text))
         .collect::<String>();
     for expected in [
@@ -2265,20 +2104,6 @@ fn a_loadable_in_a_field_is_a_function_in_the_parameter_type() {
     }
 }
 
-#[test]
-fn an_alias_of_a_field_a_selection_set_and_a_loadable_have_different_record_plan_files() {
-    let plan_hash = |selection: &str| {
-        let page = format!(
-            "export const user = iso(`field Root.user to User`)(get); export const Page = iso(`field Root.Page {{ user {{ load: fn() => {{ {selection} }} }} }}`)(read); iso(`fn() => Page`);"
-        );
-        let artifacts = generated(&[(HOME_PAGE, [PEOPLE, page.as_str()].concat().as_str())]);
-        nested_plan_hash(plan_of_loadable(artifacts.as_slice(), "fn() => Page")).to_owned()
-    };
-    assert_ne!(plan_hash("details: name"), plan_hash("details: { name }"));
-    assert_ne!(plan_hash("a: { name }"), plan_hash("b: { name }"));
-    assert_ne!(plan_hash("a: name"), plan_hash("a: fn() => name"));
-}
-
 const WITH_IDS: &str = "
     iso(`struct UserId(String)`);
     iso(`struct User { name: String, id: UserId @id }`);
@@ -2329,7 +2154,7 @@ fn a_step_names_the_id_of_the_record_of_its_field() {
     let artifacts = generated(&[(HOME_PAGE, WITH_IDS)]);
     let plans = artifacts
         .iter()
-        .filter(|(path, _)| path.as_str().contains("record_plans/"))
+        .filter(|(path, _)| path.as_str().starts_with("loadables/"))
         .map(|(_, text)| without_whitespace(text))
         .collect::<String>();
     for (field, self_key) in [
@@ -2376,7 +2201,7 @@ export type Root__silly__output_type = ReturnType<typeof resolver>;
     let plan = plan_of_loadable(artifacts.as_slice(), "fn() => silly");
     position(
         plan,
-        "import { constructSilly as Root__silly__resolver } from '../plugins/test/constructSilly';",
+        "import { constructSilly as Root__silly__resolver } from '../../plugins/test/constructSilly';",
     );
     position(plan, "field: Root__silly__resolver,");
 }
@@ -2594,10 +2419,9 @@ fn an_added_step_does_not_move_a_captured_value() {
             .as_str(),
     );
     let artifacts = artifacts_of(db.reference());
-    let of_fn = plan_of_loadable(artifacts.as_slice(), literal);
-    let of_load = record_plan(artifacts.as_slice(), nested_plan_hash(of_fn));
+    let plan = plan_of_loadable(artifacts.as_slice(), literal);
     position(
-        without_whitespace(of_load).as_str(),
+        without_whitespace(plan).as_str(),
         "{alias:'name'asSelectionName,valueIndex:0asValueIndex,}",
     );
 }

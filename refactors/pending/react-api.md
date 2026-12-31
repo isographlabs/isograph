@@ -23,7 +23,7 @@ The demo changed after this doc was written. These questions come from that chan
    - (a), held: change 4 waits for a router with loaders, and its demo part is written when the router lands.
    - (b): change 4 uses the hash routing. The `hashchange` listener and the module-level first address call `loadEntrypoint(environment, load, route)`, and `App` passes the same route object to `useLazyReference`, which takes the execution over. Nothing is awaited between the listener and the render, so the execution starts earlier only by the time that React takes to schedule the render (section 12). The listener has no abort event to call the release function on, so by question 3 every route that the user leaves within 5 seconds of its navigation is destroyed when those seconds end. The check of change 4 that two quick clicks on Next write `request cancelled` for the skipped page does not hold under (b).
    - (c): change 4 ships `loadEntrypoint` with its tests and without a use in the demo. Its tests are then its only reader.
-5. The test `the_presidents_demo_has_no_errors_and_generates_its_artifacts` now also asserts a list of written files (at its end, in `crates/isograph_cli/src/compile.rs`). This doc holds that change 3 adds `LineageButton.tsx` to its sources only. The alternative also asserts the plan of `lineage`, in `President/record_plans`.
+5. The test `the_presidents_demo_has_no_errors_and_generates_its_artifacts` now also asserts a list of written files (at its end, in `crates/isograph_cli/src/compile.rs`). This doc holds that change 3 adds `LineageButton.tsx` to its sources only. The alternative also asserts the plan of `lineage`, in the file of the Gallery in `loadables`.
 6. Where the Gallery renders `LineageButton`. The doc rendered it beside `president.Stepper`, and the Stepper is now the field `Root.Stepper(termId: TermId)`, rendered outside the read of the president (`demos/presidents/src/application/pages/GalleryPage.tsx:129`). This doc holds that the button stays under the Previous and Next buttons and is read from `data.president` in a `Suspense` boundary of its own, with the fallback `null`. The alternative renders it in the figure under the `Nameplate`, inside the read of `data.president` that exists, with no new boundary, and the button is then above the Stepper.
 7. The environment. The generated function takes the object of the globals of its page as its first argument, and `@isograph/runtime` has no `Environment` and no store. The signatures of the hooks and of `loadEntrypoint` do not have this argument. The options below were written for an `Environment` with a store. Either the provider holds the store next to the cache of `IsographEnvironment` and the hook passes it to the function, or the application passes the environment at each call. The first needs one environment type in place of two. The second makes the environment a part of the list of section 4.
 
@@ -46,7 +46,7 @@ export default (globals: {
   readonly cache: ResponseCache;
 }, ...parameters: readonly [termId: TermId]) =>
   execute(
-    record_plan__1db94dea6d192caf().steps,
+    getRecordPlan0().steps,
     parameters,
     globals,
     null,
@@ -551,7 +551,7 @@ export default (globals: {
   readonly cache: ResponseCache;
 }, ...parameters: readonly [termId: TermId]) =>
   execute(
-    record_plan__1db94dea6d192caf().steps,
+    getRecordPlan0().steps,
     parameters,
     globals,
     null,
@@ -566,7 +566,7 @@ export default (globals: {
   readonly cache: ResponseCache;
 }) =>
   execute(
-    record_plan__92cd3f6117311afa().steps,
+    getRecordPlan0().steps,
     [],
     globals,
     null,
@@ -1331,7 +1331,7 @@ Whether the demo gets this field is open question 16.
 
 The test `the_presidents_demo_has_no_errors_and_generates_its_artifacts` passes every source file of the demo to the compiler and asserts that it writes some of the generated files (`crates/isograph_cli/src/compile.rs:784-861`). Its list of source files gains `application/components/LineageButton.tsx`, after the entry of `Lineage.tsx`, in the form of the entries beside it. Its list of written files does not change (question 5 for the owner).
 
-The compiler then writes the plan of `lineage` in `__isograph/President/record_plans`, the directory `__isograph/President/fields/LineageButton` with `output_type.ts` and `param_type.ts`, a new record plan of `President`, and new versions of `__isograph/Root/fields/GalleryPage/param_type.ts` and of the plan of the Gallery. `iso.ts` gains the overload of the field. This follows from the two docs about `loadable` and was not run.
+The compiler then writes the directory `__isograph/President/fields/LineageButton` with `output_type.ts` and `param_type.ts`, and new versions of `__isograph/Root/fields/GalleryPage/param_type.ts` and of the file of the Gallery in `__isograph/loadables`, which contains the plan of `lineage`. `iso.ts` gains the overload of the field. This follows from the two docs about `loadable` and was not run.
 
 By the code of `President.Lineage` and `President.predecessor` (`demos/presidents/src/data-layer/fields.ts:103-118`), a click on "Show who came before" for president 4 starts `/presidents/4/predecessor`, then `/presidents/3/predecessor`, `/presidents/2/predecessor` and `/presidents/1/predecessor`, each when the record before it has arrived, and the list appears. A change of route afterwards writes `destroying President.predecessor` four times for the line. This was read from the code and not observed in a browser.
 

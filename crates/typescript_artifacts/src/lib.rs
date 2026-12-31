@@ -134,7 +134,7 @@ where
                 .copied()
                 .map(PluginFileSource::Entity),
         )
-        .chain(plans_of_fns.iter().cloned().map(PluginFileSource::Fn));
+        .chain(plans_of_fns.into_iter().map(PluginFileSource::Fn));
     let mut plugin_files = BTreeMap::new();
     for source in sources {
         for (plugin, files) in files_of_source(db, client, source.reference())? {
@@ -154,9 +154,6 @@ where
         Artifact::File(plugin_file_artifact(db, client, source, module))
     });
     let loadables = literals.map(|text| loadable::loadable_artifact(db, client, text));
-    let record_plans = plans_of_fns
-        .into_iter()
-        .map(|plan| execution_plan::record_plan_artifact(db, client, plan));
     [
         Artifact::File(iso::iso_artifact(db, client)),
         Artifact::File(types::types_artifact(db, client)),
@@ -164,12 +161,7 @@ where
     .into_iter()
     .chain(fields)
     .chain(plugin_files)
-    .chain(
-        plugin_output_types
-            .chain(loadables)
-            .chain(record_plans)
-            .map(Artifact::File),
-    )
+    .chain(plugin_output_types.chain(loadables).map(Artifact::File))
     .chain(std::iter::once(Artifact::File(tsconfig_artifact(db))))
     .collect::<Vec<_>>()
     .wrap_ok()

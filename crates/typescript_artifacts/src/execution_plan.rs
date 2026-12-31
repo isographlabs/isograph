@@ -4,13 +4,12 @@ use common_lang_types::{DiagnosticResult, LoadableText, SelectableName, Variable
 use indexmap::IndexSet;
 use intern::Lookup;
 use isograph_compiler::{
-    AddedStep, ArgumentValue, ArtifactPath, ClientId, CompilationProfile, ExecutionPlanStep,
-    ExportOfPlugin, HostLanguage, IsoType, IsographDb, LoadablePlanKey, LoadableStep,
-    LocalOrGlobal, MatchProjection, PlanIndex, PlanReader, PlanSelectionSet, PlanStep,
-    PlanVariable, RecordPlanKey, RecordPlanReader, SelectableDeclarationDirectiveSet,
-    SelectableFunction, SelectableKey, StepIndex, ValueIndex, VariantStep, additions,
-    field_function, global_value, loadable_record_plan_key, nested_record_plan, reached_plans,
-    received_values,
+    AddedStep, ArgumentValue, ClientId, CompilationProfile, ExecutionPlanStep, ExportOfPlugin,
+    IsoType, IsographDb, LoadablePlanKey, LoadableStep, LocalOrGlobal, MatchProjection, PlanIndex,
+    PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey, RecordPlanReader,
+    SelectableDeclarationDirectiveSet, SelectableFunction, SelectableKey, StepIndex, ValueIndex,
+    VariantStep, additions, field_function, global_value, loadable_record_plan_key,
+    nested_record_plan, reached_plans, received_values,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -20,14 +19,10 @@ use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, RuntimeTypeN
 use crate::iso_type::{WrapperForm, wrapper_form};
 use crate::module::{
     ArrowFunction, AsExpression, CallExpression, Const, Expression, Member, MemberExpression,
-    MemberKey, NullishAssign, ObjectProperty, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
-    TypeScriptType, TypedName,
+    MemberKey, NullishAssign, ObjectProperty, TypeScriptItem, TypeScriptKeyword, TypeScriptType,
+    TypedName,
 };
-use crate::names::{
-    GeneratedModule, STEPS, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE, record_plan_hash,
-    variant_tag,
-};
-use crate::{TypeScriptArtifact, TypeScriptLiteralContext, printed};
+use crate::names::{STEPS, VARIANT_KIND, VARIANT_VALUE, WRAPPER_VALUE, variant_tag};
 
 /// The alias of what a `fn` loads.
 const VALUE: &str = "value";
@@ -43,8 +38,8 @@ pub(crate) enum GeneratedPlan {
 /// One of the `reached_plans` of `root`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct PlanWithAdditions {
-    pub(crate) root: LoadablePlanKey,
-    pub(crate) plan: PlanIndex,
+    root: LoadablePlanKey,
+    plan: PlanIndex,
 }
 
 struct PlanContents<'a> {
@@ -250,51 +245,10 @@ pub(crate) fn globals_of_steps<TProfile: CompilationProfile>(
     globals.wrap_ok()
 }
 
-#[memo(raw)]
-pub(crate) fn record_plan_artifact<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    plan: LoadablePlanKey,
-) -> DiagnosticResult<(ArtifactPath, String)>
-where
-    TProfile::HostLanguage:
-        HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
-{
-    let plan = generated_root(db, client, plan).clone_err()?;
-    printed(record_plan_module(db, client, plan)?)
-}
-
-/// Builds the module `record_plans/<hash>.ts`. Its default export builds
-/// the plan `plan` of a `fn` on the first call and returns the same plan on
-/// every later call.
-pub(crate) fn record_plan_module<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    plan: &GeneratedPlan,
-) -> DiagnosticResult<TypeScriptModule>
-where
-    TProfile::HostLanguage:
-        HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
-{
-    let file = GeneratedModule::RecordPlans(record_plan_hash(db, plan));
-    let mut imports = ModuleImports::default();
-    let mut items = record_plan_items(db, client, plan, &mut imports)?;
-    let get_plan = imports.identifier(LocalName::GetRecordPlan(0))?;
-    items.push(TypeScriptItem::ExportDefault(Expression::Identifier(
-        get_plan,
-    )));
-    TypeScriptModule {
-        imports: imports.statements(db, client, file)?,
-        file,
-        items,
-    }
-    .wrap_ok()
-}
-
 /// The variables of the plans of a file: `plan`, and then each other
 /// `GeneratedPlan` once, in the order in which a step first points to it. Two
 /// different `PlanWithAdditions` can have equal steps.
-fn record_plan_items<TProfile: CompilationProfile>(
+pub(crate) fn record_plan_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     plan: &GeneratedPlan,
@@ -402,8 +356,8 @@ fn step_expression<TProfile: CompilationProfile>(
         }
         PlanStep::SelectionSet(set) => selection_set_step_expression(set, positions, imports)?,
         PlanStep::Loadable(loadable) => {
-            let plan = generated_root(db, client, loadable.plan_key()).clone_err()?;
-            let plan = imports.record_plan(record_plan_hash(db, plan))?;
+            let plan = generated_root(db, client, loadable.plan_key()).clone()?;
+            let plan = nested_plan_expression(plan, plans, imports)?;
             loadable_step_expression(loadable, plan, positions, imports)?
         }
     }

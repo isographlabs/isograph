@@ -34,8 +34,6 @@ __isograph/
           param_type.ts
           parameters_type.ts
           output_type.ts
-  record_plans/
-    8776e1938b0f32c5.ts
   loadables/
     e41582c70e86fda3/
       loadable.ts
@@ -45,8 +43,7 @@ __isograph/
 
 - `entities` has one folder for each entity that has fields. The folder of a field has the name of the field. A member of a struct has no folder.
 - `every_type`, which is not in this app, has the fields that are declared on every type, such as `field<T> T.describe`. The field `describe` is in `every_type/fields/describe`.
-- `record_plans` has one file for each distinct plan of a `fn`. The name is a hash of the plan, so `fn`s with equal plans share a file.
-- `loadables` has one folder for each distinct text of a `fn` literal. [Loadables](#loadables) explains the name.
+- `loadables` has one folder for each distinct text of a top-level `fn`. The file in it contains the [plan](#record-plans) of the top-level `fn` and every plan that it reaches. [Loadables](#loadables) explains the name.
 - `plugins`, which is not in this app, has one folder for each plugin that generates files. A plugin returns the list of the files that it needs with each field and each type that it defines, and with the steps that it adds to the [plan](#record-plans) of a `fn`. The function of the field, the opaque type and the function of the step are each an export of one of these files. The list can contain other files, such as one that these files import. The compiler writes them as `plugins/<plugin>/<name>.ts`, and a `/` in the name is a folder. It writes the files of a field only if a literal selects the field. It always writes the files of a type, because `types.ts` imports an opaque type from one of them, and it always writes the files that a plugin returns for the plan of a `fn`. The plugin chooses the name of each file and of each export, and one file can have several exports. The plugin can ask the compiler to add a hash of the content to the name, as in `requests/PetPage_e7c7e121ea050df0.ts`. Such a name changes with the content. Your code can import other exports of a file without a hash, such as a function that creates a value of the type.
 - `sources/built_ins.iso` declares the built-in types, such as `Option<T>`. An editor opens this file when you go to the definition of one of them.
 - A field on one instance of a generic type has a suffix. `field Option<Pet>.foo` is in `entities/Option/fields/foo$Pet`.
@@ -126,18 +123,26 @@ export type Pet__Avatar__output_type = ReturnType<typeof resolver>;
 
 A plan lists what the runtime does with one record. `steps` has one entry for each value that the runtime constructs or reads, in order. `selectionSets` says which of these values each selection set receives. This is the plan of ``iso(`fn(id: PetId) => PetPage(id)`)``:
 
-```ts title="src/__isograph/record_plans/8776e1938b0f32c5.ts"
+```ts title="src/__isograph/loadables/e41582c70e86fda3/loadable.ts"
+import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
   NestedPlan,
   SelectionName,
   ValueIndex,
   VariableIndex,
 } from '@isograph/runtime';
-import { readFields, selectMember, wholeRecord } from '@isograph/runtime';
-import { pet as Root__pet__resolver } from '../../data/requests.ts';
-import { Avatar as Pet__Avatar__resolver } from '../../pets/Avatar.tsx';
-import { PetCard as Pet__PetCard__resolver } from '../../pets/PetCard.tsx';
-import { PetPage as Root__PetPage__resolver } from '../../pets/PetPage.tsx';
+import {
+  execute,
+  readFields,
+  selectMember,
+  wholeRecord,
+} from '@isograph/runtime';
+import { pet as Root__pet__resolver } from '../../../data/requests.ts';
+import { Avatar as Pet__Avatar__resolver } from '../../../pets/Avatar.tsx';
+import { PetCard as Pet__PetCard__resolver } from '../../../pets/PetCard.tsx';
+import { PetPage as Root__PetPage__resolver } from '../../../pets/PetPage.tsx';
+import type { Root__PetPage__output_type } from '../../entities/Root/fields/PetPage/output_type';
+import type { PetId } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan =>
@@ -251,12 +256,11 @@ const getRecordPlan1 = (): NestedPlan =>
       ]),
     ],
   });
-export default getRecordPlan0;
 ```
 
 The first step constructs `Root.pet`. `args` is a list with one pair of a name and a value for each parameter of the field, in the order of the declaration. Here `id` is the variable with the index 0, which is the first parameter of the top-level `fn`. A value can also be a global, as in `{ kind: 'Global', name: 'cache' }`. The runtime reads such a value from the object of [globals](../parameters.md#globals). `nested` is the function that returns the plan for the pet, which constructs `Avatar` and `PetCard` and the members that they select. The second step constructs `Root.PetPage`, whose `data` has the value of the first step under the key `pet`. `selfKey` is the name of the member with `@id`, or `null` if `self` is the whole record.
 
-Equal plans are one variable. If a plugin adds a step to a plan or to a plan below it, the plans of two different steps are two variables, also if they are equal. The first variable is the plan of the `fn`, and the others are in the order in which a step first points to them. A step can also point to the plan that contains it. An example is the step for the friend in the plan of a pet for `field Pet.Tree { friend { Tree } }`.
+Equal plans are one variable. If a plugin adds a step to a plan or to a plan below it, the plans of two different steps are two variables, also if they are equal, and so are the plans of equal steps in two different `fn`s. The first variable is the plan of the top-level `fn`, and the others are in the order in which a step first points to them. A step can also point to the plan that contains it. An example is the step for the friend in the plan of a pet for `field Pet.Tree { friend { Tree } }`.
 
 A plan is created when it is first needed, and not when the file is loaded, because the file of a field can import this file.
 
@@ -268,18 +272,20 @@ There are five kinds of steps:
 
 The two `Disposable` kinds are for fields with `@disposable` and for added steps whose function returns a value and its cleanup.
 
+The key `plan` of a `Loadable` step is the function that returns the plan of the nested `fn`, which is a variable of the same file.
+
 A plugin of the compiler can add steps at any place in a plan. If such a step is the last one in the plan of a `fn`, the compiler adds a `ConstructOpaqueField` step after it that returns the value of the `fn`.
 
 A plan imports the function of each field from your source file, with the extension of the file. It imports the function of a field that a plugin defines, and of a step that a plugin adds, from the folder `plugins`. TypeScript needs [an option](../quickstart.md#allow-imports-with-a-typescript-extension) for such an import.
 
 ## Loadables
 
-The file of a `fn` literal exports the function that the app calls.
+The file of a top-level `fn` exports the function that the app calls. This is the rest of the file above:
 
 ```ts title="src/__isograph/loadables/e41582c70e86fda3/loadable.ts"
 export default (globals: {}, ...parameters: readonly [id: PetId]) =>
   execute(
-    record_plan__8776e1938b0f32c5().steps,
+    getRecordPlan0().steps,
     parameters,
     globals,
     null,

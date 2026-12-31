@@ -92,7 +92,7 @@ The output channels `Isograph` and `Isograph LSP Logs` show what the extension a
 ## Debugging
 
 - React Developer Tools show the components that your fields return under their function names. Give each function a name, such as `AvatarComponent`.
-- The files in `__isograph/record_plans` show which fields a `fn` literal constructs and in which order. [Generated files](./how-isograph-works/generated-artifacts.md#record-plans) explains them.
+- The files in `__isograph/loadables` show which fields a top-level `fn` constructs and in which order. [Generated files](./how-isograph-works/generated-artifacts.md#record-plans) explains them.
 - [Troubleshooting](./troubleshooting.md) lists common errors.
 
 If you want to change Isograph itself, read [the development workflow](./development-workflow.md).

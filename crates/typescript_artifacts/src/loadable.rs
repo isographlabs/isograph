@@ -10,7 +10,7 @@ use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::built_in::ROOT_VALUE;
-use crate::execution_plan::{generated_root, globals_of_steps};
+use crate::execution_plan::{generated_root, globals_of_steps, record_plan_items};
 use crate::identifier::{Identifier, PropertyName};
 use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, TypeOwner};
 use crate::module::{
@@ -18,7 +18,7 @@ use crate::module::{
     MemberExpression, MemberKey, TypeParam, TypeScriptItem, TypeScriptModule, TypeScriptType,
     TypedName,
 };
-use crate::names::{GeneratedFile, GeneratedModule, STEPS, loadable_hash, record_plan_hash};
+use crate::names::{GeneratedFile, GeneratedModule, STEPS, loadable_hash};
 use crate::param_type::item_type;
 use crate::{TypeScriptArtifact, TypeScriptLiteralContext, printed, swc};
 
@@ -38,9 +38,10 @@ where
     printed(loadable_module(db, client, text)?)
 }
 
-/// The module `loadables/<hash>/loadable.ts` default-exports a function
-/// that runs the loadable's plan on the value of `Root`, with the globals and
-/// the arguments that it receives.
+/// The module `loadables/<hash>/loadable.ts` has the plan of a top-level `fn`,
+/// with each plan that it reaches. It default-exports a function that runs the
+/// plan on the value of `Root`, with the globals and the arguments that it
+/// receives.
 pub(crate) fn loadable_module<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -54,9 +55,11 @@ where
     let key = loadable_record_plan_key(db, client, text).clone()?;
     let plan = generated_root(db, client, key).clone_err()?;
     let mut imports = ModuleImports::default();
+    let mut items = record_plan_items(db, client, plan, &mut imports)?;
+    let get_plan = imports.identifier(LocalName::GetRecordPlan(0))?;
     let plan = Expression::Call(
         CallExpression {
-            callee: imports.record_plan(record_plan_hash(db, plan))?,
+            callee: Expression::Identifier(get_plan),
             args: Vec::new(),
         }
         .boxed(),
@@ -96,7 +99,7 @@ where
         .boxed(),
     );
     let file = GeneratedModule::Loadables(loadable_hash(text));
-    let items = TypeScriptItem::ExportDefault(Expression::Arrow(
+    items.push(TypeScriptItem::ExportDefault(Expression::Arrow(
         ArrowFunction {
             type_params: function.type_params,
             params: globals.wrap_vec(),
@@ -111,8 +114,7 @@ where
             ),
         }
         .boxed(),
-    ))
-    .wrap_vec();
+    )));
     TypeScriptModule {
         imports: imports.statements(db, client, file)?,
         file,

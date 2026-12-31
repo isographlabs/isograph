@@ -185,11 +185,11 @@ In the compiler, `ExecutionPlanStep` gains `guard: Guard`, and `PlanSelectionSet
 
 `expected` is a `bool`, and [rust-standards.md](../../docs-website/docs/design-docs/rust-standards.md) asks for an enum in place of a `bool`. Its two cases are that the predicate must return `true`, for a selection in an `if` block, and that it must return `false`, for a selection in an `else` block. It is compared with the boolean that the predicate returns and has no other meaning. This is open question 3.
 
-A record plan key keeps its shape, the entity and the composed selection sets. One key covers every outcome of every predicate. The text that is hashed into the file name of a record plan writes the guard after the selection. It writes `?`, then the alternatives separated by `|`, the conditions of one alternative separated by `&`, and each condition as the predicate's name and its arguments in the form of section 5 of [positional-arguments.md](../past/positional-arguments.md), with `!` before a condition whose expected result is `false`. The nested selection set of `friends` in the second example is `{Contact($0)?isByName($0)}`. The characters `?`, `|`, `&` and `!` occur nowhere else outside a quoted string, so two different keys have different texts. Sorting needs no rule of its own, because `Guard` and `Condition` derive `Ord`.
+A record plan key keeps its shape, the entity and the composed selection sets. One key covers every outcome of every predicate. Sorting needs no rule of its own, because `Guard` and `Condition` derive `Ord`.
 
 A predicate is called once for each guard that names it, on each record. The alternative is a table of conditions per execution, evaluated once. This doc holds the repeated call, because it adds no state to the runtime, and it requires that a predicate is a pure function of its arguments.
 
-The other design for skipping keeps the guard on selections only and lets the runtime find the needed steps, with a pass from the last step to the first before each run of a plan. It needs no guard on a step and no guards in a record plan key, so more record plans are shared. It costs a pass per record and a runtime that computes which steps are needed, where under the held design the generated plan states it. This is open question 6.
+The other design for skipping keeps the guard on selections only and lets the runtime find the needed steps, with a pass from the last step to the first before each run of a plan. It needs no guard on a step and no guards in a record plan key, so more keys are equal and the compiler builds fewer plans. It costs a pass per record and a runtime that computes which steps are needed, where under the held design the generated plan states it. This is open question 6.
 
 ## 1. What a predicate is, and who writes it
 
@@ -372,7 +372,7 @@ A `@disposable` field under a condition needs no rule. A skipped step calls no f
 
 ## 8. What this needs from positional-arguments.md
 
-No held option of that doc changes. Composition stays in the compiler (its section 7), and the test happens at run time on the substituted value. That doc gains three things. The hashed text of its section 5 writes guards. The types that its change 5 writes for a step and for a selection of a record plan key gain the guard. Its `substitute` is called for a condition's arguments as well. A literal that a condition passes to a predicate is not checked against the type of the predicate's parameter, as no literal is checked today.
+No held option of that doc changes. Composition stays in the compiler (its section 7), and the test happens at run time on the substituted value. That doc gains two things. The types that its change 5 writes for a step and for a selection of a record plan key gain the guard. Its `substitute` is called for a condition's arguments as well. A literal that a condition passes to a predicate is not checked against the type of the predicate's parameter, as no literal is checked today.
 
 This doc depends on that doc's unanswered questions as follows.
 
@@ -412,7 +412,6 @@ The generated files change in these ways.
 
 - Every step and every selection of a step's `data` and of `selectionSets` has `guard`.
 - A plan imports predicates.
-- The text hashed into a record plan's file name writes guards. The file name of a record plan without a condition does not change.
 - `param_type.ts` of a field with a condition has a conditional type for `data`, and `iso.ts` has an overload per predicate.
 
 The runtime changes in these ways.
@@ -438,6 +437,6 @@ Each item ships on its own. Items 1 and 2 need changes 1 to 3 of [positional-arg
 
 1. The parser reads `predicate` declarations and `if` blocks. The formatter, the semantic tokens, resolve, hover and go to definition follow, and the two transforms accept a `predicate` literal. The generated `iso.ts` has the overload of a predicate. Validation reports the errors of section 2 and counts the selections inside blocks when it reports two selections under one alias. The planner rejects a selection under a condition, as it rejects arguments today.
 2. `ReaderSelection` holds its conditions, and `param_type.ts` gives a selection under a condition an optional property.
-3. The planner writes guards on steps, on the selections of a step and into record plan keys. The printer writes `guard` and the hashed text, and the runtime skips. `mental-model.md` is updated in the same change.
+3. The planner writes guards on steps, on the selections of a step and into record plan keys. The printer writes `guard`, and the runtime skips. `mental-model.md` is updated in the same change.
 4. The parser reads the `else` block, a condition gains `expected`, and the formatter, the planner, the printer and the runtime follow.
 5. `param_type.ts` has the correlated type of section 4(b), and `isoTypes.ts` exports the three types that it uses.

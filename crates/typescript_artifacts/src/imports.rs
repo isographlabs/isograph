@@ -17,9 +17,8 @@ use crate::module::TypeParam;
 use crate::module::{Expression, Import, ImportClause, ImportKind, TypeScriptType};
 use crate::names::{
     DISPOSABLE_TYPES, FieldArtifact, GeneratedModule, ITEM_CLEANUP_PAIR, PROPERTY_KEY,
-    PluginModule, READONLY_ARRAY, RECORD, RESOLVER, RETURN_TYPE, RUNTIME, RecordPlanHash,
-    constructed_field_name, entity_alias, field_type_name, loadable_import_name, read_name,
-    record_plan_alias, resolver_alias,
+    PluginModule, READONLY_ARRAY, RECORD, RESOLVER, RETURN_TYPE, RUNTIME, constructed_field_name,
+    entity_alias, field_type_name, loadable_import_name, read_name, resolver_alias,
 };
 use crate::project::{entity_export, field_export, source_from_artifact_folder};
 use crate::{TypeScriptArtifact, TypeScriptLiteralContext};
@@ -80,8 +79,6 @@ pub(crate) enum ImportedName {
     FieldType((SelectableKey, FieldArtifact)),
     Read(SelectableKey),
     Loadable(LoadableHash),
-    /// `import record_plan__<hash> from '<path to record_plans/hash>'`
-    RecordPlan(RecordPlanHash),
 }
 
 /// What a module exports for an opaque entity.
@@ -167,9 +164,6 @@ impl LocalName {
             }
             Self::RecordPlan(index) => Identifier::try_from(format!("recordPlan{index}")),
             Self::GetRecordPlan(index) => Identifier::try_from(format!("getRecordPlan{index}")),
-            Self::Import(ImportedName::RecordPlan(hash)) => {
-                Identifier::try_from(record_plan_alias(hash))
-            }
         }
     }
 }
@@ -254,15 +248,6 @@ impl ModuleImports {
         function: ExportOfPlugin,
     ) -> Result<Expression, IdentifierError> {
         self.identifier(LocalName::Import(ImportedName::PluginFunction(function)))
-            .map(Expression::Identifier)
-    }
-
-    /// The identifier of the default export of the record plan `hash`.
-    pub(crate) fn record_plan(
-        &mut self,
-        hash: RecordPlanHash,
-    ) -> Result<Expression, IdentifierError> {
-        self.identifier(LocalName::Import(ImportedName::RecordPlan(hash)))
             .map(Expression::Identifier)
     }
 
@@ -613,11 +598,6 @@ where
         ImportedName::Loadable(key) => ImportedBinding {
             from: relative_module(importer, GeneratedModule::Loadables(key)),
             kind: ImportKind::Type,
-            binding: Binding::Default(local),
-        },
-        ImportedName::RecordPlan(hash) => ImportedBinding {
-            from: relative_module(importer, GeneratedModule::RecordPlans(hash)),
-            kind: ImportKind::Value,
             binding: Binding::Default(local),
         },
     }
