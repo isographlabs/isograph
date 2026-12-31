@@ -92,24 +92,24 @@ export function garbageCollectBaseStoreLayer(
   }
 
   for (const typeName in baseStoreLayer.data) {
-    const dataById = baseStoreLayer.data[typeName];
+    const dataById = baseStoreLayer.data[typeName as TypeName];
     if (dataById == null) continue;
-    const retainedTypeIds = retainedIds[typeName];
+    const retainedTypeIds = retainedIds[typeName as TypeName];
 
     // delete all objects
     if (retainedTypeIds === undefined || retainedTypeIds.size === 0) {
-      delete baseStoreLayer.data[typeName];
+      delete baseStoreLayer.data[typeName as TypeName];
       continue;
     }
 
     for (const dataId in dataById) {
-      if (!retainedTypeIds.has(dataId)) {
-        delete dataById[dataId];
+      if (!retainedTypeIds.has(dataId as DataId)) {
+        delete dataById[dataId as DataId];
       }
     }
 
     if (Object.keys(dataById).length === 0) {
-      delete baseStoreLayer.data[typeName];
+      delete baseStoreLayer.data[typeName as TypeName];
     }
   }
 }
@@ -183,7 +183,7 @@ function recordReachableIdsFromRecord(
 
         let typeStore =
           selection.concreteType != null
-            ? dataLayer[selection.concreteType]
+            ? dataLayer[selection.concreteType as TypeName]
             : null;
 
         if (typeStore == null && selection.concreteType != null) {

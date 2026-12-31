@@ -1,5 +1,5 @@
 import type { RetainedQuery } from '../core/garbageCollection';
-import { ROOT_ID } from '../core/IsographEnvironment';
+import { ROOT_ID, type TypeName } from '../core/IsographEnvironment';
 import { wrapResolvedValue } from '../core/PromiseWrapper';
 import { iso } from '@iso';
 
@@ -23,6 +23,6 @@ export const meNameSuccessorRetainedQuery: RetainedQuery = {
   variables: {},
   root: {
     __link: ROOT_ID,
-    __typename: 'Query',
+    __typename: 'Query' as TypeName,
   },
 };

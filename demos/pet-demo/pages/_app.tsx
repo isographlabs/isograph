@@ -5,6 +5,7 @@ import {
   IsographEnvironmentProvider,
   type StoreLink,
   type StoreRecord,
+  type TypeName,
 } from '@isograph/react';
 import type { AppProps } from 'next/app';
 import { useMemo } from 'react';
@@ -60,7 +61,7 @@ const missingFieldHandler = (
     variables?.id != null &&
     root.__link === '__ROOT'
   ) {
-    return { __link: variables.id, __typename: 'Pet' };
+    return { __link: variables.id, __typename: 'Pet' as TypeName };
   }
 };
 

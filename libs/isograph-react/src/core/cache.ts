@@ -70,8 +70,8 @@ export type NetworkResponseObject = {
     | undefined
     | NetworkResponsePlural<NetworkResponseScalarValue>
     | NetworkResponsePlural<NetworkResponseObject>;
-  readonly id?: DataId;
-  readonly __typename?: TypeName;
+  readonly id?: string;
+  readonly __typename?: string;
 };
 
 export function normalizeData(
@@ -302,7 +302,7 @@ function normalizeLinkedField(
       }
       dataIds.push({
         __link: newStoreRecordId,
-        __typename,
+        __typename: __typename as TypeName,
       });
     }
     targetParentRecord[parentRecordKey] = dataIds;
@@ -331,7 +331,7 @@ function normalizeLinkedField(
 
     targetParentRecord[parentRecordKey] = {
       __link: newStoreRecordId,
-      __typename,
+      __typename: __typename as TypeName,
     };
 
     const link = getLink(existingValue);
@@ -419,7 +419,10 @@ function normalizeNetworkResponseObject(
     );
   }
 
-  const link = { __link: newStoreRecordId, __typename };
+  const link = {
+    __link: newStoreRecordId,
+    __typename: __typename as TypeName,
+  };
   const newStoreRecord = getMutableStoreRecordProxy(storeLayer, link);
 
   normalizeDataIntoRecord(
@@ -436,20 +439,17 @@ function normalizeNetworkResponseObject(
   return newStoreRecordId;
 }
 
-export type ParentRecordKey = string;
+declare const linkedParentRecordKeyBrand: unique symbol;
+export type LinkedParentRecordKey = string & {
+  readonly [linkedParentRecordKeyBrand]: true;
+};
 
-/**
- * these don't actually start with the different prefixes, but they let
- * us use multiple indexes, e.g.
- * {
- *   readonly [key: `NOT_AN_ACTUAL_TYPE_LinkedParentRecordKey_${string} `]: ...
- *   readonly [key: `NOT_AN_ACTUAL_TYPE_ScalarParentRecordKey_${string} `]: ...
- * }
- */
-export type LinkedParentRecordKey =
-  `NOT_AN_ACTUAL_TYPE_LinkedParentRecordKey_${string}`;
-export type ScalarParentRecordKey =
-  `NOT_AN_ACTUAL_TYPE_ScalarParentRecordKey_${string}`;
+declare const scalarParentRecordKeyBrand: unique symbol;
+export type ScalarParentRecordKey = string & {
+  readonly [scalarParentRecordKeyBrand]: true;
+};
+
+export type ParentRecordKey = LinkedParentRecordKey | ScalarParentRecordKey;
 
 export function getParentRecordKey(
   astNode: NormalizationLinkedField | ReaderLinkedField,
@@ -475,7 +475,7 @@ export function getParentRecordKey(
     }
   }
 
-  return parentRecordKey;
+  return parentRecordKey as ParentRecordKey;
 }
 
 function getStoreKeyChunkForArgumentValue(
@@ -620,7 +620,7 @@ function getDataIdOfNetworkResponse(
 
   const dataId = dataToNormalize.id;
   if (dataId != null) {
-    return dataId;
+    return dataId as DataId;
   }
 
   let storeKey = `${parentRecordLink.__typename}:${parentRecordLink.__link}.${astNode.fieldName}`;
@@ -630,11 +630,11 @@ function getDataIdOfNetworkResponse(
 
   const fieldParameters = astNode.arguments;
   if (fieldParameters == null) {
-    return storeKey;
+    return storeKey as DataId;
   }
 
   for (const fieldParameter of fieldParameters) {
     storeKey += getStoreKeyChunkForArgument(fieldParameter, variables);
   }
-  return storeKey;
+  return storeKey as DataId;
 }

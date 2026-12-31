@@ -14,6 +14,7 @@ import {
   type IsographEnvironment,
   ROOT_ID,
   getOrLoadReaderWithRefetchQueries,
+  type TypeName,
 } from './IsographEnvironment';
 import { logMessage } from './logging';
 import { retainQueryWithoutMakingNetworkRequest } from './makeNetworkRequest';
@@ -43,7 +44,7 @@ export function writeData<
     entrypoint.networkRequestInfo.normalizationAst.selections,
     data,
     variables,
-    { __link: ROOT_ID, __typename: entrypoint.concreteType },
+    { __link: ROOT_ID, __typename: entrypoint.concreteType as TypeName },
     encounteredIds,
   );
   logMessage(environment, () => ({
@@ -68,7 +69,10 @@ export function writeData<
       readerWithRefetchQueries,
       fieldName,
       readerArtifactKind,
-      root: { __link: ROOT_ID, __typename: entrypoint.concreteType },
+      root: {
+        __link: ROOT_ID,
+        __typename: entrypoint.concreteType as TypeName,
+      },
       variables,
       networkRequest,
     },

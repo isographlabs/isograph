@@ -5,15 +5,15 @@ import {
   retainQuery,
   type RetainedQuery,
 } from '../core/garbageCollection';
-import { ROOT_ID, type BaseStoreLayerData } from '../core/IsographEnvironment';
+import { ROOT_ID, type TypeName } from '../core/IsographEnvironment';
 import { wrapResolvedValue } from '../core/PromiseWrapper';
 import { createIsographEnvironment } from '../react/createIsographEnvironment';
 import { meNameSuccessorRetainedQuery } from './meNameSuccessor';
 import { nodeFieldRetainedQuery } from './nodeQuery';
 
-const getDefaultStore = (): BaseStoreLayerData => ({
+const getDefaultStore = () => ({
   Query: {
-    [ROOT_ID]: {
+    __ROOT: {
       me: { __link: '0', __typename: 'Economist' },
       you: { __link: '1', __typename: 'Economist' },
       node____id___0: {
@@ -59,7 +59,7 @@ const meNameRetainedQuery: RetainedQuery = {
     meNameEntrypoint.networkRequestInfo.normalizationAst,
   ),
   variables: {},
-  root: { __link: ROOT_ID, __typename: 'Query' },
+  root: { __link: ROOT_ID, __typename: 'Query' as TypeName },
 };
 
 describe('garbage collection', () => {
@@ -138,7 +138,7 @@ describe('garbage collection', () => {
     );
     garbageCollectEnvironment(environment);
 
-    expect(store.Query?.[ROOT_ID]).toBe(undefined);
+    expect(store.Query?.__ROOT).toBe(undefined);
     expect(store['Economist']?.[0]).toBe(undefined);
   });
 });
