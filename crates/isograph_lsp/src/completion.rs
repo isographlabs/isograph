@@ -434,10 +434,9 @@ fn type_items<TProfile: CompilationProfile>(
         .filter(|name| {
             !parameters.contains(name.unchecked_conversion::<TypeParameterName>().reference())
         })
-        .map(|name| {
+        .filter_map(|name| {
             let name = name.dereference();
-            let keyword = entity_keyword(db, client, name)
-                .expect("a literal or a plugin defines each name in `entity_names`");
+            let keyword = entity_keyword(db, client, name).dereference()?;
             completion_item(
                 &CompletionCandidate {
                     name,
@@ -450,6 +449,7 @@ fn type_items<TProfile: CompilationProfile>(
                     EntityKeyword::Enum => lsp_types::CompletionItemKind::ENUM,
                 },
             )
+            .wrap_some()
         });
     parameters
         .iter()
@@ -488,7 +488,7 @@ mod tests {
     use prelude::Postfix;
 
     use super::completion_at_lsp_position;
-    use crate::test_profile::{client, db_with, source_path};
+    use crate::test_profile::{client, db_with, db_with_silly_plugin, source_path};
 
     const PET: &str = "iso(`entity Pet`) iso(`field Pet.owner to Pet @description(\"Who owns it.\")`) iso(`field Pet.name`) iso(`field Pet.plain`)";
 
@@ -609,6 +609,19 @@ mod tests {
         let mut labels = labels.collect::<Vec<_>>();
         labels.sort();
         labels
+    }
+
+    #[test]
+    fn a_type_that_a_plugin_lists_with_an_error_is_not_completed() {
+        let text = "iso(`field Root.pet to `)";
+        let db = db_with_silly_plugin(&[("src/x.ts", text)]);
+        let position = Position::new(0, text.find("`)").expect("the literal ends") as u32);
+        let items =
+            completion_at_lsp_position(&db, client(), source_path("src/x.ts"), position, None);
+        let items = items.expect("the caret is in a literal");
+        let silly = items.into_iter().map(|item| item.label);
+        let silly = sorted(silly.filter(|label| label.starts_with("Silly")));
+        assert_eq!(silly, ["SillyMood", "SillyPet"]);
     }
 
     #[test]

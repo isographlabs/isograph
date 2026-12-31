@@ -143,7 +143,7 @@ pub(crate) fn resolve_constructor<TProfile: CompilationProfile>(
         )
     };
     if !entity_is_defined(db, client, name.item.0).dereference() {
-        if let Some(message) = undefined_entity_message(db, name.item.0) {
+        if let Some(message) = undefined_entity_message(db, client, name.item.0) {
             report(Diagnostic::new(message, LiteralSpan(name.location)));
         }
         return None;

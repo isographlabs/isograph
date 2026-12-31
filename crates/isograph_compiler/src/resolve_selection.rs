@@ -18,7 +18,7 @@ use crate::entity_definition::{
     declared_variant, entity_body, entity_keyword, every_key_parsed, variant_payload,
 };
 use crate::field_declaration::{selected_target, selected_type};
-use crate::plugin::plugin_config_has_error;
+use crate::plugin::{check_plugin_field, plugin_config_has_error};
 use crate::schema::selectable_name_locations;
 use crate::selectable_definition::{
     SelectableDefinitionId, every_field_type_parameter_parsed, field_parents,
@@ -343,13 +343,17 @@ pub(crate) fn record_type<TProfile: CompilationProfile>(
 
 /// `None` when a declaration that can match the record or define its member has
 /// an error, which is reported where it is written. `None` also when a plugin
-/// has no fields because of an error in the config.
+/// has no fields because of an error in the config, or when it returned an
+/// error for this field that is reported elsewhere.
 fn unmatched<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     record: &IsoType,
     field: SelectableName,
 ) -> Option<String> {
+    if let Err(message) = check_plugin_field(db, client, record.to(), field) {
+        return message;
+    }
     let incomplete = field_parents(db, client, record.to(), field)
         .iter()
         .any(|parent| {

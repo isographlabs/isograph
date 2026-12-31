@@ -13,8 +13,9 @@ use serde_json::value::RawValue;
 use span::Span;
 
 use crate::plugin::{
-    plugin_conflicts, plugin_entity_conflicts, plugin_entity_type_errors, plugin_names,
-    plugin_type_errors, plugin_with_config, resolved_plugin_files, unreadable_plugin_files,
+    plugin_conflicts, plugin_definition_errors, plugin_entity_conflicts, plugin_entity_type_errors,
+    plugin_names, plugin_type_errors, plugin_with_config, resolved_plugin_files,
+    unreadable_plugin_files, without_repeated,
 };
 use crate::{ClientId, CompilationProfile, IsographDb, PatternIndex, Plugins, ProjectGlobs};
 
@@ -199,10 +200,11 @@ pub fn errors_in_config<TProfile: CompilationProfile>(
 }
 
 /// The errors of `errors_in_config`, then an error for each file of a plugin
-/// that cannot be read from disk, then the errors in the types of the entities
-/// and the fields of plugins, and then the conflicts between these entities and
-/// between these fields. A conflict is at the value of the plugin that is later
-/// in the config.
+/// that cannot be read from disk, then the errors that plugins returned without
+/// a location, then the errors in the types of the entities and the fields of
+/// plugins, and then the conflicts between these entities and between these
+/// fields. A conflict is at the value of the plugin that is later in the
+/// config.
 #[memo]
 pub fn config_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -222,6 +224,9 @@ pub fn config_errors<TProfile: CompilationProfile>(
             .iter()
             .map(move |message| Diagnostic::new(message, span))
     });
+    let definitions = plugin_definition_errors(db, client, None)
+        .iter()
+        .map(|(plugin, error)| error.clone().map_location(|_| spans.get(plugin).copied()));
     let types = plugin_entity_type_errors(db, client)
         .chain(plugin_type_errors(db, client))
         .map(|(plugin, message)| Diagnostic::new(message, spans.get(plugin.reference()).copied()));
@@ -235,6 +240,7 @@ pub fn config_errors<TProfile: CompilationProfile>(
     errors_in_config(file, directory, db.plugins())
         .into_iter()
         .chain(unreadable)
+        .chain(without_repeated(definitions))
         .chain(types)
         .chain(conflicts)
         .collect()
@@ -267,7 +273,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use common_lang_types::{ArtifactFolder, Diagnostic};
+    use common_lang_types::{ArtifactFolder, Diagnostic, DiagnosticResult};
     use intern::Lookup;
     use pico::Database;
     use pico_macros::memo;
@@ -364,7 +370,7 @@ mod tests {
         assert_eq!(error.location, None);
     }
 
-    /// Each key of the config is a file.
+    /// Each key of the config is a file. An empty key is an error.
     #[derive(Debug)]
     struct TestPlugin;
 
@@ -376,8 +382,11 @@ mod tests {
 
         type Config = BTreeMap<PathBuf, Vec<TestConfig>>;
 
-        fn files(config: &Self::Config) -> Vec<PathBuf> {
-            config.keys().cloned().collect()
+        fn files(config: &Self::Config) -> DiagnosticResult<Vec<PathBuf>> {
+            if config.contains_key(Path::new("")) {
+                return Diagnostic::new("A file has no name.", None).wrap_err();
+            }
+            config.keys().cloned().collect::<Vec<_>>().wrap_ok()
         }
     }
 
@@ -410,6 +419,11 @@ mod tests {
                 "The config of the plugin `test` is not valid: invalid type: integer `1`, expected a map",
             ],
         );
+    }
+
+    #[test]
+    fn an_error_of_the_files_of_a_plugin_is_at_the_plugin() {
+        assert_plugin_errors("test", r#"{ "": [] }"#, &["A file has no name."]);
     }
 
     #[test]

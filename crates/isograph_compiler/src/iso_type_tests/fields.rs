@@ -642,6 +642,72 @@ fn an_error_in_a_type_of_a_plugin_is_at_the_plugin_in_the_config() {
     }
 }
 
+/// The field `loud` has no error.
+#[test]
+fn an_error_that_a_plugin_returns_is_at_the_plugin_in_the_config_once() {
+    for (definitions, page) in [
+        (
+            r#"["Pet", "error: No."]"#,
+            "field Root.Page(pet: Pet) { loud }",
+        ),
+        (
+            r#"["Pet", "error: No."], ["Root", "pet to Pet"]"#,
+            "field Root.Page { pet { name }, loud }",
+        ),
+        (
+            r#"["Root.silly", "error: No."], ["Root.pet", "error: No."]"#,
+            "field Root.Page { silly, pet, loud }",
+        ),
+        (
+            r#"["entity_names", "error: No."], ["Pet", "error: No."]"#,
+            "field Root.Page(pet: Pet) { loud }",
+        ),
+        (
+            r#"["Root.field_names", "error: No."], ["Root.silly", "error: No."]"#,
+            "field Root.Page { silly, loud }",
+        ),
+    ] {
+        let plugins = format!(r#"{{ "a": ^[{definitions}, ["Root", "loud"]]^ }}"#);
+        let (config, spans) = unmarked(config_with(plugins.as_str()).as_str());
+        let db = db_with_plugins(config.as_str(), &[(FIXTURE, file(&[page]).as_str())]);
+        assert_eq!(
+            config_errors(db.reference(), CLIENT),
+            &[Diagnostic::new("No.", spans.first().copied())],
+            "{definitions}"
+        );
+        assert_eq!(fixture_errors(db.reference()), [], "{definitions}");
+    }
+}
+
+#[test]
+fn a_use_of_a_name_in_no_list_shows_the_error_of_the_plugin() {
+    let db = plugin_db(
+        r#"{ "a": [["Pet", "unlisted error: No pet."], ["Root.silly", "unlisted error: No silly."]] }"#,
+        &["field Root.Page(pet: Pet) { silly }"],
+    );
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error("Pet", "No pet."), error("silly", "No silly.")]
+    );
+    assert_eq!(config_errors(db.reference(), CLIENT), &[]);
+}
+
+#[test]
+fn a_selection_on_an_entity_in_no_list_shows_the_error_of_the_field() {
+    let db = plugin_db(
+        r#"{ "a": [
+            ["entity_names", "error: No list."],
+            ["Pet", "struct name: String"],
+            ["Pet.silly", "error: No silly."]
+        ] }"#,
+        &["field Pet.Card { silly }"],
+    );
+    assert_eq!(
+        fixture_errors(db.reference()),
+        [error("silly", "No silly.")]
+    );
+}
+
 #[test]
 fn a_selection_passes_its_arguments_to_the_field_of_a_plugin() {
     let plugins =

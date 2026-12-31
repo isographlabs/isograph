@@ -303,6 +303,8 @@ fn definition_with_id<TProfile: CompilationProfile>(
         }
         SelectableDefinitionId::Plugin(id) => plugin_field(db, client, id.plugin, id.owner, name)
             .as_ref()
+            .ok()?
+            .as_ref()
             .map(|field| definition_of_plugin_field(id.plugin, field)),
         SelectableDefinitionId::Literal(literal) => match literal_item(db, literal)?.item {
             IsoLiteralItem::Selectable(field) => definition_of_literal(field).wrap_some(),
@@ -624,7 +626,8 @@ pub fn field_files<TProfile: CompilationProfile>(
     else {
         return None;
     };
-    let field = plugin_field_with_files(db, client, plugin, owner, field.selectable).as_ref()?;
+    let field = plugin_field_with_files(db, client, plugin, owner, field.selectable);
+    let field = field.as_ref().ok()?.as_ref()?;
     (plugin, field.files.as_slice()).wrap_some()
 }
 

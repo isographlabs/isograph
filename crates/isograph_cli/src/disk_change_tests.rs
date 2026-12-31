@@ -321,6 +321,33 @@ fn an_edit_of_the_file_of_a_plugin_changes_the_errors_in_it() {
     assert_eq!(project.messages(), NO_ERRORS);
 }
 
+/// `silly` and `sillyPet` have the same error.
+#[test]
+fn an_error_of_a_field_of_a_plugin_is_at_its_location_once() {
+    let mut project = Project::new(&[
+        ("a.txt", "a?"),
+        (
+            "src/page.ts",
+            r#"export const page = iso(`field Root.page { silly, sillyPet, log("a") }`)(() => null);"#,
+        ),
+    ]);
+    project.write(
+        CONFIG,
+        r#"{"source_files":["src/**"],"plugins":{"test":{"file":"a.txt"}}}"#,
+    );
+    let [error] = project.daemon.errors().try_into().expect("one error");
+    assert!(error.path.as_path().ends_with("a.txt"));
+    assert_eq!(error.message, "The text cannot be a question.");
+    assert_eq!(
+        error.location.map(|location| location.range),
+        lsp_types::Range::new(
+            lsp_types::Position::new(0, 1),
+            lsp_types::Position::new(0, 2)
+        )
+        .wrap_some()
+    );
+}
+
 #[test]
 fn a_literal_in_a_file_of_a_plugin_is_not_checked() {
     let mut project = Project::new(&[("a.txt", "!iso(`x`)")]);

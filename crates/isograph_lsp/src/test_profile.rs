@@ -2,8 +2,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, DescriptionValue, DiagnosticResult, EntityName,
-    RelativePathToSourceFile, SelectableName, relative_path_from_absolute_and_working_directory,
+    AbsolutePath, CurrentWorkingDirectory, DescriptionValue, Diagnostic, DiagnosticResult,
+    EntityName, RelativePathToSourceFile, SelectableName,
+    relative_path_from_absolute_and_working_directory,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
@@ -72,7 +73,7 @@ fn set_files(db: &mut IsographDb<TestProfile>, files: &[(&str, &str)]) {
 /// The plugin `silly` defines the field `Root.silly(text: String) to String`,
 /// `struct SillyPet { name: String }` and `enum SillyMood { Hungry(String) }`.
 /// The plan of each `fn` starts with a step that needs the global
-/// `cache: String`.
+/// `cache: String`. It lists `SillyError` too, and returns an error for it.
 #[derive(Debug)]
 struct SillyPlugin;
 
@@ -81,8 +82,8 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
 
     type Config = ();
 
-    fn files((): &()) -> Vec<PathBuf> {
-        Vec::new()
+    fn files((): &()) -> DiagnosticResult<Vec<PathBuf>> {
+        Vec::new().wrap_ok()
     }
 
     fn field<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -91,7 +92,7 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         (): &(),
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<WithFiles<Field, TypeScriptHostLanguage>> {
+    ) -> DiagnosticResult<Option<WithFiles<Field, TypeScriptHostLanguage>>> {
         let on_root = owner == FieldOwner::from(root_type().reference());
         let file = PluginFile::named("silly", TypeScriptArtifact(String::new()));
         let field = Field {
@@ -114,6 +115,7 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
                 value: field,
                 files: file.wrap_vec(),
             })
+            .wrap_ok()
     }
 
     fn entity<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -121,7 +123,7 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         _: ClientId,
         (): &(),
         name: EntityName,
-    ) -> Option<WithFiles<Entity, TypeScriptHostLanguage>> {
+    ) -> DiagnosticResult<Option<WithFiles<Entity, TypeScriptHostLanguage>>> {
         let entity = match name.lookup() {
             "SillyPet" => Entity::Struct(Struct {
                 id: None,
@@ -131,13 +133,26 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
                 "Hungry".intern().to(),
                 string_type().wrap_some(),
             )])),
-            _ => return None,
+            "SillyError" => return Diagnostic::new("No.", None).wrap_err(),
+            _ => return None.wrap_ok(),
         };
         WithFiles {
             value: entity,
             files: Vec::new(),
         }
         .wrap_some()
+        .wrap_ok()
+    }
+
+    fn entity_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        (): &(),
+    ) -> DiagnosticResult<Vec<EntityName>> {
+        ["SillyPet", "SillyMood", "SillyError"]
+            .map(|name| name.intern().to())
+            .to_vec()
+            .wrap_ok()
     }
 
     fn additions<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(

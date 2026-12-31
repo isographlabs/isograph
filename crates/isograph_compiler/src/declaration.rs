@@ -18,7 +18,7 @@ use crate::entity_definition::{
     entity_body, entity_is_defined, every_type_parameter_parsed, named_type_head,
     named_type_parameters, record_key_type, variant_payload, wrapper_payload,
 };
-use crate::plugin::plugin_config_has_error;
+use crate::plugin::{check_plugin_entity, plugin_config_has_error};
 use crate::resolve_selection::TypeArguments;
 use crate::schema::unknown_entity_diagnostic;
 use crate::validation::{DirectiveTarget, check_directives};
@@ -29,11 +29,16 @@ pub(crate) fn unknown_entity_message(name: EntityName) -> String {
 }
 
 /// The error of a use of `name`, which is not defined. `None` when a plugin can
-/// define it and has an error in the config.
+/// define it and has an error in the config, or when a plugin returned an error
+/// for it that is reported elsewhere.
 pub(crate) fn undefined_entity_message<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
+    client: ClientId,
     name: EntityName,
 ) -> Option<String> {
+    if let Err(message) = check_plugin_entity(db, client, name) {
+        return message;
+    }
     (!plugin_config_has_error(db))
         .to_option()
         .map(|()| unknown_entity_message(name))
@@ -403,7 +408,7 @@ pub(crate) fn resolve_entity_type_with<TProfile: CompilationProfile>(
     let name = annotation.item.name.item.0;
     let head = named_type_head(db, client, name).dereference();
     if head.is_none()
-        && let Some(message) = undefined_entity_message(db, name)
+        && let Some(message) = undefined_entity_message(db, client, name)
     {
         report(Diagnostic::new(
             message,
@@ -469,7 +474,7 @@ pub(crate) fn unchecked_type(
 
 /// `type_`, whose entities nobody has checked yet, or the message of its first
 /// error. The message is `None` when the error is in the declaration of an
-/// entity or in the config.
+/// entity, in the config or in a plugin.
 pub(crate) fn check_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -487,7 +492,7 @@ pub(crate) fn check_type<TProfile: CompilationProfile>(
         IsoType::Entity(entity) => entity,
     };
     let head = named_type_head(db, client, entity.name())
-        .ok_or_else(|| undefined_entity_message(db, entity.name()))?;
+        .ok_or_else(|| undefined_entity_message(db, client, entity.name()))?;
     let arguments = entity
         .arguments()
         .iter()

@@ -71,8 +71,8 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
 
     type Config = GraphQLConfig;
 
-    fn files(config: &GraphQLConfig) -> Vec<PathBuf> {
-        config.files().cloned().collect()
+    fn files(config: &GraphQLConfig) -> DiagnosticResult<Vec<PathBuf>> {
+        config.files().cloned().collect::<Vec<_>>().wrap_ok()
     }
 
     fn entity<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -80,14 +80,15 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         client: ClientId,
         config: &GraphQLConfig,
         name: EntityName,
-    ) -> Option<WithFiles<Entity, TypeScriptHostLanguage>> {
+    ) -> DiagnosticResult<Option<WithFiles<Entity, TypeScriptHostLanguage>>> {
         if name == STORE {
             let file = store_file();
             return WithFiles {
                 value: Entity::Opaque(file.export(STORE)),
                 files: file.wrap_vec(),
             }
-            .wrap_some();
+            .wrap_some()
+            .wrap_ok();
         }
         if name == FETCH {
             let file = fetch_file();
@@ -95,7 +96,8 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
                 value: Entity::Opaque(file.export(FETCH)),
                 files: file.wrap_vec(),
             }
-            .wrap_some();
+            .wrap_some()
+            .wrap_ok();
         }
         has_id(db, client, config, name)
             .dereference()
@@ -107,17 +109,19 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
                 }),
                 files: Vec::new(),
             })
+            .wrap_ok()
     }
 
     fn entity_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
         config: &GraphQLConfig,
-    ) -> Vec<EntityName> {
+    ) -> DiagnosticResult<Vec<EntityName>> {
         object_names(db, client, config)
             .filter(|name| has_id(db, client, config, name.dereference()).dereference())
             .chain([STORE, FETCH].map(|name| name.intern().to()))
-            .collect()
+            .collect::<Vec<_>>()
+            .wrap_ok()
     }
 
     fn field<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -126,12 +130,16 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         config: &GraphQLConfig,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<WithFiles<Field, TypeScriptHostLanguage>> {
+    ) -> DiagnosticResult<Option<WithFiles<Field, TypeScriptHostLanguage>>> {
         let FieldOwner::Entity(entity) = owner else {
-            return None;
+            return None.wrap_ok();
         };
-        let (object, field) = defined_field(db, client, config, entity, name)?;
-        let (mut parameters, target) = signature(db, client, config, field)?;
+        let Some((object, field)) = defined_field(db, client, config, entity, name) else {
+            return None.wrap_ok();
+        };
+        let Some((mut parameters, target)) = signature(db, client, config, field) else {
+            return None.wrap_ok();
+        };
         parameters.push(FieldParameter {
             name: "graphqlStore".intern().to(),
             type_: entity_type(STORE.intern().to(), Vec::new()),
@@ -155,6 +163,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             files: vec![file, store_file()],
         }
         .wrap_some()
+        .wrap_ok()
     }
 
     fn field_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -162,16 +171,17 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         client: ClientId,
         config: &GraphQLConfig,
         owner: FieldOwner,
-    ) -> Vec<SelectableName> {
+    ) -> DiagnosticResult<Vec<SelectableName>> {
         let FieldOwner::Entity(entity) = owner else {
-            return Vec::new();
+            return Vec::new().wrap_ok();
         };
         object_of_entity(db, client, config, entity)
             .into_iter()
             .flat_map(|object| object_fields(db, client, config, object).keys())
             .copied()
             .filter(|name| defined_field(db, client, config, entity, name.dereference()).is_some())
-            .collect()
+            .collect::<Vec<_>>()
+            .wrap_ok()
     }
 
     fn errors<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -521,6 +531,7 @@ mod tests {
     fn root_field_names(db: &IsographDb<TestProfile>) -> Vec<SelectableName> {
         let root = FieldOwner::Entity(*ROOT);
         GraphQLPlugin::field_names(db, CLIENT, config().reference(), root)
+            .expect("the plugin always returns the names")
     }
 
     #[test]
@@ -563,12 +574,14 @@ mod tests {
         );
         let db = db.reference();
         let pet = FieldOwner::Entity("Pet".intern().to());
-        let names = GraphQLPlugin::field_names(db, CLIENT, config().reference(), pet);
+        let names = GraphQLPlugin::field_names(db, CLIENT, config().reference(), pet)
+            .expect("the plugin always returns the names");
         assert_eq!(
             names
                 .into_iter()
                 .map(|name| {
                     let field = GraphQLPlugin::field(db, CLIENT, config().reference(), pet, name)
+                        .expect("the plugin supports the types")
                         .expect("the plugin returned the name");
                     let target = field.value.target.map(|target| target.to_string());
                     (name.lookup(), target)
@@ -600,6 +613,7 @@ mod tests {
             ["version", "count", "size"].map(|name| {
                 let name = name.intern().to();
                 GraphQLPlugin::field(db.reference(), CLIENT, config().reference(), root, name)
+                    .expect("the plugin supports the types")
                     .expect("the schema has the field")
                     .value
                     .description
@@ -621,6 +635,7 @@ mod tests {
         let root = FieldOwner::Entity(*ROOT);
         let tags = "tags".intern().to();
         let field = GraphQLPlugin::field(db, CLIENT, config().reference(), root, tags)
+            .expect("the plugin supports the types")
             .expect("the schema has the field");
         assert_eq!(
             field
@@ -690,7 +705,8 @@ export const Query$tags = /* @__PURE__ */ store.readScalar('Query', 'tags', /* @
     fn look_up_version(db: &IsographDb<TestProfile>) {
         let root = FieldOwner::Entity(*ROOT);
         let version = "version".intern().to();
-        GraphQLPlugin::field(db, CLIENT, config().reference(), root, version);
+        GraphQLPlugin::field(db, CLIENT, config().reference(), root, version)
+            .expect("the plugin supports the types");
     }
 
     #[test]

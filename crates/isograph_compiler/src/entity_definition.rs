@@ -218,6 +218,8 @@ fn entity_definition<TProfile: CompilationProfile>(
     match first.dereference() {
         EntityDefinitionId::Plugin(plugin) => plugin_entity(db, client, plugin, name)
             .as_ref()
+            .ok()?
+            .as_ref()
             .map(|entity| definition_of_plugin_entity(plugin, entity)),
         EntityDefinitionId::ReadOnly(literal) | EntityDefinitionId::Literal(literal) => {
             let literal = literal_item(db, literal)?.entity()?;
@@ -318,7 +320,8 @@ pub fn entity_files<TProfile: CompilationProfile>(
     let Some(EntityDefinitionId::Plugin(plugin)) = definitions.first().copied() else {
         return None;
     };
-    let entity = plugin_entity_with_files(db, client, plugin, name).as_ref()?;
+    let entity = plugin_entity_with_files(db, client, plugin, name);
+    let entity = entity.as_ref().ok()?.as_ref()?;
     (plugin, entity.files.as_slice()).wrap_some()
 }
 

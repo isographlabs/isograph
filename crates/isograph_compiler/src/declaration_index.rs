@@ -80,7 +80,10 @@ pub(crate) fn definitions_of_entity<TProfile: CompilationProfile>(
 ) -> BTreeSet<EntityDefinitionId> {
     let literals = declaration_index(db, client).entities.get(name.reference());
     plugin_names(db)
-        .filter(|plugin| plugin_entity(db, client, plugin.dereference(), name).is_some())
+        .filter(|plugin| {
+            let entity = plugin_entity(db, client, plugin.dereference(), name);
+            matches!(entity, Ok(Some(_)))
+        })
         .map(EntityDefinitionId::Plugin)
         .chain(literals.into_iter().flatten().copied())
         .collect()
@@ -148,6 +151,17 @@ pub(crate) fn field_owners<TProfile: CompilationProfile>(
     fields.keys().copied().collect()
 }
 
+/// Each entity in `entity_names`, and `EveryType`.
+pub(crate) fn possible_owners<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> impl Iterator<Item = FieldOwner> {
+    let entities = entity_names(db, client).iter().copied();
+    entities
+        .map(FieldOwner::Entity)
+        .chain([FieldOwner::EveryType])
+}
+
 /// What has a field called `name`. Asks each plugin about each entity.
 #[memo]
 pub(crate) fn owners_defining<TProfile: CompilationProfile>(
@@ -161,10 +175,7 @@ pub(crate) fn owners_defining<TProfile: CompilationProfile>(
         .iter()
         .filter(|(_, names)| names.contains_key(name.reference()))
         .map(|(owner, _)| owner.dereference());
-    let entities = entity_names(db, client).iter().copied();
-    entities
-        .map(FieldOwner::Entity)
-        .chain([FieldOwner::EveryType])
+    possible_owners(db, client)
         .filter(|owner| {
             let mut definitions = plugin_definitions(db, client, owner.dereference(), name);
             definitions.next().is_some()

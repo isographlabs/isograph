@@ -52,8 +52,8 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
 
     type Config = BTreeMap<String, (String, String)>;
 
-    fn files(_: &Self::Config) -> Vec<PathBuf> {
-        Vec::new()
+    fn files(_: &Self::Config) -> DiagnosticResult<Vec<PathBuf>> {
+        Vec::new().wrap_ok()
     }
 
     fn field<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -62,12 +62,14 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         config: &Self::Config,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<WithFiles<Field, TypeScriptHostLanguage>> {
+    ) -> DiagnosticResult<Option<WithFiles<Field, TypeScriptHostLanguage>>> {
         let FieldOwner::Entity(entity) = owner else {
-            return None;
+            return None.wrap_ok();
         };
         let key = format!("{entity}.{name}");
-        let function = config.get(key.as_str())?;
+        let Some(function) = config.get(key.as_str()) else {
+            return None.wrap_ok();
+        };
         let parameters = [
             ("parameter", ParameterSource::Caller),
             ("global", ParameterSource::Global),
@@ -102,6 +104,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             files,
         }
         .wrap_some()
+        .wrap_ok()
     }
 
     fn entity<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -109,23 +112,27 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         _: ClientId,
         config: &Self::Config,
         name: EntityName,
-    ) -> Option<WithFiles<Entity, TypeScriptHostLanguage>> {
-        let type_ = config.get(format!("opaque {name}").as_str())?;
+    ) -> DiagnosticResult<Option<WithFiles<Entity, TypeScriptHostLanguage>>> {
+        let Some(type_) = config.get(format!("opaque {name}").as_str()) else {
+            return None.wrap_ok();
+        };
         let file = file(type_);
         WithFiles {
             value: Entity::Opaque(file.export(type_.0.as_str())),
             files: file.wrap_vec(),
         }
         .wrap_some()
+        .wrap_ok()
     }
 
     fn entity_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
         _: &IsographDb<TProfile>,
         _: ClientId,
         config: &Self::Config,
-    ) -> Vec<EntityName> {
+    ) -> DiagnosticResult<Vec<EntityName>> {
         let entities = config.keys().filter_map(|key| key.strip_prefix("opaque "));
-        entities.map(|name| name.intern().to()).collect()
+        let names = entities.map(|name| name.intern().to());
+        names.collect::<Vec<_>>().wrap_ok()
     }
 
     fn additions<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(

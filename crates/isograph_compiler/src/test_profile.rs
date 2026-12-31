@@ -7,6 +7,7 @@ use common_lang_types::{
     RelativePathToSourceFile, SelectableName, ValueKeyName, VariableName,
     relative_path_from_absolute_and_working_directory,
 };
+use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::{EntityType, IsoType};
 use iso_value_check::{ArgumentValue, finite_number};
@@ -174,6 +175,11 @@ fn set_files(db: &mut IsographDb<TestProfile>, files: &[(&str, &str)]) {
 /// The second text can also define the first one as an entity, as in
 /// `struct name: String`, `struct(name) name: String` for `@id` on `name`, and
 /// `enum Happy, Hungry: Food`.
+///
+/// The second text can also be an error, as in `error: No pet.`. The first one
+/// is then an entity, a field such as `Root.silly`, `entity_names`, or
+/// `Root.field_names`. The name is in no list if the text starts with
+/// `unlisted error: `.
 #[derive(Deserialize)]
 pub(crate) struct TestFields(Vec<(String, String)>);
 
@@ -250,6 +256,25 @@ fn test_entity(text: &str) -> Option<Entity> {
     Entity::Struct(Struct { id, members }).wrap_some()
 }
 
+/// Fails if the config has an error for `key`.
+fn check_for_error(TestFields(definitions): &TestFields, key: &str) -> DiagnosticResult<()> {
+    let mut texts = definitions.iter().filter(|(name, _)| name == key);
+    match texts.find_map(|(_, text)| text.split_once("error: ")) {
+        Some((_, message)) => Diagnostic::new(message, None).wrap_err(),
+        None => ().wrap_ok(),
+    }
+}
+
+/// The keys with an error whose names are in a list.
+fn listed_errors(TestFields(definitions): &TestFields) -> impl Iterator<Item = &str> {
+    let errors = definitions.iter();
+    errors.filter_map(|(key, text)| {
+        text.starts_with("error: ")
+            .to_option()
+            .map(|()| key.as_str())
+    })
+}
+
 fn entities(TestFields(definitions): &TestFields) -> impl Iterator<Item = (EntityName, Entity)> {
     definitions
         .iter()
@@ -262,7 +287,7 @@ fn fields_on(
 ) -> impl Iterator<Item = (SelectableName, Field)> {
     definitions
         .iter()
-        .filter(|(_, text)| test_entity(text).is_none())
+        .filter(|(_, text)| test_entity(text).is_none() && !text.contains("error: "))
         .map(test_field)
         .filter(move |(_, field)| FieldOwner::from(field.parent.reference()) == owner)
 }
@@ -294,8 +319,8 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
 
     type Config = TestFields;
 
-    fn files(_: &TestFields) -> Vec<PathBuf> {
-        Vec::new()
+    fn files(_: &TestFields) -> DiagnosticResult<Vec<PathBuf>> {
+        Vec::new().wrap_ok()
     }
 
     fn field<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
@@ -304,14 +329,16 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
         config: &TestFields,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<WithFiles<Field, TestHostLanguage>> {
+    ) -> DiagnosticResult<Option<WithFiles<Field, TestHostLanguage>>> {
         PLUGIN_LOOKUPS.set(PLUGIN_LOOKUPS.get() + 1);
+        check_for_error(config, format!("{owner}.{name}").as_str())?;
         fields_on(config, owner)
             .find(|(other, _)| *other == name)
             .map(|(_, value)| WithFiles {
                 value,
                 files: Vec::new(),
             })
+            .wrap_ok()
     }
 
     fn field_names<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
@@ -319,8 +346,15 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
         _: ClientId,
         config: &TestFields,
         owner: FieldOwner,
-    ) -> Vec<SelectableName> {
-        fields_on(config, owner).map(|(name, _)| name).collect()
+    ) -> DiagnosticResult<Vec<SelectableName>> {
+        let prefix = format!("{owner}.");
+        check_for_error(config, format!("{prefix}field_names").as_str())?;
+        let errors = listed_errors(config).filter_map(|key| key.strip_prefix(prefix.as_str()));
+        fields_on(config, owner)
+            .map(|(name, _)| name)
+            .chain(errors.map(|name| name.intern().to()))
+            .collect::<Vec<_>>()
+            .wrap_ok()
     }
 
     fn entity<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
@@ -328,21 +362,29 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
         _: ClientId,
         config: &TestFields,
         name: EntityName,
-    ) -> Option<WithFiles<Entity, TestHostLanguage>> {
+    ) -> DiagnosticResult<Option<WithFiles<Entity, TestHostLanguage>>> {
+        check_for_error(config, name.lookup())?;
         entities(config)
             .find(|(other, _)| *other == name)
             .map(|(_, value)| WithFiles {
                 value,
                 files: Vec::new(),
             })
+            .wrap_ok()
     }
 
     fn entity_names<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
         _: &IsographDb<TProfile>,
         _: ClientId,
         config: &TestFields,
-    ) -> Vec<EntityName> {
-        entities(config).map(|(name, _)| name).collect()
+    ) -> DiagnosticResult<Vec<EntityName>> {
+        check_for_error(config, "entity_names")?;
+        let errors = listed_errors(config).filter(|key| !key.contains('.'));
+        entities(config)
+            .map(|(name, _)| name)
+            .chain(errors.map(|name| name.intern().to()))
+            .collect::<Vec<_>>()
+            .wrap_ok()
     }
 }
 

@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 
 use common_lang_types::{
     AbsolutePath, CurrentWorkingDirectory, DescriptionValue, Diagnostic, DiagnosticResult,
-    EntityName, ExportName, FileSpan, LoadableText, PluginFileName, RelativePathToSourceFile,
-    SelectableName, ValueKeyName, VariableName, VariantName,
-    relative_path_from_absolute_and_working_directory,
+    EmbeddedLocation, EntityName, ExportName, FileSpan, IsoLiteralStartIndex, LiteralSpan,
+    LoadableText, Location, PluginFileName, RelativePathToSourceFile, SelectableName, ValueKeyName,
+    VariableName, VariantName, relative_path_from_absolute_and_working_directory,
 };
 use indexmap::IndexSet;
 use indexmap::set::Slice;
@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 
 use crate::database::DiskFile;
 use crate::declaration::{check_type, check_type_parameter_name};
-use crate::declaration_index::{definitions_of_entity, lowercase, names_by_key};
+use crate::declaration_index::{definitions_of_entity, lowercase, names_by_key, possible_owners};
 use crate::entity_definition::{EntityDefinitionId, declared_key, entity_body};
 use crate::project_config::{compiler_config, config_directory};
 use crate::resolve_selection::definitions_on;
@@ -42,6 +42,12 @@ use crate::{
 /// not read the errors of the project, neither directly nor through another
 /// function, because that is a cycle too. Examples are
 /// `compiler_errors_in_file` and `IsographDb::editor_buffer_paths_of_client`.
+///
+/// An error of `entity_names` or `field_names`, or of `entity` or `field` for
+/// a name in these lists, is reported once: at its location, which is in the
+/// text that `file_contents` returns for its file, or without a location at the
+/// plugin in the config. A use of the name is then not an error of its own. The
+/// same holds for a name whose error is also the error of the list.
 #[expect(unused_variables, reason = "a default returns nothing")]
 pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     /// The key of the plugin in the section `plugins` of the config. A plugin
@@ -55,54 +61,69 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     type Config: DeserializeOwned;
 
     /// The files that the plugin needs. The compiler reads and watches them. A
-    /// relative path starts at the folder of the config.
-    fn files(config: &Self::Config) -> Vec<PathBuf> {
-        Vec::new()
+    /// relative path starts at the folder of the config. An error is at the
+    /// plugin in the config, also if it has a location.
+    fn files(config: &Self::Config) -> DiagnosticResult<Vec<PathBuf>> {
+        Vec::new().wrap_ok()
     }
 
-    /// The entity `name`, and the files that it needs.
+    /// The entity `name`, and the files that it needs. `Ok(None)` for a name
+    /// that is not one of the plugin: the compiler asks each plugin about each
+    /// name, also about `String`.
+    ///
+    /// Each use of a name that is not in `entity_names` shows the message of
+    /// its error in place of "is not defined". The location of the error is not
+    /// used.
     fn entity<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
         config: &Self::Config,
         name: EntityName,
-    ) -> Option<WithFiles<Entity, THostLanguage>> {
-        None
+    ) -> DiagnosticResult<Option<WithFiles<Entity, THostLanguage>>> {
+        None.wrap_ok()
     }
 
-    /// Every name for which `entity` returns an entity. Completion and the
-    /// generated types contain only the entities with these names, and the
-    /// compiler finds conflicts and wrong types only in them.
+    /// Every name for which `entity` returns an entity, and each name whose
+    /// error is reported also without a use. Completion and the generated types
+    /// contain only the entities with these names, and the compiler finds
+    /// conflicts and wrong types only in them.
     fn entity_names<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
         config: &Self::Config,
-    ) -> Vec<EntityName> {
-        Vec::new()
+    ) -> DiagnosticResult<Vec<EntityName>> {
+        Vec::new().wrap_ok()
     }
 
     /// The field `name` on `owner`, and the files that each use of it needs.
     /// The parent of the field belongs to `owner`: it is a type of that entity,
     /// or a type parameter for `EveryType`.
+    ///
+    /// `Ok(None)` for a name that is not one of the plugin, as in `entity`.
+    /// Each selection of a name that is not in `field_names`, or for which the
+    /// compiler does not ask for `field_names`, shows the message of its error
+    /// in place of "is not defined". The location of the error is not used.
     fn field<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
         config: &Self::Config,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<WithFiles<Field, THostLanguage>> {
-        None
+    ) -> DiagnosticResult<Option<WithFiles<Field, THostLanguage>>> {
+        None.wrap_ok()
     }
 
-    /// Every name for which `field` returns a field on `owner`. The compiler
-    /// finds conflicts and wrong types only in the fields with these names.
+    /// Every name for which `field` returns a field on `owner`, and each name
+    /// whose error is reported also without a use. The compiler finds conflicts
+    /// and wrong types only in the fields with these names. It does not ask for
+    /// the names on an entity that no literal defines and no plugin lists.
     fn field_names<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
         config: &Self::Config,
         owner: FieldOwner,
-    ) -> Vec<SelectableName> {
-        Vec::new()
+    ) -> DiagnosticResult<Vec<SelectableName>> {
+        Vec::new().wrap_ok()
     }
 
     /// The errors in `path`, which is one of `files`. The compiler asks for them
@@ -333,16 +354,20 @@ pub trait AnyPlugin<TProfile: CompilationProfile>: Debug + Sync {
 
 /// The functions of a `Plugin` with its config.
 pub trait ConfiguredPlugin<TProfile: CompilationProfile> {
-    fn files(&self) -> Vec<PathBuf>;
+    fn files(&self) -> DiagnosticResult<Vec<PathBuf>>;
 
     fn entity(
         &self,
         db: &IsographDb<TProfile>,
         client: ClientId,
         name: EntityName,
-    ) -> Option<WithFiles<Entity, TProfile::HostLanguage>>;
+    ) -> DiagnosticResult<Option<WithFiles<Entity, TProfile::HostLanguage>>>;
 
-    fn entity_names(&self, db: &IsographDb<TProfile>, client: ClientId) -> Vec<EntityName>;
+    fn entity_names(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+    ) -> DiagnosticResult<Vec<EntityName>>;
 
     fn field(
         &self,
@@ -350,14 +375,14 @@ pub trait ConfiguredPlugin<TProfile: CompilationProfile> {
         client: ClientId,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<WithFiles<Field, TProfile::HostLanguage>>;
+    ) -> DiagnosticResult<Option<WithFiles<Field, TProfile::HostLanguage>>>;
 
     fn field_names(
         &self,
         db: &IsographDb<TProfile>,
         client: ClientId,
         owner: FieldOwner,
-    ) -> Vec<SelectableName>;
+    ) -> DiagnosticResult<Vec<SelectableName>>;
 
     fn errors(
         &self,
@@ -396,7 +421,7 @@ struct WithConfig<TPlugin: Plugin<THostLanguage>, THostLanguage: HostLanguage>(T
 impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile>
     ConfiguredPlugin<TProfile> for WithConfig<TPlugin, TProfile::HostLanguage>
 {
-    fn files(&self) -> Vec<PathBuf> {
+    fn files(&self) -> DiagnosticResult<Vec<PathBuf>> {
         TPlugin::files(self.0.reference())
     }
 
@@ -405,11 +430,15 @@ impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile>
         db: &IsographDb<TProfile>,
         client: ClientId,
         name: EntityName,
-    ) -> Option<WithFiles<Entity, TProfile::HostLanguage>> {
+    ) -> DiagnosticResult<Option<WithFiles<Entity, TProfile::HostLanguage>>> {
         TPlugin::entity(db, client, self.0.reference(), name)
     }
 
-    fn entity_names(&self, db: &IsographDb<TProfile>, client: ClientId) -> Vec<EntityName> {
+    fn entity_names(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+    ) -> DiagnosticResult<Vec<EntityName>> {
         TPlugin::entity_names(db, client, self.0.reference())
     }
 
@@ -419,7 +448,7 @@ impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile>
         client: ClientId,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<WithFiles<Field, TProfile::HostLanguage>> {
+    ) -> DiagnosticResult<Option<WithFiles<Field, TProfile::HostLanguage>>> {
         TPlugin::field(db, client, self.0.reference(), owner, name)
     }
 
@@ -428,7 +457,7 @@ impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile>
         db: &IsographDb<TProfile>,
         client: ClientId,
         owner: FieldOwner,
-    ) -> Vec<SelectableName> {
+    ) -> DiagnosticResult<Vec<SelectableName>> {
         TPlugin::field_names(db, client, self.0.reference(), owner)
     }
 
@@ -489,8 +518,8 @@ pub(crate) fn plugin_with_config<TProfile: CompilationProfile>(
     })
 }
 
-/// The files of `plugin`, or the message about a file that the database cannot
-/// have.
+/// The files of `plugin`, or the message of the error that it returned or about
+/// a file that the database cannot have.
 pub(crate) fn resolved_plugin_files<TProfile: CompilationProfile>(
     plugin: &dyn ConfiguredPlugin<TProfile>,
     name: &str,
@@ -498,6 +527,7 @@ pub(crate) fn resolved_plugin_files<TProfile: CompilationProfile>(
 ) -> Result<Vec<RelativePathToSourceFile>, Vec<String>> {
     plugin
         .files()
+        .map_err(|error| error.message.to_string().wrap_vec())?
         .iter()
         .map(|file| {
             resolved_plugin_file(config_directory, file).map_err(|reason| {
@@ -636,8 +666,10 @@ pub(crate) fn plugin_entity_with_files<TProfile: CompilationProfile>(
     client: ClientId,
     plugin: PluginName,
     name: EntityName,
-) -> Option<WithFiles<Entity, TProfile::HostLanguage>> {
-    let config = plugin_config(db, plugin).as_ref().ok()?.as_ref()?;
+) -> DiagnosticResult<Option<WithFiles<Entity, TProfile::HostLanguage>>> {
+    let Ok(Some(config)) = plugin_config(db, plugin) else {
+        return None.wrap_ok();
+    };
     config.plugin.entity(db, client, name)
 }
 
@@ -649,9 +681,10 @@ pub(crate) fn plugin_entity<TProfile: CompilationProfile>(
     client: ClientId,
     plugin: PluginName,
     name: EntityName,
-) -> Option<Entity> {
-    let entity = plugin_entity_with_files(db, client, plugin, name).as_ref()?;
-    entity.value.clone().wrap_some()
+) -> DiagnosticResult<Option<Entity>> {
+    let entity = plugin_entity_with_files(db, client, plugin, name).clone_err()?;
+    let entity = entity.as_ref().map(|entity| entity.value.clone());
+    entity.wrap_ok()
 }
 
 /// The names of the entities that `plugin` defines.
@@ -660,12 +693,11 @@ pub(crate) fn plugin_entity_names<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     plugin: PluginName,
-) -> Vec<EntityName> {
-    plugin_config(db, plugin)
-        .iter()
-        .flatten()
-        .flat_map(|config| config.plugin.entity_names(db, client))
-        .collect()
+) -> DiagnosticResult<Vec<EntityName>> {
+    let Ok(Some(config)) = plugin_config(db, plugin) else {
+        return Vec::new().wrap_ok();
+    };
+    config.plugin.entity_names(db, client)
 }
 
 /// See `Plugin::field`.
@@ -676,8 +708,10 @@ pub(crate) fn plugin_field_with_files<TProfile: CompilationProfile>(
     plugin: PluginName,
     owner: FieldOwner,
     name: SelectableName,
-) -> Option<WithFiles<Field, TProfile::HostLanguage>> {
-    let config = plugin_config(db, plugin).as_ref().ok()?.as_ref()?;
+) -> DiagnosticResult<Option<WithFiles<Field, TProfile::HostLanguage>>> {
+    let Ok(Some(config)) = plugin_config(db, plugin) else {
+        return None.wrap_ok();
+    };
     config.plugin.field(db, client, owner, name)
 }
 
@@ -691,9 +725,10 @@ pub(crate) fn plugin_field<TProfile: CompilationProfile>(
     plugin: PluginName,
     owner: FieldOwner,
     name: SelectableName,
-) -> Option<Field> {
-    let field = plugin_field_with_files(db, client, plugin, owner, name).as_ref()?;
-    field.value.clone().wrap_some()
+) -> DiagnosticResult<Option<Field>> {
+    let field = plugin_field_with_files(db, client, plugin, owner, name).clone_err()?;
+    let field = field.as_ref().map(|field| field.value.clone());
+    field.wrap_ok()
 }
 
 /// The names of the fields that `plugin` defines on `owner`.
@@ -703,12 +738,145 @@ fn plugin_field_names<TProfile: CompilationProfile>(
     client: ClientId,
     plugin: PluginName,
     owner: FieldOwner,
-) -> Vec<SelectableName> {
-    plugin_config(db, plugin)
-        .iter()
-        .flatten()
-        .flat_map(|config| config.plugin.field_names(db, client, owner))
-        .collect()
+) -> DiagnosticResult<Vec<SelectableName>> {
+    let Ok(Some(config)) = plugin_config(db, plugin) else {
+        return Vec::new().wrap_ok();
+    };
+    config.plugin.field_names(db, client, owner)
+}
+
+/// Fails if a plugin returned an error for the entity `name`. The message is
+/// `None` when the error is in `plugin_definition_errors`.
+pub(crate) fn check_plugin_entity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Result<(), Option<String>> {
+    plugin_names(db).try_for_each(|plugin| {
+        let entity = plugin_entity(db, client, plugin, name).as_ref();
+        entity.map(|_| ()).map_err(|error| {
+            let names = plugin_entity_names(db, client, plugin).wrap_some();
+            message_at_use(names, name.reference(), error)
+        })
+    })
+}
+
+/// Fails if a plugin returned an error for the field `name` on `owner`, as in
+/// `check_plugin_entity`.
+pub(crate) fn check_plugin_field<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    owner: FieldOwner,
+    name: SelectableName,
+) -> Result<(), Option<String>> {
+    let owners = [owner, FieldOwner::EveryType].into_iter();
+    let mut ids = owners.flat_map(|owner| plugin_names(db).map(move |plugin| (plugin, owner)));
+    ids.try_for_each(|(plugin, owner)| {
+        let field = plugin_field(db, client, plugin, owner, name).as_ref();
+        field.map(|_| ()).map_err(|error| {
+            let names = possible_owners(db, client)
+                .any(|other| other == owner)
+                .to_option()
+                .map(|()| plugin_field_names(db, client, plugin, owner));
+            message_at_use(names, name.reference(), error)
+        })
+    })
+}
+
+/// `None` if `plugin_definition_errors` has `error`, because `name` is in
+/// `names` or because `names` is the same error. `names` is `None` for the
+/// fields of an owner that is not in `possible_owners`: nothing else reports
+/// their errors.
+fn message_at_use<TName: PartialEq>(
+    names: Option<&DiagnosticResult<Vec<TName>>>,
+    name: &TName,
+    error: &Diagnostic,
+) -> Option<String> {
+    let is_reported = match names {
+        Some(Ok(names)) => names.contains(name),
+        Some(Err(other)) => other == error,
+        None => false,
+    };
+    (!is_reported)
+        .to_option()
+        .map(|()| error.message.to_string())
+}
+
+/// The errors of the lists of names of the plugins and of the names in them,
+/// which have their place in `file`. `None` stands for the errors that are not
+/// in a file.
+#[memo]
+pub(crate) fn plugin_definition_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    file: Option<RelativePathToSourceFile>,
+) -> Vec<(PluginName, Diagnostic)> {
+    plugin_definition_errors_by_file(db, client)
+        .get(file.reference())
+        .cloned()
+        .unwrap_or_default()
+}
+
+#[memo]
+fn plugin_definition_errors_by_file<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> BTreeMap<Option<RelativePathToSourceFile>, Vec<(PluginName, Diagnostic)>> {
+    let of_entities = plugin_names(db).flat_map(|plugin| {
+        let names = plugin_entity_names(db, client, plugin).as_ref();
+        let of_names = names.into_iter().flatten().filter_map(move |name| {
+            let entity = plugin_entity(db, client, plugin, name.dereference());
+            entity.as_ref().err()
+        });
+        let errors = names.err().into_iter().chain(of_names);
+        errors.map(move |error| (plugin, error.clone()))
+    });
+    let of_fields = plugins_by_owner(db, client).flat_map(|PluginFieldId { plugin, owner }| {
+        let names = plugin_field_names(db, client, plugin, owner).as_ref();
+        let of_names = names.into_iter().flatten().filter_map(move |name| {
+            let field = plugin_field(db, client, plugin, owner, name.dereference());
+            field.as_ref().err()
+        });
+        let errors = names.err().into_iter().chain(of_names);
+        errors.map(move |error| (plugin, error.clone()))
+    });
+    let mut by_file = BTreeMap::<_, Vec<_>>::new();
+    of_entities.chain(of_fields).for_each(|(plugin, error)| {
+        let file = place_of_error(error.reference()).map(|(file, _)| file);
+        by_file.entry(file).or_default().push((plugin, error));
+    });
+    by_file
+}
+
+/// Each plugin with each owner in `possible_owners`.
+fn plugins_by_owner<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> impl Iterator<Item = PluginFieldId> {
+    possible_owners(db, client)
+        .flat_map(|owner| plugin_names(db).map(move |plugin| PluginFieldId { plugin, owner }))
+}
+
+/// `None` for an error that is not in a file.
+fn place_of_error(error: &Diagnostic) -> Option<(RelativePathToSourceFile, FileSpan)> {
+    let Some(Location::Embedded(EmbeddedLocation { text_source, span })) = error.location else {
+        return None;
+    };
+    let start = text_source.span.map_or(0, |source| source.start as usize);
+    let span = LiteralSpan(span).in_file(IsoLiteralStartIndex(start));
+    (text_source.relative_path_to_source_file, span).wrap_some()
+}
+
+/// Several names of a plugin can have the same error.
+pub(crate) fn without_repeated<L: PartialEq>(
+    errors: impl Iterator<Item = Diagnostic<L>>,
+) -> Vec<Diagnostic<L>> {
+    errors.fold(Vec::new(), |mut distinct, error| {
+        if !distinct.contains(error.reference()) {
+            distinct.push(error);
+        }
+        distinct
+    })
 }
 
 /// The errors that the plugins found in the file.
@@ -718,11 +886,16 @@ pub(crate) fn plugin_errors_in_file<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Vec<Diagnostic<FileSpan>> {
-    plugin_names(db)
+    let in_files = plugin_names(db)
         .filter(|plugin| files_of_plugin(db, plugin.dereference()).contains(path.reference()))
         .flat_map(|plugin| plugin_config(db, plugin).iter().flatten())
-        .flat_map(|config| config.plugin.errors(db, client, path))
-        .collect()
+        .flat_map(|config| config.plugin.errors(db, client, path));
+    let definitions = plugin_definition_errors(db, client, path.wrap_some()).iter();
+    let of_definitions = definitions.filter_map(|(_, error)| {
+        let (_, span) = place_of_error(error)?;
+        error.clone().map_location(|_| span).wrap_some()
+    });
+    without_repeated(in_files.chain(of_definitions))
 }
 
 /// The files in which the plugins found errors.
@@ -730,10 +903,12 @@ pub(crate) fn files_with_plugin_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> impl Iterator<Item = RelativePathToSourceFile> {
+    let with_definition_errors = plugin_definition_errors_by_file(db, client).keys();
     plugin_names(db)
         .flat_map(|plugin| files_of_plugin(db, plugin))
         .copied()
         .filter(move |path| !plugin_errors_in_file(db, client, path.dereference()).is_empty())
+        .chain(with_definition_errors.copied().flatten())
 }
 
 /// The names of the definitions on `owner` in plugins.
@@ -749,8 +924,9 @@ pub(crate) fn plugin_definition_names<TProfile: CompilationProfile>(
         ConstructorShape::Opaque | ConstructorShape::Wrapper | ConstructorShape::Enum(_) => None,
     });
     let keys = keys.into_iter().flat_map(BTreeMap::keys);
-    let fields =
-        plugin_names(db).flat_map(move |plugin| plugin_field_names(db, client, plugin, owner));
+    let fields = plugin_names(db)
+        .flat_map(move |plugin| plugin_field_names(db, client, plugin, owner))
+        .flatten();
     keys.map(|key| key.unchecked_conversion())
         .chain(fields.copied())
 }
@@ -774,7 +950,10 @@ pub(crate) fn plugin_definitions<TProfile: CompilationProfile>(
     let key = key
         .map(|(plugin, entity)| SelectableDefinitionId::PluginKey(PluginKeyId { plugin, entity }));
     let fields = plugin_names(db)
-        .filter(move |plugin| plugin_field(db, client, plugin.dereference(), owner, name).is_some())
+        .filter(move |plugin| {
+            let field = plugin_field(db, client, plugin.dereference(), owner, name);
+            matches!(field, Ok(Some(_)))
+        })
         .map(move |plugin| SelectableDefinitionId::Plugin(PluginFieldId { plugin, owner }));
     key.into_iter().chain(fields)
 }
@@ -940,11 +1119,7 @@ pub(crate) fn plugin_conflicts<TProfile: CompilationProfile>(
     client: ClientId,
 ) -> BTreeSet<(String, BTreeSet<PluginName>)> {
     let mut conflicts = BTreeMap::<_, BTreeMap<_, BTreeSet<_>>>::new();
-    let entities = entity_names(db, client).iter().copied();
-    for owner in entities
-        .map(FieldOwner::Entity)
-        .chain([FieldOwner::EveryType])
-    {
+    for owner in possible_owners(db, client) {
         let names = plugin_definition_names(db, client, owner);
         for (lowercase_name, names) in names_by_key(names.map(|name| (lowercase(name), name))) {
             let fields = names
@@ -1021,24 +1196,24 @@ pub(crate) fn plugin_entity_type_errors<TProfile: CompilationProfile>(
     client: ClientId,
 ) -> impl Iterator<Item = (PluginName, String)> {
     let entities = plugin_names(db).flat_map(move |plugin| {
-        let names = plugin_entity_names(db, client, plugin).iter();
+        let names = plugin_entity_names(db, client, plugin).iter().flatten();
         names.map(move |name| (plugin, name.dereference()))
     });
     entities.flat_map(move |(plugin, name)| {
         let types = match plugin_entity(db, client, plugin, name) {
-            Some(Entity::Struct(Struct { id, members })) => members
+            Ok(Some(Entity::Struct(Struct { id, members }))) => members
                 .iter()
                 .chain(id.as_ref().map(|(key, type_)| (key, type_)))
                 .map(|(key, type_)| (format!("key `{key}: {type_}`"), type_))
                 .collect::<Vec<_>>(),
-            Some(Entity::Enum(variants)) => variants
+            Ok(Some(Entity::Enum(variants))) => variants
                 .iter()
                 .filter_map(|(variant, payload)| {
                     let type_ = payload.as_ref()?;
                     (format!("variant `{variant}({type_})`"), type_).wrap_some()
                 })
                 .collect(),
-            Some(Entity::Opaque(_)) | None => Vec::new(),
+            Ok(Some(Entity::Opaque(_)) | None) | Err(_) => Vec::new(),
         };
         types.into_iter().filter_map(move |(part, type_)| {
             let error = check_type(db, client, Slice::new(), type_).err()??;
@@ -1056,18 +1231,16 @@ pub(crate) fn plugin_type_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
 ) -> impl Iterator<Item = (PluginName, String)> {
-    let entities = entity_names(db, client).iter().copied();
-    entities
-        .map(FieldOwner::Entity)
-        .chain([FieldOwner::EveryType])
-        .flat_map(|owner| plugin_names(db).map(move |plugin| PluginFieldId { plugin, owner }))
+    plugins_by_owner(db, client)
         .flat_map(move |id| {
-            let names = plugin_field_names(db, client, id.plugin, id.owner).iter();
+            let names = plugin_field_names(db, client, id.plugin, id.owner);
+            let names = names.iter().flatten();
             names.map(move |name| (id, name.dereference()))
         })
         .filter_map(move |(id, name)| {
             let PluginFieldId { plugin, owner } = id;
-            let field = plugin_field(db, client, plugin, owner, name).as_ref()?;
+            let field = plugin_field(db, client, plugin, owner, name);
+            let field = field.as_ref().ok()?.as_ref()?;
             let parent = field.parent.reference();
             let target = field.target.as_ref();
             let target = target.map(|type_| (format!("target `{type_}`"), type_));

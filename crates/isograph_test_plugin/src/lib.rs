@@ -2,8 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use common_lang_types::{
-    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile,
-    SelectableName,
+    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, Location, RelativePathToSourceFile,
+    SelectableName, TextSource,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
@@ -24,7 +24,8 @@ use typescript_artifacts::TypeScriptArtifact;
 /// Defines the field `Root.silly to String`, whose value is the text of a file,
 /// and the field `T.log(text: String) @disposable`, which prints its argument
 /// and the ID of the record, if the record has one, when it is constructed and
-/// at its cleanup. Each `!` in the file is an error. The plan of each `fn` and
+/// at its cleanup. Each `!` in the file is an error. The first `?` is an error
+/// of the two fields that read the file. The plan of each `fn` and
 /// the plan of the records of `PresidentRef.fetch` start and end with a step
 /// that calls the function of `log`. Also defines the entities `SillyPet`,
 /// `SillyMood`, `SillyFood` and `Voice`, and the fields
@@ -43,8 +44,8 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
 
     type Config = TestConfig;
 
-    fn files(config: &TestConfig) -> Vec<PathBuf> {
-        config.file.clone().wrap_vec()
+    fn files(config: &TestConfig) -> DiagnosticResult<Vec<PathBuf>> {
+        config.file.clone().wrap_vec().wrap_ok()
     }
 
     fn field<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -53,7 +54,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         config: &TestConfig,
         owner: FieldOwner,
         name: SelectableName,
-    ) -> Option<WithFiles<Field, TypeScriptHostLanguage>> {
+    ) -> DiagnosticResult<Option<WithFiles<Field, TypeScriptHostLanguage>>> {
         if owner == FieldOwner::EveryType && name == "log" {
             let file = log_file();
             let description = "Prints `text` when it is constructed and at its cleanup.";
@@ -77,10 +78,11 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                 value: field,
                 files: file.wrap_vec(),
             }
-            .wrap_some();
+            .wrap_some()
+            .wrap_ok();
         }
         let FieldOwner::Entity(entity) = owner else {
-            return None;
+            return None.wrap_ok();
         };
         let key = (entity.lookup(), name.lookup());
         let (type_parameters, parameters, target, file, imported_files) = match key {
@@ -89,14 +91,14 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                 Vec::new(),
                 string_type().wrap_some(),
                 silly_file(),
-                text_file(db, client, config).wrap_vec(),
+                text_file(db, client, config)?.wrap_vec(),
             ),
             ("Root", "sillyPet") => (
                 Vec::new(),
                 Vec::new(),
                 entity_type("SillyPet").wrap_some(),
                 silly_file(),
-                text_file(db, client, config).wrap_vec(),
+                text_file(db, client, config)?.wrap_vec(),
             ),
             ("SillyPet", "shout") => {
                 let voice = FieldParameter {
@@ -125,7 +127,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                     Vec::new(),
                 )
             }
-            _ => return None,
+            _ => return None.wrap_ok(),
         };
         let field = Field {
             description: None,
@@ -141,6 +143,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             files: std::iter::once(file).chain(imported_files).collect(),
         }
         .wrap_some()
+        .wrap_ok()
     }
 
     fn field_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -148,7 +151,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         _: ClientId,
         _: &TestConfig,
         owner: FieldOwner,
-    ) -> Vec<SelectableName> {
+    ) -> DiagnosticResult<Vec<SelectableName>> {
         let names: &[&str] = match owner {
             FieldOwner::EveryType => &["log"],
             FieldOwner::Entity(entity) => match entity.lookup() {
@@ -157,7 +160,8 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                 _ => &[],
             },
         };
-        names.iter().map(|name| name.intern().to()).collect()
+        let names = names.iter().map(|name| name.intern().to());
+        names.collect::<Vec<_>>().wrap_ok()
     }
 
     fn entity<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -165,7 +169,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         _: ClientId,
         _: &TestConfig,
         name: EntityName,
-    ) -> Option<WithFiles<Entity, TypeScriptHostLanguage>> {
+    ) -> DiagnosticResult<Option<WithFiles<Entity, TypeScriptHostLanguage>>> {
         let (entity, files) = match name.lookup() {
             "Voice" => {
                 let file = PluginFile::named("voice", TypeScriptArtifact(VOICE.to_owned()));
@@ -189,23 +193,25 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                 let members = BTreeMap::from([("wants".intern().to(), string_type())]);
                 (Entity::Struct(Struct { id: None, members }), Vec::new())
             }
-            _ => return None,
+            _ => return None.wrap_ok(),
         };
         WithFiles {
             value: entity,
             files,
         }
         .wrap_some()
+        .wrap_ok()
     }
 
     fn entity_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
         _: &IsographDb<TProfile>,
         _: ClientId,
         _: &TestConfig,
-    ) -> Vec<EntityName> {
+    ) -> DiagnosticResult<Vec<EntityName>> {
         ["SillyPet", "SillyMood", "SillyFood", "Voice"]
             .map(|name| name.intern().to())
             .to_vec()
+            .wrap_ok()
     }
 
     fn errors<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -293,14 +299,22 @@ fn text_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     config: &TestConfig,
-) -> PluginFile<TypeScriptHostLanguage> {
+) -> DiagnosticResult<PluginFile<TypeScriptHostLanguage>> {
     let path = plugin_file(db, config.file.as_path());
     let text = file_contents(db, client, path)
         .as_deref()
         .unwrap_or_default();
+    if let Some(start) = text.find('?') {
+        let source = TextSource {
+            relative_path_to_source_file: path,
+            span: None,
+        };
+        let location = Location::new(source, Span::from_usize(start, start + 1));
+        return Diagnostic::new("The text cannot be a question.", location.wrap_some()).wrap_err();
+    }
     let value = serde_json::Value::from(text);
     let text = TypeScriptArtifact(format!("export const text = {value};\n"));
-    PluginFile::named("text", text)
+    PluginFile::named("text", text).wrap_ok()
 }
 
 const LOG: &str = "type Input = {

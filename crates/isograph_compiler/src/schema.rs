@@ -315,7 +315,7 @@ pub fn entity_names<TProfile: CompilationProfile>(
 ) -> BTreeSet<EntityName> {
     let in_plugins = plugin_names(db).flat_map(|plugin| plugin_entity_names(db, client, plugin));
     let in_literals = declaration_index(db, client).entities.keys();
-    in_literals.chain(in_plugins).copied().collect()
+    in_literals.chain(in_plugins.flatten()).copied().collect()
 }
 
 pub fn entity_literal_context<TProfile: CompilationProfile>(
