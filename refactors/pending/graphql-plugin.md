@@ -25,7 +25,7 @@ union SearchResult = Pet | Clinic
 input PetFilter { species: [Species!]  minimumAge: Int! = 0 }
 ```
 
-The plugin defines these types and fields. They are written as iso here only for the reader. [The page about the plugin](../../docs-website/docs/plugins/graphql.md#what-does-not-work-yet) says which of them the plugin does not define yet. A field of a scalar or an enum has no `to`. The comment has the function of `store.ts` that the field uses, and for a scalar the type of its value.
+The plugin defines these types and fields. They are written as iso here only for the reader. [The reference of the plugin](../../docs-website/docs/plugins/graphql-reference.md#what-does-not-work-yet) says which of them the plugin does not define yet. A field of a scalar or an enum has no `to`. The comment has the function of `store.ts` that the field uses, and for a scalar the type of its value.
 
 ```iso
 struct Query {}

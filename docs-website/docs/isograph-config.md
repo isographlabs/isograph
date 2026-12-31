@@ -61,7 +61,7 @@ A plugin can need files, such as a schema. A relative path of such a file starts
 
 #### The plugin `graphql`
 
-This plugin defines types and fields from a GraphQL schema, and writes the queries for them. [GraphQL](./plugins/graphql.md) shows how an app uses it. If the schema has a syntax error, the plugin reports the first one of each definition.
+This plugin defines types and fields from a GraphQL schema, and writes the queries for them. [GraphQL](./plugins/graphql.md) shows how an app uses it, and [the reference](./plugins/graphql-reference.md) has the details. If the schema has a syntax error, the plugin reports the first one of each definition.
 
 This is a config with the plugin:
 

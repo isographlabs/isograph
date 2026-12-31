@@ -1,0 +1,349 @@
+# GraphQL reference
+
+This page is for coding agents, and for anyone who needs the exact behavior of the plugin `graphql`. If you have not used the plugin before, [the guide](./graphql.md) introduces it with an example.
+
+The plugin defines the types and fields of a GraphQL schema in Isograph, and it adds a query to each `fn` that needs data from the server. The examples use the schema of [the pets demo](https://github.com/isographlabs/isograph/tree/i2/demos/pets). A top-level `fn` is an `iso` literal that the app calls, which is also called an entry point. A nested `fn` is in a selection set.
+
+## Config
+
+The config turns the plugin on and tells it where the schema is. The compiler `isograph` contains the plugin, so the project needs no package for it.
+
+```json title="isograph.config.json"
+{
+  "source_files": ["src/**/*.ts", "src/**/*.tsx"],
+  "plugins": {
+    "graphql": {
+      "schema": "schema.graphql",
+      "schema_extensions": ["schema-extension.graphql"]
+    }
+  }
+}
+```
+
+- `schema` is a string and is required. It is the path of a file in the GraphQL schema language. The plugin does not read the JSON result of an introspection query.
+- `schema_extensions` is a list of strings and is optional. The plugin reads these files like the schema, so they can contain `extend type` and new types.
+
+Both paths are relative to the folder of the config. Any other key is an error. After a change of one of the files, the running compiler compiles again. [The config page](../isograph-config.md#plugins) has the rules for the files of all plugins.
+
+## What the plugin reads from the schema
+
+Only a part of a GraphQL schema exists in Isograph. These rules decide what a literal can select:
+
+- The fields of the query type are fields on `Root`. The query type is `Query`, unless the schema contains a definition such as `schema { query: query_root }`.
+- An object type with the field `id: ID!` is a type in Isograph with the same name. Its ID is a member, and each other field is a field on the type.
+- An object type without `id: ID!` does not exist in Isograph. `Mutation` and `Subscription` are usually such types.
+- `extend type` adds fields and interfaces to an object type. If the schema defines a field twice, the last definition counts, and the plugin reports no error.
+- The description of a field is its documentation in the editor and in the generated types. The plugin does not use the descriptions of types and arguments.
+- The plugin ignores directives such as `@deprecated` and the default values of arguments.
+- The plugin does not validate the schema. It reports only syntax errors.
+
+Names do not change. A type of the schema with the name of a type that Isograph has already, such as `Root`, `Option` or `Result`, is an error. The plugin also defines the types `GraphQLStore` and `GraphQLFetch`.
+
+## Types
+
+The type of a field in the schema decides how a literal selects the field and which TypeScript type its value has.
+
+### Scalars
+
+A selection of a scalar has no braces.
+
+- `String!` and `ID!` are `String` in iso and `string` in TypeScript.
+- `Int!` and `Float!` are `Number` in iso and `number` in TypeScript.
+- `Boolean!` is `Boolean` in iso and `boolean` in TypeScript.
+
+A list is an `Array`, and a type without `!` is an `Option`:
+
+- `[String!]!`, as in `nicknames`, is `Array<String>` in iso and `ReadonlyArray<string>` in TypeScript.
+- `String`, as in `favoritePhrase`, is `Option<String>` in iso and `Option<string>` in TypeScript.
+- `[Float]`, as in `weightHistory`, is `Option<Array<Option<Number>>>` in iso and `Option<ReadonlyArray<Option<number>>>` in TypeScript.
+
+`Option` is exported from `__isograph/types`. It has the keys `kind` and `value`, so `favoritePhrase.value` is a `string` or `null`:
+
+```ts
+type Option<T> =
+  | { readonly kind: 'Option.None'; readonly value: null }
+  | { readonly kind: 'Option.Some'; readonly value: T };
+```
+
+### Objects
+
+A selection of an object has braces with the fields to select. `T` is an object type with the field `id: ID!`. The plugin supports three forms.
+
+- `T!`, as in `viewer: Person!`. The selection is `viewer { … }`, and the value is an object with one key for each selected field.
+- `[T!]!`, as in `potentialBestFriends: [Pet!]!`. The selection applies to each object: `potentialBestFriends { id, PetCard }`. The value is a `ReadonlyArray` with one object for each pet.
+- `T`, as in `pet(id: ID!): Pet`. The type in iso is `Option<Pet>`, and the selection is `pet(id) { when Some { … } }`. The value has the key `Some`, which is the object with the selected fields, or `null` if the server returned `null`. [`match`](../match.md) works too.
+
+Without braces, the value is the record itself. `viewer { pets }` is a `ReadonlyArray<Pet>`, where the type `Pet` from `__isograph/types` has only the key `id`.
+
+### `id`
+
+The compiler adds `id` to the query for every object. In a component, `pet.id` is a plain `string`, so it needs neither `useCell` nor `readPromise`. A field that the project declares on an object type, such as `field Pet.PetCard`, receives the ID as `self`.
+
+If the query type has a field `id`, it is a field on `Root` like every other one, and its value is a cell.
+
+## Arguments
+
+A selection passes arguments by position, in the order of the schema.
+
+- A selection passes every argument, including one that can be `null` or that has a default value.
+- The types are those of [scalars](#scalars). An argument that can be `null` is an `Option`, so the selection passes `Option.Some(2)` or `Option.None`.
+- An argument is a value in the literal, such as `"pet-1"`, `2`, `true` or `["a", "b"]`, or a parameter of the enclosing field or `fn`. [Parameters](../parameters.md#passing-arguments) has the complete list.
+- `Option.Some(2)` is sent as `2`, and `Option.None` is sent as `null`.
+
+For the field `checkIns(limit: Int, skip: Int! = 0): [CheckIn!]!` of `Pet`, this selection asks for the two latest check-ins:
+
+```text
+checkIns(Option.Some(2), 0) { location }
+```
+
+If one selection set contains a field twice with different arguments, one of the two selections needs an [alias](../fields.md#rules-for-selections). The names in the query do not depend on this alias.
+
+## Reading a value
+
+The page exists before the response arrives, and a later response can change a value. The value of each GraphQL field is therefore a `ReadonlyCell<PromiseWrapper<T>>`, where `T` is the TypeScript type from [Types](#types). Both types are from `@isograph/runtime`.
+
+A component reads it with two functions:
+
+```tsx title="demos/pets/src/PetCard.tsx"
+const name = readPromise(useCell(pet.name));
+```
+
+- `useCell` from `@isograph/react` returns the current `PromiseWrapper` and renders the component again when the cell changes.
+- `readPromise` from `@isograph/runtime` returns the value. It throws the promise if the value is missing, so the component suspends. It throws the error if the request failed, so the nearest error boundary renders.
+
+`data` is a cell too, so the first field on `Root` needs `useCell` twice:
+
+```tsx title="demos/pets/src/PetPage.tsx"
+const { Some: pet } = readPromise(useCell(useCell(data).pet));
+```
+
+Outside a component, `pet.name.getUnsafe()` returns the current `PromiseWrapper`. It has the keys `promise` and `result`, and `result` is `null` until there is a value or an error.
+
+## `graphqlFetch` and `graphqlStore`
+
+The app passes these two values in the first argument of an entry point. They are [globals](../parameters.md#globals), so no selection passes them.
+
+```tsx title="demos/pets/src/App.tsx"
+iso(`fn() => HomePage`)({ graphqlStore, graphqlFetch });
+```
+
+An entry point needs `graphqlStore` if it reaches a GraphQL field. It needs `graphqlFetch` if it sends a query itself or contains a nested `fn` that does. TypeScript reports a missing one.
+
+### `graphqlFetch`
+
+The app writes this function. It sends a query to the server and returns the body of the response.
+
+```ts title="__isograph/plugins/graphql/fetch.ts"
+export type GraphQLFetch = (
+  text: string,
+  variables: { readonly [name: string]: unknown },
+) => Promise<unknown>;
+```
+
+- `text` is the query, and `variables` are its variables, which can be written as JSON.
+- The promise resolves to the parsed body, an object with `data`, `errors` or both.
+- The request has failed if the promise rejects, or if `errors` is there. The plugin does not receive the HTTP status, so the function has to throw for a status that means a failure without `errors` in the body.
+- The function must return a promise even when it fails, which an `async` function always does. The plugin does not catch an error that the function throws before it returns.
+- The function receives no `AbortSignal`, because the plugin never cancels a request.
+
+### `graphqlStore`
+
+The store keeps the values from all responses. The app creates it with `createGraphQLStore()`. The generated code uses its members, and the app does not need them. These are the types, without their comments:
+
+```ts title="__isograph/plugins/graphql/store.ts"
+type StoreCell = ReadonlyCell<PromiseWrapper<unknown>> & {
+  readonly write: (value: unknown) => void;
+  readonly writeError: (error: unknown) => void;
+  readonly clearError: () => void;
+};
+
+export type GraphQLStore = {
+  readonly cell: (
+    type: string,
+    id: string | null,
+    field: string,
+    args: { readonly [argument: string]: unknown },
+  ) => StoreCell;
+};
+```
+
+- The store has one value for each combination of a type, an ID, a field and its arguments. An ID has to be unique among the objects of its type.
+- Pages that receive the same store share its values. If a response changes the name of a pet, each component on the screen that reads this name renders again.
+- The store never removes a value. A new store is empty.
+- The app creates the store once, outside of its components. A store that is created again for each page shares nothing.
+
+## Queries
+
+The compiler writes the queries, and the app sends them by calling a `fn`.
+
+A call of a `fn` sends one query with every field of the query type that the `fn` reaches, directly or through fields that the project declares. The query does not contain the fields that only a nested `fn` reaches. The request starts during the call, before React renders. A `fn` that needs no field from the server sends nothing.
+
+For ``iso(`fn(id: String) => PetPage(id)`)``, this is the query, with line breaks added:
+
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Query_65fb0c9a413eaa2c.ts"
+query ($v0: ID!) {
+  pet__v0: pet(id: $v0) {
+    id
+    age
+    name
+    tagline
+  }
+}
+```
+
+- The query has no name.
+- Each object has `id` first. The other fields are in alphabetical order, and each is there once, even if several components select it.
+- Each argument is a variable, even if the literal contains the value. The variables are `$v0`, `$v1` and so on, with the type from the schema. Two arguments with the same expression and the same type share a variable.
+- A field with arguments has an alias made of its name and its variables, such as `pet__v0`. The query can therefore contain a field several times with different arguments.
+
+## Nested `fn`
+
+A nested `fn` leaves its fields out of the query of the page and requests them when the component calls it. [Loading on demand](../loadable-fields.md) describes the pair that a call returns and the hooks that keep it.
+
+`loadDetails: fn() => PetDetails` in a selection on a `Pet` gives the component a function `loadDetails`. A call sends this query:
+
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_3af769be02488550.ts"
+query ($id: ID!) {
+  node(id: $id) {
+    ... on Pet {
+      id
+      favoritePhrase
+      nicknames
+      potentialBestFriends {
+        id
+        age
+        name
+        tagline
+      }
+    }
+  }
+}
+```
+
+The plugin can write this query only if both of these conditions are true. Otherwise it writes none, and [the component waits forever](#the-page-waits-forever).
+
+- The query type has the field `node(id: ID!): Node`, with exactly this argument and this type. `Node!` does not count.
+- The type of the object has `Node` in its own `implements`, in the schema or in an extension.
+
+A nested `fn` on `Root`, such as `loadPet: fn(id: String) => pet(id) { … }`, does not need `node`. It sends a query like the one of an entry point. If a nested `fn` on an object also reaches fields of `Root`, a call sends two queries.
+
+If the page has a field already and the nested `fn` selects this field itself, the query does not contain it. `PetCard` on the page of a pet selects `name`, so `fn() => { name, PetDetails }` gives the component the name and sends the same query as `fn() => PetDetails`. There are two limits:
+
+- A field that only another field in the nested `fn` selects is requested again. If `PetDetails` selected `name`, the query of `fn() => PetDetails` would contain it.
+- An object is requested again as a whole if the nested `fn` selects different fields of it than the page does. If the page selects `pet(id) { name }` and the nested `fn` selects `pet(id) { name, age }`, the query contains `name` and `age`.
+
+## Second calls, failures and cleanup
+
+The store keeps its values when a page is closed, so a later call can find them there.
+
+### A second call
+
+Each call of a `fn` sends its query again. The plugin has no setting for this and does not check whether the store has the values already. A page shows the values from the store at once and suspends only for those that are missing. When the response arrives, a component renders again only if a value that it reads has changed.
+
+If a response changes the object that a field leads to, or the list of objects, Isograph constructs everything in the braces of this field again. The components in it mount again and lose their React state.
+
+### A failure
+
+A request has failed in each of these cases, and the error that `readPromise` throws depends on the case:
+
+- `graphqlFetch` rejects. The error is the one from `graphqlFetch`.
+- The body has `errors`. The error has the message `The GraphQL request failed.`, and its `cause` is the value of `errors`. The plugin does not use the `data` of this response.
+- The server returned `null` for `node`. The message is, for example, `The server has no Pet with the ID pet-99.`
+
+Each field of the query that has no value gets the error. A field that has a value from an earlier response keeps it, and the page does not learn that the request failed. The next call of a `fn` whose query contains a field with an error removes the error, and the field waits for the new response. The app has to reset the error boundary, for example with a new `key`.
+
+### Cleanup
+
+A call of a `fn` returns a pair of the value and a cleanup. After the cleanup, a response that arrives late is not written into the store. The request itself continues, and values that are in the store stay there. The app calls the cleanup [exactly once](../index.md#starting-the-app).
+
+## Generated files
+
+The compiler writes these files into `__isograph/plugins/graphql`:
+
+- `store.ts` exports `createGraphQLStore` and the type `GraphQLStore`.
+- `fetch.ts` exports the type `GraphQLFetch`.
+- `Pet$fields.ts` has the functions of the fields of `Pet`. There is one such file for each type with a field that a literal selects. The file for `Root` has the name of the query type, such as `Query$fields.ts`.
+- `requests/Query_<hash>.ts` and `requests/Pet_<hash>.ts` each contain one query. The first part of the name is the query type or the type of the object of a nested `fn`. The hash is computed from the content, so a change of the query changes the name.
+
+An app imports only `createGraphQLStore` and the two types. To see which query a page sends, look for the import from `requests` in the file of the entry point in `__isograph/loadables`. [Generated files](../how-isograph-works/generated-artifacts.md) describes the rest of the folder.
+
+## In the editor
+
+The extensions for [VS Code](../development-workflow.md#the-vs-code-extension) and [Zed](../development-workflow.md#the-zed-extension) use the schema inside `iso` literals.
+
+- Completion offers the fields of the type with their descriptions, and also the fields that the project declares. It leaves out the fields that the plugin does not support.
+- Go to Definition on a field or a type opens its name in the schema.
+- Hover on a field shows its parameters and its description. The parameter `graphqlStore` is in each field, and a selection does not pass it:
+
+```text
+field Pet.tagline(graphqlStore: GraphQLStore @global)
+
+If your pet was a superhero
+```
+
+- The description is also a comment in the generated types, so TypeScript shows it on hover of `pet.tagline` in a component.
+- The errors in the schema are those of the file on disk, so they do not change until you save it.
+
+## Errors of the compiler
+
+`isograph errors` prints these errors, and the editor shows them. While there is an error, the compiler does not write the generated files. The names in the messages are examples.
+
+### In the config
+
+- ``The plugin `graphql` needs the file `schema.graphql`, which does not exist.`` The path in `schema` or `schema_extensions` is wrong. It is relative to the folder of the config.
+- ``The plugin `graphql` cannot read `schema.graphql`.`` The path leads to something that the compiler cannot read, such as a folder. The reason follows.
+- ``The config of the plugin `graphql` is not valid: missing field `schema` `` The value of `graphql` has no `schema`.
+- ``The config of the plugin `graphql` is not valid: unknown key `extensions`.`` Only `schema` and `schema_extensions` are allowed.
+- ``This compiler has no plugin `graphql`.`` The project uses a compiler other than `isograph`, for example one that was built for another plugin.
+
+### In the schema
+
+- `Expected colon (':'), found closing brace ('}').` and similar messages are syntax errors. The plugin reports the first one in each definition. The type with the error is then missing, so each selection that uses it has an error too. Correct the schema first.
+- ``Entity `Result` is defined more than once. The earlier definition is in the plugin `graphql`.`` An object type of the schema has the name of a built-in type, and the error is in `built_ins.iso`. The type needs another name in the schema. If the error is at a type that the project declares, rename that type.
+
+### In an `iso` literal
+
+- `` `Pet.species` has the type `Species!`, which the GraphQL plugin does not support yet. `` The type is one of those under [The compiler reports an error](#the-compiler-reports-an-error). The message also appears if the object type is not in the schema or has a syntax error there.
+- `` `Root.pets` has an argument `filter` of the type `PetFilter`, which the GraphQL plugin does not support yet. `` The argument is an enum, a custom scalar or an input object. The field cannot be selected, even if the argument can be `null`.
+- ``Field `Pet.taglin` is not defined.`` The type has no such field. This is also the message for `__typename` and for a field of `Mutation` on `Root`.
+- ``Field `Option<Pet>.name` is not defined.`` The object can be `null`, and `when Some { … }` is missing around `name`.
+- ``Entity `PetStats` is not defined.`` The object type has no field `id: ID!`, so a project cannot declare a field on it.
+- ``Missing argument `skip` for `Pet.checkIns`.`` and ``Too many arguments for `Root.pet`. Expected 1, got 2.`` A selection passes every argument, including one with a default value.
+- ``A value of type `Number` does not fit `Option<Number>`.`` The argument can be `null`. Pass `Option.Some(2)` or `Option.None`.
+- ``Field `Pet.name` has no target to select into.`` The field is a scalar, so it has no braces.
+- ``Field `Root.viewer` is defined more than once. The earlier definition is in the plugin `graphql`.`` The project declares a field with the name of a field of the schema. Rename the one in the project.
+- ``The names of the fields `Root.Viewer` and `Root.viewer` differ only in case. The earlier definition is in the plugin `graphql`.`` Rename the field of the project here too.
+- ``The global `graphqlStore` has the type `GraphQLStore` in `Root.pet` and the type `String` in `Root.Page`.`` The project declares a global named `graphqlStore`. It needs another name.
+
+## What does not work yet
+
+The compiler reports only the first group of these limits. The second group leaves a component suspended, and the third one affects requests.
+
+### The compiler reports an error
+
+A field cannot be selected if its type is one of these:
+
+- an enum or a custom scalar, or a list of them
+- an interface or a union, or a list of them. The field `node` is an example.
+- an object type without the field `id: ID!`
+- a list of objects in any form other than `[T!]!`, such as `[Pet]!` or `[Pet!]`
+
+A field cannot be selected either if one of its arguments is an enum, a custom scalar or an input object, or a list of them.
+
+### The page waits forever
+
+In these cases, no query contains a field that the page reads. The compiler reports nothing, and the component stays suspended.
+
+- A field that the project declares leads to an object of the schema, as `field Root.favoritePet to Pet` does. No query contains the fields that the page selects on this pet. A nested `fn` on the object does send a query for its own fields.
+- A nested `fn` is on an object whose type does not implement `Node`, or the query type does not have `node(id: ID!): Node`. Without `Node`, select the fields directly.
+- A nested `fn` is around `when`, as in `pet(id) { loadDetails: fn() => when Some { PetDetails } }`. Put it inside: `pet(id) { when Some { loadDetails: fn() => PetDetails } }`.
+- A component selects itself on another object, for example if `PetCard` selects `potentialBestFriends { PetCard }`. The query ends where the same selection set would be inside itself. With a nested `fn`, as in `potentialBestFriends { id, loadCard: fn() => PetCard }`, each call loads one more level.
+- The response of another request changes which object a field leads to, or adds an object to a list, and does not contain the fields that the page on the screen reads from this object. The missing fields arrive only with a later request that contains them.
+
+### Requests
+
+- The plugin has no mutations and no subscriptions. A field that the project declares can [send a mutation](../mutations.md), but the plugin does not write the response into the store.
+- The plugin does not combine requests. If a list has 100 items and the app calls a nested `fn` on each of them, it sends 100 requests.
+- An argument cannot be left out. `Option.None` is sent as `null`, so the server does not use its default value.
+- One entry in `errors` makes the whole request fail, even if the error concerns only one field.
+- The plugin does not coordinate requests that run at the same time and contain the same field. The response that arrives last decides the value, even if its request started first. If one request fails while another is running, a field without a value has the error until the other response arrives. If a second call removes an error and is cleaned up before its response, a page that showed the error waits until another call.

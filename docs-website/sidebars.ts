@@ -35,6 +35,7 @@ const sidebars: SidebarsConfig = {
       items: [
         'plugins/graphql',
         'plugins/writing-a-plugin',
+        'plugins/graphql-reference',
         'plugins/plugin-api',
       ],
     },
