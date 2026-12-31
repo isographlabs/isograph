@@ -67,7 +67,7 @@ After the response to `vicePresident(id: "3") { id name nickname }`, `data` has 
 ```
 
 - The store has one value for each field of each object, with the arguments of the field. It finds an object by its type and then by its ID. The query type has one object, with the ID `__ROOT`.
-- The key of a value is the field, and then `____<argument>___<value>` for each argument in the order of the schema. The value of an argument is the one that the server receives, so an `Option` is its value or `null`.
+- The key of a value is the field, and then `____<argument>___<value>` for each argument in the order of the schema. The value of an argument is the one that the server receives, so `Option.Some` is its value. `Option.None` leaves the argument out of the request, and is `null` in the key.
 - A value is what the server sent, also `null`. The value of a link is a `StoreLink` or `null`, and the value of a list of links is a list of `StoreLink`s. Its `__typename` is the type that the schema has for the field.
 - `GraphQLStore` is an opaque type of the plugin. `Plugin::entity` returns the file `store.ts` and the type that it exports, so a field can have the global parameter `graphqlStore: GraphQLStore`.
 - The store never removes a value.
@@ -125,11 +125,11 @@ The plugin generates one file for each object type, with one function for each f
 
 ```ts
 // __isograph/plugins/graphql/Query$fields.ts and VicePresident$fields.ts, shortened
-export const Query$vicePresident = store.readLink('Query', 'vicePresident', ['id'], store.option(store.record<VicePresident>));
+export const Query$vicePresident = store.readLink('Query', 'vicePresident', [['id', input.value]], store.option(store.record<VicePresident>));
 export const VicePresident$nickname = store.readScalar('VicePresident', 'nickname', [], store.option(store.value<string>));
 ```
 
-The third argument is the list of the names of the arguments, in the order of the schema. The last one makes the value that a reader receives: an `Option`, a record with the ID of a link, or only this ID if the type is opaque. The function returns a promise wrapper:
+The third argument is the list of the arguments, in the order of the schema. Each one has its name and the function that makes the value for the server from the value in iso. The last argument makes the value that a reader receives: an `Option`, a record with the ID of a link, or only this ID if the type is opaque. The function returns a promise wrapper:
 
 - If the store has a value for the field, also `null`, the wrapper has this value at once.
 - Otherwise the function subscribes to the record. After each response that has the record, it looks into the store again. The wrapper gets the value as soon as the store has it, whichever request brought it.
@@ -192,10 +192,11 @@ export const request = sendRequest(
       ],
     },
   ],
+  [input.value], // for each variable, the function that makes the value for the server
 );
 ```
 
-The last argument is the normalization AST. Its nodes are those of upstream, and it starts at the query type. The function `normalize` of `fetch.ts` walks through it, writes the response into the store and collects the records that it writes. Then `callSubscriptions` calls the callback of each subscription to one of these records. A key that the response lacks is written as `null`.
+The second argument is the normalization AST. Its nodes are those of upstream, and it starts at the query type. The function `normalize` of `fetch.ts` walks through it, writes the response into the store and collects the records that it writes. Then `callSubscriptions` calls the callback of each subscription to one of these records. A key that the response lacks is written as `null`.
 
 ```ts
 // the first step of the generated plan of the top-level `fn`, shortened
@@ -215,7 +216,8 @@ The last argument is the normalization AST. Its nodes are those of upstream, and
 - If a link would have no selections, it has `__typename`, as upstream, because GraphQL does not allow an empty selection set. Nothing reads this value.
 - Each argument in the text is a variable, also when the author wrote a constant. One value that the schema wants as `ID!` in one place and as `String!` in another is two variables.
 - A field that is selected twice with the same arguments is in the text once. A field with arguments has an alias made of its arguments and their variables, as upstream, so the same field can be in the text with other arguments.
-- An `Option` in the variables is sent as its value or as `null`.
+- The value of a variable is converted according to its type in the schema, with functions of `input.ts`. The function for `[String]` is `input.option(input.list(input.option(input.value)))`. The functions of the fields use the same ones for the key in the store.
+- `Option.Some` is sent as its value. For `Option.None`, the variable is missing, so a default value of the schema applies. A variable can be missing only if its type can be `null`, and this is so for each `Option`. In a list, `Option.None` is `null`, because the other items keep their places.
 - Nothing reads the value of the step. If its cleanup runs before the response arrives, the request fails with `new Error('The cleanup ran before the GraphQL response arrived.')`. Nothing is written, and the fields of this plan stop waiting. If the response of another page has the value of such a field first, the field constructs its selection set and cleans it up at once.
 - If the promise of `graphqlFetch` rejects, its reason is the error of the request. If the response has `errors`, the error is `new Error('Network response had errors', { cause: response })`, as upstream. A request that fails writes nothing. Each field of its plan that still waits has its error, and a field with a value from the store keeps the value.
 - The last response that arrives decides the value of a field. If the response of an older call arrives after the one of a newer call, the store keeps the older value.
@@ -323,6 +325,7 @@ export const request = sendRequest(
       ],
     },
   ],
+  [], // no variable except `$id`
 );
 ```
 

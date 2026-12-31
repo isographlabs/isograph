@@ -1,6 +1,7 @@
 import { sendRequest } from '../fetch';
+import * as input from '../input';
 
-export const request = sendRequest("query ($v0: ID!) { pet____id___v_v0: pet(id: $v0) { id name } }", [
+export const request = sendRequest("query ($v0: ID!) { pet____id___v_v0: pet(id: $v0) { age id name tagline } }", [
   {
     "kind": "Linked",
     "fieldName": "pet",
@@ -14,6 +15,11 @@ export const request = sendRequest("query ($v0: ID!) { pet____id___v_v0: pet(id:
     "selections": [
       {
         "kind": "Scalar",
+        "fieldName": "age",
+        "arguments": []
+      },
+      {
+        "kind": "Scalar",
         "fieldName": "id",
         "arguments": []
       },
@@ -21,7 +27,12 @@ export const request = sendRequest("query ($v0: ID!) { pet____id___v_v0: pet(id:
         "kind": "Scalar",
         "fieldName": "name",
         "arguments": []
+      },
+      {
+        "kind": "Scalar",
+        "fieldName": "tagline",
+        "arguments": []
       }
     ]
   }
-]);
+], [input.value]);

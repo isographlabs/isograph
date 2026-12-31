@@ -1,9 +1,10 @@
+import * as input from './input';
 import * as store from './store';
 
 export const Pet$age = /* @__PURE__ */ store.readScalar('Pet', 'age', [], store.value<number>);
 export const Pet$allergies = /* @__PURE__ */ store.readScalar('Pet', 'allergies', [], /* @__PURE__ */ store.option(/* @__PURE__ */ store.list(store.value<string>)));
 export const Pet$bestFriendRelationship = /* @__PURE__ */ store.readLink('Pet', 'bestFriendRelationship', [], /* @__PURE__ */ store.option(store.dataId));
-export const Pet$checkIns = /* @__PURE__ */ store.readLinks('Pet', 'checkIns', ['limit', 'skip'], store.record<import('../../types').CheckIn>);
+export const Pet$checkIns = /* @__PURE__ */ store.readLinks('Pet', 'checkIns', [['limit', /* @__PURE__ */ input.option(input.value)], ['skip', input.value]], store.record<import('../../types').CheckIn>);
 export const Pet$clinic = /* @__PURE__ */ store.readLink('Pet', 'clinic', [], /* @__PURE__ */ store.option(store.record<import('../../types').Clinic>));
 export const Pet$favoritePhrase = /* @__PURE__ */ store.readScalar('Pet', 'favoritePhrase', [], /* @__PURE__ */ store.option(store.value<string>));
 export const Pet$insuranceQuote = /* @__PURE__ */ store.readLink('Pet', 'insuranceQuote', [], /* @__PURE__ */ store.option(store.dataId));

@@ -15,8 +15,12 @@ use prelude::Postfix;
 use serde_json::json;
 use typescript_artifacts::TypeScriptArtifact;
 
-use crate::schema::{GraphQLType, ObjectField, is_node, name_in_store, object_field, query_type};
-use crate::{GraphQLConfig, defined_field, linked_object, scalar_type};
+use crate::schema::{
+    GraphQLType, ObjectField, is_node, is_object_type, name_in_store, object_field, query_type,
+};
+use crate::{
+    GraphQLConfig, OutputType, defined_field, import_of_input, input_conversion, output_type,
+};
 
 /// The GraphQL fields that a plan constructs on its record.
 #[derive(Debug)]
@@ -101,10 +105,16 @@ impl Request {
         let text = serde_json::Value::from(self.text());
         let object = self.object;
         let normalization_ast = self.normalization_ast();
+        let import = import_of_input("../input", !self.variables.is_empty());
+        let conversions = self.variables.iter();
+        let conversions = conversions
+            .map(|variable| input_conversion(variable.type_.reference()))
+            .collect::<Vec<_>>()
+            .join(", ");
         let content = format!(
             "import {{ sendRequest }} from '../fetch';
-
-export const request = sendRequest({text}, {normalization_ast:#});
+{import}
+export const request = sendRequest({text}, {normalization_ast:#}, [{conversions}]);
 "
         );
         PluginFile::hashed(
@@ -264,7 +274,8 @@ fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
     let root = if entity == *query_type(db, client, config) {
         RequestRoot::Query
     } else if *is_node(db, client, config, entity) {
-        builder.select_id(entity, &mut selections);
+        let id = id_selections(db, client, config, entity);
+        selections.0.extend(id.0);
         RequestRoot::Node
     } else {
         let start = match field {
@@ -348,6 +359,40 @@ fn graphql_field<'a, TProfile: CompilationProfile>(
     defined_field(db, client, config, entity, field.selectable)
 }
 
+/// The selections of a link to the type `name`, with only the field `id`.
+/// `None` if the type has no selection set.
+fn linked_selections<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> Option<LinkedSelections> {
+    let is_object = is_object_type(db, client, config, name).dereference();
+    is_object.to_option().map(|()| LinkedSelections {
+        object: name_in_store(db, client, config, name),
+        selections: id_selections(db, client, config, name),
+    })
+}
+
+/// The field `id` if `object` has it, because it is the key of an object in the
+/// store.
+fn id_selections<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    object: EntityName,
+) -> Selections {
+    let name = "id".intern().to();
+    let field = object_field(db, client, config, object, name).as_ref();
+    let field = field.filter(|field| {
+        let type_ = output_type(db, client, config, field.type_.named_type());
+        field.arguments.is_empty() && matches!(type_, Ok(OutputType::Value(_)))
+    });
+    let arguments = Vec::new();
+    let id = field.map(|_| (SelectedField { name, arguments }, None));
+    Selections(id.into_iter().collect())
+}
+
 struct RequestBuilder<'a, TProfile: CompilationProfile> {
     db: &'a IsographDb<TProfile>,
     client: ClientId,
@@ -407,18 +452,12 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         nested: Option<PlanIndex>,
         mutable_selections: &mut Selections,
     ) -> DiagnosticResult<()> {
-        let Self {
-            db, client, config, ..
-        } = self;
+        let (db, client, config) = (self.db, self.client, self.config);
         let name = step.field.selectable;
-        let Some((_, field)) = graphql_field(db, client.dereference(), config, step.field) else {
+        let Some((_, field)) = graphql_field(db, client, config, step.field) else {
             return ().wrap_ok();
         };
-        let linked = linked_object(db, client.dereference(), config, field.type_.reference());
-        let link = linked.map(|object| LinkedSelections {
-            object: name_in_store(db, client.dereference(), config, object),
-            selections: Selections::default(),
-        });
+        let type_ = field.type_.named_type();
         let arguments = field
             .arguments
             .iter()
@@ -433,27 +472,12 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         let selected = mutable_selections
             .0
             .entry(SelectedField { name, arguments })
-            .or_insert(link);
-        if let (Some(object), Some(link)) = (linked, selected) {
-            self.select_id(object, &mut link.selections);
-            if let Some(nested) = nested {
-                self.select(step.field.wrap_some(), nested, &mut link.selections)?;
+            .or_insert_with(|| linked_selections(db, client, config, type_));
+        match (selected, nested) {
+            (Some(link), Some(nested)) => {
+                self.select(step.field.wrap_some(), nested, &mut link.selections)
             }
-        }
-        ().wrap_ok()
-    }
-
-    /// Adds `id` if `object` has this field, because it is the key of an object
-    /// in the store.
-    fn select_id(&self, object: EntityName, mutable_selections: &mut Selections) {
-        let name = "id".intern().to();
-        let field = object_field(self.db, self.client, self.config, object, name).as_ref();
-        if field.is_some_and(|field| {
-            field.arguments.is_empty() && scalar_type(field.type_.reference()).is_some()
-        }) {
-            let arguments = Vec::new();
-            let id = SelectedField { name, arguments };
-            mutable_selections.0.insert(id, None);
+            (None, _) | (_, None) => ().wrap_ok(),
         }
     }
 

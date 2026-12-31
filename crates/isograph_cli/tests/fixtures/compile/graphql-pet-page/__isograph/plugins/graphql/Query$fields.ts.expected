@@ -1,3 +1,4 @@
+import * as input from './input';
 import * as store from './store';
 
-export const Query$pet = /* @__PURE__ */ store.readLink('Query', 'pet', ['id'], store.record<import('../../types').Pet>);
+export const Query$pet = /* @__PURE__ */ store.readLink('Query', 'pet', [['id', input.value]], store.record<import('../../types').Pet>);

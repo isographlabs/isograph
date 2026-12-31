@@ -6,4 +6,4 @@ export const request = sendRequest("query { version }", [
     "fieldName": "version",
     "arguments": []
   }
-]);
+], []);

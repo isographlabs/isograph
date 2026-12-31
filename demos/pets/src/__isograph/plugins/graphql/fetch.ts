@@ -1,3 +1,4 @@
+import { type ConvertInput, objectOf } from './input';
 import {
   callSubscriptions,
   type DataId,
@@ -5,7 +6,7 @@ import {
   getOrInsertRecord,
   getParentRecordKey,
   type GraphQLStore,
-  graphqlValue,
+  type ObjectValue,
   ROOT_ID,
   type StoreLink,
 } from './store';
@@ -91,7 +92,8 @@ function getDataIdOfNetworkResponse(
 
 /**
  * Writes the fields of the object `parent` into the store, and adds each object
- * that it writes to `mutableEncounteredIds`.
+ * that it writes to `mutableEncounteredIds`. `variables` are the values that
+ * the server received.
  */
 function normalize(
   mutableStore: GraphQLStore,
@@ -153,9 +155,17 @@ function normalize(
   }
 }
 
+/**
+ * The record of a plan with a request. It is `null` for `Root`. It can be a
+ * variant, such as `Option.Some`.
+ */
+type PlanRecord =
+  | ObjectValue
+  | { readonly kind: string; readonly value: PlanRecord }
+  | null;
+
 type Input = {
-  /** The record of the plan that has the step. */
-  readonly self: unknown;
+  readonly self: PlanRecord;
   readonly parameters: {
     readonly graphqlStore: GraphQLStore;
     readonly graphqlFetch: GraphQLFetch;
@@ -163,13 +173,14 @@ type Input = {
   };
 };
 
-/** Whether `record` is `None`, or `Some` with a `None` inside. */
-function isNone(record: unknown): boolean {
-  const option = record as { kind?: unknown; value?: unknown } | null;
-  return (
-    option?.kind === 'Option.None' ||
-    (option?.kind === 'Option.Some' && isNone(option.value))
-  );
+/** The object inside each variant of `record`. `undefined` for a `None`. */
+function objectInRecord(record: PlanRecord): ObjectValue | null | undefined {
+  if (record == null || typeof record !== 'object' || !('kind' in record)) {
+    return record;
+  }
+  return record.kind === 'Option.None'
+    ? undefined
+    : objectInRecord(record.value);
 }
 
 /**
@@ -178,25 +189,30 @@ function isNone(record: unknown): boolean {
  * written into the store. If the cleanup runs first, the request fails, so that
  * these fields stop waiting. If the record has an ID, the request finds it with
  * `node(id: $id)`. If the record is `None`, nothing is sent, and the promise of
- * the plan is a resolved one.
+ * the plan is a resolved one. `conversions` has the function for each variable.
  */
 export const sendRequest =
-  (text: string, normalizationAst: NormalizationAstNodes) =>
+  (
+    text: string,
+    normalizationAst: NormalizationAstNodes,
+    conversions: ReadonlyArray<ConvertInput>,
+  ) =>
   ({
     self,
     parameters: { graphqlStore: mutableStore, graphqlFetch, variables: values },
   }: Input) => {
-    if (isNone(self)) {
+    const object = objectInRecord(self);
+    if (object === undefined) {
       mutableStore.requests.push(Promise.resolve());
       return [null, () => {}] as const;
     }
-    const { id } = (graphqlValue(self) ?? {}) as { readonly id?: DataId };
-    const variables = {
-      ...(id == null ? {} : { id }),
-      ...Object.fromEntries(
-        values.map((value, index) => [`v${index}`, graphqlValue(value)]),
+    const id = typeof object === 'string' ? undefined : object?.id;
+    const variables = objectOf([
+      ['id', id],
+      ...conversions.map(
+        (convert, index) => [`v${index}`, convert(values[index])] as const,
       ),
-    };
+    ]);
     let isCleanedUp = false;
     const request = graphqlFetch(text, variables).then((response) => {
       if (isCleanedUp) {

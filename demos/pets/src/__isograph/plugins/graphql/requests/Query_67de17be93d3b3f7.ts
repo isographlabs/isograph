@@ -42,4 +42,4 @@ export const request = sendRequest("query { viewer { id pets { age id name tagli
       }
     ]
   }
-]);
+], []);

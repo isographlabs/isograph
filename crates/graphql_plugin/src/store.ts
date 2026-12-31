@@ -7,6 +7,7 @@ import {
   wrapResolvedValue,
 } from '@isograph/runtime';
 import type { Option } from '../../types';
+import type { ConvertInput } from './input';
 
 /**
  * The ID of an object. It is `__ROOT` for the query type. Any other object
@@ -84,26 +85,29 @@ export function callSubscriptions(
   });
 }
 
-/** GraphQL has `null` or the value itself where iso has an `Option`. */
-export function graphqlValue(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(graphqlValue);
-  }
-  return typeof value === 'object' && value != null && 'value' in value
-    ? graphqlValue(value.value)
-    : value;
-}
-
-/** `args` are in the order of the schema. */
+/**
+ * `args` are in the order of the schema, with the values that the server
+ * receives. An argument that is left out counts as `null`.
+ */
 export const getParentRecordKey = (
   field: string,
   args: ReadonlyArray<readonly [name: string, value: unknown]>,
 ): string =>
   args.reduce(
     (key, [name, value]) =>
-      `${key}____${name}___${JSON.stringify(graphqlValue(value))}`,
+      `${key}____${name}___${JSON.stringify(value ?? null)}`,
     field,
   );
+
+/** The value of an object. If its type is a struct, the value has `id`. */
+export type ObjectValue = DataId | { readonly id: DataId };
+
+/** `self` is an object of the type `type`, or `null` for the query type. */
+const linkOf = (type: string, self: ObjectValue | null): StoreLink => ({
+  __link:
+    self != null && typeof self === 'object' ? self.id : (self ?? ROOT_ID),
+  __typename: type,
+});
 
 type Input = {
   readonly self: DataId | null;
@@ -113,6 +117,9 @@ type Input = {
   };
 };
 
+/** The arguments of a field, in the order of the schema. */
+type Arguments = ReadonlyArray<readonly [name: string, convert: ConvertInput]>;
+
 /**
  * The value of a field in the store. If there is none, the promise waits until
  * a response has it, and rejects if the innermost request fails.
@@ -120,17 +127,17 @@ type Input = {
 function read<V>(
   type: string,
   field: string,
-  argumentNames: ReadonlyArray<string>,
+  args: Arguments,
   { self, parameters }: Input,
 ): PromiseWrapper<V> {
   const { graphqlStore: mutableStore } = parameters;
-  const link = { __link: self ?? ROOT_ID, __typename: type };
+  const link = linkOf(type, self);
   const key = getParentRecordKey(
     field,
-    argumentNames.map((name) => [name, parameters[name]]),
+    args.map(([name, convert]) => [name, convert(parameters[name])]),
   );
   const lookUp = () =>
-    mutableStore.data[type]?.[link.__link]?.[key] as V | undefined;
+    mutableStore.data[link.__typename]?.[link.__link]?.[key] as V | undefined;
   const value = lookUp();
   if (value !== undefined) {
     return wrapResolvedValue(value);
@@ -184,11 +191,11 @@ export const readScalar =
   <V, T>(
     type: string,
     field: string,
-    argumentNames: ReadonlyArray<string>,
+    args: Arguments,
     convert: (value: V) => T,
   ) =>
   (input: Input) =>
-    mapPromiseWrapper(read<V>(type, field, argumentNames, input), convert);
+    mapPromiseWrapper(read<V>(type, field, args, input), convert);
 
 /**
  * `construct` with the request that is the innermost one now. The value of a
@@ -220,7 +227,7 @@ export const readLink =
   <L extends StoreLink | null, R>(
     type: string,
     field: string,
-    argumentNames: ReadonlyArray<string>,
+    args: Arguments,
     convert: (link: L) => R,
   ) =>
   (input: Input) => ({
@@ -229,7 +236,7 @@ export const readLink =
     ) =>
       transpose(
         mapPromiseWrapper(
-          read<L>(type, field, argumentNames, input),
+          read<L>(type, field, args, input),
           withInnermostRequest(input.parameters.graphqlStore, (link) =>
             construct(convert(link)),
           ),
@@ -246,7 +253,7 @@ export const readLinks =
   <R>(
     type: string,
     field: string,
-    argumentNames: ReadonlyArray<string>,
+    args: Arguments,
     convert: (link: StoreLink) => R,
   ) =>
   (input: Input) => ({
@@ -255,7 +262,7 @@ export const readLinks =
     ) =>
       transpose(
         mapPromiseWrapper(
-          read<ReadonlyArray<StoreLink>>(type, field, argumentNames, input),
+          read<ReadonlyArray<StoreLink>>(type, field, args, input),
           withInnermostRequest(input.parameters.graphqlStore, (links) =>
             joinCleanupsOfArray(links.map((link) => construct(convert(link)))),
           ),

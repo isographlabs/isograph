@@ -8,7 +8,7 @@ use common_lang_types::{
 use graphql_schema_parser::ParsedSchema;
 use intern::Lookup;
 use intern::string_key::Intern;
-use iso_types::{ARRAY, BOOLEAN, EntityType, NUMBER, ROOT, STRING, option_type};
+use iso_types::{ARRAY, EntityType, ROOT, option_type};
 use isograph_compiler::{
     Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
     EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, IsoType, IsographDb,
@@ -26,9 +26,9 @@ mod schema;
 
 use crate::request::{Request, requests};
 use crate::schema::{
-    GraphQLType, NonNullType, ObjectField, has_id, is_object_type, name_in_store, object_field,
-    object_field_description, object_field_location, object_fields, object_location, object_names,
-    parsed_schema, query_type,
+    GraphQLType, NonNullType, ObjectField, ObjectFieldArgument, has_id, is_object_type,
+    name_in_store, object_field, object_field_description, object_field_location, object_fields,
+    object_location, object_names, parsed_schema, query_type, scalar,
 };
 
 /// The type of the global `graphqlStore`.
@@ -135,20 +135,30 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         let Some((object, field)) = schema_field(db, client, config, entity, name) else {
             return None.wrap_ok();
         };
-        let (mut parameters, target) =
-            signature(db, client, config, field).map_err(|UnsupportedType { argument, type_ }| {
-                let argument = argument.map(|name| format!("an argument `{name}` of "));
-                let argument = argument.unwrap_or_default();
-                let message = format!(
-                    "`{entity}.{name}` has {argument}the type `{type_}`, which the GraphQL plugin does not support yet."
-                );
-                Diagnostic::new(message, None)
-            })?;
-        parameters.push(FieldParameter {
+        let Signature {
+            arguments, target, ..
+        } = signature(db, client, config, field).map_err(|error| {
+            let UnsupportedType {
+                argument,
+                type_,
+                reason,
+            } = error;
+            let argument = argument.map(|name| format!("an argument `{name}` of "));
+            let argument = argument.unwrap_or_default();
+            let message = format!("`{entity}.{name}` has {argument}the type `{type_}`, {reason}");
+            Diagnostic::new(message, None)
+        })?;
+        let arguments = arguments.into_iter().map(|(name, type_)| FieldParameter {
+            name,
+            type_,
+            source: ParameterSource::Caller,
+        });
+        let store = FieldParameter {
             name: "graphqlStore".intern().to(),
             type_: entity_type(STORE.intern().to(), Vec::new()),
             source: ParameterSource::Global,
-        });
+        };
+        let parameters = arguments.chain([store]).collect();
         let file = PluginFile::named(
             format!("{object}$fields").as_str(),
             TypeScriptArtifact(fields_text(db, client, config, object).clone()),
@@ -164,7 +174,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         };
         WithFiles {
             value: field,
-            files: vec![file, store_file()],
+            files: vec![file, store_file(), input_file()],
         }
         .wrap_some()
         .wrap_ok()
@@ -245,7 +255,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
                     (end, end_request_step()),
                 ];
                 let additions = steps.map(|(index, step)| Addition { plan, index, step });
-                (additions, [file, fetch_file()])
+                (additions, [file, fetch_file(), input_file()])
             })
             .unzip::<_, _, Vec<_>, Vec<_>>();
         WithFiles {
@@ -306,6 +316,11 @@ fn fetch_file() -> PluginFile<TypeScriptHostLanguage> {
     PluginFile::named("fetch", TypeScriptArtifact(text))
 }
 
+fn input_file() -> PluginFile<TypeScriptHostLanguage> {
+    let text = include_str!("input.ts").to_owned();
+    PluginFile::named("input", TypeScriptArtifact(text))
+}
+
 /// The text of the file with the functions of all fields that the plugin
 /// defines from `object`.
 #[memo]
@@ -316,33 +331,43 @@ fn fields_text<TProfile: CompilationProfile>(
     object: EntityName,
 ) -> String {
     let typename = name_in_store(db, client, config, object);
-    let exports = object_fields(db, client, config, object)
+    let fields = object_fields(db, client, config, object)
         .iter()
         .filter(|(name, _)| !is_id_member(db, client, config, object, **name))
         .filter_map(|(name, field)| {
-            let (_, target) = signature(db, client, config, field).ok()?;
-            let type_ = field.type_.reference();
-            let (function, value) = match (target, type_) {
-                (None, _) => ("readScalar", type_),
-                (Some(_), GraphQLType::NonNull(NonNullType::List(item))) => {
-                    ("readLinks", item.as_ref())
-                }
-                (Some(_), GraphQLType::NonNull(_) | GraphQLType::Nullable(_)) => {
-                    ("readLink", type_)
-                }
-            };
+            let signature = signature(db, client, config, field).ok()?;
+            (name, field, signature).wrap_some()
+        })
+        .collect::<Vec<_>>();
+    let mut arguments = fields.iter().flat_map(|(_, field, _)| &field.arguments);
+    let import = import_of_input("./input", arguments.next().is_some());
+    let exports = fields
+        .into_iter()
+        .map(|(name, field, Signature { read, convert, .. })| {
             let arguments = field.arguments.iter();
-            let arguments = arguments.map(|argument| format!("'{}'", argument.name));
-            let arguments = arguments.collect::<Vec<_>>().join(", ");
-            let convert = conversion(db, client, config, value);
+            let arguments = arguments
+                .map(|ObjectFieldArgument { name, type_ }| {
+                    format!("['{name}', {}]", input_conversion(type_))
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
             format!(
-                "export const {object}${name} = {PURE} store.{function}('{typename}', '{name}', [{arguments}], {convert});\n"
+                "export const {object}${name} = {PURE} store.{read}('{typename}', '{name}', [{arguments}], {convert});\n"
             )
-            .wrap_some()
         })
         .collect::<Vec<_>>()
         .concat();
-    format!("import * as store from './store';\n\n{exports}")
+    format!("{import}import * as store from './store';\n\n{exports}")
+}
+
+/// The import of `input.ts` for a file that converts arguments. TypeScript can
+/// report an import that nothing uses.
+fn import_of_input(path: &str, has_arguments: bool) -> String {
+    if has_arguments {
+        format!("import * as input from '{path}';\n")
+    } else {
+        String::new()
+    }
 }
 
 /// Whether `name` is the member `id` of the struct for `object`, and not a
@@ -387,55 +412,161 @@ fn schema_field<'a, TProfile: CompilationProfile>(
     (object, field).wrap_some()
 }
 
+/// A field of the schema in iso and in the files of the plugin.
+struct Signature {
+    /// In the order of the schema.
+    arguments: Vec<(VariableName, IsoType)>,
+    /// The type after `to` in a `field` literal.
+    target: Option<IsoType>,
+    /// The function of `store.ts` that reads the field.
+    read: &'static str,
+    /// The function that makes the value of a reader from the one in the store.
+    convert: String,
+}
+
 /// A type in a field of the schema for which the plugin has no iso type.
 struct UnsupportedType<'a> {
     /// `None` if it is the type of the field itself.
     argument: Option<VariableName>,
     type_: &'a GraphQLType,
+    reason: UnsupportedReason,
 }
 
-/// The parameters that a selection passes, and the target.
+/// Why the plugin has no iso type for a type of the schema.
+#[derive(strum::Display)]
+enum UnsupportedReason {
+    #[strum(to_string = "which the GraphQL plugin does not support yet.")]
+    NotSupported,
+}
+
 fn signature<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     config: &GraphQLConfig,
     field: &'a ObjectField,
-) -> Result<(Vec<FieldParameter>, Option<IsoType>), UnsupportedType<'a>> {
-    let target = match linked_object(db, client, config, field.type_.reference()) {
-        Some(linked) => {
-            let record = entity_type(linked, Vec::new());
-            match field.type_ {
-                GraphQLType::NonNull(_) => record,
-                GraphQLType::Nullable(_) => option_type(record),
-            }
-            .wrap_some()
-        }
-        None => {
-            let type_ = field.type_.reference();
-            scalar_type(type_).ok_or(UnsupportedType {
-                argument: None,
-                type_,
-            })?;
-            None
-        }
+) -> Result<Signature, UnsupportedType<'a>> {
+    let type_ = field.type_.reference();
+    let unsupported = |reason| UnsupportedType {
+        argument: None,
+        type_,
+        reason,
     };
-    let parameters = field
+    let name = type_.named_type();
+    let (target, read, convert) =
+        match output_type(db, client, config, name).map_err(unsupported)? {
+            OutputType::Value(convert) => (None, "readScalar", conversion("store", type_, convert)),
+            OutputType::Record(convert) => {
+                let (record, read) = match type_ {
+                    GraphQLType::NonNull(NonNullType::List(item)) => match item.as_ref() {
+                        GraphQLType::NonNull(_) => (item.as_ref(), "readLinks"),
+                        GraphQLType::Nullable(_) => {
+                            return unsupported(UnsupportedReason::NotSupported).wrap_err();
+                        }
+                    },
+                    GraphQLType::Nullable(NonNullType::List(_)) => {
+                        return unsupported(UnsupportedReason::NotSupported).wrap_err();
+                    }
+                    GraphQLType::NonNull(NonNullType::Named(_))
+                    | GraphQLType::Nullable(NonNullType::Named(_)) => (type_, "readLink"),
+                };
+                if let GraphQLType::NonNull(NonNullType::List(_))
+                | GraphQLType::Nullable(NonNullType::List(_)) = record
+                {
+                    return unsupported(UnsupportedReason::NotSupported).wrap_err();
+                }
+                let target = iso_type(record, name).wrap_some();
+                (target, read, conversion("store", record, convert))
+            }
+        };
+    let arguments = field
         .arguments
         .iter()
-        .map(|argument| {
-            let (name, type_) = (argument.name, argument.type_.reference());
-            FieldParameter {
-                name,
-                type_: scalar_type(type_).ok_or(UnsupportedType {
-                    argument: name.wrap_some(),
-                    type_,
-                })?,
-                source: ParameterSource::Caller,
-            }
-            .wrap_ok()
+        .map(|ObjectFieldArgument { name, type_ }| {
+            let input = input_type(type_).map_err(|reason| UnsupportedType {
+                argument: name.dereference().wrap_some(),
+                type_,
+                reason,
+            })?;
+            (name.dereference(), input).wrap_ok()
         })
         .collect::<Result<_, _>>()?;
-    (parameters, target).wrap_ok()
+    Signature {
+        arguments,
+        target,
+        read,
+        convert,
+    }
+    .wrap_ok()
+}
+
+/// What a field with a type of the schema leads to. The text is the function of
+/// `store.ts` that makes the value of a reader from the one in the store.
+enum OutputType {
+    /// A selection has no selection set.
+    Value(String),
+    Record(String),
+}
+
+/// Fails if the plugin does not support the type `name` as the type of a field.
+fn output_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> Result<OutputType, UnsupportedReason> {
+    if let Some(entity) = scalar(name) {
+        let type_ = entity.lookup().to_lowercase();
+        OutputType::Value(format!("store.value<{type_}>")).wrap_ok()
+    } else if !is_object_type(db, client, config, name).dereference() {
+        UnsupportedReason::NotSupported.wrap_err()
+    } else if *has_id(db, client, config, name) {
+        OutputType::Record(format!("store.record<import('../../types').{name}>")).wrap_ok()
+    } else {
+        OutputType::Record("store.dataId".to_owned()).wrap_ok()
+    }
+}
+
+/// Fails if the plugin does not support `type_` as the type of an argument.
+fn input_type(type_: &GraphQLType) -> Result<IsoType, UnsupportedReason> {
+    scalar(type_.named_type())
+        .map(|entity| iso_type(type_, entity))
+        .ok_or(UnsupportedReason::NotSupported)
+}
+
+/// The function that makes the value that the server receives for an argument
+/// of the type `type_`.
+fn input_conversion(type_: &GraphQLType) -> String {
+    conversion("input", type_, "input.value".to_owned())
+}
+
+/// `type_` in iso, where `entity` is the type in iso for its named type.
+fn iso_type(type_: &GraphQLType, entity: EntityName) -> IsoType {
+    let (GraphQLType::NonNull(non_null) | GraphQLType::Nullable(non_null)) = type_;
+    let non_null = match non_null {
+        NonNullType::Named(_) => entity_type(entity, Vec::new()),
+        NonNullType::List(item) => entity_type(*ARRAY, iso_type(item, entity).wrap_vec()),
+    };
+    match type_ {
+        GraphQLType::NonNull(_) => non_null,
+        GraphQLType::Nullable(_) => option_type(non_null),
+    }
+}
+
+/// The function that converts a value of `type_`. `convert` converts a value of
+/// its named type. The functions `option` and `list` are in the file `module`.
+fn conversion(module: &str, type_: &GraphQLType, convert: String) -> String {
+    let (GraphQLType::NonNull(non_null) | GraphQLType::Nullable(non_null)) = type_;
+    let convert = match non_null {
+        NonNullType::Named(_) => convert,
+        NonNullType::List(item) => {
+            let convert = conversion(module, item, convert);
+            format!("{PURE} {module}.list({convert})")
+        }
+    };
+    match type_ {
+        GraphQLType::NonNull(_) => convert,
+        GraphQLType::Nullable(_) => format!("{PURE} {module}.option({convert})"),
+    }
 }
 
 fn entity_type(name: EntityName, arguments: Vec<IsoType>) -> IsoType {
@@ -456,88 +587,6 @@ fn object_of_entity<TProfile: CompilationProfile>(
         .dereference()
         .to_option()
         .map(|()| entity)
-}
-
-/// The object type `T` if `type_` is `T`, `T!` or `[T!]!`.
-fn linked_object<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    config: &GraphQLConfig,
-    type_: &GraphQLType,
-) -> Option<EntityName> {
-    let object = match type_ {
-        GraphQLType::NonNull(NonNullType::List(item)) => match item.as_ref() {
-            GraphQLType::NonNull(object) => object,
-            GraphQLType::Nullable(_) => return None,
-        },
-        GraphQLType::NonNull(object) | GraphQLType::Nullable(object) => object,
-    };
-    let NonNullType::Named(name) = object else {
-        return None;
-    };
-    is_object_type(db, client, config, name.dereference())
-        .dereference()
-        .to_option()
-        .map(|()| name.dereference())
-}
-
-/// `None` if `type_` contains a type that is not a built-in scalar.
-fn scalar_type(type_: &GraphQLType) -> Option<IsoType> {
-    match type_ {
-        GraphQLType::NonNull(type_) => non_null_scalar_type(type_),
-        GraphQLType::Nullable(type_) => non_null_scalar_type(type_).map(option_type),
-    }
-}
-
-fn non_null_scalar_type(type_: &NonNullType) -> Option<IsoType> {
-    match type_ {
-        NonNullType::Named(name) => {
-            let scalar = scalar(name.dereference())?;
-            entity_type(scalar.intern().to(), Vec::new())
-        }
-        NonNullType::List(item) => entity_type(*ARRAY, scalar_type(item)?.wrap_vec()),
-    }
-    .wrap_some()
-}
-
-/// The built-in entity for a built-in scalar of GraphQL.
-fn scalar(name: EntityName) -> Option<&'static str> {
-    match name.lookup() {
-        "String" | "ID" => STRING.wrap_some(),
-        "Int" | "Float" => NUMBER.wrap_some(),
-        "Boolean" => BOOLEAN.wrap_some(),
-        _ => None,
-    }
-}
-
-/// The function of `store.ts` that makes the value of a reader from the value
-/// of `type_` in the store.
-fn conversion<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    config: &GraphQLConfig,
-    type_: &GraphQLType,
-) -> String {
-    let (GraphQLType::NonNull(non_null) | GraphQLType::Nullable(non_null)) = type_;
-    let convert = match non_null {
-        NonNullType::Named(name) => match scalar(name.dereference()) {
-            Some(scalar) => format!("store.value<{}>", scalar.to_lowercase()),
-            None if *has_id(db, client, config, name.dereference()) => {
-                format!("store.record<import('../../types').{name}>")
-            }
-            None => "store.dataId".to_owned(),
-        },
-        NonNullType::List(item) => {
-            format!(
-                "{PURE} store.list({})",
-                conversion(db, client, config, item)
-            )
-        }
-    };
-    match type_ {
-        GraphQLType::NonNull(_) => convert,
-        GraphQLType::Nullable(_) => format!("{PURE} store.option({convert})"),
-    }
 }
 
 #[cfg(test)]
@@ -825,9 +874,10 @@ mod tests {
         );
         assert_eq!(
             field.files[0].content().0,
-            "import * as store from './store';
+            "import * as input from './input';
+import * as store from './store';
 
-export const Query$tags = /* @__PURE__ */ store.readScalar('Query', 'tags', ['id', 'first'], /* @__PURE__ */ store.option(/* @__PURE__ */ store.list(store.value<string>)));
+export const Query$tags = /* @__PURE__ */ store.readScalar('Query', 'tags', [['id', input.value], ['first', /* @__PURE__ */ input.option(input.value)]], /* @__PURE__ */ store.option(/* @__PURE__ */ store.list(store.value<string>)));
 "
         );
     }

@@ -12,6 +12,7 @@ use graphql_schema_parser::{
 };
 use intern::Lookup;
 use intern::string_key::Intern;
+use iso_types::{BOOLEAN, NUMBER, STRING};
 use isograph_compiler::{ClientId, CompilationProfile, IsographDb, file_contents, plugin_file};
 use pico_macros::memo;
 use prelude::Postfix;
@@ -46,6 +47,17 @@ pub(crate) enum NonNullType {
     Named(EntityName),
     #[strum(to_string = "[{0}]")]
     List(Box<GraphQLType>),
+}
+
+impl GraphQLType {
+    /// The type `T` of `T` and of each list of `T`.
+    pub(crate) fn named_type(&self) -> EntityName {
+        let (Self::NonNull(type_) | Self::Nullable(type_)) = self;
+        match type_ {
+            NonNullType::Named(name) => name.dereference(),
+            NonNullType::List(item) => item.named_type(),
+        }
+    }
 }
 
 impl From<&TypeAnnotation> for GraphQLType {
@@ -179,6 +191,17 @@ pub(crate) fn object_names<'a, TProfile: CompilationProfile>(
         )) => object.name.item.0.wrap_some(),
         _ => None,
     })
+}
+
+/// The built-in entity for a built-in scalar of GraphQL.
+pub(crate) fn scalar(name: EntityName) -> Option<EntityName> {
+    let scalar = match name.lookup() {
+        "String" | "ID" => STRING,
+        "Int" | "Float" => NUMBER,
+        "Boolean" => BOOLEAN,
+        _ => return None,
+    };
+    scalar.intern().to::<EntityName>().wrap_some()
 }
 
 /// The definitions of the fields of the object type `object`, also those in its

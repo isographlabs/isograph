@@ -33,8 +33,8 @@ import {
 } from '../../plugins/graphql/PetStats$fields';
 import { Query$pet as Root__pet__resolver } from '../../plugins/graphql/Query$fields';
 import { endRequest } from '../../plugins/graphql/fetch';
-import { request as $request } from '../../plugins/graphql/requests/Pet_2edcf8c9a2b70a75';
-import { request } from '../../plugins/graphql/requests/Query_e182b7fe010b62a7';
+import { request as $request } from '../../plugins/graphql/requests/Pet_4c28feedb765c0f0';
+import { request } from '../../plugins/graphql/requests/Query_d95d4b1dc52ac4ca';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 type Type0 = {

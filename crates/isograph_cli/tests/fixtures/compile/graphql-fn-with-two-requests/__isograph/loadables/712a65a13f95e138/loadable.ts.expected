@@ -18,9 +18,9 @@ import {
   Query$version as Root__version__resolver,
 } from '../../plugins/graphql/Query$fields';
 import { endRequest } from '../../plugins/graphql/fetch';
-import { request as $request } from '../../plugins/graphql/requests/Pet_4d994c883795478b';
-import { request } from '../../plugins/graphql/requests/Query_57c99459d827c990';
-import { request as $2$request } from '../../plugins/graphql/requests/Query_e428d2a321f0c57b';
+import { request as $request } from '../../plugins/graphql/requests/Pet_95894513949085a3';
+import { request as $2$request } from '../../plugins/graphql/requests/Query_770dd9d5d8f32a65';
+import { request } from '../../plugins/graphql/requests/Query_ed96532ec132d343';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 type Type0 = {

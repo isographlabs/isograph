@@ -75,4 +75,4 @@ export const request = sendRequest("query ($id: ID!) { node____id___v_id: node(i
       }
     ]
   }
-]);
+], []);

@@ -1,5 +1,6 @@
 import { readPromise } from '@isograph/runtime';
 import { expect, test } from 'vitest';
+import * as input from '../src/__isograph/plugins/graphql/input';
 import {
   createGraphQLStore,
   getOrInsertRecord,
@@ -14,18 +15,14 @@ import {
 const query = { __link: '__ROOT', __typename: 'Query' };
 const pet = (id: string) => ({ __link: id, __typename: 'Pet' });
 
-test('an Option in an argument is its value or null in the key of a field', () => {
+test('an argument that is left out is null in the key of a field', () => {
   const key = (first: unknown) =>
     getParentRecordKey('tags', [
       ['id', '3'],
       ['first', first],
     ]);
-  expect(key({ kind: 'Option.None', value: null })).toBe(
-    'tags____id___"3"____first___null',
-  );
-  expect(key({ kind: 'Option.Some', value: 'null' })).toBe(
-    'tags____id___"3"____first___"null"',
-  );
+  expect(key(undefined)).toBe('tags____id___"3"____first___null');
+  expect(key('null')).toBe('tags____id___"3"____first___"null"');
 });
 
 test('an object of the GraphQL store can have the ID `constructor`', () => {
@@ -36,19 +33,20 @@ test('an object of the GraphQL store can have the ID `constructor`', () => {
 
 test('a field of the GraphQL store has one value for each set of arguments', () => {
   const graphqlStore = createGraphQLStore();
-  const count = (until: number) =>
+  const count = (until: unknown) =>
     readScalar(
       'Query',
       'count',
-      ['until'],
+      [['until', input.option(input.value)]],
       value<number>,
     )({ self: null, parameters: { graphqlStore, until } });
   const root = getOrInsertRecord(graphqlStore, query);
-  root['count____until___1801'] = 2;
+  root['count____until___null'] = 2;
   root['count____until___1805'] = 3;
 
-  expect(readPromise(count(1801))).toBe(2);
-  expect(readPromise(count(1805))).toBe(3);
+  const none = { kind: 'Option.None', value: null };
+  expect(readPromise(count(none))).toBe(2);
+  expect(readPromise(count({ kind: 'Option.Some', value: 1805 }))).toBe(3);
 });
 
 test('a nullable field of the GraphQL store is an Option', () => {
@@ -69,7 +67,7 @@ test('a nullable link of the GraphQL store is an Option of the object', () => {
     const { mergedSelectionSet } = readLink(
       'Query',
       'pet',
-      ['id'],
+      [['id', input.value]],
       option(record),
     )({ self: null, parameters: { graphqlStore, id } });
     const [found] = mergedSelectionSet((record) => [record, () => {}]);

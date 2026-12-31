@@ -23,8 +23,8 @@ import {
 } from '../../plugins/graphql/Pet$fields';
 import { Query$viewer as Root__viewer__resolver } from '../../plugins/graphql/Query$fields';
 import { endRequest } from '../../plugins/graphql/fetch';
-import { request as $request } from '../../plugins/graphql/requests/Pet_28e0bbe14d70004b';
-import { request } from '../../plugins/graphql/requests/Query_0f0028964ce0d9ae';
+import { request as $request } from '../../plugins/graphql/requests/Pet_8562b1c4e648ecc4';
+import { request } from '../../plugins/graphql/requests/Query_67de17be93d3b3f7';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

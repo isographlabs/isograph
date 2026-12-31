@@ -5,6 +5,7 @@ import {
   type GraphQLFetch,
   sendRequest,
 } from '../src/__isograph/plugins/graphql/fetch';
+import * as input from '../src/__isograph/plugins/graphql/input';
 import {
   createGraphQLStore,
   getOrInsertRecord,
@@ -15,17 +16,21 @@ import {
 } from '../src/__isograph/plugins/graphql/store';
 
 const name = { kind: 'Scalar', fieldName: 'name', arguments: [] } as const;
-const sendName = sendRequest('query { name }', [name]);
+const sendName = sendRequest('query { name }', [name], []);
 const readName = readScalar('Query', 'name', [], value<string>);
-const sendPet = sendRequest('', [
-  {
-    kind: 'Linked',
-    fieldName: 'pet',
-    arguments: [],
-    concreteType: 'Pet',
-    selections: [name],
-  },
-]);
+const sendPet = sendRequest(
+  '',
+  [
+    {
+      kind: 'Linked',
+      fieldName: 'pet',
+      arguments: [],
+      concreteType: 'Pet',
+      selections: [name],
+    },
+  ],
+  [],
+);
 
 const inputOf = (graphqlFetch: GraphQLFetch) => ({
   self: null,
@@ -36,20 +41,25 @@ const inputOf = (graphqlFetch: GraphQLFetch) => ({
   },
 });
 
-test('an Option in a variable of a GraphQL request is its value or null', () => {
+test('an Option in a variable of a GraphQL request is its value or is left out', () => {
   const graphqlFetch = vi.fn(async () => ({ data: {} }));
+  const none = { kind: 'Option.None', value: null };
   const variables = [
-    { kind: 'Option.None', value: null },
-    { kind: 'Option.Some', value: ['a'] },
+    none,
+    { kind: 'Option.Some', value: [{ kind: 'Option.Some', value: 'a' }, none] },
   ];
   sendRequest(
     '',
     [],
+    [
+      input.option(input.value),
+      input.option(input.list(input.option(input.value))),
+    ],
   )({
     self: null,
     parameters: { graphqlStore: createGraphQLStore(), graphqlFetch, variables },
   });
-  expect(graphqlFetch).toHaveBeenCalledWith('', { v0: null, v1: ['a'] });
+  expect(graphqlFetch.mock.calls).toStrictEqual([['', { v1: ['a', null] }]]);
 });
 
 test('a value from the response of another request wakes a field', async () => {
@@ -120,6 +130,7 @@ test('a record that is None sends no GraphQL request and keeps the one of the ou
   sendRequest(
     '',
     [],
+    [],
   )({
     self: { kind: 'Option.None', value: null },
     parameters: { graphqlStore, graphqlFetch, variables: [] },
@@ -146,23 +157,27 @@ test('the ID of an object without the field `id` is made of the link to it', asy
   } as const;
   const pet = { id: '3', stats: {}, walks____year___v_v0: [{}, {}], query: {} };
   const graphqlStore = createGraphQLStore();
-  sendRequest('', [
-    {
-      ...linked,
-      fieldName: 'pet',
-      concreteType: 'Pet',
-      selections: [
-        { ...linked, fieldName: 'stats', concreteType: 'PetStats' },
-        {
-          ...linked,
-          fieldName: 'walks',
-          arguments: [['year', 'v0']],
-          concreteType: 'Walk',
-        },
-        { ...linked, fieldName: 'query', concreteType: 'Query' },
-      ],
-    },
-  ])({
+  sendRequest(
+    '',
+    [
+      {
+        ...linked,
+        fieldName: 'pet',
+        concreteType: 'Pet',
+        selections: [
+          { ...linked, fieldName: 'stats', concreteType: 'PetStats' },
+          {
+            ...linked,
+            fieldName: 'walks',
+            arguments: [['year', 'v0']],
+            concreteType: 'Walk',
+          },
+          { ...linked, fieldName: 'query', concreteType: 'Query' },
+        ],
+      },
+    ],
+    [input.value],
+  )({
     self: null,
     parameters: {
       graphqlStore,
@@ -183,15 +198,19 @@ test('the ID of an object without the field `id` is made of the link to it', asy
 
 test('the ID of an object whose `id` is not a string is made of the link to it', async () => {
   const input = inputOf(async () => ({ data: { tag: { id: { code: 1 } } } }));
-  sendRequest('', [
-    {
-      kind: 'Linked',
-      fieldName: 'tag',
-      arguments: [],
-      concreteType: 'Tag',
-      selections: [],
-    },
-  ])(input);
+  sendRequest(
+    '',
+    [
+      {
+        kind: 'Linked',
+        fieldName: 'tag',
+        arguments: [],
+        concreteType: 'Tag',
+        selections: [],
+      },
+    ],
+    [],
+  )(input);
   const { graphqlStore } = input.parameters;
   await graphqlStore.requests[0];
   expect(graphqlStore.data['Tag']).toEqual({ 'Query:__ROOT.tag': {} });
@@ -209,15 +228,19 @@ test('a GraphQL response with errors is the cause of the error of the fields tha
 
 test('a field without a value fails if the server no longer has its object', async () => {
   const input = inputOf(async () => ({ data: { node____id___v_id: null } }));
-  sendRequest('', [
-    {
-      kind: 'Linked',
-      fieldName: 'node',
-      arguments: [['id', 'id']],
-      concreteType: 'Pet',
-      selections: [name],
-    },
-  ])({ ...input, self: { id: '3' } });
+  sendRequest(
+    '',
+    [
+      {
+        kind: 'Linked',
+        fieldName: 'node',
+        arguments: [['id', 'id']],
+        concreteType: 'Pet',
+        selections: [name],
+      },
+    ],
+    [],
+  )({ ...input, self: { id: '3' } });
   const readPetName = readScalar('Pet', 'name', [], value<string>);
   const { promise } = readPetName({ ...input, self: '3' });
   await expect(promise).rejects.toThrow('The server has no Pet with the ID 3.');

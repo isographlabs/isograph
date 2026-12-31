@@ -1,13 +1,13 @@
 import { sendRequest } from '../fetch';
 
-export const request = sendRequest("query ($v0: ID!) { pet____id___v_v0: pet(id: $v0) { age id name tagline } }", [
+export const request = sendRequest("query ($id: ID!) { node____id___v_id: node(id: $id) { ... on Pet { age id name tagline } } }", [
   {
     "kind": "Linked",
-    "fieldName": "pet",
+    "fieldName": "node",
     "arguments": [
       [
         "id",
-        "v0"
+        "id"
       ]
     ],
     "concreteType": "Pet",
@@ -34,4 +34,4 @@ export const request = sendRequest("query ($v0: ID!) { pet____id___v_v0: pet(id:
       }
     ]
   }
-]);
+], []);
