@@ -6,7 +6,7 @@ import inlineCss from './plugins/inlineCss';
 import isoTokens from './plugins/isoTokens';
 import picoDemos from './plugins/picoDemos';
 
-const lightTheme = prismThemes.github;
+const lightTheme = prismThemes.oneLight;
 lightTheme.plain.backgroundColor = 'rgba(0, 0, 0, 0.02)';
 
 // The URL of a deployment other than isograph.dev. Such a deployment is a
@@ -182,7 +182,7 @@ const config: Config = {
     prism: {
       additionalLanguages: ['bash', 'toml'],
       theme: lightTheme,
-      darkTheme: prismThemes.dracula,
+      darkTheme: prismThemes.oneDark,
     },
   } satisfies Preset.ThemeConfig,
 };
