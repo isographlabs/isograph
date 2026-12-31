@@ -757,7 +757,7 @@ User.name        ->  String
 User.friends     ->  User
 ```
 
-Each field of the query type is a selectable on `Root`. The query type is also an entity with the same fields if it has the field `id: ID!`. A GraphQL type that can be null is an `Option`. The target of a list, such as `[User!]!`, is the type of its items, because a selection set applies to each item. [The design of the GraphQL plugin](https://github.com/isographlabs/isograph/blob/i2/refactors/pending/graphql-plugin.md) states the whole mapping.
+Each field of the query type is a selectable on `Root`. The query type is also an entity with the same fields. A GraphQL type that can be null is an `Option`. The target of a list, such as `[User!]!`, is the type of its items, because a selection set applies to each item. [The design of the GraphQL plugin](https://github.com/isographlabs/isograph/blob/i2/refactors/pending/graphql-plugin.md) states the whole mapping.
 
 Selectables from in-project declarations:
 

@@ -268,7 +268,20 @@ pub(crate) fn object_field<TProfile: CompilationProfile>(
         .cloned()
 }
 
-/// Whether the object type `name` has the field `id: ID!`.
+/// Whether the schema has the object type `name`.
+#[memo]
+pub(crate) fn is_object_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> bool {
+    object_names(db, client, config).any(|object| object == name)
+}
+
+/// Whether the object type `name` has the field `id: ID!`, which identifies an
+/// object. The query type has only one object, so its `id` is a field like the
+/// others.
 #[memo]
 pub(crate) fn has_id<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -276,18 +289,20 @@ pub(crate) fn has_id<TProfile: CompilationProfile>(
     config: &GraphQLConfig,
     name: EntityName,
 ) -> bool {
-    object_field(db, client, config, name, "id".intern().to())
-        .as_ref()
-        .is_some_and(|field| {
-            matches!(
-                field.type_,
-                GraphQLType::NonNull(NonNullType::Named(type_)) if type_.lookup() == "ID"
-            )
-        })
+    name != *query_type(db, client, config)
+        && object_field(db, client, config, name, "id".intern().to())
+            .as_ref()
+            .is_some_and(|field| {
+                field.arguments.is_empty()
+                    && matches!(
+                        field.type_,
+                        GraphQLType::NonNull(NonNullType::Named(type_)) if type_.lookup() == "ID"
+                    )
+            })
 }
 
 /// The name that the store has for the object type `name`. It is always
-/// `Query` for the query type.
+/// `Query` for the query type, so that a link to it leads to `__ROOT`.
 pub(crate) fn name_in_store<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -302,7 +317,7 @@ pub(crate) fn name_in_store<TProfile: CompilationProfile>(
 }
 
 /// Whether the query type has the field `node(id: ID!): Node`, and the object
-/// type `name` implements `Node`.
+/// type `name` implements `Node` and `has_id`.
 #[memo]
 pub(crate) fn is_node<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -322,6 +337,7 @@ pub(crate) fn is_node<TProfile: CompilationProfile>(
     let query_type = query_type(db, client, config).dereference();
     object_field(db, client, config, query_type, "node".intern().to()).as_ref()
         == node_field.reference().wrap_some()
+        && has_id(db, client, config, name).dereference()
         && definitions(db, client, config).any(|definition| {
             let (object, interfaces) = match definition {
                 TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(

@@ -8,7 +8,10 @@ import {
 } from '@isograph/runtime';
 import type { Option } from '../../types';
 
-/** The ID of an object. It is `__ROOT` for the query type. */
+/**
+ * The ID of an object. It is `__ROOT` for the query type. Any other object
+ * whose `id` is not a string has a generated one, such as `Pet:3.stats`.
+ */
 export type DataId = string;
 
 /** The type and the ID of an object. */
@@ -154,6 +157,9 @@ function read<V>(
 }
 
 export const value = <T>(value: T) => value;
+
+/** The record of an object without the field `id: ID!`. */
+export const dataId = (link: StoreLink) => link.__link;
 
 export const record = <R extends { readonly id: DataId }>(link: StoreLink) =>
   ({ id: link.__link }) as R;

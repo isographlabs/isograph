@@ -72,7 +72,7 @@ test('a call of loadDetails requests the details of the pet', async ({
   onTestFinished(dispose);
   expect(globals.graphqlFetch.mock.calls).toEqual([
     [
-      'query ($id: ID!) { node____id___v_id: node(id: $id) { ... on Pet { favoritePhrase id nicknames potentialBestFriends { age id name tagline } } } }',
+      'query ($id: ID!) { node____id___v_id: node(id: $id) { ... on Pet { favoritePhrase id nicknames potentialBestFriends { age id name tagline } stats { cuteness intelligence } } } }',
       { id: 'pet-1' },
     ],
   ]);

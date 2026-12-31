@@ -85,7 +85,39 @@ The shape, the names and the keys are those of the store upstream, in [`Isograph
 - If the server has no object with the ID of a `node` request, `node` is `null`, and the request fails. Upstream writes `null` for the link, and a component that needs a field without a value waits forever, although the request has ended.
 - The store always has the name `Query` for the query type. Upstream has the name from the schema.
 - If the cleanup runs before the response arrives, the request fails too. Upstream does not write the response, but its promise resolves.
+- The `id` in a response is the ID of the object only if it is a string. Upstream takes each value that is not `null`. If the `id` of a type is an object, all objects of the type share one record there.
 - There are no layers and no garbage collection. Only a field without a value has a subscription, so a component on the screen keeps its values.
+
+### Objects without an ID
+
+```graphql
+type Query { pet(id: ID!): Pet }
+type Pet { id: ID!  stats: PetStats!  walks(year: Int!): [Walk!]! }
+type PetStats { weight: Int! }
+type Walk { minutes: Int! }
+```
+
+`PetStats` and `Walk` have no field `id`. As upstream, `normalize` makes the ID of such an object from the link that leads to it: `<type of the parent>:<ID of the parent>.<field>`, then `.<index>` in a list, then the arguments as in the key of a value. The store has these values after a response:
+
+```ts
+{
+  Pet: {
+    '3': {
+      id: '3',
+      stats: { __link: 'Pet:3.stats', __typename: 'PetStats' },
+      walks____year___2020: [{ __link: 'Pet:3.walks.0____year___2020', __typename: 'Walk' }],
+    },
+  },
+  PetStats: { 'Pet:3.stats': { weight: 12 } },
+  Walk: { 'Pet:3.walks.0____year___2020': { minutes: 30 } },
+}
+```
+
+- In iso, a type without the field `id: ID!` is an opaque type and not a struct, because a struct needs an ID that each object has. Its value is the ID that the store has for the object. The type is the export `DataId` of `store.ts`.
+- If the type has a field `id` of another type, such as `id: ID`, the author can select it like the other fields. If the value is a string, it is the ID of the object, as upstream. Otherwise, as with `null` or with `id: Int!`, the object has a generated ID.
+- A link to an object with a generated ID does not change while the object is there, so a later response writes the new values into the same record. If the order of a list changes, the values move between the objects.
+- The query type is always such an opaque type. Each link to the type `Query` has the ID `__ROOT`, as upstream, so `pet(id) { query { version } }` and `version` on `Root` have the same value. If the schema has another name for the query type, as in `schema { query: query_root }`, the generated files still have the name `Query` for it, so the store has it as `Query`.
+- A nested `fn` on an opaque type sends no request, because no request can find the object with `node(id)`.
 
 ### The function of a field
 
@@ -97,7 +129,7 @@ export const Query$vicePresident = store.readLink('Query', 'vicePresident', ['id
 export const VicePresident$nickname = store.readScalar('VicePresident', 'nickname', [], store.option(store.value<string>));
 ```
 
-The third argument is the list of the names of the arguments, in the order of the schema. The last one makes the value that a reader receives: an `Option`, or a record with the ID of a link. The function returns a promise wrapper:
+The third argument is the list of the names of the arguments, in the order of the schema. The last one makes the value that a reader receives: an `Option`, a record with the ID of a link, or only this ID if the type is opaque. The function returns a promise wrapper:
 
 - If the store has a value for the field, also `null`, the wrapper has this value at once.
 - Otherwise the function subscribes to the record. After each response that has the record, it looks into the store again. The wrapper gets the value as soon as the store has it, whichever request brought it.
@@ -179,7 +211,8 @@ The last argument is the normalization AST. Its nodes are those of upstream, and
 ```
 
 - A page shows the values of the store at once and always sends its request. Two steps do not share a request.
-- The compiler adds `id` to the selections of each link and of a `node` request, because the store needs it for the key. As upstream, this `id` is a field like the others, so the normalization AST and the store have it too.
+- The compiler adds `id` to the selections of each link and of a `node` request, because the store needs it for the key. As upstream, this `id` is a field like the others, so the normalization AST and the store have it too. The compiler does so if the type has a field `id` without arguments whose type is made of built-in scalars, such as `ID!`, `ID` or `Int!`.
+- If a link would have no selections, it has `__typename`, as upstream, because GraphQL does not allow an empty selection set. Nothing reads this value.
 - Each argument in the text is a variable, also when the author wrote a constant. One value that the schema wants as `ID!` in one place and as `String!` in another is two variables.
 - A field that is selected twice with the same arguments is in the text once. A field with arguments has an alias made of its arguments and their variables, as upstream, so the same field can be in the text with other arguments.
 - An `Option` in the variables is sent as its value or as `null`.
@@ -241,7 +274,7 @@ fn request(db, client, config, root: &LoadablePlanKey, request_root: RequestRoot
 - The function of the step receives the record of the nested `fn` as `self`. The variable `$id` is `self.id`. As upstream, the response is written from the query type, so the store also has the link `node____id___"3"` in `__ROOT` of `Query`.
 - `name` is not in the text, because `loadHomeState` captures it, so the plan has no step for it.
 - The type of the object is the entity of the first field in the plan that is not on every type. All these fields are on one record, so they have the same entity.
-- The query type needs the field `node(id: ID!): Node`, and the type of the object has to implement `Node`. Otherwise there is no such request, and each of these fields stays suspended until another response has its value.
+- The query type needs the field `node(id: ID!): Node`, and the type of the object has to implement `Node` and to have the field `id: ID!`. Otherwise there is no such request, and each of these fields stays suspended until another response has its value.
 - If the server no longer has the object, `node` is `null`, and the request fails with `new Error('The server has no VicePresident with the ID 3.', { cause: response })`. Nothing is written. Only the fields without a value have this error.
 - If the plan also reaches a field of the query type, it sends two requests. A field without a value gets it from either response, but it fails only with the request that was sent last. If the other request fails, its fields stay suspended.
 
@@ -250,7 +283,7 @@ fn request(db, client, config, root: &LoadablePlanKey, request_root: RequestRoot
 If no request contains a field of the schema and the store does not have its value, the field stays suspended until the response of another page has the value. The compiler reports no error. This happens in these cases:
 
 - A field that is not from the plugin leads to an object of the schema. No query contains the fields of that object, also if the field is selected inside a query. Only a nested `fn` on that object requests the fields that it constructs.
-- A nested `fn` is on an object whose type does not implement `Node`, or the query type does not have the field `node(id: ID!): Node`. The nested `fn` sends no request for the object.
+- A nested `fn` is on an object whose type does not implement `Node` or has no field `id: ID!`, or the query type does not have the field `node(id: ID!): Node`. The nested `fn` sends no request for the object. This includes an object of the query type that a link leads to.
 - A nested `fn` is around the `when` of a link that can be `null`, as in `vicePresident(id) { load: fn() => when Some { homeState } }`. This nested `fn` is on the `Option` and not on the object, and sends no request. In `vicePresident(id) { when Some { load: fn() => homeState } }`, the nested `fn` is on the object and sends one.
 - A component contains itself through a link, such as `field Person.Tree { name, friend { Tree } }`. The query covers one level: it has the fields of the person, and only the ID of the friend.
 
@@ -259,6 +292,6 @@ The same happens if a page is constructed for an object that the store has in a 
 These parts do not exist either:
 
 - An end for objects that lead back to themselves. If the store has a person whose `friend` is the same person, the runtime constructs `Tree` again and again, and the page throws a `RangeError`.
-- Fields whose type is an object without an ID, a union, an interface, an enum, a custom scalar, or a list of objects that can be `null` or contain `null`.
+- Fields whose type is a union, an interface, an enum, a custom scalar, or a list of objects that can be `null` or contain `null`.
 - Garbage collection of the store.
 - Mutations and subscriptions.

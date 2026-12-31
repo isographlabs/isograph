@@ -16,6 +16,7 @@ import {
 import { PetCard as Pet__PetCard__resolver } from '../../../PetCard.tsx';
 import { PetDetails as Pet__PetDetails__resolver } from '../../../PetDetails.tsx';
 import { PetPage as Root__PetPage__resolver } from '../../../PetPage.tsx';
+import { StatsList as PetStats__StatsList__resolver } from '../../../StatsList.tsx';
 import type { Root__PetPage__output_type } from '../../entities/Root/fields/PetPage/output_type';
 import {
   Pet$age as Pet__age__resolver,
@@ -23,11 +24,16 @@ import {
   Pet$name as Pet__name__resolver,
   Pet$nicknames as Pet__nicknames__resolver,
   Pet$potentialBestFriends as Pet__potentialBestFriends__resolver,
+  Pet$stats as Pet__stats__resolver,
   Pet$tagline as Pet__tagline__resolver,
 } from '../../plugins/graphql/Pet$fields';
+import {
+  PetStats$cuteness as PetStats__cuteness__resolver,
+  PetStats$intelligence as PetStats__intelligence__resolver,
+} from '../../plugins/graphql/PetStats$fields';
 import { Query$pet as Root__pet__resolver } from '../../plugins/graphql/Query$fields';
 import { endRequest } from '../../plugins/graphql/fetch';
-import { request as $request } from '../../plugins/graphql/requests/Pet_4f18819dffeb6987';
+import { request as $request } from '../../plugins/graphql/requests/Pet_2edcf8c9a2b70a75';
 import { request } from '../../plugins/graphql/requests/Query_e182b7fe010b62a7';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
@@ -353,6 +359,22 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
       nested: getRecordPlan4,
     },
     {
+      kind: 'ConstructField',
+      field: Pet__stats__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+      nested: getRecordPlan5,
+    },
+    {
       kind: 'ConstructOpaqueField',
       field: Pet__PetDetails__resolver,
       selfKey: 'id',
@@ -369,6 +391,10 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
         {
           alias: 'potentialBestFriends' as SelectionName,
           valueIndex: 3 as ValueIndex,
+        },
+        {
+          alias: 'stats' as SelectionName,
+          valueIndex: 4 as ValueIndex,
         },
       ],
     },
@@ -395,7 +421,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
       data: [
         {
           alias: 'value' as SelectionName,
-          valueIndex: 4 as ValueIndex,
+          valueIndex: 5 as ValueIndex,
         },
       ],
     },
@@ -404,7 +430,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 4 as ValueIndex,
+        valueIndex: 5 as ValueIndex,
       },
     ]),
   ],
@@ -499,6 +525,86 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
       {
         alias: 'id' as SelectionName,
         valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan5: NestedPlan | null = null;
+const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Option.Some'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan6,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'Some' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan6: NestedPlan | null = null;
+const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
+  steps: [
+    {
+      kind: 'ConstructOpaqueField',
+      field: PetStats__cuteness__resolver,
+      selfKey: null,
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: PetStats__intelligence__resolver,
+      selfKey: null,
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: PetStats__StatsList__resolver,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'cuteness' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+        {
+          alias: 'intelligence' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'StatsList' as SelectionName,
+        valueIndex: 2 as ValueIndex,
       },
     ]),
   ],

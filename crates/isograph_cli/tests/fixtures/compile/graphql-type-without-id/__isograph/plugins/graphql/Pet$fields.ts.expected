@@ -1,0 +1,5 @@
+import * as store from './store';
+
+export const Pet$collar = /* @__PURE__ */ store.readLink('Pet', 'collar', [], /* @__PURE__ */ store.option(store.dataId));
+export const Pet$query = /* @__PURE__ */ store.readLink('Pet', 'query', [], store.dataId);
+export const Pet$stats = /* @__PURE__ */ store.readLink('Pet', 'stats', [], store.dataId);

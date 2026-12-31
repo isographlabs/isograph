@@ -112,6 +112,65 @@ test('a field that the GraphQL response lacks is null', async () => {
   expect(await readName(input).promise).toBeNull();
 });
 
+test('the ID of an object without the field `id` is made of the link to it', async () => {
+  const linked = {
+    kind: 'Linked',
+    arguments: [],
+    selections: [],
+  } as const;
+  const pet = { id: '3', stats: {}, walks____year___v_v0: [{}, {}], query: {} };
+  const graphqlStore = createGraphQLStore();
+  sendRequest('', [
+    {
+      ...linked,
+      fieldName: 'pet',
+      concreteType: 'Pet',
+      selections: [
+        { ...linked, fieldName: 'stats', concreteType: 'PetStats' },
+        {
+          ...linked,
+          fieldName: 'walks',
+          arguments: [['year', 'v0']],
+          concreteType: 'Walk',
+        },
+        { ...linked, fieldName: 'query', concreteType: 'Query' },
+      ],
+    },
+  ])({
+    self: null,
+    parameters: {
+      graphqlStore,
+      graphqlFetch: async () => ({ data: { pet } }),
+      variables: [2020],
+    },
+  });
+  await graphqlStore.requests[0];
+  expect(graphqlStore.data['Pet']!['3']).toEqual({
+    stats: { __link: 'Pet:3.stats', __typename: 'PetStats' },
+    walks____year___2020: [
+      { __link: 'Pet:3.walks.0____year___2020', __typename: 'Walk' },
+      { __link: 'Pet:3.walks.1____year___2020', __typename: 'Walk' },
+    ],
+    query: { __link: '__ROOT', __typename: 'Query' },
+  });
+});
+
+test('the ID of an object whose `id` is not a string is made of the link to it', async () => {
+  const input = inputOf(async () => ({ data: { tag: { id: { code: 1 } } } }));
+  sendRequest('', [
+    {
+      kind: 'Linked',
+      fieldName: 'tag',
+      arguments: [],
+      concreteType: 'Tag',
+      selections: [],
+    },
+  ])(input);
+  const { graphqlStore } = input.parameters;
+  await graphqlStore.requests[0];
+  expect(graphqlStore.data['Tag']).toEqual({ 'Query:__ROOT.tag': {} });
+});
+
 test('a GraphQL response with errors is the cause of the error of the fields that wait for it', async () => {
   const response = { data: null, errors: ['No name.'] };
   const input = inputOf(async () => response);

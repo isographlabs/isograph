@@ -25,7 +25,7 @@ type NetworkResponse = {
 };
 
 type NetworkResponseObject = {
-  readonly id: DataId;
+  readonly id?: unknown;
   readonly [networkResponseKey: string]: unknown;
 };
 
@@ -71,6 +71,24 @@ const getNetworkResponseKey = ({
 const isArray = (value: unknown): value is ReadonlyArray<unknown> =>
   Array.isArray(value);
 
+/** `index` is the position of the object in a list. */
+function getDataIdOfNetworkResponse(
+  parent: StoreLink,
+  networkResponse: NetworkResponseObject,
+  { concreteType, fieldName }: NormalizationLinkedField,
+  args: ReadonlyArray<readonly [name: string, value: unknown]>,
+  index: number | null,
+): DataId {
+  if (concreteType === 'Query') {
+    return ROOT_ID;
+  }
+  if (typeof networkResponse.id === 'string') {
+    return networkResponse.id;
+  }
+  const field = index == null ? fieldName : `${fieldName}.${index}`;
+  return `${parent.__typename}:${parent.__link}.${getParentRecordKey(field, args)}`;
+}
+
 /**
  * Writes the fields of the object `parent` into the store, and adds each object
  * that it writes to `mutableEncounteredIds`.
@@ -88,17 +106,29 @@ function normalize(
   mutableEncounteredIds.set(parent.__typename, ids.add(parent.__link));
   for (const node of normalizationAst) {
     const networkResponseData = networkResponse[getNetworkResponseKey(node)];
-    const parentRecordKey = getParentRecordKey(
-      node.fieldName,
-      node.arguments.map(([name, variable]) => [name, variables[variable]]),
+    const args = node.arguments.map(
+      ([name, variable]) => [name, variables[variable]] as const,
     );
+    const parentRecordKey = getParentRecordKey(node.fieldName, args);
     switch (node.kind) {
       case 'Scalar':
         mutableRecord[parentRecordKey] = networkResponseData ?? null;
         break;
       case 'Linked': {
-        const normalizeObject = (object: NetworkResponseObject): StoreLink => {
-          const link = { __link: object.id, __typename: node.concreteType };
+        const normalizeObject = (
+          object: NetworkResponseObject,
+          index: number | null,
+        ): StoreLink => {
+          const link = {
+            __link: getDataIdOfNetworkResponse(
+              parent,
+              object,
+              node,
+              args,
+              index,
+            ),
+            __typename: node.concreteType,
+          };
           normalize(
             mutableStore,
             node.selections,
@@ -115,7 +145,7 @@ function normalize(
         } else if (isArray(linked)) {
           mutableRecord[parentRecordKey] = linked.map(normalizeObject);
         } else {
-          mutableRecord[parentRecordKey] = normalizeObject(linked);
+          mutableRecord[parentRecordKey] = normalizeObject(linked, null);
         }
         break;
       }
