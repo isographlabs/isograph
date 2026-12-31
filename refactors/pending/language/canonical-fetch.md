@@ -148,11 +148,11 @@ I used i2 before `fn` and before `data` was a cell, with TypeScript 5.6.3. A top
 - The function of `Root.node<T>` receives the same input for a `President` and for a `Term`.
 - `@canonical` on a field is an error today.
 
-The GraphQL section is not tested, because no plugin exists.
+The GraphQL section is not tested.
 
 ## Decisions for the owner
 
 1. Does the language get a way to say how an entity is fetched? Default: no. The author writes a field such as `President.refetched`.
-2. Does the GraphQL plugin provide `refetched` on each type that implements `Node`, and does `fn() => bio` stay an error? Default: yes to both. If yes, [graphql-store.md](../graphql-store.md#the-step-that-the-plugin-adds-needs-approval) changes, which reports an error for a `fn` in a selection set on a record other than `Root`. How the plugin avoids a schema field with the same name is part of the naming that is not designed.
+2. Does the GraphQL plugin provide `refetched` on each type that implements `Node`, and does `fn() => bio` stay an error? Default: yes to both. If yes, [graphql-store.md](../graphql-store.md#what-is-not-built) changes, in which a nested `fn` on a record other than `Root` sends no request. How the plugin avoids a schema field with the same name is part of the naming that is not designed.
 3. Settled: the directive `@id` on a key of a struct states the ID. A store finds a record by it.
 4. What is the field called, and where do users learn about it? Default: `refetched`, in the section "Subscriptions and refetching" of the mental model, and in the demo together with the first mutation.

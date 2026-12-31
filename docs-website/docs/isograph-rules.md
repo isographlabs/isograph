@@ -4,7 +4,7 @@ This page is a list of exact rules for writing Isograph code. It is written for 
 
 ## The most important rules
 
-- Isograph has no GraphQL. Do not write queries, fragments, `...` spreads, `$variables` or `!`.
+- Do not write GraphQL queries, fragments, `...` spreads, `$variables` or `!`. The plugin `graphql` makes the queries from the selections.
 - These names do not exist: `entrypoint`, `@component`, `@loadable`, `@exposeField`, `useLazyReference`, `useResult`, `FragmentRenderer`, `IsographEnvironmentProvider`, `Environment`, `createNoopStore`.
 - Import `iso` from the generated file `__isograph/iso`, under the name `iso`. Import the types of the entities from `__isograph/types`.
 - Import `useCell` from `@isograph/react`. Import `applyDirectly`, `brand`, `wrapPromise` and `readPromise` from `@isograph/runtime`.

@@ -14,7 +14,7 @@
 
 6. The definition of a field can require a value from the app, such as a cache of responses. The definition declares a parameter with `@global` for the value. Such a parameter is a global, and a selection of the field passes no argument for it. When the project is compiled, Isograph collects the globals that the fields of a page declare, at any depth. All fields of one page that declare a global of the same name declare the same type, or the project does not compile. The app provides an object with a value for each of those globals, under the name of the global, where it starts the page, and a missing value is an error when the app is compiled. A global has one value in a page. A function receives the values of the globals that its own definition declares, and Isograph reads none of them. A global does not affect `self`. Two pages share a value only if the app gives both the same one. The plan passes the value of one call to another as `self` and in the object of a selection set. Isograph passes nothing else between two calls. What two calls share otherwise is the value of a global.
 
-7. A plugin declares entities and fields and provides their functions. When the project is compiled, it reads what the plan of each page selects. It can add a step to the plan of a page. A step is a field that the plugin declares, together with a constant that the plugin computes for that page from what the plan selects. A step is not a selection. The plan calls the function of its field once each time that the app starts the page, with the constant, with the arguments that the plugin passes to the step and with the values of the globals that the field declares. The function of a step receives no `self` and no object of a selection set. The globals of the step are globals of the page. No function receives the value of the step, and the app does not receive it. What the step and the functions of the fields share, such as a store, is the value of a global.
+7. A plugin declares entities and fields and provides their functions. When the project is compiled, it reads what the plan of each page selects. It can add a step to the plan of a page. A step calls a function in a file that the plugin generates for that page from what the plan selects. A step is not a selection. The plan calls this function once each time that the app starts the page, with the arguments that the plugin passes to the step and with the values of the globals of the step. The function receives the record of the plan as `self`, and no object of a selection set. The globals of the step are globals of the page. No function receives the value of the step, and the app does not receive it. What the step and the functions of the fields share, such as a store, is the value of a global.
 
 ## REST
 
@@ -99,19 +99,18 @@ field Root.user(id: String, graphqlStore: GraphQLStore @global) to Option<User> 
 field User.name(graphqlStore: GraphQLStore @global) @provided                        // a cell of the name, which arrives later
 field User.email(graphqlStore: GraphQLStore @global) @provided                       // a cell of the email, which arrives later
 field User.bestFriend(graphqlStore: GraphQLStore @global) to Option<User> @provided
-field Root.checkOrFetch(graphqlStore: GraphQLStore @global, graphqlFetch: GraphQLFetch @global, variables: GraphQLVariables) @provided @disposable
 ```
 
-The plugin also declares the entities `GraphQLStore`, `GraphQLFetch` and `GraphQLVariables`. Each field above `checkOrFetch` requires the store from the app, and its function reads the store. `checkOrFetch` is the field of the step that the plugin adds, and the plugin declares it once for all pages. The step requires the store and the fetch, which is a function of the app that sends a query to the server and gives the response later. A value of `GraphQLVariables` is a list of values. The step is marked with `@disposable`, so its function returns a cleanup.
+The plugin also declares the entities `GraphQLStore` and `GraphQLFetch`. Each field requires the store from the app, and its function reads the store. For each page, the plugin generates one function that sends the request of the page, and adds a step with this function to the plan of the page. The step requires the store and the fetch, which is a function of the app that sends a query to the server and gives the response later. The function of the step returns a cleanup.
 
 - A struct has the members that each of its values has. A response has only what its query asked for, so the struct of a GraphQL type has only `id`, and every other field of the type is a field whose function the plugin provides.
 - The value of a `User` is all of its struct and nothing more: `{ id: '5' }`. It only says which user it is.
 - An interface or a union is a generated enum.
-- The store has a cell for a field of a record from the first read or the first write of that field, under the record, the field and the arguments of the field. `Root` is a record of the store. The store never removes a cell. A read creates the cell as pending, which means that the value of the cell has not arrived. A write creates the cell or sets it. A write to a pending cell makes that value arrive, and a component that reads a cell renders again after each write to it. The store lacks a field when it has no cell for the field or when the cell is pending.
-- The store keeps what a write gives it and judges nothing. If a request fetches an error, the store keeps the error as it keeps a value.
+- The store has a cell for a field of a record from the first read or the first write of that field, under the record, the field and the arguments of the field. `Root` is a record of the store. The store never removes a cell. A read creates the cell as pending, which means that the value of the cell has not arrived. A write creates the cell or sets it. A write to a pending cell makes that value arrive, and a component that reads a cell renders again after each write to it.
+- The store keeps what the server sent. If a request fails, the cell of each of its fields that has no value has the error.
 - `name` has no declared type, so its type is that of its function. The function gets or creates the cell of the name of its user and returns it. The reader gets that cell, one for each user in a store, and the value of the cell arrives later.
-- `user` gets or creates the cell of `user(5)` on `Root`, whose value says which user it is. `user` waits for the first value of that cell and for nothing else. `user` then supplies its value, which is `Some` with `{ id: '5' }` or `None`, and the selection set under `user` is applied. `user` does not wait for `name`.
-- Each field of the plugin with a selection set under it waits in this way for its own cell only, also `bestFriend`. Such a field supplies its value once. A later write to its cell changes nothing on a page that has the first value. The page keeps the first value, and following a later value is open.
+- `user` gets or creates the cell of `user(5)` on `Root`, whose value says which user it is. The reader gets a cell whose value arrives later: `Some` with the object of the selection set for `{ id: '5' }`, or `None`. `user` does not wait for `name`.
+- Each field of the plugin with a selection set under it follows its own cell only, also `bestFriend`. If a later write changes the ID, the selection set is applied to the new user, and then the cleanup of the previous one runs.
 
 The author writes:
 
@@ -129,19 +128,18 @@ export const PageB = iso(`
 `)(({ data }) => …);
 ```
 
-The author writes no request. The plugin adds the step `checkOrFetch` to the plan of each page and passes the arguments of the page to the step as one list, `variables`, which here holds `id`. The constant of the step for a page is one query and the normalization AST of that query, which names each field that the query asks for, with the arguments of the field. The constant names a variable of the query by its position in the list. The query asks for the plugin's fields that the plan selects where every field that supplied a value, from the root of the page down, is a field of the plugin. It also asks for `id` on each type that has one, and for what tells the variants of a generated enum apart. The plugin reports an error when the project is compiled for a field of the plugin that is selected on a value that a field of the author supplied. No query asks for that field, so its value would never arrive.
+The author writes no request. The plugin adds a step to the plan of each page. The function of the step is in a file that the plugin generates for the request. The file has one query and the fields that the query asks for, with their arguments. The plugin passes the arguments of the page to the step as one list, `variables`, which here holds `id`, and the file has the position of each variable of the query in the list. The query asks for the plugin's fields that the plan selects where every field that supplied a value, from the root of the page down, is a field of the plugin. It also asks for `id` on each type that has one. If a field of the author supplies a `User`, no query asks for the fields of the plugin that are selected on it, so their values never arrive.
 
 ```graphql
 # PageA
-query ($id: ID!) { user(id: $id) { id name } }         # { "user": { "id": "5", "name": "A" } }
+query ($v0: ID!) { user__v0: user(id: $v0) { id name } }         # { "user__v0": { "id": "5", "name": "A" } }
 # PageB
-query ($id: ID!) { user(id: $id) { id name email } }   # { "user": { "id": "5", "name": "A2", "email": "a@x" } }
+query ($v0: ID!) { user__v0: user(id: $v0) { id email name } }   # { "user__v0": { "id": "5", "email": "a@x", "name": "A2" } }
 ```
 
-- The step checks the store. It goes through the fields of the normalization AST from `Root` and looks for each field in the store. The step looks below a field with a selection set only where the cell of that field holds a record. Where that cell is absent or pending, or holds `None` or an error, the step looks at nothing below it.
-- If the step finds a field that the store lacks, the step sends the query with the fetch, with the variables that it makes from the list, and writes the response into the store when it arrives. The write sets the cell of each field that the response has a value for. If the step finds no such field, it sends nothing.
+- The step always sends the query with the fetch, and writes the response into the store when it arrives. The write sets the cell of each field that the response has a value for. The step does not read the store first.
 - No field reads the value of the step. The fields read the store. The cleanup of the step drops a response that has not arrived.
-- A response with `errors` is a failed request, and the step writes none of its data. The step writes the error to each field that its check found lacking. The error then arrives in place of the value that a function waited for. For `user`, the selection set under `user` is not applied, and the reader gets the error. The store keeps the error, so a later check finds that the store has the field, looks at nothing below it and sends nothing.
+- A response with `errors` is a failed request, and the step writes none of its data. The step writes the error to each field of the request that has no value and that it reaches from `Root` through the store. For `user`, the selection set under `user` is not applied, and the reader gets the error. Before a step sends its query, each of its fields that has an error is pending again.
 
 The app starts each page with a `fn`. The first argument of the call is the object with the values of the globals of the page, and the argument of the page follows. `createGraphQLStore` is a function of the plugin that returns an empty store.
 
@@ -154,13 +152,13 @@ iso(`fn(id: String) => PageB(id)`)({ graphqlStore, graphqlFetch }, '5');
 
 The app gives both pages the same store, so both pages get the same cell for the name of the user 5.
 
-- PageA starts with an empty store. Its step finds that the store lacks `user(5)` and sends the query of PageA. When the response arrives, PageA and its `Avatar` show `"A"`.
-- PageB then starts with the same store. Its step finds that the store lacks `email` and sends the query of PageB. PageB shows `"A"` at once. When the response arrives, both pages and both `Avatar` components show `"A2"`, and PageB shows `"a@x"`.
-- PageB then starts once more with the same store. Its step finds no field that the store lacks and sends nothing.
-- PageA and PageB both start with one empty store before a response arrives. The step of each page finds that the store lacks `user(5)` and sends its query. When the response of PageA arrives first and that of PageB second, both pages and both `Avatar` components show `"A"` after the first and `"A2"` after the second, and PageB shows `"a@x"` after the second.
-- PageA starts with an empty store, and its request fails. Its step writes the error to `user(5)`, the selection set under `user` is not applied, and PageA gets the error. PageA then starts once more with the same store. Its step finds the error in the cell of `user(5)`, looks at nothing below it and sends nothing, and PageA gets the same error.
+- PageA starts with an empty store. Its step sends the query of PageA. When the response arrives, PageA and its `Avatar` show `"A"`.
+- PageB then starts with the same store. Its step sends the query of PageB. PageB shows `"A"` at once. When the response arrives, both pages and both `Avatar` components show `"A2"`, and PageB shows `"a@x"`.
+- PageB then starts once more with the same store. It shows `"A2"` and `"a@x"` at once. Its step sends the query again.
+- PageA and PageB both start with one empty store before a response arrives. The step of each page sends its query. When the response of PageA arrives first and that of PageB second, both pages and both `Avatar` components show `"A"` after the first and `"A2"` after the second, and PageB shows `"a@x"` after the second.
+- PageA starts with an empty store, and its request fails. Its step writes the error to `user(5)`, and PageA gets the error. PageA then starts once more with the same store. `user(5)` is pending again, and its step sends the query again.
 
-If the app gives each page a store of its own, each step sends its query. PageA shows `"A"`, and its `Avatar` shows `"A"`. PageB shows `"A2"` and `"a@x"`, and its own `Avatar` shows `"A2"`. The plugin, the types of the fields and the functions are the same as with one store.
+If the app gives each page a store of its own, PageA shows `"A"`, and its `Avatar` shows `"A"`. PageB shows `"A2"` and `"a@x"`, and its own `Avatar` shows `"A2"`. The plugin, the types of the fields and the functions are the same as with one store.
 
 An app that needs an empty store, as after a login, creates a new store and starts its pages with it, because the store never removes a cell.
 
@@ -170,13 +168,12 @@ A store for REST is the same case. The values say only which record they are, th
 
 ## Open
 
-- A value that is replaced as a whole. Without a store, nothing calls a function again. A page that is opened again calls its functions again, and a cache of responses gives them the old response. With the normalized store, `bestFriend` can become another user, and the page keeps the user that it first got. Both need the selection set under a field applied to each value of a cell, and what was constructed for the old value cleaned up.
-- A definition that selects its own field at another place. The query of the GraphQL plugin for it has no finite depth. Over records that refer to each other, the calls do not end. With an argument that grows at each level, such as a list that contains the definition's own argument, the plan has no end.
+- A value that is replaced as a whole. Without a store, nothing calls a function again. A page that is opened again calls its functions again, and a cache of responses gives them the old response. This needs the selection set under a field applied to each value of a cell, and what was constructed for the old value cleaned up, as the fields of the GraphQL plugin do.
+- A definition that selects its own field at another place. The query of the GraphQL plugin covers one level of it. Over records that refer to each other, the calls do not end. With an argument that grows at each level, such as a list that contains the definition's own argument, the plan has no end.
 - Two fields of two authors that declare a global of one name. With two types, they cannot be on one page. With one type, they get one value, which the authors may not mean to share. Neither author can change the name that the other declared.
 - With the normalized store, a response sets several cells, and a reader must not get some of them set and some not.
 - With the normalized store, an older response that arrives late sets older values.
 - A field of the plugin whose argument is a value that a function supplied. The step receives only the arguments of the page.
-- A request that is sent again for what a store holds, also after an error that the store keeps.
 - With the normalized store, two requests that are in flight for one field, of which one fails.
 - A GraphQL mutation. Nothing sends one or writes its response into the store.
 - Passing what the server fetched to the browser. Isograph reads no value that the app provides, so each such value has to do this itself.

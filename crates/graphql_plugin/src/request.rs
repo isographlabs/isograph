@@ -1,0 +1,349 @@
+use std::collections::BTreeMap;
+
+use common_lang_types::{DiagnosticResult, EntityName, SelectableName, VariableName};
+use iso_types::ROOT;
+use isograph_compiler::{
+    ArgumentValue, ClientId, CompilationProfile, ExecutionPlanStep, FieldOwner, IsographDb,
+    LoadablePlanKey, LocalOrGlobal, PlanIndex, PlanStep, PluginFile, ReachedPlan, reached_plans,
+};
+use isograph_extract_typescript::TypeScriptHostLanguage;
+use prelude::{ErrClone, Postfix};
+use serde::Serialize;
+use serde_json::json;
+use typescript_artifacts::TypeScriptArtifact;
+
+use crate::schema::{GraphQLType, query_type};
+use crate::{GraphQLConfig, defined_field, linked_object};
+
+/// The fields of the query type that the plan of a `fn` constructs.
+#[derive(Debug)]
+pub(crate) struct Request {
+    query_type: EntityName,
+    pub(crate) variables: Vec<RequestVariable>,
+    selections: Selections,
+}
+
+#[derive(Debug)]
+pub(crate) struct RequestVariable {
+    pub(crate) value: ArgumentValue<LocalOrGlobal>,
+    type_: GraphQLType,
+}
+
+/// The position in `Request::variables`. The text of the request has `$v0` for
+/// the first variable.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, derive_more::Display)]
+#[display("v{_0}")]
+struct VariableIndex(usize);
+
+#[derive(Debug, Default)]
+struct Selections(BTreeMap<SelectedField, Option<LinkedSelections>>);
+
+#[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct SelectedField {
+    name: SelectableName,
+    /// In the order of the schema.
+    arguments: Vec<(VariableName, VariableIndex)>,
+}
+
+/// What a link selects on the objects that it leads to.
+#[derive(Debug)]
+struct LinkedSelections {
+    object: EntityName,
+    selections: Selections,
+}
+
+impl Request {
+    fn text(&self) -> String {
+        let variables = self
+            .variables
+            .iter()
+            .enumerate()
+            .map(|(index, variable)| format!("${}: {}", VariableIndex(index), variable.type_))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let variables = if variables.is_empty() {
+            variables
+        } else {
+            format!("({variables}) ")
+        };
+        format!("query {variables}{{ {} }}", self.selections.text())
+    }
+
+    /// The file that exports `request`, the function that sends this request.
+    pub(crate) fn file(&self) -> PluginFile<TypeScriptHostLanguage> {
+        let text = serde_json::Value::from(self.text());
+        let query_type = self.query_type;
+        let selections = self.selections.written();
+        let content = format!(
+            "import {{ sendRequest }} from '../fetch';
+
+export const request = sendRequest({text}, '{query_type}', {selections:#});
+"
+        );
+        PluginFile::hashed(
+            format!("requests/{query_type}").as_str(),
+            TypeScriptArtifact(content),
+        )
+    }
+}
+
+impl Selections {
+    fn text(&self) -> String {
+        self.0
+            .iter()
+            .map(|(field, link)| {
+                let link = link.as_ref().map_or_default(|link| {
+                    let selections = link.selections.text();
+                    if selections.is_empty() {
+                        " { id }".to_owned()
+                    } else {
+                        format!(" {{ id {selections} }}")
+                    }
+                });
+                format!("{}{link}", field.text())
+            })
+            .collect::<Vec<_>>()
+            .join(" ")
+    }
+
+    /// The `Selection`s of `fetch.ts`.
+    fn written(&self) -> serde_json::Value {
+        self.0
+            .iter()
+            .map(|(field, link)| {
+                json!({
+                    "responseKey": field.response_key(),
+                    "field": field.name,
+                    "args": field.arguments,
+                    "link": link.as_ref().map(|link| {
+                        json!({ "type": link.object, "selections": link.selections.written() })
+                    }),
+                })
+            })
+            .collect()
+    }
+}
+
+impl SelectedField {
+    /// Two selections of a field with different arguments need two keys.
+    fn response_key(&self) -> String {
+        std::iter::once(self.name.to_string())
+            .chain(self.arguments.iter().map(|(_, index)| index.to_string()))
+            .collect::<Vec<_>>()
+            .join("__")
+    }
+
+    fn text(&self) -> String {
+        if self.arguments.is_empty() {
+            return self.name.to_string();
+        }
+        let arguments = self
+            .arguments
+            .iter()
+            .map(|(name, index)| format!("{name}: ${index}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("{}: {}({arguments})", self.response_key(), self.name)
+    }
+}
+
+/// The request for the plan `root` of a `fn`. `None` if neither this plan nor a
+/// plan that it reaches constructs a field of the query type.
+pub(crate) fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    root: &LoadablePlanKey,
+) -> DiagnosticResult<Option<Request>> {
+    let plans = reached_plans(db, client, root.clone()).clone_err()?;
+    let query_type = query_type(db, client, config).dereference();
+    let mut builder = RequestBuilder {
+        db,
+        client,
+        config,
+        plans,
+        path: Vec::new(),
+        variables: Vec::new(),
+    };
+    let mut selections = Selections::default();
+    (0..plans.len())
+        .try_for_each(|index| builder.select(*ROOT, PlanIndex(index), &mut selections))?;
+    (!selections.0.is_empty())
+        .to_option()
+        .map(|()| Request {
+            query_type,
+            variables: builder.variables,
+            selections,
+        })
+        .wrap_ok()
+}
+
+struct RequestBuilder<'a, TProfile: CompilationProfile> {
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    config: &'a GraphQLConfig,
+    plans: &'a [ReachedPlan],
+    /// The plans that contain the current one.
+    path: Vec<&'a LoadablePlanKey>,
+    variables: Vec<RequestVariable>,
+}
+
+impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
+    RequestBuilder<'_, TProfile>
+{
+    /// Adds the GraphQL fields that `plan` selects on `entity`. A plan can
+    /// reach itself, but a GraphQL query cannot, so nothing is added for a plan
+    /// inside an equal one.
+    fn select(
+        &mut self,
+        entity: EntityName,
+        plan: PlanIndex,
+        mutable_selections: &mut Selections,
+    ) -> DiagnosticResult<()> {
+        let plan = self.plans[plan.0].reference();
+        if self.path.contains(&plan.key.reference()) {
+            return ().wrap_ok();
+        }
+        self.path.push(plan.key.reference());
+        plan.steps(self.db, self.client)?
+            .try_for_each(|(step, nested)| match (step, nested) {
+                (PlanStep::Field(step), nested) => {
+                    self.select_field(entity, step, nested, mutable_selections)
+                }
+                (PlanStep::Variant(_), Some(nested)) => {
+                    self.select(entity, nested, mutable_selections)
+                }
+                (PlanStep::Variant(_) | PlanStep::SelectionSet(_) | PlanStep::Loadable(_), _) => {
+                    ().wrap_ok()
+                }
+            })?;
+        self.path.pop();
+        ().wrap_ok()
+    }
+
+    fn select_field(
+        &mut self,
+        entity: EntityName,
+        step: &ExecutionPlanStep,
+        nested: Option<PlanIndex>,
+        mutable_selections: &mut Selections,
+    ) -> DiagnosticResult<()> {
+        let Self {
+            db, client, config, ..
+        } = self;
+        let (owner, name) = (step.field.entity(), step.field.selectable);
+        if owner != FieldOwner::Entity(entity) {
+            return ().wrap_ok();
+        }
+        let Some((_, field)) = defined_field(db, client.dereference(), config, entity, name) else {
+            return ().wrap_ok();
+        };
+        let link = linked_object(db, client.dereference(), config, field.type_.reference());
+        let arguments = field
+            .arguments
+            .iter()
+            .zip(step.arguments.reference())
+            .map(|(argument, value)| {
+                (
+                    argument.name,
+                    self.variable(value, argument.type_.reference()),
+                )
+            })
+            .collect();
+        let selected = mutable_selections
+            .0
+            .entry(SelectedField { name, arguments })
+            .or_insert_with(|| {
+                link.map(|object| LinkedSelections {
+                    object,
+                    selections: Selections::default(),
+                })
+            });
+        if let (Some(link), Some(nested)) = (selected, nested) {
+            self.select(link.object, nested, &mut link.selections)?;
+        }
+        ().wrap_ok()
+    }
+
+    fn variable(
+        &mut self,
+        value: &ArgumentValue<LocalOrGlobal>,
+        type_: &GraphQLType,
+    ) -> VariableIndex {
+        let index = self
+            .variables
+            .iter()
+            .position(|variable| variable.value == *value && variable.type_ == *type_);
+        VariableIndex(index.unwrap_or_else(|| {
+            self.variables.push(RequestVariable {
+                value: value.clone(),
+                type_: type_.clone(),
+            });
+            self.variables.len() - 1
+        }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use isograph_compiler::HostLanguage;
+    use isograph_extract_typescript::TypeScriptHostLanguage;
+    use prelude::Postfix;
+
+    use crate::tests::{CLIENT, project, write};
+
+    /// The text of each request of a project with `source` in a file.
+    fn texts(source: &str) -> Vec<String> {
+        let mut db = project();
+        write(
+            &mut db,
+            "schema.graphql",
+            "type Query { pet(id: ID!): Pet! } type Pet { id: ID! name: String! friend: Pet! }",
+        );
+        write(&mut db, "src/a.ts", source);
+        let mut texts = TypeScriptHostLanguage::generate_artifacts(db.reference(), CLIENT)
+            .expect("the literals have no error")
+            .into_iter()
+            .filter_map(|(_, file)| file.split_once("sendRequest(\"")?.1.split_once('"'))
+            .map(|(text, _)| text.to_owned())
+            .collect::<Vec<_>>();
+        texts.sort();
+        texts
+    }
+
+    #[test]
+    fn a_request_has_a_field_once_for_each_set_of_arguments() {
+        let source = r#"
+export const Page = iso(`field Root.Page {
+  a: pet("1") { name }
+  b: pet("1") { friend { id } }
+  c: pet("2") { name }
+}`)(() => null);
+iso(`fn() => Page`);
+"#;
+        assert_eq!(
+            texts(source),
+            ["query ($v0: ID!, $v1: ID!) { \
+              pet__v0: pet(id: $v0) { id friend { id } name } \
+              pet__v1: pet(id: $v1) { id name } }"]
+        );
+    }
+
+    #[test]
+    fn a_nested_fn_has_a_request_of_its_own() {
+        let source = r#"
+export const Page = iso(`field Root.Page {
+  pet("1") { name }
+  load: fn(id: String) => pet(id) { friend { id } }
+}`)(() => null);
+iso(`fn() => Page`);
+"#;
+        assert_eq!(
+            texts(source),
+            [
+                "query ($v0: ID!) { pet__v0: pet(id: $v0) { id friend { id } } }",
+                "query ($v0: ID!) { pet__v0: pet(id: $v0) { id name } }",
+            ]
+        );
+    }
+}

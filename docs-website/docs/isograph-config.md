@@ -71,14 +71,31 @@ This plugin reads a GraphQL schema and reports the first syntax error of each de
 
 It does not define a field of any other type, or a field with an argument that is not made of these scalars, yet.
 
-The value of each field is a `ReadonlyCell<PromiseWrapper<...>>`, which reads from the global `graphqlStore`. It is pending until the store has a value, and a later value reaches the components that read the field. The file `__isograph/plugins/graphql/store.ts` exports `createGraphQLStore`. The plugin does not send requests yet, so your code writes the values into the store. The value of an object is its ID:
+The value of each field is a `ReadonlyCell<PromiseWrapper<...>>`, which reads from the global `graphqlStore`. It is pending until the store has a value, and a later value reaches the components that read the field. The file `__isograph/plugins/graphql/store.ts` exports `createGraphQLStore`. A call of a `fn` that constructs a field of the query type sends one request for the GraphQL fields that the call constructs. It calls the global `graphqlFetch` with the text and the variables, and writes the response into the store. If the request fails, each of its fields that has no value throws the error, until the next request for that field. The app passes both globals:
 
 ```ts
 const graphqlStore = createGraphQLStore();
-graphqlStore.cell('Query', null, 'vicePresident', { id: '3' }).write('3');
-graphqlStore.cell('VicePresident', '3', 'name', {}).write('Aaron Burr');
-graphqlStore.cell('VicePresident', '3', 'nickname', {}).write(null);
+const graphqlFetch: GraphQLFetch = (query, variables) =>
+  fetch('/graphql', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ query, variables }),
+  }).then((response) => response.json());
+
+const [Page, cleanup] = iso(`fn(id: String) => VicePresidentsPage(id)`)(
+  { graphqlStore, graphqlFetch },
+  '3',
+);
 ```
+
+A nested `fn` [captures](./loadable-fields.md) a field that the enclosing selection set selects with the same arguments and the same selection set. In `field Root.Page { vicePresidents { name }, refresh: fn() => vicePresidents { name } }`, a call of `refresh` therefore sends no request and does not fetch again.
+
+The plugin does not support every selection yet. A page waits forever for a field of the schema that no request contains, and the compiler reports no error. This happens in these cases:
+
+- A field that is not from the plugin leads to an object of the schema. No query contains the fields of that object, also if the field is selected inside a query.
+- A nested `fn` is on another type than `Root`. It sends no request.
+- A component contains itself through a link, such as `field Person.Tree { name, friend { Tree } }`. The query covers one level: it has the fields of the person, and only the ID of the friend.
+- Another request changes a link to an object, or adds an object to a list, without the fields that a mounted page reads from that object.
 
 This is a config with the plugin:
 

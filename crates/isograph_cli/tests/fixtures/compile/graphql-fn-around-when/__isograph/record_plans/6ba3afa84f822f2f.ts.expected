@@ -7,11 +7,46 @@ import type {
 import { readFields } from '@isograph/runtime';
 import { Page as Root__Page__resolver } from '../../src/page.ts';
 import { Query$pet as Root__pet__resolver } from '../plugins/graphql/Query$fields';
+import { request } from '../plugins/graphql/requests/Query_6e0f489a0997bf92';
 import record_plan__21fdbd3a2c18f76f from './21fdbd3a2c18f76f';
 
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
+    {
+      kind: 'ConstructDisposableOpaqueField',
+      field: request,
+      selfKey: null,
+      args: [
+        [
+          'variables',
+          {
+            kind: 'List',
+            value: [
+              {
+                kind: 'Variable',
+                index: 0 as VariableIndex,
+              },
+            ],
+          },
+        ],
+        [
+          'graphqlFetch',
+          {
+            kind: 'Global',
+            name: 'graphqlFetch',
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
     {
       kind: 'ConstructField',
       field: Root__pet__resolver,
@@ -51,7 +86,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: [
         {
           alias: 'pet' as SelectionName,
-          valueIndex: 0 as ValueIndex,
+          valueIndex: 1 as ValueIndex,
         },
       ],
     },
@@ -60,7 +95,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 1 as ValueIndex,
+        valueIndex: 2 as ValueIndex,
       },
     ]),
   ],

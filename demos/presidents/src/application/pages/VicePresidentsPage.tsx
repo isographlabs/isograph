@@ -3,6 +3,7 @@ import { readPromise } from '@isograph/runtime';
 import { Suspense } from 'react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
+import { ErrorBoundary } from '../components/ErrorBoundary';
 
 export const VicePresidentsPage = iso(`
   field Root.VicePresidentsPage(id: String) {
@@ -49,13 +50,32 @@ export const VicePresidentsPage = iso(`
     );
   }
 
-  return function VicePresidentsPageComponent() {
+  return function VicePresidentsPageComponent({
+    onRetry,
+  }: {
+    /**
+     * Loads the page again, because each call of its top-level `fn` sends a
+     * request.
+     */
+    readonly onRetry: () => void;
+  }) {
     return (
       <main>
         <h2 className="headline">Vice presidents</h2>
-        <Suspense fallback={<p className="blank">Loading…</p>}>
-          <Content />
-        </Suspense>
+        <ErrorBoundary
+          fallback={() => (
+            <div className="next-page">
+              <p>The vice presidents did not load.</p>
+              <button type="button" className="step" onClick={onRetry}>
+                Retry
+              </button>
+            </div>
+          )}
+        >
+          <Suspense fallback={<p className="blank">Loading…</p>}>
+            <Content />
+          </Suspense>
+        </ErrorBoundary>
       </main>
     );
   };

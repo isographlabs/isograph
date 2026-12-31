@@ -10,9 +10,16 @@ import {
 } from '@isograph/runtime';
 import type { Option } from '../../types';
 
-/** The value is pending until the first `write`. */
+/** The value is pending until the first write. */
 type StoreCell = ReadonlyCell<PromiseWrapper<unknown>> & {
   readonly write: (value: unknown) => void;
+  /**
+   * If the value is pending, each reader throws `error` until the next `write`
+   * or `clearError`.
+   */
+  readonly writeError: (error: unknown) => void;
+  /** The value is pending again if the cell has an error. */
+  readonly clearError: () => void;
 };
 
 export type GraphQLStore = {
@@ -46,26 +53,37 @@ function createCell<T>(initial: T): Cell<T> {
   };
 }
 
-function createStoreCell(): StoreCell {
+function createPending() {
   let resolve: (value: unknown) => void = () => {};
-  const first: {
+  let reject: (error: unknown) => void = () => {};
+  const wrapper: {
     readonly promise: Promise<unknown>;
-    result: Result<unknown, never> | null;
+    result: Result<unknown, unknown> | null;
   } = {
-    promise: new Promise((resolvePromise) => {
+    promise: new Promise((resolvePromise, rejectPromise) => {
       resolve = resolvePromise;
+      reject = rejectPromise;
     }),
     result: null,
   };
-  const { getUnsafe, set, subscribe } =
-    createCell<PromiseWrapper<unknown>>(first);
+  // An error that nobody reads is not an unhandled rejection.
+  wrapper.promise.catch(() => {});
+  return { wrapper, resolve, reject };
+}
+
+function createStoreCell(): StoreCell {
+  let last = createPending();
+  const { getUnsafe, set, subscribe } = createCell<PromiseWrapper<unknown>>(
+    last.wrapper,
+  );
   return {
     getUnsafe,
     subscribe,
     write: (value) => {
-      if (first.result == null) {
+      const { wrapper, resolve } = last;
+      if (wrapper.result == null) {
         // The promise tells the readers, so the cell keeps this wrapper.
-        first.result = { kind: 'Ok', value };
+        wrapper.result = { kind: 'Ok', value };
         resolve(value);
       } else {
         const next = wrapResolvedValue(value);
@@ -73,6 +91,19 @@ function createStoreCell(): StoreCell {
         if (JSON.stringify(next.result) !== JSON.stringify(result)) {
           set(next);
         }
+      }
+    },
+    writeError: (error) => {
+      const { wrapper, reject } = last;
+      if (wrapper.result == null) {
+        wrapper.result = { kind: 'Err', error };
+        reject(error);
+      }
+    },
+    clearError: () => {
+      if (getUnsafe().result?.kind === 'Err') {
+        last = createPending();
+        set(last.wrapper);
       }
     },
   };

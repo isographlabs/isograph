@@ -43,7 +43,7 @@ export function fetchDisposable<T>(
       ended = true;
       try {
         // One request in ten fails, to show “Try again” and “Retry”.
-        const canFail = /^\/(fun-fact|facts)\?|[?&]after=/.test(url);
+        const canFail = /^\/(fun-fact|facts|graphql)\?|[?&]after=/.test(url);
         if (canFail && Math.random() < 0.1) {
           throw new Error('The request failed.');
         }

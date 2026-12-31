@@ -851,6 +851,7 @@ name = "graphql_plugin"
 version = "0.5.3"
 dependencies = [
  "common_lang_types",
+ "derive_more",
  "graphql_schema_parser",
  "intern",
  "iso_types",
@@ -860,7 +861,9 @@ dependencies = [
  "pico_macros",
  "prelude",
  "serde",
+ "serde_json",
  "span",
+ "strum",
  "tracing",
  "typescript_artifacts",
 ]

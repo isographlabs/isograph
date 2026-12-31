@@ -121,7 +121,7 @@ Nothing in the model is "valid" or "invalid" as a whole, and no part of the comp
 
 ## Execution, fetching and hoisting
 
-This section records a direction. Only the first subsection and the steps that a plugin [adds to a plan](#fn) are implemented.
+This section records a direction. Only the first subsection, the steps that a plugin [adds to a plan](#fn) and the hoisted requests of the plugin `graphql` are implemented.
 
 ### The default: a field fetches for itself
 
@@ -144,7 +144,7 @@ GraphQL is one case. A GraphQL plugin adds, at compile time, a step before the s
 
 - Hoisting does not depend on GraphQL. A REST layer could hoist several requests into one call to a batch endpoint.
 - Hoisting is per field. Under one `fn` literal, `currentUser` can be hoisted while `otherField` still fetches for itself.
-- The core still has no network protocol. A plugin can [add the hoisted step to the plan](#fn). The plugin reads the plan, computes what the step needs, such as query text, and passes it as an argument of the step.
+- The core still has no network protocol. A plugin can [add the hoisted step to the plan](#fn). The plugin reads the plan and computes what the step needs. The plugin `graphql` writes the query text into a generated file, and the step calls the function of this file.
 
 ### Subscriptions and refetching
 

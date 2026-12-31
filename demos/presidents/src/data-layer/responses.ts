@@ -1271,6 +1271,14 @@ const nixon = {
   ],
 };
 
+const johnAdams = { id: '1', name: 'John Adams', nickname: 'His Rotundity' };
+const thomasJefferson = {
+  id: '2',
+  name: 'Thomas Jefferson',
+  nickname: 'Long Tom',
+};
+const aaronBurr = { id: '3', name: 'Aaron Burr', nickname: null };
+
 export const responses: Readonly<Record<string, unknown>> = {
   '/terms/1': some(term1),
   '/terms/2': some(term2),
@@ -1738,4 +1746,13 @@ export const responses: Readonly<Record<string, unknown>> = {
     birthplace: 'Yorba Linda, California',
     funFact: 'Richard Nixon was the first president to visit Israel.',
   },
+  '/graphql?query=query ($v0: ID!, $v1: Int!) { firstVicePresident { id name nickname } vicePresident__v0: vicePresident(id: $v0) { id name nickname } vicePresidentCount__v1: vicePresidentCount(until: $v1) vicePresidents { id name nickname } }&variables={"v0":"3","v1":1805}':
+    {
+      data: {
+        firstVicePresident: johnAdams,
+        vicePresident__v0: aaronBurr,
+        vicePresidentCount__v1: 3,
+        vicePresidents: [johnAdams, thomasJefferson, aaronBurr],
+      },
+    },
 };

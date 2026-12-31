@@ -6,6 +6,7 @@ __isograph/entities/Root/fields/favoritePet/param_type.ts
 __isograph/iso.ts
 __isograph/loadables/7dcb5122cc1a4012/loadable.ts
 __isograph/plugins/graphql/Pet$fields.ts
+__isograph/plugins/graphql/fetch.ts
 __isograph/plugins/graphql/store.ts
 __isograph/record_plans/c560dbc32f295dae.ts
 __isograph/sources/built_ins.iso

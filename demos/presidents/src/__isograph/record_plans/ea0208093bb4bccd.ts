@@ -25,11 +25,50 @@ import {
   VicePresident$name as VicePresident__name__resolver,
   VicePresident$nickname as VicePresident__nickname__resolver,
 } from '../plugins/graphql/VicePresident$fields';
+import { request } from '../plugins/graphql/requests/Query_9da42e330892f675';
 import { log } from '../plugins/test/functions/log_6a13bf395934c728';
 
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
+    {
+      kind: 'ConstructDisposableOpaqueField',
+      field: request,
+      selfKey: null,
+      args: [
+        [
+          'variables',
+          {
+            kind: 'List',
+            value: [
+              {
+                kind: 'Variable',
+                index: 0 as VariableIndex,
+              },
+              {
+                kind: 'Literal',
+                value: 1805,
+              },
+            ],
+          },
+        ],
+        [
+          'graphqlFetch',
+          {
+            kind: 'Global',
+            name: 'graphqlFetch',
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
     {
       kind: 'ConstructDisposableOpaqueField',
       field: log,
@@ -138,19 +177,19 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: [
         {
           alias: 'firstVicePresident' as SelectionName,
-          valueIndex: 1 as ValueIndex,
-        },
-        {
-          alias: 'vicePresident' as SelectionName,
           valueIndex: 2 as ValueIndex,
         },
         {
-          alias: 'vicePresidentCount' as SelectionName,
+          alias: 'vicePresident' as SelectionName,
           valueIndex: 3 as ValueIndex,
         },
         {
-          alias: 'vicePresidents' as SelectionName,
+          alias: 'vicePresidentCount' as SelectionName,
           valueIndex: 4 as ValueIndex,
+        },
+        {
+          alias: 'vicePresidents' as SelectionName,
+          valueIndex: 5 as ValueIndex,
         },
       ],
     },
@@ -181,7 +220,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: [
         {
           alias: 'value' as SelectionName,
-          valueIndex: 5 as ValueIndex,
+          valueIndex: 6 as ValueIndex,
         },
       ],
     },
@@ -190,7 +229,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 5 as ValueIndex,
+        valueIndex: 6 as ValueIndex,
       },
     ]),
   ],

@@ -1,115 +1,138 @@
 # GraphQL requests and the store
 
-The GraphQL fetch and the GraphQL store are globals that the app provides. The plugin adds one step to the plan of a `fn`, and the step fetches what the store lacks. Only the interface for added steps is built.
+The first step of a `fn` that constructs a field of the query type sends one request for the GraphQL fields that the `fn` constructs, and writes the response into a store. Each GraphQL field reads from that store. The app provides the store and the function that sends a request as the globals `graphqlStore` and `graphqlFetch`. The compiler knows only fields, steps and globals. The runtime has no code for GraphQL.
 
 ## What the author and the app write
 
+```graphql
+type Query { vicePresident(id: ID!): VicePresident }
+type VicePresident { id: ID!  name: String!  nickname: String }
+```
+
 ```tsx
-export const Foo = iso(`field Root.Foo { currentUser { name, email } }`)(({ data }) => () => {
-  const { name, email } = readPromise(useCell(data).currentUser);
-  return <p>{readPromise(useCell(name))} {readPromise(useCell(email))}</p>;
+export const VicePresidentPage = iso(`
+  field Root.VicePresidentPage(id: String) {
+    vicePresident(id) { when Some { name, nickname } }
+  }
+`)(({ data }) => () => {
+  const found = readPromise(useCell(useCell(data).vicePresident)).Some;
+  return found == null ? 'nobody' : <Name name={found.name} />;
 });
+const Name = ({ name }: { name: ReadonlyCell<PromiseWrapper<string>> }) => readPromise(useCell(name));
+
 // the app
-const graphqlFetch: GraphQLFetch = ({ text, variables }) =>
-  fetch(url, { method: 'POST', headers, body: JSON.stringify({ query: text, variables }) }).then((response) => response.json());
-iso(`fn() => Foo`)({ graphqlStore: createGraphQLStore(), graphqlFetch });
+const graphqlStore = createGraphQLStore();
+const graphqlFetch: GraphQLFetch = (query, variables) =>
+  fetch('/graphql', { method: 'POST', headers, body: JSON.stringify({ query, variables }) }).then((response) => response.json());
+iso(`fn(id: String) => VicePresidentPage(id)`)({ graphqlStore, graphqlFetch }, '3');
 ```
 
-- The author writes no request. The fields of the query type are fields on `Root`. `name` and `email` are each a cell, and a read suspends while the store has no value.
-- `fn`s that receive one store share it, which is the normalized cache. A `fn` with a store of its own shares nothing.
-- On login the app starts its pages with a new store. With the old store, the check finds the `currentUser` of the old login and sends nothing.
+- The value of `vicePresident`, `name` and `nickname` is a cell of a promise wrapper. A component that reads it suspends until the store has the value, and renders again when the store gets another value.
+- The value of `name` is a `string`, and the value of `nickname` is an `Option<string>`, because the schema has `String` without `!`.
+- Two top-level `fn`s that receive the same store share its values. On login, the app starts its pages with a new store.
 
-## What the plugin declares
-
-The plugin makes these from the schema and returns them as Rust values, not as iso text. The comment names the function of the library and its constant.
-
-```iso
-struct User { id: String @id }
-field Root.currentUser(graphqlStore: GraphQLStore @global) to User          // readLink({ field: 'currentUser', kinds: null })
-field User.name(graphqlStore: GraphQLStore @global)                         // readScalar('name')
-field User.email(graphqlStore: GraphQLStore @global)                        // readScalar('email')
-field User.bestFriend(graphqlStore: GraphQLStore @global) to Option<User>   // readOptionalLink({ field: 'bestFriend', kinds: null })
-```
-
-- The plugin also declares the entities `GraphQLStore`, `GraphQLFetch` and `GraphQLVariables` and names the type that the library exports for each. The generator prints the import, so the plugin writes no TypeScript and the author declares nothing.
-- For a field, the plugin names a function of the library and gives it a constant, which is `ProvidedField.constant` in `graphql-plugin.md`, and the generator prints the import and the call. The constant of a scalar is the name of the field in the schema and not its iso name, because the two can differ (`a_`, `true_`).
-- The constant of a link is `{ field, kinds }`, where `field` is that name. For a link to an interface or a union, `kinds` maps the `__typename` of each object type to the `kind` of its variant, such as `{ Pet: 'SearchResult.Pet', Person: 'SearchResult.Person' }`. `selectVariant` compares `kind` with `<iso enum>.<iso variant>`, and the store holds only the names of the schema. For a link to an object type, `kinds` is `null`.
-
-## The store, v0
+## The store
 
 ```ts
-// from libs/isograph-graphql/src/store.ts
+// crates/graphql_plugin/src/store.ts, which the compiler copies to __isograph/plugins/graphql/store.ts
+type StoreCell = ReadonlyCell<PromiseWrapper<unknown>> & {
+  readonly write: (value: unknown) => void;
+  /** If the value is pending, each reader throws `error` until the next `write` or `clearError`. */
+  readonly writeError: (error: unknown) => void;
+  /** The value is pending again if the cell has an error. */
+  readonly clearError: () => void;
+};
 export type GraphQLStore = {
-  /** Gets or creates the cell of one field of one record. The cell is pending until the field is written. */
-  readonly cell: (record: string, field: string, args: unknown) => Cell<PromiseWrapper<unknown>>;
+  readonly cell: (type: string, id: string | null, field: string, args: { readonly [argument: string]: unknown }) => StoreCell;
 };
 export function createGraphQLStore(): GraphQLStore;
-export type GraphQLFetch = (request: { readonly text: string; readonly variables: { readonly [name: string]: unknown } }) => Promise<unknown>;
 ```
 
-- The store is get or create. It never removes a cell, and it has no garbage collection. A write sets the cell of each field that it has a value for. The store keeps what it is given and judges nothing.
-- A cell that a read created holds a pending `PromiseWrapper`. The first write resolves the promise of that wrapper and sets the cell to a resolved wrapper, so a reader that suspended continues and a subscriber receives the value. A later write sets the cell to a new resolved wrapper.
-- The key of a record whose type has `id: String @id` is the ID. `Root` has one fixed key. The key of any other record is made from the key of its parent, the field, its arguments and its position in a list.
-- The value of a link is the key of the record and its `__typename`.
+- The store has one cell for each field of each object, with the arguments of the field. The key of an object is its type and its ID. The query type has the ID `null`.
+- `GraphQLStore` is an opaque type of the plugin. `Plugin::entity` returns the file `store.ts` and the type that it exports, so a field can have the global parameter `graphqlStore: GraphQLStore`.
+- `cell` creates the cell if the store does not have it. A cell is pending until its first write.
+- A value is what the server sent, also `null`. The value of a link is the ID of the object, `null`, or a list of IDs. The function of a field makes an `Option` from it.
+- A link follows its value. If the ID changes, the selection set is constructed for the new object, and then the cleanup of the previous one runs.
+- The store never removes a cell.
 
-## The step that the plugin adds (needs approval)
-
-The step is a field that the plugin declares without a constant, with ordinary `@global` parameters and one parameter for the variables of the `fn`.
-
-```iso
-field Root.checkOrFetch(graphqlStore: GraphQLStore @global, graphqlFetch: GraphQLFetch @global, variables: GraphQLVariables) @provided @disposable
-```
-
-For the plan of `fn() => Foo`, the plugin returns one `Addition` to the plan of the `fn`. Its step constructs this field with the operation as the constant and one argument, which is the list of the variables of the `fn` that the request uses. Its index is 0, so the step runs before the functions of the fields. The value of the `fn` does not change, and no field reads the value of the step.
+## The step
 
 ```ts
-// generated in the record plan of the `fn`, with an existing kind of step
-{ kind: 'ConstructDisposableOpaqueField', field: checkOrFetch(operation), selfKey: null, data: null,
-  args: [['graphqlStore', { kind: 'Global', name: 'graphqlStore' }], ['graphqlFetch', { kind: 'Global', name: 'graphqlFetch' }], ['variables', { kind: 'List', value: [] }]] },
-// operation = { text: 'query { currentUser { __typename id name email } }', typesWithId: ['User'], normalizationAst: [{ kind: 'Linked', field: 'currentUser', selections: [/* id, name, email */] }] }
-// for `fn(id: String) => pet(id) { … }`, the argument is { kind: 'List', value: [{ kind: 'Variable', index: 0 as VariableIndex }] }
+// crates/graphql_plugin/src/fetch.ts
+export type GraphQLFetch = (text: string, variables: { readonly [name: string]: unknown }) => Promise<unknown>;
 ```
 
-- `checkOrFetch` walks the normalization AST from `Root` through the store, as the `DataChecker` upstream does. It looks below a link only if the store holds a record for that link, and at nothing below a link whose value is `None` or an error. If the store has a value for each field that this walk reaches, it does nothing. A link without a value counts as a missing field. Otherwise it calls `graphqlFetch` and writes `data` of the answer into the store, through the same AST, in one write. Its cleanup drops an answer that has not arrived.
-- The plugin makes the text and the normalization AST. The text has `__typename` in the selection set of every link, and `id` where the type has `@id`.
-- A node of the AST is `Scalar`, `Linked` or `InlineFragment`. `{ kind: 'InlineFragment', type: 'Pet', selections }` holds what `when Pet { … }` selects under a link to an interface or a union. The check and the write apply it only to a record whose `__typename` is `Pet`. A flat list would make the check find the fields of the other variants missing, and send a request, on every run.
-- The operation has `typesWithId`, the names of the object types with `@id` that it reaches. The write uses the `id` of a record in the answer as its key only if its `__typename` is in that list. A type without `@id` can have a field `id`, and that `id` is not a key.
-- The variables of the request are made from the variables of the `fn`, and they are not the same values. An enum value becomes its name in the schema, the keys of an input object become their names in the schema, and `None` becomes `null`. A variable of the `fn` that is passed where the schema wants an `ID!` and where it wants a `String!` becomes two variables of the request. The step receives the variables of the `fn` that the request uses in its argument `variables`, a list. `checkOrFetch` has one declaration and each `fn` has its own number of variables, so one parameter holds them all. Two texts with other names for their variables share one plan, so the operation refers to a variable of the `fn` by its position in that list, and says for each variable of the request which position it is made from and how. Each step of the plan has the arguments of its selection, in which a variable is also a position.
-- Each plugin receives the plan of the `fn` as the author wrote it, with the fields of the author and of every plugin, and with no step that a plugin added. A plugin returns only steps to add. Core keeps them in the memo `plugin_additions`, with the key `LoadablePlanKey`. The types of this interface are `Plugin::additions` and `Addition` in `crates/isograph_compiler/src/plugin.rs`.
-- The globals of the added field count as globals of the `fn`, and of each `fn` whose plan reaches that `fn`, so TypeScript requires `graphqlFetch` where the app starts a page, also if only a `fn` below the page has a step.
-- The plugin reports an error for two selections whose fields would wait forever: a `fn` in a selection set on a record other than `Root`, whose request would need a field of `Root` that returns the record, such as `node(id)`, and a field of the plugin on a record that an author's field supplied, which the check does not reach.
+The plugin adds one step to each plan of a `fn` that constructs a field of the query type, in the plan itself or in a nested plan. The step is the first one of the plan. The compiler calls `Plugin::additions` with the key of the plan, and the plugin returns:
 
-## What the functions of the fields do
-
-- `readScalar('name')` gets or creates the cell of `name` of the record in the store and returns it. For a type with `@id`, `self` is the ID, as today. For a type without `@id`, `self` is the record, and the record holds its store key.
-- `readLink('currentUser')` gets or creates the cell of the link and waits for the value of that link only. When the link has its first value, the selection set under it is applied to the record, and the reader's `PromiseWrapper` resolves. The record is `{ id }` for a type with an ID and an object with the store key for a type without one. For an interface or a union it is `{ kind, value }`, where `kind` is the entry of `kinds` for the `__typename` in the value of the link.
-- Every link waits, also a link below `Root` such as `bestFriend`. A link that changes later is not followed in v0. `readOptionalLink` resolves with `None` when the link is `null`, and a link to a list resolves with its records in the same way, once.
-- An answer with `errors` is a failed request, and nothing of its `data` is written. Its error is `new Error('The GraphQL request failed.', { cause })`, where `cause` is the `errors` of the answer. If the promise of `graphqlFetch` rejects, the error is the reason. After a failed request, `checkOrFetch` writes the error as the value of each field of its request that the store lacks and that it reaches through the links that exist. A cell that waits then holds a rejected `PromiseWrapper`, and a link that waits rejects, so nothing below it is constructed. The store keeps the error as it keeps a value, so a later check finds the field present and sends nothing.
-- A `fn` in a selection set has a plan of its own, so it has a step of its own, which runs at each call with the variables that it captured and the arguments of the call. On `Root`, its request starts at `Root`.
-
-```text
-PageA selects currentUser { name }. PageB selects currentUser { name, email }.
-One store: PageA sends its request. The check of PageB finds no `email` and sends its request. PageB shows `name` at once, and `email` suspends until the answer. If the name is new, both pages show it. PageB again: the check finds every field and sends nothing.
+```rust
+// shortened
+let file = PluginFile::hashed("requests/Query", TypeScriptArtifact(/* the text of the file below */));
+WithFiles {
+    value: vec![Addition {
+        plan: PlanIndex(0),
+        index: StepIndex(0),
+        step: PluginStep {
+            function: file.export("request"),
+            directive_set: SelectableDeclarationDirectiveSet::Disposable(DisposableDirectiveSet::default()),
+            arguments: ("variables", ArgumentValue::List(/* the value of each variable of the request */)),
+            globals: [("graphqlStore", "GraphQLStore"), ("graphqlFetch", "GraphQLFetch")],
+        },
+    }],
+    files: vec![file, /* `fetch.ts` */],
+}
 ```
 
-## Pull requests
+The step is not a field, so no selection can contain it. `GraphQLFetch` is an opaque type of the plugin, like `GraphQLStore`. The app has to pass both globals to each top-level `fn` if its plan, or the plan of a nested `fn` that it reaches, has the step. The plugin generates the file of the function. Its name is the type of the object that has the fields. The compiler adds a hash of the content:
 
-1. `ProvidedField` has `constant`, `provided_function` returns it, the generator prints the call, and core reports a selection of a field without a constant.
-2. The package `@isograph/graphql` has the store, `checkOrFetch` and the functions of the fields (#2332).
-3. The crate `graphql_plugin` returns the declarations with their constants, the entities of the two globals and of the variables, and the step.
-4. The pages of `demos/pets` run, with one store for all routes or with a store for each.
+```ts
+// __isograph/plugins/graphql/requests/Query_<hash>.ts, shortened
+export const request = sendRequest(
+  'query ($v0: ID!) { vicePresident__v0: vicePresident(id: $v0) { id name nickname } }',
+  'Query',
+  [{ responseKey: 'vicePresident__v0', field: 'vicePresident', args: [['id', 0]], link: { type: 'VicePresident', selections: [/* name, nickname */] } }],
+);
+```
 
-## Open
+```ts
+// the first step of the generated plan of the top-level `fn`, shortened
+{
+  kind: 'ConstructDisposableOpaqueField',
+  field: request,
+  args: [
+    ['variables', { kind: 'List', value: [{ kind: 'Variable', index: 0 }] }],
+    ['graphqlFetch', { kind: 'Global', name: 'graphqlFetch' }],
+    ['graphqlStore', { kind: 'Global', name: 'graphqlStore' }],
+  ],
+}
+```
 
-- The declared type of a scalar field. Its reader gets a cell of a `PromiseWrapper` of a `String`, and no declaration says that yet. `graphql-plugin.md` declares it as `to String`, and the step of a field with `to` needs a function that returns `mergedSelectionSet`, which `readScalar` does not.
-- How the write knows the type of a record and whether that type has `@id`. Answer: the text asks for `__typename` in the selection set of every link, and the operation has `typesWithId`. Cost: a longer text and longer answers, and one list in each operation.
-- What the error of an answer with `errors` is. Answer: an `Error` with the `errors` as its `cause`. Cost: a reader that shows the messages reads `cause`, which has the type `unknown`.
-- The type of the parameter `variables`, whose values have different types. Answer: the entity `GraphQLVariables`, for which the library exports `ReadonlyArray<unknown>`. Cost: one more entity, and nothing checks the types of the values.
-- A `ProvidedParameter` cannot say `@global`, which every field here needs. Answer: it gets `source: ParameterSource`, the enum of `iso_value_check` with `Caller` and `Global`. Cost: one member.
-- How the plugin reports its errors. Answer: `Plugin::additions` returns the error, and core reports it at each `fn` that has the plan. Today the compile fails with the error and does not show a `fn`. Cost: the error has no location inside the `fn`, and core needs the texts of a plan.
-- A list of records that can be `null`, such as `[Pet!]`, and a list whose records can be `null`, such as `[Pet]!`, have no function. Answer: `readNullableLinks`, `readOptionalLinks` and `readNullableOptionalLinks`, because the type of the value differs for each. Cost: six functions for links.
-- A link that changes after its first value. A page keeps the record that it first got. Loading a record again is also open, also after an error that the store keeps.
-- Request A fails while request B is in flight for the same link. A writes the error, the reader of B rejects, and the answer of B does not change that, because a link resolves once.
-- A selection that selects itself without an end has no finite text.
-- A record without an ID has one key for every answer. `latestPrice { ticker }` and `latestPrice { price }` from two requests put the ticker of one answer beside the price of another. An older answer that arrives late overwrites newer values.
-- Mutations. Nothing in this doc sends one or writes its answer.
+- The step always sends its request. It does not read the store first, and two steps do not share a request.
+- Each link in the text has `id`, because the store needs it for the key.
+- Each argument in the text is a variable, also when the author wrote a constant. One value that the schema wants as `ID!` in one place and as `String!` in another is two variables.
+- A field that is selected twice with the same arguments is in the text once. A field with arguments has an alias made of its variables, so the same field can be in the text with other arguments.
+- An `Option` in the variables is sent as its value or as `null`.
+- The step writes the fields of an object before the link to the object.
+- Nothing reads the value of the step. If its cleanup runs before the response arrives, nothing is written.
+- If the promise of `graphqlFetch` rejects, its reason is the error of the request. If the response has `errors`, the error is `new Error('The GraphQL request failed.', { cause: errors })`, and `data` is not written. The step writes the error into each field of the request that has no value and that it reaches from the query type through the links in the store. A field that has a value keeps it.
+- Before the step sends its request, each field of the request that has an error is pending again. A page that is opened again after a failed request therefore suspends until the new response arrives.
+- If a call made the error of a field pending again and is cleaned up before its response arrives, the field stays pending. A page that showed the error then waits until another request writes the field.
+- If a request fails while another one for the same field is running, and the field has no value, the field throws the error until the response of the other one arrives. An error boundary that already shows its fallback keeps it.
+- The last response that arrives decides the value of a field. If the response of an older call arrives after the one of a newer call, the store keeps the older value.
+- A nested `fn` has a plan of its own. If this plan constructs a field of the query type, it has a step of its own, which sends a request at each call.
+- A nested `fn` captures the value of a field that the enclosing selection set selects with equal arguments and an equal selection set, so its plan does not construct that field. In `field Root.Page { vicePresidents { name }, refresh: fn() => vicePresidents { name } }`, the plan of `refresh` has no step. A call of `refresh` returns the captured value, sends no request and does not fetch again.
+
+## What is not built
+
+A page waits forever for a field of the schema that no request contains. The compiler reports no error. This happens in these cases:
+
+- A field that is not from the plugin leads to an object of the schema. No query contains the fields of that object, also if the field is selected inside a query.
+- A nested `fn` is on another type than `Root`. It sends no request.
+- A component contains itself through a link, such as `field Person.Tree { name, friend { Tree } }`. The query covers one level: it has the fields of the person, and only the ID of the friend.
+- Another request changes a link to an object, or adds an object to a list, without the fields that a mounted page reads from that object.
+
+These parts do not exist either:
+
+- An end for objects that lead back to themselves. If the store has a person whose `friend` is the same person, the runtime constructs `Tree` again and again, and the page throws a `RangeError`.
+- Fields whose type is an object without an ID, a union, an interface, an enum, a custom scalar, or a list of objects that can be `null` or contain `null`.
+- Garbage collection of the store.
+- Mutations and subscriptions.

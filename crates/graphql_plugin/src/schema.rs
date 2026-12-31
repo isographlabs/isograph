@@ -29,15 +29,19 @@ pub(crate) struct ObjectFieldArgument {
 }
 
 /// `[Int!]` is `Nullable(List(NonNull(Named(Int))))`.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, strum::Display)]
 pub(crate) enum GraphQLType {
+    #[strum(to_string = "{0}!")]
     NonNull(NonNullType),
+    #[strum(to_string = "{0}")]
     Nullable(NonNullType),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, strum::Display)]
 pub(crate) enum NonNullType {
+    #[strum(to_string = "{0}")]
     Named(EntityName),
+    #[strum(to_string = "[{0}]")]
     List(Box<GraphQLType>),
 }
 

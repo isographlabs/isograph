@@ -2,16 +2,17 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use common_lang_types::{
-    Diagnostic, EntityName, FileSpan, RelativePathToSourceFile, SelectableName,
+    Diagnostic, DiagnosticResult, EntityName, FileSpan, RelativePathToSourceFile, SelectableName,
 };
 use graphql_schema_parser::ParsedSchema;
 use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::{ARRAY, BOOLEAN, EntityType, NUMBER, ROOT, STRING, option_type};
 use isograph_compiler::{
-    ClientId, CompilationProfile, EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter,
-    IsoType, IsographDb, ParameterSource, Plugin, PluginFile, SelectableDeclarationDirectiveSet,
-    Struct, WithFiles, string_type,
+    Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
+    EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, IsoType, IsographDb,
+    LoadablePlanKey, ParameterSource, PlanIndex, Plugin, PluginFile, PluginStep,
+    SelectableDeclarationDirectiveSet, StepIndex, Struct, WithFiles, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico_macros::memo;
@@ -19,8 +20,10 @@ use prelude::Postfix;
 use serde::Deserialize;
 use typescript_artifacts::TypeScriptArtifact;
 
+mod request;
 mod schema;
 
+use crate::request::request;
 use crate::schema::{
     GraphQLType, NonNullType, ObjectField, has_id, object_field, object_fields, object_names,
     parsed_schema, query_type,
@@ -28,6 +31,9 @@ use crate::schema::{
 
 /// The type of the global `graphqlStore`.
 const STORE: &str = "GraphQLStore";
+
+/// The type of the global `graphqlFetch`.
+const FETCH: &str = "GraphQLFetch";
 
 /// A bundler removes a call with this mark if nothing uses its result.
 const PURE: &str = "/* @__PURE__ */";
@@ -38,6 +44,10 @@ const PURE: &str = "/* @__PURE__ */";
 /// plugin defines only fields whose type is made of built-in scalars or is `T`,
 /// `T!` or `[T!]!`, where `T` is such an object type. The types of their
 /// arguments are made of built-in scalars.
+///
+/// The first step of each plan of a `fn` that constructs a field of the query
+/// type sends a request with the global `graphqlFetch` and writes the response
+/// into the store.
 #[derive(Debug)]
 pub struct GraphQLPlugin;
 
@@ -78,6 +88,14 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             }
             .wrap_some();
         }
+        if name == FETCH {
+            let file = fetch_file();
+            return WithFiles {
+                value: Entity::Opaque(file.export(FETCH)),
+                files: file.wrap_vec(),
+            }
+            .wrap_some();
+        }
         has_id(db, client, config, name)
             .dereference()
             .to_option()
@@ -97,7 +115,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
     ) -> Vec<EntityName> {
         object_names(db, client, config)
             .filter(|name| has_id(db, client, config, name.dereference()).dereference())
-            .chain(std::iter::once(STORE.intern().to()))
+            .chain([STORE, FETCH].map(|name| name.intern().to()))
             .collect()
     }
 
@@ -169,11 +187,61 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             })
             .collect()
     }
+
+    fn additions<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &GraphQLConfig,
+        root: &LoadablePlanKey,
+    ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
+        let Some(request) = request(db, client, config, root)? else {
+            return WithFiles {
+                value: Vec::new(),
+                files: Vec::new(),
+            }
+            .wrap_ok();
+        };
+        let file = request.file();
+        let variables = request.variables.into_iter();
+        let variables = variables.map(|variable| variable.value).collect();
+        let step = PluginStep {
+            function: file.export("request"),
+            directive_set: SelectableDeclarationDirectiveSet::Disposable(
+                DisposableDirectiveSet::default(),
+            ),
+            arguments: BTreeMap::from([(
+                "variables".intern().to(),
+                ArgumentValue::List(variables),
+            )]),
+            globals: [("graphqlStore", STORE), ("graphqlFetch", FETCH)]
+                .into_iter()
+                .map(|(name, type_)| {
+                    let type_ = entity_type(type_.intern().to(), Vec::new());
+                    (name.intern().to(), type_)
+                })
+                .collect(),
+        };
+        let addition = Addition {
+            plan: PlanIndex(0),
+            index: StepIndex(0),
+            step,
+        };
+        WithFiles {
+            value: addition.wrap_vec(),
+            files: vec![file, fetch_file()],
+        }
+        .wrap_ok()
+    }
 }
 
 fn store_file() -> PluginFile<TypeScriptHostLanguage> {
     let text = include_str!("store.ts").to_owned();
     PluginFile::named("store", TypeScriptArtifact(text))
+}
+
+fn fetch_file() -> PluginFile<TypeScriptHostLanguage> {
+    let text = include_str!("fetch.ts").to_owned();
+    PluginFile::named("fetch", TypeScriptArtifact(text))
 }
 
 /// The text of the file with the functions of all fields that the plugin
@@ -387,23 +455,23 @@ mod tests {
 
     use super::{GraphQLConfig, GraphQLPlugin};
 
-    struct TestProfile;
+    pub(crate) struct TestProfile;
 
     impl CompilationProfile for TestProfile {
         type HostLanguage = TypeScriptHostLanguage;
     }
 
-    const CLIENT: ClientId = ClientId(1);
+    pub(crate) const CLIENT: ClientId = ClientId(1);
 
     fn path(db: &IsographDb<TestProfile>, file: &str) -> RelativePathToSourceFile {
         plugin_file(db, Path::new(file))
     }
 
-    fn write(db: &mut IsographDb<TestProfile>, file: &str, text: &str) {
+    pub(crate) fn write(db: &mut IsographDb<TestProfile>, file: &str, text: &str) {
         db.insert_disk_file(path(db, file), text.to_owned());
     }
 
-    fn project() -> IsographDb<TestProfile> {
+    pub(crate) fn project() -> IsographDb<TestProfile> {
         let mut db = IsographDb::new(&[&GraphQLPlugin]);
         let directory =
             AbsolutePath::try_from(PathBuf::from("/project")).expect("the path is absolute");

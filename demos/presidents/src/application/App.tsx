@@ -10,6 +10,7 @@ import { voice } from '../__isograph/plugins/test/voice';
 import type { TermId } from '../__isograph/types';
 import { createCell } from '../data-layer/cell';
 import { noCache, type ResponseCache } from '../data-layer/fetchCache';
+import { graphqlFetch } from '../data-layer/graphqlFetch';
 import { log } from '../log';
 import { favoriteIds } from '../storage';
 import { Log } from './Log';
@@ -39,21 +40,7 @@ const tabs: {
 
 const kinds = Object.keys(tabs) as ReadonlyArray<Route['kind']>;
 
-// The plugin does not send requests yet, so these writes stand in for a
-// response.
 const graphqlStore = createGraphQLStore();
-graphqlStore
-  .cell('Query', null, 'vicePresidentCount', { until: 1805 })
-  .write(3);
-graphqlStore.cell('Query', null, 'vicePresidents', {}).write(['1', '2', '3']);
-graphqlStore.cell('Query', null, 'firstVicePresident', {}).write('1');
-graphqlStore.cell('Query', null, 'vicePresident', { id: '3' }).write('3');
-graphqlStore.cell('VicePresident', '1', 'name', {}).write('John Adams');
-graphqlStore.cell('VicePresident', '1', 'nickname', {}).write('His Rotundity');
-graphqlStore.cell('VicePresident', '2', 'name', {}).write('Thomas Jefferson');
-graphqlStore.cell('VicePresident', '2', 'nickname', {}).write('Long Tom');
-graphqlStore.cell('VicePresident', '3', 'name', {}).write('Aaron Burr');
-graphqlStore.cell('VicePresident', '3', 'nickname', {}).write(null);
 
 function load(route: Route, cache: ResponseCache) {
   switch (route.kind) {
@@ -72,7 +59,7 @@ function load(route: Route, cache: ResponseCache) {
     case 'VicePresidents':
       return iso(`
         fn(id: String) => VicePresidentsPage(id)
-      `)({ graphqlStore }, '3');
+      `)({ graphqlStore, graphqlFetch }, '3');
     case 'Timeline':
       return iso(`
         fn(pageSize: Number) => TimelinePage(pageSize)
@@ -168,7 +155,7 @@ export function App() {
 
   // When the next route replaces this one, the cleanup destroys every field
   // that this route's function constructed and cancels each request still
-  // in flight.
+  // in flight, except a GraphQL request, whose response is then ignored.
   useEffect(() => cleanup, [cleanup]);
 
   const navigate = (next: Route): void => {
@@ -222,6 +209,7 @@ export function App() {
             <Suspense fallback={null}>
               <Page
                 onSelect={(termId) => navigate({ kind: 'Gallery', termId })}
+                onRetry={() => loaded.set(loadAddress())}
               />
             </Suspense>
           </div>
