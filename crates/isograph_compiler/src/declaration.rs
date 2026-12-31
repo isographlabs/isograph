@@ -28,9 +28,8 @@ pub(crate) fn unknown_entity_message(name: EntityName) -> String {
     format!("Entity `{name}` is not defined.")
 }
 
-/// The error of a use of `name`, which is not defined. `None` when a plugin can
-/// define it and has an error in the config, or when a plugin returned an error
-/// for it that is reported elsewhere.
+/// `None` when a plugin can define `name` and has an error in the config, or
+/// when a plugin returned an error for it that is reported elsewhere.
 pub(crate) fn undefined_entity_message<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -44,7 +43,6 @@ pub(crate) fn undefined_entity_message<TProfile: CompilationProfile>(
         .map(|()| unknown_entity_message(name))
 }
 
-/// The entity with the type of each member.
 pub fn entity_host_shape<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -100,8 +98,7 @@ pub(crate) fn resolve_wrapper<T>(
     resolve(item.item.0.reference())
 }
 
-/// The names in a list of type parameters, each once. `Err` has the names that
-/// parsed when a part of the list did not.
+/// `Err` has the names that parsed when a part of the list did not.
 pub(crate) type TypeParameterNames =
     Result<Box<Slice<TypeParameterName>>, Box<Slice<TypeParameterName>>>;
 
@@ -136,7 +133,6 @@ pub(crate) fn type_parameter_list<TList: Borrow<TypeParameterList>>(
     })
 }
 
-/// `false` when text that did not parse can declare a type parameter.
 pub(crate) fn every_parameter_parsed(list: Option<Result<&TypeParameterList, ()>>) -> bool {
     list.is_none_or(|list| list.is_ok_and(|list| complete(list.0.reference()).is_some()))
 }
@@ -195,7 +191,6 @@ pub(crate) fn check_type_parameter_name<TProfile: CompilationProfile>(
     }
 }
 
-/// `None` if `parameters` has the name already, which is an error.
 fn insert_type_parameter(
     parameters: &mut IndexSet<TypeParameterName>,
     name: TypeParameterName,
@@ -396,8 +391,7 @@ pub(crate) fn resolve_type_with<TProfile: CompilationProfile>(
     resolve_entity_type_with(db, client, type_parameters, annotation, report).map(IsoType::Entity)
 }
 
-/// The entity that `annotation` names. The caller has checked that the name is
-/// not a type parameter.
+/// The caller has checked that the name is not a type parameter.
 pub(crate) fn resolve_entity_type_with<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -446,9 +440,6 @@ pub(crate) fn resolve_entity_type_with<TProfile: CompilationProfile>(
         })?
 }
 
-/// The type that `annotation` writes. Nothing checks that its entities exist
-/// and take these type arguments. `Err` when a part did not parse, or when a
-/// type parameter has type arguments.
 pub(crate) fn unchecked_type(
     type_parameters: &Slice<TypeParameterName>,
     annotation: &TypeAnnotation,
@@ -472,9 +463,8 @@ pub(crate) fn unchecked_type(
     IsoType::Entity(EntityType::new(name, arguments)).wrap_ok()
 }
 
-/// `type_`, whose entities nobody has checked yet, or the message of its first
-/// error. The message is `None` when the error is in the declaration of an
-/// entity, in the config or in a plugin.
+/// The message is `None` when the error is in the declaration of an entity, in
+/// the config or in a plugin.
 pub(crate) fn check_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -504,7 +494,6 @@ pub(crate) fn check_type<TProfile: CompilationProfile>(
         .map(IsoType::Entity)
 }
 
-/// `None` when the shorter of both lists can hold more than its number says.
 pub(crate) fn shorter_list_is_complete(
     passed: usize,
     arguments: Option<&TypeArguments>,
@@ -519,8 +508,6 @@ pub(crate) fn shorter_list_is_complete(
     }
 }
 
-/// `resolve` is called for each argument that parsed. `Err` when an argument
-/// did not parse.
 pub(crate) fn resolve_type_arguments(
     arguments: &TypeArgumentList,
     resolve: impl FnMut(&WithSpan<TypeAnnotation>) -> DiagnosticResult<IsoType>,

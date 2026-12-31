@@ -28,7 +28,6 @@ pub(crate) struct Scope<'a> {
 }
 
 impl Scope<'_> {
-    /// The scope in a selection set or a match that ends with `closing`.
     pub(crate) fn inside(self, closing: Option<WithSpan<CloseBracket>>) -> Self {
         match closing {
             Some(_) => self,
@@ -40,15 +39,12 @@ impl Scope<'_> {
     }
 }
 
-/// Whether each selection set and each match around a selection has a `}` of
-/// its own.
 #[derive(Clone, Copy)]
 pub(crate) enum EnclosingSets {
     EachIsClosed,
     OneIsUnclosed,
 }
 
-/// The declaration that a selection is part of, as an error names it.
 #[derive(Clone, Copy, Debug, derive_more::Display)]
 pub(crate) enum SelectionOwner<'a> {
     #[display("{}", WrittenFieldName::from(*_0))]
@@ -57,7 +53,6 @@ pub(crate) enum SelectionOwner<'a> {
     Loadable,
 }
 
-/// What the arguments are passed to.
 #[derive(Clone, Copy)]
 pub(crate) enum Callee<'a> {
     Field(FieldCallee<'a>),
@@ -68,7 +63,6 @@ pub(crate) enum Callee<'a> {
 pub(crate) struct FieldCallee<'a> {
     pub(crate) scope: Scope<'a>,
     pub(crate) field: SelectableKey,
-    /// The selection that a quick fix may edit.
     pub(crate) editable: Option<&'a Selection>,
 }
 

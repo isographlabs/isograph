@@ -112,7 +112,6 @@ struct DescriptionDirectiveParameters<'a> {
     text: &'a str,
 }
 
-/// The arguments of `@source`, which says where a declaration comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
 pub struct SourceDirective<'a> {
     /// Relative to the config directory.
@@ -130,7 +129,6 @@ pub struct SourcePosition {
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct EmptyDirectiveSet {}
 
-/// The directives of `id: UserId @id`.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum RecordKeyDirectiveSet {
     Id,
@@ -150,7 +148,6 @@ pub(crate) fn record_key_directive_set(
     .wrap_ok()
 }
 
-/// `Err` when no directive is `@global` and a directive did not parse.
 pub(crate) fn is_global(parameter: &VariableDeclaration) -> DiagnosticResult<bool> {
     let Some(list) = parameter.directive_set.as_ref() else {
         return false.wrap_ok();
@@ -159,8 +156,6 @@ pub(crate) fn is_global(parameter: &VariableDeclaration) -> DiagnosticResult<boo
         .map(|directive| directive.is_some())
 }
 
-/// The text of `@description`. The directive has no text when its argument is
-/// not a string.
 pub fn written_description(
     directives: Option<&WithSpan<IsographFieldDirectiveList>>,
 ) -> Option<DescriptionValue> {
@@ -170,16 +165,13 @@ pub fn written_description(
         .map(|parameters| parameters.text.intern().to())
 }
 
-/// The arguments of `@source`. `None` when an argument cannot be read.
 pub fn written_source(
     directives: Option<&WithSpan<IsographFieldDirectiveList>>,
 ) -> Option<SourceDirective<'_>> {
     directive_parameters(directives?.item.reference(), Directive::Source.name()).ok()?
 }
 
-/// The arguments of the directive `name`, as a struct with a member for each
-/// parameter. `None` when no directive has the name. Arguments past the last
-/// member are not read.
+/// Arguments past the last member are not read.
 pub(crate) fn directive_parameters<'de, T: Deserialize<'de>>(
     directives: &'de IsographFieldDirectiveList,
     name: IsographDirectiveName,
@@ -209,7 +201,7 @@ pub(crate) fn readonly_directive_of(
 }
 
 /// The directive `@provided` says that the host language has the type of the
-/// entity. `Err` when no directive has the name and a directive did not parse.
+/// entity.
 pub(crate) fn provided_directive_of(
     declaration: &EntityDeclaration,
 ) -> DiagnosticResult<Option<&WithSpan<IsographFieldDirective>>> {
@@ -219,7 +211,6 @@ pub(crate) fn provided_directive_of(
     find_directive(list.item.reference(), Directive::Provided.name())
 }
 
-/// The declaration of an entity with the directive `@readonly`.
 pub fn read_only_declaration(parsed: &ParsedIsoLiteral) -> Option<&EntityDeclaration> {
     parsed
         .entity()
@@ -366,7 +357,6 @@ impl<'de> Deserializer<'de> for ValueDeserializer<'de> {
     }
 }
 
-/// The values in the parentheses of `Year(1789)` or `Option.Some(1789)`.
 fn wrapped_values(wrapped: &WrappedValue) -> impl Iterator<Item = ValueDeserializer<'_>> {
     positioned_items(wrapped.0.as_slice())
         .map(|value| ValueDeserializer(value.item.0.item.reference()))

@@ -14,11 +14,9 @@ pub(crate) fn expected_enum_message(
     )
 }
 
-/// The type that a selection set or a match selects on.
 #[derive(Clone, Copy)]
 pub(crate) struct ParentType<'a> {
     pub type_: &'a IsoType,
-    /// `None` for the parent of a declaration and for the payload of `_`.
     pub type_source: Option<TypeSource>,
 }
 

@@ -8,8 +8,7 @@ use crate::{
     parsed_iso_literal, selectable_kind,
 };
 
-/// The kind of the selectable at each selectable name of the literal that
-/// resolves, in source order. Spans are relative to the literal.
+/// The kinds are in source order. Spans are relative to the literal.
 #[memo]
 pub fn selectable_kinds_in_literal<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

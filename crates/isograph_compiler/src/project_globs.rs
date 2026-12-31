@@ -11,7 +11,6 @@ use prelude::Postfix;
 use crate::built_ins_file::is_in_sources_folder;
 use crate::{CompilationProfile, HostLanguage, IncludeFile, IsoSourceKind};
 
-/// The index of a pattern in `source_files`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PatternIndex(pub usize);
 
@@ -60,8 +59,6 @@ impl ProjectGlobs {
         self.source_files.directory_walk(relative)
     }
 
-    /// Whether a pattern of the config includes the path. A path outside the
-    /// config directory is not included.
     pub fn matches_source_files(
         &self,
         path: &AbsolutePath,
@@ -113,7 +110,6 @@ impl ProjectGlobs {
     }
 }
 
-/// Whether the name of the file is one of a source file.
 pub(crate) fn can_hold_literals<TProfile: CompilationProfile>(relative: &Path) -> IncludeFile {
     match IsoSourceKind::of_path(relative) {
         IsoSourceKind::Standalone => IncludeFile::Include,
@@ -121,9 +117,7 @@ pub(crate) fn can_hold_literals<TProfile: CompilationProfile>(relative: &Path) -
     }
 }
 
-/// A list of include globs and `!` exclude globs, in which the last pattern
-/// that matches a path decides. No pattern matches a file in the sources folder
-/// of an artifact folder.
+/// The last pattern that matches a path decides.
 #[derive(Clone, Debug, PartialEq)]
 struct Globs {
     patterns: Vec<GlobPattern>,
@@ -132,7 +126,6 @@ struct Globs {
 #[derive(Clone, Debug)]
 struct GlobPattern {
     exclude: ExcludeGlob,
-    /// Every path that the glob matches starts with these components.
     literal_prefix: PathBuf,
     glob: Glob,
     matcher: GlobMatcher,
@@ -250,7 +243,6 @@ impl GlobPattern {
     }
 }
 
-/// `Skip` means that no source file can be in the directory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DirectoryWalk {
     Enter,

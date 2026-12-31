@@ -44,8 +44,6 @@ fn extract_iso_literals<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The declarations in the text of a `.iso` file, and the errors of the
-/// comments around them.
 pub fn standalone_iso_literals<THostLanguage: HostLanguage>(
     contents: &str,
 ) -> ExtractedIsoLiterals<THostLanguage> {
@@ -95,7 +93,6 @@ pub fn editable_calls<TProfile: CompilationProfile>(
     }
 }
 
-/// The error of a comment outside of the declarations of a `.iso` file.
 fn standalone_comment_error(comment: WithSpan<Comment>) -> Option<Diagnostic<FileSpan>> {
     match comment.item {
         Comment::Closed => None,
@@ -105,7 +102,6 @@ fn standalone_comment_error(comment: WithSpan<Comment>) -> Option<Diagnostic<Fil
     }
 }
 
-/// The literals of a file, in the order of the file.
 #[memo]
 pub fn iso_literals_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -137,7 +133,6 @@ pub fn iso_literal_starts_in_file<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// The errors of the text around the literals, such as a syntax error.
 #[memo]
 pub(crate) fn errors_around_iso_literals_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

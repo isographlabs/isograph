@@ -21,8 +21,7 @@ use crate::{
     parsed_iso_literal, source_file_paths,
 };
 
-/// `None` when the text of the file did not parse up to its end. Recovered
-/// host syntax can support diagnostics without being safe to edit.
+/// Recovered host syntax can support diagnostics without being safe to edit.
 pub fn editable_literal_start<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -40,8 +39,6 @@ pub fn editable_literal_start<TProfile: CompilationProfile>(
     start.wrap_some()
 }
 
-/// The files at whose paths `compiler_errors_in_file` can return errors: the
-/// source files, and the files in which a plugin found errors.
 #[memo]
 pub fn checked_files<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -54,9 +51,6 @@ pub fn checked_files<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// Returns the error of reading the file, or the errors in its text. These are
-/// the errors that plugins found in it and, in a source file, the errors of its
-/// literals.
 #[memo]
 pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -131,8 +125,6 @@ pub fn literal_has_errors<TProfile: CompilationProfile>(
     !parsed.errors.is_empty() || !iso_literal_validation_errors(db, literal).is_empty()
 }
 
-/// Returns the source files that `client` has no text of, because reading them
-/// from disk failed.
 #[memo]
 pub fn unreadable_source_files<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

@@ -39,7 +39,6 @@ impl DirectiveTarget {
     }
 }
 
-/// The names of the directives that `list` accepts and does not contain yet.
 /// `@provided` is left out, because each use in a project is an error.
 pub fn directives_to_add(
     list: &IsographFieldDirectiveListPath<'_>,

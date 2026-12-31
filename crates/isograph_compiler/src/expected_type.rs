@@ -18,8 +18,6 @@ use crate::selectable_for_path::argument_type;
 use crate::type_parameter_for_path::{type_parameters_around_value, variables_in_scope};
 use crate::{ClientId, CompilationProfile, IsographDb};
 
-/// The type that a value at `parent` needs. `None` when it is not known, for
-/// example in an argument of a field that is not defined.
 pub fn expected_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -97,9 +95,6 @@ fn expected_type_with<TProfile: CompilationProfile>(
     }
 }
 
-/// The type of a member of a value that is written with `entity` and that
-/// stands at `outer`. The type that is needed there is read only when it
-/// decides the type arguments of the value.
 fn constructed_member_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -120,8 +115,7 @@ fn constructed_member_type<TProfile: CompilationProfile>(
     member(record).filter(|ty| is_known(ty, expected.as_ref(), written.reference()))
 }
 
-/// The variables that a value at `parent` can use and that fit `expected`. A
-/// variable whose own type has an error fits.
+/// A variable whose own type has an error fits.
 pub fn variables_for_value<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -139,7 +133,6 @@ pub fn variables_for_value<'a, TProfile: CompilationProfile>(
         .map(|(variable, _)| variable)
 }
 
-/// The entities whose values fit `expected`, by name.
 pub fn entities_for_value<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

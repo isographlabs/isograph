@@ -19,29 +19,21 @@ use crate::plugin::{
 };
 use crate::{ClientId, CompilationProfile, IsographDb, PatternIndex, Plugins, ProjectGlobs};
 
-/// The config file as the daemon last read it.
 #[derive(Clone, Debug, PartialEq, Eq, Singleton)]
 pub enum ConfigFile {
     Readable(ConfigText),
-    /// The message of the error that reading, running or checking the config
-    /// gave.
     Unreadable(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConfigText {
-    /// The text of a `.json` config.
     Json(String),
-    /// The JSON that a `.js` or `.ts` config printed.
     ScriptOutput(String),
 }
 
-/// The location of an error is in the config file. It is `None` for an error
-/// without a known position, such as an error in the output of a script.
 pub type ConfigResult<T> = Result<T, Diagnostic<Option<FileSpan>>>;
 
 impl ConfigFile {
-    /// Fails if the file could not be read or is not a valid config.
     pub fn parse(&self) -> ConfigResult<IsographProjectConfig> {
         match self {
             ConfigFile::Readable(text) => text.parse(),
@@ -49,14 +41,10 @@ impl ConfigFile {
         }
     }
 
-    /// The location of a pattern of `source_files`. `None` if the text of the
-    /// config is not in the file.
     fn pattern_span(&self, PatternIndex(index): PatternIndex) -> Option<FileSpan> {
         self.value_span(|written| written.source_files.get(index).copied())
     }
 
-    /// The location of the value under the key of a plugin. `None` if the text
-    /// of the config is not in the file.
     fn plugin_config_span(&self, name: &str) -> Option<FileSpan> {
         self.value_span(|written| written.plugins.get(name).copied())
     }
@@ -84,7 +72,6 @@ struct WrittenConfig<'a> {
 }
 
 impl ConfigText {
-    /// Fails if the text is not a valid config.
     pub fn parse(&self) -> ConfigResult<IsographProjectConfig> {
         match self {
             ConfigText::Json(text) => {
@@ -103,7 +90,6 @@ fn parse_settings(
         .map_err(|error| Diagnostic::new(error.to_string(), location(error.0.reference())))
 }
 
-/// The last character that `serde_json` read before it stopped.
 fn error_span(text: &str, error: &serde_json::Error) -> FileSpan {
     let line_start = text
         .split_inclusive('\n')
@@ -147,8 +133,6 @@ pub fn project_globs<TProfile: CompilationProfile>(
     config_globs(config_file(db)?)
 }
 
-/// The name of each plugin in the config, with its files or with the messages
-/// of the errors in its value.
 fn files_by_plugin<TProfile: CompilationProfile>(
     config: &IsographProjectConfig,
     directory: CurrentWorkingDirectory,
@@ -161,7 +145,6 @@ fn files_by_plugin<TProfile: CompilationProfile>(
     })
 }
 
-/// The files of each plugin whose value in the config has no error.
 pub fn plugin_files<TProfile: CompilationProfile>(
     file: &ConfigFile,
     directory: CurrentWorkingDirectory,
@@ -175,8 +158,6 @@ pub fn plugin_files<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The error of the config as a whole or of `source_files`, and then the errors
-/// of the section `plugins`.
 pub fn errors_in_config<TProfile: CompilationProfile>(
     file: &ConfigFile,
     directory: CurrentWorkingDirectory,
@@ -199,12 +180,6 @@ pub fn errors_in_config<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The errors of `errors_in_config`, then an error for each file of a plugin
-/// that cannot be read from disk, then the errors that plugins returned without
-/// a location, then the errors in the types of the entities and the fields of
-/// plugins, and then the conflicts between these entities and between these
-/// fields. A conflict is at the value of the plugin that is later in the
-/// config.
 #[memo]
 pub fn config_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -254,7 +229,6 @@ pub(crate) fn config_directory<TProfile: CompilationProfile>(
         .ok_or_else(|| Diagnostic::new("The database has no config directory.", None))
 }
 
-/// Fails if the config is not valid.
 #[memo]
 pub fn artifact_folder<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -370,7 +344,6 @@ mod tests {
         assert_eq!(error.location, None);
     }
 
-    /// Each key of the config is a file. An empty key is an error.
     #[derive(Debug)]
     struct TestPlugin;
 

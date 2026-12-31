@@ -55,7 +55,6 @@ pub struct DiskFileMap(pub BTreeMap<RelativePathToSourceFile, SourceId<DiskFile>
 pub struct DiskFile {
     #[key]
     pub path: RelativePathToSourceFile,
-    /// The text, or the error of the last attempt to read it.
     pub contents: DiagnosticResult<String>,
 }
 
@@ -75,7 +74,6 @@ pub struct EditorBuffer {
     pub contents: String,
 }
 
-/// The language of a document, by the `languageId` of its `didOpen`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DocumentLanguage {
     Markdown,
@@ -89,8 +87,6 @@ pub struct EditorBufferLanguage {
     pub language: DocumentLanguage,
 }
 
-/// Returns `client`'s editor buffer of `path` when there is one, and otherwise
-/// the file on disk. The text of the built-in entities is part of the compiler.
 fn read_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -119,7 +115,6 @@ pub fn file_contents<TProfile: CompilationProfile>(
     read_file(db, client, path)?.ok().map(str::to_owned)
 }
 
-/// Returns why `client` cannot read `path`.
 #[memo]
 pub fn file_read_error<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -129,8 +124,6 @@ pub fn file_read_error<TProfile: CompilationProfile>(
     read_file(db, client, path)?.err().cloned()
 }
 
-/// Returns the language of `client`'s editor buffer of `path`, and
-/// `HostLanguage` when `client` has no buffer of `path`.
 #[memo]
 pub fn document_language<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -145,8 +138,6 @@ pub fn document_language<TProfile: CompilationProfile>(
     })
 }
 
-/// Returns the source file paths on disk, the paths of `client`'s editor
-/// buffers and the path of the built-in entities.
 #[memo]
 pub fn source_file_paths<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -272,8 +263,6 @@ impl<TProfile: CompilationProfile> IsographDb<TProfile> {
             .collect()
     }
 
-    /// Returns every path that `client` has an editor buffer of, whether or not
-    /// the path is a source file.
     pub fn all_editor_buffer_paths_of_client(
         &self,
         client: ClientId,
@@ -344,7 +333,6 @@ mod tests {
     use crate::test_profile::{TestProfile, config_directory, source_path};
     use crate::{ConfigFile, ConfigText};
 
-    /// The source files without the one of the built-in entities.
     fn project_file_paths(
         db: &IsographDb<TestProfile>,
         client: ClientId,

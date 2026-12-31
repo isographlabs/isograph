@@ -8,8 +8,6 @@ use span::{Span, WithSpan};
 use super::removal;
 use crate::QuickFix;
 
-/// The edit that removes the arguments in `list`, which are passed to `callee`,
-/// after the first `declared`.
 pub(crate) fn extra_argument_removal(
     callee: impl Display,
     declared: usize,

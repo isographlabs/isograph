@@ -15,8 +15,6 @@ use crate::{
     field_parent,
 };
 
-/// `route` holds the fields after a field on the way back to that field, which
-/// is the last one.
 fn route_text(
     route: &[SelectableKey],
     name: impl Fn(SelectableKey) -> WrittenFieldName,
@@ -70,8 +68,6 @@ pub(crate) fn self_selection_errors<TProfile: CompilationProfile>(
     });
 }
 
-/// Maps each field that `field` selects on its own record, and that leads back
-/// to `field` there, to the fields on a shortest way back.
 #[memo]
 fn self_selection_routes<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -83,8 +79,6 @@ fn self_selection_routes<TProfile: CompilationProfile>(
     })
 }
 
-/// The fields that the declaration of `field` selects on the record that
-/// `field` is on.
 #[memo]
 fn fields_selected_on_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -132,7 +126,6 @@ pub(crate) fn ways_back<T: Copy + Ord, TNext: Iterator<Item = T>>(
             }
         });
     }
-    // For each node that leads back, the next node on a shortest way.
     let mut toward_start = BTreeMap::new();
     let mut queue = VecDeque::from([start]);
     while let Some(node) = queue.pop_front() {

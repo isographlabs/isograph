@@ -16,8 +16,6 @@ use crate::schema::declared_field_keys;
 use crate::selectable_definition::global_parameters;
 use crate::{ClientId, CompilationProfile, IsographDb, SelectableKey, parsed_iso_literal};
 
-/// `None` for a parameter without `@global` and for one whose type does not
-/// resolve.
 pub(crate) fn global_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -27,7 +25,6 @@ pub(crate) fn global_type<TProfile: CompilationProfile>(
     record_type(db, client, Slice::new(), parameter.type_.reference()).ok()
 }
 
-/// The globals that the parameters of a literal declare.
 pub(crate) fn declared_globals<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -48,8 +45,6 @@ fn globals_among<'a, TProfile: CompilationProfile>(
     })
 }
 
-/// The globals that the parameters of `field` and of each `fn` in its selection
-/// set declare. Empty for a field that nothing defines.
 #[memo]
 pub(crate) fn field_globals<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -69,7 +64,6 @@ pub(crate) fn field_globals<TProfile: CompilationProfile>(
     own.chain(nested).collect()
 }
 
-/// The fields that the literal of `field` selects at any depth.
 #[memo]
 pub(crate) fn fields_selected_by<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -80,9 +74,6 @@ pub(crate) fn fields_selected_by<TProfile: CompilationProfile>(
         .map_or_default(|literal| selected_fields(db, client, literal.text.to_owned()).clone())
 }
 
-/// Maps each field that reaches a global to the globals that it reaches: those
-/// that it declares, and those that the fields it selects reach. Each has the
-/// first field, in the order of the keys, that declares it and that is reached.
 #[memo]
 fn reachable_globals_by_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -119,10 +110,8 @@ fn reachable_globals_by_field<TProfile: CompilationProfile>(
     reachable
 }
 
-/// The globals that the declaration in a literal reaches, by name and type.
-/// Each has a field that declares it, or `None` if the literal declares it. A
-/// selection or a type that does not resolve is an error elsewhere, and is left
-/// out.
+/// A selection or a type that does not resolve is an error elsewhere, and is
+/// left out.
 #[memo]
 pub fn reachable_globals<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

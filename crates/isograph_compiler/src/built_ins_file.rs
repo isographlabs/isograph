@@ -12,7 +12,6 @@ use crate::{CompilationProfile, IsographDb, artifact_folder};
 
 const FILE_NAME: &str = "built_ins.iso";
 
-/// The folder in the artifact folder whose files are source files.
 const SOURCES_FOLDER: &str = "sources";
 
 pub(crate) const TEXT: &str = concat!(
@@ -25,7 +24,6 @@ pub(crate) const TEXT: &str = concat!(
     include_str!("built_ins.iso")
 );
 
-/// The generated file that declares the built-in entities.
 pub fn built_ins_file() -> (ArtifactPath, String) {
     (path_in_artifact_folder(), TEXT.to_owned())
 }
@@ -35,9 +33,6 @@ fn path_in_artifact_folder() -> ArtifactPath {
         .expect("the name of a file in a folder is the path of an artifact")
 }
 
-/// The path of the generated file, which does not have to exist. The default
-/// artifact folder is used if the config is not valid. `None` if the database
-/// has no config directory.
 #[memo]
 pub(crate) fn built_ins_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

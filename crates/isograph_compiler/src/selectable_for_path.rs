@@ -54,9 +54,8 @@ fn arm_payload<TProfile: CompilationProfile>(
     }
 }
 
-/// The field that a selection of `name` on `record` refers to. When no field
-/// matches, this is the key that a field on `record` would have, or an error
-/// when a field with another parent already has that key.
+/// When no field matches, this is the key that a field on `record` would have,
+/// or an error when a field with another parent already has that key.
 pub fn selection_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -73,8 +72,6 @@ pub fn selection_key<TProfile: CompilationProfile>(
     key.wrap_ok()
 }
 
-/// The record that the selections under `selection` read, which selects
-/// `selected`.
 fn target_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -94,15 +91,12 @@ fn target_record<TProfile: CompilationProfile>(
     })?
 }
 
-/// A step from the record of a declaration to the record of a nested
-/// selection.
 pub enum RecordStep<'a> {
     Record(&'a IsoType),
     Field(SelectableKey),
     Variant((EntityName, VariantName)),
 }
 
-/// The record that a selection reads.
 pub fn item_context<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -123,7 +117,6 @@ pub fn item_context_with<TProfile: CompilationProfile>(
     item_record(db, client, parent, &mut LiteralRecords::new(), visit)
 }
 
-/// The record that the selections of a set read.
 pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -138,7 +131,6 @@ pub fn entity_for_selection_set_path<TProfile: CompilationProfile>(
     )
 }
 
-/// The record that the arms match.
 pub fn entity_for_match_arms_path<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -147,8 +139,6 @@ pub fn entity_for_match_arms_path<TProfile: CompilationProfile>(
     selection_body_context_with(db, client, arms.parent.reference(), &mut |_| {})
 }
 
-/// The type of a value like `Option<Pet>.Some(pet)`. A value that writes no
-/// type arguments, like `Option.Some(pet)`, has the type `Option<T>`.
 pub fn type_of_variant_value<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -163,8 +153,6 @@ pub fn type_of_variant_value<TProfile: CompilationProfile>(
     resolve_type_with(db, client, type_parameters.as_slice(), written, &mut |_| {}).ok()
 }
 
-/// The record that the body of a field or an arm reads. Visits the steps to it
-/// as [`item_context_with`] does.
 pub fn selection_body_context_with<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -174,8 +162,7 @@ pub fn selection_body_context_with<TProfile: CompilationProfile>(
     body_record(db, client, body, &mut LiteralRecords::new(), visit)
 }
 
-/// The records of the selection sets of one literal that were looked up. The
-/// key is the address of the set, which is unique while the parse is alive.
+/// The key is the address of the set, which is unique while the parse is alive.
 pub struct LiteralRecords(HashMap<*const SelectionSet, DiagnosticResult<IsoType>>);
 
 impl LiteralRecords {
@@ -183,7 +170,6 @@ impl LiteralRecords {
         Self(HashMap::new())
     }
 
-    /// The record that a selection of the literal reads.
     pub fn item_context<TProfile: CompilationProfile>(
         &mut self,
         db: &IsographDb<TProfile>,
@@ -193,7 +179,6 @@ impl LiteralRecords {
         item_record(db, client, parent, self, &mut |_| {})
     }
 
-    /// The record that the body of a field or an arm of the literal reads.
     pub fn body_context<TProfile: CompilationProfile>(
         &mut self,
         db: &IsographDb<TProfile>,
@@ -203,8 +188,6 @@ impl LiteralRecords {
         body_record(db, client, body, self, &mut |_| {})
     }
 
-    /// The field that a selection of the literal names on the record that it
-    /// reads.
     pub(crate) fn selected_field<TProfile: CompilationProfile>(
         &mut self,
         db: &IsographDb<TProfile>,
@@ -219,8 +202,7 @@ impl LiteralRecords {
     }
 }
 
-/// Visits each path of a literal with the records of the literal, which are
-/// dropped before the borrow of the parse ends.
+/// The records are dropped before the borrow of the parse ends.
 pub fn for_each_path_with_records(
     parsed: &ParsedIsoLiteral,
     mut visit: impl FnMut(WithSpan<IsographResolutionNode<'_>>, &mut LiteralRecords),
@@ -245,7 +227,6 @@ fn item_record<TProfile: CompilationProfile>(
     }
 }
 
-/// Does not visit the steps to a set that `records` has.
 fn selection_set_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -340,9 +321,7 @@ pub fn selection_hover<TProfile: CompilationProfile>(
     (field, details).wrap_some()
 }
 
-/// The field that receives `argument`, its parameter for `argument`, and the
-/// index of the parameter in `field_argument_definitions`. A selection passes
-/// no argument for a global.
+/// A selection passes no argument for a global.
 pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
@@ -367,16 +346,12 @@ pub fn parameter_for_argument<'db, TProfile: CompilationProfile>(
     (field, definition, index).wrap_some()
 }
 
-/// `None` when text that did not parse is in front of `argument`.
 fn argument_index(argument: &ArgumentPath<'_>) -> Option<usize> {
     let list = argument.parent.parent.inner;
     let location = argument.parent.inner.item.location;
     positioned_items(list.0.as_slice()).position(|argument| argument.location == location)
 }
 
-/// The type of the parameter for `argument`, with the type arguments of the
-/// record and of the selection. `None` when it names a type parameter whose
-/// type is not known. `type_parameters` are those that the selection can name.
 pub(crate) fn argument_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

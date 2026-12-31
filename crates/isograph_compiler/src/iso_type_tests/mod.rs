@@ -24,8 +24,6 @@ fn db_with_fixture(fixture: &str) -> IsographDb<TestProfile> {
     db_with(&[(FIXTURE, fixture)])
 }
 
-/// The text at the span of each validation error of `src/fixture.ts`, and the
-/// message of the error.
 fn fixture_errors(db: &IsographDb<TestProfile>) -> Vec<(String, String)> {
     let contents = file_contents(db, CLIENT, fixture_path())
         .as_ref()
@@ -43,8 +41,6 @@ fn fixture_errors(db: &IsographDb<TestProfile>) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Where each related location of the validation errors starts in
-/// `src/fixture.ts`.
 fn related_starts(db: &IsographDb<TestProfile>) -> Vec<usize> {
     let literals = iso_literal_starts_in_file(db, CLIENT, fixture_path())
         .as_ref()

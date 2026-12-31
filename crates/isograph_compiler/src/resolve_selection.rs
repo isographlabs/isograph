@@ -36,8 +36,8 @@ use crate::{
 
 pub(crate) use crate::field_key::field_key;
 
-/// The type of the payload of a `_` arm. The name of a declared type parameter
-/// starts with an uppercase letter, so no declaration has this name.
+/// The name of a declared type parameter starts with an uppercase letter, so no
+/// declaration has this name.
 fn wildcard_payload_parameter() -> TypeParameterName {
     "_".intern().to()
 }
@@ -120,16 +120,13 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     (record.name(), payload).wrap_some()
 }
 
-/// A field on a record.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct SelectedField {
     pub field: SelectableKey,
-    /// The type parameters of `field` whose types are known.
     pub bindings: BTreeMap<TypeParameterName, IsoType>,
 }
 
 impl SelectedField {
-    /// An error also when `ty` contains a type parameter that has no binding.
     pub(crate) fn substitute(&self, ty: &DiagnosticResult<IsoType>) -> DiagnosticResult<IsoType> {
         ty.clone_err()?
             .substitute(self.bindings.reference())
@@ -137,9 +134,8 @@ impl SelectedField {
     }
 }
 
-/// The field called `name` that a selection on `record` reads: the first
-/// definition whose parent matches `record`. A definition that shares a record
-/// with an earlier one has an error, and no selection reads it.
+/// A definition that shares a record with an earlier one has an error, and no
+/// selection reads it.
 pub(crate) fn selected_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -155,8 +151,6 @@ pub(crate) fn selected_field<TProfile: CompilationProfile>(
     })
 }
 
-/// The definitions of `name` on `owner` or on a type parameter whose parent
-/// resolves, in path order.
 pub(crate) fn definitions_on<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -170,10 +164,9 @@ pub(crate) fn definitions_on<TProfile: CompilationProfile>(
         .filter_map(|(id, parent)| (id, parent.as_ref()?).wrap_some())
 }
 
-/// The parent of the first definition of `name` in the project, when it is a
-/// type parameter. Every record matches it, so each later definition has an
-/// earlier one. Reads the definitions on entities only when a definition on a
-/// type parameter exists.
+/// Every record matches it, so each later definition has an earlier one. Reads
+/// the definitions on entities only when a definition on a type parameter
+/// exists.
 #[memo]
 fn first_field_on_type_parameter<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -190,7 +183,6 @@ fn first_field_on_type_parameter<TProfile: CompilationProfile>(
         .map(|()| first.clone())
 }
 
-/// The definitions of `name` that share no record with an earlier one of these.
 /// `definitions` has the ones on one entity and on type parameters, in path
 /// order.
 fn first_definitions<'db, TProfile: CompilationProfile, T>(
@@ -214,7 +206,6 @@ fn first_definitions<'db, TProfile: CompilationProfile, T>(
         .into_iter()
 }
 
-/// The parents of the fields called `name` that a record of `owner` can match.
 pub(crate) fn first_field_parents<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -226,7 +217,6 @@ pub(crate) fn first_field_parents<TProfile: CompilationProfile>(
         .map(|((), parent)| parent)
 }
 
-/// What a definition of `name` on `owner` can share a record with.
 fn owners_beside<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -239,8 +229,6 @@ fn owners_beside<TProfile: CompilationProfile>(
     }
 }
 
-/// The definitions of `name` that a record of `parent` can match, in path
-/// order.
 pub(crate) fn overlapping_definitions<'db, TProfile: CompilationProfile>(
     db: &'db IsographDb<TProfile>,
     client: ClientId,
@@ -254,7 +242,6 @@ pub(crate) fn overlapping_definitions<'db, TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The first definition with the key `key`.
 pub(crate) fn definition_with_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -265,8 +252,6 @@ pub(crate) fn definition_with_key<TProfile: CompilationProfile>(
         .map(|(id, _)| id)
 }
 
-/// The definitions of the field of `key`, the first one first. A field that an
-/// earlier one excludes has no further definitions.
 pub(crate) fn definitions_of_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -287,8 +272,6 @@ pub(crate) fn definitions_of_field<TProfile: CompilationProfile>(
     }
 }
 
-/// The definitions before `literal` that exclude its definition of `name` on
-/// `parent`.
 pub(crate) fn earlier_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -309,8 +292,6 @@ pub(crate) fn earlier_definitions<TProfile: CompilationProfile>(
         .map(|(earlier, _)| earlier)
 }
 
-/// The location of each definition of `name` that a record of the field `key`
-/// can match. `None` for a definition in a plugin.
 pub fn overlapping_field_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -397,8 +378,8 @@ fn written_arguments<TProfile: CompilationProfile>(
     .ok()
 }
 
-/// `selected` with the type arguments of the selection. One that has an error
-/// is not bound, and none is bound when their number is wrong.
+/// An argument that has an error is not bound, and none is bound when their
+/// number is wrong.
 pub(crate) fn bind_written_arguments<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -473,7 +454,6 @@ fn instantiate<TProfile: CompilationProfile>(
 
 pub struct SelectionDetails {
     pub type_arguments: Vec<IsoType>,
-    /// The type of the field.
     pub type_: Option<IsoType>,
 }
 
@@ -522,7 +502,6 @@ fn resolve_on_record<TProfile: CompilationProfile>(
     selected
 }
 
-/// What a field is where it is selected with type arguments.
 pub(crate) struct ResolvedSelection {
     pub type_arguments: Vec<IsoType>,
     /// The parameters whose position is known.
@@ -532,7 +511,6 @@ pub(crate) struct ResolvedSelection {
 
 /// `None` when `record` has no such field. The resolved selection is `None`
 /// when the type arguments or the type parameters of the field have an error.
-/// `replaceable` is `selection` when a quick fix may replace it.
 pub(crate) fn resolve_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -621,7 +599,6 @@ mod tests {
 
     static LOOKUPS: AtomicUsize = AtomicUsize::new(0);
 
-    /// Asks each question about the field of `key`, which is on `Root`.
     #[memo]
     fn lookup_count<TProfile: CompilationProfile>(
         db: &IsographDb<TProfile>,

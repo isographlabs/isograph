@@ -26,46 +26,36 @@ use crate::{
     for_each_path_with_records, parsed_iso_literal,
 };
 
-/// The top-level `fn`s of a project and the fields that they reach.
 #[derive(Debug, PartialEq, Eq)]
 pub struct ProjectGraph<'db> {
     pub entry_points: BTreeSet<&'db EntryPoint>,
-    /// The selection set of each field that a selection of the graph names. A
-    /// field that is declared without a selection set is left out.
     pub fields: BTreeMap<SelectableKey, &'db Vec<GraphSelection>>,
 }
 
-/// A top-level `fn`.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct EntryPoint {
-    /// The text in front of the arrow, like `fn(id: UserId)`.
     pub header: String,
     pub selection: EntryPointSelection,
 }
 
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum EntryPointSelection {
-    /// A field without a selection set after it.
     Field(EntryPointField),
     Selections(Vec<GraphSelection>),
 }
 
-/// The field in `fn(id: UserId) => UserPage(id)`.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct EntryPointField {
     pub field: RootField,
-    /// The text after the name, like `(id)`.
     pub arguments: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum RootField {
     Resolved(SelectableKey),
-    /// `Root` has no field with this name.
     Unresolved(SelectableName),
 }
 
-/// A selection that resolves, and the selections directly in it.
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct GraphSelection {
     pub item: GraphSelectionItem,
@@ -76,14 +66,10 @@ pub struct GraphSelection {
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum GraphSelectionItem {
     Field(SelectableKey),
-    /// A `when` or an arm of a `match`.
     Variant(VariantName),
-    /// A `fn`, by the name of its value in the selection set. `None` when it
-    /// has no name, which is an error, and for a `fn` directly after another
-    /// `fn`.
+    /// `None` when the `fn` has no name, which is an error, and for a `fn`
+    /// directly after another `fn`.
     Loadable(Option<SelectionName>),
-    /// A selection set without a field, by the name of its value in the
-    /// selection set around it.
     SelectionSet(SelectionName),
 }
 
@@ -127,7 +113,6 @@ pub fn project_graph<TProfile: CompilationProfile>(
     }
 }
 
-/// The fields that the selections of a literal name at any depth.
 #[memo]
 pub(crate) fn selected_fields<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -140,7 +125,6 @@ pub(crate) fn selected_fields<TProfile: CompilationProfile>(
     fields.into_iter().collect()
 }
 
-/// The fields that a plugin defines and that a literal selects.
 #[memo]
 pub fn selected_plugin_fields<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -163,7 +147,6 @@ pub fn selected_plugin_fields<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// Adds the fields that `selections` name at any depth.
 fn add_selected_fields(selections: &[GraphSelection], fields: &mut Vec<SelectableKey>) {
     fields.extend(
         selections
@@ -181,8 +164,6 @@ fn add_selected_fields(selections: &[GraphSelection], fields: &mut Vec<Selectabl
         .for_each(|nested| add_selected_fields(nested, fields));
 }
 
-/// `None` when the literal is not a `fn`, and when the selection of the `fn`
-/// did not parse.
 #[memo]
 fn entry_point<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -225,7 +206,6 @@ fn entry_point<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The keyword and the parameters.
 fn header_span(loadable: &LoadableDeclaration) -> Span {
     let keyword = loadable.keyword.location;
     loadable
@@ -236,7 +216,6 @@ fn header_span(loadable: &LoadableDeclaration) -> Span {
         })
 }
 
-/// The type arguments and the arguments.
 fn arguments_span(selection: &Selection) -> Span {
     let type_arguments = selection
         .type_arguments
@@ -249,7 +228,6 @@ fn arguments_span(selection: &Selection) -> Span {
     Span::new(name.end, last.end)
 }
 
-/// `None` when `field` is declared without a selection set.
 #[memo]
 fn field_selections<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -261,11 +239,9 @@ fn field_selections<TProfile: CompilationProfile>(
     graph_selections(db, client, source.text).wrap_some()
 }
 
-/// The selections of a literal. The ones in a selection that does not resolve
-/// do not resolve either. A `_` arm is not a selection of the graph, so what it
-/// contains is in the selection around it. The same holds for a selection set
-/// without a field and without a name. A set directly after `fn() =>` belongs
-/// to the `fn`, and any other set without a name is an error.
+/// A `_` arm is not a selection of the graph, so what it contains is in the
+/// selection around it. The same holds for a selection set without a field and
+/// without a name.
 fn graph_selections<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -325,7 +301,6 @@ fn graph_selections<TProfile: CompilationProfile>(
     selections_in(literal, &mut items.into_iter().peekable())
 }
 
-/// The name of the value of an item in the selection set that the item is in.
 fn value_name(parent: &SelectionItemParent<'_>) -> Option<SelectionName> {
     match parent {
         SelectionItemParent::AliasedSelection(selection) => {
@@ -335,8 +310,7 @@ fn value_name(parent: &SelectionItemParent<'_>) -> Option<SelectionName> {
     }
 }
 
-/// Takes the selections in `span` from the front of `items`, which has each
-/// selection in front of the ones in it.
+/// `items` has each selection in front of the ones in it.
 fn selections_in(
     span: Span,
     items: &mut Peekable<impl Iterator<Item = WithSpan<GraphSelectionItem>>>,
@@ -367,7 +341,6 @@ mod tests {
         db_with(&[("src/a.ts", file(literals).as_str())])
     }
 
-    /// Each selection with the ones in it in braces.
     fn outline(selections: &[GraphSelection]) -> String {
         selections
             .iter()
@@ -390,7 +363,6 @@ mod tests {
             .join(", ")
     }
 
-    /// The text of each top-level `fn`, with an outline of its selection set.
     fn entry_points(graph: &ProjectGraph<'_>) -> Vec<String> {
         graph
             .entry_points
@@ -413,7 +385,6 @@ mod tests {
             .collect()
     }
 
-    /// Each field with a selection set, with an outline of the set.
     fn fields(graph: &ProjectGraph<'_>) -> Vec<String> {
         graph
             .fields

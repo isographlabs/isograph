@@ -20,15 +20,12 @@ pub enum RecordPlanReader {
     Match(MemoRef<ReaderMatch<LocalOrGlobal, (), ()>>),
 }
 
-/// A reader of a record, borrowed from the composed selection set that holds
-/// it.
 pub(crate) type Reader<'a> = ReaderBody<
     &'a ReaderSelectionSet<LocalOrGlobal, (), ()>,
     &'a ReaderMatch<LocalOrGlobal, (), ()>,
 >;
 
 impl RecordPlanKey {
-    /// `None` is the reader of the whole record.
     pub(crate) fn new<TProfile: CompilationProfile>(
         db: &IsographDb<TProfile>,
         readers: BTreeSet<Option<Reader<'_>>>,
@@ -47,7 +44,6 @@ impl RecordPlanKey {
 }
 
 impl RecordPlanReader {
-    /// `None` is the reader of the whole record.
     pub(crate) fn new<TProfile: CompilationProfile>(
         db: &IsographDb<TProfile>,
         reader: Option<Reader<'_>>,
@@ -59,7 +55,6 @@ impl RecordPlanReader {
         }
     }
 
-    /// `None` is the reader of the whole record.
     pub(crate) fn lookup<'db, TProfile: CompilationProfile>(
         &self,
         db: &'db IsographDb<TProfile>,

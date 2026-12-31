@@ -23,7 +23,6 @@ fn wrong_payload_length(span: &str) -> (String, String) {
     )
 }
 
-/// The text at the span of each error of the project.
 fn mistakes(text: &str) -> Vec<&str> {
     crate::compiler_errors_in_file(db_with_fixture(text).reference(), CLIENT, fixture_path())
         .as_ref()

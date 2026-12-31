@@ -19,8 +19,6 @@ use crate::{
     parsed_iso_literal,
 };
 
-/// `route` lists the parameters that an argument passes through, in order. The
-/// text leaves out the first one, which receives the argument.
 fn route_text(
     route: &[FieldParameter],
     name: impl Fn(SelectableKey) -> WrittenFieldName,
@@ -75,8 +73,6 @@ pub(crate) fn growing_argument_errors<TProfile: CompilationProfile>(
     });
 }
 
-/// Maps each parameter that receives the value of `parameter`, and that passes
-/// it back, to the parameters on a shortest way back.
 #[memo]
 fn parameter_routes<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -92,8 +88,6 @@ fn parameter_routes<TProfile: CompilationProfile>(
     })
 }
 
-/// Maps each parameter of `field` to the parameters of the selected fields
-/// that receive its value, alone or as a part of an argument.
 #[memo]
 fn receivers_of_parameters<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -112,8 +106,6 @@ fn receivers_of_parameters<TProfile: CompilationProfile>(
     receivers
 }
 
-/// `visit` receives each use in `parsed` of a parameter of the declared field,
-/// and the value or the argument that contains the use.
 fn for_each_field_variable(
     parsed: &ParsedIsoLiteral,
     mut visit: impl FnMut(WithSpan<VariableName>, &NonConstantValueParent<'_>),

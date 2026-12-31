@@ -30,8 +30,6 @@ pub fn variable_for_path<'a>(
     }
 }
 
-/// The parameter of the declared field that `path` uses. `None` when `path`
-/// uses a parameter of a `fn`.
 pub(crate) fn field_variable_for_path<'a>(
     path: &VariableNameWrapperPath<'a>,
 ) -> Option<&'a VariableDeclaration> {
@@ -44,8 +42,6 @@ pub(crate) fn field_variable_for_path<'a>(
     }
 }
 
-/// A name refers to the first parameter that has it, those of the innermost
-/// declaration first.
 fn declaration_of_used_variable<'p, 'a>(
     name: VariableName,
     parent: &'p NonConstantValueParent<'a>,
@@ -59,8 +55,6 @@ fn declaration_of_used_variable<'p, 'a>(
         .find(|(_, variable)| variable.name.item.0 == name)
 }
 
-/// The variables that a value at `parent` can use, each with the type
-/// parameters that its type can name.
 pub(crate) fn variables_in_scope<'a>(
     parent: &NonConstantValueParent<'a>,
 ) -> impl Iterator<Item = (&'a VariableDeclaration, IndexSet<TypeParameterName>)> {
@@ -92,9 +86,6 @@ pub(crate) fn variables_in_scope<'a>(
         })
 }
 
-/// The variable that `path` uses in an argument of a selection, when no
-/// declaration around the selection has a parameter with that name or text in
-/// its parameters that did not parse.
 pub(crate) fn undeclared_variable(path: &VariableNameWrapperPath<'_>) -> Option<VariableName> {
     let VariableNameWrapperParent::Usage(value) = path.parent.reference() else {
         return None;
@@ -114,7 +105,6 @@ pub(crate) fn undeclared_variable(path: &VariableNameWrapperPath<'_>) -> Option<
         .map(|()| name)
 }
 
-/// A declaration whose parameters its selection can use.
 #[derive(Clone, Copy)]
 pub(crate) enum SelectingDeclaration<'p, 'a> {
     Selectable(&'a SelectableDeclaration),
@@ -122,7 +112,6 @@ pub(crate) enum SelectingDeclaration<'p, 'a> {
 }
 
 impl<'a> SelectingDeclaration<'_, 'a> {
-    /// The innermost declaration around this one.
     fn enclosing(self) -> Option<Self> {
         match self {
             Self::Selectable(_) => None,
@@ -146,7 +135,6 @@ impl<'a> SelectingDeclaration<'_, 'a> {
         parsed_variables(self.variable_definitions()).map(|variable| variable.item.reference())
     }
 
-    /// `None` when text of the parameters did not parse.
     fn every_variable(self) -> Option<impl Iterator<Item = &'a VariableDeclaration>> {
         let list = match self {
             Self::Selectable(field) => field.variable_definitions.as_ref(),
@@ -175,8 +163,8 @@ impl<'a> SelectingDeclaration<'_, 'a> {
     }
 }
 
-/// The type annotation with the name at `path`, if the name can be a type
-/// parameter. The name at the start of a value, as in `Item(1)`, cannot.
+/// The name at the start of a value, as in `Item(1)`, cannot be a type
+/// parameter.
 pub fn annotation_that_can_name_a_type_parameter<'b, 'a>(
     path: &'b EntityNameWrapperPath<'a>,
 ) -> Option<&'b TypeAnnotationPath<'a>> {
@@ -203,8 +191,6 @@ pub fn type_parameter_for_path<'a>(
         .find(|parameter| parameter.item.0 == name)
 }
 
-/// Maps each use of a parameter and of a type parameter in the literal to the
-/// name in its declaration.
 #[memo]
 pub fn parameter_uses<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -229,7 +215,6 @@ pub fn parameter_uses<TProfile: CompilationProfile>(
     uses
 }
 
-/// The names of the type parameters that the type at `annotation` can name.
 pub fn type_parameters_for_annotation(
     annotation: &TypeAnnotationPath<'_>,
 ) -> IndexSet<TypeParameterName> {
@@ -238,8 +223,8 @@ pub fn type_parameters_for_annotation(
         .collect()
 }
 
-/// The type parameters that a type at `parent` can name, those of the innermost
-/// declaration first. A name refers to the first type parameter that has it.
+/// Those of the innermost declaration are first. A name refers to the first
+/// type parameter that has it.
 fn type_parameters_around_type<'p, 'a>(
     parent: &'p TypeAnnotationParent<'a>,
 ) -> Box<dyn Iterator<Item = &'a WithSpan<TypeParameterNameWrapper>> + 'p> {
@@ -279,7 +264,6 @@ fn type_parameters_around_type<'p, 'a>(
         .boxed()
 }
 
-/// The type parameters that a type in a selection at `parent` can name.
 pub(crate) fn type_parameters_in_scope(
     parent: &SelectionItemParent<'_>,
 ) -> IndexSet<TypeParameterName> {
@@ -289,7 +273,6 @@ pub(crate) fn type_parameters_in_scope(
         .collect()
 }
 
-/// The type parameters that a type in a value at `parent` can name.
 pub(crate) fn type_parameters_around_value(
     parent: &NonConstantValueParent<'_>,
 ) -> IndexSet<TypeParameterName> {
@@ -324,8 +307,6 @@ pub(crate) fn parsed_variables(
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
 }
 
-/// Each `fn` that contains a selection at `parent`, innermost first, and then
-/// the field that contains it.
 fn declarations_around_item<'p, 'a>(
     parent: &'p SelectionItemParent<'a>,
 ) -> impl Iterator<Item = SelectingDeclaration<'p, 'a>> {
@@ -390,7 +371,6 @@ fn declaration_of_variable<'p, 'a>(
     }
 }
 
-/// `None` in the arguments of a directive, where no parameter is in scope.
 fn declaration_around_value<'p, 'a>(
     parent: &'p NonConstantValueParent<'a>,
 ) -> Option<SelectingDeclaration<'p, 'a>> {

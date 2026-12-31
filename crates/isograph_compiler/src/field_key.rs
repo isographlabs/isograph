@@ -22,8 +22,6 @@ pub(crate) fn field_key(selectable: SelectableName, parent: &IsoType) -> Selecta
     }
 }
 
-/// The parent and the name of a field as a definition writes them, like
-/// `Edge<T>.node`.
 #[derive(Clone, Debug, PartialEq, Eq, derive_more::Display)]
 pub struct WrittenFieldName(String);
 
@@ -34,8 +32,6 @@ impl From<&SelectableDeclaration> for WrittenFieldName {
     }
 }
 
-/// The name that the first definition of `field` writes. The name of a field
-/// that nothing defines has no type arguments.
 pub fn written_field_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -48,7 +44,6 @@ pub fn written_field_name<TProfile: CompilationProfile>(
     })
 }
 
-/// The name of `selected` in an error of `declaration`, which declares `field`.
 /// A second declaration of a field can write other type parameters than the
 /// first.
 pub(crate) fn field_name_in_declaration<TProfile: CompilationProfile>(

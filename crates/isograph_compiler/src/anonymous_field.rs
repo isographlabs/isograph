@@ -10,8 +10,6 @@ use crate::field_declaration::{ReaderLoadable, reader_loadable, unparsed_selecti
 use crate::validation::ParentType;
 use crate::{ClientId, CompilationProfile, IsographDb, parsed_iso_literal};
 
-/// The `fn` of a top-level literal. `Err` when a parameter or the
-/// selection has an error.
 #[memo]
 pub fn anonymous_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

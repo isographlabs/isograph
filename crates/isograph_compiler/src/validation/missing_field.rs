@@ -19,10 +19,8 @@ use crate::{
     LiteralSpan, QuickFix, field_type_parameters,
 };
 
-/// A selection that a quick fix may replace.
 #[derive(Clone, Copy)]
 pub(crate) struct ReplaceableSelection<'a> {
-    /// The selection as it is written, without its alias.
     pub text: WithSpan<&'a str>,
     /// The set whose names the new selection cannot have.
     pub set: Option<&'a SelectionSet>,
@@ -33,8 +31,6 @@ pub(crate) struct ReplaceableSelection<'a> {
     pub complete: Option<&'a Selection>,
 }
 
-/// `None` when the selection set or the match of `selection` did not parse or
-/// has no `}` of its own.
 pub(super) fn closed_selection(selection: &Selection) -> Option<()> {
     if let Some(body) = selection.selection_set.as_ref() {
         match body.as_ref().ok()?.item.reference() {
@@ -45,8 +41,6 @@ pub(super) fn closed_selection(selection: &Selection) -> Option<()> {
     ().wrap_some()
 }
 
-/// The fields that a selection on `record` can write as `name { ... }`, by
-/// name, with the type of the record that the braces select from.
 #[memo]
 fn fields_with_targets<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -65,8 +59,6 @@ fn fields_with_targets<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The edits that put `selection`, which selects `name`, into another field of
-/// `record`. The target of that field has the field `name`.
 pub(crate) fn selections_in_other_fields<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -101,9 +93,6 @@ pub(crate) fn selections_in_other_fields<TProfile: CompilationProfile>(
         })
 }
 
-/// The field that `selection` needs on the entity of `record`. `None` when
-/// more than its name has to be known, or when its declaration would conflict
-/// with another one.
 pub(crate) fn field_to_create<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -146,8 +135,6 @@ mod tests {
     use crate::test_profile::{CLIENT, db_with, file, source_path};
     use crate::{LiteralId, QuickFix, iso_literal_validation_errors};
 
-    /// The literal `page` after each quick fix of its only error, in a project
-    /// that also has `fields` and the field `President.id`.
     fn pages_after_fixes(fields: &[&str], page: &str) -> Vec<String> {
         let schema = file(&["entity President", "field President.id"]);
         let db = db_with(&[
