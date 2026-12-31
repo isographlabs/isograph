@@ -16,6 +16,10 @@ const getDefaultStore = (): BaseStoreLayerData => ({
         __link: '0',
         __typename: 'Economist',
       },
+      'node____id___"0"': {
+        __link: '0',
+        __typename: 'Economist',
+      },
       node____id___1: {
         __link: '1',
         __typename: 'Economist',
@@ -43,7 +47,7 @@ export const startUpdate = iso(`
         name @updatable
       }
     }
-  }  
+  }
 `)(() => {});
 
 export const linkedUpdate = iso(`
@@ -59,7 +63,7 @@ export const linkedUpdate = iso(`
         name
       }
     }
-  }  
+  }
 `)(() => {});
 
 describe('startUpdate', () => {

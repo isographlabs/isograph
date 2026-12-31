@@ -138,7 +138,7 @@ describe('nested Query', () => {
       },
       Query: {
         [ROOT_ID]: {
-          node____id___1: {
+          'node____id___"1"': {
             __typename: 'Economist',
             __link: '1',
           },
@@ -161,7 +161,7 @@ describe('nested Query', () => {
       },
       Query: {
         [ROOT_ID]: {
-          node____id___1: {
+          'node____id___"1"': {
             __typename: 'Economist',
             __link: '1',
           },
