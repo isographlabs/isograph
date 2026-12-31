@@ -4,26 +4,40 @@ import type {
   SelectionName,
   ValueIndex,
 } from '@isograph/runtime';
-import { readFields } from '@isograph/runtime';
-import { MountRushmorePage as Root__MountRushmorePage__resolver } from '../../application/pages/MountRushmorePage.tsx';
-import { term as Root__term__resolver } from '../../data-layer/fields.ts';
+import {
+  readFields,
+  returnData,
+  selectMember,
+  selectVariant,
+  wholeRecord,
+} from '@isograph/runtime';
+import { Card as Term__Card__resolver } from '../../application/components/Card.tsx';
+import { Portrait as President__Portrait__resolver } from '../../application/components/Portrait.tsx';
+import {
+  MountRushmorePage as Root__MountRushmorePage__resolver,
+  greeting as SillyPet__greeting__resolver,
+} from '../../application/pages/MountRushmorePage.tsx';
+import {
+  fetchPresidentWithId as PresidentId__fetch__resolver,
+  fetchPresident as PresidentRef__fetch__resolver,
+  isFavorite as President__isFavorite__resolver,
+  term as Root__term__resolver,
+  uppercase as String__uppercase__resolver,
+  yearsInOffice as Term__yearsInOffice__resolver,
+  luckyNumber as every_type__luckyNumber__resolver,
+} from '../../data-layer/fields.ts';
 import {
   log as every_type__log__resolver,
   log,
 } from '../plugins/test/functions/log_6a13bf395934c728';
+import { shout as SillyPet__shout__resolver } from '../plugins/test/functions/shout_037d7e19d521993b';
 import {
   sillyPet as Root__sillyPet__resolver,
   silly as Root__silly__resolver,
 } from '../plugins/test/functions/silly_529abc5b2b63e8ee';
-import record_plan__05c328571fd49a84 from './05c328571fd49a84';
-import record_plan__33efc6a34a6ce80e from './33efc6a34a6ce80e';
-import record_plan__37c570a3d74d3561 from './37c570a3d74d3561';
-import record_plan__a45e5976390c2abe from './a45e5976390c2abe';
-import record_plan__bef1236b169bfc17 from './bef1236b169bfc17';
-import record_plan__f309d0acc1660ac4 from './f309d0acc1660ac4';
 
-let recordPlan: NestedPlan | null = null;
-export default (): NestedPlan => (recordPlan ??= {
+let recordPlan0: NestedPlan | null = null;
+const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
     {
       kind: 'ConstructDisposableOpaqueField',
@@ -61,7 +75,7 @@ export default (): NestedPlan => (recordPlan ??= {
         ],
       ],
       data: null,
-      nested: record_plan__37c570a3d74d3561,
+      nested: getRecordPlan1,
     },
     {
       kind: 'ConstructDisposableField',
@@ -84,7 +98,7 @@ export default (): NestedPlan => (recordPlan ??= {
         ],
       ],
       data: null,
-      nested: record_plan__bef1236b169bfc17,
+      nested: getRecordPlan2,
     },
     {
       kind: 'ConstructDisposableOpaqueField',
@@ -122,7 +136,7 @@ export default (): NestedPlan => (recordPlan ??= {
         ],
       ],
       data: null,
-      nested: record_plan__05c328571fd49a84,
+      nested: getRecordPlan3,
     },
     {
       kind: 'ConstructField',
@@ -130,7 +144,7 @@ export default (): NestedPlan => (recordPlan ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: record_plan__33efc6a34a6ce80e,
+      nested: getRecordPlan4,
     },
     {
       kind: 'ConstructField',
@@ -138,7 +152,7 @@ export default (): NestedPlan => (recordPlan ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: record_plan__f309d0acc1660ac4,
+      nested: getRecordPlan5,
     },
     {
       kind: 'ConstructDisposableField',
@@ -161,7 +175,7 @@ export default (): NestedPlan => (recordPlan ??= {
         ],
       ],
       data: null,
-      nested: record_plan__a45e5976390c2abe,
+      nested: getRecordPlan6,
     },
     {
       kind: 'ConstructOpaqueField',
@@ -240,3 +254,495 @@ export default (): NestedPlan => (recordPlan ??= {
     ]),
   ],
 });
+let recordPlan1: NestedPlan | null = null;
+const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Option.Some'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan7,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'Some' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan2: NestedPlan | null = null;
+const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Option.Some'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan7,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'Some' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan3: NestedPlan | null = null;
+const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Option.Some'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan7,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'Some' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan4: NestedPlan | null = null;
+const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: String__uppercase__resolver,
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'uppercase' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan5: NestedPlan | null = null;
+const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
+  steps: [
+    {
+      kind: 'ConstructOpaqueField',
+      field: SillyPet__greeting__resolver,
+      selfKey: null,
+      args: [],
+      data: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectMember('mood'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan8,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectMember('name'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: SillyPet__shout__resolver,
+      selfKey: null,
+      args: [
+        [
+          'voice',
+          {
+            kind: 'Global',
+            name: 'voice',
+          },
+        ],
+      ],
+      data: null,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'greeting' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        alias: 'mood' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+      {
+        alias: 'name' as SelectionName,
+        valueIndex: 2 as ValueIndex,
+      },
+      {
+        alias: 'shout' as SelectionName,
+        valueIndex: 3 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan6: NestedPlan | null = null;
+const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('Option.Some'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan7,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'Some' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan7: NestedPlan | null = null;
+const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectMember('id'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: every_type__luckyNumber__resolver,
+      selfKey: null,
+      args: [],
+      data: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectMember('president'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan9,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectMember('end'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectMember('start'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: Term__yearsInOffice__resolver,
+      selfKey: 'id',
+      args: [],
+      data: [
+        {
+          alias: 'end' as SelectionName,
+          valueIndex: 3 as ValueIndex,
+        },
+        {
+          alias: 'start' as SelectionName,
+          valueIndex: 4 as ValueIndex,
+        },
+      ],
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Term__Card__resolver,
+      selfKey: 'id',
+      args: [],
+      data: [
+        {
+          alias: 'id' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+        {
+          alias: 'luckyNumber' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+        {
+          alias: 'president' as SelectionName,
+          valueIndex: 2 as ValueIndex,
+        },
+        {
+          alias: 'yearsInOffice' as SelectionName,
+          valueIndex: 5 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'Card' as SelectionName,
+        valueIndex: 6 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan8: NestedPlan | null = null;
+const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('SillyMood.Hungry'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan10,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'Hungry' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan9: NestedPlan | null = null;
+const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectVariant('PresidentRef.Id'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan11,
+    },
+    {
+      kind: 'ConstructField',
+      field: PresidentRef__fetch__resolver,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'Id' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+      ],
+      nested: getRecordPlan12,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'fetch' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan10: NestedPlan | null = null;
+const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectMember('wants'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'wants' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan11: NestedPlan | null = null;
+const getRecordPlan11 = (): NestedPlan => (recordPlan11 ??= {
+  steps: [
+    {
+      kind: 'ConstructDisposableField',
+      field: PresidentId__fetch__resolver,
+      selfKey: null,
+      args: [
+        [
+          'cache',
+          {
+            kind: 'Global',
+            name: 'cache',
+          },
+        ],
+      ],
+      data: null,
+      nested: wholeRecord,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'fetch' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan12: NestedPlan | null = null;
+const getRecordPlan12 = (): NestedPlan => (recordPlan12 ??= {
+  steps: [
+    {
+      kind: 'ConstructDisposableOpaqueField',
+      field: log,
+      selfKey: null,
+      args: [
+        [
+          'text',
+          {
+            kind: 'Literal',
+            value: 'PresidentRef.fetch',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__isFavorite__resolver,
+      selfKey: 'id',
+      args: [],
+      data: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectMember('name'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectMember('portraitCredit'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectMember('portraitUrl'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'credit' as SelectionName,
+          valueIndex: 3 as ValueIndex,
+        },
+        {
+          alias: 'url' as SelectionName,
+          valueIndex: 4 as ValueIndex,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: President__Portrait__resolver,
+      selfKey: 'id',
+      args: [],
+      data: [
+        {
+          alias: 'isFavorite' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+        {
+          alias: 'name' as SelectionName,
+          valueIndex: 2 as ValueIndex,
+        },
+        {
+          alias: 'portrait' as SelectionName,
+          valueIndex: 5 as ValueIndex,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: every_type__luckyNumber__resolver,
+      selfKey: null,
+      args: [],
+      data: null,
+    },
+    {
+      kind: 'ConstructDisposableOpaqueField',
+      field: log,
+      selfKey: null,
+      args: [
+        [
+          'text',
+          {
+            kind: 'Literal',
+            value: 'the last step of PresidentRef.fetch',
+          },
+        ],
+      ],
+      data: null,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'Portrait' as SelectionName,
+        valueIndex: 6 as ValueIndex,
+      },
+      {
+        alias: 'luckyNumber' as SelectionName,
+        valueIndex: 7 as ValueIndex,
+      },
+      {
+        alias: 'name' as SelectionName,
+        valueIndex: 2 as ValueIndex,
+      },
+    ]),
+  ],
+});
+export default getRecordPlan0;

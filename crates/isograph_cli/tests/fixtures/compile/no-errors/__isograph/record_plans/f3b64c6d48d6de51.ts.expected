@@ -4,15 +4,14 @@ import type {
   ValueIndex,
   VariableIndex,
 } from '@isograph/runtime';
-import { readFields } from '@isograph/runtime';
+import { readFields, selectMember, wholeRecord } from '@isograph/runtime';
 import {
   HomePage as Root__HomePage__resolver,
   president as Root__president__resolver,
 } from '../../src/pages/home.tsx';
-import record_plan__f1c4c94d6808c7af from './f1c4c94d6808c7af';
 
-let recordPlan: NestedPlan | null = null;
-export default (): NestedPlan => (recordPlan ??= {
+let recordPlan0: NestedPlan | null = null;
+const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -35,7 +34,7 @@ export default (): NestedPlan => (recordPlan ??= {
         ],
       ],
       data: null,
-      nested: record_plan__f1c4c94d6808c7af,
+      nested: getRecordPlan1,
     },
     {
       kind: 'ConstructOpaqueField',
@@ -67,3 +66,25 @@ export default (): NestedPlan => (recordPlan ??= {
     ]),
   ],
 });
+let recordPlan1: NestedPlan | null = null;
+const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectMember('name'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'name' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+export default getRecordPlan0;

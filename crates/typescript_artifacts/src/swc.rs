@@ -32,9 +32,9 @@ use swc_ecma_visit::{VisitMut, VisitMutWith};
 
 use crate::identifier::{Identifier, PropertyName};
 use crate::module::{
-    Expression, FunctionSignature, Import, ImportClause, ImportKind, MemberKey, ThrowingFunction,
-    TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule, TypeScriptType,
-    TypedName,
+    Const, Expression, FunctionSignature, Import, ImportClause, ImportKind, MemberKey,
+    ThrowingFunction, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
+    TypeScriptType, TypedName,
 };
 use crate::names::GeneratedFile;
 
@@ -198,9 +198,16 @@ fn module_item(item: &TypeScriptItem) -> impl Iterator<Item = ModuleItem> {
             None,
         ),
         TypeScriptItem::ExportedThrowingFunction(function) => (throwing_function(function), None),
-        TypeScriptItem::DeclaredConst(name) => (variable(name, VariableKind::DeclaredConst), None),
-        TypeScriptItem::NullInitializedLet(name) => {
-            (variable(name, VariableKind::NullInitializedLet), None)
+        TypeScriptItem::DeclaredConst(name) => {
+            (variable(binding(name), VariableKind::DeclaredConst), None)
+        }
+        TypeScriptItem::NullInitializedLet(name) => (
+            variable(binding(name), VariableKind::NullInitializedLet),
+            None,
+        ),
+        TypeScriptItem::Const(Const { name, value }) => {
+            let name = BindingIdent::from(ident(name.dereference()));
+            (variable(name, VariableKind::Const(expr(value))), None)
         }
         TypeScriptItem::ExportDefault(expression) => (
             ModuleItem::ModuleDecl(ModuleDecl::ExportDefaultExpr(ExportDefaultExpr {
@@ -508,9 +515,10 @@ fn boolean(value: Boolean) -> Bool {
 enum VariableKind {
     DeclaredConst,
     NullInitializedLet,
+    Const(Box<Expr>),
 }
 
-fn variable(name: &TypedName, variable: VariableKind) -> ModuleItem {
+fn variable(name: BindingIdent, variable: VariableKind) -> ModuleItem {
     let (kind, declare, init) = match variable {
         VariableKind::DeclaredConst => (VarDeclKind::Const, true, None),
         VariableKind::NullInitializedLet => (
@@ -520,6 +528,7 @@ fn variable(name: &TypedName, variable: VariableKind) -> ModuleItem {
                 .boxed()
                 .wrap_some(),
         ),
+        VariableKind::Const(value) => (VarDeclKind::Const, false, value.wrap_some()),
     };
     ModuleItem::Stmt(Stmt::Decl(Decl::Var(
         VarDecl {
@@ -529,7 +538,7 @@ fn variable(name: &TypedName, variable: VariableKind) -> ModuleItem {
             declare,
             decls: VarDeclarator {
                 span: DUMMY_SP,
-                name: Pat::Ident(binding(name)),
+                name: Pat::Ident(name),
                 init,
                 definite: false,
             }

@@ -45,7 +45,7 @@ __isograph/
 
 - `entities` has one folder for each entity that has fields. The folder of a field has the name of the field. A member of a struct has no folder.
 - `every_type`, which is not in this app, has the fields that are declared on every type, such as `field<T> T.describe`. The field `describe` is in `every_type/fields/describe`.
-- `record_plans` has one file for each distinct plan. The name is a hash of the selection sets that read from the record, so records with equal selection sets share a file. If a plugin adds a step to a plan or to a plan below it, only `fn`s with the same plan use the file, and the name is a hash of the plan of the `fn` and of the index of the plan below it.
+- `record_plans` has one file for each distinct plan of a `fn`. The name is a hash of the plan, so `fn`s with equal plans share a file.
 - `loadables` has one folder for each distinct text of a `fn` literal. [Loadables](#loadables) explains the name.
 - `plugins`, which is not in this app, has one folder for each plugin that generates files. A plugin returns the list of the files that it needs with each field and each type that it defines, and with the steps that it adds to the [plan](#record-plans) of a `fn`. The function of the field, the opaque type and the function of the step are each an export of one of these files. The list can contain other files, such as one that these files import. The compiler writes them as `plugins/<plugin>/<name>.ts`, and a `/` in the name is a folder. It writes the files of a field only if a literal selects the field. It always writes the files of a type, because `types.ts` imports an opaque type from one of them, and it always writes the files that a plugin returns for the plan of a `fn`. The plugin chooses the name of each file and of each export, and one file can have several exports. The plugin can ask the compiler to add a hash of the content to the name, as in `requests/PetPage_e7c7e121ea050df0.ts`. Such a name changes with the content. Your code can import other exports of a file without a hash, such as a function that creates a value of the type.
 - `sources/built_ins.iso` declares the built-in types, such as `Option<T>`. An editor opens this file when you go to the definition of one of them.
@@ -124,7 +124,7 @@ export type Pet__Avatar__output_type = ReturnType<typeof resolver>;
 
 ## Record plans
 
-A record plan lists what the runtime does with one record. `steps` has one entry for each value that the runtime constructs or reads, in order. `selectionSets` says which of these values each selection set receives. This is the plan of ``iso(`fn(id: PetId) => PetPage(id)`)``:
+A plan lists what the runtime does with one record. `steps` has one entry for each value that the runtime constructs or reads, in order. `selectionSets` says which of these values each selection set receives. This is the plan of ``iso(`fn(id: PetId) => PetPage(id)`)``:
 
 ```ts title="src/__isograph/record_plans/8776e1938b0f32c5.ts"
 import type {
@@ -133,14 +133,15 @@ import type {
   ValueIndex,
   VariableIndex,
 } from '@isograph/runtime';
-import { readFields } from '@isograph/runtime';
+import { readFields, selectMember, wholeRecord } from '@isograph/runtime';
 import { pet as Root__pet__resolver } from '../../data/requests.ts';
+import { Avatar as Pet__Avatar__resolver } from '../../pets/Avatar.tsx';
+import { PetCard as Pet__PetCard__resolver } from '../../pets/PetCard.tsx';
 import { PetPage as Root__PetPage__resolver } from '../../pets/PetPage.tsx';
-import record_plan__fb78d64ed65e9e96 from './fb78d64ed65e9e96';
 
-let recordPlan: NestedPlan | null = null;
-export default (): NestedPlan =>
-  (recordPlan ??= {
+let recordPlan0: NestedPlan | null = null;
+const getRecordPlan0 = (): NestedPlan =>
+  (recordPlan0 ??= {
     steps: [
       {
         kind: 'ConstructDisposableField',
@@ -156,7 +157,7 @@ export default (): NestedPlan =>
           ],
         ],
         data: null,
-        nested: record_plan__fb78d64ed65e9e96,
+        nested: getRecordPlan1,
       },
       {
         kind: 'ConstructOpaqueField',
@@ -188,9 +189,76 @@ export default (): NestedPlan =>
       ]),
     ],
   });
+let recordPlan1: NestedPlan | null = null;
+const getRecordPlan1 = (): NestedPlan =>
+  (recordPlan1 ??= {
+    steps: [
+      {
+        kind: 'ConstructField',
+        field: selectMember('name'),
+        selfKey: null,
+        args: [],
+        data: null,
+        nested: wholeRecord,
+      },
+      {
+        kind: 'ConstructField',
+        field: selectMember('photoUrl'),
+        selfKey: null,
+        args: [],
+        data: null,
+        nested: wholeRecord,
+      },
+      {
+        kind: 'ConstructOpaqueField',
+        field: Pet__Avatar__resolver,
+        selfKey: 'id',
+        args: [],
+        data: [
+          {
+            alias: 'name' as SelectionName,
+            valueIndex: 0 as ValueIndex,
+          },
+          {
+            alias: 'photoUrl' as SelectionName,
+            valueIndex: 1 as ValueIndex,
+          },
+        ],
+      },
+      {
+        kind: 'ConstructOpaqueField',
+        field: Pet__PetCard__resolver,
+        selfKey: 'id',
+        args: [],
+        data: [
+          {
+            alias: 'Avatar' as SelectionName,
+            valueIndex: 2 as ValueIndex,
+          },
+          {
+            alias: 'name' as SelectionName,
+            valueIndex: 0 as ValueIndex,
+          },
+        ],
+      },
+    ],
+    selectionSets: [
+      readFields([
+        {
+          alias: 'PetCard' as SelectionName,
+          valueIndex: 3 as ValueIndex,
+        },
+      ]),
+    ],
+  });
+export default getRecordPlan0;
 ```
 
-The first step constructs `Root.pet`. `args` is a list with one pair of a name and a value for each parameter of the field, in the order of the declaration. Here `id` is the variable with the index 0, which is the first parameter of the `fn` literal. A value can also name a global, as in `{ kind: 'Global', name: 'cache' }`. The runtime reads such a value from the object of [globals](../parameters.md#globals). `nested` is the plan for the pet. The second step constructs `Root.PetPage`, whose `data` has the value of the first step under the key `pet`. `selfKey` is the name of the member with `@id`, or `null` if `self` is the whole record.
+The first step constructs `Root.pet`. `args` is a list with one pair of a name and a value for each parameter of the field, in the order of the declaration. Here `id` is the variable with the index 0, which is the first parameter of the top-level `fn`. A value can also be a global, as in `{ kind: 'Global', name: 'cache' }`. The runtime reads such a value from the object of [globals](../parameters.md#globals). `nested` is the function that returns the plan for the pet, which constructs `Avatar` and `PetCard` and the members that they select. The second step constructs `Root.PetPage`, whose `data` has the value of the first step under the key `pet`. `selfKey` is the name of the member with `@id`, or `null` if `self` is the whole record.
+
+Equal plans are one variable. If a plugin adds a step to a plan or to a plan below it, the plans of two different steps are two variables, also if they are equal. The first variable is the plan of the `fn`, and the others are in the order in which a step first points to them. A step can also point to the plan that contains it. An example is the step for the friend in the plan of a pet for `field Pet.Tree { friend { Tree } }`.
+
+A plan is created when it is first needed, and not when the file is loaded, because the file of a field can import this file.
 
 There are five kinds of steps:
 

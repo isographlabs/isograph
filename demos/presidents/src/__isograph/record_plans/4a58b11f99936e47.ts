@@ -11,8 +11,8 @@ import {
 } from '../../data-layer/fields.ts';
 import { log } from '../plugins/test/functions/log_6a13bf395934c728';
 
-let recordPlan: NestedPlan | null = null;
-export default (): NestedPlan => (recordPlan ??= {
+let recordPlan0: NestedPlan | null = null;
+const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
     {
       kind: 'ConstructDisposableOpaqueField',
@@ -120,3 +120,4 @@ export default (): NestedPlan => (recordPlan ??= {
     ]),
   ],
 });
+export default getRecordPlan0;

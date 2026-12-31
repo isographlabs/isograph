@@ -56,8 +56,16 @@ pub(crate) enum TypeScriptItem {
     ExportedThrowingFunction(ThrowingFunction),
     /// `let <name>: <type> = null;`
     NullInitializedLet(TypedName),
+    /// `const <name> = <value>;`
+    Const(Const),
     /// `export default <expression>;`
     ExportDefault(Expression),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Const {
+    pub name: Identifier,
+    pub value: Expression,
 }
 
 #[derive(Clone, Debug, PartialEq)]

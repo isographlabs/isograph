@@ -713,37 +713,15 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
         ",
     )]);
     for (loadable, selection_sets) in [
-        ("fn() => Page", "selectionSets:[readRecord,readFields("),
-        ("fn() => Nested", "selectionSets:[readFields("),
+        ("fn() => Page", "readRecord,readFields([{alias:'name'"),
+        ("fn() => Nested", "readFields([{alias:'name'"),
     ] {
-        let plan = plan_of_loadable(artifacts.as_slice(), loadable);
-        let hash = nested_plan_hash(plan);
-        assert!(
-            plan.contains(format!("nested: record_plan__{hash}").as_str()),
-            "{plan}"
-        );
-        let record_plan = without_whitespace(record_plan(artifacts.as_slice(), hash));
-        assert!(record_plan.contains(selection_sets), "{record_plan}");
+        let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), loadable));
+        position(plan.as_str(), "nested:getRecordPlan1,");
+        let name = "{kind:'ConstructOpaqueField',field:User__name__resolver,selfKey:null,args:[],data:null,}";
+        let user = format!("(recordPlan1??={{steps:[{name},],selectionSets:[{selection_sets}");
+        position(plan.as_str(), user.as_str());
     }
-}
-
-#[test]
-fn two_loadables_that_select_the_same_selection_set_share_one_record_plan_file() {
-    let artifacts = generated(&[(
-        HOME_PAGE,
-        "
-            export const User = iso(`entity User`)<null>();
-            export const user = iso(`field Root.user to User`)(() => null);
-            export const name = iso(`field User.name`)(() => null);
-            export const A = iso(`field Root.A { user { name } }`)(() => null);
-            export const B = iso(`field Root.B { user { name } }`)(() => null);
-            iso(`fn() => A`);
-            iso(`fn() => B`);
-        ",
-    )]);
-    let [a, b] = ["fn() => A", "fn() => B"]
-        .map(|loadable| nested_plan_hash(plan_of_loadable(artifacts.as_slice(), loadable)));
-    assert_eq!(a, b);
 }
 
 #[test]
@@ -889,8 +867,8 @@ fn fns_with_equal_selections_have_different_files_if_they_capture_different_valu
             .filter(|path| path.starts_with("record_plans/"))
             .collect::<BTreeSet<_>>()
             .len(),
-        7,
-        "`Page`, `a`, `b`, both selections of `friend` and each `fn` have a plan"
+        3,
+        "the top-level `fn` and each nested `fn` have a plan"
     );
 }
 
@@ -899,7 +877,7 @@ fn the_name_of_a_plan_file_depends_on_whether_a_selected_field_has_a_target() {
     let plan_paths = |name: &str| {
         let page = "
             export const user = iso(`field Root.user to User`)(get);
-            export const Page = iso(`field Root.Page { user { name } }`)(read);
+            export const Page = iso(`field Root.Page { user { load: fn() => name } }`)(read);
             iso(`fn() => Page`);
         ";
         generated(&[(
@@ -1017,16 +995,13 @@ fn a_unit_variant_dispatches_by_qualified_tag_and_has_a_nullable_empty_reader() 
         iso(`fn() => page`);
     ",
     )]);
-    let page = plan_of_loadable(artifacts.as_slice(), "fn() => page");
-    let mode = record_plan(artifacts.as_slice(), nested_plan_hash(page));
-    let plan = without_whitespace(mode);
+    let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => page"));
     assert!(
         plan.contains("import{readFields,selectVariant}from'@isograph/runtime'"),
         "{plan}"
     );
     assert!(plan.contains("field:selectVariant('Mode.Off')"), "{plan}");
-    let reader = without_whitespace(record_plan(artifacts.as_slice(), nested_plan_hash(mode)));
-    assert!(reader.contains("readFields([])"), "{reader}");
+    assert!(plan.contains("readFields([])"), "{plan}");
     let params = without_whitespace(text_at(
         artifacts.as_slice(),
         "entities/Root/fields/page/param_type.ts",
@@ -1083,26 +1058,26 @@ fn an_aliased_variant_has_a_required_nullable_payload_reader() {
 }
 
 #[test]
-fn records_of_two_entities_with_the_same_selections_share_one_record_plan_file() {
+fn records_of_two_entities_with_the_same_selections_have_one_plan_in_the_file() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
             export const title = iso(`field Root.title to String`)(get);
             export const size = iso(`field Root.size to Number`)(get);
             export const label = iso(`field<T> T.label`)(read);
-            export const A = iso(`field Root.A { title { label } }`)(read);
-            export const B = iso(`field Root.B { size { label } }`)(read);
-            iso(`fn() => A`);
-            iso(`fn() => B`);
+            iso(`fn() => { title { label }, size { label } }`);
         ",
     )]);
-    let [a, b] = ["fn() => A", "fn() => B"]
-        .map(|loadable| nested_plan_hash(plan_of_loadable(artifacts.as_slice(), loadable)));
-    assert_eq!(a, b);
+    let plan = plan_of_loadable(
+        artifacts.as_slice(),
+        "fn() => { title { label }, size { label } }",
+    );
+    assert_eq!(plan.matches("nested: getRecordPlan1,").count(), 2, "{plan}");
+    assert_eq!(plan.matches("selectionSets: [").count(), 2, "{plan}");
 }
 
 #[test]
-fn the_record_plan_file_of_a_field_that_selects_itself_imports_its_own_default_export() {
+fn the_plan_of_a_field_that_selects_itself_points_to_itself() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -1114,15 +1089,24 @@ fn the_record_plan_file_of_a_field_that_selects_itself_imports_its_own_default_e
             iso(`fn() => Page`);
         ",
     )]);
-    let hash = nested_plan_hash(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
-    assert_eq!(
-        nested_plan_hash(record_plan(artifacts.as_slice(), hash)),
-        hash
+    let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
+    let (page, card) = plan
+        .split_once("constgetRecordPlan1=():NestedPlan=>(recordPlan1??={")
+        .expect("the plan of `Card` is the second one");
+    let nested = "nested:getRecordPlan1,";
+    position(
+        page,
+        format!("field:Root__user__resolver,selfKey:null,args:[],data:null,{nested}").as_str(),
+    );
+    position(
+        card,
+        format!("field:User__bestFriend__resolver,selfKey:null,args:[],data:null,{nested}")
+            .as_str(),
     );
 }
 
 #[test]
-fn a_field_that_selects_itself_has_a_finite_number_of_record_plan_files() {
+fn a_field_that_selects_itself_has_a_finite_number_of_plans() {
     for (fields, literal, count) in [
         (
             "
@@ -1167,22 +1151,9 @@ fn a_field_that_selects_itself_has_a_finite_number_of_record_plan_files() {
         let artifacts = generated(&[(HOME_PAGE, source.as_str())]);
         let plans = artifacts
             .iter()
-            .filter(|(path, _)| path.as_str().starts_with("record_plans/"));
-        assert_eq!(plans.count(), count, "{fields}");
+            .map(|(_, text)| text.matches("selectionSets: [").count());
+        assert_eq!(plans.sum::<usize>(), count, "{fields}");
     }
-}
-
-#[test]
-fn a_selection_without_a_selection_set_has_no_record_plan_file() {
-    let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
-    assert_eq!(
-        artifacts
-            .iter()
-            .filter(|(path, _)| path.as_str().starts_with("record_plans/"))
-            .count(),
-        1,
-        "only the loadable has a record plan"
-    );
 }
 
 #[test]
@@ -1190,25 +1161,6 @@ fn a_plan_has_no_comments() {
     let artifacts = generated(&[(HOME_PAGE, FOUR_KINDS)]);
     let plan = plan_of_loadable(artifacts.as_slice(), "fn() => Page");
     assert!(!plan.contains("//"), "{plan}");
-}
-
-#[test]
-fn a_plan_without_a_selection_does_not_import_selection_name() {
-    let artifacts = generated(&[(
-        HOME_PAGE,
-        "
-            export const lookup = iso(`field Root.lookup to Option<String>`)(fetch);
-            export const page = iso(`field Root.page { match lookup { Some => {}, None => {} } }`)(read);
-            iso(`fn() => page`);
-        ",
-    )]);
-    let page = plan_of_loadable(artifacts.as_slice(), "fn() => page");
-    let plan = record_plan(artifacts.as_slice(), nested_plan_hash(page));
-    assert!(!plan.contains("SelectionName"), "{plan}");
-    assert!(
-        plan.contains("import type { NestedPlan, ValueIndex } from '@isograph/runtime';"),
-        "{plan}"
-    );
 }
 
 #[test]
@@ -1644,7 +1596,7 @@ fn a_loadable_with_a_selection_set_returns_the_object_of_the_set() {
     );
     let plan = plan_of_loadable(artifacts.as_slice(), literal);
     assert!(
-        without_whitespace(plan).contains("nested:record_plan__"),
+        without_whitespace(plan).contains("nested:getRecordPlan1,"),
         "{plan}"
     );
 }
@@ -1788,7 +1740,7 @@ fn reserved_argument_names_are_not_escaped() {
 fn two_selection_sets_that_differ_in_one_place_have_two_record_plan_files() {
     let plan_of_user = |selection: &str| {
         let page = format!(
-            "export const Page = iso(`field Root.Page {{ user {{ {selection} }} }}`)(read);"
+            "export const Page = iso(`field Root.Page {{ user {{ load: fn() => {{ {selection} }} }} }}`)(read);"
         );
         let artifacts = generated(&[(
             HOME_PAGE,
@@ -2059,8 +2011,12 @@ fn a_nested_match_wraps_the_selected_tagged_union_once() {
     assert_eq!(
         artifacts
             .iter()
-            .filter(|(_, text)| without_whitespace(text).contains("selectionSets:[readMatch(["))
-            .count(),
+            .map(|(_, text)| {
+                without_whitespace(text)
+                    .matches("selectionSets:[readMatch([")
+                    .count()
+            })
+            .sum::<usize>(),
         2,
         "the plans of the `Option` and the `Result` read a match"
     );
@@ -2246,8 +2202,8 @@ fn the_step_of_a_member_calls_a_function_of_the_runtime() {
         .collect::<String>();
     for expected in [
         "{kind:'ConstructField',field:selectMember('cursor'),selfKey:null,args:[],data:null,nested:wholeRecord,}",
-        "{kind:'ConstructField',field:selectListMember('edges'),selfKey:null,args:[],data:null,nested:record_plan__",
-        "{kind:'ConstructField',field:selectMember('node'),selfKey:null,args:[],data:null,nested:record_plan__",
+        "{kind:'ConstructField',field:selectListMember('edges'),selfKey:null,args:[],data:null,nested:getRecordPlan",
+        "{kind:'ConstructField',field:selectMember('node'),selfKey:null,args:[],data:null,nested:getRecordPlan",
     ] {
         assert!(plans.contains(expected), "{expected}\n{plans}");
     }
@@ -2313,7 +2269,7 @@ fn a_loadable_in_a_field_is_a_function_in_the_parameter_type() {
 fn an_alias_of_a_field_a_selection_set_and_a_loadable_have_different_record_plan_files() {
     let plan_hash = |selection: &str| {
         let page = format!(
-            "export const user = iso(`field Root.user to User`)(get); export const Page = iso(`field Root.Page {{ user {{ {selection} }} }}`)(read); iso(`fn() => Page`);"
+            "export const user = iso(`field Root.user to User`)(get); export const Page = iso(`field Root.Page {{ user {{ load: fn() => {{ {selection} }} }} }}`)(read); iso(`fn() => Page`);"
         );
         let artifacts = generated(&[(HOME_PAGE, [PEOPLE, page.as_str()].concat().as_str())]);
         nested_plan_hash(plan_of_loadable(artifacts.as_slice(), "fn() => Page")).to_owned()
@@ -2483,10 +2439,7 @@ fn the_function_of_a_field_of_a_plugin_receives_the_id_of_the_record() {
     );
     let artifacts = artifacts_of(db.reference());
     let plan = plan_of_loadable(artifacts.as_slice(), "fn() => user { silly }");
-    position(
-        record_plan(artifacts.as_slice(), nested_plan_hash(plan)),
-        "selfKey: 'id'",
-    );
+    position(plan, "selfKey: 'id'");
 }
 
 #[test]
@@ -2677,13 +2630,10 @@ fn a_plugin_can_append_a_step_to_the_plan_of_a_variant() {
         ",
     );
     let artifacts = artifacts_of(db.reference());
-    let of_fn = plan_of_loadable(
+    let plan = without_whitespace(plan_of_loadable(
         artifacts.as_slice(),
         "fn() => user { x: when Some { name } }",
-    );
-    let of_option = record_plan(artifacts.as_slice(), nested_plan_hash(of_fn));
-    let of_some = record_plan(artifacts.as_slice(), nested_plan_hash(of_option));
-    let plan = without_whitespace(of_some);
+    ));
     assert!(
         position(plan.as_str(), "field:User__name__resolver")
             < position(plan.as_str(), "field:log,")
@@ -2691,7 +2641,7 @@ fn a_plugin_can_append_a_step_to_the_plan_of_a_variant() {
 }
 
 #[test]
-fn two_roots_that_share_a_nested_plan_can_get_different_additions_there() {
+fn equal_plans_in_two_roots_can_get_different_additions() {
     let literals = [
         "fn() => user { x: when Some { name } }",
         "fn() => { user { x: when Some { name } }, other }",
@@ -2712,11 +2662,8 @@ fn two_roots_that_share_a_nested_plan_can_get_different_additions_there() {
         .as_str(),
     );
     let artifacts = artifacts_of(db.reference());
-    let has_log = literals.map(|literal| {
-        let of_fn = plan_of_loadable(artifacts.as_slice(), literal);
-        let of_option = record_plan(artifacts.as_slice(), nested_plan_hash(of_fn));
-        record_plan(artifacts.as_slice(), nested_plan_hash(of_option)).contains("field: log,")
-    });
+    let has_log = literals
+        .map(|literal| plan_of_loadable(artifacts.as_slice(), literal).contains("field: log,"));
     assert_eq!(has_log, [true, false]);
 }
 

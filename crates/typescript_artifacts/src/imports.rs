@@ -48,6 +48,11 @@ pub(crate) enum LocalName {
     FieldType((SelectableKey, FieldArtifact)),
     ConstructedField(SelectableKey),
     Read(SelectableKey),
+    /// The variable of the plan with this index among the variables of the
+    /// file.
+    RecordPlan(usize),
+    /// The function that returns the plan with this index.
+    GetRecordPlan(usize),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -160,6 +165,8 @@ impl LocalName {
             Self::Import(ImportedName::Loadable(key)) => {
                 Identifier::try_from(loadable_import_name(key))
             }
+            Self::RecordPlan(index) => Identifier::try_from(format!("recordPlan{index}")),
+            Self::GetRecordPlan(index) => Identifier::try_from(format!("getRecordPlan{index}")),
             Self::Import(ImportedName::RecordPlan(hash)) => {
                 Identifier::try_from(record_plan_alias(hash))
             }

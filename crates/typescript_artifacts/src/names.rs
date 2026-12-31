@@ -20,7 +20,6 @@ use crate::execution_plan::{GeneratedPlan, PlanWithAdditions};
 pub(crate) const RESOLVER: &str = "resolver";
 pub(crate) const CONSTRUCTED_FIELD: &str = "constructedField";
 pub(crate) const ITEM_CLEANUP_PAIR: &str = "ItemCleanupPair";
-pub(crate) const RECORD_PLAN: &str = "recordPlan";
 
 /// The keys of the value of an enum.
 pub(crate) const VARIANT_KIND: &str = "kind";

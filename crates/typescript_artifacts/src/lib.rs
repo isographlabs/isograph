@@ -121,13 +121,11 @@ where
         ]
     });
     let literals = loadable_literals(db, client).iter().copied();
-    let generated_plans = execution_plan::generated_plans(db, client, literals.clone())?;
     let selected_plugin_fields = selected_plugin_fields(db, client).iter().copied();
     let plugin_output_types = selected_plugin_fields
         .clone()
         .map(|key| output_type::output_type_artifact(db, client, key));
-    let plans_of_fns =
-        execution_plan::plans_of_fns(db, client, literals.clone(), generated_plans.reference())?;
+    let plans_of_fns = execution_plan::plans_of_fns(db, client, literals.clone())?;
     let sources = selected_plugin_fields
         .map(PluginFileSource::Field)
         .chain(
@@ -136,7 +134,7 @@ where
                 .copied()
                 .map(PluginFileSource::Entity),
         )
-        .chain(plans_of_fns.into_iter().map(PluginFileSource::Fn));
+        .chain(plans_of_fns.iter().cloned().map(PluginFileSource::Fn));
     let mut plugin_files = BTreeMap::new();
     for source in sources {
         for (plugin, files) in files_of_source(db, client, source.reference())? {
@@ -156,9 +154,9 @@ where
         Artifact::File(plugin_file_artifact(db, client, source, module))
     });
     let loadables = literals.map(|text| loadable::loadable_artifact(db, client, text));
-    let record_plans = generated_plans
-        .iter()
-        .map(|plan| execution_plan::record_plan_artifact(db, client, plan.clone()));
+    let record_plans = plans_of_fns
+        .into_iter()
+        .map(|plan| execution_plan::record_plan_artifact(db, client, plan));
     [
         Artifact::File(iso::iso_artifact(db, client)),
         Artifact::File(types::types_artifact(db, client)),
