@@ -616,6 +616,30 @@ mod tests {
     }
 
     #[test]
+    fn the_last_definition_of_a_field_counts() {
+        let mut db = project();
+        write(&mut db, "schema.graphql", "type Query { version: Int! }");
+        write(
+            &mut db,
+            "extension.graphql",
+            "extend type Query { version: String! }",
+        );
+        let root = FieldOwner::Entity(*ROOT);
+        let version = "version".intern().to();
+        let field =
+            GraphQLPlugin::field(db.reference(), CLIENT, config().reference(), root, version)
+                .expect("the plugin supports the types")
+                .expect("the schema has the field");
+        assert_eq!(
+            field.files[0].content().0,
+            "import * as store from './store';
+
+export const Query$version = /* @__PURE__ */ store.readScalar('Query', 'version', store.value<string>);
+"
+        );
+    }
+
+    #[test]
     fn root_has_the_id_of_the_query_type() {
         let mut db = project();
         write(&mut db, "schema.graphql", "type Query { id: ID! }");

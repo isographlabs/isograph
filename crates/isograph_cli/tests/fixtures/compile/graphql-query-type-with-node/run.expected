@@ -1,0 +1,42 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  query {
+    id
+  }
+}
+Variables: {}
+Response: { data: { query: { id: 'query' } } }
+
+Request 2:
+query ($id: ID!) {
+  node(id: $id) {
+    ... on Query {
+      id
+      count
+    }
+  }
+}
+Variables: { id: 'query' }
+Response: { data: { node: { id: 'query', count: 2 } } }
+
+Store: { 'Query query.count': 2, 'Query.query': 'query' }
+
+Page: {
+  query: { load: { requests: [ 2 ], value: 2 } }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

@@ -1,0 +1,22 @@
+schema {
+  query: query_root
+}
+
+interface Node {
+  id: ID!
+}
+
+type query_root {
+  node(id: ID!): Node
+  pet: Pet!
+}
+
+type Pet implements Node {
+  id: ID!
+  name: String!
+  age: Int
+}
+
+type Query {
+  notTheQueryType: Int
+}

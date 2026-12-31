@@ -1,0 +1,21 @@
+type Query {
+  fn: Int!
+  match: Int!
+  when: Int!
+  field: Int!
+  default: Int!
+  class: Int!
+  constructor: Int!
+  kind: Int!
+  value: Int!
+  result: Int!
+  self: Int!
+  variables(self: Int!, constructor: Int!): Int!
+  pet: Pet!
+}
+
+type Pet {
+  id: ID!
+  constructor: Int!
+  value: Int!
+}

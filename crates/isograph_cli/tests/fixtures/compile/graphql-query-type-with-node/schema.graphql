@@ -1,0 +1,10 @@
+interface Node {
+  id: ID!
+}
+
+type Query implements Node {
+  id: ID!
+  node(id: ID!): Node
+  query: Query!
+  count: Int!
+}

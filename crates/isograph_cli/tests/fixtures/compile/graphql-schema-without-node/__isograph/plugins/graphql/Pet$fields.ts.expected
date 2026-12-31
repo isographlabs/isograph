@@ -1,0 +1,3 @@
+import * as store from './store';
+
+export const Pet$age = /* @__PURE__ */ store.readScalar('Pet', 'age', /* @__PURE__ */ store.option(store.value<number>));

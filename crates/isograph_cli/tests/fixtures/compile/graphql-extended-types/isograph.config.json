@@ -1,0 +1,9 @@
+{
+  "source_files": ["src/**"],
+  "plugins": {
+    "graphql": {
+      "schema": "schema.graphql",
+      "schema_extensions": ["extensions/pets.graphql"]
+    }
+  }
+}

@@ -1,0 +1,26 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  count
+}
+Variables: {}
+Response: { data: { count: 2 } }
+
+Store: { 'Root.count': 2 }
+
+Page: { count: 2 }
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

@@ -1,0 +1,88 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+query ($v0: Int!, $v1: Int!) {
+  class
+  constructor
+  default
+  field
+  fn
+  kind
+  match
+  pet {
+    id
+    constructor
+    value
+  }
+  result
+  self
+  value
+  variables__v0__v1: variables(self: $v0, constructor: $v1)
+  when
+}
+Variables: { v0: 1, v1: 2 }
+Response: {
+  data: {
+    class: 6,
+    constructor: 7,
+    default: 5,
+    field: 4,
+    fn: 1,
+    kind: 8,
+    match: 2,
+    pet: { id: '1', constructor: 12, value: 13 },
+    result: 10,
+    self: 11,
+    value: 9,
+    variables__v0__v1: 3,
+    when: 3
+  }
+}
+
+Store: {
+  'Pet 1.constructor': 12,
+  'Pet 1.value': 13,
+  'Query.class': 6,
+  'Query.constructor': 7,
+  'Query.default': 5,
+  'Query.field': 4,
+  'Query.fn': 1,
+  'Query.kind': 8,
+  'Query.match': 2,
+  'Query.pet': '1',
+  'Query.result': 10,
+  'Query.self': 11,
+  'Query.value': 9,
+  'Query.variables(self: 1, constructor: 2)': 3,
+  'Query.when': 3
+}
+
+Page: {
+  class: 6,
+  constructor: 7,
+  default: 5,
+  field: 4,
+  fn: 1,
+  kind: 8,
+  match: 2,
+  pet: { constructor: 12, value: 13 },
+  result: 10,
+  self: 11,
+  value: 9,
+  variables: 3,
+  when: 3
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

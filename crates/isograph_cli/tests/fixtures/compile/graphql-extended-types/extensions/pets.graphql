@@ -1,0 +1,13 @@
+extend type Query {
+  version: Int!
+}
+
+extend type Pet implements Node {
+  age: Int
+  owner: Person!
+}
+
+type Person {
+  id: ID!
+  phone: String!
+}
