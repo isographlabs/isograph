@@ -1,5 +1,5 @@
-// The page shows the `name` of the pet and of each friend that `Tree` reaches.
-// Queries ask for all of them.
+// `Tree` selects itself on each friend, so no query can contain all the fields
+// that it needs.
 export const Tree = iso(`
   field Pet.Tree {
     name

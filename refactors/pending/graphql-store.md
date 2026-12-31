@@ -268,6 +268,14 @@ endRequest              []
 ```
 
 - An enum other than `Option` around a GraphQL object, such as `enum Found { Pet(Pet), Nothing }`, has this error too, if a GraphQL field is selected inside it. The built-in `Result<Pet, String>` has the same error.
+- If a link leads back to a plan that contains it in the same request, the query has no end, and `additions` returns an error. For `field Pet.PetCard { name, potentialBestFriends { PetCard } }`, the error is at the name `potentialBestFriends` in the schema:
+
+```text
+A query has no end, because the selection set of `Pet.potentialBestFriends` contains itself.
+```
+
+- The error does not contain the component that selects itself, because a plan has the fields of all components together.
+- A cycle through a nested `fn` or through a field that is not from the plugin is no error, because a new request starts there and each request has an end.
 
 ```rust
 // crates/graphql_plugin/src/request.rs
@@ -324,13 +332,11 @@ export const request = sendRequest(
 
 ## What is not built
 
-If a component contains itself through a link, such as `field Person.Tree { name, friend { Tree } }`, the query covers one level. It has the fields of the person, and only the ID of the friend. The compiler reports no error, and the `name` of the friend stays suspended until another response has its value.
-
-The same happens if a page is constructed for an object that the store has in a link, the store does not have all of its fields, and the response has another object in this link. The page keeps the first object, and the response has only the fields of the second one.
+If a page is constructed for an object that the store has in a link, the store does not have all of its fields, and the response has another object in this link, each field without a value stays suspended until another response has it. The page keeps the first object, and the response has only the fields of the second one.
 
 These parts do not exist either:
 
-- An end for objects that lead back to themselves. If the store has a person whose `friend` is the same person, the runtime constructs `Tree` again and again, and the page throws a `RangeError`.
+- An end for objects that lead back to themselves through a field that is not from the plugin. In `field Pet.Tree { name, neighbor { Tree } }`, if the function of `neighbor` returns the same pet, the runtime constructs `Tree` again and again during the call of the `fn`. Each time it sends a request, until the call throws a `RangeError`.
 - Fields whose type is a union, an interface, an enum, a custom scalar, or a list of objects that can be `null` or contain `null`.
 - Garbage collection of the store.
 - Mutations and subscriptions.

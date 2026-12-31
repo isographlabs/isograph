@@ -254,7 +254,7 @@ fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
         variables: Vec::new(),
     };
     let mut selections = Selections::default();
-    builder.select(plan, &mut selections)?;
+    builder.select(None, plan, &mut selections)?;
     let (Some(entity), Some((selected, _))) = (
         record_entity(db, client, config, plans, plan)?,
         selections.0.first_key_value(),
@@ -353,33 +353,46 @@ struct RequestBuilder<'a, TProfile: CompilationProfile> {
     client: ClientId,
     config: &'a GraphQLConfig,
     plans: &'a [ReachedPlan],
-    /// The plans that contain the current one.
-    path: Vec<&'a LoadablePlanKey>,
+    /// The plans that contain the current one, each with the link that leads to
+    /// it.
+    path: Vec<(Option<SelectableKey>, &'a LoadablePlanKey)>,
     variables: Vec<RequestVariable>,
 }
 
 impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
     RequestBuilder<'_, TProfile>
 {
-    /// Adds the GraphQL fields that `plan` selects. A plan can reach itself, but
-    /// a GraphQL query cannot, so nothing is added for a plan inside an equal
-    /// one.
+    /// Adds the GraphQL fields that `plan` selects. `link` leads to `plan`. If
+    /// a plan is inside an equal one, and a link is in between, the query would
+    /// have no end, which is an error.
     fn select(
         &mut self,
+        link: Option<SelectableKey>,
         plan: PlanIndex,
         mutable_selections: &mut Selections,
     ) -> DiagnosticResult<()> {
         let plan = self.plans[plan.0].reference();
-        if self.path.contains(&plan.key.reference()) {
-            return ().wrap_ok();
+        let mut path = self.path.iter();
+        if path.any(|(_, outer)| **outer == plan.key) {
+            let Some(link) = path.map(|(link, _)| *link).chain([link]).flatten().next() else {
+                return ().wrap_ok();
+            };
+            let location = field_location(self.db, self.client, link);
+            let link = written_field_name(self.db, self.client, link);
+            let message = format!(
+                "A query has no end, because the selection set of `{link}` contains itself."
+            );
+            return Diagnostic::new(message, location).wrap_err();
         }
-        self.path.push(plan.key.reference());
+        self.path.push((link, plan.key.reference()));
         plan.steps(self.db, self.client)?
             .try_for_each(|(step, nested)| match (step, nested) {
                 (PlanStep::Field(step), nested) => {
                     self.select_field(step, nested, mutable_selections)
                 }
-                (PlanStep::Variant(_), Some(nested)) => self.select(nested, mutable_selections),
+                (PlanStep::Variant(_), Some(nested)) => {
+                    self.select(None, nested, mutable_selections)
+                }
                 (PlanStep::Variant(_) | PlanStep::SelectionSet(_) | PlanStep::Loadable(_), _) => {
                     ().wrap_ok()
                 }
@@ -424,7 +437,7 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         if let (Some(object), Some(link)) = (linked, selected) {
             self.select_id(object, &mut link.selections);
             if let Some(nested) = nested {
-                self.select(nested, &mut link.selections)?;
+                self.select(step.field.wrap_some(), nested, &mut link.selections)?;
             }
         }
         ().wrap_ok()

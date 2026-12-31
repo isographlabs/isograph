@@ -169,7 +169,7 @@ A store for REST is the same case. The values say only which record they are, th
 ## Open
 
 - A value that is replaced as a whole. Without a store, nothing calls a function again. A page that is opened again calls its functions again, and a cache of responses gives them the old response. This needs the selection set under a field applied to each value of a cell, and what was constructed for the old value cleaned up.
-- A definition that selects its own field at another place. The query of the GraphQL plugin covers one level of it. Over records that refer to each other, the calls do not end. With an argument that grows at each level, such as a list that contains the definition's own argument, the plan has no end.
+- A definition that selects its own field at another place. The GraphQL plugin reports an error if a query would have no end because of it. Over records that refer to each other, the calls do not end. With an argument that grows at each level, such as a list that contains the definition's own argument, the plan has no end.
 - Two fields of two authors that declare a global of one name. With two types, they cannot be on one page. With one type, they get one value, which the authors may not mean to share. Neither author can change the name that the other declared.
 - With the normalized store, a component on the screen keeps its values when a later response changes the store. PageB can therefore show an older name beside a newer email.
 - With the normalized store, an older response that arrives late sets older values.
