@@ -1,0 +1,90 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  anId
+  boolean
+  float
+  int
+  noBoolean
+  noFloat
+  noId
+  noInt
+  noString
+  someBoolean
+  someFloat
+  someId
+  someInt
+  someString
+  string
+}
+Variables: {}
+Response: {
+  data: {
+    anId: '1',
+    boolean: true,
+    float: 4.5,
+    int: 11,
+    noBoolean: null,
+    noFloat: null,
+    noId: null,
+    noInt: null,
+    noString: null,
+    someBoolean: false,
+    someFloat: -0.5,
+    someId: '0',
+    someInt: 0,
+    someString: '',
+    string: 'Makayla'
+  }
+}
+
+Store: {
+  'Query.anId': '1',
+  'Query.boolean': true,
+  'Query.float': 4.5,
+  'Query.int': 11,
+  'Query.noBoolean': null,
+  'Query.noFloat': null,
+  'Query.noId': null,
+  'Query.noInt': null,
+  'Query.noString': null,
+  'Query.someBoolean': false,
+  'Query.someFloat': -0.5,
+  'Query.someId': '0',
+  'Query.someInt': 0,
+  'Query.someString': '',
+  'Query.string': 'Makayla'
+}
+
+Page: {
+  anId: '1',
+  boolean: true,
+  float: 4.5,
+  int: 11,
+  noBoolean: { kind: 'Option.None', value: null },
+  noFloat: { kind: 'Option.None', value: null },
+  noId: { kind: 'Option.None', value: null },
+  noInt: { kind: 'Option.None', value: null },
+  noString: { kind: 'Option.None', value: null },
+  someBoolean: { kind: 'Option.Some', value: false },
+  someFloat: { kind: 'Option.Some', value: -0.5 },
+  someId: { kind: 'Option.Some', value: '0' },
+  someInt: { kind: 'Option.Some', value: 0 },
+  someString: { kind: 'Option.Some', value: '' },
+  string: 'Makayla'
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

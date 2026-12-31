@@ -1,0 +1,5 @@
+type Query {
+  id: ID!
+  version: Int!
+  query: Query!
+}

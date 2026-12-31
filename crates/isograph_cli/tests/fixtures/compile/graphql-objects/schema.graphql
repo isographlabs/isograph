@@ -1,0 +1,12 @@
+type Query {
+  pet: Pet!
+  somePet: Pet
+  noPet: Pet
+  pets: [Pet!]!
+  noPets: [Pet!]!
+}
+
+type Pet {
+  id: ID!
+  name: String!
+}

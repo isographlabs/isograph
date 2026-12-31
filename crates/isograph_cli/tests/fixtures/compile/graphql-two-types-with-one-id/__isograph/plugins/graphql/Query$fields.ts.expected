@@ -1,0 +1,4 @@
+import * as store from './store';
+
+export const Query$clinic = /* @__PURE__ */ store.readLink('Query', 'clinic', store.record<import('../../types').Clinic>);
+export const Query$pet = /* @__PURE__ */ store.readLink('Query', 'pet', store.record<import('../../types').Pet>);

@@ -1,0 +1,51 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  id
+  query {
+    id
+    query {
+      id
+      version
+    }
+    version
+  }
+  version
+}
+Variables: {}
+Response: {
+  data: {
+    id: 'query',
+    query: { id: 'query', query: { id: 'query', version: 1 }, version: 1 },
+    version: 1
+  }
+}
+
+Store: {
+  'Query query.query': 'query',
+  'Query query.version': 1,
+  'Query.id': 'query',
+  'Query.query': 'query',
+  'Query.version': 1
+}
+
+Page: {
+  id: 'query',
+  query: { id: 'query', query: { version: 1 }, version: 1 },
+  version: 1
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

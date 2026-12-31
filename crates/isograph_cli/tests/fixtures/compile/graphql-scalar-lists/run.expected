@@ -1,0 +1,99 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  booleans
+  floats
+  ids
+  itemsOrNull
+  lists
+  listsOrNull
+  names
+  noList
+  noListOfItemsOrNull
+  noNames
+  someList
+  someListOfItemsOrNull
+}
+Variables: {}
+Response: {
+  data: {
+    booleans: [ true, false ],
+    floats: [ 0.5, 1 ],
+    ids: [ '1', '2' ],
+    itemsOrNull: [ 'Makayla', null ],
+    lists: [ [ 1, 2 ], [] ],
+    listsOrNull: [ [ 1, null ], null ],
+    names: [ 'Makayla', 'Mimi' ],
+    noList: null,
+    noListOfItemsOrNull: null,
+    noNames: [],
+    someList: [ 'Makayla' ],
+    someListOfItemsOrNull: [ null, 'Mimi' ]
+  }
+}
+
+Store: {
+  'Query.booleans': [ true, false ],
+  'Query.floats': [ 0.5, 1 ],
+  'Query.ids': [ '1', '2' ],
+  'Query.itemsOrNull': [ 'Makayla', null ],
+  'Query.lists': [ [ 1, 2 ], [] ],
+  'Query.listsOrNull': [ [ 1, null ], null ],
+  'Query.names': [ 'Makayla', 'Mimi' ],
+  'Query.noList': null,
+  'Query.noListOfItemsOrNull': null,
+  'Query.noNames': [],
+  'Query.someList': [ 'Makayla' ],
+  'Query.someListOfItemsOrNull': [ null, 'Mimi' ]
+}
+
+Page: {
+  booleans: [ true, false ],
+  floats: [ 0.5, 1 ],
+  ids: [ '1', '2' ],
+  itemsOrNull: [
+    { kind: 'Option.Some', value: 'Makayla' },
+    { kind: 'Option.None', value: null }
+  ],
+  lists: [ [ 1, 2 ], [] ],
+  listsOrNull: {
+    kind: 'Option.Some',
+    value: [
+      {
+        kind: 'Option.Some',
+        value: [
+          { kind: 'Option.Some', value: 1 },
+          { kind: 'Option.None', value: null }
+        ]
+      },
+      { kind: 'Option.None', value: null }
+    ]
+  },
+  names: [ 'Makayla', 'Mimi' ],
+  noList: { kind: 'Option.None', value: null },
+  noListOfItemsOrNull: { kind: 'Option.None', value: null },
+  noNames: [],
+  someList: { kind: 'Option.Some', value: [ 'Makayla' ] },
+  someListOfItemsOrNull: {
+    kind: 'Option.Some',
+    value: [
+      { kind: 'Option.None', value: null },
+      { kind: 'Option.Some', value: 'Mimi' }
+    ]
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

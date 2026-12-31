@@ -1,0 +1,17 @@
+import * as store from './store';
+
+export const Query$anId = /* @__PURE__ */ store.readScalar('Query', 'anId', store.value<string>);
+export const Query$boolean = /* @__PURE__ */ store.readScalar('Query', 'boolean', store.value<boolean>);
+export const Query$float = /* @__PURE__ */ store.readScalar('Query', 'float', store.value<number>);
+export const Query$int = /* @__PURE__ */ store.readScalar('Query', 'int', store.value<number>);
+export const Query$noBoolean = /* @__PURE__ */ store.readScalar('Query', 'noBoolean', /* @__PURE__ */ store.option(store.value<boolean>));
+export const Query$noFloat = /* @__PURE__ */ store.readScalar('Query', 'noFloat', /* @__PURE__ */ store.option(store.value<number>));
+export const Query$noId = /* @__PURE__ */ store.readScalar('Query', 'noId', /* @__PURE__ */ store.option(store.value<string>));
+export const Query$noInt = /* @__PURE__ */ store.readScalar('Query', 'noInt', /* @__PURE__ */ store.option(store.value<number>));
+export const Query$noString = /* @__PURE__ */ store.readScalar('Query', 'noString', /* @__PURE__ */ store.option(store.value<string>));
+export const Query$someBoolean = /* @__PURE__ */ store.readScalar('Query', 'someBoolean', /* @__PURE__ */ store.option(store.value<boolean>));
+export const Query$someFloat = /* @__PURE__ */ store.readScalar('Query', 'someFloat', /* @__PURE__ */ store.option(store.value<number>));
+export const Query$someId = /* @__PURE__ */ store.readScalar('Query', 'someId', /* @__PURE__ */ store.option(store.value<string>));
+export const Query$someInt = /* @__PURE__ */ store.readScalar('Query', 'someInt', /* @__PURE__ */ store.option(store.value<number>));
+export const Query$someString = /* @__PURE__ */ store.readScalar('Query', 'someString', /* @__PURE__ */ store.option(store.value<string>));
+export const Query$string = /* @__PURE__ */ store.readScalar('Query', 'string', store.value<string>);

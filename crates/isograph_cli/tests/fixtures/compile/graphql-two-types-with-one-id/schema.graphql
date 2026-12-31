@@ -1,0 +1,14 @@
+type Query {
+  pet: Pet!
+  clinic: Clinic!
+}
+
+type Pet {
+  id: ID!
+  name: String!
+}
+
+type Clinic {
+  id: ID!
+  name: String!
+}

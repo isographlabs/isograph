@@ -1,0 +1,14 @@
+type Query {
+  names: [String!]!
+  ids: [ID!]!
+  floats: [Float!]!
+  booleans: [Boolean!]!
+  noNames: [String!]!
+  itemsOrNull: [String]!
+  someList: [String!]
+  noList: [String!]
+  someListOfItemsOrNull: [String]
+  noListOfItemsOrNull: [String]
+  lists: [[Int!]!]!
+  listsOrNull: [[Int]]
+}

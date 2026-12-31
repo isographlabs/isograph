@@ -1,0 +1,3 @@
+import * as store from './store';
+
+export const Query$pets = /* @__PURE__ */ store.readLinks('Query', 'pets', store.record<import('../../types').Pet>);

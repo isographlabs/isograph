@@ -1,0 +1,64 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  noPet {
+    id
+  }
+  noPets {
+    id
+  }
+  pet {
+    id
+  }
+  pets {
+    id
+    name
+  }
+  somePet {
+    id
+  }
+}
+Variables: {}
+Response: {
+  data: {
+    noPet: null,
+    noPets: [],
+    pet: { id: '1' },
+    pets: [ { id: '3', name: 'Henry' }, { id: '1', name: 'Makayla' } ],
+    somePet: { id: '2' }
+  }
+}
+
+Store: {
+  'Pet 1.name': 'Makayla',
+  'Pet 3.name': 'Henry',
+  'Query.noPet': null,
+  'Query.noPets': [],
+  'Query.pet': '1',
+  'Query.pets': [ '3', '1' ],
+  'Query.somePet': '2'
+}
+
+Page: {
+  noPet: { kind: 'Option.None', value: null },
+  noPets: [],
+  pet: { id: '1' },
+  pets: [ { id: '3' }, { id: '1' } ],
+  somePet: { kind: 'Option.Some', value: { id: '2' } },
+  withBraces: [ { name: 'Henry' }, { name: 'Makayla' } ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

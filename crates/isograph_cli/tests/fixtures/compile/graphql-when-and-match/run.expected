@@ -1,0 +1,81 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+query ($v0: ID!, $v1: ID!) {
+  pet__v0: pet(id: $v0) {
+    id
+    age
+    friend {
+      id
+      age
+      friend {
+        id
+        name
+      }
+    }
+    name
+  }
+  pet__v1: pet(id: $v1) {
+    id
+    name
+  }
+}
+Variables: { v0: '1', v1: '9' }
+Response: {
+  data: {
+    pet__v0: {
+      id: '1',
+      age: 11,
+      friend: { id: '2', age: 7, friend: null },
+      name: 'Makayla'
+    },
+    pet__v1: null
+  }
+}
+
+Store: {
+  'Pet 1.age': 11,
+  'Pet 1.friend': '2',
+  'Pet 1.name': 'Makayla',
+  'Pet 2.age': 7,
+  'Pet 2.friend': null,
+  "Query.pet(id: '1')": '1',
+  "Query.pet(id: '9')": null
+}
+
+Page: {
+  matched: {
+    kind: 'Option.Some',
+    value: {
+      PetCard: { name: 'Makayla' },
+      age: { kind: 'Option.Some', value: 11 }
+    }
+  },
+  matchedNone: { kind: 'Option.None', value: {} },
+  when: {
+    Some: {
+      PetCard: { name: 'Makayla' },
+      friend: {
+        Some: {
+          age: { kind: 'Option.Some', value: 7 },
+          friend: { pet: null }
+        }
+      }
+    }
+  },
+  whenNone: { Some: null, none: {} }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

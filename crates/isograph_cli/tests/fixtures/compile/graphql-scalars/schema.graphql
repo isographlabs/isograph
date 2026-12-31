@@ -1,0 +1,17 @@
+type Query {
+  string: String!
+  anId: ID!
+  int: Int!
+  float: Float!
+  boolean: Boolean!
+  someString: String
+  someId: ID
+  someInt: Int
+  someFloat: Float
+  someBoolean: Boolean
+  noString: String
+  noId: ID
+  noInt: Int
+  noFloat: Float
+  noBoolean: Boolean
+}
