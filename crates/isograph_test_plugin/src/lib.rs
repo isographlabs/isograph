@@ -2,7 +2,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile, SelectableName,
+    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile,
+    SelectableName,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
@@ -54,7 +55,9 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
     ) -> Option<WithFiles<Field, TypeScriptHostLanguage>> {
         if owner == FieldOwner::EveryType && name == "log" {
             let file = log_file();
+            let description = "Prints `text` when it is constructed and at its cleanup.";
             let field = Field {
+                description: DescriptionValue::from(description.intern()).wrap_some(),
                 parent: every_type(),
                 parameters: FieldParameter {
                     name: "text".intern().to(),
@@ -103,6 +106,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             _ => return None,
         };
         let field = Field {
+            description: None,
             parent: entity_type(entity.lookup()),
             parameters,
             target,

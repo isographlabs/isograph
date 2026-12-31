@@ -25,8 +25,8 @@ mod schema;
 
 use crate::request::{Request, RequestRoot, request};
 use crate::schema::{
-    GraphQLType, NonNullType, ObjectField, has_id, object_field, object_fields, object_names,
-    parsed_schema, query_type,
+    GraphQLType, NonNullType, ObjectField, has_id, object_field, object_field_description,
+    object_fields, object_names, parsed_schema, query_type,
 };
 
 /// The type of the global `graphqlStore`.
@@ -142,6 +142,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             TypeScriptArtifact(fields_text(db, client, config, object).clone()),
         );
         let field = Field {
+            description: object_field_description(db, client, config, object, name).dereference(),
             parent: entity_type(entity, Vec::new()),
             parameters,
             target,
@@ -581,6 +582,33 @@ mod tests {
     }
 
     #[test]
+    fn a_field_has_the_description_from_its_own_definition() {
+        let mut db = project();
+        write(
+            &mut db,
+            "schema.graphql",
+            r#"type Query { "The version." version: Int }"#,
+        );
+        write(
+            &mut db,
+            "extension.graphql",
+            r#"extend type Query { "The count." count: Int  size: Int }"#,
+        );
+        let root = FieldOwner::Entity(*ROOT);
+        assert_eq!(
+            ["version", "count", "size"].map(|name| {
+                let name = name.intern().to();
+                GraphQLPlugin::field(db.reference(), CLIENT, config().reference(), root, name)
+                    .expect("the schema has the field")
+                    .value
+                    .description
+                    .map(Lookup::lookup)
+            }),
+            ["The version.".wrap_some(), "The count.".wrap_some(), None]
+        );
+    }
+
+    #[test]
     fn an_argument_is_a_parameter_and_a_nullable_type_is_an_option() {
         let mut db = project();
         write(
@@ -658,23 +686,43 @@ export const Query$tags = /* @__PURE__ */ store.readScalar('Query', 'tags', /* @
             .count()
     }
 
+    fn look_up_version(db: &IsographDb<TestProfile>) {
+        let root = FieldOwner::Entity(*ROOT);
+        let version = "version".intern().to();
+        GraphQLPlugin::field(db, CLIENT, config().reference(), root, version);
+    }
+
     #[test]
     fn an_edit_of_another_type_does_not_look_up_a_field_again() {
         let mut db = project();
-        let look_up = |db: &IsographDb<TestProfile>| {
-            let root = FieldOwner::Entity(*ROOT);
-            let version = "version".intern().to();
-            GraphQLPlugin::field(db, CLIENT, config().reference(), root, version);
-        };
         write(&mut db, "schema.graphql", "type Query { version: Int }");
-        look_up(db.reference());
+        look_up_version(db.reference());
         write(
             &mut db,
             "schema.graphql",
             "type Pet { name: Int }  type Query { version: Int }",
         );
         // Each lookup that runs calls this memo.
-        let calls = calls_of("object_fields", || look_up(db.reference()));
+        let calls = calls_of("object_fields", || look_up_version(db.reference()));
+        assert_eq!(calls, 0);
+    }
+
+    #[test]
+    fn an_edit_of_a_description_does_not_create_the_file_of_the_fields_again() {
+        let mut db = project();
+        write(
+            &mut db,
+            "schema.graphql",
+            r#"type Query { "a" version: Int }"#,
+        );
+        look_up_version(db.reference());
+        write(
+            &mut db,
+            "schema.graphql",
+            r#"type Query { "b" version: Int }"#,
+        );
+        // `fields_text` calls this memo.
+        let calls = calls_of("object_fields", || look_up_version(db.reference()));
         assert_eq!(calls, 0);
     }
 

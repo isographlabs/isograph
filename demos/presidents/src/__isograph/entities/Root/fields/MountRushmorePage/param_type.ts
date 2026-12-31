@@ -20,6 +20,7 @@ export type Root__MountRushmorePage__param = {
     readonly jefferson: ReturnType<typeof Root__term__read<Type0__Term>>;
     /** The demo ends with Nixon (37). Looking up 38 returns None. */
     readonly lincoln: ReturnType<typeof Root__term__read<Type0__Term>>;
+    /** Prints `text` when it is constructed and at its cleanup. */
     readonly log: every_type__log__output_type<null>;
     /** The demo ends with Nixon (37). Looking up 38 returns None. */
     readonly roosevelt: ReturnType<typeof Root__term__read<Type0__Term>>;

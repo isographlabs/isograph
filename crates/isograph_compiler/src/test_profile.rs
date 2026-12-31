@@ -212,6 +212,7 @@ fn test_field((parent, header): &(String, String)) -> (SelectableName, Field) {
         }
     });
     let field = Field {
+        description: None,
         parent: parent_type(parent),
         parameters: parameters.collect(),
         target: target.map(parent_type),

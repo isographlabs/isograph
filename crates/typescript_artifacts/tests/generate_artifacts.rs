@@ -84,6 +84,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             .wrap_some()
         });
         let field = Field {
+            description: None,
             parent: IsoType::Entity(EntityType::new(entity, Vec::new())),
             parameters: parameters.collect(),
             target: None,

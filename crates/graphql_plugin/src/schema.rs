@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{EntityName, RelativePathToSourceFile, SelectableName, VariableName};
+use common_lang_types::{
+    DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, VariableName,
+};
 use graphql_schema_parser::{
     FieldDefinition, ListTypeAnnotation, NamedTypeAnnotation, NonNullTypeAnnotation,
     NullableTypeAnnotation, OperationType, ParsedSchema, TypeAnnotation, TypeDefinition,
@@ -125,15 +127,14 @@ pub(crate) fn object_names<'a, TProfile: CompilationProfile>(
     })
 }
 
-/// The fields of the object type `object`, also those in its extensions. The
-/// last definition of a field, if the schema has several.
-#[memo]
-pub(crate) fn object_fields<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
+/// The definitions of the fields of the object type `object`, also those in its
+/// extensions.
+fn field_definitions<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
     client: ClientId,
-    config: &GraphQLConfig,
+    config: &'a GraphQLConfig,
     object: EntityName,
-) -> BTreeMap<SelectableName, ObjectField> {
+) -> impl Iterator<Item = &'a FieldDefinition> {
     definitions(db, client, config)
         .filter_map(|definition| match definition {
             TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
@@ -144,10 +145,58 @@ pub(crate) fn object_fields<TProfile: CompilationProfile>(
             )) => (extension.name.item.0, extension.fields.reference()).wrap_some(),
             _ => None,
         })
-        .filter(|(name, _)| *name == object)
+        .filter(move |(name, _)| *name == object)
         .flat_map(|(_, fields)| fields)
-        .map(|field| (field.item.name.item.0, field.item.reference().to()))
+        .map(|field| field.item.reference())
+}
+
+/// The fields of the object type `object`. The last definition of a field, if
+/// the schema has several.
+#[memo]
+pub(crate) fn object_fields<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    object: EntityName,
+) -> BTreeMap<SelectableName, ObjectField> {
+    field_definitions(db, client, config, object)
+        .map(|field| (field.name.item.0, field.to()))
         .collect()
+}
+
+/// The description of each field in `object_fields`. An `ObjectField` has no
+/// description, so that an edit of one does not create a request or a file
+/// again.
+#[memo]
+fn object_field_descriptions<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    object: EntityName,
+) -> BTreeMap<SelectableName, Option<DescriptionValue>> {
+    field_definitions(db, client, config, object)
+        .map(|field| {
+            let description = field.description.as_ref();
+            (
+                field.name.item.0,
+                description.map(|description| description.item.0),
+            )
+        })
+        .collect()
+}
+
+#[memo]
+pub(crate) fn object_field_description<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    object: EntityName,
+    name: SelectableName,
+) -> Option<DescriptionValue> {
+    object_field_descriptions(db, client, config, object)
+        .get(name.reference())
+        .copied()
+        .flatten()
 }
 
 #[memo]

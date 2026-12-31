@@ -68,6 +68,7 @@ This plugin reads a GraphQL schema and reports the first syntax error of each de
 - `String` and `ID` are `string` in TypeScript, `Int` and `Float` are `number`, and `Boolean` is `boolean`. A list is a `ReadonlyArray`. A type that can be null is an `Option`, so the value of `nickname: String` is an `Option<string>`.
 - If `T` is a type with an ID, a field of type `T!` or `[T!]!` is a field `to T`, and a field of type `T` is a field `to Option<T>`.
 - An argument is a parameter, such as `id: String` for `id: ID!` and `first: Option<Number>` for `first: Int`. A selection passes every argument, and the plugin ignores a default value in the schema.
+- The description of a field in the schema is the description of the field in iso. The editor shows it on hover.
 
 It does not define a field of any other type, or a field with an argument that is not made of these scalars, yet.
 

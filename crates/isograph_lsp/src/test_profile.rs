@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, EntityName, RelativePathToSourceFile, SelectableName,
-    relative_path_from_absolute_and_working_directory,
+    AbsolutePath, CurrentWorkingDirectory, DescriptionValue, EntityName, RelativePathToSourceFile,
+    SelectableName, relative_path_from_absolute_and_working_directory,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
@@ -92,6 +92,7 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         let on_root = owner == FieldOwner::from(root_type().reference());
         let file = PluginFile::named("silly", TypeScriptArtifact(String::new()));
         let field = Field {
+            description: DescriptionValue::from("The *silly* text.".intern()).wrap_some(),
             parent: root_type(),
             parameters: FieldParameter {
                 name: "text".intern().to(),

@@ -6,8 +6,11 @@ import type { Pet__potentialBestFriends__read } from '../../../../entities/Pet/f
 
 export type Pet__PetDetails__param = {
   readonly data: ReadonlyCell<{
+    /** It's probably something from David Foster Wallace or Dostoevsky, keep up. */
     readonly favoritePhrase: Pet__favoritePhrase__output_type;
+    /** What you call the pet when you're very happy */
     readonly nicknames: Pet__nicknames__output_type;
+    /** Hold your enemies close... */
     readonly potentialBestFriends: ReturnType<
       typeof Pet__potentialBestFriends__read<{
         readonly PetCard: Pet__PetCard__output_type;

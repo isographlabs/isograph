@@ -208,7 +208,7 @@ fn definition_of_plugin_field(plugin: PluginName, field: &Field) -> SelectableDe
         parameters,
         target: field.target.clone().map(Ok),
         directive_set: field.directive_set.wrap_ok(),
-        description: None,
+        description: field.description,
         function: SelectableFunction::Plugin(ExportOfPlugin {
             plugin,
             export: field.function,

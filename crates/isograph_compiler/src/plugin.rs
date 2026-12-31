@@ -3,9 +3,9 @@ use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, EntityName, ExportName,
-    FileSpan, PluginFileName, RelativePathToSourceFile, SelectableName, ValueKeyName, VariableName,
-    VariantName, relative_path_from_absolute_and_working_directory,
+    AbsolutePath, CurrentWorkingDirectory, DescriptionValue, Diagnostic, DiagnosticResult,
+    EntityName, ExportName, FileSpan, PluginFileName, RelativePathToSourceFile, SelectableName,
+    ValueKeyName, VariableName, VariantName, relative_path_from_absolute_and_working_directory,
 };
 use indexmap::set::Slice;
 use intern::string_key::Intern;
@@ -269,6 +269,8 @@ impl PluginExport {
 /// `field`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Field {
+    /// Markdown, like the text of `@description` in a `field` literal.
+    pub description: Option<DescriptionValue>,
     pub parent: IsoType,
     /// In the order in which a selection passes the arguments.
     pub parameters: Vec<FieldParameter>,
