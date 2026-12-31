@@ -3,14 +3,14 @@ use std::collections::{BTreeMap, BTreeSet};
 use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
 use intern::Lookup;
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsoType, IsographDb, ReaderLoadable,
-    anonymous_field, loadable_record_plan_key, reachable_globals,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsoType, IsographDb, PluginName,
+    ReaderLoadable, anonymous_field, globals_of_steps, loadable_record_plan_key, reachable_globals,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 
 use crate::built_in::ROOT_VALUE;
-use crate::execution_plan::{generated_root, globals_of_steps, record_plan_items};
+use crate::execution_plan::{generated_root, record_plan_items};
 use crate::identifier::{Identifier, PropertyName};
 use crate::imports::{LocalName, ModuleImports, RuntimeFunctionName, TypeOwner};
 use crate::module::{
@@ -127,17 +127,17 @@ pub fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {
     GeneratedFile::Module(GeneratedModule::Loadables(loadable_hash(text))).path()
 }
 
-/// The type of the function in the file of the loadable, without the globals
-/// that only steps of plugins use. The plans have no end in some projects with
-/// errors, so this function does not read them.
+/// The type of the function in the file of the loadable. `of_steps` are its
+/// `globals_of_steps`.
 pub fn loadable_function_type_text<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     text: LoadableText,
+    of_steps: &BTreeSet<(VariableName, IsoType, PluginName)>,
 ) -> DiagnosticResult<String> {
     let loadable = anonymous_field(db, client, text).clone_err()?;
     let mut imports = ModuleImports::default();
-    let globals = globals_parameter(db, client, text, &BTreeSet::new(), &mut imports)?;
+    let globals = globals_parameter(db, client, text, of_steps, &mut imports)?;
     let function = loadable_function_type(db, client, TypeOwner::Loadable, loadable, &mut imports)?;
     let function = FunctionType {
         params: std::iter::once(globals).chain(function.params).collect(),
@@ -152,14 +152,14 @@ fn globals_parameter<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     text: LoadableText,
-    of_steps: &BTreeSet<(VariableName, IsoType)>,
+    of_steps: &BTreeSet<(VariableName, IsoType, PluginName)>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypedName> {
     let mut globals = BTreeMap::<_, BTreeSet<_>>::new();
     reachable_globals(db, client, text.lookup().to_owned())
         .iter()
         .flat_map(|(name, types)| types.keys().map(move |type_| (name, type_)))
-        .chain(of_steps.iter().map(|(name, type_)| (name, type_)))
+        .chain(of_steps.iter().map(|(name, type_, _)| (name, type_)))
         .for_each(|(name, type_)| {
             globals.entry(name).or_default().insert(type_);
         });

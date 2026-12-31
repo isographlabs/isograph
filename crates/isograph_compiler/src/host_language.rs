@@ -1,12 +1,14 @@
+use std::collections::BTreeSet;
 use std::fmt::Debug;
 use std::path::Path;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText};
+use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
+use iso_types::IsoType;
 use isograph_parser::ParsedIsoLiteral;
 
 use crate::{
     ArtifactPath, ClientId, EntityNameAndSelectableName, FileSpan, IsoLiteralStartIndex,
-    IsographDb, LiteralSpan,
+    IsographDb, LiteralSpan, PluginName,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -98,12 +100,13 @@ pub trait HostLanguage: Clone + Debug + Eq + Send + Sync + Sized + 'static {
         client: ClientId,
     ) -> DiagnosticResult<Vec<&(ArtifactPath, String)>>;
 
-    /// The type of the function of a top-level literal in the syntax of the
-    /// host language.
+    /// The type of the function of a top-level `fn` in the syntax of the host
+    /// language. `of_steps` are its `globals_of_steps`.
     fn loadable_function_type<TProfile: CompilationProfile<HostLanguage = Self>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
         text: LoadableText,
+        of_steps: &BTreeSet<(VariableName, IsoType, PluginName)>,
     ) -> DiagnosticResult<String>;
 
     /// The generated file of a top-level literal.

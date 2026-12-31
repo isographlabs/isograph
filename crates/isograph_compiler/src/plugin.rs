@@ -4,9 +4,11 @@ use std::path::{Path, PathBuf};
 
 use common_lang_types::{
     AbsolutePath, CurrentWorkingDirectory, DescriptionValue, Diagnostic, DiagnosticResult,
-    EntityName, ExportName, FileSpan, PluginFileName, RelativePathToSourceFile, SelectableName,
-    ValueKeyName, VariableName, VariantName, relative_path_from_absolute_and_working_directory,
+    EntityName, ExportName, FileSpan, LoadableText, PluginFileName, RelativePathToSourceFile,
+    SelectableName, ValueKeyName, VariableName, VariantName,
+    relative_path_from_absolute_and_working_directory,
 };
+use indexmap::IndexSet;
 use indexmap::set::Slice;
 use intern::string_key::Intern;
 use iso_types::{IsoType, TypeParameterName};
@@ -25,8 +27,8 @@ use crate::resolve_selection::definitions_on;
 use crate::selectable_definition::{SelectableDefinitionId, type_parameters_in};
 use crate::{
     ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, LoadablePlanKey,
-    LocalOrGlobal, ParameterSource, PlanIndex, SelectableDeclarationDirectiveSet, StepIndex,
-    entity_names,
+    LocalOrGlobal, ParameterSource, PlanIndex, PlanStep, SelectableDeclarationDirectiveSet,
+    StepIndex, entity_names, loadable_record_plan_key, reached_plans,
 };
 
 /// An extension of the compiler that is compiled into the binary.
@@ -846,6 +848,38 @@ pub fn additions<'db, TProfile: CompilationProfile>(
         .map(|plugin| plugin_additions(db, client, plugin, root.clone()).clone_err())
         .collect::<DiagnosticResult<Vec<_>>>()
         .map(|additions| additions.into_iter().flatten())
+}
+
+/// The globals that the steps of plugins need in the plans of the top-level
+/// `fn` `text` and of the nested `fn`s that it reaches, each with the plugin of
+/// the step. The plans can have no end if `loadable_has_errors`.
+#[memo]
+pub fn globals_of_steps<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    text: LoadableText,
+) -> DiagnosticResult<BTreeSet<(VariableName, IsoType, PluginName)>> {
+    let root = loadable_record_plan_key(db, client, text).clone()?;
+    let mut roots = IndexSet::from([root]);
+    let mut globals = BTreeSet::new();
+    let mut walked = 0;
+    while let Some(root) = roots.get_index(walked).cloned() {
+        for added in additions(db, client, root.reference())? {
+            let of_step = added.addition.step.globals.iter();
+            globals.extend(
+                of_step.map(|(name, type_)| (name.dereference(), type_.clone(), added.plugin)),
+            );
+        }
+        for plan in reached_plans(db, client, root).clone_err()? {
+            for (step, _) in plan.steps(db, client)? {
+                if let PlanStep::Loadable(step) = step {
+                    roots.insert(step.plan_key());
+                }
+            }
+        }
+        walked += 1;
+    }
+    globals.wrap_ok()
 }
 
 /// The files that each plugin returns with its additions to `root`.

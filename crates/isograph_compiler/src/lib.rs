@@ -43,7 +43,8 @@ pub use common_lang_types::{
     RelatedInformation,
 };
 pub use compiler_errors::{
-    checked_files, compiler_errors_in_file, editable_literal_start, unreadable_source_files,
+    checked_files, compiler_errors_in_file, editable_literal_start, literal_has_errors,
+    loadable_has_errors, unreadable_source_files,
 };
 pub use database::{
     DiskFile, DiskFileMap, DocumentLanguage, EditorBufferKey, IsographDb, document_language,
@@ -94,7 +95,7 @@ pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
 pub use plugin::{
     AddedStep, Addition, AnyPlugin, Entity, ExportOfPlugin, Field, FieldParameter, Plugin,
     PluginExport, PluginFile, PluginName, PluginStep, Plugins, Struct, WithFiles, addition_files,
-    additions, plugin_file,
+    additions, globals_of_steps, plugin_file,
 };
 pub use project_config::{
     ConfigFile, ConfigResult, ConfigText, artifact_folder, config_errors, config_globs,

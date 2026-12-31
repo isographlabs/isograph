@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use common_lang_types::{
     DescriptionValue, EntityName, RelativePathToSourceFile, SelectableName, TypeParameterName,
     ValueKeyName, VariantName,
@@ -10,12 +12,13 @@ use isograph_compiler::{
     anonymous_field, document_language, entity_description, entity_for_match_arms_path,
     entity_for_selection_set_path, entity_keyword, field_description, field_header,
     field_parameter_signature, field_parameter_signatures, field_parent, field_type,
-    field_type_parameters, item_context, key_signature, key_signature_of_declaration,
-    keyword_of_declaration, literal_context, loadable_literals, loadable_text,
-    parameter_for_argument, parameter_signature, parameter_signatures, parent_type_parameters,
-    reachable_globals, selectable_kind, selection_hover, target_detail_of_declaration,
-    type_of_variant_value, variable_for_path, variant_signature, variant_signature_of_declaration,
-    written_description, written_field_name, written_name,
+    field_type_parameters, globals_of_steps, item_context, key_signature,
+    key_signature_of_declaration, keyword_of_declaration, literal_context, literal_has_errors,
+    loadable_has_errors, loadable_literals, loadable_text, parameter_for_argument,
+    parameter_signature, parameter_signatures, parent_type_parameters, reachable_globals,
+    selectable_kind, selection_hover, target_detail_of_declaration, type_of_variant_value,
+    variable_for_path, variant_signature, variant_signature_of_declaration, written_description,
+    written_field_name, written_name,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
@@ -296,12 +299,23 @@ fn loadable_hover_markdown<TProfile: CompilationProfile>(
         )
         .wrap_some();
     }
-    let function_type = TProfile::HostLanguage::loadable_function_type(db, client, text)
-        .ok()
-        .map_or_else(String::new, |function_type| {
-            let language = TProfile::HostLanguage::MARKDOWN_LANGUAGE;
-            format!("\n\n```{language}\n{function_type}\n```")
-        });
+    // The literal can be in a file that is not a source file.
+    let has_errors =
+        literal_has_errors(db, literal_id) || loadable_has_errors(db, client, text).dereference();
+    let of_steps = if has_errors {
+        BTreeSet::new()
+    } else {
+        globals_of_steps(db, client, text)
+            .clone()
+            .unwrap_or_default()
+    };
+    let function_type =
+        TProfile::HostLanguage::loadable_function_type(db, client, text, of_steps.reference())
+            .ok()
+            .map_or_else(String::new, |function_type| {
+                let language = TProfile::HostLanguage::MARKDOWN_LANGUAGE;
+                format!("\n\n```{language}\n{function_type}\n```")
+            });
     let mut globals = String::new();
     for (name, types) in reachable_globals(db, client, text.lookup().to_owned()) {
         for (type_, field) in types {
@@ -312,6 +326,11 @@ fn loadable_hover_markdown<TProfile: CompilationProfile>(
                 );
             }
         }
+    }
+    for (name, type_, plugin) in of_steps {
+        globals.push_str(
+            format!("\n\nThe plugin `{plugin}` needs the global `{name}: {type_}`.").as_str(),
+        );
     }
     let file = literal_context(db, literal_id)
         .and_then(|_| loadable_literals(db, client).get(text.reference()))
@@ -659,7 +678,9 @@ pub(crate) fn iso_literal_at_file_offset<TProfile: CompilationProfile>(
 
 #[cfg(test)]
 mod tests {
-    use crate::test_profile::{self, TestProfile, client, source_path};
+    use crate::test_profile::{
+        self, TestProfile, client, db_with_silly_plugin, hover_text, source_path,
+    };
     use common_lang_types::RelativePathToSourceFile;
     use isograph_compiler::{ClientId, IsographDb, LiteralId, LiteralSpan};
     use lsp_types::Position;
@@ -922,6 +943,34 @@ mod tests {
             hover_range(db.reference(), path, at(1, 16)),
             char_range(1, 16, 17)
         );
+    }
+
+    #[test]
+    fn a_top_level_fn_shows_the_global_of_a_step_and_its_plugin() {
+        let contents = "export const x = iso(`field Root.x`)(f); iso(`fn() => x`);";
+        let db = db_with_silly_plugin(&[("src/x.ts", contents)]);
+        let hover = hover_text(db.reference(), "src/x.ts", at(0, column_of(contents, "fn")))
+            .expect("the keyword has a hover");
+        assert!(
+            hover.contains(
+                "(globals: {\n  readonly cache: string;\n}) => ItemCleanupPair<Root__x__output_type>\n```\n\nThe plugin `silly` needs the global `cache: String`.\n"
+            ),
+            "{hover}"
+        );
+    }
+
+    #[test]
+    fn a_top_level_fn_that_reaches_an_error_shows_no_global_of_a_step() {
+        let selects_itself = "iso(`field Root.x { x }`); iso(`fn() => x`);";
+        let outside = "iso(`fn<T>(value: T @global) => at<T>(value)`);";
+        for (path, contents) in [("src/x.ts", selects_itself), ("other/x.ts", outside)] {
+            let at_contents = "iso(`field<T> T.at<U>(value: U)`);";
+            let mut db = db_with_silly_plugin(&[("src/at.ts", at_contents)]);
+            db.set_editor_buffer(client(), source_path(path), contents.to_owned());
+            let hover = hover_text(db.reference(), path, at(0, column_of(contents, "fn")))
+                .expect("the keyword has a hover");
+            assert!(!hover.contains("cache"), "{hover}");
+        }
     }
 
     #[test]

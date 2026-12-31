@@ -1,14 +1,15 @@
 mod formatting;
 
+use std::collections::BTreeSet;
 use std::path::Path;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, SelectionName};
+use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, SelectionName, VariableName};
 use intern::Lookup;
 use iso_calls::ISO;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, EntityNameAndSelectableName, ExtractedIsoLiterals,
     FileSpan, HostLanguage, IncludeFile, IsoLiteral, IsoLiteralExtraction, IsoLiteralStartIndex,
-    IsographDb, LiteralSpan,
+    IsoType, IsographDb, LiteralSpan, PluginName,
 };
 use isograph_parser::{
     IsoLiteralItem, IsoLiteralParse, IsographResolutionNode as Node, ParsedIsoLiteral,
@@ -77,8 +78,9 @@ impl HostLanguage for TypeScriptHostLanguage {
         db: &IsographDb<TProfile>,
         client: ClientId,
         text: LoadableText,
+        of_steps: &BTreeSet<(VariableName, IsoType, PluginName)>,
     ) -> DiagnosticResult<String> {
-        typescript_artifacts::loadable_function_type_text(db, client, text)
+        typescript_artifacts::loadable_function_type_text(db, client, text, of_steps)
     }
 
     fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {

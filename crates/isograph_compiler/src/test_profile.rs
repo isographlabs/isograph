@@ -1,10 +1,10 @@
 use std::cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use common_lang_types::{
     AbsolutePath, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, EntityName, LoadableText,
-    RelativePathToSourceFile, SelectableName, ValueKeyName,
+    RelativePathToSourceFile, SelectableName, ValueKeyName, VariableName,
     relative_path_from_absolute_and_working_directory,
 };
 use intern::string_key::Intern;
@@ -24,8 +24,8 @@ use crate::validation::SelectableKey;
 use crate::{
     ArtifactPath, ClientId, ConfigFile, ConfigText, DisposableDirectiveSet, EmptyDirectiveSet,
     Entity, Field, FieldOwner, FieldParameter, FileSpan, IsoLiteralStartIndex, IsographDb,
-    LiteralSpan, ParameterSource, Plugin, PluginFile, SelectableDeclarationDirectiveSet, Struct,
-    WithFiles,
+    LiteralSpan, ParameterSource, Plugin, PluginFile, PluginName,
+    SelectableDeclarationDirectiveSet, Struct, WithFiles,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -96,6 +96,7 @@ impl HostLanguage for TestHostLanguage {
         _db: &IsographDb<TProfile>,
         _client: ClientId,
         _text: LoadableText,
+        _of_steps: &BTreeSet<(VariableName, IsoType, PluginName)>,
     ) -> DiagnosticResult<String> {
         String::new().wrap_ok()
     }

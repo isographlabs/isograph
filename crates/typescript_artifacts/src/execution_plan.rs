@@ -5,7 +5,7 @@ use indexmap::IndexSet;
 use intern::Lookup;
 use isograph_compiler::{
     AddedStep, ArgumentValue, ClientId, CompilationProfile, ExecutionPlanStep, ExportOfPlugin,
-    IsoType, IsographDb, LoadablePlanKey, LoadableStep, LocalOrGlobal, MatchProjection, PlanIndex,
+    IsographDb, LoadablePlanKey, LoadableStep, LocalOrGlobal, MatchProjection, PlanIndex,
     PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey, RecordPlanReader,
     SelectableDeclarationDirectiveSet, SelectableFunction, SelectableKey, StepIndex, ValueIndex,
     VariantStep, additions, field_function, global_value, loadable_record_plan_key,
@@ -226,23 +226,6 @@ pub(crate) fn plans_of_fns<TProfile: CompilationProfile>(
         walked += 1;
     }
     of_fns.wrap_ok()
-}
-
-/// The globals of the steps of plugins in the plans of `text`.
-#[memo]
-pub(crate) fn globals_of_steps<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    text: LoadableText,
-) -> DiagnosticResult<BTreeSet<(VariableName, IsoType)>> {
-    let mut globals = BTreeSet::new();
-    for plan in plans_of_fns(db, client, std::iter::once(text))? {
-        for added in additions(db, client, plan.reference())? {
-            let of_step = added.addition.step.globals.iter();
-            globals.extend(of_step.map(|(name, type_)| (name.dereference(), type_.clone())));
-        }
-    }
-    globals.wrap_ok()
 }
 
 /// The variables of the plans of a file: `plan`, and then each other

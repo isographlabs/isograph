@@ -2,15 +2,16 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, DescriptionValue, EntityName, RelativePathToSourceFile,
-    SelectableName, relative_path_from_absolute_and_working_directory,
+    AbsolutePath, CurrentWorkingDirectory, DescriptionValue, DiagnosticResult, EntityName,
+    RelativePathToSourceFile, SelectableName, relative_path_from_absolute_and_working_directory,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
-    ClientId, CompilationProfile, ConfigFile, ConfigText, EmptyDirectiveSet, Entity, Field,
-    FieldOwner, FieldParameter, IsographDb, ParameterSource, Plugin, PluginFile,
-    SelectableDeclarationDirectiveSet, Struct, WithFiles, root_type, string_type,
+    Addition, ClientId, CompilationProfile, ConfigFile, ConfigText, EmptyDirectiveSet, Entity,
+    Field, FieldOwner, FieldParameter, IsographDb, LoadablePlanKey, ParameterSource, PlanIndex,
+    Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet, StepIndex, Struct,
+    WithFiles, root_type, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -70,6 +71,8 @@ fn set_files(db: &mut IsographDb<TestProfile>, files: &[(&str, &str)]) {
 
 /// The plugin `silly` defines the field `Root.silly(text: String) to String`,
 /// `struct SillyPet { name: String }` and `enum SillyMood { Hungry(String) }`.
+/// The plan of each `fn` starts with a step that needs the global
+/// `cache: String`.
 #[derive(Debug)]
 struct SillyPlugin;
 
@@ -135,6 +138,31 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
             files: Vec::new(),
         }
         .wrap_some()
+    }
+
+    fn additions<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        (): &(),
+        _: &LoadablePlanKey,
+    ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
+        let file = PluginFile::named("silly", TypeScriptArtifact(String::new()));
+        let step = PluginStep {
+            function: file.export("silly"),
+            directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+            arguments: BTreeMap::new(),
+            globals: BTreeMap::from([("cache".intern().to(), string_type())]),
+        };
+        let addition = Addition {
+            plan: PlanIndex(0),
+            index: StepIndex(0),
+            step,
+        };
+        WithFiles {
+            value: addition.wrap_vec(),
+            files: file.wrap_vec(),
+        }
+        .wrap_ok()
     }
 }
 

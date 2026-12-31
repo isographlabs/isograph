@@ -809,10 +809,12 @@ mod tests {
     use std::time::Instant;
 
     use common_lang_types::{
-        AbsolutePath, RelativePathToSourceFile, relative_path_from_absolute_and_working_directory,
+        AbsolutePath, RelativePathToSourceFile, VariableName,
+        relative_path_from_absolute_and_working_directory,
     };
     use isograph_compiler::{
-        CompilationProfile, ExtractedIsoLiterals, HostLanguage, IncludeFile, ProjectGlobs,
+        CompilationProfile, ExtractedIsoLiterals, HostLanguage, IncludeFile, IsoType, PluginName,
+        ProjectGlobs,
     };
     use isograph_config::ISOGRAPH_FOLDER;
     use notify::{
@@ -877,6 +879,7 @@ mod tests {
             _db: &isograph_compiler::IsographDb<TProfile>,
             _client: isograph_compiler::ClientId,
             _text: common_lang_types::LoadableText,
+            _of_steps: &BTreeSet<(VariableName, IsoType, PluginName)>,
         ) -> common_lang_types::DiagnosticResult<String> {
             String::new().wrap_ok()
         }

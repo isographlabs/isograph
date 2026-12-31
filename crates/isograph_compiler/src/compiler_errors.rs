@@ -1,16 +1,24 @@
 use std::collections::BTreeSet;
 
-use common_lang_types::{Diagnostic, DiagnosticResult, RelativePathToSourceFile};
+use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, RelativePathToSourceFile};
+use indexmap::IndexSet;
+use intern::Lookup;
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::database::file_read_error;
+use crate::declaration_index::declaration_index;
+use crate::field_declaration::field_literal;
+use crate::globals::fields_selected_by;
 use crate::plugin::{files_with_plugin_errors, plugin_errors_in_file};
+use crate::project_graph::selected_fields;
+use crate::schema::literal_item;
 use crate::{
     ClientId, CompilationProfile, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralId,
     editable_calls, errors_around_iso_literals_in_file, iso_literal,
     iso_literal_host_errors_in_file, iso_literal_parse_errors_in_file,
-    iso_literal_validation_errors_in_file, source_file_paths,
+    iso_literal_validation_errors, iso_literal_validation_errors_in_file, loadable_text,
+    parsed_iso_literal, source_file_paths,
 };
 
 /// `None` when the text of the file did not parse up to its end. Recovered
@@ -80,6 +88,49 @@ pub fn compiler_errors_in_file<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
+/// Whether the literal of the top-level `fn` `text`, or of a field that it
+/// reaches, has an error. If none has one, the plans of the `fn` have an end.
+/// The errors of a `fn` in a file that is not a source file are not included.
+#[memo]
+pub fn loadable_has_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    text: LoadableText,
+) -> bool {
+    let mut fields = selected_fields(db, client, text.lookup().to_owned())
+        .iter()
+        .copied()
+        .collect::<IndexSet<_>>();
+    let mut walked = 0;
+    while let Some(field) = fields.get_index(walked) {
+        fields.extend(fields_selected_by(db, client, field.dereference()));
+        walked += 1;
+    }
+    let of_fields = fields
+        .into_iter()
+        .filter_map(|field| field_literal(db, client, field))
+        .map(|literal| literal.id);
+    let loadables = declaration_index(db, client).loadables.iter().copied();
+    loadables
+        .filter(|literal| {
+            literal_item(db, literal.dereference())
+                .is_some_and(|source| loadable_text(source.text) == text)
+        })
+        .chain(of_fields)
+        .any(|literal| literal_has_errors(db, literal))
+}
+
+pub fn literal_has_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    literal: LiteralId,
+) -> bool {
+    let source = iso_literal(db, literal)
+        .as_ref()
+        .expect("a `LiteralId` is the index of a literal in its file");
+    let parsed = parsed_iso_literal(db, source.iso_literal_text.clone());
+    !parsed.errors.is_empty() || !iso_literal_validation_errors(db, literal).is_empty()
+}
+
 /// Returns the source files that `client` has no text of, because reading them
 /// from disk failed.
 #[memo]
@@ -100,11 +151,11 @@ mod tests {
     use prelude::Postfix;
     use span::Span;
 
-    use super::compiler_errors_in_file;
+    use super::{compiler_errors_in_file, loadable_has_errors};
     use crate::test_profile::{CLIENT, TestProfile, db_with, source_path};
     use crate::{
         FileSpan, IsographDb, iso_literal_parse_errors_in_file,
-        iso_literal_validation_errors_in_file,
+        iso_literal_validation_errors_in_file, loadable_text,
     };
 
     fn path() -> RelativePathToSourceFile {
@@ -261,6 +312,37 @@ mod tests {
                 "Field `Root.Missing` is not defined.",
             ]
         );
+    }
+
+    #[test]
+    fn a_top_level_fn_has_the_errors_of_the_fields_that_it_reaches() {
+        for (name, expected) in [
+            // `Pet.Card` reaches itself on another record.
+            ("iso(`field Pet.name { friend { Card } }`)", false),
+            ("iso(`field Pet.name { Card }`)", true),
+            ("iso(`field Pet.name { missing }`)", true),
+            ("iso(`field Pet.name { ( }`)", true),
+            (
+                "iso(`field Pet.name`) iso(`field Pet.unused { missing }`)",
+                false,
+            ),
+        ] {
+            let mut db = db_with(&[]);
+            let source = format!(
+                "iso(`entity Pet`) iso(`field Root.pet to Pet`) iso(`field Pet.friend to Pet`) \
+                 iso(`field Pet.Card {{ name }}`) iso(`fn() => pet {{ Card }}`) {name}"
+            );
+            db.insert_disk_file(path(), source);
+            assert_eq!(
+                *loadable_has_errors(
+                    db.reference(),
+                    CLIENT,
+                    loadable_text("fn() => pet { Card }")
+                ),
+                expected,
+                "{name}"
+            );
+        }
     }
 
     #[test]
