@@ -2,6 +2,7 @@ import type * as Preset from '@docusaurus/preset-classic';
 import type { Config } from '@docusaurus/types';
 import { themes as prismThemes } from 'prism-react-renderer';
 
+import inlineCss from './plugins/inlineCss';
 import picoDemos from './plugins/picoDemos';
 
 const lightTheme = prismThemes.github;
@@ -40,6 +41,7 @@ const config: Config = {
   },
 
   plugins: [
+    inlineCss,
     picoDemos,
     [
       '@docusaurus/plugin-content-docs',
