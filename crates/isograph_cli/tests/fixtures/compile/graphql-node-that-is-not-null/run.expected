@@ -1,0 +1,55 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  pet {
+    id
+  }
+}
+Variables: {}
+Response: { data: { pet: { id: '1' } } }
+
+Request 2:
+query ($id: ID!) {
+  node____id___v_id: node(id: $id) {
+    ... on Pet {
+      age
+      id
+    }
+  }
+}
+Variables: { id: '1' }
+Response: { data: { node____id___v_id: { age: 11, id: '1' } } }
+
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        pet: { __link: '1', __typename: 'Pet' },
+        'node____id___"1"': { __link: '1', __typename: 'Pet' }
+      }
+    },
+    Pet: { '1': { id: '1', age: 11 } }
+  },
+  subscriptions: []
+}
+
+Page: {
+  pet: {
+    load: { requests: [ 2 ], value: { kind: 'Option.Some', value: 11 } }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

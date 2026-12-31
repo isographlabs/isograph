@@ -1,5 +1,4 @@
-// `node` returns `Node!` and not `Node`, so the plugin cannot use it, and no
-// query asks for the `age`.
+// `node` returns `Node!` and not `Node`.
 export const Page = iso(`
   field Root.Page {
     pet {

@@ -296,7 +296,7 @@ query { count pets { id name } }
 
 - If a linked client field leads to a list, each object of the list sends a request.
 - The type of the record is the type that has the GraphQL fields of the plan. An `Option<Pet>` counts as `Pet`.
-- Every query starts at the query type. The fields of an object are below the field `node(id: $id)`. For this, the query type needs the field `node(id: ID!): Node`. The type of the record has to implement `Node` and to have the field `id: ID!`.
+- Every query starts at the query type. The fields of an object are below the field `node(id: $id)`. For this, the query type needs a field `node` for which the query `node(id: $id)` is valid, such as `node(id: ID!): Node`. Its type is `Node` or `Node!`, the type of `id` is `ID!` or `ID`, and each other argument can be `null` or has a default value. The type of the record has to implement `Node` and to have the field `id: ID!`.
 - If the record is `None`, there is no ID. The step then sends the query without `node`, or nothing if the query has only `node`.
 - If a GraphQL field of an object is selected, and the query type does not have this field `node` or the type of the object does not implement `Node` or has no field `id: ID!`, `additions` returns an error at the name of the field in its declaration, or without a place for a nested `fn`. In the example, if `Pet` does not implement `Node`:
 
