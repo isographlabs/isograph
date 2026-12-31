@@ -1,6 +1,6 @@
 import { sendRequest } from '../fetch';
 
-export const request = sendRequest("query ($v0: ID!, $v1: Int!) { firstVicePresident { id name nickname } vicePresident__v0: vicePresident(id: $v0) { id name nickname } vicePresidentCount__v1: vicePresidentCount(until: $v1) vicePresidents { id name nickname } }", 'Query', [
+export const request = sendRequest("query ($v0: ID!, $v1: Int!) { firstVicePresident { id name nickname } vicePresident__v0: vicePresident(id: $v0) { id name nickname } vicePresidentCount__v1: vicePresidentCount(until: $v1) vicePresidents { id name nickname } }", 'Query', 'Query', [
   {
     "responseKey": "firstVicePresident",
     "field": "firstVicePresident",

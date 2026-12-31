@@ -181,6 +181,41 @@ pub(crate) fn has_id<TProfile: CompilationProfile>(
         })
 }
 
+/// Whether the query type has the field `node(id: ID!): Node`, and the object
+/// type `name` implements `Node`.
+#[memo]
+pub(crate) fn is_node<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> bool {
+    let node = "Node".intern().to::<EntityName>();
+    let node_field = ObjectField {
+        arguments: ObjectFieldArgument {
+            name: "id".intern().to(),
+            type_: GraphQLType::NonNull(NonNullType::Named("ID".intern().to())),
+        }
+        .wrap_vec(),
+        type_: GraphQLType::Nullable(NonNullType::Named(node)),
+    };
+    let query_type = query_type(db, client, config).dereference();
+    object_field(db, client, config, query_type, "node".intern().to()).as_ref()
+        == node_field.reference().wrap_some()
+        && definitions(db, client, config).any(|definition| {
+            let (object, interfaces) = match definition {
+                TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
+                    TypeDefinition::Object(object),
+                )) => (object.name.item.0, object.interfaces.reference()),
+                TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Type(
+                    TypeExtension::Object(extension),
+                )) => (extension.name.item.0, extension.interfaces.reference()),
+                _ => return false,
+            };
+            object == name && interfaces.iter().any(|interface| interface.item.0 == node)
+        })
+}
+
 /// The object type whose fields are fields of `Root`.
 #[memo]
 pub(crate) fn query_type<TProfile: CompilationProfile>(

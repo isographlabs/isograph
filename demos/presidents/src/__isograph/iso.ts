@@ -42,6 +42,7 @@ import type { Term__yearsInOffice__param } from './entities/Term/fields/yearsInO
 import type { TermId__fetch__param } from './entities/TermId/fields/fetch/param_type';
 import type { TermRef__fetch__param } from './entities/TermRef/fields/fetch/param_type';
 import type { VicePresident__Nameplate__param } from './entities/VicePresident/fields/Nameplate/param_type';
+import type { VicePresident__RevealHomeState__param } from './entities/VicePresident/fields/RevealHomeState/param_type';
 import type { every_type__luckyNumber__param } from './every_type/fields/luckyNumber/param_type';
 import type loadable__0e3b3cbaf1cd6076 from './loadables/0e3b3cbaf1cd6076/loadable';
 import type loadable__5be8c618c78dd44f from './loadables/5be8c618c78dd44f/loadable';
@@ -189,6 +190,11 @@ export function iso<$T>(
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field VicePresident.Nameplate', $T>,
 ): IdentityWithInput<VicePresident__Nameplate__param>;
+export function iso<$T>(
+  literal:
+    & $T
+    & MatchesWhitespaceAndString<'field VicePresident.RevealHomeState', $T>,
+): IdentityWithInput<VicePresident__RevealHomeState__param>;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field<T> T.luckyNumber', $T>,
 ): <F extends <T>(input: every_type__luckyNumber__param<T>) => unknown>(

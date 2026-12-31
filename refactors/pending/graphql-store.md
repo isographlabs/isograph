@@ -1,6 +1,6 @@
 # GraphQL requests and the store
 
-The first step of a `fn` that constructs a field of the query type sends one request for the GraphQL fields that the `fn` constructs, and writes the response into a store. Each GraphQL field reads from that store. The app provides the store and the function that sends a request as the globals `graphqlStore` and `graphqlFetch`. The compiler knows only fields, steps and globals. The runtime has no code for GraphQL.
+The first step of a `fn` that constructs a field of the query type sends one request for the GraphQL fields that the `fn` constructs, and writes the response into a store. A nested `fn` on an object that constructs a field of this object sends a request with `node(id)` in the same way. Each GraphQL field reads from that store. The app provides the store and the function that sends a request as the globals `graphqlStore` and `graphqlFetch`. The compiler knows only fields, steps and globals. The runtime has no code for GraphQL.
 
 ## What the author and the app write
 
@@ -88,7 +88,8 @@ The step is not a field, so no selection can contain it. `GraphQLFetch` is an op
 // __isograph/plugins/graphql/requests/Query_<hash>.ts, shortened
 export const request = sendRequest(
   'query ($v0: ID!) { vicePresident__v0: vicePresident(id: $v0) { id name nickname } }',
-  'Query',
+  'Query', // where the request starts: `Query` or `Node`
+  'Query', // the type of the object that has the fields below
   [{ responseKey: 'vicePresident__v0', field: 'vicePresident', args: [['id', 0]], link: { type: 'VicePresident', selections: [/* name, nickname */] } }],
 );
 ```
@@ -113,7 +114,7 @@ export const request = sendRequest(
 - An `Option` in the variables is sent as its value or as `null`.
 - The step writes the fields of an object before the link to the object.
 - Nothing reads the value of the step. If its cleanup runs before the response arrives, nothing is written.
-- If the promise of `graphqlFetch` rejects, its reason is the error of the request. If the response has `errors`, the error is `new Error('The GraphQL request failed.', { cause: errors })`, and `data` is not written. The step writes the error into each field of the request that has no value and that it reaches from the query type through the links in the store. A field that has a value keeps it.
+- If the promise of `graphqlFetch` rejects, its reason is the error of the request. If the response has `errors`, the error is `new Error('The GraphQL request failed.', { cause: errors })`, and `data` is not written. The step writes the error into each field of the request that has no value and that it reaches from the query type, or from the object of the nested `fn`, through the links in the store. A field that has a value keeps it.
 - Before the step sends its request, each field of the request that has an error is pending again. A page that is opened again after a failed request therefore suspends until the new response arrives.
 - If a call made the error of a field pending again and is cleaned up before its response arrives, the field stays pending. A page that showed the error then waits until another request writes the field.
 - If a request fails while another one for the same field is running, and the field has no value, the field throws the error until the response of the other one arrives. An error boundary that already shows its fallback keeps it.
@@ -121,12 +122,60 @@ export const request = sendRequest(
 - A nested `fn` has a plan of its own. If this plan constructs a field of the query type, it has a step of its own, which sends a request at each call.
 - A nested `fn` captures the value of a field that the enclosing selection set selects with equal arguments and an equal selection set, so its plan does not construct that field. In `field Root.Page { vicePresidents { name }, refresh: fn() => vicePresidents { name } }`, the plan of `refresh` has no step. A call of `refresh` returns the captured value, sends no request and does not fetch again.
 
+### A nested `fn` on an object
+
+```graphql
+interface Node { id: ID! }
+type Query { node(id: ID!): Node  vicePresident(id: ID!): VicePresident }
+type VicePresident implements Node { id: ID!  name: String!  homeState: String! }
+```
+
+```tsx
+export const RevealHomeState = iso(`
+  field VicePresident.RevealHomeState {
+    name
+    loadHomeState: fn() => { name, homeState }
+  }
+`)(({ data }) => () => { /* a button that calls loadHomeState */ });
+```
+
+```ts
+// __isograph/plugins/graphql/requests/VicePresident_<hash>.ts, shortened
+export const request = sendRequest(
+  'query ($id: ID!) { node(id: $id) { ... on VicePresident { id homeState } } }',
+  'Node',
+  'VicePresident',
+  [{ responseKey: 'homeState', field: 'homeState', args: [], link: null }],
+);
+```
+
+```rust
+// crates/graphql_plugin/src/request.rs
+/// The object whose fields a request has.
+enum RequestRoot {
+    /// The query type.
+    Query,
+    /// The record of the nested `fn`. The request finds it with
+    /// `node(id: $id)`.
+    Node,
+}
+fn request(db, client, config, root: &LoadablePlanKey, request_root: RequestRoot) -> DiagnosticResult<Option<Request>>;
+```
+
+- The function of the step receives the record of the nested `fn` as `self`. The variable `$id` is `self.id`, and the response is written to the object with this type and ID.
+- `name` is not in the text, because `loadHomeState` captures it, so the plan has no step for it.
+- The type of the object is the entity of the first field in the plan that is not on every type. All these fields are on one record, so they have the same entity.
+- The query type needs the field `node(id: ID!): Node`, and the type of the object has to implement `Node`. Otherwise there is no such step, and the fields suspend until another request writes them.
+- If `node` is `null`, the error is `new Error('The server has no VicePresident with the ID 3.')`. Each field of the request without a value gets it, as for a response with `errors`.
+- If the plan also reaches a field of the query type, it has two steps, and each one sends a request.
+
 ## What is not built
 
 A page waits forever for a field of the schema that no request contains. The compiler reports no error. This happens in these cases:
 
-- A field that is not from the plugin leads to an object of the schema. No query contains the fields of that object, also if the field is selected inside a query.
-- A nested `fn` is on another type than `Root`. It sends no request.
+- A field that is not from the plugin leads to an object of the schema. No query contains the fields of that object, also if the field is selected inside a query. Only a nested `fn` on that object requests the fields that it constructs.
+- A nested `fn` is on an object whose type does not implement `Node`, or the query type does not have the field `node(id: ID!): Node`. The nested `fn` sends no request for the object.
+- A nested `fn` is around the `when` of a link that can be `null`, as in `vicePresident(id) { load: fn() => when Some { homeState } }`. This nested `fn` is on the `Option` and not on the object, and sends no request. In `vicePresident(id) { when Some { load: fn() => homeState } }`, the nested `fn` is on the object and sends one.
 - A component contains itself through a link, such as `field Person.Tree { name, friend { Tree } }`. The query covers one level: it has the fields of the person, and only the ID of the friend.
 - Another request changes a link to an object, or adds an object to a list, without the fields that a mounted page reads from that object.
 

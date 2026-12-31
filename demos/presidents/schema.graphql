@@ -1,12 +1,18 @@
+interface Node {
+  id: ID!
+}
+
 type Query {
+  node(id: ID!): Node
   vicePresidentCount(until: Int!): Int!
   vicePresidents: [VicePresident!]!
   firstVicePresident: VicePresident!
   vicePresident(id: ID!): VicePresident
 }
 
-type VicePresident {
+type VicePresident implements Node {
   id: ID!
   name: String!
   nickname: String
+  homeState: String!
 }

@@ -14,6 +14,7 @@ export const VicePresidentsPage = iso(`
     vicePresident(id) {
       when Some {
         Nameplate
+        RevealHomeState
       }
     }
     vicePresidents {
@@ -38,7 +39,16 @@ export const VicePresidentsPage = iso(`
         <p>
           First: <First />
         </p>
-        <p>Selected: {found == null ? 'nobody' : <found.Nameplate />}</p>
+        <p>
+          Selected:{' '}
+          {found == null ? (
+            'nobody'
+          ) : (
+            <>
+              <found.Nameplate /> <found.RevealHomeState />
+            </>
+          )}
+        </p>
         <ol>
           {readPromise(all).map(({ id, Nameplate }) => (
             <li key={id}>

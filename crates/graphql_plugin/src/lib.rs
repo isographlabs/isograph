@@ -11,7 +11,7 @@ use iso_types::{ARRAY, BOOLEAN, EntityType, NUMBER, ROOT, STRING, option_type};
 use isograph_compiler::{
     Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
     EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, IsoType, IsographDb,
-    LoadablePlanKey, ParameterSource, PlanIndex, Plugin, PluginFile, PluginStep,
+    LoadablePlanKey, ParameterSource, PlanIndex, Plugin, PluginExport, PluginFile, PluginStep,
     SelectableDeclarationDirectiveSet, StepIndex, Struct, WithFiles, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
@@ -23,7 +23,7 @@ use typescript_artifacts::TypeScriptArtifact;
 mod request;
 mod schema;
 
-use crate::request::request;
+use crate::request::{Request, RequestRoot, request};
 use crate::schema::{
     GraphQLType, NonNullType, ObjectField, has_id, object_field, object_fields, object_names,
     parsed_schema, query_type,
@@ -47,7 +47,8 @@ const PURE: &str = "/* @__PURE__ */";
 ///
 /// The first step of each plan of a `fn` that constructs a field of the query
 /// type sends a request with the global `graphqlFetch` and writes the response
-/// into the store.
+/// into the store. So does the first step of the plan of a nested `fn` on an
+/// object that implements `Node`, if it constructs a field of this object.
 #[derive(Debug)]
 pub struct GraphQLPlugin;
 
@@ -194,43 +195,48 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         config: &GraphQLConfig,
         root: &LoadablePlanKey,
     ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
-        let Some(request) = request(db, client, config, root)? else {
-            return WithFiles {
-                value: Vec::new(),
-                files: Vec::new(),
-            }
-            .wrap_ok();
-        };
-        let file = request.file();
-        let variables = request.variables.into_iter();
-        let variables = variables.map(|variable| variable.value).collect();
-        let step = PluginStep {
-            function: file.export("request"),
-            directive_set: SelectableDeclarationDirectiveSet::Disposable(
-                DisposableDirectiveSet::default(),
-            ),
-            arguments: BTreeMap::from([(
-                "variables".intern().to(),
-                ArgumentValue::List(variables),
-            )]),
-            globals: [("graphqlStore", STORE), ("graphqlFetch", FETCH)]
-                .into_iter()
-                .map(|(name, type_)| {
-                    let type_ = entity_type(type_.intern().to(), Vec::new());
-                    (name.intern().to(), type_)
-                })
-                .collect(),
-        };
-        let addition = Addition {
-            plan: PlanIndex(0),
-            index: StepIndex(0),
-            step,
-        };
+        let requests = [RequestRoot::Query, RequestRoot::Node]
+            .into_iter()
+            .filter_map(|request_root| request(db, client, config, root, request_root).transpose())
+            .collect::<DiagnosticResult<Vec<_>>>()?;
+        let (additions, files) = requests
+            .into_iter()
+            .map(|request| {
+                let file = request.file();
+                let addition = addition(request, file.export("request"));
+                (addition, [file, fetch_file()])
+            })
+            .unzip::<_, _, Vec<_>, Vec<_>>();
         WithFiles {
-            value: addition.wrap_vec(),
-            files: vec![file, fetch_file()],
+            value: additions,
+            files: files.into_iter().flatten().collect(),
         }
         .wrap_ok()
+    }
+}
+
+/// The step that sends `request` with `function`.
+fn addition(request: Request, function: PluginExport) -> Addition {
+    let variables = request.variables.into_iter();
+    let variables = variables.map(|variable| variable.value).collect();
+    let step = PluginStep {
+        function,
+        directive_set: SelectableDeclarationDirectiveSet::Disposable(
+            DisposableDirectiveSet::default(),
+        ),
+        arguments: BTreeMap::from([("variables".intern().to(), ArgumentValue::List(variables))]),
+        globals: [("graphqlStore", STORE), ("graphqlFetch", FETCH)]
+            .into_iter()
+            .map(|(name, type_)| {
+                let type_ = entity_type(type_.intern().to(), Vec::new());
+                (name.intern().to(), type_)
+            })
+            .collect(),
+    };
+    Addition {
+        plan: PlanIndex(0),
+        index: StepIndex(0),
+        step,
     }
 }
 

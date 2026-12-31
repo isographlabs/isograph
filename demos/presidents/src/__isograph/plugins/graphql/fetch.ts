@@ -28,6 +28,8 @@ type Selection = {
 };
 
 type Input = {
+  /** The record of the `fn`. */
+  readonly self: unknown;
   readonly parameters: {
     readonly graphqlStore: GraphQLStore;
     readonly graphqlFetch: GraphQLFetch;
@@ -51,11 +53,19 @@ const itemsOf = (value: unknown): ReadonlyArray<unknown> =>
 
 /**
  * The function of the step that sends a request. It writes the response into
- * the store, unless its cleanup runs first.
+ * the store, unless its cleanup runs first. `selections` are on the query type,
+ * or on the record of the nested `fn`, which the request finds with
+ * `node(id: $id)`. `type` is the type of that object.
  */
 export const sendRequest =
-  (text: string, queryType: string, selections: ReadonlyArray<Selection>) =>
-  ({ parameters: { graphqlStore, graphqlFetch, variables } }: Input) => {
+  (
+    text: string,
+    root: 'Query' | 'Node',
+    type: string,
+    selections: ReadonlyArray<Selection>,
+  ) =>
+  ({ self, parameters: { graphqlStore, graphqlFetch, variables } }: Input) => {
+    const id = root === 'Node' ? (self as { readonly id: string }).id : null;
     const cellOf = (type: string, id: string | null, selection: Selection) =>
       graphqlStore.cell(
         type,
@@ -118,28 +128,30 @@ export const sendRequest =
       }
     }
 
-    visitCellsWithoutValue(queryType, null, selections, (cell) =>
-      cell.clearError(),
-    );
+    visitCellsWithoutValue(type, id, selections, (cell) => cell.clearError());
     let isCleanedUp = false;
-    graphqlFetch(
-      text,
-      Object.fromEntries(
+    graphqlFetch(text, {
+      ...(id == null ? {} : { id }),
+      ...Object.fromEntries(
         variables.map((value, index) => [`v${index}`, graphqlValue(value)]),
       ),
-    )
+    })
       .then((body) => {
         const { data, errors } = body as ResponseBody;
         if (errors != null) {
           throw new Error('The GraphQL request failed.', { cause: errors });
         }
+        const object = id == null ? data : data['node'];
+        if (id != null && object == null) {
+          throw new Error(`The server has no ${type} with the ID ${id}.`);
+        }
         if (!isCleanedUp) {
-          write(queryType, null, selections, data);
+          write(type, id, selections, object as ResponseObject);
         }
       })
       .catch((error: unknown) => {
         if (!isCleanedUp) {
-          visitCellsWithoutValue(queryType, null, selections, (cell) =>
+          visitCellsWithoutValue(type, id, selections, (cell) =>
             cell.writeError(error),
           );
         }

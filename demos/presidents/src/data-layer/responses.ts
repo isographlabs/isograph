@@ -1755,4 +1755,6 @@ export const responses: Readonly<Record<string, unknown>> = {
         vicePresidents: [johnAdams, thomasJefferson, aaronBurr],
       },
     },
+  '/graphql?query=query ($id: ID!) { node(id: $id) { ... on VicePresident { id homeState } } }&variables={"id":"3"}':
+    { data: { node: { id: '3', homeState: 'New York' } } },
 };

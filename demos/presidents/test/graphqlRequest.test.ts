@@ -5,7 +5,7 @@ import { createGraphQLStore } from '../src/__isograph/plugins/graphql/store';
 import { graphqlFetch } from '../src/data-layer/graphqlFetch';
 
 const selection = { args: [], link: null };
-const sendName = sendRequest('query { name }', 'Query', [
+const sendName = sendRequest('query { name }', 'Query', 'Query', [
   { ...selection, responseKey: 'name', field: 'name' },
 ]);
 
@@ -37,8 +37,10 @@ test('an Option in a variable of a GraphQL request is its value or null', () => 
   sendRequest(
     '',
     'Query',
+    'Query',
     [],
   )({
+    self: null,
     parameters: { graphqlStore: createGraphQLStore(), graphqlFetch, variables },
   });
   expect(graphqlFetch).toHaveBeenCalledWith('', { v0: null, v1: ['a'] });
@@ -48,6 +50,7 @@ test('the errors of a GraphQL response are the error of the fields that wait for
   const graphqlStore = createGraphQLStore();
   const { promise } = graphqlStore.cell('Query', null, 'name', {}).getUnsafe();
   sendName({
+    self: null,
     parameters: {
       graphqlStore,
       graphqlFetch: async () => ({ data: null, errors: ['No name.'] }),
@@ -57,11 +60,28 @@ test('the errors of a GraphQL response are the error of the fields that wait for
   await expect(promise).rejects.toMatchObject({ cause: ['No name.'] });
 });
 
+test('the fields of an object that the server no longer has get an error', async () => {
+  const graphqlStore = createGraphQLStore();
+  const { promise } = graphqlStore.cell('Pet', '1', 'name', {}).getUnsafe();
+  sendRequest('', 'Node', 'Pet', [
+    { ...selection, responseKey: 'name', field: 'name' },
+  ])({
+    self: { id: '1' },
+    parameters: {
+      graphqlStore,
+      graphqlFetch: async () => ({ data: { node: null } }),
+      variables: [],
+    },
+  });
+  await expect(promise).rejects.toThrow('The server has no Pet with the ID 1.');
+});
+
 test('a field with the error of a GraphQL request waits for the next request', async () => {
   const graphqlStore = createGraphQLStore();
   const cell = graphqlStore.cell('Query', null, 'name', {});
   cell.writeError('No name.');
   sendName({
+    self: null,
     parameters: {
       graphqlStore,
       graphqlFetch: () => new Promise(() => {}),
@@ -75,6 +95,7 @@ test('a GraphQL response that arrives after the cleanup is not written', async (
   const graphqlStore = createGraphQLStore();
   const response = Promise.resolve({ data: { name: 'Rex' } });
   const [, cleanup] = sendName({
+    self: null,
     parameters: { graphqlStore, graphqlFetch: () => response, variables: [] },
   });
   cleanup();

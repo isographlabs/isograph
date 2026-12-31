@@ -1,6 +1,6 @@
 import { sendRequest } from '../fetch';
 
-export const request = sendRequest("query ($v0: ID!) { pet__v0: pet(id: $v0) { id } }", 'Query', [
+export const request = sendRequest("query ($v0: ID!) { pet__v0: pet(id: $v0) { id } }", 'Query', 'Query', [
   {
     "responseKey": "pet__v0",
     "field": "pet",

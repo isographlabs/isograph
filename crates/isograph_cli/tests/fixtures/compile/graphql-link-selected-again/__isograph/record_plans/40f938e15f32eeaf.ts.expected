@@ -10,7 +10,7 @@ import {
   Pet$name as Pet__name__resolver,
 } from '../plugins/graphql/Pet$fields';
 import { Query$pet as Root__pet__resolver } from '../plugins/graphql/Query$fields';
-import { request } from '../plugins/graphql/requests/Query_e827e2c7e2e4014c';
+import { request } from '../plugins/graphql/requests/Query_56dd862c1de6e3fc';
 
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {

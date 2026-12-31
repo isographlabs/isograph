@@ -8,7 +8,7 @@ import { readFields } from '@isograph/runtime';
 import { Page as Root__Page__resolver } from '../../src/page.ts';
 import { Pet$name as Pet__name__resolver } from '../plugins/graphql/Pet$fields';
 import { Query$pet as Root__pet__resolver } from '../plugins/graphql/Query$fields';
-import { request } from '../plugins/graphql/requests/Query_0be7b9a26a9e5f35';
+import { request } from '../plugins/graphql/requests/Query_6b0ab6f3c02db3bc';
 import record_plan__40f938e15f32eeaf from './40f938e15f32eeaf';
 
 let recordPlan0: NestedPlan | null = null;

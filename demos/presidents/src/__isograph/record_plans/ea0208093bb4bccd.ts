@@ -11,6 +11,7 @@ import {
   selectVariant,
   wholeRecord,
 } from '@isograph/runtime';
+import { RevealHomeState as VicePresident__RevealHomeState__resolver } from '../../application/components/RevealHomeState.tsx';
 import {
   VicePresidentsPage as Root__VicePresidentsPage__resolver,
   VicePresidentNameplate as VicePresident__Nameplate__resolver,
@@ -25,8 +26,9 @@ import {
   VicePresident$name as VicePresident__name__resolver,
   VicePresident$nickname as VicePresident__nickname__resolver,
 } from '../plugins/graphql/VicePresident$fields';
-import { request } from '../plugins/graphql/requests/Query_9da42e330892f675';
+import { request } from '../plugins/graphql/requests/Query_ef90a0afd95c75e7';
 import { log } from '../plugins/test/functions/log_6a13bf395934c728';
+import record_plan__3dee424375cd52d9 from './3dee424375cd52d9';
 
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
@@ -302,7 +304,7 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan1,
+      nested: getRecordPlan4,
     },
   ],
   selectionSets: [
@@ -381,6 +383,93 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
       {
         alias: 'id' as SelectionName,
         valueIndex: 3 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan4: NestedPlan | null = null;
+const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
+  steps: [
+    {
+      kind: 'ConstructOpaqueField',
+      field: VicePresident__name__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: VicePresident__nickname__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: VicePresident__Nameplate__resolver,
+      selfKey: 'id',
+      args: [],
+      data: [
+        {
+          alias: 'name' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+        {
+          alias: 'nickname' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+      ],
+    },
+    {
+      kind: 'Loadable',
+      plan: record_plan__3dee424375cd52d9,
+      capturedVariables: [],
+      capturedValues: [
+        0 as ValueIndex,
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: VicePresident__RevealHomeState__resolver,
+      selfKey: 'id',
+      args: [],
+      data: [
+        {
+          alias: 'loadHomeState' as SelectionName,
+          valueIndex: 3 as ValueIndex,
+        },
+        {
+          alias: 'name' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'Nameplate' as SelectionName,
+        valueIndex: 2 as ValueIndex,
+      },
+      {
+        alias: 'RevealHomeState' as SelectionName,
+        valueIndex: 4 as ValueIndex,
       },
     ]),
   ],

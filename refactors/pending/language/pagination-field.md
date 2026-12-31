@@ -248,7 +248,7 @@ The page does not change. `paginated` is gone, because the compiler constructs t
 
 ### Why GraphQL needs it
 
-A GraphQL plugin prints the query from the selections under a field. In the version of today, `edges { node }` selects no field of the node. The query would not ask for `number` or for what `Card` needs, and the compiler does not know that the rows of `useAllTerms` are these nodes. [graphql-store.md](../graphql-store.md#what-is-not-built) has the same limit: there is no request for a GraphQL field on an object that a field of the author supplied. The placeholder states the connection, so the plugin finds `number` under `node`.
+A GraphQL plugin prints the query from the selections under a field. In the version of today, `edges { node }` selects no field of the node. The query would not ask for `number` or for what `Card` needs, and the compiler does not know that the rows of `useAllTerms` are these nodes. [graphql-store.md](../graphql-store.md#what-is-not-built) has the same limit: the request of a page has no GraphQL field on an object that a field of the author supplied. The placeholder states the connection, so the plugin finds `number` under `node`.
 
 ### What it takes
 
