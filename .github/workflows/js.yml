@@ -90,6 +90,9 @@ jobs:
       - name: Test the TypeScript plugin
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter @isograph/ts-plugin test
+      - name: Test @isograph/prism
+        if: steps.passed.outputs.cache-hit != 'true'
+        run: pnpm --filter @isograph/prism test
       - name: Typecheck the presidents demo
         if: steps.passed.outputs.cache-hit != 'true'
         run: pnpm --filter presidents-demo typecheck

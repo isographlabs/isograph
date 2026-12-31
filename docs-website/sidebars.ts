@@ -65,7 +65,12 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Miscellaneous',
-      items: ['isograph-rules', 'development-workflow', 'troubleshooting'],
+      items: [
+        'isograph-rules',
+        'syntax-highlighting',
+        'development-workflow',
+        'troubleshooting',
+      ],
     },
   ],
 };

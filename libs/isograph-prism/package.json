@@ -1,0 +1,40 @@
+{
+  "name": "@isograph/prism",
+  "description": "Highlights iso literals in Prism, with the tokens of the Isograph compiler.",
+  "private": true,
+  "main": "./dist/index.cjs",
+  "types": "./dist/index.d.cts",
+  "license": "MIT",
+  "scripts": {
+    "compile-libs": "tsdown",
+    "watch-libs": "tsdown --watch",
+    "test": "vitest run",
+    "test-watch": "vitest watch",
+    "prepack": "pnpm run test && pnpm run compile-libs",
+    "tsc": "tsc",
+    "tsc-force": "tsc --build --clean && tsc --build --force"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "typescript": "5.6.3",
+    "vitest": "^2.1.2"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/isographlabs/isograph.git",
+    "directory": "libs/isograph-prism"
+  },
+  "sideEffects": false,
+  "module": "./dist/index.mjs",
+  "exports": {
+    ".": {
+      "require": "./dist/index.cjs",
+      "import": "./dist/index.mjs"
+    },
+    "./build": {
+      "require": "./dist/build.cjs",
+      "import": "./dist/build.mjs"
+    },
+    "./package.json": "./package.json"
+  }
+}
