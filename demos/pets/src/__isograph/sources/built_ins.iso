@@ -1,0 +1,48 @@
+// The Isograph compiler generated this file. Do not edit it.
+// The compiler replaces it.
+// It declares the entities that every project has.
+
+entity Array<T> @readonly @provided @description(
+  "A list. Every item has the type `T`."
+)
+
+entity Boolean @readonly @provided @description("`true` or `false`.")
+
+enum Never @readonly @description(
+  "An enum without variants. It has no values."
+) {}
+
+entity Number @readonly @provided @description(
+  "A 64-bit floating-point number."
+)
+
+enum Option<T> @readonly @description(
+  "A value that can be missing. It is `Some` with a value of type `T`, or `None`."
+) {
+  None
+  Some(T)
+}
+
+enum Result<T, E> @readonly @description(
+  "The result of an operation that can fail. It is `Ok` with a value of type `T`, or `Err` with an error of type `E`."
+) {
+  Err(E)
+  Ok(T)
+}
+
+entity Root @readonly @provided @description(
+  "The start of an application. A `fn` literal selects a field of `Root`."
+)
+
+struct SourcePosition @readonly @description(
+  "A position in a file. The first line is 1 and the first column is 1. A column counts UTF-16 code units."
+) {
+  line: Number
+  column: Number
+}
+
+entity String @readonly @provided @description("A piece of text.")
+
+entity Unit @readonly @provided @description(
+  "A type with only one value. A variant that declares no type, such as `None`, holds this value."
+)

@@ -1,0 +1,8 @@
+{
+  "$schema": "../../libs/isograph-compiler/isograph-config-schema.json",
+  "source_files": ["src/**/*.ts", "src/**/*.tsx"],
+  "output_directory": "src",
+  "plugins": {
+    "graphql": { "schema": "schema.graphql" }
+  }
+}

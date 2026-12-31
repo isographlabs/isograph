@@ -116,18 +116,23 @@ jobs:
         run: |
           git ls-files -z -- 'demos/**/isograph.config.'{json,js,ts} |
             xargs -0 -n 1 cargo run --locked -p ts_graphql_react_isograph_cli --bin isograph -- format --check --config
-      - name: Check the Presidents demo's generated artifacts
+      - name: Check the generated artifacts of the demos
         if: steps.passed.outputs.cache-hit != 'true'
         shell: bash
         run: |
-          isograph=target/debug/isograph-test-plugin
-          project=$(mktemp -d)
-          config=$project/demos/presidents/isograph.config.json
-          trap '"$isograph" stop --config "$config" || true; rm -rf "$project"' EXIT
-          artifacts=demos/presidents/src/__isograph
-          git archive HEAD demos/presidents | tar -x -C "$project" --exclude="$artifacts"
-          "$isograph" compile --config "$config"
-          git diff --no-index -- "$artifacts" "$project/$artifacts"
+          check_artifacts() (
+            demo=$1
+            isograph=$2
+            project=$(mktemp -d)
+            config=$project/$demo/isograph.config.json
+            trap '"$isograph" stop --config "$config" || true; rm -rf "$project"' EXIT
+            artifacts=$demo/src/__isograph
+            git archive HEAD "$demo" | tar -x -C "$project" --exclude="$artifacts"
+            "$isograph" compile --config "$config"
+            git diff --no-index -- "$artifacts" "$project/$artifacts"
+          )
+          check_artifacts demos/presidents target/debug/isograph-test-plugin
+          check_artifacts demos/pets target/debug/isograph
       - name: Check the graphs of the Presidents demo
         if: steps.passed.outputs.cache-hit != 'true'
         run: ./scripts/regenerate-demo-graphs.sh && ./scripts/check-git-status.sh

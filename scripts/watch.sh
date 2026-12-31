@@ -12,17 +12,23 @@ trap 'exit 1' HUP INT TERM
 
 start_server() {
   local demo=$1
-  shift
-  (cd "$repo_root/demos/$demo" && exec "$@") </dev/null >"$log_dir/$demo.log" 2>&1 &
+  local log=$2
+  shift 2
+  (cd "$repo_root/demos/$demo" && exec "$@") </dev/null >"$log_dir/$log.log" 2>&1 &
   processes+=("$!")
 }
 
-mkdir -p "$log_dir"
 # Vite loads the Babel plugin once, so a new build of the plugin restarts Vite.
-start_server presidents node --watch-preserve-output \
-  --watch-path "$repo_root/libs/isograph-babel-plugin" \
-  node_modules/vite/bin/vite.js
-start_server pets node --watch server/main.ts
+start_vite() {
+  start_server "$1" "$1" node --watch-preserve-output \
+    --watch-path "$repo_root/libs/isograph-babel-plugin" \
+    node_modules/vite/bin/vite.js
+}
+
+mkdir -p "$log_dir"
+start_vite presidents
+start_vite pets
+start_server pets pets-server node --watch server/main.ts
 
 cd "$repo_root"
 # A trap does not run before a command in the foreground ends.

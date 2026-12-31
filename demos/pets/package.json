@@ -3,17 +3,31 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node --watch server/main.ts",
+    "dev": "vite",
+    "server": "node --watch server/main.ts",
+    "iso": "../../target/debug/isograph",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@isograph/disposable-types": "workspace:*",
+    "@isograph/react": "workspace:*",
+    "@isograph/react-disposable-state": "workspace:*",
+    "@isograph/runtime": "workspace:*",
     "graphql": "17.1.0",
-    "graphql-yoga": "6.2.1"
+    "graphql-yoga": "6.2.1",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
   },
   "devDependencies": {
+    "@isograph/babel-plugin": "workspace:*",
+    "@isograph/ts-plugin": "workspace:*",
     "@types/node": "^22.0.0",
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "@vitejs/plugin-react": "4.3.4",
     "typescript": "5.6.3",
+    "vite": "5.4.21",
     "vitest": "^2.1.2"
   }
 }

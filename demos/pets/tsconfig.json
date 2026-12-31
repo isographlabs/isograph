@@ -1,9 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2023",
-    "lib": ["ES2023"],
-    "module": "NodeNext",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
+    "jsx": "react-jsx",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
@@ -11,8 +13,21 @@
     "noFallthroughCasesInSwitch": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "types": ["node"],
-    "noEmit": true
+    "types": ["node", "vite/client"],
+    "noEmit": true,
+    "paths": {
+      "@isograph/disposable-types": [
+        "../../libs/isograph-disposable-types/src/index.ts"
+      ],
+      "@isograph/react": ["../../libs/isograph-react/src/index.ts"],
+      "@isograph/react-disposable-state": [
+        "../../libs/isograph-react-disposable-state/src/index.ts"
+      ],
+      "@isograph/reference-counted-pointer": [
+        "../../libs/isograph-reference-counted-pointer/src/index.ts"
+      ],
+      "@isograph/runtime": ["../../libs/isograph-runtime/src/index.ts"]
+    }
   },
-  "include": ["server", "test"]
+  "include": ["server", "src", "test", "vite.config.ts"]
 }

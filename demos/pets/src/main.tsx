@@ -1,0 +1,11 @@
+import { createRoot } from 'react-dom/client';
+import { App } from './App';
+import './styles.css';
+
+const container = document.getElementById('root');
+if (container == null) {
+  throw new Error('index.html has no #root element.');
+}
+// No React.StrictMode: in development it runs every effect's cleanup once
+// after mounting, which would destroy the value of the page on show.
+createRoot(container).render(<App />);

@@ -8,7 +8,7 @@ The version that these docs describe is on the branch [`i2`](https://github.com/
 - `libs` has the runtime, the React hooks and the Babel plugin.
 - `vscode-extension` and `zed-extension` have the editor extensions.
 - `demos/presidents` has the [presidents demo](./presidents-demo.md).
-- `demos/pets` has a GraphQL server. It has no app and does not use Isograph.
+- `demos/pets` has [the pets demo](https://github.com/isographlabs/isograph/blob/i2/demos/pets/README.md), a React app that uses the plugin `graphql`, and its GraphQL server.
 - `docs-website` has this website.
 
 ## Setup
@@ -35,12 +35,13 @@ This command builds the compiler, the Babel plugin, the libraries and the VS Cod
 
 After each successful build of the compiler, `pnpm watch` restarts the daemon of the presidents demo if that daemon is running. For another project, run `isograph restart` yourself. A command of the new build reports an error when it finds a daemon of the old build.
 
-The build of the [Babel plugin](#the-babel-plugin) needs the Rust target `wasm32-unknown-unknown`. A new build of the Babel plugin restarts the server of the presidents demo.
+The build of the [Babel plugin](#the-babel-plugin) needs the Rust target `wasm32-unknown-unknown`. A new build of the Babel plugin restarts the Vite servers of both demos.
 
 `pnpm watch` also runs the servers of both demos until you quit it:
 
 - The presidents demo is at `http://localhost:5173/`, or at the next free port. The server writes the address to `target/watch/presidents.log`.
-- The GraphQL server of the pets demo is at `http://localhost:4100/graphql`. In a browser, this is a page for queries. Its output is in `target/watch/pets.log`.
+- The pets demo is at `http://localhost:5200/`. The output of its Vite server is in `target/watch/pets.log`.
+- The GraphQL server of the pets demo is at `http://localhost:4100/graphql`. In a browser, this is a page for queries. Its output is in `target/watch/pets-server.log`.
 
 ## The compiler
 
@@ -68,7 +69,7 @@ This command builds the libraries into their `dist` folders:
 pnpm compile-libs
 ```
 
-The libraries import each other from `dist`, and so does the build of the presidents demo. The development server and the type check of the demo use the source files of the libraries, so they need no build.
+The libraries import each other from `dist`, and so does the build of the presidents demo. The development servers and the type checks of both demos use the source files of the libraries, so they need no build.
 
 This command runs the tests of one library:
 
@@ -85,7 +86,7 @@ rustup target add wasm32-unknown-unknown
 pnpm --filter @isograph/babel-plugin build
 ```
 
-The tests of the plugin need the file. The development server, the tests and the build of the presidents demo need it too. Build it again after a change of the crates `babel_isograph_plugin`, `iso_calls` or `isograph_config`.
+The tests of the plugin need the file. The development servers and the tests of both demos and the build of the presidents demo need it too. Build it again after a change of the crates `babel_isograph_plugin`, `iso_calls` or `isograph_config`.
 
 ### The SWC plugin
 
@@ -137,6 +138,6 @@ This command formats the TypeScript code with Prettier and the Rust code with `c
 
 ## CI
 
-CI runs the formatters, the lints, the Rust tests, the tests of the libraries, and the type check, the tests and the build of the presidents demo. It also builds the compiler for each platform, the Zed extension and the website. For the VS Code extension, it runs the type check, the lint and Prettier, and it does not build the extension.
+CI runs the formatters, the lints, the Rust tests, the tests of the libraries, the type checks and the tests of both demos, and the build of the presidents demo. It also builds the compiler for each platform, the Zed extension and the website. For the VS Code extension, it runs the type check, the lint and Prettier, and it does not build the extension.
 
 `pnpm sanity-check` runs a part of this on your machine. It formats the code, runs Clippy and checks that no file changed.

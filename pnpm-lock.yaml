@@ -38,19 +38,55 @@ importers:
 
   demos/pets:
     dependencies:
+      '@isograph/disposable-types':
+        specifier: workspace:*
+        version: link:../../libs/isograph-disposable-types
+      '@isograph/react':
+        specifier: workspace:*
+        version: link:../../libs/isograph-react
+      '@isograph/react-disposable-state':
+        specifier: workspace:*
+        version: link:../../libs/isograph-react-disposable-state
+      '@isograph/runtime':
+        specifier: workspace:*
+        version: link:../../libs/isograph-runtime
       graphql:
         specifier: 17.1.0
         version: 17.1.0
       graphql-yoga:
         specifier: 6.2.1
         version: 6.2.1(graphql@17.1.0)
+      react:
+        specifier: 18.3.1
+        version: 18.3.1
+      react-dom:
+        specifier: 18.3.1
+        version: 18.3.1(react@18.3.1)
     devDependencies:
+      '@isograph/babel-plugin':
+        specifier: workspace:*
+        version: link:../../libs/isograph-babel-plugin
+      '@isograph/ts-plugin':
+        specifier: workspace:*
+        version: link:../../libs/isograph-ts-plugin
       '@types/node':
         specifier: ^22.0.0
         version: 22.17.2
+      '@types/react':
+        specifier: 18.3.12
+        version: 18.3.12
+      '@types/react-dom':
+        specifier: 18.3.1
+        version: 18.3.1
+      '@vitejs/plugin-react':
+        specifier: 4.3.4
+        version: 4.3.4(vite@5.4.21(@types/node@22.17.2)(terser@5.43.1))
       typescript:
         specifier: 5.6.3
         version: 5.6.3
+      vite:
+        specifier: 5.4.21
+        version: 5.4.21(@types/node@22.17.2)(terser@5.43.1)
       vitest:
         specifier: ^2.1.2
         version: 2.1.9(@types/node@22.17.2)(happy-dom@20.4.0)(terser@5.43.1)
