@@ -25,12 +25,15 @@ start_vite() {
     node_modules/vite/bin/vite.js
 }
 
+cd "$repo_root"
+pnpm install --frozen-lockfile || exit 1
+[[ -d vscode-extension/node_modules ]] || npm --prefix vscode-extension ci || exit 1
+
 mkdir -p "$log_dir"
 start_vite presidents
 start_vite pets
 start_server pets pets-server node --watch server/main.ts
 
-cd "$repo_root"
 # A trap does not run before a command in the foreground ends.
 bacon -j build <&0 &
 processes+=("$!")

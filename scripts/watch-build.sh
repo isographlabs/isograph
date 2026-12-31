@@ -13,19 +13,28 @@ fail() {
   failed=1
 }
 
+# The daemon of an earlier build would refuse the command `compile`. The new
+# one keeps running and writes the generated files after each later change.
+compile_demo() {
+  local config="$repo_root/demos/$1/isograph.config.json"
+  local isograph="$repo_root/target/debug/$2"
+  local output
+  output=$("$isograph" restart --config "$config" 2>&1 && "$isograph" compile --config "$config" 2>&1) \
+    || fail "the demo $1 did not compile" "$output"
+}
+
 cd "$repo_root"
-cargo build --color always \
-  && "$repo_root/scripts/restart-daemon-if-running.sh" "$@" \
-  || failed=1
+if cargo build --color always; then
+  compile_demo presidents isograph-test-plugin
+  compile_demo pets isograph
+else
+  failed=1
+fi
 
 output=$(pnpm --filter @isograph/babel-plugin build 2>&1) || fail "the build of the Babel plugin failed" "$output"
 
 output=$(pnpm compile-libs 2>&1) || fail "pnpm compile-libs failed" "$output"
 
-if [[ ! -d "$extension_dir/node_modules" ]]; then
-  fail "$extension_dir/node_modules is missing. Run 'npm install' in $extension_dir."
-else
-  output=$(npm --prefix "$extension_dir" run esbuild 2>&1) || fail "the build of the VS Code extension failed" "$output"
-fi
+output=$(npm --prefix "$extension_dir" run esbuild 2>&1) || fail "the build of the VS Code extension failed" "$output"
 
 exit "$failed"

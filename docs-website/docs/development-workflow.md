@@ -33,7 +33,7 @@ pnpm watch
 
 This command builds the compiler, the Babel plugin, the libraries and the VS Code extension, and builds them again after each change. If one of them fails to build, the others are still built. It uses [bacon](https://dystroy.org/bacon/). Press `b` to build, `x` to run `cargo check`, `z` to check only the CLI, or `c` to run Clippy.
 
-After each successful build of the compiler, `pnpm watch` restarts the daemon of the presidents demo if that daemon is running. For another project, run `isograph restart` yourself. A command of the new build reports an error when it finds a daemon of the old build.
+At its start, `pnpm watch` installs missing npm packages. After each successful build of the compiler, it restarts the daemons of both demos and writes their generated files. The daemons write these files again after each change of an `iso` literal, and they keep running after `pnpm watch` ends. For another project, run `isograph restart` yourself. A command of the new build reports an error when it finds a daemon of the old build.
 
 The build of the [Babel plugin](#the-babel-plugin) needs the Rust target `wasm32-unknown-unknown`. A new build of the Babel plugin restarts the Vite servers of both demos.
 
