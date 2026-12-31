@@ -1,16 +1,30 @@
 # Introduction to plugins
 
-If your app gets its data from a server, you probably maintain code that repeats what the server already defines, such as a type for each response and a function for each request. Whenever the server changes, that code has to change too.
+A plugin is Rust code that runs inside the Isograph compiler. It can do three things:
 
-The requests are also hard to keep right, because each one has to ask for the data that components deep in the page need. To show a tagline on a card that five pages use, you have to add it to five requests. If you remove it from the card later, the requests keep asking for it until somebody checks that nothing else uses it.
+- Define types and fields. Components select them like the ones that you declare in `iso` literals.
+- Add a step to a page. The step runs when the app calls the page's entry point, before the page renders. It can send a request, for example.
+- Report errors, which appear in the editor and in the terminal.
 
-A plugin for the Isograph compiler can generate this code for you. It reads a file, such as a schema, and defines the types and fields in it. Your components select those fields as if you had declared them yourself, and your editor reports an error if you misspell one.
+The GraphQL plugin does all three. It defines the types and fields of your GraphQL schema, generates one query for each page, and sends the query when the app opens the page.
 
-A plugin also knows everything that a page selects. The compiler reads all the `iso` literals in your app, so it can start at a page and follow the selections into every component before the app runs. Without a compiler, the app only learns what a component needs when it renders that component. If each component then fetches its own data, a nested component can't send its request until its parent has finished loading. With a plugin, the app can send one request for the whole page before it renders anything.
+## Why write a plugin
+
+Write a plugin if your types and fields are already described somewhere else, such as in a schema. The plugin reads that file, so you don't have to declare each field again in an `iso` literal.
+
+Write a plugin if a page should load all of its data in one request. The compiler knows every field that a page selects, including the fields that its components select. It gives the plugin this list, and the plugin generates the request from it.
+
+These are examples of plugins that you could write. None of them exists yet:
+
+- A plugin for feature flags defines a field for each flag, and loads all flags of a page in one request.
+- A plugin for translations defines a field for each message, and loads only the messages that a page shows.
+- A plugin for a REST API reads an OpenAPI file, and defines a field for each endpoint.
 
 ## What the GraphQL plugin does
 
-The home page of [the pets demo](https://github.com/isographlabs/isograph/tree/i2/demos/pets) shows a card for each pet. The card selects what it displays:
+This example is from [the pets demo](https://github.com/isographlabs/isograph/tree/i2/demos/pets).
+
+The plugin reads `schema.graphql`. For each type in it, such as `Pet`, it defines a type in Isograph, with fields such as `name` and `age`. A component can then select these fields:
 
 ```tsx title="demos/pets/src/PetCard.tsx"
 export const PetCard = iso(`
@@ -23,7 +37,7 @@ export const PetCard = iso(`
 `)(({ data }) => {
 ```
 
-The page selects that card for each pet:
+The home page selects a `PetCard` for each pet:
 
 ```tsx title="demos/pets/src/HomePage.tsx"
 export const HomePage = iso(`
@@ -38,9 +52,7 @@ export const HomePage = iso(`
 `)(({ data }) => {
 ```
 
-The app never declares the type `Pet` or fields like `viewer` and `tagline`. The plugin defines them from the GraphQL schema.
-
-`HomePage` doesn't mention a name, an age or a tagline. The plugin follows the selection of `PetCard` to find them, and generates this query:
+From these two literals, the plugin generates the query of the home page. It contains `name`, `age` and `tagline`, because `PetCard` selects them:
 
 ```graphql
 query {
@@ -56,14 +68,10 @@ query {
 }
 ```
 
-It also adds a step that sends the query when the app calls the entry point, ``iso(`fn() => HomePage`)``. If you add a field to `PetCard`, the compiler updates the query of every page that shows the card.
+The plugin also adds a step that sends this query when the app calls ``iso(`fn() => HomePage`)``. If you add a field to `PetCard`, the compiler adds it to the query of every page that shows a `PetCard`.
 
-## Other plugins you could write
+## Next steps
 
-None of these exist yet, but the same approach would work. A plugin for feature flags could ask your flag service for all the flags of a page in one request. One for translations could load only the messages that the page shows. For a REST API, a plugin could define a field for each endpoint in an OpenAPI file.
-
-## Where to go next
-
-To use GraphQL in your app, continue with [the GraphQL guide](./graphql.md). To write your own plugin, start with [Writing a plugin](./writing-a-plugin.md).
-
-There are also two complete references, mainly for coding agents: [the GraphQL reference](./graphql-reference.md) and [the plugin API](./plugin-api.md).
+- [GraphQL](./graphql.md) shows how to use the GraphQL plugin in your app.
+- [Writing a plugin](./writing-a-plugin.md) shows how to write your own plugin.
+- [The GraphQL reference](./graphql-reference.md) and [the plugin API](./plugin-api.md) are complete references, mainly for coding agents.
