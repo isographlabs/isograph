@@ -65,8 +65,8 @@ The reviewer lists everything that the diff adds, says why each thing is needed,
 
 - At most six subagents. Two builds at a time on mains power, one on battery. Build with the `cargo` of `~/code/pico/plan-iso/scripts/limited_cargo.py`.
 - Never commit, edit or build in `~/code/i2`. The owner works there. Use a worktree in `~/code/i2-worktrees`, and remove it afterwards.
-- A shell call is one plain command, or a few joined by `&&` or `;`, with absolute paths. No variables, `$(...)`, loops, heredocs, `sed -i` or `xargs`. Anything else is a TypeScript script in the git-ignored `target` folder of a worktree, run with `node`. Tell every subagent.
-- No Python file, also not a temporary one. Do not bring a new language into this repository.
+- A shell call is one plain command, or a few joined by `&&` or `;`, with absolute paths. No variables, `$(...)`, loops, heredocs, `sed -i` or `xargs`. Anything else is a throwaway script in the git-ignored `target` folder of a worktree. Tell every subagent.
+- Do not commit a file in a language that this repository does not use yet, such as Python.
 - No benchmarks unless the owner asks.
 
 ## Terms
