@@ -50,7 +50,7 @@ Everything in them is ordered by name, and never by the order in the source.
 
 - Upstream is `~/code/isograph`. Look there before you design something, cite the place, and say why when you differ.
 - `crates/pico` and `crates/pico_macros` are byte-identical on `i2` and `main`. The SWC plugin, `resolve_position` and their dependencies get shared fixes on both. An approval on `i2` covers the PR on `main`.
-- Never change `relay-crates`.
+- Never change the code in `relay-crates`, also when it breaks a rule of ours. The folder contains only what interning needs, which is `intern`.
 
 ## Tests
 
