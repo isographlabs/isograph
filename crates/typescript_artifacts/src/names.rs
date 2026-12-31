@@ -15,7 +15,7 @@ use isograph_compiler::{
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
 
-use crate::execution_plan::GeneratedPlan;
+use crate::execution_plan::{GeneratedPlan, PlanWithAdditions};
 
 pub(crate) const RESOLVER: &str = "resolver";
 pub(crate) const CONSTRUCTED_FIELD: &str = "constructedField";
@@ -242,7 +242,7 @@ pub(crate) fn record_plan_hash<TProfile: CompilationProfile>(
         GeneratedPlan::WithoutAdditions(key) => {
             serde_json::to_vec(key.serializable(db).reference())
         }
-        GeneratedPlan::WithAdditions { root, plan } => {
+        GeneratedPlan::WithAdditions(PlanWithAdditions { root, plan }) => {
             serde_json::to_vec((root.serializable(db), plan.0).reference())
         }
     }

@@ -46,12 +46,14 @@ type TypeParameterNames = Result<Box<Slice<TypeParameterName>>, Box<Slice<TypePa
 enum EntityDefinitionBody {
     Opaque,
     Wrapper(Result<IsoType, ()>),
-    Struct {
-        members: MemberNames<ValueKeyName, Member>,
-        /// The key with `@id`. `Err` when a key that did not parse can have it.
-        id: Result<Option<ValueKeyName>, ()>,
-    },
+    Struct(StructBody),
     Enum(MemberNames<VariantName, Variant>),
+}
+
+struct StructBody {
+    members: MemberNames<ValueKeyName, Member>,
+    /// The key with `@id`. `Err` when a key that did not parse can have it.
+    id: Result<Option<ValueKeyName>, ()>,
 }
 
 struct Member {

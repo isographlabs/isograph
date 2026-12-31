@@ -60,13 +60,16 @@ struct EntityDefinition {
 enum EntityDefinitionBody {
     Opaque,
     Wrapper(Result<IsoType, ()>),
-    Struct {
-        members: MemberNames<ValueKeyName, Member>,
-        /// The key with `@id`. `Err` when no key has it and a part that could
-        /// declare it did not parse.
-        id: Result<Option<ValueKeyName>, ()>,
-    },
+    Struct(StructBody),
     Enum(MemberNames<VariantName, Variant>),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct StructBody {
+    members: MemberNames<ValueKeyName, Member>,
+    /// The key with `@id`. `Err` when no key has it and a part that could
+    /// declare it did not parse.
+    id: Result<Option<ValueKeyName>, ()>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -84,10 +87,10 @@ struct Variant {
 
 impl EntityDefinition {
     fn keys(&self) -> Option<&MemberNames<ValueKeyName, Member>> {
-        let Ok(EntityDefinitionBody::Struct { members, .. }) = self.body.as_ref() else {
+        let Ok(EntityDefinitionBody::Struct(body)) = self.body.as_ref() else {
             return None;
         };
-        members.wrap_some()
+        body.members.reference().wrap_some()
     }
 
     fn variants(&self) -> Option<&MemberNames<VariantName, Variant>> {
@@ -112,7 +115,7 @@ fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDefinition {
         Some(Err(missing)) => missing.dereference().wrap_err(),
         Some(Ok(body)) => match body.item.reference() {
             EntityBody::Wrapper(payload) => EntityDefinitionBody::Wrapper(payload_type(payload)),
-            EntityBody::Record(record) => EntityDefinitionBody::Struct {
+            EntityBody::Record(record) => EntityDefinitionBody::Struct(StructBody {
                 members: member_names(record.0.as_slice(), |key| {
                     let member = Member {
                         type_: member_type(key.type_.reference()),
@@ -121,7 +124,7 @@ fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDefinition {
                     (key.key.item.0, member)
                 }),
                 id: id_key(record),
-            },
+            }),
             EntityBody::Enum(variants) => {
                 EntityDefinitionBody::Enum(member_names(variants.0.as_slice(), |variant| {
                     let payload = variant.payload.as_ref();
@@ -213,9 +216,7 @@ pub fn entity_body<TProfile: CompilationProfile>(
     body.map(|body| match body {
         EntityDefinitionBody::Opaque => ConstructorShape::Opaque,
         EntityDefinitionBody::Wrapper(_) => ConstructorShape::Wrapper,
-        EntityDefinitionBody::Struct { members, .. } => {
-            ConstructorShape::Record(members.map(|_| ()))
-        }
+        EntityDefinitionBody::Struct(body) => ConstructorShape::Record(body.members.map(|_| ())),
         EntityDefinitionBody::Enum(variants) => {
             ConstructorShape::Enum(variants.map(|variant| variant.payload.as_ref().map(|_| ())))
         }
@@ -231,7 +232,7 @@ pub fn entity_keyword<TProfile: CompilationProfile>(
 ) -> Option<EntityKeyword> {
     match entity_definition(db, client, name).as_ref()?.body.as_ref() {
         Ok(EntityDefinitionBody::Opaque) => EntityKeyword::Entity,
-        Ok(EntityDefinitionBody::Wrapper(_) | EntityDefinitionBody::Struct { .. })
+        Ok(EntityDefinitionBody::Wrapper(_) | EntityDefinitionBody::Struct(_))
         | Err(MissingBody::Struct) => EntityKeyword::Struct,
         Ok(EntityDefinitionBody::Enum(_)) | Err(MissingBody::Enum) => EntityKeyword::Enum,
     }
@@ -250,10 +251,10 @@ pub(crate) fn every_key_parsed<TProfile: CompilationProfile>(
         !matches!(
             definition.body,
             Err(MissingBody::Struct)
-                | Ok(EntityDefinitionBody::Struct {
+                | Ok(EntityDefinitionBody::Struct(StructBody {
                     members: MemberNames::Incomplete(_),
                     ..
-                })
+                }))
         )
     })
 }
@@ -275,7 +276,7 @@ pub(crate) fn declared_variant<TProfile: CompilationProfile>(
             .ok_or(()),
         EntityDefinitionBody::Opaque
         | EntityDefinitionBody::Wrapper(_)
-        | EntityDefinitionBody::Struct { .. } => None.wrap_ok(),
+        | EntityDefinitionBody::Struct(_) => None.wrap_ok(),
     }
 }
 
@@ -299,7 +300,7 @@ pub(crate) fn id_member<TProfile: CompilationProfile>(
     let definition = entity_definition(db, client, entity).as_ref();
     let definition = definition.ok_or_else(|| unknown_entity_diagnostic(entity))?;
     let id = match definition.body.as_ref() {
-        Ok(EntityDefinitionBody::Struct { id, .. }) => id.dereference(),
+        Ok(EntityDefinitionBody::Struct(body)) => body.id,
         Err(MissingBody::Struct) => ().wrap_err(),
         Ok(
             EntityDefinitionBody::Opaque

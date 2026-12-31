@@ -36,11 +36,14 @@ const VALUE: &str = "value";
 pub(crate) enum GeneratedPlan {
     /// No plugin adds a step to the plan or to a plan below it.
     WithoutAdditions(LoadablePlanKey),
-    /// One of the `reached_plans` of `root`.
-    WithAdditions {
-        root: LoadablePlanKey,
-        plan: PlanIndex,
-    },
+    WithAdditions(PlanWithAdditions),
+}
+
+/// One of the `reached_plans` of `root`.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct PlanWithAdditions {
+    pub(crate) root: LoadablePlanKey,
+    pub(crate) plan: PlanIndex,
 }
 
 struct PlanContents<'a> {
@@ -71,11 +74,11 @@ impl GeneratedPlan {
     /// those of the step.
     fn of_records(&self, key: &RecordPlanKey, source: StepSource) -> Self {
         match (self, source) {
-            (Self::WithAdditions { root, .. }, StepSource::Selected(Some(plan))) => {
-                Self::WithAdditions {
-                    root: root.clone(),
+            (Self::WithAdditions(parent), StepSource::Selected(Some(plan))) => {
+                Self::WithAdditions(PlanWithAdditions {
+                    root: parent.root.clone(),
                     plan,
-                }
+                })
             }
             _ => Self::WithoutAdditions(key.clone().to()),
         }
@@ -88,7 +91,7 @@ impl GeneratedPlan {
     ) -> DiagnosticResult<PlanContents<'a>> {
         let (key, nested, added) = match self {
             Self::WithoutAdditions(key) => (key, [].as_slice(), [].as_slice()),
-            Self::WithAdditions { root, plan } => {
+            Self::WithAdditions(PlanWithAdditions { root, plan }) => {
                 let plan = plan_of_fn(db, client, root.clone(), plan.dereference()).clone_err()?;
                 let nested = plan.nested.as_slice();
                 (plan.key.reference(), nested, plan.added.as_slice())
@@ -123,7 +126,7 @@ impl GeneratedPlan {
             Self::WithoutAdditions(key) => {
                 key.selection.readers() == [RecordPlanReader::WholeRecord]
             }
-            Self::WithAdditions { .. } => false,
+            Self::WithAdditions(_) => false,
         }
     }
 }
@@ -138,10 +141,10 @@ pub(crate) fn generated_root<TProfile: CompilationProfile>(
     let addition = additions(db, client, root.reference())?.next();
     match addition {
         None => GeneratedPlan::WithoutAdditions(root),
-        Some(_) => GeneratedPlan::WithAdditions {
+        Some(_) => GeneratedPlan::WithAdditions(PlanWithAdditions {
             root,
             plan: PlanIndex(0),
-        },
+        }),
     }
     .wrap_ok()
 }
@@ -809,9 +812,9 @@ fn record_plan_expression<TProfile: CompilationProfile>(
         .map(|step| step_expression(db, client, plan, step, positions, imports))
         .collect::<DiagnosticResult<Vec<_>>>()?;
     if let (
-        GeneratedPlan::WithAdditions {
+        GeneratedPlan::WithAdditions(PlanWithAdditions {
             plan: PlanIndex(0), ..
-        },
+        }),
         Some(StepSource::Added),
         [PlanReader::Fields(value)],
     ) = (plan, last, selection_sets)
