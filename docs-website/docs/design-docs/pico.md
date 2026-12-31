@@ -42,6 +42,7 @@ The same holds for a plugin. The functions of its trait receive the database and
 ## Results
 
 - A result is owned and has `PartialEq`. It cannot borrow from the result of another memo. A function that returns such a borrow is a plain function.
+- A generated file is the result of a memo that returns `(ArtifactPath, String)`. A plugin returns plain values, also for the text of its files, and no `MemoRef`.
 - A result has a position in a file only if its readers need one. Spans are relative to the literal, so an edit above a literal does not run its readers again.
 
 ## Errors

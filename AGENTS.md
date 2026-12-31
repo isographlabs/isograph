@@ -12,6 +12,7 @@ These rules hold for all work. Read the other files when the work needs them, an
 
 - Build what the owner asked for and nothing else. No extra rule, special case, option, type or helper.
 - Do not insert unnecessary restrictions that complicate the underlying model.
+- Use no new pattern without a reason. Before you choose how to pass, return or store something, find out how the code does it for the same kind of thing, and do the same. If you deviate, tell the owner why before the PR.
 - A new struct, enum, variant, field or function needs a fact that the code could not express before, and a production reader.
 - Choose the cleanest design. i2 has no users, so a small diff and compatibility do not count.
 - The execution plan, the iso syntax and the APIs for authors do not grow without the owner's approval.
