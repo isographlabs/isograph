@@ -61,7 +61,7 @@ describe('normalize undefined field', () => {
       },
       new Map(),
     );
-    expect(store).toStrictEqual({
+    expect(store).toEqual({
       Economist: {
         '1': {
           id: '1',
@@ -93,7 +93,7 @@ describe('normalize undefined field', () => {
       },
       new Map(),
     );
-    expect(store).toStrictEqual({
+    expect(store).toEqual({
       Query: {
         [ROOT_ID]: {
           me: null,
@@ -129,7 +129,7 @@ describe('nested Query', () => {
       new Map(),
     );
 
-    expect(store).toStrictEqual({
+    expect(store).toEqual({
       Economist: {
         '1': {
           __typename: 'Economist',

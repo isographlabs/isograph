@@ -85,7 +85,7 @@ export function garbageCollectBaseStoreLayer(
   retainedQueries: RetainedQueryWithNormalizationAst[],
   baseStoreLayer: BaseStoreLayer,
 ) {
-  const retainedIds: RetainedIds = {};
+  const retainedIds: RetainedIds = Object.create(null);
 
   for (const query of retainedQueries) {
     recordReachableIds(baseStoreLayer.data, query, retainedIds);

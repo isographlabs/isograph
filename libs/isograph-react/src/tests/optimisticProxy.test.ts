@@ -10,6 +10,7 @@ import {
   addNetworkResponseStoreLayer as addNetworkResponseStoreLayerInner,
   addOptimisticUpdaterStoreLayer as addOptimisticStoreLayerInner,
   addStartUpdateStoreLayer as addStartUpdateStoreLayerInner,
+  getOrInsertRecord,
   getStoreRecordProxy,
   revertOptimisticStoreLayerAndMaybeReplace,
   type OptimisticStoreLayer,
@@ -22,6 +23,15 @@ vi.mock(import('../core/subscribe'), { spy: true });
 
 const CHANGES = new Map([['Query', new Set(['__ROOT'])]]);
 const NO_CHANGES = new Map();
+
+test('a record can have the ID "constructor"', () => {
+  const record = getOrInsertRecord(createIsographStore(), {
+    __link: 'constructor',
+    __typename: 'Economist',
+  });
+
+  expect(record).toEqual({});
+});
 
 describe('optimisticLayer', () => {
   let environment: ReturnType<typeof createIsographEnvironment>;
