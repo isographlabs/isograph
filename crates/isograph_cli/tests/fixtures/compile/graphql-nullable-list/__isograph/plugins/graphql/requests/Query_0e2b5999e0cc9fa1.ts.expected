@@ -1,0 +1,46 @@
+import { sendRequest } from '../fetch';
+import * as input from '../input';
+
+export const request = sendRequest("query ($v0: [ID!]!) { petsById____ids___v_v0: petsById(ids: $v0) { friends { id name } id name } }", [
+  {
+    "kind": "Linked",
+    "fieldName": "petsById",
+    "arguments": [
+      [
+        "ids",
+        "v0"
+      ]
+    ],
+    "concreteType": "Pet",
+    "selections": [
+      {
+        "kind": "Linked",
+        "fieldName": "friends",
+        "arguments": [],
+        "concreteType": "Pet",
+        "selections": [
+          {
+            "kind": "Scalar",
+            "fieldName": "id",
+            "arguments": []
+          },
+          {
+            "kind": "Scalar",
+            "fieldName": "name",
+            "arguments": []
+          }
+        ]
+      },
+      {
+        "kind": "Scalar",
+        "fieldName": "id",
+        "arguments": []
+      },
+      {
+        "kind": "Scalar",
+        "fieldName": "name",
+        "arguments": []
+      }
+    ]
+  }
+], [/* @__PURE__ */ input.list(input.value)]);

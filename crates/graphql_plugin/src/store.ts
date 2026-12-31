@@ -254,13 +254,19 @@ export const readLink =
     ) => mapPromiseWrapper(constructed, readRecord),
   });
 
+/** `Option` is for a list that can be `null`. */
+type Links<N extends boolean, T> = N extends true
+  ? Option<ReadonlyArray<T>>
+  : ReadonlyArray<T>;
+
 /** The function of a field that is a list of objects. */
 export const readLinks =
-  <R>(
+  <L extends StoreLink | null, R, N extends boolean>(
     type: string,
     field: string,
     args: Arguments,
-    convert: (link: StoreLink) => R,
+    convert: (link: L) => R,
+    isNullable: N,
   ) =>
   (input: Input) => ({
     mergedSelectionSet: <C>(
@@ -268,14 +274,27 @@ export const readLinks =
     ) =>
       transpose(
         mapPromiseWrapper(
-          read<ReadonlyArray<StoreLink>>(type, field, args, input),
-          withInnermostRequest(input.parameters.graphqlStore, (links) =>
-            joinCleanupsOfArray(links.map((link) => construct(convert(link)))),
+          read<ReadonlyArray<L> | null>(type, field, args, input),
+          withInnermostRequest(
+            input.parameters.graphqlStore,
+            (links): readonly [ReadonlyArray<C> | null, () => void] =>
+              links == null
+                ? [null, () => {}]
+                : joinCleanupsOfArray(
+                    links.map((link) => construct(convert(link))),
+                  ),
           ),
         ),
       ),
     readerSelectionSet: <C, T>(
-      constructed: PromiseWrapper<ReadonlyArray<C>>,
+      constructed: PromiseWrapper<ReadonlyArray<C> | null>,
       readRecord: (record: C) => T,
-    ) => mapPromiseWrapper(constructed, (records) => records.map(readRecord)),
+    ) =>
+      mapPromiseWrapper(
+        constructed,
+        (records) =>
+          (isNullable
+            ? option(list(readRecord))(records)
+            : list(readRecord)(records!)) as Links<N, T>,
+      ),
   });

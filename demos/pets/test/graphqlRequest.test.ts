@@ -161,7 +161,12 @@ test('the ID of an object without the field `id` is made of the link to it', asy
     arguments: [],
     selections: [],
   } as const;
-  const pet = { id: '3', stats: {}, walks____year___v_v0: [{}, {}], query: {} };
+  const pet = {
+    id: '3',
+    stats: {},
+    walks____year___v_v0: [null, {}],
+    query: {},
+  };
   const graphqlStore = createGraphQLStore();
   sendRequest(
     '',
@@ -195,7 +200,7 @@ test('the ID of an object without the field `id` is made of the link to it', asy
   expect(graphqlStore.data['Pet']!['3']).toEqual({
     stats: { __link: 'Pet:3.stats', __typename: 'PetStats' },
     walks____year___2020: [
-      { __link: 'Pet:3.walks.0____year___2020', __typename: 'Walk' },
+      null,
       { __link: 'Pet:3.walks.1____year___2020', __typename: 'Walk' },
     ],
     query: { __link: '__ROOT', __typename: 'Query' },

@@ -68,7 +68,7 @@ After the response to `vicePresident(id: "3") { id name nickname }`, `data` has 
 
 - The store has one value for each field of each object, with the arguments of the field. It finds an object by its type and then by its ID. The query type has one object, with the ID `__ROOT`.
 - The key of a value is the field, and then `____<argument>___<value>` for each argument in the order of the schema. The value of an argument is the one that the server receives, so `Option.Some` is its value. `Option.None` leaves the argument out of the request, and is `null` in the key.
-- A value is what the server sent, also `null`. The value of a link is a `StoreLink` or `null`, and the value of a list of links is a list of `StoreLink`s. Its `__typename` is the type that the schema has for the field.
+- A value is what the server sent, also `null`. The value of a link is a `StoreLink` or `null`, and the value of a list of links is `null` or a list of `StoreLink`s and `null`s. Each `null` keeps its place in the list, as upstream, so the index in a generated ID is the one in the response. The `__typename` of a link is the type that the schema has for the field.
 - `GraphQLStore` is an opaque type of the plugin. `Plugin::entity` returns the file `store.ts` and the type that it exports, so a field can have the global parameter `graphqlStore: GraphQLStore`.
 - The store never removes a value.
 
@@ -340,6 +340,6 @@ If a page is constructed for an object that the store has in a link, the store d
 These parts do not exist either:
 
 - An end for objects that lead back to themselves through a field that is not from the plugin. In `field Pet.Tree { name, neighbor { Tree } }`, if the function of `neighbor` returns the same pet, the runtime constructs `Tree` again and again during the call of the `fn`. Each time it sends a request, until the call throws a `RangeError`.
-- Fields whose type is a union, an interface, or a list of objects that can be `null` or contain `null`.
+- Fields whose type is a union or an interface.
 - Garbage collection of the store.
 - Mutations and subscriptions.

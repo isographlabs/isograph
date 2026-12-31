@@ -32,14 +32,16 @@ import {
   Pet$species as Pet__species__resolver,
   Pet$stats as Pet__stats__resolver,
   Pet$tagline as Pet__tagline__resolver,
+  Pet$vetVisits as Pet__vetVisits__resolver,
 } from '../../plugins/graphql/Pet$fields';
 import {
   PetStats$cuteness as PetStats__cuteness__resolver,
   PetStats$intelligence as PetStats__intelligence__resolver,
 } from '../../plugins/graphql/PetStats$fields';
 import { Query$pet as Root__pet__resolver } from '../../plugins/graphql/Query$fields';
+import { VetVisit$reason as VetVisit__reason__resolver } from '../../plugins/graphql/VetVisit$fields';
 import { endRequest } from '../../plugins/graphql/fetch';
-import { request as $request } from '../../plugins/graphql/requests/Pet_61cc92e8337f5e47';
+import { request as $request } from '../../plugins/graphql/requests/Pet_42adb565b3ad369c';
 import { request } from '../../plugins/graphql/requests/Query_dc3a308a8b9bc26b';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
@@ -469,6 +471,22 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
       nested: getRecordPlan6,
     },
     {
+      kind: 'ConstructField',
+      field: Pet__vetVisits__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+      nested: getRecordPlan7,
+    },
+    {
       kind: 'ConstructOpaqueField',
       field: Pet__PetDetails__resolver,
       selfKey: 'id',
@@ -493,6 +511,10 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
         {
           alias: 'stats' as SelectionName,
           valueIndex: 5 as ValueIndex,
+        },
+        {
+          alias: 'vetVisits' as SelectionName,
+          valueIndex: 6 as ValueIndex,
         },
       ],
     },
@@ -519,7 +541,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
       data: [
         {
           alias: 'value' as SelectionName,
-          valueIndex: 6 as ValueIndex,
+          valueIndex: 7 as ValueIndex,
         },
       ],
     },
@@ -528,7 +550,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 6 as ValueIndex,
+        valueIndex: 7 as ValueIndex,
       },
     ]),
   ],
@@ -714,7 +736,7 @@ const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan7,
+      nested: getRecordPlan8,
     },
   ],
   selectionSets: [
@@ -728,6 +750,46 @@ const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
 });
 let recordPlan7: NestedPlan | null = null;
 const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectMember('id'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: VetVisit__reason__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'id' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        alias: 'reason' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan8: NestedPlan | null = null;
+const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
   steps: [
     {
       kind: 'ConstructOpaqueField',

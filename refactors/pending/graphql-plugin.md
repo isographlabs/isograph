@@ -62,7 +62,7 @@ field Clinic.name                                                        // read
 ### Types
 
 - `T!` is `T`, and `T` is `Option<T>`. `Int` and `Float` are `Number`, and `ID` is `String`.
-- The type after `to` leaves out the list, because a selection set applies to each item. `field Root.terms to Term` in the Presidents demo follows the same rule. The value of a scalar or an enum is the whole value with its lists, and each part that can be null is an `Option`: `[String!]!` is `ReadonlyArray<string>`, and `[String]` is `Option<ReadonlyArray<Option<string>>>`.
+- The type after `to` leaves out the list, because a selection set applies to each item. `field Root.terms to Term` in the Presidents demo follows the same rule. `nodes: [Issue]` is a field `to Option<Issue>`, and its value is an `Option` of an array. The value of a scalar or an enum is the whole value with its lists, and each part that can be null is an `Option`: `[String!]!` is `ReadonlyArray<string>`, and `[String]` is `Option<ReadonlyArray<Option<string>>>`.
 - An argument and a member of an input object write each list: `[Species!]` is `Option<Array<Species>>`.
 - A selection passes every argument, because iso has no default values. `limit: Int = 10` is `limit: Option<Number>`. `Option.None` leaves the argument out, so the default of the schema applies. An explicit `null` cannot be sent yet. The same holds for a member of an input object. A type with `!` is not an `Option`, so for `first: Int! = 10` the author writes the value.
 - A GraphQL enum is an enum without payloads. A union is an enum with one variant for each type.

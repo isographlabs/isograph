@@ -1,7 +1,7 @@
 import { sendRequest } from '../fetch';
 import * as input from '../input';
 
-export const request = sendRequest("query ($id: ID!, $v0: Int, $v1: Int!) { node____id___v_id: node(id: $id) { ... on Pet { checkIns____limit___v_v0____skip___v_v1: checkIns(limit: $v0, skip: $v1) { id location time } favoritePhrase id nicknames potentialBestFriends { age id name species tagline } stats { cuteness intelligence } } } }", [
+export const request = sendRequest("query ($id: ID!, $v0: Int, $v1: Int!) { node____id___v_id: node(id: $id) { ... on Pet { checkIns____limit___v_v0____skip___v_v1: checkIns(limit: $v0, skip: $v1) { id location time } favoritePhrase id nicknames potentialBestFriends { age id name species tagline } stats { cuteness intelligence } vetVisits { id reason } } } }", [
   {
     "kind": "Linked",
     "fieldName": "node",
@@ -107,6 +107,24 @@ export const request = sendRequest("query ($id: ID!, $v0: Int, $v1: Int!) { node
           {
             "kind": "Scalar",
             "fieldName": "intelligence",
+            "arguments": []
+          }
+        ]
+      },
+      {
+        "kind": "Linked",
+        "fieldName": "vetVisits",
+        "arguments": [],
+        "concreteType": "VetVisit",
+        "selections": [
+          {
+            "kind": "Scalar",
+            "fieldName": "id",
+            "arguments": []
+          },
+          {
+            "kind": "Scalar",
+            "fieldName": "reason",
             "arguments": []
           }
         ]

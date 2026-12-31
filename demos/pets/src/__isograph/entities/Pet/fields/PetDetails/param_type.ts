@@ -7,7 +7,9 @@ import type { Pet__favoritePhrase__output_type } from '../../../../entities/Pet/
 import type { Pet__nicknames__output_type } from '../../../../entities/Pet/fields/nicknames/output_type';
 import type { Pet__potentialBestFriends__read } from '../../../../entities/Pet/fields/potentialBestFriends/output_type';
 import type { Pet__stats__read } from '../../../../entities/Pet/fields/stats/output_type';
+import type { Pet__vetVisits__read } from '../../../../entities/Pet/fields/vetVisits/output_type';
 import type { PetStats__StatsList__output_type } from '../../../../entities/PetStats/fields/StatsList/output_type';
+import type { VetVisit__reason__output_type } from '../../../../entities/VetVisit/fields/reason/output_type';
 
 export type Pet__PetDetails__param = {
   readonly data: ReadonlyCell<{
@@ -36,6 +38,13 @@ export type Pet__PetDetails__param = {
         readonly Some: {
           readonly StatsList: PetStats__StatsList__output_type;
         } | null;
+      }>
+    >;
+    /** The visits to the vet, newest first. The list is null if the pet has no clinic. */
+    readonly vetVisits: ReturnType<
+      typeof Pet__vetVisits__read<{
+        readonly id: string;
+        readonly reason: VetVisit__reason__output_type;
       }>
     >;
   }>;

@@ -53,10 +53,10 @@ const PURE: &str = "/* @__PURE__ */";
 /// object type with a field `id: ID!` is a struct. Every other one is an opaque
 /// type, and so is the query type. A field reads from the global
 /// `graphqlStore`. The plugin defines only fields whose type is made of scalars
-/// and enums or is `T`, `T!` or `[T!]!`, where `T` is an object type. The types
-/// of their arguments are made of scalars and enums. The project has to define
-/// the type of a custom scalar. A selection of another field of the schema is
-/// an error with the type that the plugin does not support.
+/// and enums, or is an object type or a list of it, with or without `!`. The
+/// types of their arguments are made of scalars and enums. The project has to
+/// define the type of a custom scalar. A selection of another field of the
+/// schema is an error with the type that the plugin does not support.
 ///
 /// The plan of each `fn` and the plan of the records of each field that is not
 /// from the plugin start with a step that sends a request, if they construct
@@ -471,6 +471,7 @@ struct Signature {
     /// The function of `store.ts` that reads the field.
     read: &'static str,
     /// The function that makes the value of a reader from the one in the store.
+    /// For a list of objects, then whether it can be `null`.
     convert: String,
 }
 
@@ -512,18 +513,15 @@ fn signature<'a, TProfile: CompilationProfile>(
         match output_type(db, client, config, name).map_err(unsupported)? {
             OutputType::Value(convert) => (None, "readScalar", conversion("store", type_, convert)),
             OutputType::Record(convert) => {
-                let (record, read) = match type_ {
-                    GraphQLType::NonNull(NonNullType::List(item)) => match item.as_ref() {
-                        GraphQLType::NonNull(_) => (item.as_ref(), "readLinks"),
-                        GraphQLType::Nullable(_) => {
-                            return unsupported(UnsupportedReason::NotSupported).wrap_err();
-                        }
-                    },
-                    GraphQLType::Nullable(NonNullType::List(_)) => {
-                        return unsupported(UnsupportedReason::NotSupported).wrap_err();
+                let (record, read, is_nullable) = match type_ {
+                    GraphQLType::NonNull(NonNullType::List(item)) => {
+                        (item.as_ref(), "readLinks", ", false")
+                    }
+                    GraphQLType::Nullable(NonNullType::List(item)) => {
+                        (item.as_ref(), "readLinks", ", true")
                     }
                     GraphQLType::NonNull(NonNullType::Named(_))
-                    | GraphQLType::Nullable(NonNullType::Named(_)) => (type_, "readLink"),
+                    | GraphQLType::Nullable(NonNullType::Named(_)) => (type_, "readLink", ""),
                 };
                 if let GraphQLType::NonNull(NonNullType::List(_))
                 | GraphQLType::Nullable(NonNullType::List(_)) = record
@@ -531,7 +529,8 @@ fn signature<'a, TProfile: CompilationProfile>(
                     return unsupported(UnsupportedReason::NotSupported).wrap_err();
                 }
                 let target = iso_type(record, name).wrap_some();
-                (target, read, conversion("store", record, convert))
+                let convert = conversion("store", record, convert);
+                (target, read, format!("{convert}{is_nullable}"))
             }
         };
     let arguments = field

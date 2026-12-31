@@ -1,4 +1,4 @@
 import * as input from './input';
 import * as store from './store';
 
-export const Query$pets = /* @__PURE__ */ store.readLinks('Query', 'pets', [['species', /* @__PURE__ */ input.option(/* @__PURE__ */ input.list(input.enumValue))]], store.record<import('../../types').Pet>);
+export const Query$pets = /* @__PURE__ */ store.readLinks('Query', 'pets', [['species', /* @__PURE__ */ input.option(/* @__PURE__ */ input.list(input.enumValue))]], store.record<import('../../types').Pet>, false);

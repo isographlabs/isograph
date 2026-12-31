@@ -16,5 +16,5 @@ const Location$convert: input.ConvertInput = /* @__PURE__ */ input.inputObject((
   ['lng', input.value],
 ]);
 
-export const Query$pets = /* @__PURE__ */ store.readLinks('Query', 'pets', [['bornAfter', input.value]], store.record<import('../../types').Pet>);
+export const Query$pets = /* @__PURE__ */ store.readLinks('Query', 'pets', [['bornAfter', input.value]], store.record<import('../../types').Pet>, false);
 export const Query$walks = /* @__PURE__ */ store.readScalar('Query', 'walks', [['along', Route$convert]], store.value<number>);

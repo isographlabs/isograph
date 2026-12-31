@@ -1,0 +1,4 @@
+import * as store from './store';
+
+export const Pet$friends = /* @__PURE__ */ store.readLinks('Pet', 'friends', [], store.record<import('../../types').Pet>, true);
+export const Pet$name = /* @__PURE__ */ store.readScalar('Pet', 'name', [], store.value<string>);

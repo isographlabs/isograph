@@ -8,6 +8,7 @@ import {
   getParentRecordKey,
   option,
   readLink,
+  readLinks,
   readScalar,
   record,
   value,
@@ -78,6 +79,29 @@ test('a nullable field of the GraphQL store is an Option', () => {
     option(value<string>),
   )({ self: '3', parameters: { graphqlStore } });
   expect(readPromise(nickname)).toEqual({ kind: 'Option.None', value: null });
+});
+
+test('a list of the GraphQL store can be null and can contain null', () => {
+  const graphqlStore = createGraphQLStore();
+  const root = getOrInsertRecord(graphqlStore, query);
+  const readIds = () => {
+    const { mergedSelectionSet, readerSelectionSet } = readLinks(
+      'Query',
+      'pets',
+      [],
+      option(record),
+      true,
+    )({ self: null, parameters: { graphqlStore } });
+    const [constructed] = mergedSelectionSet(({ value }) => [
+      value?.id,
+      () => {},
+    ]);
+    return readPromise(readerSelectionSet(constructed, (id) => id));
+  };
+  root['pets'] = [pet('1'), null];
+  expect(readIds().value).toEqual(['1', undefined]);
+  root['pets'] = null;
+  expect(readIds()).toEqual({ kind: 'Option.None', value: null });
 });
 
 test('an enum value of the GraphQL store is a variant', () => {

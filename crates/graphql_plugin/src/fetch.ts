@@ -33,7 +33,7 @@ type NetworkResponseObject = {
 /** The value of a field that is an object or a list of objects. */
 type LinkedNetworkResponse =
   | NetworkResponseObject
-  | ReadonlyArray<NetworkResponseObject>
+  | ReadonlyArray<NetworkResponseObject | null>
   | null
   | undefined;
 
@@ -118,9 +118,12 @@ function normalize(
         break;
       case 'Linked': {
         const normalizeObject = (
-          object: NetworkResponseObject,
+          object: NetworkResponseObject | null | undefined,
           index: number | null,
-        ): StoreLink => {
+        ): StoreLink | null => {
+          if (object == null) {
+            return null;
+          }
           const link = {
             __link: getDataIdOfNetworkResponse(
               parent,
@@ -142,13 +145,9 @@ function normalize(
           return link;
         };
         const linked = networkResponseData as LinkedNetworkResponse;
-        if (linked == null) {
-          mutableRecord[parentRecordKey] = null;
-        } else if (isArray(linked)) {
-          mutableRecord[parentRecordKey] = linked.map(normalizeObject);
-        } else {
-          mutableRecord[parentRecordKey] = normalizeObject(linked, null);
-        }
+        mutableRecord[parentRecordKey] = isArray(linked)
+          ? linked.map(normalizeObject)
+          : normalizeObject(linked, null);
         break;
       }
     }
