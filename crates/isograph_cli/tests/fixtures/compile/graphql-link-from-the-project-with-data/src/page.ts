@@ -1,7 +1,6 @@
 // `again` is a linked client field that leads back to the pet that it is on.
-// The query has the `name`, which `again` selects for its function. The page
-// has the `age` under `again`, because it also selects the `age` on the pet
-// itself.
+// The query of the page has the `name`, which `again` selects for its function.
+// `again` sends a query of its own for the `age` of the pet that it leads to.
 import { applyDirectly } from '@isograph/runtime';
 
 export const again = iso(`

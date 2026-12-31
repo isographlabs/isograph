@@ -21,7 +21,7 @@ import {
   Root$someRowsOrNull as Root__someRowsOrNull__resolver,
   Root$someRows as Root__someRows__resolver,
 } from '../../plugins/graphql/Root$fields';
-import { request } from '../../plugins/graphql/requests/Query_9d76a58389c0bf9a';
+import { request } from '../../plugins/graphql/requests/Query_3daa0faf17cdb594';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

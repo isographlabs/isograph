@@ -1,0 +1,20 @@
+import { sendRequest } from '../fetch';
+import * as input from '../input';
+import type { VariableName } from '../normalize';
+import type { ArgumentName, FieldName, TypeName } from '../store';
+
+export const request = sendRequest({ text: "query ($v0: ID!, $v1: Boolean!, $v2: Float!, $v3: Float, $v4: [String!]!, $v5: String, $v6: [Int], $v7: Int!, $v8: Int, $v9: [Int], $v10: Int, $v11: String!, $v12: [String!]!) { anId____value___v_v0: anId(value: $v0) boolean____value___v_v1: boolean(value: $v1) float____value___v_v2: float(value: $v2) floatOrNull____value___v_v3: floatOrNull(value: $v3) int____value___v_v7: int(value: $v7) intOrNull____value___v_v8: intOrNull(value: $v8) intOrNull____value___v_v10: intOrNull(value: $v10) listOfIntsOrNull____value___v_v6: listOfIntsOrNull(value: $v6) listOfIntsOrNull____value___v_v9: listOfIntsOrNull(value: $v9) string____value___v_v11: string(value: $v11) stringOrNull____value___v_v5: stringOrNull(value: $v5) strings____value___v_v4: strings(value: $v4) strings____value___v_v12: strings(value: $v12) }", normalizationAst: [
+  { kind: 'Scalar', fieldName: 'anId' as FieldName, arguments: [['value' as ArgumentName, 'v0' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'boolean' as FieldName, arguments: [['value' as ArgumentName, 'v1' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'float' as FieldName, arguments: [['value' as ArgumentName, 'v2' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'floatOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v3' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'int' as FieldName, arguments: [['value' as ArgumentName, 'v7' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'intOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v8' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'intOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v10' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'listOfIntsOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v6' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'listOfIntsOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v9' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'string' as FieldName, arguments: [['value' as ArgumentName, 'v11' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'stringOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v5' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'strings' as FieldName, arguments: [['value' as ArgumentName, 'v4' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'strings' as FieldName, arguments: [['value' as ArgumentName, 'v12' as VariableName]] },
+], conversions: [input.value, input.value, input.value, /* @__PURE__ */ input.option(input.value), /* @__PURE__ */ input.list(input.value), /* @__PURE__ */ input.option(input.value), /* @__PURE__ */ input.option(/* @__PURE__ */ input.list(/* @__PURE__ */ input.option(input.value))), input.value, /* @__PURE__ */ input.option(input.value), /* @__PURE__ */ input.option(/* @__PURE__ */ input.list(/* @__PURE__ */ input.option(input.value))), /* @__PURE__ */ input.option(input.value), input.value, /* @__PURE__ */ input.list(input.value)] }, 'Query' as TypeName, null);

@@ -10,8 +10,8 @@ import {
   Root$count as Root__count__resolver,
   Root$pets as Root__pets__resolver,
 } from '../../plugins/graphql/Root$fields';
-import { request } from '../../plugins/graphql/requests/Query_352b22176bbcc41b';
-import { request as $request } from '../../plugins/graphql/requests/Query_dae7cd9baa38dfa1';
+import { request as $request } from '../../plugins/graphql/requests/Query_9bf1d0b337847230';
+import { request } from '../../plugins/graphql/requests/Query_c429b9a3d052fe42';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

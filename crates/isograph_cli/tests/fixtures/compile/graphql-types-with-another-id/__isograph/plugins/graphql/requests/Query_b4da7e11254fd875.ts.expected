@@ -1,0 +1,19 @@
+import { sendRequest } from '../fetch';
+import type { FieldName, TypeName } from '../store';
+
+export const request = sendRequest({ text: "query { withNull { id } withNullableId { id } withNumberId { id } withStringId { id } withoutId { __typename } }", normalizationAst: [
+  { kind: 'Linked', fieldName: 'withNull' as FieldName, arguments: [], listDepth: 0, concreteType: 'WithNullableId' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'withNullableId' as FieldName, arguments: [], listDepth: 0, concreteType: 'WithNullableId' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'withNumberId' as FieldName, arguments: [], listDepth: 0, concreteType: 'WithNumberId' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'withStringId' as FieldName, arguments: [], listDepth: 0, concreteType: 'WithStringId' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'withoutId' as FieldName, arguments: [], listDepth: 0, concreteType: 'WithoutId' as TypeName, selections: [
+  ] },
+], conversions: [] }, 'Query' as TypeName, null);

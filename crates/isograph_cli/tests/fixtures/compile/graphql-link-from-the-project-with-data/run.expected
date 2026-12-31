@@ -22,6 +22,30 @@ Response: {
   }
 }
 
+Request 2:
+query ($id: ID!) {
+  node____id___v_id: node(id: $id) {
+    ... on Pet {
+      age
+      id
+    }
+  }
+}
+Variables: { id: '1' }
+Response: { data: { node____id___v_id: { age: 11, id: '1' } } }
+
+Request 3:
+query ($id: ID!) {
+  node____id___v_id: node(id: $id) {
+    ... on Pet {
+      age
+      id
+    }
+  }
+}
+Variables: { id: '2' }
+Response: { data: { node____id___v_id: { age: 7, id: '2' } } }
+
 Store: {
   data: {
     Query: {
@@ -29,7 +53,9 @@ Store: {
         pets: [
           { __link: '1', __typename: 'Pet' },
           { __link: '2', __typename: 'Pet' }
-        ]
+        ],
+        'node____id___"1"': { __link: '1', __typename: 'Pet' },
+        'node____id___"2"': { __link: '2', __typename: 'Pet' }
       }
     },
     Pet: {

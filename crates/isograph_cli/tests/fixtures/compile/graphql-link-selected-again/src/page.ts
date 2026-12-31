@@ -1,5 +1,5 @@
-// A call of `more` sends a query for the `age` of the pet. The query does not
-// ask for the `name`, which the page already has.
+// A call of `more` sends a query for the `age` of the pet. The query also asks
+// for the `name`, which the page already has.
 export const Page = iso(`
   field Root.Page(id: String) {
     pet(id) {

@@ -1,0 +1,22 @@
+import { sendRequest } from '../fetch';
+import * as input from '../input';
+import type { VariableName } from '../normalize';
+import type { ArgumentName, FieldName, TypeName } from '../store';
+
+export const request = sendRequest({ text: "query ($v0: Int, $v1: Int!, $v2: Boolean!, $v3: Boolean!, $v4: Int, $v5: Int!) { pet { checkIns____limit___v_v0____skip___v_v1: checkIns(limit: $v0, skip: $v1) { day id location } checkIns____limit___v_v4____skip___v_v5: checkIns(limit: $v4, skip: $v5) { id location } id name nickname____short___v_v2: nickname(short: $v2) nickname____short___v_v3: nickname(short: $v3) } }", normalizationAst: [
+  { kind: 'Linked', fieldName: 'pet' as FieldName, arguments: [], listDepth: 0, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Linked', fieldName: 'checkIns' as FieldName, arguments: [['limit' as ArgumentName, 'v0' as VariableName], ['skip' as ArgumentName, 'v1' as VariableName]], listDepth: 1, concreteType: 'CheckIn' as TypeName, selections: [
+      { kind: 'Scalar', fieldName: 'day' as FieldName, arguments: [] },
+      { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+      { kind: 'Scalar', fieldName: 'location' as FieldName, arguments: [] },
+    ] },
+    { kind: 'Linked', fieldName: 'checkIns' as FieldName, arguments: [['limit' as ArgumentName, 'v4' as VariableName], ['skip' as ArgumentName, 'v5' as VariableName]], listDepth: 1, concreteType: 'CheckIn' as TypeName, selections: [
+      { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+      { kind: 'Scalar', fieldName: 'location' as FieldName, arguments: [] },
+    ] },
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'nickname' as FieldName, arguments: [['short' as ArgumentName, 'v2' as VariableName]] },
+    { kind: 'Scalar', fieldName: 'nickname' as FieldName, arguments: [['short' as ArgumentName, 'v3' as VariableName]] },
+  ] },
+], conversions: [/* @__PURE__ */ input.option(input.value), input.value, input.value, input.value, /* @__PURE__ */ input.option(input.value), input.value] }, 'Query' as TypeName, null);

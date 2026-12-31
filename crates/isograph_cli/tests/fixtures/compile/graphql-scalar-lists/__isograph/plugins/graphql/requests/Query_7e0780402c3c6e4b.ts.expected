@@ -1,0 +1,17 @@
+import { sendRequest } from '../fetch';
+import type { FieldName, TypeName } from '../store';
+
+export const request = sendRequest({ text: "query { booleans floats ids itemsOrNull lists listsOrNull names noList noListOfItemsOrNull noNames someList someListOfItemsOrNull }", normalizationAst: [
+  { kind: 'Scalar', fieldName: 'booleans' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'floats' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'ids' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'itemsOrNull' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'lists' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'listsOrNull' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'names' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'noList' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'noListOfItemsOrNull' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'noNames' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'someList' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'someListOfItemsOrNull' as FieldName, arguments: [] },
+], conversions: [] }, 'Query' as TypeName, null);

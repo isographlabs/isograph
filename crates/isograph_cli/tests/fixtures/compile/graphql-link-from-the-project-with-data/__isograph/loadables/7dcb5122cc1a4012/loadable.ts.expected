@@ -16,7 +16,8 @@ import {
   Pet$name as Pet__name__resolver,
 } from '../../plugins/graphql/Pet$fields';
 import { Root$pets as Root__pets__resolver } from '../../plugins/graphql/Root$fields';
-import { request } from '../../plugins/graphql/requests/Query_31bb51443be9f159';
+import { request as $request } from '../../plugins/graphql/requests/Pet_4e43265396317c4a';
+import { request } from '../../plugins/graphql/requests/Query_58d8fe157300ee93';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -153,6 +154,35 @@ let recordPlan2: NestedPlan | null = null;
 const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
   steps: [
     {
+      kind: 'ConstructDisposableOpaqueField',
+      field: $request,
+      selfKey: null,
+      args: [
+        [
+          'variables',
+          {
+            kind: 'List',
+            value: [],
+          },
+        ],
+        [
+          'graphqlFetch',
+          {
+            kind: 'Global',
+            name: 'graphqlFetch',
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
       kind: 'ConstructOpaqueField',
       field: Pet__age__resolver,
       selfKey: 'id',
@@ -180,11 +210,11 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
     readFields([
       {
         alias: 'age' as SelectionName,
-        valueIndex: 0 as ValueIndex,
+        valueIndex: 1 as ValueIndex,
       },
       {
         alias: 'id' as SelectionName,
-        valueIndex: 1 as ValueIndex,
+        valueIndex: 2 as ValueIndex,
       },
     ]),
   ],

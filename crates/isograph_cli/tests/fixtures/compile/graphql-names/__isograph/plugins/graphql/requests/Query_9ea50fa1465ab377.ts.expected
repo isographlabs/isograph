@@ -1,0 +1,24 @@
+import { sendRequest } from '../fetch';
+import * as input from '../input';
+import type { VariableName } from '../normalize';
+import type { ArgumentName, FieldName, TypeName } from '../store';
+
+export const request = sendRequest({ text: "query ($v0: Int!, $v1: Int!) { class constructor default field fn kind match pet { constructor id value } result self value variables____self___v_v0____constructor___v_v1: variables(self: $v0, constructor: $v1) when }", normalizationAst: [
+  { kind: 'Scalar', fieldName: 'class' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'constructor' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'default' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'field' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'fn' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'kind' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'match' as FieldName, arguments: [] },
+  { kind: 'Linked', fieldName: 'pet' as FieldName, arguments: [], listDepth: 0, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'constructor' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'value' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Scalar', fieldName: 'result' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'self' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'value' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'variables' as FieldName, arguments: [['self' as ArgumentName, 'v0' as VariableName], ['constructor' as ArgumentName, 'v1' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'when' as FieldName, arguments: [] },
+], conversions: [input.value, input.value] }, 'Query' as TypeName, null);

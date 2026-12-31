@@ -1,0 +1,65 @@
+import { sendRequest } from '../fetch';
+import type { FieldName, TypeName } from '../store';
+
+export const request = sendRequest({ text: "query { cube { id name } grid { id name } gridOrNull { id name } noGrid { id name } noPets { id name } pets { id name } petsOrNull { id name } somePets { id name } somePetsInRows { id name } somePetsInRowsOrNull { id name } somePetsInSomeRows { id name } somePetsInSomeRowsOrNull { id name } somePetsOrNull { id name } someRows { id name } someRowsOrNull { id name } }", normalizationAst: [
+  { kind: 'Linked', fieldName: 'cube' as FieldName, arguments: [], listDepth: 3, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'grid' as FieldName, arguments: [], listDepth: 2, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'gridOrNull' as FieldName, arguments: [], listDepth: 2, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'noGrid' as FieldName, arguments: [], listDepth: 2, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'noPets' as FieldName, arguments: [], listDepth: 1, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'pets' as FieldName, arguments: [], listDepth: 1, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'petsOrNull' as FieldName, arguments: [], listDepth: 1, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'somePets' as FieldName, arguments: [], listDepth: 1, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'somePetsInRows' as FieldName, arguments: [], listDepth: 2, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'somePetsInRowsOrNull' as FieldName, arguments: [], listDepth: 2, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'somePetsInSomeRows' as FieldName, arguments: [], listDepth: 2, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'somePetsInSomeRowsOrNull' as FieldName, arguments: [], listDepth: 2, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'somePetsOrNull' as FieldName, arguments: [], listDepth: 1, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'someRows' as FieldName, arguments: [], listDepth: 2, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Linked', fieldName: 'someRowsOrNull' as FieldName, arguments: [], listDepth: 2, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+], conversions: [] }, 'Query' as TypeName, null);

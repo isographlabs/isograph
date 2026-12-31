@@ -1,5 +1,0 @@
-import * as input from './input';
-import * as read from './read';
-import type { ArgumentName, FieldName, TypeName } from './store';
-
-export const Root$pet = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('Query' as TypeName), 'pet' as FieldName, [['id' as ArgumentName, input.value]], read.record<import('../../types').Pet>, read.item);

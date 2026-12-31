@@ -1,0 +1,20 @@
+import { sendRequest } from '../fetch';
+import type { FieldName, TypeName } from '../store';
+
+export const request = sendRequest({ text: "query { anId boolean float int noBoolean noFloat noId noInt noString someBoolean someFloat someId someInt someString string }", normalizationAst: [
+  { kind: 'Scalar', fieldName: 'anId' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'boolean' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'float' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'int' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'noBoolean' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'noFloat' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'noId' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'noInt' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'noString' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'someBoolean' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'someFloat' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'someId' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'someInt' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'someString' as FieldName, arguments: [] },
+  { kind: 'Scalar', fieldName: 'string' as FieldName, arguments: [] },
+], conversions: [] }, 'Query' as TypeName, null);
