@@ -34,7 +34,15 @@ export default (): NestedPlan => (recordPlan ??= {
       kind: 'ConstructOpaqueField',
       field: SillyPet__shout__resolver,
       selfKey: null,
-      args: [],
+      args: [
+        [
+          'voice',
+          {
+            kind: 'Global',
+            name: 'voice',
+          },
+        ],
+      ],
       data: null,
     },
   ],

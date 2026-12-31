@@ -25,8 +25,9 @@ use typescript_artifacts::TypeScriptArtifact;
 /// and the ID of the record, if the record has one, when it is constructed and
 /// at its cleanup. Each `!` in the file is an error. The plan of each `fn` and
 /// the plan of the records of `PresidentRef.fetch` start and end with a step of
-/// `log`. Also defines the entities `SillyPet`, `SillyMood` and `SillyFood`,
-/// and the fields `Root.sillyPet to SillyPet` and `SillyPet.shout`.
+/// `log`. Also defines the entities `SillyPet`, `SillyMood`, `SillyFood` and
+/// `Voice`, and the fields `Root.sillyPet to SillyPet` and
+/// `SillyPet.shout(voice: Voice @global)`.
 #[derive(Debug)]
 pub struct TestPlugin;
 
@@ -78,23 +79,33 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         let FieldOwner::Entity(entity) = owner else {
             return None;
         };
-        let (target, function_file, files) = match (entity.lookup(), name.lookup()) {
+        let (parameters, target, function_file, files) = match (entity.lookup(), name.lookup()) {
             ("Root", "silly") => (
+                Vec::new(),
                 string_type().wrap_some(),
                 "silly",
                 silly_files(db, client, config),
             ),
             ("Root", "sillyPet") => (
+                Vec::new(),
                 entity_type("SillyPet").wrap_some(),
                 "silly",
                 silly_files(db, client, config),
             ),
-            ("SillyPet", "shout") => (None, "shout", file("shout", SHOUT).wrap_vec()),
+            ("SillyPet", "shout") => {
+                let voice = FieldParameter {
+                    name: "voice".intern().to(),
+                    type_: entity_type("Voice"),
+                    source: ParameterSource::Global,
+                };
+                let files = file("shout", SHOUT).wrap_vec();
+                (voice.wrap_vec(), None, "shout", files)
+            }
             _ => return None,
         };
         let field = Field {
             parent: entity_type(entity.lookup()),
-            parameters: Vec::new(),
+            parameters,
             target,
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
             function: PluginExport {
@@ -131,24 +142,38 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         _: ClientId,
         _: &TestConfig,
         name: EntityName,
-    ) -> Option<Entity> {
-        match name.lookup() {
-            "SillyPet" => Entity::Struct(Struct {
-                id: None,
-                members: BTreeMap::from([
+    ) -> Option<WithFiles<Entity, TypeScriptHostLanguage>> {
+        let (entity, files) = match name.lookup() {
+            "Voice" => {
+                let export = PluginExport {
+                    file: "voice".intern().to(),
+                    name: "Voice".intern().to(),
+                };
+                (Entity::Opaque(export), file("voice", VOICE).wrap_vec())
+            }
+            "SillyPet" => {
+                let members = BTreeMap::from([
                     ("name".intern().to(), string_type()),
                     ("mood".intern().to(), entity_type("SillyMood")),
-                ]),
-            }),
-            "SillyMood" => Entity::Enum(BTreeMap::from([
-                ("Happy".intern().to(), None),
-                ("Hungry".intern().to(), entity_type("SillyFood").wrap_some()),
-            ])),
-            "SillyFood" => Entity::Struct(Struct {
-                id: None,
-                members: BTreeMap::from([("wants".intern().to(), string_type())]),
-            }),
+                ]);
+                (Entity::Struct(Struct { id: None, members }), Vec::new())
+            }
+            "SillyMood" => {
+                let variants = BTreeMap::from([
+                    ("Happy".intern().to(), None),
+                    ("Hungry".intern().to(), entity_type("SillyFood").wrap_some()),
+                ]);
+                (Entity::Enum(variants), Vec::new())
+            }
+            "SillyFood" => {
+                let members = BTreeMap::from([("wants".intern().to(), string_type())]);
+                (Entity::Struct(Struct { id: None, members }), Vec::new())
+            }
             _ => return None,
+        };
+        WithFiles {
+            value: entity,
+            files,
         }
         .wrap_some()
     }
@@ -158,7 +183,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         _: ClientId,
         _: &TestConfig,
     ) -> Vec<EntityName> {
-        ["SillyPet", "SillyMood", "SillyFood"]
+        ["SillyPet", "SillyMood", "SillyFood", "Voice"]
             .map(|name| name.intern().to())
             .to_vec()
     }
@@ -271,8 +296,18 @@ export const sillyPet = () =>
   });
 ";
 
-const SHOUT: &str = "import type { SillyPet } from '../../types';
+const SHOUT: &str = "import type { SillyPet, Voice } from '../../types';
 
-export const shout = ({ self }: { readonly self: SillyPet }) =>
-  `${self.name.toUpperCase()}!`;
+type Input = {
+  readonly self: SillyPet;
+  readonly parameters: { readonly voice: Voice };
+};
+
+export const shout = ({ self, parameters: { voice } }: Input) =>
+  voice(self.name);
+";
+
+const VOICE: &str = "export type Voice = (text: string) => string;
+
+export const voice: Voice = (text) => `${text.toUpperCase()}!`;
 ";

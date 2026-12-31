@@ -1,14 +1,12 @@
 use std::collections::{BTreeMap, BTreeSet, btree_map::Entry};
 
-use common_lang_types::{
-    ConstExportName, Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile,
-};
+use common_lang_types::{Diagnostic, DiagnosticResult, EntityName, RelativePathToSourceFile};
 use intern::Lookup;
 use iso_calls::LoadableHash;
 use iso_types::{IsoType, TypeParameterName};
 use isograph_compiler::{
     ClientId, CompilationProfile, ExportOfPlugin, FieldOwner, HostLanguage, IsographDb,
-    SelectableFunction, SelectableKey, field_function, field_type_parameters,
+    SelectableFunction, SelectableKey, field_function, field_type_parameters, opaque_entity_export,
     parent_type_parameters,
 };
 use prelude::{ErrClone, Postfix};
@@ -77,6 +75,15 @@ pub(crate) enum ImportedName {
     Loadable(LoadableHash),
     /// `import record_plan__<hash> from '<path to record_plans/hash>'`
     RecordPlan(RecordPlanHash),
+}
+
+/// What a module exports for an opaque entity.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum EntityExport {
+    /// The value of an `entity` literal. Its type is the type of the entity.
+    Value,
+    /// The type that a plugin defines.
+    Type,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, strum::IntoStaticStr)]
@@ -365,15 +372,20 @@ impl ModuleImports {
         self.identifier(LocalName::Import(ImportedName::IsoTypeAlias(entity)))
     }
 
-    /// `typeof <E>__entity`, where `<E>__entity` is the exported value of
-    /// `entity`, imported as a type.
+    /// `<E>__entity`, or `typeof <E>__entity` for a value, where `<E>__entity`
+    /// is the export for `entity`, imported as a type.
     pub(crate) fn entity_type(
         &mut self,
         entity: EntityName,
+        export: EntityExport,
         args: Vec<TypeScriptType>,
     ) -> Result<TypeScriptType, IdentifierError> {
         let name = self.identifier(LocalName::Import(ImportedName::EntityType(entity)))?;
-        TypeScriptType::typeof_query(name, Vec::new(), args).wrap_ok()
+        match export {
+            EntityExport::Value => TypeScriptType::typeof_query(name, Vec::new(), args),
+            EntityExport::Type => TypeScriptType::reference(name),
+        }
+        .wrap_ok()
     }
 
     /// `typeof resolver`, where `resolver` is the function of `field`, imported
@@ -541,19 +553,22 @@ where
             ImportedBinding {
                 from,
                 kind: ImportKind::Value,
-                binding: Binding::Named(ImportSpecifier::renamed(name.lookup(), local)),
+                binding: Binding::Named(ImportSpecifier::renamed(name, local)),
             }
         }
         ImportedName::ResolverType(key) => {
             let (from, name) = field_function_export(db, client, importer, key)?;
-            named_type(from, ImportSpecifier::renamed(name.lookup(), local))
+            named_type(from, ImportSpecifier::renamed(name, local))
         }
         ImportedName::EntityType(entity) => {
-            let export = entity_export(db, client, entity).clone_err()?;
-            named_type(
-                source_module(db, importer, export.path)?,
-                ImportSpecifier::renamed(export.name.lookup(), local),
-            )
+            let (from, name) = if let Some(export) = opaque_entity_export(db, client, entity) {
+                plugin_export(importer, export.dereference())
+            } else {
+                let export = entity_export(db, client, entity).clone_err()?;
+                let from = source_module(db, importer, export.path)?;
+                (from, export.name.lookup())
+            };
+            named_type(from, ImportSpecifier::renamed(name, local))
         }
         ImportedName::IsoTypeAlias(entity) => named_type(
             relative_module(importer, GeneratedModule::Types),
@@ -587,22 +602,31 @@ fn field_function_export<TProfile: CompilationProfile>(
     client: ClientId,
     importer: GeneratedModule,
     field: SelectableKey,
-) -> DiagnosticResult<(ImportedModule, ConstExportName)>
+) -> DiagnosticResult<(ImportedModule, &'static str)>
 where
     TProfile::HostLanguage:
         HostLanguage<LiteralContext = TypeScriptLiteralContext, Artifact = TypeScriptArtifact>,
 {
-    if let SelectableFunction::Plugin(ExportOfPlugin { plugin, export }) =
-        field_function(db, client, field).clone_err()?.dereference()
-    {
-        let module = GeneratedModule::Plugins(PluginModule {
-            plugin,
-            file: export.file,
-        });
-        return (relative_module(importer, module), export.name).wrap_ok();
+    if let SelectableFunction::Plugin(export) = field_function(db, client, field).clone_err()? {
+        return plugin_export(importer, export.dereference()).wrap_ok();
     }
     let export = field_export(db, client, field).clone_err()?;
-    (source_module(db, importer, export.path)?, export.name).wrap_ok()
+    (
+        source_module(db, importer, export.path)?,
+        export.name.lookup(),
+    )
+        .wrap_ok()
+}
+
+fn plugin_export(
+    importer: GeneratedModule,
+    ExportOfPlugin { plugin, export }: ExportOfPlugin,
+) -> (ImportedModule, &'static str) {
+    let module = GeneratedModule::Plugins(PluginModule {
+        plugin,
+        file: export.file,
+    });
+    (relative_module(importer, module), export.name.lookup())
 }
 
 fn relative_module(importer: GeneratedModule, target: GeneratedModule) -> ImportedModule {

@@ -7,7 +7,7 @@ use prelude::Postfix;
 
 use super::{iso_type_alias, typescript_parameters};
 use crate::identifier::{Identifier, PropertyName};
-use crate::imports::{LocalName, ModuleImports};
+use crate::imports::{EntityExport, LocalName, ModuleImports};
 use crate::module::{TypeAlias, TypeScriptItem, TypeScriptModule};
 use crate::names::GeneratedModule;
 use crate::swc;
@@ -29,6 +29,7 @@ fn alias(name: &str, entity: &NamedEntity) -> String {
     let item = iso_type_alias(
         name.intern().to(),
         entity,
+        EntityExport::Value,
         &BTreeMap::new(),
         &mut ModuleImports::default(),
     )

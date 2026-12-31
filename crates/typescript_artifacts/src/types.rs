@@ -3,13 +3,13 @@ use std::collections::BTreeMap;
 use common_lang_types::{Diagnostic, DiagnosticResult};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, entity_host_shape,
-    entity_names, keys_for_entity,
+    entity_names, keys_for_entity, opaque_entity_export,
 };
 use pico_macros::memo;
 use prelude::Postfix;
 
 use crate::built_in::native_type;
-use crate::imports::ModuleImports;
+use crate::imports::{EntityExport, ModuleImports};
 use crate::iso_type::iso_type_alias;
 use crate::module::TypeScriptModule;
 use crate::names::GeneratedModule;
@@ -31,6 +31,10 @@ where
         .filter(|name| native_type(name.dereference()).is_none())
         .map(|name| {
             let entity = entity_host_shape(db, client, name)?;
+            let export = match opaque_entity_export(db, client, name) {
+                Some(_) => EntityExport::Type,
+                None => EntityExport::Value,
+            };
             let key_descriptions = keys_for_entity(db, client, name)
                 .iter()
                 .filter_map(|key| (key.name, key.description?).wrap_some())
@@ -38,6 +42,7 @@ where
             iso_type_alias(
                 name,
                 entity.reference(),
+                export,
                 key_descriptions.reference(),
                 &mut imports,
             )

@@ -20,7 +20,9 @@ use crate::declaration::{
 };
 use crate::declaration_index::definitions_of_entity;
 use crate::directive_set::{RecordKeyDirectiveSet, record_key_directive_set, written_description};
-use crate::plugin::{Entity, PluginName, Struct, plugin_entity};
+use crate::plugin::{
+    Entity, ExportOfPlugin, PluginFile, PluginName, Struct, plugin_entity, plugin_entity_with_files,
+};
 use crate::schema::{
     CompletionCandidate, EntityKeyword, EntityLiteral, VariantCandidate, literal_item, member_key,
     unknown_entity_diagnostic,
@@ -62,7 +64,9 @@ struct EntityDefinition {
 /// A type that cannot be read is `Err`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum EntityDefinitionBody {
-    Opaque,
+    /// The type of the entity in the host language. `None` for an `entity`
+    /// literal.
+    Opaque(Option<ExportOfPlugin>),
     Wrapper(Result<IsoType, ()>),
     Struct(StructBody),
     Enum(MemberNames<VariantName, Variant>),
@@ -115,7 +119,7 @@ fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDefinition {
         resolve_wrapper(payload, &|annotation| member_type(annotation).ok()).ok_or(())
     };
     let body = match declaration.body.as_ref() {
-        None => EntityDefinitionBody::Opaque.wrap_ok(),
+        None => EntityDefinitionBody::Opaque(None).wrap_ok(),
         Some(Err(missing)) => missing.dereference().wrap_err(),
         Some(Ok(body)) => match body.item.reference() {
             EntityBody::Wrapper(payload) => EntityDefinitionBody::Wrapper(payload_type(payload)),
@@ -150,8 +154,12 @@ fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDefinition {
     }
 }
 
-fn definition_of_plugin_entity(entity: &Entity) -> EntityDefinition {
+fn definition_of_plugin_entity(plugin: PluginName, entity: &Entity) -> EntityDefinition {
     let body = match entity {
+        Entity::Opaque(export) => {
+            let export = export.dereference();
+            EntityDefinitionBody::Opaque(ExportOfPlugin { plugin, export }.wrap_some())
+        }
         Entity::Struct(Struct { id, members }) => {
             let id = id.as_ref().map(|(name, type_)| (name, type_));
             let members = members.iter().chain(id).map(|(name, type_)| {
@@ -210,7 +218,7 @@ fn entity_definition<TProfile: CompilationProfile>(
     match first.dereference() {
         EntityDefinitionId::Plugin(plugin) => plugin_entity(db, client, plugin, name)
             .as_ref()
-            .map(definition_of_plugin_entity),
+            .map(|entity| definition_of_plugin_entity(plugin, entity)),
         EntityDefinitionId::ReadOnly(literal) | EntityDefinitionId::Literal(literal) => {
             let literal = literal_item(db, literal)?.entity()?;
             definition_of_literal(literal.item).wrap_some()
@@ -261,7 +269,7 @@ pub fn entity_body<TProfile: CompilationProfile>(
     let definition = entity_definition(db, client, name).as_ref()?;
     let body = definition.body.as_ref().map_err(Postfix::dereference);
     body.map(|body| match body {
-        EntityDefinitionBody::Opaque => ConstructorShape::Opaque,
+        EntityDefinitionBody::Opaque(_) => ConstructorShape::Opaque,
         EntityDefinitionBody::Wrapper(_) => ConstructorShape::Wrapper,
         EntityDefinitionBody::Struct(body) => ConstructorShape::Record(body.members.map(|_| ())),
         EntityDefinitionBody::Enum(variants) => {
@@ -278,12 +286,40 @@ pub fn entity_keyword<TProfile: CompilationProfile>(
     name: EntityName,
 ) -> Option<EntityKeyword> {
     match entity_definition(db, client, name).as_ref()?.body.as_ref() {
-        Ok(EntityDefinitionBody::Opaque) => EntityKeyword::Entity,
+        Ok(EntityDefinitionBody::Opaque(_)) => EntityKeyword::Entity,
         Ok(EntityDefinitionBody::Wrapper(_) | EntityDefinitionBody::Struct(_))
         | Err(MissingBody::Struct) => EntityKeyword::Struct,
         Ok(EntityDefinitionBody::Enum(_)) | Err(MissingBody::Enum) => EntityKeyword::Enum,
     }
     .wrap_some()
+}
+
+/// The export of a plugin that is the type of the opaque entity `name` in the
+/// host language. `None` for an `entity` literal.
+#[memo]
+pub fn opaque_entity_export<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Option<ExportOfPlugin> {
+    match entity_definition(db, client, name).as_ref()?.body.as_ref() {
+        Ok(EntityDefinitionBody::Opaque(export)) => export.dereference(),
+        Ok(_) | Err(_) => None,
+    }
+}
+
+/// The files that a plugin returns with the entity `name`.
+pub fn entity_files<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Option<(PluginName, &[PluginFile<TProfile::HostLanguage>])> {
+    let definitions = definitions_of_entity(db, client, name);
+    let Some(EntityDefinitionId::Plugin(plugin)) = definitions.first().copied() else {
+        return None;
+    };
+    let entity = plugin_entity_with_files(db, client, plugin, name).as_ref()?;
+    (plugin, entity.files.as_slice()).wrap_some()
 }
 
 /// `false` when the entity can have a key that did not parse.
@@ -321,7 +357,7 @@ pub(crate) fn declared_variant<TProfile: CompilationProfile>(
             .get(variant.reference())
             .map(|variant| variant.map(|variant| variant.payload.as_ref().map(|_| ())))
             .ok_or(()),
-        EntityDefinitionBody::Opaque
+        EntityDefinitionBody::Opaque(_)
         | EntityDefinitionBody::Wrapper(_)
         | EntityDefinitionBody::Struct(_) => None.wrap_ok(),
     }
@@ -350,7 +386,7 @@ pub(crate) fn id_member<TProfile: CompilationProfile>(
         Ok(EntityDefinitionBody::Struct(body)) => body.id,
         Err(MissingBody::Struct) => ().wrap_err(),
         Ok(
-            EntityDefinitionBody::Opaque
+            EntityDefinitionBody::Opaque(_)
             | EntityDefinitionBody::Wrapper(_)
             | EntityDefinitionBody::Enum(_),
         )

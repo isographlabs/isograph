@@ -4,17 +4,17 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common_lang_types::{
-    AbsolutePath, ConstExportName, CurrentWorkingDirectory, DiagnosticResult, SelectableName,
-    relative_path_from_absolute_and_working_directory,
+    AbsolutePath, CurrentWorkingDirectory, DiagnosticResult, EntityName, ExportName,
+    SelectableName, relative_path_from_absolute_and_working_directory,
 };
 use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
     Addition, ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText,
-    EmptyDirectiveSet, Field, FieldOwner, FieldParameter, HostLanguage, IsoType, IsographDb,
-    LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin, PluginExport, PluginFile,
-    SelectableDeclarationDirectiveSet, SelectableFunction, SelectableKey, StepIndex, WithFiles,
-    field_function, field_step, reached_plans, selected_plugin_fields,
+    EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, HostLanguage, IsoType,
+    IsographDb, LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin, PluginExport,
+    PluginFile, SelectableDeclarationDirectiveSet, SelectableFunction, SelectableKey, StepIndex,
+    WithFiles, field_function, field_step, reached_plans, selected_plugin_fields,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -36,9 +36,19 @@ impl CompilationProfile for TestProfile {
 /// is the entity and the name of a field without `to`, which is the first step
 /// of the plan of each `fn`, and `last` is one that is the last step.
 /// `append` is one that is the last step of the plan
-/// of each variant below a `fn` whose plan has one step.
+/// of each variant below a `fn` whose plan has one step. The value of a key
+/// such as `opaque Theme` is the name and the contents of the file of an opaque
+/// entity.
 #[derive(Debug)]
 struct TestPlugin;
+
+/// The export `name` of the file `name`.
+fn export(name: &str) -> PluginExport {
+    PluginExport {
+        file: name.intern().to(),
+        name: name.intern().to(),
+    }
+}
 
 impl Plugin<TypeScriptHostLanguage> for TestPlugin {
     const NAME: &'static str = "test";
@@ -81,10 +91,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             parameters: parameters.collect(),
             target: None,
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
-            function: PluginExport {
-                file: function.intern().to(),
-                name: function.intern().to(),
-            },
+            function: export(function),
         };
         let files = [key.as_str(), format!("file {key}").as_str()]
             .into_iter()
@@ -99,6 +106,33 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             files,
         }
         .wrap_some()
+    }
+
+    fn entity<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        config: &Self::Config,
+        name: EntityName,
+    ) -> Option<WithFiles<Entity, TypeScriptHostLanguage>> {
+        let (type_, contents) = config.get(format!("opaque {name}").as_str())?;
+        let file = PluginFile {
+            name: type_.intern().to(),
+            content: TypeScriptArtifact(contents.clone()),
+        };
+        WithFiles {
+            value: Entity::Opaque(export(type_)),
+            files: file.wrap_vec(),
+        }
+        .wrap_some()
+    }
+
+    fn entity_names<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        config: &Self::Config,
+    ) -> Vec<EntityName> {
+        let entities = config.keys().filter_map(|key| key.strip_prefix("opaque "));
+        entities.map(|name| name.intern().to()).collect()
     }
 
     fn additions<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -2390,6 +2424,25 @@ export type Root__silly__output_type = ReturnType<typeof resolver>;
 }
 
 #[test]
+fn an_opaque_entity_of_a_plugin_is_a_type_that_a_file_of_the_plugin_exports() {
+    let db = project_with_plugin(
+        r#"{ "opaque Theme": ["Dark", "export type Dark = 'dark';\n"] }"#,
+        "",
+    );
+    let artifacts = artifacts_of(db.reference());
+    assert_eq!(
+        plugin_files(artifacts.as_slice()),
+        [("plugins/test/Dark.ts", "export type Dark = 'dark';\n")]
+    );
+    let types = text_at(artifacts.as_slice(), "types.ts");
+    position(
+        types,
+        "import type { Dark as Theme__entity } from './plugins/test/Dark';",
+    );
+    position(types, "export type Theme = Theme__entity;");
+}
+
+#[test]
 fn a_field_that_selects_a_field_of_a_plugin_imports_a_generated_output_type() {
     let db = project_with_plugin(
         r#"{ "Root.silly": ["silly", ""] }"#,
@@ -2457,7 +2510,7 @@ fn the_function_of_a_field_of_a_plugin_receives_its_arguments_and_its_globals() 
 static FUNCTION_READS: AtomicUsize = AtomicUsize::new(0);
 
 #[memo]
-fn function_of_a_selected_field(db: &IsographDb<TestProfile>) -> Option<ConstExportName> {
+fn function_of_a_selected_field(db: &IsographDb<TestProfile>) -> Option<ExportName> {
     FUNCTION_READS.fetch_add(1, Ordering::SeqCst);
     let field = selected_plugin_fields(db, CLIENT).first()?;
     match field_function(db, CLIENT, field.dereference()) {
@@ -2474,7 +2527,7 @@ fn an_edit_of_the_text_of_a_function_does_not_run_a_reader_of_its_field_again() 
     );
     assert_eq!(
         function_of_a_selected_field(db.reference()),
-        &"silly".intern().to::<ConstExportName>().wrap_some()
+        &"silly".intern().to::<ExportName>().wrap_some()
     );
     artifacts_of(db.reference());
     set_plugin_config(&mut db, r#"{ "Root.silly": ["silly", "other"] }"#);

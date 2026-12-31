@@ -17,10 +17,11 @@ mod types;
 
 use std::collections::BTreeMap;
 
-use common_lang_types::{ConstExportName, DiagnosticResult};
+use common_lang_types::{ConstExportName, DiagnosticResult, EntityName};
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, PluginFile,
-    SelectableKey, declared_field_keys, field_files, loadable_literals, selected_plugin_fields,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, PluginFile, PluginName,
+    SelectableKey, declared_field_keys, entity_files, entity_names, field_files, loadable_literals,
+    selected_plugin_fields,
 };
 use pico::MemoRef;
 use pico_macros::memo;
@@ -118,9 +119,19 @@ where
         .map(|key| output_type::output_type_artifact(db, client, key));
     let constructed_fields =
         execution_plan::constructed_fields(db, client, generated_plans.reference())?;
+    let sources = constructed_fields
+        .into_iter()
+        .chain(selected_plugin_fields)
+        .map(PluginFileSource::Field)
+        .chain(
+            entity_names(db, client)
+                .iter()
+                .copied()
+                .map(PluginFileSource::Entity),
+        );
     let mut plugin_files = BTreeMap::new();
-    for field in constructed_fields.into_iter().chain(selected_plugin_fields) {
-        let Some((plugin, files)) = field_files(db, client, field) else {
+    for source in sources {
+        let Some((plugin, files)) = files_of_source(db, client, source) else {
             continue;
         };
         for PluginFile { name, content } in files {
@@ -128,15 +139,15 @@ where
                 plugin,
                 file: name.dereference(),
             };
-            let (_, other) = plugin_files.entry(module).or_insert((field, content));
+            let (_, other) = plugin_files.entry(module).or_insert((source, content));
             assert!(
                 other.dereference() == content,
                 "The plugin `{plugin}` returned two files `{name}` with different contents."
             );
         }
     }
-    let plugin_files = plugin_files.into_iter().map(|(module, (field, _))| {
-        Artifact::File(plugin_file_artifact(db, client, field, module))
+    let plugin_files = plugin_files.into_iter().map(|(module, (source, _))| {
+        Artifact::File(plugin_file_artifact(db, client, source, module))
     });
     let loadables = literals.map(|text| loadable::loadable_artifact(db, client, text));
     let record_plans = generated_plans
@@ -160,18 +171,36 @@ where
     .wrap_ok()
 }
 
-/// `module` is one of the files that a plugin returns with `field`.
+/// What a plugin returns with files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum PluginFileSource {
+    Field(SelectableKey),
+    Entity(EntityName),
+}
+
+fn files_of_source<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    source: PluginFileSource,
+) -> Option<(PluginName, &[PluginFile<TProfile::HostLanguage>])> {
+    match source {
+        PluginFileSource::Field(field) => field_files(db, client, field),
+        PluginFileSource::Entity(entity) => entity_files(db, client, entity),
+    }
+}
+
+/// `module` is one of the files that a plugin returns with `source`.
 #[memo(raw)]
 fn plugin_file_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    field: SelectableKey,
+    source: PluginFileSource,
     module: PluginModule,
 ) -> DiagnosticResult<(ArtifactPath, String)>
 where
     TProfile::HostLanguage: HostLanguage<Artifact = TypeScriptArtifact>,
 {
-    let (_, files) = field_files(db, client, field).expect("a plugin defines the field");
+    let (_, files) = files_of_source(db, client, source).expect("a plugin defines the source");
     let file = files.iter().find(|file| file.name == module.file);
     let PluginFile { content, .. } = file.expect(
         "`artifacts` takes the module from this list, and a changed list runs `artifacts` first",

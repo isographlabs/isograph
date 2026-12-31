@@ -117,8 +117,8 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         _: ClientId,
         (): &(),
         name: EntityName,
-    ) -> Option<Entity> {
-        match name.lookup() {
+    ) -> Option<WithFiles<Entity, TypeScriptHostLanguage>> {
+        let entity = match name.lookup() {
             "SillyPet" => Entity::Struct(Struct {
                 id: None,
                 members: BTreeMap::from([("name".intern().to(), string_type())]),
@@ -128,6 +128,10 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
                 string_type().wrap_some(),
             )])),
             _ => return None,
+        };
+        WithFiles {
+            value: entity,
+            files: Vec::new(),
         }
         .wrap_some()
     }

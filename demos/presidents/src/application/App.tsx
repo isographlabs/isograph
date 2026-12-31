@@ -5,6 +5,7 @@ import { Suspense, useEffect } from 'react';
 import { useCell } from '@isograph/react';
 import { brand } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
+import { voice } from '../__isograph/plugins/test/voice';
 import type { TermId } from '../__isograph/types';
 import { createCell } from '../data-layer/cell';
 import { noCache, type ResponseCache } from '../data-layer/fetchCache';
@@ -46,7 +47,7 @@ function load(route: Route, cache: ResponseCache) {
         fn(termId: TermId) => LineagePage(termId)
       `)({ cache }, route.termId);
     case 'MountRushmore':
-      return iso(`fn() => MountRushmorePage`)({ cache });
+      return iso(`fn() => MountRushmorePage`)({ cache, voice });
     case 'Favorites':
       return loadFavoritesPage(cache, favoriteIds());
     case 'Timeline':

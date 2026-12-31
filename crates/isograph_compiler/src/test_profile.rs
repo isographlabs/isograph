@@ -325,10 +325,13 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
         _: ClientId,
         config: &TestFields,
         name: EntityName,
-    ) -> Option<Entity> {
+    ) -> Option<WithFiles<Entity, TestHostLanguage>> {
         entities(config)
             .find(|(other, _)| *other == name)
-            .map(|(_, entity)| entity)
+            .map(|(_, value)| WithFiles {
+                value,
+                files: Vec::new(),
+            })
     }
 
     fn entity_names<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(

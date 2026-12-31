@@ -1,4 +1,9 @@
-import type { SillyPet } from '../../types';
+import type { SillyPet, Voice } from '../../types';
 
-export const shout = ({ self }: { readonly self: SillyPet }) =>
-  `${self.name.toUpperCase()}!`;
+type Input = {
+  readonly self: SillyPet;
+  readonly parameters: { readonly voice: Voice };
+};
+
+export const shout = ({ self, parameters: { voice } }: Input) =>
+  voice(self.name);

@@ -9,7 +9,7 @@ use prelude::Postfix;
 
 use crate::built_in::{NativeType, native_type};
 use crate::identifier::{IdentifierError, NotIdentifierNameError, PropertyName};
-use crate::imports::{LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
+use crate::imports::{EntityExport, LocalName, ModuleImports, RuntimeTypeName, TypeOwner};
 use crate::module::{
     FunctionType, Member, MemberKey, RenamedTypeAlias, TypeAlias, TypeParam, TypeScriptItem,
     TypeScriptKeyword, TypeScriptType, TypedName,
@@ -69,6 +69,7 @@ pub(crate) fn wrapper_form(payload: Option<EntityName>) -> WrapperForm {
 pub(crate) fn iso_type_alias(
     name: EntityName,
     entity: &NamedEntity,
+    export: EntityExport,
     key_descriptions: &BTreeMap<ValueKeyName, DescriptionValue>,
     imports: &mut ModuleImports,
 ) -> Result<TypeScriptItem, IdentifierError> {
@@ -86,11 +87,11 @@ pub(crate) fn iso_type_alias(
     let aliased = match entity.shape.reference() {
         Shape::Opaque => {
             let arguments = TypeParam::arguments(type_params.as_slice());
-            let export = imports.entity_type(name, arguments)?;
+            let type_ = imports.entity_type(name, export, arguments)?;
             if type_params.is_empty() {
-                export
+                type_
             } else {
-                return_type(export, imports)?
+                return_type(type_, imports)?
             }
         }
         Shape::Struct(payload) => {

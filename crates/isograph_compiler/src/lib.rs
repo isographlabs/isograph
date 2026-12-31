@@ -58,8 +58,8 @@ pub use directive_set::{
     written_description, written_source,
 };
 pub use entity_definition::{
-    KeySignature, entity_body, entity_description, entity_keyword, key_signature, keys_for_entity,
-    named_type_parameters, variants_for_entity,
+    KeySignature, entity_body, entity_description, entity_files, entity_keyword, key_signature,
+    keys_for_entity, named_type_parameters, opaque_entity_export, variants_for_entity,
 };
 pub use execution_plan::{
     ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, MatchProjection, NestedPlan,

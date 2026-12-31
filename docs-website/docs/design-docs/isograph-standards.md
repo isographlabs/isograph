@@ -25,7 +25,7 @@ A type or a field can come from several sources: a literal, a key of a `struct` 
 struct EntityDefinition { /* type parameters, description, body, … */ }
 
 fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDefinition;
-fn definition_of_plugin_entity(entity: &Entity) -> EntityDefinition;
+fn definition_of_plugin_entity(plugin: PluginName, entity: &Entity) -> EntityDefinition;
 
 /// One memo for each fact. The rest of the compiler calls only these.
 #[memo] fn type_parameters(db, client, name) -> Option<Result<Box<Slice<TypeParameterName>>, ()>>;

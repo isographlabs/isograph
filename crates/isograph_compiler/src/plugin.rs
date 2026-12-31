@@ -3,9 +3,9 @@ use std::fmt::Debug;
 use std::path::{Path, PathBuf};
 
 use common_lang_types::{
-    AbsolutePath, ConstExportName, CurrentWorkingDirectory, Diagnostic, DiagnosticResult,
-    EntityName, FileSpan, PluginFileName, RelativePathToSourceFile, SelectableName, ValueKeyName,
-    VariableName, VariantName, relative_path_from_absolute_and_working_directory,
+    AbsolutePath, CurrentWorkingDirectory, Diagnostic, DiagnosticResult, EntityName, ExportName,
+    FileSpan, PluginFileName, RelativePathToSourceFile, SelectableName, ValueKeyName, VariableName,
+    VariantName, relative_path_from_absolute_and_working_directory,
 };
 use indexmap::set::Slice;
 use iso_types::IsoType;
@@ -57,13 +57,13 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         Vec::new()
     }
 
-    /// The entity `name`.
+    /// The entity `name`, and the files that it needs.
     fn entity<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
         config: &Self::Config,
         name: EntityName,
-    ) -> Option<Entity> {
+    ) -> Option<WithFiles<Entity, THostLanguage>> {
         None
     }
 
@@ -155,6 +155,8 @@ pub struct Addition {
 /// An entity that a plugin adds to the project.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Entity {
+    /// The type of the entity in the host language.
+    Opaque(PluginExport),
     Struct(Struct),
     /// The payload of each variant. `None` is a variant without a payload.
     Enum(BTreeMap<VariantName, Option<IsoType>>),
@@ -169,7 +171,8 @@ pub struct Struct {
 }
 
 /// What a plugin returns, and the generated files that it needs. The compiler
-/// writes the files of each field that a selection or an added step constructs.
+/// writes the files of each entity, and of each field that a selection or an
+/// added step constructs.
 #[derive(PartialEq)]
 pub struct WithFiles<T, THostLanguage: HostLanguage> {
     pub value: T,
@@ -190,7 +193,7 @@ pub struct PluginFile<THostLanguage: HostLanguage> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PluginExport {
     pub file: PluginFileName,
-    pub name: ConstExportName,
+    pub name: ExportName,
 }
 
 /// A field that a plugin adds to the project. A selection reads it like a
@@ -261,7 +264,7 @@ pub trait ConfiguredPlugin<TProfile: CompilationProfile> {
         db: &IsographDb<TProfile>,
         client: ClientId,
         name: EntityName,
-    ) -> Option<Entity>;
+    ) -> Option<WithFiles<Entity, TProfile::HostLanguage>>;
 
     fn entity_names(&self, db: &IsographDb<TProfile>, client: ClientId) -> Vec<EntityName>;
 
@@ -326,7 +329,7 @@ impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile>
         db: &IsographDb<TProfile>,
         client: ClientId,
         name: EntityName,
-    ) -> Option<Entity> {
+    ) -> Option<WithFiles<Entity, TProfile::HostLanguage>> {
         TPlugin::entity(db, client, self.0.reference(), name)
     }
 
@@ -550,7 +553,20 @@ pub(crate) fn unreadable_plugin_files<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The entity `name` that `plugin` defines.
+/// See `Plugin::entity`.
+#[memo]
+pub(crate) fn plugin_entity_with_files<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    plugin: PluginName,
+    name: EntityName,
+) -> Option<WithFiles<Entity, TProfile::HostLanguage>> {
+    let config = plugin_config(db, plugin).as_ref().ok()?.as_ref()?;
+    config.plugin.entity(db, client, name)
+}
+
+/// The entity `name` that `plugin` defines. A memo, so that an edit of a file
+/// of the entity does not run the readers of the entity again.
 #[memo]
 pub(crate) fn plugin_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -558,8 +574,8 @@ pub(crate) fn plugin_entity<TProfile: CompilationProfile>(
     plugin: PluginName,
     name: EntityName,
 ) -> Option<Entity> {
-    let config = plugin_config(db, plugin).as_ref().ok()?.as_ref()?;
-    config.plugin.entity(db, client, name)
+    let entity = plugin_entity_with_files(db, client, plugin, name).as_ref()?;
+    entity.value.clone().wrap_some()
 }
 
 /// The names of the entities that `plugin` defines.
@@ -887,7 +903,7 @@ pub(crate) fn plugin_entity_type_errors<TProfile: CompilationProfile>(
                     (format!("variant `{variant}({type_})`"), type_).wrap_some()
                 })
                 .collect(),
-            None => Vec::new(),
+            Some(Entity::Opaque(_)) | None => Vec::new(),
         };
         types.into_iter().filter_map(move |(part, type_)| {
             let error = check_type(db, client, Slice::new(), type_).err()??;

@@ -1,5 +1,6 @@
 import type { nominal } from '@isograph/runtime';
 import type { ResponseCache as ResponseCache__entity } from '../data-layer/fetchCache.ts';
+import type { Voice as Voice__entity } from './plugins/test/voice';
 
 export type Assassination = {
   /** The person who shot the president. */
@@ -184,6 +185,7 @@ export type TermRef = {
   readonly kind: 'TermRef.Record';
   readonly value: Term;
 };
+export type Voice = Voice__entity;
 export type Year = number & {
   readonly [nominal]: readonly ['Year'];
 };
