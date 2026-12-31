@@ -165,6 +165,12 @@ function read<V>(
 
 export const value = <T>(value: T) => value;
 
+/** The store has the name of an enum value in the schema. */
+export const enumValue =
+  <T extends { readonly kind: string }>(type: string) =>
+  (value: string) =>
+    ({ kind: `${type}.${value}`, value: null }) as unknown as T;
+
 /** The record of an object without the field `id: ID!`. */
 export const dataId = (link: StoreLink) => link.__link;
 

@@ -1,0 +1,3 @@
+import * as store from './store';
+
+export const Pet$species = /* @__PURE__ */ store.readScalar('Pet', 'species', [], /* @__PURE__ */ store.enumValue<import('../../types').Species>('Species'));

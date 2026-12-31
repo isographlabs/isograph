@@ -16,7 +16,7 @@ use serde_json::json;
 use typescript_artifacts::TypeScriptArtifact;
 
 use crate::schema::{
-    GraphQLType, ObjectField, is_node, is_object_type, name_in_store, object_field, query_type,
+    GraphQLType, ObjectField, TypeKind, is_node, name_in_store, object_field, query_type, type_kind,
 };
 use crate::{
     GraphQLConfig, OutputType, defined_field, import_of_input, input_conversion, output_type,
@@ -101,14 +101,19 @@ impl Request {
     }
 
     /// The file that exports `request`, the function that sends this request.
-    pub(crate) fn file(&self) -> PluginFile<TypeScriptHostLanguage> {
+    pub(crate) fn file<TProfile: CompilationProfile>(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &GraphQLConfig,
+    ) -> PluginFile<TypeScriptHostLanguage> {
         let text = serde_json::Value::from(self.text());
         let object = self.object;
         let normalization_ast = self.normalization_ast();
         let import = import_of_input("../input", !self.variables.is_empty());
         let conversions = self.variables.iter();
         let conversions = conversions
-            .map(|variable| input_conversion(variable.type_.reference()))
+            .map(|variable| input_conversion(db, client, config, variable.type_.reference()))
             .collect::<Vec<_>>()
             .join(", ");
         let content = format!(
@@ -367,11 +372,19 @@ fn linked_selections<TProfile: CompilationProfile>(
     config: &GraphQLConfig,
     name: EntityName,
 ) -> Option<LinkedSelections> {
-    let is_object = is_object_type(db, client, config, name).dereference();
-    is_object.to_option().map(|()| LinkedSelections {
-        object: name_in_store(db, client, config, name),
-        selections: id_selections(db, client, config, name),
-    })
+    match type_kind(db, client, config, name).dereference()? {
+        TypeKind::Object => LinkedSelections {
+            object: name_in_store(db, client, config, name),
+            selections: id_selections(db, client, config, name),
+        }
+        .wrap_some(),
+        TypeKind::BuiltInScalar(_)
+        | TypeKind::CustomScalar
+        | TypeKind::Enum
+        | TypeKind::Interface
+        | TypeKind::Union
+        | TypeKind::InputObject => None,
+    }
 }
 
 /// The field `id` if `object` has it, because it is the key of an object in the

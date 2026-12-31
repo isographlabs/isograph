@@ -1,0 +1,28 @@
+import { sendRequest } from '../fetch';
+import * as input from '../input';
+
+export const request = sendRequest("query ($v0: [Species!]) { pets____species___v_v0: pets(species: $v0) { id species } }", [
+  {
+    "kind": "Linked",
+    "fieldName": "pets",
+    "arguments": [
+      [
+        "species",
+        "v0"
+      ]
+    ],
+    "concreteType": "Pet",
+    "selections": [
+      {
+        "kind": "Scalar",
+        "fieldName": "id",
+        "arguments": []
+      },
+      {
+        "kind": "Scalar",
+        "fieldName": "species",
+        "arguments": []
+      }
+    ]
+  }
+], [/* @__PURE__ */ input.option(/* @__PURE__ */ input.list(input.enumValue))]);

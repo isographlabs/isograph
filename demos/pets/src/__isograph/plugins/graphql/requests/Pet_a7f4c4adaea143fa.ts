@@ -1,6 +1,6 @@
 import { sendRequest } from '../fetch';
 
-export const request = sendRequest("query ($id: ID!) { node____id___v_id: node(id: $id) { ... on Pet { favoritePhrase id nicknames potentialBestFriends { age id name tagline } stats { cuteness intelligence } } } }", [
+export const request = sendRequest("query ($id: ID!) { node____id___v_id: node(id: $id) { ... on Pet { favoritePhrase id nicknames potentialBestFriends { age id name species tagline } stats { cuteness intelligence } } } }", [
   {
     "kind": "Linked",
     "fieldName": "node",
@@ -46,6 +46,11 @@ export const request = sendRequest("query ($id: ID!) { node____id___v_id: node(i
           {
             "kind": "Scalar",
             "fieldName": "name",
+            "arguments": []
+          },
+          {
+            "kind": "Scalar",
+            "fieldName": "species",
             "arguments": []
           },
           {

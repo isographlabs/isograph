@@ -26,9 +26,9 @@ mod schema;
 
 use crate::request::{Request, requests};
 use crate::schema::{
-    GraphQLType, NonNullType, ObjectField, ObjectFieldArgument, has_id, is_object_type,
+    GraphQLType, NonNullType, ObjectField, ObjectFieldArgument, TypeKind, enum_values, has_id,
     name_in_store, object_field, object_field_description, object_field_location, object_fields,
-    object_location, object_names, parsed_schema, query_type, scalar,
+    parsed_schema, query_type, type_definitions, type_kind, type_location,
 };
 
 /// The type of the global `graphqlStore`.
@@ -44,14 +44,15 @@ const DATA_ID: &str = "DataId";
 /// A bundler removes a call with this mark if nothing uses its result.
 const PURE: &str = "/* @__PURE__ */";
 
-/// Reports the syntax errors of a GraphQL schema, and defines each object type
-/// with its fields, and the fields of the query type on `Root`. An object type
-/// with a field `id: ID!` is a struct. Every other one is an opaque type, and
-/// so is the query type. A field reads from the global `graphqlStore`. The
-/// plugin defines only fields whose type is made of built-in scalars or is `T`,
-/// `T!` or `[T!]!`, where `T` is an object type. The types of their arguments
-/// are made of built-in scalars. A selection of another field of the schema is
-/// an error with the type that the plugin does not support.
+/// Reports the syntax errors of a GraphQL schema, and defines its enums, each
+/// object type with its fields, and the fields of the query type on `Root`. An
+/// object type with a field `id: ID!` is a struct. Every other one is an opaque
+/// type, and so is the query type. A field reads from the global
+/// `graphqlStore`. The plugin defines only fields whose type is made of
+/// built-in scalars and enums or is `T`, `T!` or `[T!]!`, where `T` is an object
+/// type. The types of their arguments are made of built-in scalars and enums. A
+/// selection of another field of the schema is an error with the type that the
+/// plugin does not support.
 ///
 /// The plan of each `fn` and the plan of the records of each field that is not
 /// from the plugin start with a step that sends a request, if they construct
@@ -91,23 +92,37 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         name: EntityName,
     ) -> DiagnosticResult<Option<WithFiles<Entity, TypeScriptHostLanguage>>> {
         if name == STORE {
-            opaque(store_file(), STORE).wrap_some()
-        } else if name == FETCH {
-            opaque(fetch_file(), FETCH).wrap_some()
-        } else if *has_id(db, client, config, name) {
-            WithFiles {
-                value: Entity::Struct(Struct {
-                    id: ("id".intern().to(), string_type()).wrap_some(),
-                    members: BTreeMap::new(),
-                }),
-                files: Vec::new(),
-            }
-            .wrap_some()
-        } else if *is_object_type(db, client, config, name) {
-            opaque(store_file(), DATA_ID).wrap_some()
-        } else {
-            None
+            return opaque(store_file(), STORE).wrap_some().wrap_ok();
         }
+        if name == FETCH {
+            return opaque(fetch_file(), FETCH).wrap_some().wrap_ok();
+        }
+        let entity = match type_kind(db, client, config, name).dereference() {
+            Some(TypeKind::Enum) => {
+                let values = enum_values(db, client, config, name);
+                Entity::Enum(values.map(|value| (value, None)).collect())
+            }
+            Some(TypeKind::Object) if *has_id(db, client, config, name) => Entity::Struct(Struct {
+                id: ("id".intern().to(), string_type()).wrap_some(),
+                members: BTreeMap::new(),
+            }),
+            Some(TypeKind::Object) => {
+                return opaque(store_file(), DATA_ID).wrap_some().wrap_ok();
+            }
+            Some(
+                TypeKind::BuiltInScalar(_)
+                | TypeKind::CustomScalar
+                | TypeKind::Interface
+                | TypeKind::Union
+                | TypeKind::InputObject,
+            )
+            | None => return None.wrap_ok(),
+        };
+        WithFiles {
+            value: entity,
+            files: Vec::new(),
+        }
+        .wrap_some()
         .wrap_ok()
     }
 
@@ -116,7 +131,21 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         client: ClientId,
         config: &GraphQLConfig,
     ) -> DiagnosticResult<Vec<EntityName>> {
-        object_names(db, client, config)
+        type_definitions(db, client, config)
+            .map(|(name, _, _)| name)
+            .filter(
+                |name| match type_kind(db, client, config, name.dereference()) {
+                    Some(TypeKind::Enum | TypeKind::Object) => true,
+                    Some(
+                        TypeKind::BuiltInScalar(_)
+                        | TypeKind::CustomScalar
+                        | TypeKind::Interface
+                        | TypeKind::Union
+                        | TypeKind::InputObject,
+                    )
+                    | None => false,
+                },
+            )
             .chain([STORE, FETCH].map(|name| name.intern().to()))
             .collect::<Vec<_>>()
             .wrap_ok()
@@ -204,7 +233,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         config: &GraphQLConfig,
         entity: EntityName,
     ) -> Option<DefinitionLocation> {
-        object_location(db, client, config, entity)
+        type_location(db, client, config, entity)
     }
 
     fn field_location<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -248,7 +277,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         let (additions, files) = requests(db, client, config, plans)?
             .into_iter()
             .map(|(plan, request)| {
-                let file = request.file();
+                let file = request.file(db, client, config);
                 let end = StepIndex(plans[plan.0].nested.len());
                 let steps = [
                     (StepIndex(0), request_step(request, file.export("request"))),
@@ -347,7 +376,7 @@ fn fields_text<TProfile: CompilationProfile>(
             let arguments = field.arguments.iter();
             let arguments = arguments
                 .map(|ObjectFieldArgument { name, type_ }| {
-                    format!("['{name}', {}]", input_conversion(type_))
+                    format!("['{name}', {}]", input_conversion(db, client, config, type_))
                 })
                 .collect::<Vec<_>>()
                 .join(", ");
@@ -482,11 +511,12 @@ fn signature<'a, TProfile: CompilationProfile>(
         .arguments
         .iter()
         .map(|ObjectFieldArgument { name, type_ }| {
-            let input = input_type(type_).map_err(|reason| UnsupportedType {
-                argument: name.dereference().wrap_some(),
-                type_,
-                reason,
-            })?;
+            let input =
+                input_type(db, client, config, type_).map_err(|reason| UnsupportedType {
+                    argument: name.dereference().wrap_some(),
+                    type_,
+                    reason,
+                })?;
             (name.dereference(), input).wrap_ok()
         })
         .collect::<Result<_, _>>()?;
@@ -507,36 +537,89 @@ enum OutputType {
     Record(String),
 }
 
-/// Fails if the plugin does not support the type `name` as the type of a field.
+/// Fails if the type `name` is not in the schema, or if the plugin does not
+/// support it as the type of a field.
 fn output_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     config: &GraphQLConfig,
     name: EntityName,
 ) -> Result<OutputType, UnsupportedReason> {
-    if let Some(entity) = scalar(name) {
-        let type_ = entity.lookup().to_lowercase();
-        OutputType::Value(format!("store.value<{type_}>")).wrap_ok()
-    } else if !is_object_type(db, client, config, name).dereference() {
-        UnsupportedReason::NotSupported.wrap_err()
-    } else if *has_id(db, client, config, name) {
-        OutputType::Record(format!("store.record<import('../../types').{name}>")).wrap_ok()
-    } else {
-        OutputType::Record("store.dataId".to_owned()).wrap_ok()
+    match type_kind(db, client, config, name).dereference() {
+        Some(TypeKind::BuiltInScalar(entity)) => {
+            let type_ = entity.lookup().to_lowercase();
+            OutputType::Value(format!("store.value<{type_}>"))
+        }
+        Some(TypeKind::Enum) => OutputType::Value(format!(
+            "{PURE} store.enumValue<import('../../types').{name}>('{name}')"
+        )),
+        Some(TypeKind::Object) => OutputType::Record(if *has_id(db, client, config, name) {
+            format!("store.record<import('../../types').{name}>")
+        } else {
+            "store.dataId".to_owned()
+        }),
+        Some(
+            TypeKind::CustomScalar | TypeKind::Interface | TypeKind::Union | TypeKind::InputObject,
+        )
+        | None => return UnsupportedReason::NotSupported.wrap_err(),
     }
+    .wrap_ok()
 }
 
 /// Fails if the plugin does not support `type_` as the type of an argument.
-fn input_type(type_: &GraphQLType) -> Result<IsoType, UnsupportedReason> {
-    scalar(type_.named_type())
-        .map(|entity| iso_type(type_, entity))
-        .ok_or(UnsupportedReason::NotSupported)
+fn input_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    type_: &GraphQLType,
+) -> Result<IsoType, UnsupportedReason> {
+    let entity = named_input_type(db, client, config, type_.named_type())?;
+    iso_type(type_, entity).wrap_ok()
+}
+
+/// The type in iso for the type `name`. Fails if the type is not in the schema,
+/// or if the plugin does not support it as the type of an argument.
+fn named_input_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> Result<EntityName, UnsupportedReason> {
+    match type_kind(db, client, config, name).dereference() {
+        Some(TypeKind::BuiltInScalar(entity)) => entity.wrap_ok(),
+        Some(TypeKind::Enum) => name.wrap_ok(),
+        Some(
+            TypeKind::CustomScalar
+            | TypeKind::Object
+            | TypeKind::Interface
+            | TypeKind::Union
+            | TypeKind::InputObject,
+        )
+        | None => UnsupportedReason::NotSupported.wrap_err(),
+    }
 }
 
 /// The function that makes the value that the server receives for an argument
 /// of the type `type_`.
-fn input_conversion(type_: &GraphQLType) -> String {
-    conversion("input", type_, "input.value".to_owned())
+fn input_conversion<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    type_: &GraphQLType,
+) -> String {
+    let convert = match type_kind(db, client, config, type_.named_type()) {
+        Some(TypeKind::Enum) => "input.enumValue",
+        Some(
+            TypeKind::BuiltInScalar(_)
+            | TypeKind::CustomScalar
+            | TypeKind::Object
+            | TypeKind::Interface
+            | TypeKind::Union
+            | TypeKind::InputObject,
+        )
+        | None => "input.value",
+    };
+    conversion("input", type_, convert.to_owned())
 }
 
 /// `type_` in iso, where `entity` is the type in iso for its named type.
@@ -583,10 +666,15 @@ fn object_of_entity<TProfile: CompilationProfile>(
     if entity == *ROOT {
         return query_type(db, client, config).dereference().wrap_some();
     }
-    is_object_type(db, client, config, entity)
-        .dereference()
-        .to_option()
-        .map(|()| entity)
+    match type_kind(db, client, config, entity).dereference()? {
+        TypeKind::Object => entity.wrap_some(),
+        TypeKind::BuiltInScalar(_)
+        | TypeKind::CustomScalar
+        | TypeKind::Enum
+        | TypeKind::Interface
+        | TypeKind::Union
+        | TypeKind::InputObject => None,
+    }
 }
 
 #[cfg(test)]
@@ -769,6 +857,19 @@ mod tests {
                 [at(file, text, name, ":")]
             );
         }
+    }
+
+    #[test]
+    fn an_enum_has_the_values_of_its_extensions() {
+        let mut db = project();
+        write(&mut db, "schema.graphql", "enum Species { CAT }");
+        write(&mut db, "extension.graphql", "extend enum Species { DOG }");
+        let species = "Species".intern().to();
+        let entity = GraphQLPlugin::entity(db.reference(), CLIENT, config().reference(), species)
+            .expect("the plugin has no error")
+            .expect("the schema has the enum");
+        let values = ["CAT", "DOG"].map(|value| (value.intern().to(), None));
+        assert_eq!(entity.value, Entity::Enum(values.into()));
     }
 
     #[test]

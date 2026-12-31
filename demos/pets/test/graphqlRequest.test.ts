@@ -41,25 +41,31 @@ const inputOf = (graphqlFetch: GraphQLFetch) => ({
   },
 });
 
-test('an Option in a variable of a GraphQL request is its value or is left out', () => {
+test('a variable of a GraphQL request is left out for None and has the name of an enum value', () => {
   const graphqlFetch = vi.fn(async () => ({ data: {} }));
   const none = { kind: 'Option.None', value: null };
   const variables = [
     none,
-    { kind: 'Option.Some', value: [{ kind: 'Option.Some', value: 'a' }, none] },
+    {
+      kind: 'Option.Some',
+      value: [
+        { kind: 'Option.Some', value: { kind: 'Species.CAT', value: null } },
+        none,
+      ],
+    },
   ];
   sendRequest(
     '',
     [],
     [
       input.option(input.value),
-      input.option(input.list(input.option(input.value))),
+      input.option(input.list(input.option(input.enumValue))),
     ],
   )({
     self: null,
     parameters: { graphqlStore: createGraphQLStore(), graphqlFetch, variables },
   });
-  expect(graphqlFetch.mock.calls).toStrictEqual([['', { v1: ['a', null] }]]);
+  expect(graphqlFetch.mock.calls).toStrictEqual([['', { v1: ['CAT', null] }]]);
 });
 
 test('a value from the response of another request wakes a field', async () => {

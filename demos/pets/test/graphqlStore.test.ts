@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import * as input from '../src/__isograph/plugins/graphql/input';
 import {
   createGraphQLStore,
+  enumValue,
   getOrInsertRecord,
   getParentRecordKey,
   option,
@@ -59,6 +60,18 @@ test('a nullable field of the GraphQL store is an Option', () => {
     option(value<string>),
   )({ self: '3', parameters: { graphqlStore } });
   expect(readPromise(nickname)).toEqual({ kind: 'Option.None', value: null });
+});
+
+test('an enum value of the GraphQL store is a variant', () => {
+  const graphqlStore = createGraphQLStore();
+  getOrInsertRecord(graphqlStore, pet('1'))['species'] = 'CAT';
+  const species = readScalar(
+    'Pet',
+    'species',
+    [],
+    enumValue('Species'),
+  )({ self: '1', parameters: { graphqlStore } });
+  expect(readPromise(species)).toEqual({ kind: 'Species.CAT', value: null });
 });
 
 test('a nullable link of the GraphQL store is an Option of the object', () => {

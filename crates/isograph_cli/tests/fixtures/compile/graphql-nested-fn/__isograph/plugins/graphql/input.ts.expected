@@ -9,6 +9,10 @@ export type Variant<T> = { readonly kind: string; readonly value: T };
 
 export const value: ConvertInput = (value) => value;
 
+/** The server receives the name of the enum value in the schema. */
+export const enumValue: ConvertInput = (value) =>
+  (value as Variant<unknown>).kind.split('.')[1];
+
 /** The items after an `Option.None` keep their places, so it is `null`. */
 export const list =
   (convert: ConvertInput): ConvertInput =>

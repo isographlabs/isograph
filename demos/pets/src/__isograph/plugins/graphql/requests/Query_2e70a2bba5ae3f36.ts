@@ -1,6 +1,6 @@
 import { sendRequest } from '../fetch';
 
-export const request = sendRequest("query { viewer { id pets { age id name tagline } } }", [
+export const request = sendRequest("query { viewer { id pets { age id name species tagline } } }", [
   {
     "kind": "Linked",
     "fieldName": "viewer",
@@ -31,6 +31,11 @@ export const request = sendRequest("query { viewer { id pets { age id name tagli
           {
             "kind": "Scalar",
             "fieldName": "name",
+            "arguments": []
+          },
+          {
+            "kind": "Scalar",
+            "fieldName": "species",
             "arguments": []
           },
           {
