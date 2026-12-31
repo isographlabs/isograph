@@ -8,6 +8,16 @@ These rules hold for all work. Read the other files when the work needs them, an
 - `mental-model.md` for the language and the types.
 - `pico.md` for a memo, a source, a check or an LSP handler.
 
+## Design
+
+The most important thing in a design is to articulate all of its degrees of freedom comprehensively, and to make sure that the primitives are orthogonal and comprehensive:
+
+- List every choice that is independent of the others, with all of its options, before you recommend one.
+- Orthogonal: each primitive decides exactly one of these choices, and any two can be combined.
+- Comprehensive: the primitives together can express every combination that makes sense. Say which ones they cannot express.
+
+This is about the design. What gets built is still only what the owner asked for.
+
 ## Simple
 
 - Build what the owner asked for and nothing else. No extra rule, special case, option, type or helper.
