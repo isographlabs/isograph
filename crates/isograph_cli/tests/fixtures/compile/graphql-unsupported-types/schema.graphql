@@ -1,0 +1,48 @@
+scalar Time
+
+enum Species {
+  CAT
+  DOG
+}
+
+interface Node {
+  id: ID!
+}
+
+union Animal = Pet | Dog
+
+type Query {
+  time: Time!
+  timeOrNull: Time
+  times: [Time!]!
+  species: Species!
+  speciesOrNull: Species
+  speciesList: [Species!]!
+  node: Node!
+  nodeOrNull: Node
+  nodes: [Node!]!
+  animal: Animal!
+  animalOrNull: Animal
+  animals: [Animal!]!
+  stats: Stats!
+  statsOrNull: Stats
+  statsList: [Stats!]!
+  petsOrNull: [Pet!]
+  petOrNullList: [Pet]!
+  petOrNullListOrNull: [Pet]
+  petLists: [[Pet!]!]!
+  unknown: Unknown!
+  query: Query!
+}
+
+type Pet {
+  id: ID!
+}
+
+type Dog {
+  id: ID!
+}
+
+type Stats {
+  weight: Float!
+}

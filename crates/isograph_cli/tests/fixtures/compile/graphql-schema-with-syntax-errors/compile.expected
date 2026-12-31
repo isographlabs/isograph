@@ -1,0 +1,23 @@
+schema.graphql:7:6: Expected colon (':'), found a name.
+
+type Pet {
+  id ID!
+     ^^
+}
+
+
+schema.graphql:11:6: Expected closing brace ('}'), found end of file.
+
+enum Species {
+  CAT
+     ^
+
+src/page.ts:7:5: `Root.pet` has the type `Pet!`, which the GraphQL plugin does not support yet.
+  field Root.Page {
+    count
+    pet
+    ^^^
+  }
+`)(({ data }) => data);
+
+3 errors

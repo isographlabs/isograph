@@ -1,0 +1,5 @@
+isograph.config.json:1:55: The names of these fields differ only in case: `Pet.Name` by the plugin `graphql`, `Pet.name` by the plugin `graphql`.
+{ "source_files": ["src/**"], "plugins": { "graphql": { "schema": "schema.graphql" } } }
+                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+1 error

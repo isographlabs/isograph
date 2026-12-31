@@ -1,0 +1,56 @@
+src/page.ts:3:14: Field `Root.viewer` is defined more than once. The earlier definition is in the plugin `graphql`.
+// Each declaration has a name that the schema or the plugin has already.
+export const viewer = iso(`
+  field Root.viewer
+             ^^^^^^
+`)(() => null);
+
+
+src/page.ts:7:14: The names of the fields `Root.Viewer` and `Root.viewer` differ only in case. The earlier definition is in the plugin `graphql`.
+
+export const Viewer = iso(`
+  field Root.Viewer
+             ^^^^^^
+`)(() => null);
+
+
+src/page.ts:11:13: Field `Pet.id` is defined more than once. The earlier definition is in the plugin `graphql`.
+
+export const id = iso(`
+  field Pet.id
+            ^^
+`)(() => null);
+
+
+src/page.ts:15:13: Field `Pet.name` is defined more than once. The earlier definition is in the plugin `graphql`.
+
+export const name = iso(`
+  field Pet.name
+            ^^^^
+`)(() => null);
+
+
+src/page.ts:19:10: Entity `Pet` is defined more than once. The earlier definition is in the plugin `graphql`.
+
+iso(`
+  struct Pet {
+         ^^^
+    age: Number
+  }
+
+src/page.ts:25:10: The names of the entities `PET` and `Pet` differ only in case. The earlier definition is in the plugin `graphql`.
+
+iso(`
+  struct PET {
+         ^^^
+    age: Number
+  }
+
+src/page.ts:31:10: Entity `GraphQLStore` is defined more than once. The earlier definition is in the plugin `graphql`.
+
+export const GraphQLStore = iso(`
+  entity GraphQLStore
+         ^^^^^^^^^^^^
+`)<string>();
+
+7 errors

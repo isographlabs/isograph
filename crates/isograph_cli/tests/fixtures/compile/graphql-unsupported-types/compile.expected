@@ -1,0 +1,169 @@
+src/page.ts:5:5: `Root.time` has the type `Time!`, which the GraphQL plugin does not support yet.
+export const Page = iso(`
+  field Root.Page {
+    time
+    ^^^^
+    timeOrNull
+    times
+
+src/page.ts:6:5: `Root.timeOrNull` has the type `Time`, which the GraphQL plugin does not support yet.
+  field Root.Page {
+    time
+    timeOrNull
+    ^^^^^^^^^^
+    times
+    species
+
+src/page.ts:7:5: `Root.times` has the type `[Time!]!`, which the GraphQL plugin does not support yet.
+    time
+    timeOrNull
+    times
+    ^^^^^
+    species
+    speciesOrNull
+
+src/page.ts:8:5: `Root.species` has the type `Species!`, which the GraphQL plugin does not support yet.
+    timeOrNull
+    times
+    species
+    ^^^^^^^
+    speciesOrNull
+    speciesList
+
+src/page.ts:9:5: `Root.speciesOrNull` has the type `Species`, which the GraphQL plugin does not support yet.
+    times
+    species
+    speciesOrNull
+    ^^^^^^^^^^^^^
+    speciesList
+    node
+
+src/page.ts:10:5: `Root.speciesList` has the type `[Species!]!`, which the GraphQL plugin does not support yet.
+    species
+    speciesOrNull
+    speciesList
+    ^^^^^^^^^^^
+    node
+    nodeOrNull
+
+src/page.ts:11:5: `Root.node` has the type `Node!`, which the GraphQL plugin does not support yet.
+    speciesOrNull
+    speciesList
+    node
+    ^^^^
+    nodeOrNull
+    nodes
+
+src/page.ts:12:5: `Root.nodeOrNull` has the type `Node`, which the GraphQL plugin does not support yet.
+    speciesList
+    node
+    nodeOrNull
+    ^^^^^^^^^^
+    nodes
+    animal
+
+src/page.ts:13:5: `Root.nodes` has the type `[Node!]!`, which the GraphQL plugin does not support yet.
+    node
+    nodeOrNull
+    nodes
+    ^^^^^
+    animal
+    animalOrNull
+
+src/page.ts:14:5: `Root.animal` has the type `Animal!`, which the GraphQL plugin does not support yet.
+    nodeOrNull
+    nodes
+    animal
+    ^^^^^^
+    animalOrNull
+    animals
+
+src/page.ts:15:5: `Root.animalOrNull` has the type `Animal`, which the GraphQL plugin does not support yet.
+    nodes
+    animal
+    animalOrNull
+    ^^^^^^^^^^^^
+    animals
+    stats
+
+src/page.ts:16:5: `Root.animals` has the type `[Animal!]!`, which the GraphQL plugin does not support yet.
+    animal
+    animalOrNull
+    animals
+    ^^^^^^^
+    stats
+    statsOrNull
+
+src/page.ts:17:5: `Root.stats` has the type `Stats!`, which the GraphQL plugin does not support yet.
+    animalOrNull
+    animals
+    stats
+    ^^^^^
+    statsOrNull
+    statsList
+
+src/page.ts:18:5: `Root.statsOrNull` has the type `Stats`, which the GraphQL plugin does not support yet.
+    animals
+    stats
+    statsOrNull
+    ^^^^^^^^^^^
+    statsList
+    petsOrNull
+
+src/page.ts:19:5: `Root.statsList` has the type `[Stats!]!`, which the GraphQL plugin does not support yet.
+    stats
+    statsOrNull
+    statsList
+    ^^^^^^^^^
+    petsOrNull
+    petOrNullList
+
+src/page.ts:20:5: `Root.petsOrNull` has the type `[Pet!]`, which the GraphQL plugin does not support yet.
+    statsOrNull
+    statsList
+    petsOrNull
+    ^^^^^^^^^^
+    petOrNullList
+    petOrNullListOrNull
+
+src/page.ts:21:5: `Root.petOrNullList` has the type `[Pet]!`, which the GraphQL plugin does not support yet.
+    statsList
+    petsOrNull
+    petOrNullList
+    ^^^^^^^^^^^^^
+    petOrNullListOrNull
+    petLists
+
+src/page.ts:22:5: `Root.petOrNullListOrNull` has the type `[Pet]`, which the GraphQL plugin does not support yet.
+    petsOrNull
+    petOrNullList
+    petOrNullListOrNull
+    ^^^^^^^^^^^^^^^^^^^
+    petLists
+    unknown
+
+src/page.ts:23:5: `Root.petLists` has the type `[[Pet!]!]!`, which the GraphQL plugin does not support yet.
+    petOrNullList
+    petOrNullListOrNull
+    petLists
+    ^^^^^^^^
+    unknown
+    query
+
+src/page.ts:24:5: `Root.unknown` has the type `Unknown!`, which the GraphQL plugin does not support yet.
+    petOrNullListOrNull
+    petLists
+    unknown
+    ^^^^^^^
+    query
+  }
+
+src/page.ts:25:5: `Root.query` has the type `Query!`, which the GraphQL plugin does not support yet.
+    petLists
+    unknown
+    query
+    ^^^^^
+  }
+`)(({ data }) => data);
+
+21 errors

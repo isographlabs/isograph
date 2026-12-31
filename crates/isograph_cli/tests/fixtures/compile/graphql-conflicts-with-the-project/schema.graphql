@@ -1,0 +1,8 @@
+type Query {
+  viewer: Pet!
+}
+
+type Pet {
+  id: ID!
+  name: String!
+}

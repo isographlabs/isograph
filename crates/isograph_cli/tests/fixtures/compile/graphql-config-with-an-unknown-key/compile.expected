@@ -1,0 +1,5 @@
+isograph.config.json:1:53: The config of the plugin `graphql` is not valid: unknown key `extensions`.
+{"source_files": ["src/**"], "plugins": {"graphql": {"schema": "schema.graphql", "extensions": []}}}
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+1 error

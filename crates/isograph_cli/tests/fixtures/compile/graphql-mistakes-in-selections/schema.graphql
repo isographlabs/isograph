@@ -1,0 +1,16 @@
+type Query {
+  count: Int!
+  viewer: Pet!
+  pet(id: ID!): Pet
+  pets(first: Int): [Pet!]!
+  tags(names: [String!]!): Int
+}
+
+type Mutation {
+  adopt: Int
+}
+
+type Pet {
+  id: ID!
+  name: String!
+}

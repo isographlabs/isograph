@@ -1,0 +1,31 @@
+src/page.ts:4:14: The global `graphqlStore` has the type `GraphQLStore` in `Root.count` and the type `String` in `Root.Page`. A field or a `fn` can reach only one type for each global.
+// type.
+export const Page = iso(`
+  field Root.Page(graphqlStore: String @global) {
+             ^^^^
+    count
+  }
+
+src/page.ts:4:19: A parameter with one of the types.
+// type.
+export const Page = iso(`
+  field Root.Page(graphqlStore: String @global) {
+                  ^^^^^^^^^^^^
+    count
+  }
+
+src/page.ts:9:6: The global `graphqlStore` has the type `GraphQLStore` in `Root.count` and the type `String` in `Root.Page`. A field or a `fn` can reach only one type for each global.
+`)(({ data }) => data);
+
+iso(`fn() => Page`);
+     ^^
+
+src/page.ts:4:19: A parameter with one of the types.
+// type.
+export const Page = iso(`
+  field Root.Page(graphqlStore: String @global) {
+                  ^^^^^^^^^^^^
+    count
+  }
+
+2 errors

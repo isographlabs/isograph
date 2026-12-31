@@ -1,0 +1,5 @@
+isograph.config.json:1:53: The plugin `graphql` needs the file `extension.graphql`, which does not exist.
+{"source_files": ["src/**"], "plugins": {"graphql": {"schema": "schema.graphql", "schema_extensions": ["extension.graphql"]}}}
+                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+1 error

@@ -1,0 +1,11 @@
+type Query {
+  count: Int!
+  pet: Pet!
+}
+
+type Pet {
+  id ID!
+}
+
+enum Species {
+  CAT

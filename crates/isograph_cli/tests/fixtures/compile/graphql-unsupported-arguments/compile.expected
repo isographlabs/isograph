@@ -1,0 +1,81 @@
+src/page.ts:5:5: `Root.time` has an argument `value` of the type `Time!`, which the GraphQL plugin does not support yet.
+export const Page = iso(`
+  field Root.Page {
+    time
+    ^^^^
+    timeOrNull
+    times
+
+src/page.ts:6:5: `Root.timeOrNull` has an argument `value` of the type `Time`, which the GraphQL plugin does not support yet.
+  field Root.Page {
+    time
+    timeOrNull
+    ^^^^^^^^^^
+    times
+    species
+
+src/page.ts:7:5: `Root.times` has an argument `value` of the type `[Time!]!`, which the GraphQL plugin does not support yet.
+    time
+    timeOrNull
+    times
+    ^^^^^
+    species
+    speciesOrNull
+
+src/page.ts:8:5: `Root.species` has an argument `value` of the type `Species!`, which the GraphQL plugin does not support yet.
+    timeOrNull
+    times
+    species
+    ^^^^^^^
+    speciesOrNull
+    speciesList
+
+src/page.ts:9:5: `Root.speciesOrNull` has an argument `value` of the type `Species`, which the GraphQL plugin does not support yet.
+    times
+    species
+    speciesOrNull
+    ^^^^^^^^^^^^^
+    speciesList
+    filter
+
+src/page.ts:10:5: `Root.speciesList` has an argument `value` of the type `[Species!]!`, which the GraphQL plugin does not support yet.
+    species
+    speciesOrNull
+    speciesList
+    ^^^^^^^^^^^
+    filter
+    filterOrNull
+
+src/page.ts:11:5: `Root.filter` has an argument `value` of the type `PetFilter!`, which the GraphQL plugin does not support yet.
+    speciesOrNull
+    speciesList
+    filter
+    ^^^^^^
+    filterOrNull
+    filters
+
+src/page.ts:12:5: `Root.filterOrNull` has an argument `value` of the type `PetFilter`, which the GraphQL plugin does not support yet.
+    speciesList
+    filter
+    filterOrNull
+    ^^^^^^^^^^^^
+    filters
+    second
+
+src/page.ts:13:5: `Root.filters` has an argument `value` of the type `[PetFilter!]!`, which the GraphQL plugin does not support yet.
+    filter
+    filterOrNull
+    filters
+    ^^^^^^^
+    second
+  }
+
+src/page.ts:14:5: `Root.second` has an argument `value` of the type `Time`, which the GraphQL plugin does not support yet.
+    filterOrNull
+    filters
+    second
+    ^^^^^^
+  }
+`)(({ data }) => data);
+
+10 errors

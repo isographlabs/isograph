@@ -1,0 +1,5 @@
+isograph.config.json:1:53: The config of the plugin `graphql` is not valid: missing field `schema`
+{"source_files": ["src/**"], "plugins": {"graphql": {}}}
+                                                    ^^
+
+1 error

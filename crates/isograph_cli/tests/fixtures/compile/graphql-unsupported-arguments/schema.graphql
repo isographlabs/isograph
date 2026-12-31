@@ -1,0 +1,23 @@
+scalar Time
+
+enum Species {
+  CAT
+  DOG
+}
+
+input PetFilter {
+  name: String
+}
+
+type Query {
+  time(value: Time!): Int
+  timeOrNull(value: Time): Int
+  times(value: [Time!]!): Int
+  species(value: Species!): Int
+  speciesOrNull(value: Species): Int
+  speciesList(value: [Species!]!): Int
+  filter(value: PetFilter!): Int
+  filterOrNull(value: PetFilter): Int
+  filters(value: [PetFilter!]!): Int
+  second(first: Int, value: Time): Int
+}

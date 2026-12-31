@@ -1,0 +1,15 @@
+type Query {
+  count: Int!
+}
+
+type Result {
+  id: ID!
+}
+
+type Root {
+  id: ID!
+}
+
+type Unit {
+  notARecord: Int
+}
