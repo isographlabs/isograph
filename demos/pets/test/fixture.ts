@@ -16,7 +16,6 @@ export const fixtures = fileURLToPath(
   ),
 );
 
-/** The file `server.ts` of a fixture. */
 export type Server = {
   readonly rootValue: unknown;
   /**
@@ -29,7 +28,6 @@ export type Server = {
 export const loadServer = (fixture: string): Promise<Server> =>
   import(`${fixtures}${fixture}/server.ts`);
 
-/** The name of the folder of a top-level `fn` in `loadables`. */
 export const loadableFolder = (fn: string) =>
   createHash('sha256').update(fn).digest('hex').slice(0, 16);
 
@@ -41,7 +39,6 @@ type Fn = (
   ...args: ReadonlyArray<unknown>
 ) => ItemCleanupPair<unknown>;
 
-/** The function of the top-level `fn` with this text. */
 export async function loadFn(fixture: string, fn: string): Promise<Fn> {
   const file = `loadables/${loadableFolder(fn)}/loadable`;
   const loadable = await import(`${fixtures}${fixture}/__isograph/${file}`);
@@ -50,7 +47,6 @@ export async function loadFn(fixture: string, fn: string): Promise<Fn> {
 
 const readJson = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
 
-/** A `graphqlFetch` that runs each query against the schema of the fixture. */
 export function createServer(fixture: string, rootValue: unknown) {
   const read = (file: string) =>
     readFileSync(`${fixtures}${fixture}/${file}`, 'utf8');
@@ -67,7 +63,6 @@ export function createServer(fixture: string, rootValue: unknown) {
   };
 }
 
-/** A new store, and a function that returns everything in it by its name. */
 export async function createStore(fixture: string) {
   const store: { readonly createGraphQLStore: () => GraphQLStore } =
     await import(`${fixtures}${fixture}/__isograph/plugins/graphql/store`);
@@ -93,7 +88,6 @@ export async function createStore(fixture: string) {
   return { graphqlStore, contents };
 }
 
-/** `inspect` prints `text` without quotes. */
 class Word {
   constructor(readonly text: string) {}
   [inspect.custom]() {
@@ -104,10 +98,6 @@ class Word {
 export const waits = new Word('waits');
 export const throws = (error: unknown) => new Word(`throws ${String(error)}`);
 
-/**
- * What `value` contains now, without its cells and promises. `showFn` returns
- * what replaces the nested `fn` with this key.
- */
 export function show(
   value: unknown,
   showFn: (key: string, fn: Function) => unknown = (_, fn) => fn,

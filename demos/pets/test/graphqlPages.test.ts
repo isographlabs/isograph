@@ -27,17 +27,14 @@ const henry: Pet = { id: '3', name: 'Henry', age: 4 };
 
 const some = (value: unknown) => ({ kind: 'Option.Some', value });
 
-/** What the home page shows for these pets. */
 const names = (...pets: ReadonlyArray<Pet>) => ({
   pets: pets.map(({ id, name }) => ({ id, PetCard: { name } })),
 });
 
-/** What the page with the ages shows for these pets. */
 const ages = (...pets: ReadonlyArray<Pet>) => ({
   pets: pets.map(({ id, age }) => ({ id, age: some(age) })),
 });
 
-/** What the page of a pet shows. */
 const petPage = ({ name, friend }: Pet) => ({
   pet: {
     Some: {
@@ -50,13 +47,10 @@ const petPage = ({ name, friend }: Pet) => ({
   },
 });
 
-/** A store and its requests, which the test answers one by one. */
 async function createApp() {
   const { graphqlStore } = await createStore(fixture);
   const requests: Array<{
-    /** Answers as a server with this data does. */
     readonly answer: (rootValue: unknown) => Promise<void>;
-    /** Answers with this body. */
     readonly answerWith: (body: unknown) => Promise<void>;
     readonly fail: (error: unknown) => Promise<void>;
   }> = [];
@@ -79,7 +73,6 @@ async function createApp() {
       });
     });
   return {
-    /** Calls a top-level `fn` and returns its page, cleanup and request. */
     open: async (fn: string, ...args: ReadonlyArray<unknown>) => {
       const call = await loadFn(fixture, fn);
       const [page, dispose] = call({ graphqlStore, graphqlFetch }, ...args);
@@ -89,7 +82,6 @@ async function createApp() {
   };
 }
 
-/** The nested `fn` of the page of a pet. */
 function loadAgeOf(page: unknown) {
   const { pet } = show(page) as {
     readonly pet: {
@@ -225,7 +217,6 @@ describe('the store before the page opens', () => {
 });
 
 describe('changes of a page', () => {
-  /** The cell of `pets` on the home page. */
   const petsOf = (page: unknown) =>
     (page as ReadonlyCell<{ readonly pets: ReadonlyCell<unknown> }>).getUnsafe()
       .pets;

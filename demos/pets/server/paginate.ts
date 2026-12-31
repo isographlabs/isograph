@@ -15,7 +15,6 @@ type Page<T> = {
   };
 };
 
-/** The cursor of an item is its ID. */
 export function paginate<T extends { readonly id: string }>(
   items: ReadonlyArray<T>,
   { first, after }: PageArguments,
@@ -41,7 +40,6 @@ export function paginate<T extends { readonly id: string }>(
   };
 }
 
-/** A limit of `null` returns all items after the skipped ones. */
 export function slice<T>(
   items: ReadonlyArray<T>,
   skip: number,

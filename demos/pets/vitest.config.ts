@@ -8,10 +8,6 @@ import viteConfig from './vite.config';
 const crates = fileURLToPath(new URL('../../crates/', import.meta.url));
 const fixtures = `${crates}isograph_cli/tests/fixtures/compile/`;
 
-/**
- * Loads a generated file of a compile fixture, such as `loadable.ts`, from
- * `loadable.ts.expected`.
- */
 const compileFixtures: Plugin = {
   name: 'compile-fixtures',
   enforce: 'pre',

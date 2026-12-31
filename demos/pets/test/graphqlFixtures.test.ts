@@ -38,7 +38,6 @@ test.each(cases)('%s', async (fixture) => {
 const text = (value: unknown) =>
   inspect(value, { depth: Infinity, breakLength: 80 });
 
-/** What two calls of `fn` with the same store do. */
 async function run(fixture: string, { rootValue, args }: Server, fn: string) {
   const call = await loadFn(fixture, fn);
   const fetch = createServer(fixture, rootValue);
@@ -71,7 +70,6 @@ async function run(fixture: string, { rootValue, args }: Server, fn: string) {
     const before = withoutCalls();
     await allResponses();
 
-    // Calls each nested `fn`, also those in the value of another call.
     const calls = new Map<Function, { readonly value: unknown }>();
     let next: readonly [string, Function] | null = null;
     const showFn = (key: string, fn: Function) => {

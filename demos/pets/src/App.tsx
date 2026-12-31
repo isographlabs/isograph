@@ -27,7 +27,6 @@ function load(petId: string | undefined) {
       );
 }
 
-/** `#/pets/pet-1` is the page of a pet. Each other address is the home page. */
 function loadAddress() {
   const { hash } = window.location;
   const [Page, cleanup] = load(/^#\/pets\/(.+)$/.exec(hash)?.[1]);
