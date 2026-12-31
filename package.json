@@ -13,7 +13,7 @@
     "vitest": "^2.1.2"
   },
   "scripts": {
-    "watch": "bacon -j build",
+    "watch": "./scripts/watch.sh",
     "check-rs": "bacon -j check",
     "check-cli-rs": "bacon -j check-cli",
     "build-compiler": "cargo build --color=always",

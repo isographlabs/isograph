@@ -25,7 +25,7 @@ git config core.hooksPath "$(git rev-parse --show-toplevel)/githooks"
 
 The hooks check the formatting and run fast lints.
 
-## Build after each change
+## Build after each change, and run the demos
 
 ```sh
 pnpm watch
@@ -36,6 +36,11 @@ This command builds the compiler, the libraries and the VS Code extension, and b
 After each successful build of the compiler, `pnpm watch` restarts the daemon of the presidents demo if that daemon is running. For another project, run `isograph restart` yourself. A command of the new build reports an error when it finds a daemon of the old build.
 
 `pnpm watch` does not build the [Babel plugin](#the-babel-plugin).
+
+It also runs the servers of both demos until you quit it:
+
+- The presidents demo is at `http://localhost:5173/`, or at the next free port. The server writes the address to `target/watch/presidents.log`.
+- The GraphQL server of the pets demo is at `http://localhost:4100/graphql`. In a browser, this is a page for queries. Its output is in `target/watch/pets.log`.
 
 ## The compiler
 
