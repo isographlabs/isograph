@@ -59,13 +59,14 @@ The reviewer lists everything that the diff adds, says why each thing is needed,
 
 ## Demo
 
-The demo has as little logic as possible. The simulated server is a map from URL to response, and only pagination has code.
+`pnpm watch` starts everything, also the servers of all demos. The demo has as little logic as possible. The simulated server is a map from URL to response, and only pagination has code.
 
 ## The computer
 
 - At most six subagents. Two builds at a time on mains power, one on battery. Build with the `cargo` of `~/code/pico/plan-iso/scripts/limited_cargo.py`.
 - Never commit, edit or build in `~/code/i2`. The owner works there. Use a worktree in `~/code/i2-worktrees`, and remove it afterwards.
-- A shell call is one plain command, or a few joined by `&&` or `;`, with absolute paths. No variables, `$(...)`, loops, heredocs, `sed -i`, `xargs` or inline Python. Anything else is a Python script in the scratch folder. Tell every subagent.
+- A shell call is one plain command, or a few joined by `&&` or `;`, with absolute paths. No variables, `$(...)`, loops, heredocs, `sed -i` or `xargs`. Anything else is a TypeScript script in the git-ignored `target` folder of a worktree, run with `node`. Tell every subagent.
+- No Python file, also not a temporary one. Do not bring a new language into this repository.
 - No benchmarks unless the owner asks.
 
 ## Terms
