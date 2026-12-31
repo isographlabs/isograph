@@ -101,4 +101,10 @@ The fields that a project declares itself have two kinds:
 
 ## Comments
 
-A comment line is at most 80 columns wide. A comment does not say what the code says.
+By default, code has no comments. Write one only for a fact that the code cannot show and without which a reader would break something. If a better name or type can say it, change that instead. These comments are useless, so delete them:
+
+- One that repeats a name, a type or a signature in words, such as `/** The type and the ID of an object. */` above `StoreLink`, or "`None` if there is none".
+- One that explains a common idiom, such as why an object is created with `Object.create(null)`.
+- One that describes how the function works, or what its callers do with the result.
+
+The API for plugins is the exception: the trait `Plugin` and its types have `///` comments. A comment line is at most 80 columns wide.
