@@ -1,1 +1,9 @@
-0 errors
+schema.graphql:8:3: A query has no end, because the selection set of `Pet.owner` contains itself.
+  id: ID!
+  name: String!
+  owner: Person!
+  ^^^^^
+}
+
+
+1 error

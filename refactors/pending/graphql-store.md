@@ -305,6 +305,14 @@ query { count pets { id name } }
 ```
 
 - An enum other than `Option` around a GraphQL object, such as `enum Found { Pet(Pet), Nothing }`, has this error too, if a GraphQL field is selected inside it. `Root` and the query type can be inside such an enum, because their fields need no ID. The built-in `Result<Pet, String>` has the same error.
+- If a link leads back to a plan that contains it in the same request, the query has no end, and `additions` returns an error. For `field Pet.PetCard { name, potentialBestFriends { PetCard } }`, the error is at the name `potentialBestFriends` in the schema:
+
+```text
+A query has no end, because the selection set of `Pet.potentialBestFriends` contains itself.
+```
+
+- The error does not contain the component that selects itself, because a plan has the fields of all components together.
+- A cycle through a nested `fn` or through a field that is not from the plugin is no error. For another object, a new request starts there, and each request has an end. The fields of a plan on `Root` are in the query once.
 
 ```rust
 // crates/graphql_plugin/src/request.rs
@@ -392,11 +400,9 @@ export const request = sendRequest(
 
 ## What is not built
 
-If a component contains itself through a link, such as `field Person.Tree { name, friend { Tree } }`, the query covers one level. It has the fields of the person, and only the ID of the friend. The compiler reports no error, and the `name` of the friend stays suspended until another response has its value.
+These parts do not exist:
 
-These parts do not exist either:
-
-- An end for objects that lead back to themselves. If the store has a person whose `friend` is the same person, the runtime constructs `Tree` again and again, and the page throws a `RangeError`.
+- An end for objects that lead back to themselves through a field that is not from the plugin. In `field Pet.Tree { name, neighbor { Tree } }`, if the function of `neighbor` returns the same pet, the runtime constructs `Tree` again and again during the call of the `fn`. Each time it sends a request, until the call throws a `RangeError`.
 - Fields whose type is a union, an interface, an enum or a custom scalar, or a list of them.
 - Garbage collection of the store.
 - Mutations and subscriptions.

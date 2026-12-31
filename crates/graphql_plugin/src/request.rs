@@ -7,7 +7,7 @@ use intern::string_key::Intern;
 use iso_types::OPTION;
 use isograph_compiler::{
     ArgumentValue, ClientId, CompilationProfile, ExecutionPlanStep, FieldOwner, IsographDb,
-    LoadablePlanKey, LocalOrGlobal, PlanIndex, PlanStep, PluginFile, ReachedPlan, SelectableKey,
+    LocalOrGlobal, PlanIndex, PlanStep, PluginFile, ReachedPlan, SelectableKey,
     selectable_definition_locations, written_field_name,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
@@ -273,6 +273,7 @@ pub(crate) fn requests<TProfile: CompilationProfile<HostLanguage = TypeScriptHos
         config,
         plans,
         path: Vec::new(),
+        links: Vec::new(),
         request: Request {
             query_type,
             variables: Vec::new(),
@@ -367,7 +368,8 @@ struct RequestBuilder<'a, TProfile: CompilationProfile> {
     client: ClientId,
     config: &'a GraphQLConfig,
     plans: &'a [ReachedPlan],
-    path: Vec<&'a LoadablePlanKey>,
+    path: Vec<PlanIndex>,
+    links: Vec<PlanIndex>,
     request: Request,
 }
 
@@ -443,18 +445,19 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         ().wrap_ok()
     }
 
+    /// A variant can lead back to a plan in the path.
     fn select(
         &mut self,
         plan: PlanIndex,
         is_selected: &dyn Fn(EntityName) -> bool,
         mutable_selections: &mut Selections,
     ) -> DiagnosticResult<()> {
-        let plan = self.plans[plan.0].reference();
-        if self.path.contains(&plan.key.reference()) {
+        if self.path.contains(&plan) {
             return ().wrap_ok();
         }
-        self.path.push(plan.key.reference());
-        plan.steps(self.db, self.client)?
+        self.path.push(plan);
+        self.plans[plan.0]
+            .steps(self.db, self.client)?
             .try_for_each(|(step, nested)| match (step, nested) {
                 (PlanStep::Field(step), nested) => {
                     self.select_field(step, nested, is_selected, mutable_selections)
@@ -509,7 +512,19 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         if let (Some(object), Some(link)) = (linked, selected) {
             self.select_id(object, &mut link.selections);
             if let Some(nested) = nested {
+                if self.links.contains(&nested) {
+                    let location = field_location(self.db, self.client, step.field);
+                    let field = written_field_name(self.db, self.client, step.field);
+                    let message = format!(
+                        "A query has no end, because the selection set of `{field}` contains itself."
+                    );
+                    return Diagnostic::new(message, location).wrap_err();
+                }
+                self.links.push(nested);
+                let path = std::mem::take(&mut self.path);
                 self.select(nested, &|_| true, &mut link.selections)?;
+                self.path = path;
+                self.links.pop();
             }
         }
         ().wrap_ok()
