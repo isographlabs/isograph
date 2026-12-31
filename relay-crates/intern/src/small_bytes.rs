@@ -28,29 +28,23 @@ const SMALL_MAX_LEN: usize = 3 * size_of::<usize>() - 2;
 #[serde(from = "serde_bytes::ByteBuf")]
 #[serde(into = "serde_bytes::ByteBuf")]
 pub enum SmallBytes {
-    Small(InlineBytes),
+    Small { len: u8, bytes: [u8; SMALL_MAX_LEN] },
     Large(Box<[u8]>),
-}
-
-#[derive(Eq, PartialEq, Clone)]
-pub struct InlineBytes {
-    len: u8,
-    bytes: [u8; SMALL_MAX_LEN],
 }
 
 use SmallBytes::{Large, Small};
 
 impl SmallBytes {
     pub const fn empty() -> SmallBytes {
-        Small(InlineBytes {
+        Small {
             len: 0,
             bytes: [0; SMALL_MAX_LEN],
-        })
+        }
     }
 
     pub fn len(&self) -> usize {
         match self {
-            Small(inline) => inline.len as usize,
+            Small { len, .. } => *len as usize,
             Large(b) => b.len(),
         }
     }
@@ -65,7 +59,7 @@ impl Debug for SmallBytes {
         let s: String =
             String::from_utf8(self.iter().map(|b| escape_default(*b)).flatten().collect()).unwrap();
         match self {
-            Small(inline) => write!(f, "Small{{len:{},bytes:b\"{}\"}}", inline.len, s),
+            Small { len, .. } => write!(f, "Small{{len:{},bytes:b\"{}\"}}", *len, s),
             Large(_) => write!(f, "Large(b\"{}\")", s),
         }
     }
@@ -79,10 +73,10 @@ fn make_small(b: &[u8]) -> Option<SmallBytes> {
     if l <= SMALL_MAX_LEN {
         let mut bytes = [0; SMALL_MAX_LEN];
         bytes[0..l].copy_from_slice(b);
-        Some(Small(InlineBytes {
+        Some(Small {
             len: l as u8,
             bytes,
-        }))
+        })
     } else {
         None
     }
@@ -92,7 +86,7 @@ impl Deref for SmallBytes {
     type Target = [u8];
     fn deref(&self) -> &[u8] {
         match self {
-            Small(InlineBytes { len, bytes }) => &bytes[0..*len as usize],
+            Small { len, bytes } => &bytes[0..*len as usize],
             Large(b) => b,
         }
     }
@@ -171,7 +165,7 @@ impl From<serde_bytes::ByteBuf> for SmallBytes {
 impl From<SmallBytes> for serde_bytes::ByteBuf {
     fn from(sb: SmallBytes) -> Self {
         let v: Vec<u8> = match sb {
-            Small(InlineBytes { len, bytes }) => (&bytes[0..len as usize]).into(),
+            Small { len, bytes } => (&bytes[0..len as usize]).into(),
             Large(b) => b.into(),
         };
         serde_bytes::ByteBuf::from(v)
