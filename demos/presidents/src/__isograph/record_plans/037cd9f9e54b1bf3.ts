@@ -8,7 +8,7 @@ import type {
 import { readFields } from '@isograph/runtime';
 import { TimelinePage as Root__TimelinePage__resolver } from '../../application/pages/TimelinePage.tsx';
 import { presidentsConnection as Root__presidentsConnection__resolver } from '../../data-layer/fields.ts';
-import { log as every_type__log__resolver } from '../plugins/test/log';
+import { log } from '../plugins/test/log';
 import record_plan__10715c468e6552f6 from './10715c468e6552f6';
 import record_plan__ad5f7b07d8bd6b93 from './ad5f7b07d8bd6b93';
 
@@ -17,7 +17,7 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructDisposableOpaqueField',
-      field: every_type__log__resolver,
+      field: log,
       selfKey: null,
       args: [
         [
@@ -109,7 +109,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructDisposableOpaqueField',
-      field: every_type__log__resolver,
+      field: log,
       selfKey: null,
       args: [
         [

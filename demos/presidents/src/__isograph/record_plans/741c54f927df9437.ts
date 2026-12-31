@@ -12,7 +12,7 @@ import {
   neighbor as Root__neighbor__resolver,
   term as Root__term__resolver,
 } from '../../data-layer/fields.ts';
-import { log as every_type__log__resolver } from '../plugins/test/log';
+import { log } from '../plugins/test/log';
 import record_plan__57b811a01dcc1b0c from './57b811a01dcc1b0c';
 import record_plan__d581e110912f8a17 from './d581e110912f8a17';
 import record_plan__f403e0399cb763cf from './f403e0399cb763cf';
@@ -22,7 +22,7 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructDisposableOpaqueField',
-      field: every_type__log__resolver,
+      field: log,
       selfKey: null,
       args: [
         [
@@ -206,7 +206,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructDisposableOpaqueField',
-      field: every_type__log__resolver,
+      field: log,
       selfKey: null,
       args: [
         [

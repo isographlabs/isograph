@@ -20,8 +20,7 @@ use crate::field_declaration::{
 use crate::globals::{declared_globals, field_globals};
 use crate::loadable_step::{LoadablePlanKey, LoadableStep};
 use crate::record_plan_key::{Reader, RecordPlanKey};
-use crate::schema::SelectableKind;
-use crate::selectable_definition::{field_argument_names, field_directive_set, selectable_kind};
+use crate::selectable_definition::{field_argument_names, field_directive_set};
 use crate::validation::SelectableKey;
 use crate::{
     ClientId, CompilationProfile, IsographDb, NestedSelectionSet, SelectableDeclarationDirectiveSet,
@@ -195,7 +194,7 @@ pub fn loadable_record_plan_key<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-fn global_value(name: VariableName) -> (VariableName, ArgumentValue<LocalOrGlobal>) {
+pub fn global_value(name: VariableName) -> (VariableName, ArgumentValue<LocalOrGlobal>) {
     (name, ArgumentValue::Variable(LocalOrGlobal::Global(name)))
 }
 
@@ -837,34 +836,6 @@ pub fn reached_plans<TProfile: CompilationProfile>(
         walked += 1;
     }
     plans.wrap_ok()
-}
-
-/// The step that constructs `field`. `arguments` has one value for each
-/// parameter that is not a global, in order. If `field` has a `to`, the value of
-/// the step is that of a selection without a selection set.
-pub fn field_step<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    field: SelectableKey,
-    arguments: Vec<ArgumentValue<LocalOrGlobal>>,
-) -> DiagnosticResult<PlanStep> {
-    let target = match selectable_kind(db, client, field).clone_err()? {
-        SelectableKind::Opaque => ExecutionPlanStepTarget::Opaque,
-        SelectableKind::To(_) => {
-            ExecutionPlanStepTarget::To(RecordPlanKey::new(db, BTreeSet::from([None])))
-        }
-    };
-    PlanStep::Field(ExecutionPlanStep {
-        field,
-        self_key: self_key(db, client, field)?,
-        arguments,
-        directive_set: field_directive_set(db, client, field)
-            .clone_err()?
-            .dereference(),
-        data: None,
-        target,
-    })
-    .wrap_ok()
 }
 
 /// The key of the record that the function of `field` receives as `self`.

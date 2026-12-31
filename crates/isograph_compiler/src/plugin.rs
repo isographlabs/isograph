@@ -9,8 +9,7 @@ use common_lang_types::{
 };
 use indexmap::set::Slice;
 use iso_types::IsoType;
-use iso_value_check::ConstructorShape;
-use pico::MemoRef;
+use iso_value_check::{ArgumentValue, ConstructorShape};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use serde::de::DeserializeOwned;
@@ -24,7 +23,7 @@ use crate::resolve_selection::definitions_on;
 use crate::selectable_definition::{SelectableDefinitionId, type_parameters_in};
 use crate::{
     ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, LoadablePlanKey,
-    ParameterSource, PlanIndex, PlanStep, SelectableDeclarationDirectiveSet, StepIndex,
+    LocalOrGlobal, ParameterSource, PlanIndex, SelectableDeclarationDirectiveSet, StepIndex,
     entity_names,
 };
 
@@ -116,8 +115,9 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     }
 
     /// The steps that the plugin adds to the plan `root` and to the plans that
-    /// it reaches. The compiler calls this function once for each distinct plan
-    /// of a `fn`, also of a `fn` in a selection set.
+    /// it reaches, and the files that they need. The compiler calls this
+    /// function once for each distinct plan of a `fn`, also of a `fn` in a
+    /// selection set.
     ///
     /// `reached_plans` returns these plans, and `ReachedPlan::steps` the steps of
     /// one of them, both without the steps of any plugin.
@@ -126,8 +126,12 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         client: ClientId,
         config: &Self::Config,
         root: &LoadablePlanKey,
-    ) -> DiagnosticResult<Vec<Addition>> {
-        Vec::new().wrap_ok()
+    ) -> DiagnosticResult<WithFiles<Vec<Addition>, THostLanguage>> {
+        WithFiles {
+            value: Vec::new(),
+            files: Vec::new(),
+        }
+        .wrap_ok()
     }
 }
 
@@ -135,21 +139,36 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
 /// `index` run in the order of the plugins, and those of one plugin in the
 /// order of its list.
 ///
-/// The compile fails if a step constructs a field that is not defined, has the
-/// wrong number of arguments, or needs a global that has another type in the
-/// same `fn`. The compiler does not check the types of the arguments.
-///
 /// The steps, the selection sets and the captured values of the plan read the
-/// same values as without the new step. Each `ValueIndex` in `step` is the
-/// position of a value in the plan without the steps of any plugin. The value
-/// of a `fn` does not change either.
+/// same values as without the new step. The value of a `fn` does not change
+/// either.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Addition {
     /// The plan that gets the new step.
     pub plan: PlanIndex,
     /// The new step runs before the step at this index of the plan. It runs last
     /// if there is no such step.
     pub index: StepIndex,
-    pub step: PlanStep,
+    pub step: PluginStep,
+}
+
+/// A step that calls a function of a plugin with the record of the plan. The
+/// compiler checks neither the types of the arguments nor whether the types of
+/// the globals exist.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PluginStep {
+    pub function: PluginExport,
+    /// `Disposable` if the function returns a value and its cleanup, like the
+    /// function of a field with `@disposable`.
+    pub directive_set: SelectableDeclarationDirectiveSet,
+    /// A global in an argument has to be in `globals`, unless a selected field
+    /// already needs it.
+    pub arguments: BTreeMap<VariableName, ArgumentValue<LocalOrGlobal>>,
+    /// The function receives each of them like an argument. The app has to pass
+    /// them to each `fn` literal whose plan has the step or contains a `fn`
+    /// whose plan has it. The compile fails if one of them has another type in
+    /// the same `fn`.
+    pub globals: BTreeMap<VariableName, IsoType>,
 }
 
 /// An entity that a plugin adds to the project.
@@ -171,8 +190,8 @@ pub struct Struct {
 }
 
 /// What a plugin returns, and the generated files that it needs. The compiler
-/// writes the files of each entity, and of each field that a selection or an
-/// added step constructs.
+/// writes the files of each entity, of each selected field and of each plan of
+/// a `fn`.
 #[derive(PartialEq)]
 pub struct WithFiles<T, THostLanguage: HostLanguage> {
     pub value: T,
@@ -190,7 +209,7 @@ pub struct PluginFile<THostLanguage: HostLanguage> {
 }
 
 /// One export of a file of the plugin.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PluginExport {
     pub file: PluginFileName,
     pub name: ExportName,
@@ -237,7 +256,7 @@ pub struct PluginKeyId {
     pub entity: EntityName,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ExportOfPlugin {
     pub plugin: PluginName,
     pub export: PluginExport,
@@ -295,7 +314,7 @@ pub trait ConfiguredPlugin<TProfile: CompilationProfile> {
         db: &IsographDb<TProfile>,
         client: ClientId,
         root: &LoadablePlanKey,
-    ) -> DiagnosticResult<Vec<Addition>>;
+    ) -> DiagnosticResult<WithFiles<Vec<Addition>, TProfile::HostLanguage>>;
 }
 
 impl<TPlugin: Plugin<TProfile::HostLanguage> + 'static, TProfile: CompilationProfile>
@@ -370,7 +389,7 @@ impl<TPlugin: Plugin<TProfile::HostLanguage>, TProfile: CompilationProfile>
         db: &IsographDb<TProfile>,
         client: ClientId,
         root: &LoadablePlanKey,
-    ) -> DiagnosticResult<Vec<Addition>> {
+    ) -> DiagnosticResult<WithFiles<Vec<Addition>, TProfile::HostLanguage>> {
         TPlugin::additions(db, client, self.0.reference(), root)
     }
 }
@@ -718,15 +737,33 @@ fn entity_of_plugin<TProfile: CompilationProfile>(
     }
 }
 
-/// An `Addition` whose step several memos share.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AddedStep {
-    pub plan: PlanIndex,
-    pub index: StepIndex,
-    pub step: MemoRef<PlanStep>,
+    pub plugin: PluginName,
+    pub addition: Addition,
 }
 
 /// See `Plugin::additions`.
+#[memo]
+fn plugin_additions_with_files<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    plugin: PluginName,
+    root: LoadablePlanKey,
+) -> DiagnosticResult<WithFiles<Vec<Addition>, TProfile::HostLanguage>> {
+    let Ok(Some(config)) = plugin_config(db, plugin) else {
+        return WithFiles {
+            value: Vec::new(),
+            files: Vec::new(),
+        }
+        .wrap_ok();
+    };
+    config.plugin.additions(db, client, root.reference())
+}
+
+/// The steps that `plugin` adds to the plan `root` and to the plans that it
+/// reaches. A memo, so that an edit of a file that they need does not run the
+/// readers of the steps again.
 #[memo]
 fn plugin_additions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -734,33 +771,41 @@ fn plugin_additions<TProfile: CompilationProfile>(
     plugin: PluginName,
     root: LoadablePlanKey,
 ) -> DiagnosticResult<Vec<AddedStep>> {
-    let Ok(Some(config)) = plugin_config(db, plugin) else {
-        return Vec::new().wrap_ok();
-    };
-    config
-        .plugin
-        .additions(db, client, root.reference())?
-        .into_iter()
-        .map(|Addition { plan, index, step }| AddedStep {
-            plan,
-            index,
-            step: pico::intern_value(db, step),
-        })
+    let additions = plugin_additions_with_files(db, client, plugin, root).clone_err()?;
+    let additions = additions.value.iter().cloned();
+    additions
+        .map(|addition| AddedStep { plugin, addition })
         .collect::<Vec<_>>()
         .wrap_ok()
 }
 
 /// The additions of all plugins, in the order of the plugins. See
 /// `Plugin::additions`.
-pub fn additions<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
+pub fn additions<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
     client: ClientId,
     root: &LoadablePlanKey,
-) -> DiagnosticResult<impl Iterator<Item = AddedStep>> {
+) -> DiagnosticResult<impl Iterator<Item = &'db AddedStep>> {
     plugin_names(db)
         .map(|plugin| plugin_additions(db, client, plugin, root.clone()).clone_err())
         .collect::<DiagnosticResult<Vec<_>>>()
-        .map(|additions| additions.into_iter().flatten().copied())
+        .map(|additions| additions.into_iter().flatten())
+}
+
+/// The files that each plugin returns with its additions to `root`.
+pub fn addition_files<'db, TProfile: CompilationProfile>(
+    db: &'db IsographDb<TProfile>,
+    client: ClientId,
+    root: &LoadablePlanKey,
+) -> DiagnosticResult<impl Iterator<Item = (PluginName, &'db [PluginFile<TProfile::HostLanguage>])>>
+{
+    plugin_names(db)
+        .map(|plugin| {
+            let additions = plugin_additions_with_files(db, client, plugin, root.clone());
+            (plugin, additions.clone_err()?.files.as_slice()).wrap_ok()
+        })
+        .collect::<DiagnosticResult<Vec<_>>>()
+        .map(Vec::into_iter)
 }
 
 fn plugins_text(plugins: &BTreeSet<PluginName>) -> String {

@@ -51,7 +51,7 @@ fn globals_among<'a, TProfile: CompilationProfile>(
 /// The globals that the parameters of `field` and of each `fn` in its selection
 /// set declare. Empty for a field that nothing defines.
 #[memo]
-pub fn field_globals<TProfile: CompilationProfile>(
+pub(crate) fn field_globals<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,

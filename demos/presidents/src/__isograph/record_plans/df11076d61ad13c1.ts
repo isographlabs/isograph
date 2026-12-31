@@ -7,7 +7,7 @@ import type {
 import { readFields } from '@isograph/runtime';
 import { MountRushmorePage as Root__MountRushmorePage__resolver } from '../../application/pages/MountRushmorePage.tsx';
 import { term as Root__term__resolver } from '../../data-layer/fields.ts';
-import { log as every_type__log__resolver } from '../plugins/test/log';
+import { log as every_type__log__resolver, log } from '../plugins/test/log';
 import {
   sillyPet as Root__sillyPet__resolver,
   silly as Root__silly__resolver,
@@ -24,7 +24,7 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructDisposableOpaqueField',
-      field: every_type__log__resolver,
+      field: log,
       selfKey: null,
       args: [
         [
@@ -198,7 +198,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructDisposableOpaqueField',
-      field: every_type__log__resolver,
+      field: log,
       selfKey: null,
       args: [
         [

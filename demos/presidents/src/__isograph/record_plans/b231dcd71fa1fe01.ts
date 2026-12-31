@@ -8,7 +8,7 @@ import type {
 import { readFields } from '@isograph/runtime';
 import { LineagePage as Root__LineagePage__resolver } from '../../application/pages/LineagePage.tsx';
 import { term as Root__term__resolver } from '../../data-layer/fields.ts';
-import { log as every_type__log__resolver } from '../plugins/test/log';
+import { log } from '../plugins/test/log';
 import record_plan__468c8f9106d441da from './468c8f9106d441da';
 
 let recordPlan: NestedPlan | null = null;
@@ -16,7 +16,7 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructDisposableOpaqueField',
-      field: every_type__log__resolver,
+      field: log,
       selfKey: null,
       args: [
         [
@@ -74,7 +74,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructDisposableOpaqueField',
-      field: every_type__log__resolver,
+      field: log,
       selfKey: null,
       args: [
         [

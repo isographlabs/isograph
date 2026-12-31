@@ -11,8 +11,8 @@ use isograph_compiler::{
     Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
     EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, FileSpan, IsoType, IsographDb,
     LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin, PluginExport, PluginFile,
-    SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct, WithFiles, field_key,
-    field_step, file_contents, plugin_file, reached_plans, string_type,
+    PluginStep, SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct, WithFiles,
+    file_contents, plugin_file, reached_plans, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::{ErrClone, Postfix};
@@ -24,10 +24,10 @@ use typescript_artifacts::TypeScriptArtifact;
 /// and the field `T.log(text: String) @disposable`, which prints its argument
 /// and the ID of the record, if the record has one, when it is constructed and
 /// at its cleanup. Each `!` in the file is an error. The plan of each `fn` and
-/// the plan of the records of `PresidentRef.fetch` start and end with a step of
-/// `log`. Also defines the entities `SillyPet`, `SillyMood`, `SillyFood` and
-/// `Voice`, and the fields `Root.sillyPet to SillyPet` and
-/// `SillyPet.shout(voice: Voice @global)`.
+/// the plan of the records of `PresidentRef.fetch` start and end with a step
+/// that calls the function of `log`. Also defines the entities `SillyPet`,
+/// `SillyMood`, `SillyFood` and `Voice`, and the fields
+/// `Root.sillyPet to SillyPet` and `SillyPet.shout(voice: Voice @global)`.
 #[derive(Debug)]
 pub struct TestPlugin;
 
@@ -209,12 +209,21 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         client: ClientId,
         _: &TestConfig,
         root: &LoadablePlanKey,
-    ) -> DiagnosticResult<Vec<Addition>> {
-        let log = |plan: PlanIndex, index: StepIndex, text: &str| -> DiagnosticResult<Addition> {
-            let field = field_key("log".intern().to(), every_type().reference());
-            let arguments = ArgumentValue::String(text.intern().to()).wrap_vec();
-            let step = field_step(db, client, field, arguments)?;
-            Addition { plan, index, step }.wrap_ok()
+    ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
+        let log = |plan: PlanIndex, index: StepIndex, text: &str| {
+            let text = ArgumentValue::String(text.intern().to());
+            let step = PluginStep {
+                function: PluginExport {
+                    file: "log".intern().to(),
+                    name: "log".intern().to(),
+                },
+                directive_set: SelectableDeclarationDirectiveSet::Disposable(
+                    DisposableDirectiveSet::default(),
+                ),
+                arguments: BTreeMap::from([("text".intern().to(), text)]),
+                globals: BTreeMap::new(),
+            };
+            Addition { plan, index, step }
         };
         let fetch = SelectableKey::bare("PresidentRef".intern().to(), "fetch".intern().to());
         let plans = reached_plans(db, client, root.clone()).clone_err()?;
@@ -227,7 +236,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             }
         }
         let fetched = fetched.into_iter().map(|plan| (plan, "PresidentRef.fetch"));
-        std::iter::once((PlanIndex(0), "fn"))
+        let steps = std::iter::once((PlanIndex(0), "fn"))
             .chain(fetched)
             .flat_map(|(plan, name)| {
                 let end = StepIndex(plans[plan.0].nested.len());
@@ -236,7 +245,12 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                     log(plan, end, format!("the last step of {name}").as_str()),
                 ]
             })
-            .collect()
+            .collect();
+        WithFiles {
+            value: steps,
+            files: file("log", LOG).wrap_vec(),
+        }
+        .wrap_ok()
     }
 }
 

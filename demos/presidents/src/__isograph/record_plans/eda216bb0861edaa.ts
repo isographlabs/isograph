@@ -17,7 +17,7 @@ import {
   isFavorite as President__isFavorite__resolver,
   zoom as President__zoom__resolver,
 } from '../../data-layer/fields.ts';
-import { log as every_type__log__resolver } from '../plugins/test/log';
+import { log } from '../plugins/test/log';
 import record_plan__4a58b11f99936e47 from './4a58b11f99936e47';
 import record_plan__b4698603760800fd from './b4698603760800fd';
 
@@ -26,7 +26,7 @@ export default (): NestedPlan => (recordPlan ??= {
   steps: [
     {
       kind: 'ConstructDisposableOpaqueField',
-      field: every_type__log__resolver,
+      field: log,
       selfKey: null,
       args: [
         [
@@ -191,7 +191,7 @@ export default (): NestedPlan => (recordPlan ??= {
     },
     {
       kind: 'ConstructDisposableOpaqueField',
-      field: every_type__log__resolver,
+      field: log,
       selfKey: null,
       args: [
         [

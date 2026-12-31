@@ -66,6 +66,8 @@ pub(crate) enum ImportedName {
     /// `import type { ItemCleanupPair } from '@isograph/disposable-types'`
     ItemCleanupPair,
     Resolver(SelectableKey),
+    /// The function of an added step.
+    PluginFunction(ExportOfPlugin),
     ResolverType(SelectableKey),
     EntityType(EntityName),
     IsoTypeAlias(EntityName),
@@ -148,6 +150,9 @@ impl LocalName {
             }
             Self::Import(ImportedName::ItemCleanupPair) => ITEM_CLEANUP_PAIR.parse::<Identifier>(),
             Self::Import(ImportedName::Resolver(key)) => Identifier::try_from(resolver_alias(key)),
+            Self::Import(ImportedName::PluginFunction(function)) => {
+                function.export.name.lookup().parse::<Identifier>()
+            }
             Self::Import(ImportedName::ResolverType(_)) => RESOLVER.parse::<Identifier>(),
             Self::Import(ImportedName::EntityType(entity)) => {
                 Identifier::try_from(entity_alias(entity))
@@ -234,6 +239,14 @@ impl ModuleImports {
     /// The identifier of the function of `field`.
     pub(crate) fn resolver(&mut self, field: SelectableKey) -> Result<Expression, IdentifierError> {
         self.identifier(LocalName::Import(ImportedName::Resolver(field)))
+            .map(Expression::Identifier)
+    }
+
+    pub(crate) fn plugin_function(
+        &mut self,
+        function: ExportOfPlugin,
+    ) -> Result<Expression, IdentifierError> {
+        self.identifier(LocalName::Import(ImportedName::PluginFunction(function)))
             .map(Expression::Identifier)
     }
 
@@ -550,6 +563,14 @@ where
         ),
         ImportedName::Resolver(key) => {
             let (from, name) = field_function_export(db, client, importer, key)?;
+            ImportedBinding {
+                from,
+                kind: ImportKind::Value,
+                binding: Binding::Named(ImportSpecifier::renamed(name, local)),
+            }
+        }
+        ImportedName::PluginFunction(function) => {
+            let (from, name) = plugin_export(importer, function);
             ImportedBinding {
                 from,
                 kind: ImportKind::Value,

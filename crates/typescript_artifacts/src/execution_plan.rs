@@ -5,11 +5,12 @@ use indexmap::IndexSet;
 use intern::Lookup;
 use isograph_compiler::{
     AddedStep, ArgumentValue, ArtifactPath, ClientId, CompilationProfile, ExecutionPlanStep,
-    HostLanguage, IsoType, IsographDb, LoadablePlanKey, LoadableStep, LocalOrGlobal,
-    MatchProjection, PlanIndex, PlanReader, PlanSelectionSet, PlanStep, PlanVariable,
-    RecordPlanKey, RecordPlanReader, SelectableDeclarationDirectiveSet, SelectableFunction,
-    SelectableKey, StepIndex, ValueIndex, VariantStep, additions, field_function, field_globals,
-    loadable_record_plan_key, nested_record_plan, reached_plans, received_values,
+    ExportOfPlugin, HostLanguage, IsoType, IsographDb, LoadablePlanKey, LoadableStep,
+    LocalOrGlobal, MatchProjection, PlanIndex, PlanReader, PlanSelectionSet, PlanStep,
+    PlanVariable, RecordPlanKey, RecordPlanReader, SelectableDeclarationDirectiveSet,
+    SelectableFunction, SelectableKey, StepIndex, ValueIndex, VariantStep, additions,
+    field_function, global_value, loadable_record_plan_key, nested_record_plan, reached_plans,
+    received_values,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -53,33 +54,27 @@ struct PlanContents<'a> {
     selection_sets: &'a [PlanReader],
 }
 
-struct GeneratedStep<'a> {
-    step: &'a PlanStep,
-    /// For an added step, the index of the step after it.
-    index: StepIndex,
-    source: StepSource,
+enum GeneratedStep<'a> {
+    Added(&'a AddedStep),
+    Selected(SelectedStep<'a>),
 }
 
-/// An added step precedes the selected step with the same index.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum StepSource {
-    Added,
+struct SelectedStep<'a> {
+    step: &'a PlanStep,
     /// The plan of the records of the step, if a plugin adds a step to that plan
     /// or to a plan below it.
-    Selected(Option<PlanIndex>),
+    nested: Option<PlanIndex>,
 }
 
 impl GeneratedPlan {
-    /// The plan of the records of a step of this plan. `key` and `source` are
+    /// The plan of the records of a step of this plan. `key` and `nested` are
     /// those of the step.
-    fn of_records(&self, key: &RecordPlanKey, source: StepSource) -> Self {
-        match (self, source) {
-            (Self::WithAdditions(parent), StepSource::Selected(Some(plan))) => {
-                Self::WithAdditions(PlanWithAdditions {
-                    root: parent.root.clone(),
-                    plan,
-                })
-            }
+    fn of_records(&self, key: &RecordPlanKey, nested: Option<PlanIndex>) -> Self {
+        match (self, nested) {
+            (Self::WithAdditions(parent), Some(plan)) => Self::WithAdditions(PlanWithAdditions {
+                root: parent.root.clone(),
+                plan,
+            }),
             _ => Self::WithoutAdditions(key.clone().to()),
         }
     }
@@ -100,21 +95,20 @@ impl GeneratedPlan {
         let plan = nested_record_plan(db, client, key.clone()).clone_err()?;
         let nested = nested.iter().copied().chain(std::iter::repeat(None));
         let selected = plan.steps.0.iter().zip(nested).enumerate();
-        let selected = selected.map(|(index, (step, nested))| GeneratedStep {
-            step,
-            index: StepIndex(index),
-            source: StepSource::Selected(nested),
+        let selected = selected.map(|(index, (step, nested))| {
+            let step = SelectedStep { step, nested };
+            (StepIndex(index), GeneratedStep::Selected(step))
         });
-        let added = added.iter().map(|added| GeneratedStep {
-            step: added.step.lookup_tracked(db),
-            index: added.index,
-            source: StepSource::Added,
-        });
+        let added = added
+            .iter()
+            .map(|added| (added.addition.index, GeneratedStep::Added(added)));
+        // The sort is stable, so an added step stays before the selected step
+        // with the same index.
         let mut steps = added.chain(selected).collect::<Vec<_>>();
-        steps.sort_by_key(|step| (step.index, step.source));
+        steps.sort_by_key(|(index, _)| index.dereference());
         PlanContents {
             key,
-            steps,
+            steps: steps.into_iter().map(|(_, step)| step).collect(),
             selection_sets: plan.selection_sets.as_slice(),
         }
         .wrap_ok()
@@ -175,7 +169,8 @@ fn plan_of_fn<TProfile: CompilationProfile>(
             .map(|nested| nested.filter(|nested| with_additions.contains(nested)))
             .collect(),
         added: additions(db, client, root.reference())?
-            .filter(|added| added.plan == plan)
+            .filter(|added| added.addition.plan == plan)
+            .cloned()
             .collect(),
     }
     .wrap_ok()
@@ -191,7 +186,7 @@ fn plans_with_additions<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<BTreeSet<PlanIndex>> {
     let additions = additions(db, client, root.reference())?;
     let mut with_additions = additions
-        .map(|addition| addition.plan)
+        .map(|added| added.addition.plan)
         .collect::<BTreeSet<_>>();
     let plans = reached_plans(db, client, root.clone()).clone_err()?;
     loop {
@@ -226,12 +221,15 @@ pub(crate) fn generated_plans<TProfile: CompilationProfile>(
     let mut walked = 0;
     while let Some(plan) = plans.get_index(walked) {
         let mut below = Vec::new();
-        for GeneratedStep { step, source, .. } in plan.contents(db, client)?.steps {
+        for step in plan.contents(db, client)?.steps {
+            let GeneratedStep::Selected(SelectedStep { step, nested }) = step else {
+                continue;
+            };
             if let PlanStep::Loadable(step) = step {
                 below.push(generated_root(db, client, step.plan_key()).clone()?);
             }
             let key = step.record_plan_key();
-            below.extend(key.map(|key| plan.of_records(key, source)));
+            below.extend(key.map(|key| plan.of_records(key, nested)));
         }
         plans.extend(below.into_iter().filter(|plan| !plan.is_in_runtime()));
         walked += 1;
@@ -239,37 +237,47 @@ pub(crate) fn generated_plans<TProfile: CompilationProfile>(
     plans.wrap_ok()
 }
 
-/// The fields that the steps of `plans` construct.
-pub(crate) fn constructed_fields<TProfile: CompilationProfile>(
+/// The plan of each of `literals` and of each `fn` in a selection set in
+/// `plans`, once.
+pub(crate) fn plans_of_fns<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
+    literals: impl Iterator<Item = LoadableText>,
     plans: &IndexSet<GeneratedPlan>,
-) -> DiagnosticResult<BTreeSet<SelectableKey>> {
-    let mut fields = BTreeSet::new();
+) -> DiagnosticResult<IndexSet<LoadablePlanKey>> {
+    let mut of_fns = literals
+        .map(|text| loadable_record_plan_key(db, client, text).clone())
+        .collect::<DiagnosticResult<IndexSet<_>>>()?;
     for plan in plans {
         let steps = plan.contents(db, client)?.steps.into_iter();
-        fields.extend(steps.filter_map(|step| match step.step {
-            PlanStep::Field(step) => step.field.wrap_some(),
-            PlanStep::Variant(_) | PlanStep::SelectionSet(_) | PlanStep::Loadable(_) => None,
+        of_fns.extend(steps.filter_map(|step| match step {
+            GeneratedStep::Selected(SelectedStep {
+                step: PlanStep::Loadable(step),
+                ..
+            }) => step.plan_key().wrap_some(),
+            GeneratedStep::Selected(_) | GeneratedStep::Added(_) => None,
         }));
     }
-    fields.wrap_ok()
+    of_fns.wrap_ok()
 }
 
-/// The globals of the fields that the steps of the plans of `text` construct.
+/// The globals of the steps of plugins in the plans of `text`.
 #[memo]
 pub(crate) fn globals_of_steps<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     text: LoadableText,
 ) -> DiagnosticResult<BTreeSet<(VariableName, IsoType)>> {
-    let plans = generated_plans(db, client, std::iter::once(text))?;
-    constructed_fields(db, client, plans.reference())?
-        .into_iter()
-        .flat_map(|field| field_globals(db, client, field))
-        .cloned()
-        .collect::<BTreeSet<_>>()
-        .wrap_ok()
+    let literal = std::iter::once(text);
+    let plans = generated_plans(db, client, literal.clone())?;
+    let mut globals = BTreeSet::new();
+    for plan in plans_of_fns(db, client, literal, plans.reference())? {
+        for added in additions(db, client, plan.reference())? {
+            let of_step = added.addition.step.globals.iter();
+            globals.extend(of_step.map(|(name, type_)| (name.dereference(), type_.clone())));
+        }
+    }
+    globals.wrap_ok()
 }
 
 #[memo(raw)]
@@ -350,11 +358,14 @@ fn value_positions(captured: usize, steps: &[GeneratedStep<'_>]) -> Vec<ValueInd
     let mut positions = (0..captured).map(ValueIndex).collect::<Vec<_>>();
     let mut next = captured;
     for step in steps {
-        let end = next + step.step.value_count();
-        if let StepSource::Selected(_) = step.source {
-            positions.extend((next..end).map(ValueIndex));
-        }
-        next = end;
+        next += match step {
+            GeneratedStep::Added(_) => 1,
+            GeneratedStep::Selected(SelectedStep { step, .. }) => {
+                let count = step.value_count();
+                positions.extend((next..next + count).map(ValueIndex));
+                count
+            }
+        };
     }
     positions
 }
@@ -369,13 +380,17 @@ fn step_expression<TProfile: CompilationProfile>(
     positions: &[ValueIndex],
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
+    let SelectedStep { step, nested } = match step {
+        GeneratedStep::Added(step) => return added_step_expression(step, imports)?.wrap_ok(),
+        GeneratedStep::Selected(step) => step,
+    };
     let of_records = |key: &RecordPlanKey, imports: &mut ModuleImports| {
-        let plan = plan.of_records(key, step.source);
+        let plan = plan.of_records(key, nested.dereference());
         nested_plan_expression(db, plan.reference(), imports)
     };
-    match step.step {
+    match step {
         PlanStep::Field(field) => {
-            let nested = step.step.record_plan_key();
+            let nested = step.record_plan_key();
             let nested = nested.map(|key| of_records(key, imports)).transpose()?;
             field_step_expression(db, client, field, nested, positions, imports)?
         }
@@ -391,6 +406,30 @@ fn step_expression<TProfile: CompilationProfile>(
         }
     }
     .wrap_ok()
+}
+
+fn added_step_expression(
+    AddedStep { plugin, addition }: &AddedStep,
+    imports: &mut ModuleImports,
+) -> Result<Expression, IdentifierError> {
+    let step = addition.step.reference();
+    let function = ExportOfPlugin {
+        plugin: plugin.dereference(),
+        export: step.function,
+    };
+    let globals = step.globals.keys();
+    let globals = globals.map(|name| global_value(name.dereference()));
+    let arguments = step.arguments.iter();
+    let arguments = arguments.map(|(name, value)| (name.dereference(), value.clone()));
+    let arguments = arguments.chain(globals);
+    step_object(
+        step.directive_set,
+        imports.plugin_function(function)?,
+        None,
+        argument_entries(arguments, imports)?,
+        Expression::Null,
+        None,
+    )
 }
 
 fn variant_step_expression(
@@ -532,13 +571,8 @@ fn field_step_expression<TProfile: CompilationProfile>(
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
     let field = function_expression(db, client, step.field, imports)?;
-    let args = received_values(db, client, step.field, step.arguments.as_slice())?
-        .iter()
-        .map(|(name, argument)| {
-            argument_value_expression(argument, imports)
-                .map(|value| argument_entry(name.lookup(), value))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let arguments = received_values(db, client, step.field, step.arguments.as_slice())?;
+    let args = argument_entries(arguments.into_iter(), imports)?;
     let data = match step.data.as_ref() {
         None => Expression::Null,
         Some(data) => selection_set_expression(data, positions, imports)?,
@@ -576,6 +610,18 @@ fn step_object(
         .map(|nested| property("nested", nested))
         .transpose()?;
     Expression::Object(common.into_iter().chain(nested).collect()).wrap_ok()
+}
+
+fn argument_entries(
+    arguments: impl Iterator<Item = (VariableName, ArgumentValue<LocalOrGlobal>)>,
+    imports: &mut ModuleImports,
+) -> Result<Vec<Expression>, IdentifierError> {
+    arguments
+        .map(|(name, argument)| {
+            argument_value_expression(argument.reference(), imports)
+                .map(|value| argument_entry(name.lookup(), value))
+        })
+        .collect()
 }
 
 fn argument_value_expression(
@@ -806,7 +852,7 @@ fn record_plan_expression<TProfile: CompilationProfile>(
     } = plan.contents(db, client)?;
     let positions = value_positions(key.captured_values().len(), steps.as_slice());
     let positions = positions.as_slice();
-    let last = steps.last().map(|step| step.source);
+    let last_is_added = matches!(steps.last(), Some(GeneratedStep::Added(_)));
     let mut steps = steps
         .iter()
         .map(|step| step_expression(db, client, plan, step, positions, imports))
@@ -815,9 +861,9 @@ fn record_plan_expression<TProfile: CompilationProfile>(
         GeneratedPlan::WithAdditions(PlanWithAdditions {
             plan: PlanIndex(0), ..
         }),
-        Some(StepSource::Added),
+        true,
         [PlanReader::Fields(value)],
-    ) = (plan, last, selection_sets)
+    ) = (plan, last_is_added, selection_sets)
     {
         // The runtime returns the last value of the plan of a `fn`.
         steps.push(read_value_step_expression(value, positions, imports)?);

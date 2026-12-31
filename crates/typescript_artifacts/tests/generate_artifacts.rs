@@ -13,8 +13,8 @@ use isograph_compiler::{
     Addition, ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText,
     EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, HostLanguage, IsoType,
     IsographDb, LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin, PluginExport,
-    PluginFile, SelectableDeclarationDirectiveSet, SelectableFunction, SelectableKey, StepIndex,
-    WithFiles, field_function, field_step, reached_plans, selected_plugin_fields,
+    PluginFile, PluginStep, SelectableDeclarationDirectiveSet, SelectableFunction, StepIndex,
+    WithFiles, field_function, reached_plans, selected_plugin_fields,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -33,12 +33,13 @@ impl CompilationProfile for TestProfile {
 /// the file of its function, and `file Root.silly` to those of another file
 /// that the field needs. The value of a key such as `parameter Root.silly`
 /// or `global Root.silly` is the name and the type of a parameter. `prepend`
-/// is the entity and the name of a field without `to`, which is the first step
-/// of the plan of each `fn`, and `last` is one that is the last step.
-/// `append` is one that is the last step of the plan
-/// of each variant below a `fn` whose plan has one step. The value of a key
-/// such as `opaque Theme` is the name and the contents of the file of an opaque
-/// entity.
+/// is the name and the contents of the file of a function that the first step
+/// of the plan of each `fn` calls, and the last step calls that of `last`. The
+/// last step of the plan of each variant below a `fn` whose plan has one step
+/// calls that of `append`. `global prepend` is the name and the type of a
+/// global, and `file fn` is the name and the contents of another file that the
+/// plan of each `fn` needs. The value of a key such as `opaque Theme` is the
+/// name and the contents of the file of an opaque entity.
 #[derive(Debug)]
 struct TestPlugin;
 
@@ -47,6 +48,13 @@ fn export(name: &str) -> PluginExport {
     PluginExport {
         file: name.intern().to(),
         name: name.intern().to(),
+    }
+}
+
+fn file((name, contents): &(String, String)) -> PluginFile<TypeScriptHostLanguage> {
+    PluginFile {
+        name: name.intern().to(),
+        content: TypeScriptArtifact(contents.clone()),
     }
 }
 
@@ -96,10 +104,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         let files = [key.as_str(), format!("file {key}").as_str()]
             .into_iter()
             .filter_map(|key| config.get(key))
-            .map(|(name, contents)| PluginFile {
-                name: name.intern().to(),
-                content: TypeScriptArtifact(contents.clone()),
-            })
+            .map(file)
             .collect();
         WithFiles {
             value: field,
@@ -114,14 +119,10 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         config: &Self::Config,
         name: EntityName,
     ) -> Option<WithFiles<Entity, TypeScriptHostLanguage>> {
-        let (type_, contents) = config.get(format!("opaque {name}").as_str())?;
-        let file = PluginFile {
-            name: type_.intern().to(),
-            content: TypeScriptArtifact(contents.clone()),
-        };
+        let type_ = config.get(format!("opaque {name}").as_str())?;
         WithFiles {
-            value: Entity::Opaque(export(type_)),
-            files: file.wrap_vec(),
+            value: Entity::Opaque(export(type_.0.as_str())),
+            files: file(type_).wrap_vec(),
         }
         .wrap_some()
     }
@@ -140,34 +141,45 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         client: ClientId,
         config: &Self::Config,
         root: &LoadablePlanKey,
-    ) -> DiagnosticResult<Vec<Addition>> {
+    ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
         let mut additions = Vec::new();
-        let mut add = |(entity, name): &(String, String),
-                       plan: PlanIndex,
-                       index: StepIndex|
-         -> DiagnosticResult<()> {
-            let field = SelectableKey::bare(entity.intern().to(), name.intern().to());
-            let step = field_step(db, client, field, Vec::new())?;
+        let mut add = |key: &str, plan: PlanIndex, index: StepIndex| {
+            let Some((function, _)) = config.get(key) else {
+                return;
+            };
+            let global = config.get(format!("global {key}").as_str());
+            let global = global.map(|(name, type_)| {
+                let type_ = EntityType::new(type_.intern().to(), Vec::new());
+                (name.intern().to(), IsoType::Entity(type_))
+            });
+            let step = PluginStep {
+                function: export(function),
+                directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+                arguments: BTreeMap::new(),
+                globals: global.into_iter().collect(),
+            };
             additions.push(Addition { plan, index, step });
-            ().wrap_ok()
         };
-        if let Some(field) = config.get("prepend") {
-            add(field, PlanIndex(0), StepIndex(0))?;
-        }
         let plans = reached_plans(db, client, root.clone()).clone_err()?;
-        if let Some(field) = config.get("last") {
-            add(field, PlanIndex(0), StepIndex(plans[0].nested.len()))?;
-        }
-        if let (Some(field), 1) = (config.get("append"), plans[0].nested.len()) {
+        let end = |plan: PlanIndex| StepIndex(plans[plan.0].nested.len());
+        add("prepend", PlanIndex(0), StepIndex(0));
+        add("last", PlanIndex(0), end(PlanIndex(0)));
+        if plans[0].nested.len() == 1 {
             for plan in plans {
                 for (step, nested) in plan.steps(db, client)? {
                     if let (PlanStep::Variant(_), Some(plan)) = (step, nested) {
-                        add(field, plan, StepIndex(plans[plan.0].nested.len()))?;
+                        add("append", plan, end(plan));
                     }
                 }
             }
         }
-        additions.wrap_ok()
+        let files = ["prepend", "last", "append", "file fn"];
+        let files = files.into_iter().filter_map(|key| config.get(key));
+        WithFiles {
+            value: additions,
+            files: files.map(file).collect(),
+        }
+        .wrap_ok()
     }
 }
 
@@ -2557,7 +2569,7 @@ fn a_field_of_a_plugin_can_need_several_files() {
 #[test]
 fn a_plugin_can_prepend_a_step_to_the_plan_of_a_literal() {
     let db = project_with_plugin(
-        r#"{ "Root.log": ["log", "export const log = () => null;"], "prepend": ["Root", "log"] }"#,
+        r#"{ "prepend": ["log", "export const log = () => null;"] }"#,
         "
             export const Page = iso(`field Root.Page`)(() => null);
             iso(`fn() => Page`);
@@ -2566,7 +2578,7 @@ fn a_plugin_can_prepend_a_step_to_the_plan_of_a_literal() {
     let artifacts = artifacts_of(db.reference());
     let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
     assert!(
-        position(plan.as_str(), "field:Root__log__resolver")
+        position(plan.as_str(), "field:log,")
             < position(plan.as_str(), "field:Root__Page__resolver")
     );
     assert_eq!(
@@ -2579,9 +2591,24 @@ fn a_plugin_can_prepend_a_step_to_the_plan_of_a_literal() {
 }
 
 #[test]
+fn a_file_for_a_fn_is_written_also_without_a_step() {
+    let db = project_with_plugin(
+        r#"{ "file fn": ["helper", "export {};"] }"#,
+        "
+            export const Page = iso(`field Root.Page`)(() => null);
+            iso(`fn() => Page`);
+        ",
+    );
+    assert_eq!(
+        plugin_files(artifacts_of(db.reference()).as_slice()),
+        [("plugins/test/helper.ts", "export {};")]
+    );
+}
+
+#[test]
 fn an_added_step_does_not_change_what_the_plan_reads() {
     let db = project_with_plugin(
-        r#"{ "Root.log": ["log", ""], "prepend": ["Root", "log"] }"#,
+        r#"{ "prepend": ["log", ""] }"#,
         "
             export const name = iso(`field Root.name`)(() => null);
             iso(`fn() => { name }`);
@@ -2598,7 +2625,7 @@ fn an_added_step_does_not_change_what_the_plan_reads() {
 #[test]
 fn a_step_after_the_last_one_does_not_change_the_value_of_a_fn() {
     let db = project_with_plugin(
-        r#"{ "Root.log": ["log", ""], "last": ["Root", "log"] }"#,
+        r#"{ "last": ["log", ""] }"#,
         "
             export const name = iso(`field Root.name`)(() => null);
             iso(`fn() => name`);
@@ -2607,7 +2634,7 @@ fn a_step_after_the_last_one_does_not_change_the_value_of_a_fn() {
     let artifacts = artifacts_of(db.reference());
     let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => name"));
     assert!(
-        position(plan.as_str(), "field:Root__log__resolver")
+        position(plan.as_str(), "field:log,")
             < position(
                 plan.as_str(),
                 "data:[{alias:'value'asSelectionName,valueIndex:0asValueIndex,},]",
@@ -2619,7 +2646,7 @@ fn a_step_after_the_last_one_does_not_change_the_value_of_a_fn() {
 fn an_added_step_does_not_move_a_captured_value() {
     let literal = "fn() => { name, load: fn() => { name } }";
     let db = project_with_plugin(
-        r#"{ "Root.log": ["log", ""], "prepend": ["Root", "log"] }"#,
+        r#"{ "prepend": ["log", ""] }"#,
         format!("export const name = iso(`field Root.name`)(() => null); iso(`{literal}`);")
             .as_str(),
     );
@@ -2636,7 +2663,7 @@ fn an_added_step_does_not_move_a_captured_value() {
 fn a_loadable_receives_a_global_that_only_an_added_step_uses() {
     let literal = "fn() => Page";
     let db = project_with_plugin(
-        r#"{ "Root.log": ["log", ""], "global Root.log": ["theme", "String"], "prepend": ["Root", "log"] }"#,
+        r#"{ "prepend": ["log", ""], "global prepend": ["theme", "String"] }"#,
         format!("export const Page = iso(`field Root.Page`)(() => null); iso(`{literal}`);")
             .as_str(),
     );
@@ -2651,7 +2678,7 @@ fn a_loadable_receives_a_global_that_only_an_added_step_uses() {
 #[test]
 fn a_plugin_can_append_a_step_to_the_plan_of_a_variant() {
     let db = project_with_plugin(
-        r#"{ "Root.log": ["log", ""], "append": ["Root", "log"] }"#,
+        r#"{ "append": ["log", ""] }"#,
         "
             export const User = iso(`entity User`)<null>();
             export const name = iso(`field User.name`)(() => null);
@@ -2669,7 +2696,7 @@ fn a_plugin_can_append_a_step_to_the_plan_of_a_variant() {
     let plan = without_whitespace(of_some);
     assert!(
         position(plan.as_str(), "field:User__name__resolver")
-            < position(plan.as_str(), "field:Root__log__resolver")
+            < position(plan.as_str(), "field:log,")
     );
 }
 
@@ -2681,7 +2708,7 @@ fn two_roots_that_share_a_nested_plan_can_get_different_additions_there() {
     ];
     let [one_step, two_steps] = literals;
     let db = project_with_plugin(
-        r#"{ "Root.log": ["log", ""], "append": ["Root", "log"] }"#,
+        r#"{ "append": ["log", ""] }"#,
         format!(
             "
                 export const User = iso(`entity User`)<null>();
@@ -2698,7 +2725,7 @@ fn two_roots_that_share_a_nested_plan_can_get_different_additions_there() {
     let has_log = literals.map(|literal| {
         let of_fn = plan_of_loadable(artifacts.as_slice(), literal);
         let of_option = record_plan(artifacts.as_slice(), nested_plan_hash(of_fn));
-        record_plan(artifacts.as_slice(), nested_plan_hash(of_option)).contains("Root__log")
+        record_plan(artifacts.as_slice(), nested_plan_hash(of_option)).contains("field: log,")
     });
     assert_eq!(has_log, [true, false]);
 }
