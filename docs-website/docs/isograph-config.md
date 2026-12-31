@@ -61,60 +61,7 @@ A plugin can need files, such as a schema. A relative path of such a file starts
 
 #### The plugin `graphql`
 
-This plugin reads a GraphQL schema and reports the first syntax error of each definition. It defines these types and fields:
-
-- An object type with a field `id: ID!` is a struct with the member `id`. Its other fields are fields on the struct.
-- The fields of the query type are fields on `Root`. This type is `Query`, unless a `schema` definition has another one.
-- `String` and `ID` are `string` in TypeScript, `Int` and `Float` are `number`, and `Boolean` is `boolean`. A list is a `ReadonlyArray`. A type that can be null is an `Option`, so the value of `nickname: String` is an `Option<string>`.
-- If `T` is a type with an ID, a field of type `T!` or `[T!]!` is a field `to T`, and a field of type `T` is a field `to Option<T>`.
-- An argument is a parameter, such as `id: String` for `id: ID!` and `first: Option<Number>` for `first: Int`. A selection passes every argument, and the plugin ignores a default value in the schema.
-- The description of a field in the schema is the description of the field in iso. The editor shows it on hover.
-
-It does not define a field of any other type, or a field with an argument that is not made of these scalars, yet. A selection of such a field is an error with that type.
-
-Go to definition on a type, a member or a field that the plugin defines opens its name in the schema. A rename of one of them is refused.
-
-The value of each field is a `ReadonlyCell<PromiseWrapper<...>>`, which reads from the global `graphqlStore`. It is pending until the store has a value, and a later value reaches the components that read the field. The file `__isograph/plugins/graphql/store.ts` exports `createGraphQLStore`. A call of a `fn` that constructs a field of the query type sends one request for the GraphQL fields that the call constructs. It calls the global `graphqlFetch` with the text and the variables, and writes the response into the store. If the request fails, each of its fields that has no value throws the error, until the next request for that field. The app passes both globals:
-
-```ts
-const graphqlStore = createGraphQLStore();
-const graphqlFetch: GraphQLFetch = (query, variables) =>
-  fetch('/graphql', {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ query, variables }),
-  }).then((response) => response.json());
-
-const [Page, cleanup] = iso(`fn(id: String) => VicePresidentsPage(id)`)(
-  { graphqlStore, graphqlFetch },
-  '3',
-);
-```
-
-A nested `fn` [captures](./loadable-fields.md) a field that the enclosing selection set selects with the same arguments and the same selection set. In `field Root.Page { vicePresidents { name }, refresh: fn() => vicePresidents { name } }`, a call of `refresh` therefore sends no request and does not fetch again.
-
-A nested `fn` on an object sends a request for the fields of this object that it constructs. The request finds the object with `node(id)`. In `field VicePresident.Card { name, load: fn() => { name, homeState } }`, a call of `load` captures `name` and sends this request:
-
-```graphql
-query ($id: ID!) {
-  node(id: $id) {
-    ... on VicePresident {
-      id
-      homeState
-    }
-  }
-}
-```
-
-The query type needs the field `node(id: ID!): Node`, and the type of the object has to implement the interface `Node`. If the server returns `null` for `node`, the request has failed.
-
-The plugin does not support every selection yet. A page waits forever for a field of the schema that no request contains, and the compiler reports no error. This happens in these cases:
-
-- A field that is not from the plugin leads to an object of the schema. No query contains the fields of that object, also if the field is selected inside a query. Only a nested `fn` on that object requests the fields that it constructs.
-- A nested `fn` is on an object whose type does not implement `Node`, or the query type does not have the field `node(id: ID!): Node`. The nested `fn` sends no request for the object.
-- A nested `fn` is around the `when` of a link that can be `null`, as in `vicePresident(id) { load: fn() => when Some { homeState } }`. This nested `fn` is on the `Option` and not on the object, and sends no request. In `vicePresident(id) { when Some { load: fn() => homeState } }`, the nested `fn` is on the object and sends one.
-- A component contains itself through a link, such as `field Person.Tree { name, friend { Tree } }`. The query covers one level: it has the fields of the person, and only the ID of the friend.
-- Another request changes a link to an object, or adds an object to a list, without the fields that a mounted page reads from that object.
+This plugin defines types and fields from a GraphQL schema, and writes the queries for them. [GraphQL](./plugins/graphql.md) shows how an app uses it. If the schema has a syntax error, the plugin reports the first one of each definition.
 
 This is a config with the plugin:
 

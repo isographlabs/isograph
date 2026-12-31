@@ -10,7 +10,7 @@ No. The function of a field sends the request, with `fetch` or with any other li
 
 ## Does Isograph need GraphQL?
 
-No. The plugin [`graphql`](./isograph-config.md#the-plugin-graphql) defines types and fields from a GraphQL schema and sends the requests for them, and it is off unless the config contains it. A field can also send a GraphQL query itself, like any other request.
+No. The plugin [`graphql`](./plugins/graphql.md) defines types and fields from a GraphQL schema and sends the requests for them, and it is off unless the config contains it. A field can also send a GraphQL query itself, like any other request.
 
 ## Where do I add an access token to a request?
 

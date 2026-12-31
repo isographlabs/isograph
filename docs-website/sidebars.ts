@@ -32,7 +32,11 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Plugins',
-      items: ['plugins/writing-a-plugin', 'plugins/plugin-api'],
+      items: [
+        'plugins/graphql',
+        'plugins/writing-a-plugin',
+        'plugins/plugin-api',
+      ],
     },
     {
       type: 'category',
