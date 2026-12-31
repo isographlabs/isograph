@@ -25,7 +25,6 @@ pub(crate) struct LineBreak {
     pub(crate) after: u32,
 }
 
-/// A non-ASCII char, whose UTF-8 length is greater than its UTF-16 length.
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 struct WideChar {
     start: u32,
@@ -50,8 +49,6 @@ impl LineIndex {
         }
     }
 
-    /// Returns the 0-based line of `offset`, and the number of UTF-16 code
-    /// units from the start of that line to `offset`.
     pub fn position(&self, FileOffset(offset): FileOffset) -> lsp_types::Position {
         let line = self
             .breaks
@@ -73,7 +70,6 @@ impl LineIndex {
         }
     }
 
-    /// The byte range of a zero-based line, excluding its terminator.
     pub fn line_range(&self, line: u32) -> Option<Range<u32>> {
         let line = line as usize;
         let line_start = match line {
@@ -87,18 +83,14 @@ impl LineIndex {
         (line_start..line_end).wrap_some()
     }
 
-    /// The byte ranges of the lines of the text from a zero-based line on,
-    /// excluding their terminators. As in `str::lines`, a line break at the end
-    /// of the text does not start another line.
+    /// As in `str::lines`, a line break at the end of the text does not start
+    /// another line.
     pub fn lines_from(&self, line: u32) -> impl Iterator<Item = Range<u32>> + '_ {
         (line..)
             .map_while(|line| self.line_range(line))
             .take_while(|range| range.start < self.len)
     }
 
-    /// Returns `None` when the line is past the last line, when the column is
-    /// past the end of the line, or when the column falls between the two code
-    /// units of a surrogate pair.
     pub fn byte_offset(&self, position: lsp_types::Position) -> Option<FileOffset> {
         let Range {
             start: line_start,
@@ -134,7 +126,6 @@ impl LineIndex {
         .map(FileOffset)
     }
 
-    /// Returns the number of UTF-16 code units of the text in `span`.
     pub fn utf16_len(&self, FileSpan(span): FileSpan) -> u32 {
         let first = self
             .wide_chars
@@ -157,8 +148,6 @@ impl LineIndex {
         self.len
     }
 
-    /// Returns whether `offset` is the end of the text or the first byte of a
-    /// char, as `str::is_char_boundary` does.
     pub(crate) fn is_char_boundary(&self, offset: u32) -> bool {
         let before = self.wide_chars.partition_point(|wide| wide.start < offset);
         offset <= self.len
@@ -168,7 +157,6 @@ impl LineIndex {
     }
 }
 
-/// The index of the whole text of a file.
 #[memo]
 pub fn file_line_index<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

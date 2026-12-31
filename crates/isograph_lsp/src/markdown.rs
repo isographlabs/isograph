@@ -14,9 +14,6 @@ use prelude::Postfix;
 use pulldown_cmark::{CodeBlockKind, Event, Parser, Tag};
 use span::Span;
 
-/// An iso literal of an open document: an iso literal of a host file, a
-/// declaration in an `iso` fenced code block, or an iso literal in the content
-/// of a TypeScript or JavaScript fenced code block.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DocumentIsoLiteral {
     pub iso_literal_text: String,
@@ -53,9 +50,6 @@ pub fn document_iso_literals<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The comments outside of the declarations of a `.iso` file or of the `iso`
-/// blocks of a Markdown document, with spans in the file. Another document has
-/// none.
 #[memo]
 pub(crate) fn comment_tokens<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -87,8 +81,6 @@ pub(crate) fn comment_tokens<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The errors of the comments outside of the declarations of the `iso` blocks
-/// of a Markdown document.
 #[memo]
 pub(crate) fn markdown_comment_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -109,8 +101,6 @@ pub(crate) fn markdown_comment_errors<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// The content of each `iso` block of a Markdown document. It has the form of a
-/// `.iso` file.
 pub fn iso_blocks(contents: &str) -> impl Iterator<Item = FileSpan> {
     fenced_code_blocks(contents).filter_map(|block| match block.language {
         FencedCodeBlockLanguage::Iso => LiteralSpan(Span::from_usize(0, block.content.len()))
@@ -120,7 +110,6 @@ pub fn iso_blocks(contents: &str) -> impl Iterator<Item = FileSpan> {
     })
 }
 
-/// The literals in the code of the host language.
 pub fn formatting_iso_literals<THost: HostLanguage>(
     language: DocumentLanguage,
     path: &Path,
@@ -185,11 +174,10 @@ struct FencedCodeBlock<'a> {
     start: IsoLiteralStartIndex,
 }
 
-/// Returns each `iso`, TypeScript and JavaScript fenced code block whose
-/// opening fence starts a line, and that has at least one content line.
-/// CommonMark removes nothing from the content lines of such a block except the
-/// `\r` of each `\r\n`, so its content is one range of `contents`. A block in a
-/// list item or a block quote, or with an indented fence, is left out.
+/// CommonMark removes nothing from the content lines of a block whose opening
+/// fence starts a line, except the `\r` of each `\r\n`, so its content is one
+/// range of `contents`. A block in a list item or a block quote, or with an
+/// indented fence, is left out.
 fn fenced_code_blocks(contents: &str) -> impl Iterator<Item = FencedCodeBlock<'_>> {
     let mut events = Parser::new(contents).into_offset_iter();
     std::iter::from_fn(move || {
@@ -226,7 +214,6 @@ fn fenced_code_blocks(contents: &str) -> impl Iterator<Item = FencedCodeBlock<'_
     .flatten()
 }
 
-/// Reads the first word of the info string.
 fn fenced_code_block_language(info: &str) -> Option<FencedCodeBlockLanguage> {
     match info.split_whitespace().next()? {
         "iso" => FencedCodeBlockLanguage::Iso.wrap_some(),

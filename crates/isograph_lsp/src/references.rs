@@ -34,11 +34,9 @@ pub enum ReferencesUnderCursor {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct References {
     pub declarations: Vec<DefinitionLocation>,
-    /// A file with no reference has no entry.
     pub references: RangesByFile,
 }
 
-/// Returns `None` when `position` is not inside an iso literal.
 pub fn references_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -55,7 +53,6 @@ pub fn references_at_lsp_position<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// `None` when the name has no definition.
 fn references_of_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -113,8 +110,6 @@ fn references_of_name<TProfile: CompilationProfile>(
     }
 }
 
-/// Adds the declaration of a member. `references` is `None` when the type does
-/// not have the member, and then nothing refers to the declaration.
 fn with_declaration(
     references: Option<References>,
     declaration: Option<DefinitionLocation>,
@@ -137,7 +132,6 @@ fn entity_references<TProfile: CompilationProfile>(
     references_to(db, client, definitions, entity_uses(db, client, name))
 }
 
-/// `None` when nothing defines `field`.
 #[memo]
 fn selectable_references<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -180,8 +174,8 @@ fn parameter_references<TProfile: CompilationProfile>(
     )
 }
 
-/// `None` when there is no definition. `None` in `definitions` is a definition
-/// in a plugin that does not return its location.
+/// `None` in `definitions` is a definition in a plugin that does not return its
+/// location.
 fn references_to<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -199,7 +193,6 @@ fn references_to<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// `None` when one of the files has no text.
 pub(crate) fn ranges_by_file<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

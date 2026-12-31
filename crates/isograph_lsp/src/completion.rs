@@ -24,11 +24,9 @@ use span::Span;
 use crate::line_index::byte_offset_at_lsp_position;
 use crate::markdown::document_iso_literals;
 
-/// Stands at the caret for the name that completion inserts.
 const MARKER: &str = "isographCompletionMarker";
 
-/// Returns `None` when `position` is outside every iso literal. An editor
-/// without support for snippets inserts the label of an item.
+/// An editor without support for snippets inserts the label of an item.
 pub fn completion_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -54,7 +52,6 @@ pub fn completion_at_lsp_position<TProfile: CompilationProfile>(
     items.wrap_some()
 }
 
-/// The parser decides what a name at the caret is.
 fn completion_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -190,8 +187,7 @@ fn completion_items<TProfile: CompilationProfile>(
     }
 }
 
-/// The names that the selection cannot have, because other selections of its
-/// set have them. The name after an alias can be any name.
+/// The name after an alias can be any name.
 fn taken_names(parent: &SelectionItemParent<'_>) -> BTreeSet<SelectionName> {
     parent
         .enclosing_item()
@@ -263,8 +259,6 @@ fn variant_items<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// The values that fit at `parent`, or every value when the type that is needed
-/// there is not known.
 fn value_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -293,8 +287,6 @@ fn variable_item(variable: &VariableDeclaration) -> lsp_types::CompletionItem {
     }
 }
 
-/// `true`, `false`, and each variant behind the name of its enum. When the type
-/// that is needed is known, also its constructor.
 fn constant_items<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -334,7 +326,6 @@ fn constant_items<TProfile: CompilationProfile>(
     })
 }
 
-/// The start of a struct or a list of type `expected`. Its entity is `entity`.
 fn constructor_item<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -368,7 +359,6 @@ fn constructor_item<TProfile: CompilationProfile>(
     with_snippet(completion_item(candidate.reference(), kind), snippet).wrap_some()
 }
 
-/// `Range { from: $1, until: $2 }`
 fn record_snippet(entity: EntityName, keys: &BTreeMap<ValueKeyName, ()>) -> String {
     if keys.is_empty() {
         return format!("{entity} {{}}");
@@ -382,8 +372,6 @@ fn record_snippet(entity: EntityName, keys: &BTreeMap<ValueKeyName, ()>) -> Stri
     format!("{entity} {{ {entries} }}")
 }
 
-/// A variant without its payload, which the author fills in. `payload` is
-/// `None` when the variant declares none.
 fn variant_value_item(
     variant: &CompletionCandidate<impl ToString>,
     payload: Option<()>,
@@ -398,7 +386,6 @@ fn variant_value_item(
     }
 }
 
-/// `$1`, `$2` and so on in `snippet` are the places that the author fills in.
 fn with_snippet(item: lsp_types::CompletionItem, snippet: String) -> lsp_types::CompletionItem {
     lsp_types::CompletionItem {
         insert_text: snippet.wrap_some(),
@@ -492,9 +479,6 @@ mod tests {
 
     const PET: &str = "iso(`entity Pet`) iso(`field Pet.owner to Pet @description(\"Who owns it.\")`) iso(`field Pet.name`) iso(`field Pet.plain`)";
 
-    /// Returns the completion items at the `|` in the one-line `marked`. The
-    /// database holds `PET` in `src/Pet.ts`, and `marked` without its `|` in
-    /// `src/x.ts`.
     fn items_at(marked: &str) -> Option<Vec<lsp_types::CompletionItem>> {
         items_with(marked, lsp_types::CompletionClientCapabilities::default())
     }
@@ -527,8 +511,6 @@ mod tests {
         }
     }
 
-    /// The label of each item at the `|`, and the text that an editor inserts
-    /// with places to fill in.
     fn snippets_at(marked: &str, support: bool) -> Vec<(String, Option<String>)> {
         items_with(marked, snippet_support(support))
             .expect("the caret is in a literal")
@@ -595,8 +577,7 @@ mod tests {
         }
     }
 
-    /// Returns the labels of the completion items at the `|` in `marked`. The
-    /// labels are sorted because completion does not promise an order.
+    /// The labels are sorted because completion does not promise an order.
     fn labels_at(marked: &str) -> Option<Vec<String>> {
         items_at(marked).map(|items| sorted(items.into_iter().map(|item| item.label)))
     }
@@ -862,14 +843,11 @@ mod tests {
         }
     }
 
-    /// `Pet.set` takes the arguments around the caret.
     fn labels_in_arguments(parameters: &str, arguments: &str) -> Option<Vec<String>> {
         let marked = format!("iso(`field Pet.card{parameters} {{ set{arguments} }}`)");
         labels_at(marked.as_str())
     }
 
-    /// The labels where a value can be written, with the values that need no
-    /// declaration.
     fn values(names: &[&str]) -> Option<Vec<String>> {
         let constants = [
             "Option.None",
@@ -911,8 +889,6 @@ mod tests {
         }
     }
 
-    /// The labels at the `|` in `selections`, which are in a field whose
-    /// parameters have different types.
     fn labels_by_type(selections: &str) -> Option<Vec<String>> {
         labels_at(
             [
@@ -1242,8 +1218,6 @@ mod tests {
         }
     }
 
-    /// The labels where a type can be written, with the names of the built-in
-    /// entities.
     fn types(names: &[&str]) -> Option<Vec<String>> {
         let built_in = [
             "Array",

@@ -12,7 +12,6 @@ pub enum TokenUnderCursor {
     BetweenTokens,
 }
 
-/// Returns `None` when `position` is not inside an iso literal.
 pub fn token_range_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

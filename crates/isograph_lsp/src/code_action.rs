@@ -119,8 +119,6 @@ struct FileEdit {
     replacement: String,
 }
 
-/// The new literal stands after one blank line, and the file ends with one line
-/// break.
 fn field_at_end_of_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

@@ -17,14 +17,11 @@ use prelude::Postfix;
 
 use crate::markdown::document_iso_literal;
 
-/// What the names in a literal refer to, by the location of the name. The
-/// names that the literal defines and the uses of parameters are not in it.
+/// The names that the literal defines and the uses of parameters are not in it.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct LiteralReferences {
     pub(crate) entities: BTreeMap<LiteralSpan, EntityName>,
-    /// The names of selections and of the keys of values.
     pub(crate) selectables: BTreeMap<LiteralSpan, SelectableKey>,
-    /// The enum and the name of the variant.
     pub(crate) variants: BTreeMap<LiteralSpan, (EntityName, VariantName)>,
 }
 
@@ -42,7 +39,6 @@ impl LiteralReferences {
         self.variant_at(LiteralSpan(selection.name.location))
     }
 
-    /// The variant that `name` defines or refers to.
     pub(crate) fn variant(
         &self,
         name: &VariantNameWrapperPath<'_>,
@@ -126,7 +122,6 @@ pub(crate) fn literal_references<TProfile: CompilationProfile>(
     }
 }
 
-/// `None` when `literal` does not exist.
 pub(crate) fn literal_references_by_id<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -135,7 +130,6 @@ pub(crate) fn literal_references_by_id<TProfile: CompilationProfile>(
     literal_references(db, literal.client, document.iso_literal_text.clone()).wrap_some()
 }
 
-/// The member of a struct that a declaration or a value names.
 pub(crate) fn member_of_value_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -145,7 +139,6 @@ pub(crate) fn member_of_value_key<TProfile: CompilationProfile>(
     member_key(db, client, entity_of_value_key(path), name)
 }
 
-/// The struct whose declaration or value has the key.
 pub(crate) fn entity_of_value_key(path: &ValueKeyNameWrapperPath<'_>) -> EntityName {
     match path.parent.reference() {
         ValueKeyNameWrapperParent::ObjectEntry(entry) => {
@@ -157,8 +150,6 @@ pub(crate) fn entity_of_value_key(path: &ValueKeyNameWrapperPath<'_>) -> EntityN
     }
 }
 
-/// The enum of a variant that a literal refers to. `None` for the name of a
-/// variant in its declaration.
 fn enum_of_reference<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -236,7 +227,6 @@ pub(crate) fn variant_uses<TProfile: CompilationProfile>(
     })
 }
 
-/// `list` returns the names of one kind.
 fn uses_in_project<TProfile: CompilationProfile, T: PartialEq>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -254,8 +244,6 @@ fn uses_in_project<TProfile: CompilationProfile, T: PartialEq>(
         .collect::<Vec<_>>()
 }
 
-/// The uses of the parameter or the type parameter that `literal` defines at
-/// `parameter`.
 pub(crate) fn uses_of_parameter<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -305,7 +293,6 @@ mod tests {
         db_with(files.as_slice())
     }
 
-    /// The literal of the standalone file `src/x.iso`.
     fn literal() -> LiteralId {
         LiteralId {
             client: CLIENT,
@@ -318,7 +305,6 @@ mod tests {
         literal_references(db, CLIENT, literal.to_owned())
     }
 
-    /// The types that `literal` refers to, in source order.
     fn entities(literal: &str) -> Vec<String> {
         references(db(&[]).reference(), literal)
             .entities
@@ -327,8 +313,6 @@ mod tests {
             .collect::<Vec<_>>()
     }
 
-    /// The fields that `literal` refers to in a project with `files`, in source
-    /// order.
     fn selectables(files: &[&str], literal: &str) -> Vec<String> {
         references(db(files).reference(), literal)
             .selectables
@@ -337,8 +321,6 @@ mod tests {
             .collect::<Vec<_>>()
     }
 
-    /// The variants that `literal` refers to in a project with `files`, in
-    /// source order.
     fn variants(files: &[&str], literal: &str) -> Vec<String> {
         references(db(files).reference(), literal)
             .variants

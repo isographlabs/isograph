@@ -98,8 +98,6 @@ pub fn lsp_diagnostics_for_file<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// Returns the parse errors of the iso literals of a Markdown document, and the
-/// errors of the comments around them.
 #[memo]
 pub fn lsp_diagnostics_for_markdown_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -321,9 +319,6 @@ mod validation_tests {
 
     const OWNER: &str = "iso(`entity Owner`) iso(`field Owner.displayName`)";
 
-    /// Returns each validation error of `src/a.ts`, whose text is `contents`,
-    /// and the text that the error's span covers. The database also holds
-    /// `OWNER` in `src/Owner.ts` and the files in `others`.
     fn errors_in(contents: &str, others: &[(&str, &str)]) -> Vec<(String, String)> {
         let db = db_with(
             &[
@@ -335,8 +330,6 @@ mod validation_tests {
         errors_of(&db, "src/a.ts", contents)
     }
 
-    /// Returns each validation error of `file`, whose text is `contents`, and
-    /// the text that the error's span covers.
     fn errors_of(
         db: &IsographDb<TestProfile>,
         file: &str,
@@ -355,7 +348,6 @@ mod validation_tests {
             .collect()
     }
 
-    /// Returns each validation error of `file` and the start of its span.
     fn error_starts(db: &IsographDb<TestProfile>, file: &str) -> Vec<(String, usize)> {
         iso_literal_validation_errors_in_file(db, client(), source_path(file))
             .clone()
@@ -598,8 +590,6 @@ mod validation_tests {
         "iso(`field Owner.limited(limit: Number)`)",
     );
 
-    /// Returns the validation errors of `field Owner.x` with the selection
-    /// set `body`, in a database that also holds `ARGUMENT_FIELDS`.
     fn argument_value_errors(body: &str) -> Vec<(String, String)> {
         errors_in(
             format!("iso(`field Owner.x {{ {body} }}`)").as_str(),

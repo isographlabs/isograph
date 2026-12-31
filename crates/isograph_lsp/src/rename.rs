@@ -76,7 +76,6 @@ pub fn rename<TProfile: CompilationProfile>(
     places.wrap_ok()
 }
 
-/// `None` when none of `places` contains the character after `position`.
 fn check_cursor(
     path: RelativePathToSourceFile,
     position: lsp_types::Position,
@@ -104,7 +103,6 @@ fn check_literal<TProfile: CompilationProfile>(
     editable(db, client, path, span)
 }
 
-/// The places of the name at `node`. `None` when it cannot be renamed.
 fn places_of_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -151,8 +149,6 @@ fn places_of_name<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// Checks that the name at `node` can become `new_name`. `None` when the name
-/// cannot be renamed.
 fn check_new_name<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -256,8 +252,6 @@ fn variant_places<TProfile: CompilationProfile>(
     places.wrap_ok()
 }
 
-/// The places of the parameter or the type parameter that `literal` defines at
-/// `parameter`. `scopes` returns the parameters of that kind.
 fn parameter_places<TProfile: CompilationProfile, T: PartialEq + Copy + Display>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -271,8 +265,8 @@ fn parameter_places<TProfile: CompilationProfile, T: PartialEq + Copy + Display>
     uses_and_definition(db, literal.client, uses.as_slice(), definition)
 }
 
-/// The only one of `definitions`, which are the definitions of `name`. A name
-/// without a definition has no reason to show, because it has its own error.
+/// A name without a definition has no reason to show, because it has its own
+/// error.
 fn one_definition<T>(
     name: impl Display,
     mut definitions: impl Iterator<Item = T>,
@@ -287,8 +281,7 @@ fn one_definition<T>(
     }
 }
 
-/// The only one of `definitions`, which are the definitions of `name`. `None`
-/// in `definitions` is a definition in a plugin.
+/// `None` in `definitions` is a definition in a plugin.
 fn one_definition_in_literal(
     name: impl Display,
     definitions: impl Iterator<Item = Option<DefinitionLocation>>,
@@ -300,7 +293,6 @@ fn one_definition_in_literal(
     })
 }
 
-/// The ranges of a name that every file of the project can use.
 fn places_in_project<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -316,8 +308,6 @@ fn places_in_project<TProfile: CompilationProfile>(
     places.wrap_ok()
 }
 
-/// The ranges of all edits of a rename, or an error if a declaration with
-/// `@readonly` contains one of them.
 fn uses_and_definition<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -511,7 +501,6 @@ fn check_variable_name<TProfile: CompilationProfile>(
     )
 }
 
-/// `error` is the error that a definition with the new name would have.
 fn valid_name(error: Option<impl Into<String>>) -> LSPRuntimeResult<()> {
     match error {
         Some(error) => LSPRuntimeError::RequestFailed(error.to()).wrap_err(),
@@ -519,8 +508,6 @@ fn valid_name(error: Option<impl Into<String>>) -> LSPRuntimeResult<()> {
     }
 }
 
-/// A use of the new name. It has no definition unless another definition has
-/// the new name.
 struct UndefinedUse {
     /// For a member of a type it includes the type, because another type can
     /// define the same name.
@@ -553,7 +540,6 @@ fn check_free_name(
     }
 }
 
-/// `uses` are the uses of `name`.
 fn undefined_uses(name: impl Display, uses: &[Place]) -> impl Iterator<Item = UndefinedUse> {
     uses.iter().map(move |(path, _)| UndefinedUse {
         name: name.to_string(),
@@ -561,7 +547,6 @@ fn undefined_uses(name: impl Display, uses: &[Place]) -> impl Iterator<Item = Un
     })
 }
 
-/// The first node of the literal that `uses_name` accepts.
 fn undefined_use_in_literal(
     parsed: &ParsedIsoLiteral,
     path: RelativePathToSourceFile,
@@ -581,7 +566,6 @@ fn undefined_use_in_literal(
     found
 }
 
-/// The name of a parameter and the part of the literal that can use it.
 struct ParameterScope {
     name: Span,
     /// `None` for the whole literal.
@@ -616,13 +600,11 @@ impl ParameterScope {
         self.scope.is_none_or(|scope| scope.contains(location))
     }
 
-    /// Whether one of the two parameters is declared in the scope of the other.
     fn overlaps(&self, other: &Self) -> bool {
         self.contains(other.name) || other.contains(self.name)
     }
 }
 
-/// `None` for the whole literal.
 fn loadable_scope(loadable: &LoadableDeclarationPath<'_>) -> Option<Span> {
     match loadable.parent.reference() {
         LoadableDeclarationParent::Literal(_) => None,
@@ -662,8 +644,6 @@ fn variable_scopes(parsed: &ParsedIsoLiteral) -> Vec<(VariableName, ParameterSco
     scopes
 }
 
-/// The name of the parameter that the literal defines at `parameter`, and its
-/// scope.
 fn scope_of<T>(scopes: &[(T, ParameterScope)], parameter: LiteralSpan) -> &(T, ParameterScope) {
     scopes
         .iter()
@@ -671,7 +651,6 @@ fn scope_of<T>(scopes: &[(T, ParameterScope)], parameter: LiteralSpan) -> &(T, P
         .expect("the literal defines the parameter")
 }
 
-/// The parameters called `name` that are visible in a part of `scope`.
 fn parameters_in_scope<'a, T: PartialEq>(
     scopes: &'a [(T, ParameterScope)],
     scope: &'a ParameterScope,
@@ -684,7 +663,6 @@ fn parameters_in_scope<'a, T: PartialEq>(
         .filter(|other| scope.overlaps(other))
 }
 
-/// Checks that no other parameter in the scope of `parameter` has its name.
 fn check_one_parameter<T: PartialEq + Copy + Display>(
     scopes: &[(T, ParameterScope)],
     parameter: LiteralSpan,
@@ -693,8 +671,8 @@ fn check_one_parameter<T: PartialEq + Copy + Display>(
     one_definition(name, parameters_in_scope(scopes, scope, name.dereference())).map(drop)
 }
 
-/// The names of the type parameters in the project. Those of a declaration with
-/// `@readonly` are left out, because they can be the name of an entity.
+/// The type parameters of a declaration with `@readonly` are left out, because
+/// they can be the name of an entity.
 #[memo]
 fn type_parameters_in_project<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -836,7 +814,6 @@ fn check_variant<TProfile: CompilationProfile>(
         })
 }
 
-/// The location is `None` for a definition in a plugin.
 #[memo]
 fn unique_field_definition<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -851,8 +828,6 @@ fn unique_field_definition<TProfile: CompilationProfile>(
     ))
 }
 
-/// The selections and the keys of values that use `new_name` without a
-/// definition and would refer to `field` after the rename.
 fn undefined_selections<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -883,8 +858,6 @@ fn undefined_selections<TProfile: CompilationProfile>(
         })
 }
 
-/// The field that the name at `span`, of a selection or of the key of a value,
-/// would refer to if it were `name`.
 fn selected_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

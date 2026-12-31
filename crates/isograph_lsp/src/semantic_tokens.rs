@@ -9,10 +9,8 @@ use strum::IntoEnumIterator;
 
 use crate::line_index::{LineBreak, LineIndex};
 
-/// The tokens of an iso literal interior or of a comment of a `.iso` file, and
-/// the kind of the selectable at each selectable name that resolves. The spans
-/// of the tokens and of the kinds are relative to `start`, and both lists are
-/// in source order.
+/// The spans of the tokens and of the kinds are relative to `start`, and both
+/// lists are in source order.
 pub(crate) struct LiteralTokens<'a> {
     pub(crate) start: IsoLiteralStartIndex,
     pub(crate) tokens: &'a [RecordedToken],
@@ -33,7 +31,6 @@ pub(crate) fn lsp_semantic_tokens<'a>(
     }
 }
 
-/// `utf16_len` returns the number of UTF-16 code units of the text in a span.
 fn lsp_semantic_tokens_with<'a>(
     index: &LineIndex,
     mut cursor: LineCursor<'_>,
@@ -81,18 +78,13 @@ fn file_tokens(
         })
 }
 
-/// The part of a token on one line, without the line break.
 #[derive(Copy, Clone)]
 struct Piece {
-    /// The line number, counted from 0.
     line: u32,
     line_start: u32,
     span: FileSpan,
 }
 
-/// Calls `emit` with each piece of the token at `span`, first line first.
-/// `cursor` is the line of `span.start`. A line on which the span covers only
-/// the line break has no piece. Panics if the token has no piece.
 fn token_pieces(cursor: LineCursor<'_>, span: FileSpan, mut emit: impl FnMut(Piece)) {
     let piece_count = match cursor.current_line_break() {
         Some(line_break) if line_break.start < span.0.end => {
@@ -118,13 +110,6 @@ fn token_pieces(cursor: LineCursor<'_>, span: FileSpan, mut emit: impl FnMut(Pie
     );
 }
 
-/// Encodes `piece` as one LSP token.
-///
-/// `delta_line` is the piece's line minus `last_start.line`. When `delta_line`
-/// is 0, `delta_start` is the UTF-16 length of
-/// `last_start.offset..piece.span.start`. Otherwise `delta_start` is the UTF-16
-/// length from column 0 of the piece's line. `length` is the UTF-16 length of
-/// the piece.
 fn lsp_semantic_token(
     (token_type, modifiers): (LspTokenType, &[LspTokenModifier]),
     piece: Piece,
@@ -153,7 +138,6 @@ struct LastStart {
 
 #[derive(Copy, Clone)]
 struct LineCursor<'a> {
-    /// The line number, counted from 0.
     line: u32,
     line_start: u32,
     /// The line break that ends the line, followed by every later line break.
@@ -179,8 +163,6 @@ impl<'a> LineCursor<'a> {
         .wrap_some()
     }
 
-    /// Returns the line that holds `offset`, or this line when `offset` is
-    /// before this line.
     #[inline]
     fn advance_to(self, offset: u32) -> Self {
         let mut line = self;
@@ -209,8 +191,6 @@ impl<'a> LineCursor<'a> {
         })
     }
 
-    /// Returns the line of `span.start`. Panics unless `span` can be the span
-    /// of a token that follows a token that ends at `previous_token_end`.
     // With `#[inline]`, LLVM keeps this method as a call that returns the line
     // through memory.
     #[inline(always)]
@@ -238,8 +218,6 @@ impl<'a> LineCursor<'a> {
         at_start
     }
 
-    /// Returns the line that holds `offset`. Panics unless a token can start or
-    /// end at `offset`.
     #[inline]
     fn check_offset(self, index: &LineIndex, offset: u32) -> Self {
         let len = index.len();
@@ -265,8 +243,7 @@ impl<'a> LineCursor<'a> {
     }
 }
 
-/// A token type in the legend. The discriminant of a variant is its index in
-/// the legend.
+/// The discriminant of a variant is its index in the legend.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, strum::EnumIter)]
 #[repr(u32)]
 pub(crate) enum LspTokenType {
@@ -303,8 +280,7 @@ impl LspTokenType {
     }
 }
 
-/// A token modifier in the legend. The discriminant of a variant is its bit in
-/// the modifier bitset.
+/// The discriminant of a variant is its bit in the modifier bitset.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, strum::EnumIter)]
 #[repr(u32)]
 enum LspTokenModifier {
@@ -336,8 +312,8 @@ pub fn semantic_token_legend() -> SemanticTokensLegend {
     }
 }
 
-/// The type of a token. The type of a selectable name can depend on its
-/// declaration, which is not known here.
+/// The type of a selectable name can depend on its declaration, which is not
+/// known here.
 pub fn semantic_token_type(token: IsographSemanticToken) -> SemanticTokenType {
     let (token_type, _) = lsp_token(token);
     token_type.semantic_token_type()
@@ -395,9 +371,6 @@ fn declaration_modifiers(role: DeclarationOrReference) -> &'static [LspTokenModi
     }
 }
 
-/// The LSP type of a token that `lsp_token` maps to `positional_type`. `kind`
-/// is the kind of the selectable that the token names, when the token is a
-/// selectable name that resolves.
 fn token_type(positional_type: LspTokenType, kind: Option<SelectableKind>) -> LspTokenType {
     match kind {
         Some(SelectableKind::To(_)) => LspTokenType::Type,
