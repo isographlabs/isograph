@@ -37,14 +37,12 @@ pub enum MemberNames<K, V> {
 }
 
 impl<K: Ord, V> MemberNames<K, V> {
-    /// The members that parsed.
     pub fn parsed(&self) -> &BTreeMap<K, V> {
         match self {
             Self::Complete(members) | Self::Incomplete(members) => members,
         }
     }
 
-    /// The first member of this name that parsed.
     pub fn declared(&self, name: &K) -> Option<&V> {
         self.parsed().get(name)
     }
@@ -74,17 +72,12 @@ impl<K: Ord, V> MemberNames<K, V> {
     }
 }
 
-/// The entity that a value names, its members, and the types of the members of
-/// a record of that entity.
 pub struct Constructor<S, D, W, K, V> {
-    /// The entity with its own type parameters as the arguments.
     pub declared: EntityType,
     pub is_opaque: bool,
     pub written: WrittenValueType,
-    /// `None` when nothing that parsed follows `struct` or `enum`.
     pub shape: S,
-    /// Whether the entity declares a variant, and whether that variant has a
-    /// payload. `Err` when the variant can be one that did not parse.
+    /// `Err` when the variant can be one that did not parse.
     pub variant: D,
     pub wrapper_payload: W,
     pub key_type: K,
@@ -92,9 +85,7 @@ pub struct Constructor<S, D, W, K, V> {
 }
 
 /// `declared` holds the parameters whose position is known. `emit` returns
-/// `None` for an error that it does not report. A missing argument is an error
-/// at `name`. The result has a value for each parameter in `declared` that is
-/// not a global.
+/// `None` for an error that it does not report.
 pub fn check_arguments<'db, TReport, S, D, W, K, V>(
     variables: &[ArgumentDefinition],
     declared: &[ArgumentDefinition],
@@ -450,8 +441,6 @@ where
     .wrap_some()
 }
 
-/// Whether the type of a member contains no type parameter that the value
-/// leaves open. `Option.Some(3)` leaves `T` open when no type is expected.
 pub fn is_known(ty: &IsoType, expected: Option<&IsoType>, written: &WrittenValueType) -> bool {
     match (expected, written) {
         (None, WrittenValueType::Name(_)) => ty.substitute(BTreeMap::new().reference()).is_some(),
@@ -459,14 +448,10 @@ pub fn is_known(ty: &IsoType, expected: Option<&IsoType>, written: &WrittenValue
     }
 }
 
-/// Whether a variable of type `variable` fits where a value of type `expected`
-/// is needed.
 pub fn variable_fits(variable: &IsoType, expected: &IsoType) -> bool {
     variable == expected
 }
 
-/// The type of a value that is written as `written` where a value of type
-/// `expected` is needed. `None` when the value does not fit.
 pub fn fitting_type<'a>(
     expected: &'a IsoType,
     written: &WrittenValueType,
@@ -481,8 +466,6 @@ pub fn fitting_type<'a>(
     if fits { expected.wrap_some() } else { None }
 }
 
-/// The type of a value that is written as `written`, an entity whose type is
-/// `declared`. `None` when the value does not fit `expected`.
 pub fn constructed_type<'a>(
     expected: Option<&'a IsoType>,
     declared: &'a EntityType,
@@ -495,8 +478,6 @@ pub fn constructed_type<'a>(
     }
 }
 
-/// The type of the value. `None` after an error when it does not fit
-/// `expected`.
 fn check_entity<'ty, TReport>(
     name: Span,
     location: Span,

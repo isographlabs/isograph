@@ -2,7 +2,6 @@ use iso_types::{EntityName, EntityType, IsoType, Parameter, VariableName};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ValueError {
-    /// An error whose text does not depend on what receives the arguments.
     Message(String),
     UndeclaredVariable(VariableName),
     VariableTypeMismatch((Parameter, IsoType)),

@@ -41,7 +41,6 @@ pub struct VariantArgumentValue<TVariable> {
     pub payload: Option<ArgumentValue<TVariable>>,
 }
 
-/// One argument definition of a field, in the position of its declaration.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArgumentDefinition {
     pub name: VariableName,
