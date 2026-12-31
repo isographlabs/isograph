@@ -22,16 +22,12 @@ use swc_core::{
 };
 use thiserror::Error;
 
-/// The plugin options: `[["@isograph/plugin-swc", { root_dir, config }]]`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct WasmConfig {
-    /// The absolute path of the directory holding `isograph.config.json`.
-    ///
-    /// Unlike native env, in WASM we can't use env::current_dir
-    /// as well as `/cwd` alias. current_dir cannot resolve to actual path,
-    /// `/cwd` alias won't expand to `real` path but only gives ACCESS to the cwd as
-    /// mounted path, which we can't use in this case.
+    /// The absolute path of the directory holding `isograph.config.json`. In
+    /// WASM, `env::current_dir` cannot resolve to the actual path, and `/cwd`
+    /// only gives access to the cwd as a mounted path.
     root_dir: PathBuf,
     config: IsographProjectConfig,
 }
@@ -96,7 +92,6 @@ pub fn compile_iso_literal_visitor<'a>(
     })
 }
 
-/// Picks the artifact reference from the program kind, then folds with a visitor.
 struct IsoLiteralPass<'a> {
     root_dir: &'a Path,
     config: &'a IsographProjectConfig,
@@ -147,11 +142,8 @@ impl Fold for IsoLiteralPass<'_> {
     }
 }
 
-/// How a loadable literal refers to its artifact.
 enum ArtifactReference {
-    /// Hoisted default imports, one per artifact path.
     Import(Vec<IsographImport>),
-    /// `require(path).default` in place.
     Require(SyntaxContext),
 }
 
@@ -245,7 +237,6 @@ impl IsoLiteralCompilerVisitor<'_> {
         .wrap_ok()
     }
 
-    /// What replaces the call of `iso` and its outer call.
     fn compile_iso_call_statement(
         &mut self,
         literal: &IsoLiteral<'_>,
@@ -318,7 +309,6 @@ impl Fold for IsoLiteralCompilerVisitor<'_> {
                 Ok(build_expr) => build_expr.fold_with(self),
                 Err(err) => {
                     show_error(literal.span, err.to_string().as_str());
-                    // On error, we keep the same expression and fail showing the error
                     expr
                 }
             };

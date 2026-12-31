@@ -98,16 +98,12 @@ fn transform_errors(input: &str) -> Vec<String> {
     transform_errors_in_project(ROOT_DIR, FILE, input)
 }
 
-/// Transforms `input` as the module `file` and returns the messages of the errors it emits.
-/// Asserts that the transform left the program unchanged.
 fn transform_errors_in_project(root_dir: &str, file: &str, input: &str) -> Vec<String> {
     let (program, transformed, errors) = transform(syntax(), root_dir, file, input);
     assert_eq!(transformed, program);
     errors
 }
 
-/// Returns the program before and after the transform, and the messages of the
-/// errors it emits.
 fn transform(
     syntax: Syntax,
     root_dir: &str,
