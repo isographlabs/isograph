@@ -837,7 +837,7 @@ mod tests {
 
     impl HostLanguage for InHost {
         type LiteralContext = ();
-        type Artifact = ();
+        type Artifact = String;
 
         const MARKDOWN_LANGUAGE: &'static str = "in";
 

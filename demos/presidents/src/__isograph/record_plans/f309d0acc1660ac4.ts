@@ -1,7 +1,7 @@
 import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { readFields, selectMember, wholeRecord } from '@isograph/runtime';
 import { greeting as SillyPet__greeting__resolver } from '../../application/pages/MountRushmorePage.tsx';
-import { shout as SillyPet__shout__resolver } from '../plugins/test/shout';
+import { shout as SillyPet__shout__resolver } from '../plugins/test/functions/shout_037d7e19d521993b';
 import record_plan__16a3cab45349b95b from './16a3cab45349b95b';
 
 let recordPlan: NestedPlan | null = null;

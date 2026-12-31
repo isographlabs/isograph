@@ -67,8 +67,9 @@ pub enum IncludeFile {
 pub trait HostLanguage: Clone + Debug + Eq + Send + Sync + Sized + 'static {
     type LiteralContext: Clone + PartialEq + Eq + Debug + 'static;
 
-    /// The content of a generated file of a plugin.
-    type Artifact: PartialEq + 'static;
+    /// The content of a generated file of a plugin. The bytes are for the hash
+    /// in its name.
+    type Artifact: AsRef<[u8]> + PartialEq + 'static;
 
     /// The name of the host language in a Markdown code block.
     const MARKDOWN_LANGUAGE: &'static str;

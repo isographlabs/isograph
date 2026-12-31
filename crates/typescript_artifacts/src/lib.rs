@@ -61,6 +61,12 @@ pub enum TypeScriptLiteralContext {
 #[derive(PartialEq)]
 pub struct TypeScriptArtifact(pub String);
 
+impl AsRef<[u8]> for TypeScriptArtifact {
+    fn as_ref(&self) -> &[u8] {
+        self.0.as_bytes()
+    }
+}
+
 pub fn generate_artifacts<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -134,13 +140,10 @@ where
     let mut plugin_files = BTreeMap::new();
     for source in sources {
         for (plugin, files) in files_of_source(db, client, source.reference())? {
-            for PluginFile { name, content } in files {
-                let module = PluginModule {
-                    plugin,
-                    file: name.dereference(),
-                };
+            for file in files {
+                let (name, content) = (file.name(), file.content());
                 let (_, other) = plugin_files
-                    .entry(module)
+                    .entry(PluginModule { plugin, file: name })
                     .or_insert_with(|| (source.clone(), content));
                 assert!(
                     other.dereference() == content,
@@ -214,12 +217,12 @@ where
     let file = files_of_source(db, client, source.reference())?
         .filter(|(plugin, _)| *plugin == module.plugin)
         .flat_map(|(_, files)| files)
-        .find(|file| file.name == module.file);
-    let PluginFile { content, .. } = file.expect(
+        .find(|file| file.name() == module.file);
+    let file = file.expect(
         "`artifacts` takes the module from this list, and a changed list runs `artifacts` first",
     );
     let path = GeneratedFile::Module(GeneratedModule::Plugins(module)).path()?;
-    (path, content.0.clone()).wrap_ok()
+    (path, file.content().0.clone()).wrap_ok()
 }
 
 #[memo(raw)]

@@ -8,7 +8,7 @@ import type {
 import { readFields } from '@isograph/runtime';
 import { LineagePage as Root__LineagePage__resolver } from '../../application/pages/LineagePage.tsx';
 import { term as Root__term__resolver } from '../../data-layer/fields.ts';
-import { log } from '../plugins/test/log';
+import { log } from '../plugins/test/functions/log_6a13bf395934c728';
 import record_plan__468c8f9106d441da from './468c8f9106d441da';
 
 let recordPlan: NestedPlan | null = null;

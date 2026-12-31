@@ -151,7 +151,7 @@ impl LocalName {
             Self::Import(ImportedName::ItemCleanupPair) => ITEM_CLEANUP_PAIR.parse::<Identifier>(),
             Self::Import(ImportedName::Resolver(key)) => Identifier::try_from(resolver_alias(key)),
             Self::Import(ImportedName::PluginFunction(function)) => {
-                function.export.name.lookup().parse::<Identifier>()
+                function.export.name().lookup().parse::<Identifier>()
             }
             Self::Import(ImportedName::ResolverType(_)) => RESOLVER.parse::<Identifier>(),
             Self::Import(ImportedName::EntityType(entity)) => {
@@ -645,9 +645,9 @@ fn plugin_export(
 ) -> (ImportedModule, &'static str) {
     let module = GeneratedModule::Plugins(PluginModule {
         plugin,
-        file: export.file,
+        file: export.file(),
     });
-    (relative_module(importer, module), export.name.lookup())
+    (relative_module(importer, module), export.name().lookup())
 }
 
 fn relative_module(importer: GeneratedModule, target: GeneratedModule) -> ImportedModule {

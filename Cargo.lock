@@ -1234,6 +1234,7 @@ dependencies = [
  "serde",
  "serde_ignored",
  "serde_json",
+ "sha2",
  "span",
  "strum",
  "tracing",
@@ -1288,6 +1289,7 @@ dependencies = [
  "span",
  "strum",
  "tracing",
+ "typescript_artifacts",
 ]
 
 [[package]]

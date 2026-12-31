@@ -24,7 +24,7 @@ use crate::validation::SelectableKey;
 use crate::{
     ArtifactPath, ClientId, ConfigFile, ConfigText, DisposableDirectiveSet, EmptyDirectiveSet,
     Entity, Field, FieldOwner, FieldParameter, FileSpan, IsoLiteralStartIndex, IsographDb,
-    LiteralSpan, ParameterSource, Plugin, PluginExport, SelectableDeclarationDirectiveSet, Struct,
+    LiteralSpan, ParameterSource, Plugin, PluginFile, SelectableDeclarationDirectiveSet, Struct,
     WithFiles,
 };
 
@@ -33,7 +33,7 @@ pub(crate) struct TestHostLanguage;
 
 impl HostLanguage for TestHostLanguage {
     type LiteralContext = ();
-    type Artifact = ();
+    type Artifact = String;
 
     const MARKDOWN_LANGUAGE: &'static str = "test";
 
@@ -216,10 +216,7 @@ fn test_field((parent, header): &(String, String)) -> (SelectableName, Field) {
         parameters: parameters.collect(),
         target: target.map(parent_type),
         directive_set,
-        function: PluginExport {
-            file: name.intern().to(),
-            name: name.intern().to(),
-        },
+        function: PluginFile::<TestHostLanguage>::named(name, String::new()).export(name),
     };
     (name.intern().to(), field)
 }

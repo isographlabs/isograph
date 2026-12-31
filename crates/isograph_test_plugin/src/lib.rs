@@ -10,9 +10,9 @@ use iso_types::EntityType;
 use isograph_compiler::{
     Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
     EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, FileSpan, IsoType, IsographDb,
-    LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin, PluginExport, PluginFile,
-    PluginStep, SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct, WithFiles,
-    file_contents, plugin_file, reached_plans, string_type,
+    LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin, PluginFile, PluginStep,
+    SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct, WithFiles, file_contents,
+    plugin_file, reached_plans, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::{ErrClone, Postfix};
@@ -53,6 +53,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         name: SelectableName,
     ) -> Option<WithFiles<Field, TypeScriptHostLanguage>> {
         if owner == FieldOwner::EveryType && name == "log" {
+            let file = log_file();
             let field = Field {
                 parent: every_type(),
                 parameters: FieldParameter {
@@ -65,32 +66,29 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                 directive_set: SelectableDeclarationDirectiveSet::Disposable(
                     DisposableDirectiveSet::default(),
                 ),
-                function: PluginExport {
-                    file: "log".intern().to(),
-                    name: "log".intern().to(),
-                },
+                function: file.export("log"),
             };
             return WithFiles {
                 value: field,
-                files: file("log", LOG).wrap_vec(),
+                files: file.wrap_vec(),
             }
             .wrap_some();
         }
         let FieldOwner::Entity(entity) = owner else {
             return None;
         };
-        let (parameters, target, function_file, files) = match (entity.lookup(), name.lookup()) {
+        let (parameters, target, file, imported_files) = match (entity.lookup(), name.lookup()) {
             ("Root", "silly") => (
                 Vec::new(),
                 string_type().wrap_some(),
-                "silly",
-                silly_files(db, client, config),
+                silly_file(),
+                text_file(db, client, config).wrap_vec(),
             ),
             ("Root", "sillyPet") => (
                 Vec::new(),
                 entity_type("SillyPet").wrap_some(),
-                "silly",
-                silly_files(db, client, config),
+                silly_file(),
+                text_file(db, client, config).wrap_vec(),
             ),
             ("SillyPet", "shout") => {
                 let voice = FieldParameter {
@@ -98,8 +96,9 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                     type_: entity_type("Voice"),
                     source: ParameterSource::Global,
                 };
-                let files = file("shout", SHOUT).wrap_vec();
-                (voice.wrap_vec(), None, "shout", files)
+                let shout = TypeScriptArtifact(SHOUT.to_owned());
+                let file = PluginFile::hashed("functions/shout", shout);
+                (voice.wrap_vec(), None, file, Vec::new())
             }
             _ => return None,
         };
@@ -108,14 +107,11 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             parameters,
             target,
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
-            function: PluginExport {
-                file: function_file.intern().to(),
-                name: name.unchecked_conversion(),
-            },
+            function: file.export(name.lookup()),
         };
         WithFiles {
             value: field,
-            files,
+            files: std::iter::once(file).chain(imported_files).collect(),
         }
         .wrap_some()
     }
@@ -145,11 +141,8 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
     ) -> Option<WithFiles<Entity, TypeScriptHostLanguage>> {
         let (entity, files) = match name.lookup() {
             "Voice" => {
-                let export = PluginExport {
-                    file: "voice".intern().to(),
-                    name: "Voice".intern().to(),
-                };
-                (Entity::Opaque(export), file("voice", VOICE).wrap_vec())
+                let file = PluginFile::named("voice", TypeScriptArtifact(VOICE.to_owned()));
+                (Entity::Opaque(file.export("Voice")), file.wrap_vec())
             }
             "SillyPet" => {
                 let members = BTreeMap::from([
@@ -210,13 +203,11 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         _: &TestConfig,
         root: &LoadablePlanKey,
     ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
+        let file = log_file();
         let log = |plan: PlanIndex, index: StepIndex, text: &str| {
             let text = ArgumentValue::String(text.intern().to());
             let step = PluginStep {
-                function: PluginExport {
-                    file: "log".intern().to(),
-                    name: "log".intern().to(),
-                },
+                function: file.export("log"),
                 directive_set: SelectableDeclarationDirectiveSet::Disposable(
                     DisposableDirectiveSet::default(),
                 ),
@@ -248,7 +239,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             .collect();
         WithFiles {
             value: steps,
-            files: file("log", LOG).wrap_vec(),
+            files: file.wrap_vec(),
         }
         .wrap_ok()
     }
@@ -263,27 +254,26 @@ fn every_type() -> IsoType {
     IsoType::Parameter("T".intern().to())
 }
 
-fn file(name: &str, text: impl Into<String>) -> PluginFile<TypeScriptHostLanguage> {
-    PluginFile {
-        name: name.intern().to(),
-        content: TypeScriptArtifact(text.into()),
-    }
+fn log_file() -> PluginFile<TypeScriptHostLanguage> {
+    PluginFile::hashed("functions/log", TypeScriptArtifact(LOG.to_owned()))
 }
 
-fn silly_files<TProfile: CompilationProfile>(
+fn silly_file() -> PluginFile<TypeScriptHostLanguage> {
+    PluginFile::hashed("functions/silly", TypeScriptArtifact(SILLY.to_owned()))
+}
+
+fn text_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     config: &TestConfig,
-) -> Vec<PluginFile<TypeScriptHostLanguage>> {
+) -> PluginFile<TypeScriptHostLanguage> {
     let path = plugin_file(db, config.file.as_path());
     let text = file_contents(db, client, path)
         .as_deref()
         .unwrap_or_default();
     let value = serde_json::Value::from(text);
-    vec![
-        file("silly", SILLY),
-        file("text", format!("export const text = {value};\n")),
-    ]
+    let text = TypeScriptArtifact(format!("export const text = {value};\n"));
+    PluginFile::named("text", text)
 }
 
 const LOG: &str = "type Input = {
@@ -299,7 +289,7 @@ export const log = ({ self, parameters: { text } }: Input) => {
 ";
 
 const SILLY: &str = "import { applyDirectly } from '@isograph/runtime';
-import { text } from './text';
+import { text } from '../text';
 
 export const silly = () => applyDirectly(text);
 
@@ -310,7 +300,7 @@ export const sillyPet = () =>
   });
 ";
 
-const SHOUT: &str = "import type { SillyPet, Voice } from '../../types';
+const SHOUT: &str = "import type { SillyPet, Voice } from '../../../types';
 
 type Input = {
   readonly self: SillyPet;

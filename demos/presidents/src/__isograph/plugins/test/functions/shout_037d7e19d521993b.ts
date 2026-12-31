@@ -1,4 +1,4 @@
-import type { SillyPet, Voice } from '../../types';
+import type { SillyPet, Voice } from '../../../types';
 
 type Input = {
   readonly self: SillyPet;

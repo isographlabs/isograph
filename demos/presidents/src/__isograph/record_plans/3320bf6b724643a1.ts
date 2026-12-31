@@ -10,7 +10,7 @@ import {
   isFavorite as President__isFavorite__resolver,
   luckyNumber as every_type__luckyNumber__resolver,
 } from '../../data-layer/fields.ts';
-import { log } from '../plugins/test/log';
+import { log } from '../plugins/test/functions/log_6a13bf395934c728';
 
 let recordPlan: NestedPlan | null = null;
 export default (): NestedPlan => (recordPlan ??= {

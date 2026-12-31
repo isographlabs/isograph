@@ -9,12 +9,13 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
     ClientId, CompilationProfile, ConfigFile, ConfigText, EmptyDirectiveSet, Entity, Field,
-    FieldOwner, FieldParameter, IsographDb, ParameterSource, Plugin, PluginExport,
+    FieldOwner, FieldParameter, IsographDb, ParameterSource, Plugin, PluginFile,
     SelectableDeclarationDirectiveSet, Struct, WithFiles, root_type, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
 use prelude::Postfix;
+use typescript_artifacts::TypeScriptArtifact;
 
 use crate::hover_for_position;
 
@@ -89,6 +90,7 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         name: SelectableName,
     ) -> Option<WithFiles<Field, TypeScriptHostLanguage>> {
         let on_root = owner == FieldOwner::from(root_type().reference());
+        let file = PluginFile::named("silly", TypeScriptArtifact(String::new()));
         let field = Field {
             parent: root_type(),
             parameters: FieldParameter {
@@ -99,16 +101,13 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
             .wrap_vec(),
             target: string_type().wrap_some(),
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
-            function: PluginExport {
-                file: name.unchecked_conversion(),
-                name: name.unchecked_conversion(),
-            },
+            function: file.export("silly"),
         };
         (on_root && name == "silly")
             .to_option()
             .map(|()| WithFiles {
                 value: field,
-                files: Vec::new(),
+                files: file.wrap_vec(),
             })
     }
 

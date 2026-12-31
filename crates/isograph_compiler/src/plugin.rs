@@ -8,11 +8,13 @@ use common_lang_types::{
     VariantName, relative_path_from_absolute_and_working_directory,
 };
 use indexmap::set::Slice;
+use intern::string_key::Intern;
 use iso_types::IsoType;
 use iso_value_check::{ArgumentValue, ConstructorShape};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use serde::de::DeserializeOwned;
+use sha2::{Digest, Sha256};
 
 use crate::database::DiskFile;
 use crate::declaration::check_type;
@@ -200,19 +202,67 @@ pub struct WithFiles<T, THostLanguage: HostLanguage> {
 
 /// The compiler writes a file once, also if a plugin returns it several times.
 /// It panics if two files of a plugin with one name have different contents.
+/// Two files of a plugin need two names that differ in more than case. A `/` in
+/// a name is a folder.
 #[derive(PartialEq)]
 pub struct PluginFile<THostLanguage: HostLanguage> {
-    /// `store` is `__isograph/plugins/graphql/store.ts`. Two files of a plugin
-    /// need two names that differ in more than case.
-    pub name: PluginFileName,
-    pub content: THostLanguage::Artifact,
+    name: PluginFileName,
+    content: THostLanguage::Artifact,
+}
+
+impl<THostLanguage: HostLanguage> PluginFile<THostLanguage> {
+    /// `named("store", text)` is `__isograph/plugins/graphql/store.ts`. This is
+    /// for a file that the app or another file of the plugin imports, because
+    /// the path does not change with the content.
+    pub fn named(name: &str, content: THostLanguage::Artifact) -> Self {
+        Self {
+            name: name.intern().to(),
+            content,
+        }
+    }
+
+    /// `hashed("requests/PetPage", text)` is
+    /// `__isograph/plugins/graphql/requests/PetPage_e7c7e121ea050df0.ts`. The
+    /// hash is the one of the content. This is for a file that only a field, an
+    /// opaque type or a step points to, because the compiler then updates each
+    /// import when the path changes.
+    pub fn hashed(prefix: &str, content: THostLanguage::Artifact) -> Self {
+        let hash = Sha256::digest(content.reference());
+        Self::named(format!("{prefix}_{hash:.16x}").as_str(), content)
+    }
+
+    /// The export `name` of this file. The plugin has to return the file too.
+    pub fn export(&self, name: &str) -> PluginExport {
+        PluginExport {
+            file: self.name,
+            name: name.intern().to(),
+        }
+    }
+
+    pub fn name(&self) -> PluginFileName {
+        self.name
+    }
+
+    pub fn content(&self) -> &THostLanguage::Artifact {
+        self.content.reference()
+    }
 }
 
 /// One export of a file of the plugin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PluginExport {
-    pub file: PluginFileName,
-    pub name: ExportName,
+    file: PluginFileName,
+    name: ExportName,
+}
+
+impl PluginExport {
+    pub fn file(self) -> PluginFileName {
+        self.file
+    }
+
+    pub fn name(self) -> ExportName {
+        self.name
+    }
 }
 
 /// A field that a plugin adds to the project. A selection reads it like a
@@ -584,8 +634,8 @@ pub(crate) fn plugin_entity_with_files<TProfile: CompilationProfile>(
     config.plugin.entity(db, client, name)
 }
 
-/// The entity `name` that `plugin` defines. A memo, so that an edit of a file
-/// of the entity does not run the readers of the entity again.
+/// The entity `name` that `plugin` defines. A memo, so that a new text of a
+/// file with the same name does not run the readers of the entity again.
 #[memo]
 pub(crate) fn plugin_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -624,8 +674,9 @@ pub(crate) fn plugin_field_with_files<TProfile: CompilationProfile>(
     config.plugin.field(db, client, owner, name)
 }
 
-/// The field `name` that `plugin` defines on `owner`. A memo, so that an edit
-/// of a file of the field does not run the readers of the field again.
+/// The field `name` that `plugin` defines on `owner`. A memo, so that a new
+/// text of a file with the same name does not run the readers of the field
+/// again.
 #[memo]
 pub(crate) fn plugin_field<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -762,8 +813,8 @@ fn plugin_additions_with_files<TProfile: CompilationProfile>(
 }
 
 /// The steps that `plugin` adds to the plan `root` and to the plans that it
-/// reaches. A memo, so that an edit of a file that they need does not run the
-/// readers of the steps again.
+/// reaches. A memo, so that a new text of a file with the same name does not
+/// run the readers of the steps again.
 #[memo]
 fn plugin_additions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -1008,15 +1059,21 @@ mod tests {
 
     use crate::declaration_index::definitions_of_name;
     use crate::test_profile::{
-        CLIENT, PLUGIN_LOOKUPS, TestProfile, db_with_plugins, key, source_path,
+        CLIENT, PLUGIN_LOOKUPS, TestHostLanguage, TestProfile, db_with_plugins, key, source_path,
     };
-    use crate::{ConfigFile, ConfigText, IsographDb};
+    use crate::{ConfigFile, ConfigText, IsographDb, PluginFile};
 
     /// The plugin `a` defines `Root.silly`.
     fn config(plugin_b: &str) -> String {
         format!(
             r#"{{ "source_files": ["src/**"], "plugins": {{ "a": [["Root", "silly"]], "b": {plugin_b} }} }}"#
         )
+    }
+
+    #[test]
+    fn the_name_of_a_hashed_file_ends_with_the_hash_of_its_content() {
+        let file = PluginFile::<TestHostLanguage>::hashed("requests/PetPage", String::new());
+        assert_eq!(file.name(), "requests/PetPage_e3b0c44298fc1c14");
     }
 
     #[test]

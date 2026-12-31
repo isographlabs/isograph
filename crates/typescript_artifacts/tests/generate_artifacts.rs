@@ -12,9 +12,9 @@ use iso_types::EntityType;
 use isograph_compiler::{
     Addition, ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText,
     EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, HostLanguage, IsoType,
-    IsographDb, LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin, PluginExport,
-    PluginFile, PluginStep, SelectableDeclarationDirectiveSet, SelectableFunction, StepIndex,
-    WithFiles, field_function, reached_plans, selected_plugin_fields,
+    IsographDb, LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin, PluginFile,
+    PluginStep, SelectableDeclarationDirectiveSet, SelectableFunction, StepIndex, WithFiles,
+    field_function, reached_plans, selected_plugin_fields,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -43,19 +43,8 @@ impl CompilationProfile for TestProfile {
 #[derive(Debug)]
 struct TestPlugin;
 
-/// The export `name` of the file `name`.
-fn export(name: &str) -> PluginExport {
-    PluginExport {
-        file: name.intern().to(),
-        name: name.intern().to(),
-    }
-}
-
 fn file((name, contents): &(String, String)) -> PluginFile<TypeScriptHostLanguage> {
-    PluginFile {
-        name: name.intern().to(),
-        content: TypeScriptArtifact(contents.clone()),
-    }
+    PluginFile::named(name, TypeScriptArtifact(contents.clone()))
 }
 
 impl Plugin<TypeScriptHostLanguage> for TestPlugin {
@@ -78,7 +67,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             return None;
         };
         let key = format!("{entity}.{name}");
-        let (function, _) = config.get(key.as_str())?;
+        let function = config.get(key.as_str())?;
         let parameters = [
             ("parameter", ParameterSource::Caller),
             ("global", ParameterSource::Global),
@@ -99,7 +88,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             parameters: parameters.collect(),
             target: None,
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
-            function: export(function),
+            function: file(function).export(function.0.as_str()),
         };
         let files = [key.as_str(), format!("file {key}").as_str()]
             .into_iter()
@@ -120,9 +109,10 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         name: EntityName,
     ) -> Option<WithFiles<Entity, TypeScriptHostLanguage>> {
         let type_ = config.get(format!("opaque {name}").as_str())?;
+        let file = file(type_);
         WithFiles {
-            value: Entity::Opaque(export(type_.0.as_str())),
-            files: file(type_).wrap_vec(),
+            value: Entity::Opaque(file.export(type_.0.as_str())),
+            files: file.wrap_vec(),
         }
         .wrap_some()
     }
@@ -144,7 +134,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
     ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
         let mut additions = Vec::new();
         let mut add = |key: &str, plan: PlanIndex, index: StepIndex| {
-            let Some((function, _)) = config.get(key) else {
+            let Some(function) = config.get(key) else {
                 return;
             };
             let global = config.get(format!("global {key}").as_str());
@@ -153,7 +143,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                 (name.intern().to(), IsoType::Entity(type_))
             });
             let step = PluginStep {
-                function: export(function),
+                function: file(function).export(function.0.as_str()),
                 directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
                 arguments: BTreeMap::new(),
                 globals: global.into_iter().collect(),
@@ -2526,7 +2516,7 @@ fn function_of_a_selected_field(db: &IsographDb<TestProfile>) -> Option<ExportNa
     FUNCTION_READS.fetch_add(1, Ordering::SeqCst);
     let field = selected_plugin_fields(db, CLIENT).first()?;
     match field_function(db, CLIENT, field.dereference()) {
-        Ok(SelectableFunction::Plugin(function)) => function.export.name.wrap_some(),
+        Ok(SelectableFunction::Plugin(function)) => function.export.name().wrap_some(),
         Ok(_) | Err(_) => None,
     }
 }

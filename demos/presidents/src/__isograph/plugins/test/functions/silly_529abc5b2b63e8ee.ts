@@ -1,5 +1,5 @@
 import { applyDirectly } from '@isograph/runtime';
-import { text } from './text';
+import { text } from '../text';
 
 export const silly = () => applyDirectly(text);
 
