@@ -1,0 +1,98 @@
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query ($v0: Int, $v1: Int!, $v2: Boolean!, $v3: Boolean!, $v4: Int, $v5: Int!) { pet { id checkIns__v0__v1: checkIns(limit: $v0, skip: $v1) { id day location } checkIns__v4__v5: checkIns(limit: $v4, skip: $v5) { id location } name nickname__v2: nickname(short: $v2) nickname__v3: nickname(short: $v3) } }", 'Query', 'Query', [
+  {
+    "responseKey": "pet",
+    "field": "pet",
+    "args": [],
+    "link": {
+      "type": "Pet",
+      "selections": [
+        {
+          "responseKey": "checkIns__v0__v1",
+          "field": "checkIns",
+          "args": [
+            [
+              "limit",
+              0
+            ],
+            [
+              "skip",
+              1
+            ]
+          ],
+          "link": {
+            "type": "CheckIn",
+            "selections": [
+              {
+                "responseKey": "day",
+                "field": "day",
+                "args": [],
+                "link": null
+              },
+              {
+                "responseKey": "location",
+                "field": "location",
+                "args": [],
+                "link": null
+              }
+            ]
+          }
+        },
+        {
+          "responseKey": "checkIns__v4__v5",
+          "field": "checkIns",
+          "args": [
+            [
+              "limit",
+              4
+            ],
+            [
+              "skip",
+              5
+            ]
+          ],
+          "link": {
+            "type": "CheckIn",
+            "selections": [
+              {
+                "responseKey": "location",
+                "field": "location",
+                "args": [],
+                "link": null
+              }
+            ]
+          }
+        },
+        {
+          "responseKey": "name",
+          "field": "name",
+          "args": [],
+          "link": null
+        },
+        {
+          "responseKey": "nickname__v2",
+          "field": "nickname",
+          "args": [
+            [
+              "short",
+              2
+            ]
+          ],
+          "link": null
+        },
+        {
+          "responseKey": "nickname__v3",
+          "field": "nickname",
+          "args": [
+            [
+              "short",
+              3
+            ]
+          ],
+          "link": null
+        }
+      ]
+    }
+  }
+]);

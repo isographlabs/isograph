@@ -1,0 +1,20 @@
+type Query {
+  string(value: String!): String!
+  anId(value: ID!): String!
+  int(value: Int!): String!
+  float(value: Float!): String!
+  boolean(value: Boolean!): String!
+  stringOrNull(value: String): String!
+  idOrNull(value: ID): String!
+  intOrNull(value: Int): String!
+  floatOrNull(value: Float): String!
+  booleanOrNull(value: Boolean): String!
+  strings(value: [String!]!): String!
+  ids(value: [ID!]!): String!
+  floats(value: [Float!]!): String!
+  booleans(value: [Boolean!]!): String!
+  intsOrNull(value: [Int]!): String!
+  listOrNull(value: [String!]): String!
+  listOfIntsOrNull(value: [Int]): String!
+  lists(value: [[Int!]!]!): String!
+}

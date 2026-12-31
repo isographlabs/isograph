@@ -1,0 +1,79 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+query ($v0: Int, $v1: Int!, $v2: Boolean!, $v3: Boolean!, $v4: Int, $v5: Int!) {
+  pet {
+    id
+    checkIns__v0__v1: checkIns(limit: $v0, skip: $v1) {
+      id
+      day
+      location
+    }
+    checkIns__v4__v5: checkIns(limit: $v4, skip: $v5) {
+      id
+      location
+    }
+    name
+    nickname__v2: nickname(short: $v2)
+    nickname__v3: nickname(short: $v3)
+  }
+}
+Variables: { v0: 1, v1: 0, v2: true, v3: false, v4: null, v5: 1 }
+Response: {
+  data: {
+    pet: {
+      id: '1',
+      checkIns__v0__v1: [ { id: '1', day: 3, location: 'Couch' } ],
+      checkIns__v4__v5: [
+        { id: '2', location: 'Dreamland' },
+        { id: '3', location: 'Roof' }
+      ],
+      name: 'Makayla',
+      nickname__v2: 'Kay',
+      nickname__v3: 'Princess'
+    }
+  }
+}
+
+Store: {
+  'CheckIn 1.day': 3,
+  'CheckIn 1.location': 'Couch',
+  'CheckIn 2.location': 'Dreamland',
+  'CheckIn 3.location': 'Roof',
+  "Pet 1.checkIns(limit: { kind: 'Option.None', value: null }, skip: 1)": [ '2', '3' ],
+  "Pet 1.checkIns(limit: { kind: 'Option.Some', value: 1 }, skip: 0)": [ '1' ],
+  'Pet 1.name': 'Makayla',
+  'Pet 1.nickname(short: false)': 'Princess',
+  'Pet 1.nickname(short: true)': 'Kay',
+  'Query.pet': '1'
+}
+
+Page: {
+  pet: {
+    PetCard: {
+      checkIns: [ { location: 'Couch' } ],
+      name: 'Makayla',
+      nickname: 'Kay'
+    },
+    PetRow: {
+      latest: [ { day: 3 } ],
+      name: 'Makayla',
+      nickname: 'Princess',
+      others: [ { location: 'Dreamland' }, { location: 'Roof' } ]
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

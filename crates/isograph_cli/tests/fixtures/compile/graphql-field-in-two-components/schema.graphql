@@ -1,0 +1,17 @@
+type Query {
+  pet: Pet!
+}
+
+type Pet {
+  id: ID!
+  name: String!
+  "The latest ones come first."
+  checkIns(limit: Int = 1, skip: Int! = 0): [CheckIn!]!
+  nickname(short: Boolean! = false): String! @deprecated(reason: "Use name.")
+}
+
+type CheckIn {
+  id: ID!
+  location: String!
+  day: Int!
+}

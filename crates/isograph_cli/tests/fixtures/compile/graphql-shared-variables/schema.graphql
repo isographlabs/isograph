@@ -1,0 +1,6 @@
+type Query {
+  byId(id: ID!): String!
+  byOtherId(otherId: ID!): String!
+  byName(name: String!): String!
+  range(from: Int!, to: Int!): [Int!]!
+}

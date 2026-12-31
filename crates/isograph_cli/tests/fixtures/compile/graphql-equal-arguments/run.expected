@@ -1,0 +1,64 @@
+# fn(a: String, b: String) => Page(a, b)
+
+Arguments: [ '3', '3' ]
+
+## The first call
+
+Request 1:
+query ($v0: ID!, $v1: ID!, $v2: ID!, $v3: ID!) {
+  pet__v0: pet(id: $v0) {
+    id
+    name
+  }
+  pet__v1: pet(id: $v1) {
+    id
+    age
+    name
+  }
+  pet__v2: pet(id: $v2) {
+    id
+    name
+  }
+  pet__v3: pet(id: $v3) {
+    id
+    age
+  }
+}
+Variables: { v0: '3', v1: '1', v2: '2', v3: '3' }
+Response: {
+  data: {
+    pet__v0: { id: '3', name: 'Henry' },
+    pet__v1: { id: '1', age: 11, name: 'Makayla' },
+    pet__v2: { id: '2', name: 'Mimi' },
+    pet__v3: { id: '3', age: 4 }
+  }
+}
+
+Store: {
+  'Pet 1.age': 11,
+  'Pet 1.name': 'Makayla',
+  'Pet 2.name': 'Mimi',
+  'Pet 3.age': 4,
+  'Pet 3.name': 'Henry',
+  "Query.pet(id: '1')": '1',
+  "Query.pet(id: '2')": '2',
+  "Query.pet(id: '3')": '3'
+}
+
+Page: {
+  first: { Some: { name: 'Henry' } },
+  one: { Some: { name: 'Makayla' } },
+  other: { Some: { name: 'Mimi' } },
+  second: { Some: { age: { kind: 'Option.Some', value: 4 } } },
+  two: { Some: { age: { kind: 'Option.Some', value: 11 } } }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

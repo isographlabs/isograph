@@ -1,0 +1,54 @@
+# fn(value: String, from: Number, to: Number) => Page(value, from, to)
+
+Arguments: [ 'Makayla', 1, 2 ]
+
+## The first call
+
+Request 1:
+query ($v0: ID!, $v1: String!, $v2: Int!, $v3: Int!, $v4: Int!) {
+  byId__v0: byId(id: $v0)
+  byName__v1: byName(name: $v1)
+  byOtherId__v0: byOtherId(otherId: $v0)
+  range__v2__v2: range(from: $v2, to: $v2)
+  range__v3__v4: range(from: $v3, to: $v4)
+  range__v4__v3: range(from: $v4, to: $v3)
+}
+Variables: { v0: 'Makayla', v1: 'Makayla', v2: 1, v3: 1, v4: 2 }
+Response: {
+  data: {
+    byId__v0: 'the ID Makayla',
+    byName__v1: 'the name Makayla',
+    byOtherId__v0: 'the other ID Makayla',
+    range__v2__v2: [ 1, 1 ],
+    range__v3__v4: [ 1, 2 ],
+    range__v4__v3: [ 2, 1 ]
+  }
+}
+
+Store: {
+  "Query.byId(id: 'Makayla')": 'the ID Makayla',
+  "Query.byName(name: 'Makayla')": 'the name Makayla',
+  "Query.byOtherId(otherId: 'Makayla')": 'the other ID Makayla',
+  'Query.range(from: 1, to: 1)': [ 1, 1 ],
+  'Query.range(from: 1, to: 2)': [ 1, 2 ],
+  'Query.range(from: 2, to: 1)': [ 2, 1 ]
+}
+
+Page: {
+  byId: 'the ID Makayla',
+  byName: 'the name Makayla',
+  byOtherId: 'the other ID Makayla',
+  one: [ 1, 1 ],
+  range: [ 1, 2 ],
+  reversed: [ 2, 1 ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

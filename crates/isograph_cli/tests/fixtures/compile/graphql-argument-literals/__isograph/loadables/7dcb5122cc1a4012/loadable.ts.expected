@@ -1,0 +1,1560 @@
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
+import { execute, readFields } from '@isograph/runtime';
+import { Page as Root__Page__resolver } from '../../../src/page.ts';
+import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
+import {
+  Query$anId as Root__anId__resolver,
+  Query$booleanOrNull as Root__booleanOrNull__resolver,
+  Query$boolean as Root__boolean__resolver,
+  Query$booleans as Root__booleans__resolver,
+  Query$floatOrNull as Root__floatOrNull__resolver,
+  Query$float as Root__float__resolver,
+  Query$floats as Root__floats__resolver,
+  Query$idOrNull as Root__idOrNull__resolver,
+  Query$ids as Root__ids__resolver,
+  Query$intOrNull as Root__intOrNull__resolver,
+  Query$int as Root__int__resolver,
+  Query$intsOrNull as Root__intsOrNull__resolver,
+  Query$listOfIntsOrNull as Root__listOfIntsOrNull__resolver,
+  Query$listOrNull as Root__listOrNull__resolver,
+  Query$lists as Root__lists__resolver,
+  Query$stringOrNull as Root__stringOrNull__resolver,
+  Query$string as Root__string__resolver,
+  Query$strings as Root__strings__resolver,
+} from '../../plugins/graphql/Query$fields';
+import { request } from '../../plugins/graphql/requests/Query_6f60b54e171771cf';
+import type { GraphQLFetch, GraphQLStore } from '../../types';
+
+let recordPlan0: NestedPlan | null = null;
+const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
+  steps: [
+    {
+      kind: 'ConstructDisposableOpaqueField',
+      field: request,
+      selfKey: null,
+      args: [
+        [
+          'variables',
+          {
+            kind: 'List',
+            value: [
+              {
+                kind: 'Literal',
+                value: '1',
+              },
+              {
+                kind: 'Literal',
+                value: false,
+              },
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.Some',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'Literal',
+                      value: false,
+                    },
+                  ],
+                ],
+              },
+              {
+                kind: 'List',
+                value: [
+                  {
+                    kind: 'Literal',
+                    value: true,
+                  },
+                  {
+                    kind: 'Literal',
+                    value: false,
+                  },
+                ],
+              },
+              {
+                kind: 'Literal',
+                value: '',
+              },
+              {
+                kind: 'Literal',
+                value: '"Kiki"',
+              },
+              {
+                kind: 'Literal',
+                value: 4.5,
+              },
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.Some',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'Literal',
+                      value: 4.5,
+                    },
+                  ],
+                ],
+              },
+              {
+                kind: 'List',
+                value: [
+                  {
+                    kind: 'Literal',
+                    value: 0.5,
+                  },
+                  {
+                    kind: 'Literal',
+                    value: 1,
+                  },
+                ],
+              },
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.Some',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'Literal',
+                      value: '1',
+                    },
+                  ],
+                ],
+              },
+              {
+                kind: 'List',
+                value: [
+                  {
+                    kind: 'Literal',
+                    value: '1',
+                  },
+                  {
+                    kind: 'Literal',
+                    value: '2',
+                  },
+                ],
+              },
+              {
+                kind: 'Literal',
+                value: -2,
+              },
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.Some',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'Literal',
+                      value: 0,
+                    },
+                  ],
+                ],
+              },
+              {
+                kind: 'List',
+                value: [
+                  {
+                    kind: 'Object',
+                    value: [
+                      [
+                        'kind',
+                        {
+                          kind: 'Literal',
+                          value: 'Option.Some',
+                        },
+                      ],
+                      [
+                        'value',
+                        {
+                          kind: 'Literal',
+                          value: 1,
+                        },
+                      ],
+                    ],
+                  },
+                  {
+                    kind: 'Object',
+                    value: [
+                      [
+                        'kind',
+                        {
+                          kind: 'Literal',
+                          value: 'Option.None',
+                        },
+                      ],
+                      [
+                        'value',
+                        {
+                          kind: 'Literal',
+                          value: null,
+                        },
+                      ],
+                    ],
+                  },
+                ],
+              },
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.Some',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'List',
+                      value: [
+                        {
+                          kind: 'Object',
+                          value: [
+                            [
+                              'kind',
+                              {
+                                kind: 'Literal',
+                                value: 'Option.Some',
+                              },
+                            ],
+                            [
+                              'value',
+                              {
+                                kind: 'Literal',
+                                value: 1,
+                              },
+                            ],
+                          ],
+                        },
+                        {
+                          kind: 'Object',
+                          value: [
+                            [
+                              'kind',
+                              {
+                                kind: 'Literal',
+                                value: 'Option.None',
+                              },
+                            ],
+                            [
+                              'value',
+                              {
+                                kind: 'Literal',
+                                value: null,
+                              },
+                            ],
+                          ],
+                        },
+                      ],
+                    },
+                  ],
+                ],
+              },
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.Some',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'List',
+                      value: [
+                        {
+                          kind: 'Literal',
+                          value: 'Makayla',
+                        },
+                      ],
+                    },
+                  ],
+                ],
+              },
+              {
+                kind: 'List',
+                value: [
+                  {
+                    kind: 'List',
+                    value: [
+                      {
+                        kind: 'Literal',
+                        value: 1,
+                      },
+                      {
+                        kind: 'Literal',
+                        value: 2,
+                      },
+                    ],
+                  },
+                  {
+                    kind: 'List',
+                    value: [],
+                  },
+                ],
+              },
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.None',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'Literal',
+                      value: null,
+                    },
+                  ],
+                ],
+              },
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.None',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'Literal',
+                      value: null,
+                    },
+                  ],
+                ],
+              },
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.None',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'Literal',
+                      value: null,
+                    },
+                  ],
+                ],
+              },
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.None',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'Literal',
+                      value: null,
+                    },
+                  ],
+                ],
+              },
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.None',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'Literal',
+                      value: null,
+                    },
+                  ],
+                ],
+              },
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.None',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'Literal',
+                      value: null,
+                    },
+                  ],
+                ],
+              },
+              {
+                kind: 'List',
+                value: [],
+              },
+              {
+                kind: 'Literal',
+                value: 'Makayla',
+              },
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.Some',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'Literal',
+                      value: 'Makayla',
+                    },
+                  ],
+                ],
+              },
+              {
+                kind: 'List',
+                value: [
+                  {
+                    kind: 'Literal',
+                    value: 'Makayla',
+                  },
+                  {
+                    kind: 'Literal',
+                    value: 'Mimi',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+        [
+          'graphqlFetch',
+          {
+            kind: 'Global',
+            name: 'graphqlFetch',
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__anId__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Literal',
+            value: '1',
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__boolean__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Literal',
+            value: false,
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__booleanOrNull__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Option.Some',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Literal',
+                  value: false,
+                },
+              ],
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__booleans__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'List',
+            value: [
+              {
+                kind: 'Literal',
+                value: true,
+              },
+              {
+                kind: 'Literal',
+                value: false,
+              },
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__string__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Literal',
+            value: '',
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__string__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Literal',
+            value: '"Kiki"',
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__float__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Literal',
+            value: 4.5,
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__floatOrNull__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Option.Some',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Literal',
+                  value: 4.5,
+                },
+              ],
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__floats__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'List',
+            value: [
+              {
+                kind: 'Literal',
+                value: 0.5,
+              },
+              {
+                kind: 'Literal',
+                value: 1,
+              },
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__idOrNull__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Option.Some',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Literal',
+                  value: '1',
+                },
+              ],
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__ids__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'List',
+            value: [
+              {
+                kind: 'Literal',
+                value: '1',
+              },
+              {
+                kind: 'Literal',
+                value: '2',
+              },
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__int__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Literal',
+            value: -2,
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__intOrNull__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Option.Some',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Literal',
+                  value: 0,
+                },
+              ],
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__intsOrNull__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'List',
+            value: [
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.Some',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'Literal',
+                      value: 1,
+                    },
+                  ],
+                ],
+              },
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.None',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'Literal',
+                      value: null,
+                    },
+                  ],
+                ],
+              },
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__listOfIntsOrNull__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Option.Some',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'List',
+                  value: [
+                    {
+                      kind: 'Object',
+                      value: [
+                        [
+                          'kind',
+                          {
+                            kind: 'Literal',
+                            value: 'Option.Some',
+                          },
+                        ],
+                        [
+                          'value',
+                          {
+                            kind: 'Literal',
+                            value: 1,
+                          },
+                        ],
+                      ],
+                    },
+                    {
+                      kind: 'Object',
+                      value: [
+                        [
+                          'kind',
+                          {
+                            kind: 'Literal',
+                            value: 'Option.None',
+                          },
+                        ],
+                        [
+                          'value',
+                          {
+                            kind: 'Literal',
+                            value: null,
+                          },
+                        ],
+                      ],
+                    },
+                  ],
+                },
+              ],
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__listOrNull__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Option.Some',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'List',
+                  value: [
+                    {
+                      kind: 'Literal',
+                      value: 'Makayla',
+                    },
+                  ],
+                },
+              ],
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__lists__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'List',
+            value: [
+              {
+                kind: 'List',
+                value: [
+                  {
+                    kind: 'Literal',
+                    value: 1,
+                  },
+                  {
+                    kind: 'Literal',
+                    value: 2,
+                  },
+                ],
+              },
+              {
+                kind: 'List',
+                value: [],
+              },
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__booleanOrNull__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Option.None',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Literal',
+                  value: null,
+                },
+              ],
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__floatOrNull__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Option.None',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Literal',
+                  value: null,
+                },
+              ],
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__idOrNull__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Option.None',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Literal',
+                  value: null,
+                },
+              ],
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__intOrNull__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Option.None',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Literal',
+                  value: null,
+                },
+              ],
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__listOrNull__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Option.None',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Literal',
+                  value: null,
+                },
+              ],
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__stringOrNull__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Option.None',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Literal',
+                  value: null,
+                },
+              ],
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__strings__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'List',
+            value: [],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__string__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Literal',
+            value: 'Makayla',
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__stringOrNull__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Option.Some',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Literal',
+                  value: 'Makayla',
+                },
+              ],
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__strings__resolver,
+      selfKey: null,
+      args: [
+        [
+          'value',
+          {
+            kind: 'List',
+            value: [
+              {
+                kind: 'Literal',
+                value: 'Makayla',
+              },
+              {
+                kind: 'Literal',
+                value: 'Mimi',
+              },
+            ],
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__Page__resolver,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'anId' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+        {
+          alias: 'boolean' as SelectionName,
+          valueIndex: 2 as ValueIndex,
+        },
+        {
+          alias: 'booleanOrNull' as SelectionName,
+          valueIndex: 3 as ValueIndex,
+        },
+        {
+          alias: 'booleans' as SelectionName,
+          valueIndex: 4 as ValueIndex,
+        },
+        {
+          alias: 'empty' as SelectionName,
+          valueIndex: 5 as ValueIndex,
+        },
+        {
+          alias: 'escaped' as SelectionName,
+          valueIndex: 6 as ValueIndex,
+        },
+        {
+          alias: 'float' as SelectionName,
+          valueIndex: 7 as ValueIndex,
+        },
+        {
+          alias: 'floatOrNull' as SelectionName,
+          valueIndex: 8 as ValueIndex,
+        },
+        {
+          alias: 'floats' as SelectionName,
+          valueIndex: 9 as ValueIndex,
+        },
+        {
+          alias: 'idOrNull' as SelectionName,
+          valueIndex: 10 as ValueIndex,
+        },
+        {
+          alias: 'ids' as SelectionName,
+          valueIndex: 11 as ValueIndex,
+        },
+        {
+          alias: 'int' as SelectionName,
+          valueIndex: 12 as ValueIndex,
+        },
+        {
+          alias: 'intOrNull' as SelectionName,
+          valueIndex: 13 as ValueIndex,
+        },
+        {
+          alias: 'intsOrNull' as SelectionName,
+          valueIndex: 14 as ValueIndex,
+        },
+        {
+          alias: 'listOfIntsOrNull' as SelectionName,
+          valueIndex: 15 as ValueIndex,
+        },
+        {
+          alias: 'listOrNull' as SelectionName,
+          valueIndex: 16 as ValueIndex,
+        },
+        {
+          alias: 'lists' as SelectionName,
+          valueIndex: 17 as ValueIndex,
+        },
+        {
+          alias: 'noBoolean' as SelectionName,
+          valueIndex: 18 as ValueIndex,
+        },
+        {
+          alias: 'noFloat' as SelectionName,
+          valueIndex: 19 as ValueIndex,
+        },
+        {
+          alias: 'noId' as SelectionName,
+          valueIndex: 20 as ValueIndex,
+        },
+        {
+          alias: 'noInt' as SelectionName,
+          valueIndex: 21 as ValueIndex,
+        },
+        {
+          alias: 'noList' as SelectionName,
+          valueIndex: 22 as ValueIndex,
+        },
+        {
+          alias: 'noString' as SelectionName,
+          valueIndex: 23 as ValueIndex,
+        },
+        {
+          alias: 'noStrings' as SelectionName,
+          valueIndex: 24 as ValueIndex,
+        },
+        {
+          alias: 'string' as SelectionName,
+          valueIndex: 25 as ValueIndex,
+        },
+        {
+          alias: 'stringOrNull' as SelectionName,
+          valueIndex: 26 as ValueIndex,
+        },
+        {
+          alias: 'strings' as SelectionName,
+          valueIndex: 27 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'value' as SelectionName,
+        valueIndex: 28 as ValueIndex,
+      },
+    ]),
+  ],
+});
+export default (globals: {
+  readonly graphqlFetch: GraphQLFetch;
+  readonly graphqlStore: GraphQLStore;
+}) =>
+  execute(getRecordPlan0().steps, [], globals, null) as ItemCleanupPair<
+    Root__Page__output_type
+  >;

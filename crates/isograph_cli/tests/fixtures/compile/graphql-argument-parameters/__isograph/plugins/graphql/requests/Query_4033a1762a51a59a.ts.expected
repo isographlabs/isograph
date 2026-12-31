@@ -1,0 +1,147 @@
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query ($v0: ID!, $v1: Boolean!, $v2: Float!, $v3: Float, $v4: [String!]!, $v5: String, $v6: [Int], $v7: Int!, $v8: Int, $v9: [Int], $v10: Int, $v11: String!, $v12: [String!]!) { anId__v0: anId(value: $v0) boolean__v1: boolean(value: $v1) float__v2: float(value: $v2) floatOrNull__v3: floatOrNull(value: $v3) int__v7: int(value: $v7) intOrNull__v8: intOrNull(value: $v8) intOrNull__v10: intOrNull(value: $v10) listOfIntsOrNull__v6: listOfIntsOrNull(value: $v6) listOfIntsOrNull__v9: listOfIntsOrNull(value: $v9) string__v11: string(value: $v11) stringOrNull__v5: stringOrNull(value: $v5) strings__v4: strings(value: $v4) strings__v12: strings(value: $v12) }", 'Query', 'Query', [
+  {
+    "responseKey": "anId__v0",
+    "field": "anId",
+    "args": [
+      [
+        "value",
+        0
+      ]
+    ],
+    "link": null
+  },
+  {
+    "responseKey": "boolean__v1",
+    "field": "boolean",
+    "args": [
+      [
+        "value",
+        1
+      ]
+    ],
+    "link": null
+  },
+  {
+    "responseKey": "float__v2",
+    "field": "float",
+    "args": [
+      [
+        "value",
+        2
+      ]
+    ],
+    "link": null
+  },
+  {
+    "responseKey": "floatOrNull__v3",
+    "field": "floatOrNull",
+    "args": [
+      [
+        "value",
+        3
+      ]
+    ],
+    "link": null
+  },
+  {
+    "responseKey": "int__v7",
+    "field": "int",
+    "args": [
+      [
+        "value",
+        7
+      ]
+    ],
+    "link": null
+  },
+  {
+    "responseKey": "intOrNull__v8",
+    "field": "intOrNull",
+    "args": [
+      [
+        "value",
+        8
+      ]
+    ],
+    "link": null
+  },
+  {
+    "responseKey": "intOrNull__v10",
+    "field": "intOrNull",
+    "args": [
+      [
+        "value",
+        10
+      ]
+    ],
+    "link": null
+  },
+  {
+    "responseKey": "listOfIntsOrNull__v6",
+    "field": "listOfIntsOrNull",
+    "args": [
+      [
+        "value",
+        6
+      ]
+    ],
+    "link": null
+  },
+  {
+    "responseKey": "listOfIntsOrNull__v9",
+    "field": "listOfIntsOrNull",
+    "args": [
+      [
+        "value",
+        9
+      ]
+    ],
+    "link": null
+  },
+  {
+    "responseKey": "string__v11",
+    "field": "string",
+    "args": [
+      [
+        "value",
+        11
+      ]
+    ],
+    "link": null
+  },
+  {
+    "responseKey": "stringOrNull__v5",
+    "field": "stringOrNull",
+    "args": [
+      [
+        "value",
+        5
+      ]
+    ],
+    "link": null
+  },
+  {
+    "responseKey": "strings__v4",
+    "field": "strings",
+    "args": [
+      [
+        "value",
+        4
+      ]
+    ],
+    "link": null
+  },
+  {
+    "responseKey": "strings__v12",
+    "field": "strings",
+    "args": [
+      [
+        "value",
+        12
+      ]
+    ],
+    "link": null
+  }
+]);

@@ -1,0 +1,166 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+query ($v0: ID!, $v1: Boolean!, $v2: Boolean, $v3: [Boolean!]!, $v4: String!, $v5: String!, $v6: Float!, $v7: Float, $v8: [Float!]!, $v9: ID, $v10: [ID!]!, $v11: Int!, $v12: Int, $v13: [Int]!, $v14: [Int], $v15: [String!], $v16: [[Int!]!]!, $v17: Boolean, $v18: Float, $v19: ID, $v20: Int, $v21: [String!], $v22: String, $v23: [String!]!, $v24: String!, $v25: String, $v26: [String!]!) {
+  anId__v0: anId(value: $v0)
+  boolean__v1: boolean(value: $v1)
+  booleanOrNull__v2: booleanOrNull(value: $v2)
+  booleanOrNull__v17: booleanOrNull(value: $v17)
+  booleans__v3: booleans(value: $v3)
+  float__v6: float(value: $v6)
+  floatOrNull__v7: floatOrNull(value: $v7)
+  floatOrNull__v18: floatOrNull(value: $v18)
+  floats__v8: floats(value: $v8)
+  idOrNull__v9: idOrNull(value: $v9)
+  idOrNull__v19: idOrNull(value: $v19)
+  ids__v10: ids(value: $v10)
+  int__v11: int(value: $v11)
+  intOrNull__v12: intOrNull(value: $v12)
+  intOrNull__v20: intOrNull(value: $v20)
+  intsOrNull__v13: intsOrNull(value: $v13)
+  listOfIntsOrNull__v14: listOfIntsOrNull(value: $v14)
+  listOrNull__v15: listOrNull(value: $v15)
+  listOrNull__v21: listOrNull(value: $v21)
+  lists__v16: lists(value: $v16)
+  string__v4: string(value: $v4)
+  string__v5: string(value: $v5)
+  string__v24: string(value: $v24)
+  stringOrNull__v22: stringOrNull(value: $v22)
+  stringOrNull__v25: stringOrNull(value: $v25)
+  strings__v23: strings(value: $v23)
+  strings__v26: strings(value: $v26)
+}
+Variables: {
+  v0: '1',
+  v1: false,
+  v2: false,
+  v3: [ true, false ],
+  v4: '',
+  v5: '"Kiki"',
+  v6: 4.5,
+  v7: 4.5,
+  v8: [ 0.5, 1 ],
+  v9: '1',
+  v10: [ '1', '2' ],
+  v11: -2,
+  v12: 0,
+  v13: [ 1, null ],
+  v14: [ 1, null ],
+  v15: [ 'Makayla' ],
+  v16: [ [ 1, 2 ], [] ],
+  v17: null,
+  v18: null,
+  v19: null,
+  v20: null,
+  v21: null,
+  v22: null,
+  v23: [],
+  v24: 'Makayla',
+  v25: 'Makayla',
+  v26: [ 'Makayla', 'Mimi' ]
+}
+Response: {
+  data: {
+    anId__v0: '"1"',
+    boolean__v1: 'false',
+    booleanOrNull__v2: 'false',
+    booleanOrNull__v17: 'null',
+    booleans__v3: '[true,false]',
+    float__v6: '4.5',
+    floatOrNull__v7: '4.5',
+    floatOrNull__v18: 'null',
+    floats__v8: '[0.5,1]',
+    idOrNull__v9: '"1"',
+    idOrNull__v19: 'null',
+    ids__v10: '["1","2"]',
+    int__v11: '-2',
+    intOrNull__v12: '0',
+    intOrNull__v20: 'null',
+    intsOrNull__v13: '[1,null]',
+    listOfIntsOrNull__v14: '[1,null]',
+    listOrNull__v15: '["Makayla"]',
+    listOrNull__v21: 'null',
+    lists__v16: '[[1,2],[]]',
+    string__v4: '""',
+    string__v5: '"\\"Kiki\\""',
+    string__v24: '"Makayla"',
+    stringOrNull__v22: 'null',
+    stringOrNull__v25: '"Makayla"',
+    strings__v23: '[]',
+    strings__v26: '["Makayla","Mimi"]'
+  }
+}
+
+Store: {
+  "Query.anId(value: '1')": '"1"',
+  'Query.boolean(value: false)': 'false',
+  "Query.booleanOrNull(value: { kind: 'Option.None', value: null })": 'null',
+  "Query.booleanOrNull(value: { kind: 'Option.Some', value: false })": 'false',
+  'Query.booleans(value: [ true, false ])': '[true,false]',
+  'Query.float(value: 4.5)': '4.5',
+  "Query.floatOrNull(value: { kind: 'Option.None', value: null })": 'null',
+  "Query.floatOrNull(value: { kind: 'Option.Some', value: 4.5 })": '4.5',
+  'Query.floats(value: [ 0.5, 1 ])': '[0.5,1]',
+  "Query.idOrNull(value: { kind: 'Option.None', value: null })": 'null',
+  "Query.idOrNull(value: { kind: 'Option.Some', value: '1' })": '"1"',
+  "Query.ids(value: [ '1', '2' ])": '["1","2"]',
+  'Query.int(value: -2)': '-2',
+  "Query.intOrNull(value: { kind: 'Option.None', value: null })": 'null',
+  "Query.intOrNull(value: { kind: 'Option.Some', value: 0 })": '0',
+  "Query.intsOrNull(value: [ { kind: 'Option.Some', value: 1 }, { kind: 'Option.None', value: null } ])": '[1,null]',
+  "Query.listOfIntsOrNull(value: { kind: 'Option.Some', value: [ { kind: 'Option.Some', value: 1 }, { kind: 'Option.None', value: null } ] })": '[1,null]',
+  "Query.listOrNull(value: { kind: 'Option.None', value: null })": 'null',
+  "Query.listOrNull(value: { kind: 'Option.Some', value: [ 'Makayla' ] })": '["Makayla"]',
+  'Query.lists(value: [ [ 1, 2 ], [] ])': '[[1,2],[]]',
+  `Query.string(value: '"Kiki"')`: '"\\"Kiki\\""',
+  "Query.string(value: '')": '""',
+  "Query.string(value: 'Makayla')": '"Makayla"',
+  "Query.stringOrNull(value: { kind: 'Option.None', value: null })": 'null',
+  "Query.stringOrNull(value: { kind: 'Option.Some', value: 'Makayla' })": '"Makayla"',
+  "Query.strings(value: [ 'Makayla', 'Mimi' ])": '["Makayla","Mimi"]',
+  'Query.strings(value: [])': '[]'
+}
+
+Page: {
+  anId: '"1"',
+  boolean: 'false',
+  booleanOrNull: 'false',
+  booleans: '[true,false]',
+  empty: '""',
+  escaped: '"\\"Kiki\\""',
+  float: '4.5',
+  floatOrNull: '4.5',
+  floats: '[0.5,1]',
+  idOrNull: '"1"',
+  ids: '["1","2"]',
+  int: '-2',
+  intOrNull: '0',
+  intsOrNull: '[1,null]',
+  listOfIntsOrNull: '[1,null]',
+  listOrNull: '["Makayla"]',
+  lists: '[[1,2],[]]',
+  noBoolean: 'null',
+  noFloat: 'null',
+  noId: 'null',
+  noInt: 'null',
+  noList: 'null',
+  noString: 'null',
+  noStrings: '[]',
+  string: '"Makayla"',
+  stringOrNull: '"Makayla"',
+  strings: '["Makayla","Mimi"]'
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
