@@ -61,6 +61,8 @@ The reviewer lists everything that the diff adds, says why each thing is needed,
 
 `pnpm watch` starts everything, also the servers of all demos. The demo has as little logic as possible. The simulated server is a map from URL to response, and only pagination has code.
 
+The pets in the demo, its tests and the docs are Makayla, Mimi, Henry, Tiberius, Kiki and Rezor, as in the pets demo on `main`. Do not invent others. Their owners have no names.
+
 ## The computer
 
 - At most six subagents. Two builds at a time on mains power, one on battery. Build with the `cargo` of `~/code/pico/plan-iso/scripts/limited_cargo.py`.
