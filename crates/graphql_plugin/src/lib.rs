@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use common_lang_types::{
     Diagnostic, DiagnosticResult, EntityName, FileSpan, RelativePathToSourceFile, SelectableName,
+    VariableName,
 };
 use graphql_schema_parser::ParsedSchema;
 use intern::Lookup;
@@ -43,7 +44,8 @@ const PURE: &str = "/* @__PURE__ */";
 /// query type on `Root`. A field reads from the global `graphqlStore`. The
 /// plugin defines only fields whose type is made of built-in scalars or is `T`,
 /// `T!` or `[T!]!`, where `T` is such an object type. The types of their
-/// arguments are made of built-in scalars.
+/// arguments are made of built-in scalars. A selection of another field of the
+/// schema is an error with the type that the plugin does not support.
 ///
 /// The first step of each plan of a `fn` that constructs a field of the query
 /// type sends a request with the global `graphqlFetch` and writes the response
@@ -134,12 +136,18 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         let FieldOwner::Entity(entity) = owner else {
             return None.wrap_ok();
         };
-        let Some((object, field)) = defined_field(db, client, config, entity, name) else {
+        let Some((object, field)) = schema_field(db, client, config, entity, name) else {
             return None.wrap_ok();
         };
-        let Some((mut parameters, target)) = signature(db, client, config, field) else {
-            return None.wrap_ok();
-        };
+        let (mut parameters, target) =
+            signature(db, client, config, field).map_err(|UnsupportedType { argument, type_ }| {
+                let argument = argument.map(|name| format!("an argument `{name}` of "));
+                let argument = argument.unwrap_or_default();
+                let message = format!(
+                    "`{entity}.{name}` has {argument}the type `{type_}`, which the GraphQL plugin does not support yet."
+                );
+                Diagnostic::new(message, None)
+            })?;
         parameters.push(FieldParameter {
             name: "graphqlStore".intern().to(),
             type_: entity_type(STORE.intern().to(), Vec::new()),
@@ -277,7 +285,7 @@ fn fields_text<TProfile: CompilationProfile>(
         // Only `Root` has a field `id`.
         .filter(|(name, _)| is_query_type || **name != "id")
         .filter_map(|(name, field)| {
-            let (_, target) = signature(db, client, config, field)?;
+            let (_, target) = signature(db, client, config, field).ok()?;
             let type_ = field.type_.reference();
             let (function, value) = match (target, type_) {
                 (None, _) => ("readScalar", type_),
@@ -308,24 +316,42 @@ fn defined_field<'a, TProfile: CompilationProfile>(
     entity: EntityName,
     name: SelectableName,
 ) -> Option<(EntityName, &'a ObjectField)> {
+    schema_field(db, client, config, entity, name)
+        .filter(|(_, field)| signature(db, client, config, field).is_ok())
+}
+
+/// As `defined_field`, but also a field whose types the plugin does not
+/// support.
+fn schema_field<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    entity: EntityName,
+    name: SelectableName,
+) -> Option<(EntityName, &'a ObjectField)> {
     // The ID of a struct is a member and not a field.
     if entity != *ROOT && name == "id" {
         return None;
     }
     let object = object_of_entity(db, client, config, entity)?;
     let field = object_field(db, client, config, object, name).as_ref()?;
-    signature(db, client, config, field)?;
     (object, field).wrap_some()
 }
 
-/// The parameters that a selection passes, and the target. `None` if the plugin
-/// does not define the field, because it has no iso type for one of its types.
-fn signature<TProfile: CompilationProfile>(
+/// A type in a field of the schema for which the plugin has no iso type.
+struct UnsupportedType<'a> {
+    /// `None` if it is the type of the field itself.
+    argument: Option<VariableName>,
+    type_: &'a GraphQLType,
+}
+
+/// The parameters that a selection passes, and the target.
+fn signature<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     config: &GraphQLConfig,
-    field: &ObjectField,
-) -> Option<(Vec<FieldParameter>, Option<IsoType>)> {
+    field: &'a ObjectField,
+) -> Result<(Vec<FieldParameter>, Option<IsoType>), UnsupportedType<'a>> {
     let target = match linked_object(db, client, config, field.type_.reference()) {
         Some(linked) => {
             let record = entity_type(linked, Vec::new());
@@ -336,7 +362,11 @@ fn signature<TProfile: CompilationProfile>(
             .wrap_some()
         }
         None => {
-            scalar_type(field.type_.reference())?;
+            let type_ = field.type_.reference();
+            scalar_type(type_).ok_or(UnsupportedType {
+                argument: None,
+                type_,
+            })?;
             None
         }
     };
@@ -344,15 +374,19 @@ fn signature<TProfile: CompilationProfile>(
         .arguments
         .iter()
         .map(|argument| {
+            let (name, type_) = (argument.name, argument.type_.reference());
             FieldParameter {
-                name: argument.name,
-                type_: scalar_type(argument.type_.reference())?,
+                name,
+                type_: scalar_type(type_).ok_or(UnsupportedType {
+                    argument: name.wrap_some(),
+                    type_,
+                })?,
                 source: ParameterSource::Caller,
             }
-            .wrap_some()
+            .wrap_ok()
         })
-        .collect::<Option<_>>()?;
-    (parameters, target).wrap_some()
+        .collect::<Result<_, _>>()?;
+    (parameters, target).wrap_ok()
 }
 
 fn entity_type(name: EntityName, arguments: Vec<IsoType>) -> IsoType {
@@ -464,7 +498,7 @@ mod tests {
     use iso_types::ROOT;
     use isograph_compiler::{
         ClientId, CompilationProfile, ConfigFile, ConfigText, FieldOwner, IsographDb, Plugin,
-        compiler_errors_in_file, plugin_file,
+        compiler_errors_in_file, config_errors, plugin_file,
     };
     use isograph_extract_typescript::TypeScriptHostLanguage;
     use pico::Database;
@@ -593,6 +627,31 @@ mod tests {
                 ("name", None),
             ]
         );
+    }
+
+    #[test]
+    fn a_selection_of_a_field_with_an_unsupported_type_is_an_error() {
+        let mut db = project();
+        write(
+            &mut db,
+            "schema.graphql",
+            "scalar Time type Query { now: Time! pets(after: Time): Int unused: Time }",
+        );
+        write(&mut db, "extension.graphql", "");
+        write(&mut db, "src/a.iso", "field Root.Page { now, pets }");
+        let page = path(db.reference(), "src/a.iso");
+        let errors = compiler_errors_in_file(db.reference(), CLIENT, page);
+        let errors = errors.iter().flatten().flatten();
+        let messages = errors.map(|error| error.message.lookup());
+        assert_eq!(
+            messages.collect::<Vec<_>>(),
+            [
+                "A field needs a resolver. Declare it in an embedded iso call.",
+                "`Root.now` has the type `Time!`, which the GraphQL plugin does not support yet.",
+                "`Root.pets` has an argument `after` of the type `Time`, which the GraphQL plugin does not support yet.",
+            ]
+        );
+        assert_eq!(config_errors(db.reference(), CLIENT), &[]);
     }
 
     #[test]
