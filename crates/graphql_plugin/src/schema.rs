@@ -356,6 +356,9 @@ pub(crate) fn query_type<TProfile: CompilationProfile>(
             TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Schema(schema)) => {
                 schema.root_operation_types.reference().wrap_some()
             }
+            TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Schema(extension)) => {
+                extension.root_operation_types.reference().wrap_some()
+            }
             _ => None,
         })
         .flatten()

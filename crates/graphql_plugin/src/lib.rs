@@ -669,6 +669,17 @@ mod tests {
     }
 
     #[test]
+    fn an_extension_of_the_schema_can_have_the_query_type() {
+        let mut db = project();
+        write(
+            &mut db,
+            "schema.graphql",
+            "extend schema { query: Base } type Base { version: String! }",
+        );
+        assert_eq!(root_field_names(db.reference()), ["version"]);
+    }
+
+    #[test]
     fn the_last_definition_of_a_field_counts() {
         let mut db = project();
         write(&mut db, "schema.graphql", "type Query { version: Int! }");
