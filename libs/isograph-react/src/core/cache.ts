@@ -498,7 +498,7 @@ function getStoreKeyChunkForArgumentValue(
       return argumentValue.value;
     }
     case 'Variable': {
-      return variables[argumentValue.name] ?? 'null';
+      return variables[argumentValue.name] ?? null;
     }
     case 'String': {
       return argumentValue.value;
@@ -511,11 +511,9 @@ function getStoreKeyChunkForArgumentValue(
 
 function getStoreKeyChunkForArgument(argument: Argument, variables: Variables) {
   const [argumentName, argumentValue] = argument;
-  let chunk = getStoreKeyChunkForArgumentValue(argumentValue, variables);
-
-  if (typeof chunk === 'object') {
-    chunk = JSON.stringify(stableCopy(chunk));
-  }
+  const chunk = JSON.stringify(
+    stableCopy(getStoreKeyChunkForArgumentValue(argumentValue, variables)),
+  );
 
   return `${FIRST_SPLIT_KEY}${argumentName}${SECOND_SPLIT_KEY}${chunk}`;
 }
