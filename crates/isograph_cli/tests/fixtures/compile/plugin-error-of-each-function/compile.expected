@@ -1,0 +1,84 @@
+isograph.config.json:4:10: The type Food is not supported.
+  "source_files": ["src/**"],
+  "plugins": {
+    "a": ["a.ts"],
+         ^^^^^^^^
+    "b": ["b.ts"]
+  }
+
+isograph.config.json:4:10: The field Root.toy is not supported.
+  "source_files": ["src/**"],
+  "plugins": {
+    "a": ["a.ts"],
+         ^^^^^^^^
+    "b": ["b.ts"]
+  }
+
+isograph.config.json:5:10: The fields of each type are not known.
+  "plugins": {
+    "a": ["a.ts"],
+    "b": ["b.ts"]
+         ^^^^^^^^
+  }
+}
+
+isograph.config.json:5:10: The plugin `b` gives the field `Root.other` the target `Missing`. Entity `Missing` is not defined.
+  "plugins": {
+    "a": ["a.ts"],
+    "b": ["b.ts"]
+         ^^^^^^^^
+  }
+}
+
+a.ts:1:15: The type Toy is not supported.
+// error Toy: The type Toy is not supported.
+              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+// error without location Food: The type Food is not supported.
+// error Root.pet: The field Root.pet is not supported.
+
+a.ts:3:20: The field Root.pet is not supported.
+// error Toy: The type Toy is not supported.
+// error without location Food: The type Food is not supported.
+// error Root.pet: The field Root.pet is not supported.
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+// error without location Root.toy: The field Root.toy is not supported.
+// error field_names Mood: The fields of Mood are not known.
+
+a.ts:5:28: The fields of Mood are not known.
+// error Root.pet: The field Root.pet is not supported.
+// error without location Root.toy: The field Root.toy is not supported.
+// error field_names Mood: The fields of Mood are not known.
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+// error errors: The first line is wrong.
+// error errors: The second line is wrong.
+
+a.ts:6:18: The first line is wrong.
+// error without location Root.toy: The field Root.toy is not supported.
+// error field_names Mood: The fields of Mood are not known.
+// error errors: The first line is wrong.
+                 ^^^^^^^^^^^^^^^^^^^^^^^^
+// error errors: The second line is wrong.
+iso(`struct Pet { name: String }`);
+
+a.ts:7:18: The second line is wrong.
+// error field_names Mood: The fields of Mood are not known.
+// error errors: The first line is wrong.
+// error errors: The second line is wrong.
+                 ^^^^^^^^^^^^^^^^^^^^^^^^^
+iso(`struct Pet { name: String }`);
+iso(`enum Mood { Happy }`);
+
+b.ts:1:24: The types are not known.
+// error entity_names: The types are not known.
+                       ^^^^^^^^^^^^^^^^^^^^^^^^
+// error without location field_names every_type: The fields of each type are not known.
+export const other = iso(`field Root.other to Missing`)(read);
+
+src/page.ts:11:52: Field `Root.missing` is not defined.
+`)(read);
+export const Card = iso(`field Toy.Card { name, wrong }`)(read);
+export const Wrong = iso(`field Root.Wrong { fine, missing }`)(read);
+                                                   ^^^^^^^
+iso(`fn() => fine`);
+
+11 errors

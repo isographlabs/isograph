@@ -26,7 +26,6 @@ impl IsoSourceKind {
     }
 }
 
-/// An iso literal with its position in the file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IsoLiteralExtraction<TLiteralContext> {
     pub literal: IsoLiteral<TLiteralContext>,
@@ -39,18 +38,14 @@ impl<TLiteralContext> IsoLiteralExtraction<TLiteralContext> {
     }
 }
 
-/// The literals of a file in source order, and the errors of the text around
-/// them, such as a syntax error.
 pub type ExtractedIsoLiterals<THostLanguage> = (
     Vec<IsoLiteralExtraction<<THostLanguage as HostLanguage>::LiteralContext>>,
     Vec<Diagnostic<FileSpan>>,
 );
 
-/// An iso literal, without its position in the file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IsoLiteral<TLiteralContext> {
     pub iso_literal_text: String,
-    /// Only a declaration embedded in a host file has a host context.
     pub context: Option<TLiteralContext>,
 }
 
@@ -69,16 +64,13 @@ pub enum IncludeFile {
 pub trait HostLanguage: Clone + Debug + Eq + Send + Sync + Sized + 'static {
     type LiteralContext: Clone + PartialEq + Eq + Debug + 'static;
 
-    /// The content of a generated file of a plugin. The bytes are for the hash
-    /// in its name.
-    type Artifact: AsRef<[u8]> + PartialEq + 'static;
+    type Artifact: AsRef<[u8]> + Clone + PartialEq + 'static;
 
-    /// The name of the host language in a Markdown code block.
     const MARKDOWN_LANGUAGE: &'static str;
 
     fn extract_iso_literals_from_text(path: &Path, contents: &str) -> ExtractedIsoLiterals<Self>;
 
-    /// Non-overlapping literal interiors in source order, safe to replace.
+    /// The literals do not overlap and are in source order.
     fn extract_iso_literals_for_formatting(
         path: &Path,
         contents: &str,
@@ -86,8 +78,7 @@ pub trait HostLanguage: Clone + Debug + Eq + Send + Sync + Sized + 'static {
 
     fn should_include_source_file(relative_path: &Path) -> IncludeFile;
 
-    /// The statement that declares and exports a new field. `declaration` is
-    /// the text of its literal. The lines end with LF.
+    /// The lines end with LF.
     fn new_field(field: EntityNameAndSelectableName, declaration: &str) -> String;
 
     fn literal_errors(
@@ -100,8 +91,6 @@ pub trait HostLanguage: Clone + Debug + Eq + Send + Sync + Sized + 'static {
         client: ClientId,
     ) -> DiagnosticResult<Vec<&(ArtifactPath, String)>>;
 
-    /// The type of the function of a top-level `fn` in the syntax of the host
-    /// language. `of_steps` are its `globals_of_steps`.
     fn loadable_function_type<TProfile: CompilationProfile<HostLanguage = Self>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -109,7 +98,6 @@ pub trait HostLanguage: Clone + Debug + Eq + Send + Sync + Sized + 'static {
         of_steps: &BTreeSet<(VariableName, IsoType, PluginName)>,
     ) -> DiagnosticResult<String>;
 
-    /// The generated file of a top-level literal.
     fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath>;
 }
 

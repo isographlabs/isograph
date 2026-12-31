@@ -98,7 +98,7 @@ export const request = sendRequest({text}, '{root}', '{object}', {selections:#})
         );
         PluginFile::hashed(
             format!("requests/{object}").as_str(),
-            TypeScriptArtifact(content),
+            TypeScriptArtifact(content.to()),
         )
     }
 }

@@ -71,11 +71,6 @@ fn set_files(db: &mut IsographDb<TestProfile>, files: &[(&str, &str)]) {
     }
 }
 
-/// The plugin `silly` defines the field `Root.silly(text: String) to String`,
-/// `struct SillyPet { name: String }` and `enum SillyMood { Hungry(String) }`.
-/// The plan of each `fn` starts with a step that needs the global
-/// `cache: String`. It lists `SillyError` too, and returns an error for it.
-/// The location of a name is in `SILLY_TEXT`, the text of `silly.txt`.
 #[derive(Debug)]
 struct SillyPlugin;
 
@@ -96,7 +91,7 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         name: SelectableName,
     ) -> DiagnosticResult<Option<WithFiles<Field, TypeScriptHostLanguage>>> {
         let on_root = owner == FieldOwner::from(root_type().reference());
-        let file = PluginFile::named("silly", TypeScriptArtifact(String::new()));
+        let file = PluginFile::named("silly", TypeScriptArtifact("".to()));
         let field = Field {
             description: DescriptionValue::from("The *silly* text.".intern()).wrap_some(),
             parent: root_type(),
@@ -163,7 +158,7 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         (): &(),
         _: &LoadablePlanKey,
     ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
-        let file = PluginFile::named("silly", TypeScriptArtifact(String::new()));
+        let file = PluginFile::named("silly", TypeScriptArtifact("".to()));
         let step = PluginStep {
             function: file.export("silly"),
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),

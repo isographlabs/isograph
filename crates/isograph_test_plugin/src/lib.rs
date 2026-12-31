@@ -21,17 +21,6 @@ use serde::Deserialize;
 use span::Span;
 use typescript_artifacts::TypeScriptArtifact;
 
-/// Defines the field `Root.silly to String`, whose value is the text of a file,
-/// and the field `T.log(text: String) @disposable`, which prints its argument
-/// and the ID of the record, if the record has one, when it is constructed and
-/// at its cleanup. Each `!` in the file is an error. The first `?` is an error
-/// of the two fields that read the file. The plan of each `fn` and
-/// the plan of the records of `PresidentRef.fetch` start and end with a step
-/// that calls the function of `log`. Also defines the entities `SillyPet`,
-/// `SillyMood`, `SillyFood` and `Voice`, and the fields
-/// `Root.sillyPet to SillyPet`, `SillyPet.shout(voice: Voice @global)` and
-/// `SillyPet.bring<U>(toy: U)`, whose value is its argument.
-/// The two fields that read the file have the whole text as their location.
 #[derive(Debug)]
 pub struct TestPlugin;
 
@@ -107,7 +96,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                     type_: entity_type("Voice"),
                     source: ParameterSource::Global,
                 };
-                let shout = TypeScriptArtifact(SHOUT.to_owned());
+                let shout = TypeScriptArtifact(SHOUT.to());
                 let file = PluginFile::hashed("functions/shout", shout);
                 (Vec::new(), voice.wrap_vec(), None, file, Vec::new())
             }
@@ -118,7 +107,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                     type_: IsoType::Parameter(type_parameter),
                     source: ParameterSource::Caller,
                 };
-                let bring = TypeScriptArtifact(BRING.to_owned());
+                let bring = TypeScriptArtifact(BRING.to());
                 let file = PluginFile::hashed("functions/bring", bring);
                 (
                     type_parameter.wrap_vec(),
@@ -173,7 +162,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
     ) -> DiagnosticResult<Option<WithFiles<Entity, TypeScriptHostLanguage>>> {
         let (entity, files) = match name.lookup() {
             "Voice" => {
-                let file = PluginFile::named("voice", TypeScriptArtifact(VOICE.to_owned()));
+                let file = PluginFile::named("voice", TypeScriptArtifact(VOICE.to()));
                 (Entity::Opaque(file.export("Voice")), file.wrap_vec())
             }
             "SillyPet" => {
@@ -302,17 +291,16 @@ fn entity_type(name: &str) -> IsoType {
     IsoType::Entity(EntityType::new(name.intern().to(), Vec::new()))
 }
 
-/// The parent of a field that is defined on every type.
 fn every_type() -> IsoType {
     IsoType::Parameter("T".intern().to())
 }
 
 fn log_file() -> PluginFile<TypeScriptHostLanguage> {
-    PluginFile::hashed("functions/log", TypeScriptArtifact(LOG.to_owned()))
+    PluginFile::hashed("functions/log", TypeScriptArtifact(LOG.to()))
 }
 
 fn silly_file() -> PluginFile<TypeScriptHostLanguage> {
-    PluginFile::hashed("functions/silly", TypeScriptArtifact(SILLY.to_owned()))
+    PluginFile::hashed("functions/silly", TypeScriptArtifact(SILLY.to()))
 }
 
 fn text_file<TProfile: CompilationProfile>(
@@ -333,7 +321,7 @@ fn text_file<TProfile: CompilationProfile>(
         return Diagnostic::new("The text cannot be a question.", location.wrap_some()).wrap_err();
     }
     let value = serde_json::Value::from(text);
-    let text = TypeScriptArtifact(format!("export const text = {value};\n"));
+    let text = TypeScriptArtifact(format!("export const text = {value};\n").to());
     PluginFile::named("text", text).wrap_ok()
 }
 

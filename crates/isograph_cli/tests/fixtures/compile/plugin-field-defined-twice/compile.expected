@@ -1,0 +1,89 @@
+isograph.config.json:4:10: Field `Pet.food` is defined more than once, by the plugin `a`.
+  "source_files": ["src/**"],
+  "plugins": {
+    "a": ["a.ts"],
+         ^^^^^^^^
+    "b": ["b.ts"]
+  }
+
+isograph.config.json:5:10: Field `Pet.name` is defined more than once, by the plugin `a` and by the plugin `b`.
+  "plugins": {
+    "a": ["a.ts"],
+    "b": ["b.ts"]
+         ^^^^^^^^
+  }
+}
+
+isograph.config.json:5:10: Field `Root.toy` is defined more than once, by the plugin `a` and by the plugin `b`.
+  "plugins": {
+    "a": ["a.ts"],
+    "b": ["b.ts"]
+         ^^^^^^^^
+  }
+}
+
+isograph.config.json:5:10: The names of these fields differ only in case: `Root.Line` by the plugin `b`, `Root.line` by the plugin `a`.
+  "plugins": {
+    "a": ["a.ts"],
+    "b": ["b.ts"]
+         ^^^^^^^^
+  }
+}
+
+src/page.ts:3:21: Field `Owner.name` is defined more than once. The earlier definition is in the plugin `a`.
+// A field has two definitions if a record can have both. The field with the
+// type parameter is on every type.
+iso(`struct Owner { name: String, pet: Pet }`);
+                    ^^^^
+export const pet = iso(`field Root.pet to Pet`)(read);
+export const twice = iso(`field Root.twice`)(read);
+
+src/page.ts:4:36: Field `Root.pet` is defined more than once. The earlier definition is in the plugin `a`.
+// type parameter is on every type.
+iso(`struct Owner { name: String, pet: Pet }`);
+export const pet = iso(`field Root.pet to Pet`)(read);
+                                   ^^^
+export const twice = iso(`field Root.twice`)(read);
+export const ofBoth = iso(`field Pet.ofBoth`)(read);
+
+src/page.ts:7:40: Field `T.onEvery` is defined more than once. The earlier definition is in the plugin `a`.
+export const twice = iso(`field Root.twice`)(read);
+export const ofBoth = iso(`field Pet.ofBoth`)(read);
+export const onEvery = iso(`field<T> T.onEvery`)(read);
+                                       ^^^^^^^
+export const onString = iso(`field String.onString`)(read);
+export const size = iso(`field Array<Pet>.size`)(read);
+
+src/page.ts:8:43: Field `String.onString` is defined more than once. The earlier definition is in the plugin `a`.
+export const ofBoth = iso(`field Pet.ofBoth`)(read);
+export const onEvery = iso(`field<T> T.onEvery`)(read);
+export const onString = iso(`field String.onString`)(read);
+                                          ^^^^^^^^
+export const size = iso(`field Array<Pet>.size`)(read);
+export const color = iso(`field Pet.color`)(read);
+
+src/page.ts:9:43: Field `Array<Pet>.size` is defined more than once. The earlier definition is in the plugin `a`.
+export const onEvery = iso(`field<T> T.onEvery`)(read);
+export const onString = iso(`field String.onString`)(read);
+export const size = iso(`field Array<Pet>.size`)(read);
+                                          ^^^^
+export const color = iso(`field Pet.color`)(read);
+export const Sound = iso(`field Pet.Sound`)(read);
+
+src/page.ts:10:37: Field `Pet.color` is defined more than once. The earlier definition is in the plugin `a`.
+export const onString = iso(`field String.onString`)(read);
+export const size = iso(`field Array<Pet>.size`)(read);
+export const color = iso(`field Pet.color`)(read);
+                                    ^^^^^
+export const Sound = iso(`field Pet.Sound`)(read);
+export const Page = iso(`
+
+src/page.ts:11:37: The names of the fields `Pet.Sound` and `Pet.sound` differ only in case. The earlier definition is in the plugin `a`.
+export const size = iso(`field Array<Pet>.size`)(read);
+export const color = iso(`field Pet.color`)(read);
+export const Sound = iso(`field Pet.Sound`)(read);
+                                    ^^^^^
+export const Page = iso(`
+  field Root.Page {
+
+11 errors

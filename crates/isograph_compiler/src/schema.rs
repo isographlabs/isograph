@@ -68,8 +68,6 @@ pub fn name_location<TProfile: CompilationProfile>(
     DefinitionLocation::of_name(literal.path, iso_literal_start(db, literal)?, name).wrap_some()
 }
 
-/// The location of each definition of `name`, the first one first. `None` for a
-/// definition in a plugin that does not return its location.
 pub fn entity_definition_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -87,8 +85,6 @@ pub fn entity_definition_locations<TProfile: CompilationProfile>(
         })
 }
 
-/// The location of each definition of `name`, the first one first. `None` for a
-/// definition in a plugin.
 pub fn entity_locations_in_literals<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -139,7 +135,6 @@ pub fn selectable_definition_locations<TProfile: CompilationProfile>(
         })
 }
 
-/// The locations of `name` where `literal` defines a selectable with this name.
 pub(crate) fn selectable_name_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -151,8 +146,6 @@ pub(crate) fn selectable_name_locations<TProfile: CompilationProfile>(
         .filter_map(move |location| name_location(db, literal, location))
 }
 
-/// The definitions of the variant `name` of `entity`, whose variants are those
-/// of its first definition. `None` for a definition in a plugin.
 pub fn variant_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -210,8 +203,6 @@ fn variants(
         .filter(move |variant| variant.name.item.0 == name)
 }
 
-/// The variant with the type arguments of `record` in its payload. The payload
-/// is as it is written when it has an error.
 fn variant_on_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -230,8 +221,6 @@ fn variant_on_record<TProfile: CompilationProfile>(
     }
 }
 
-/// The enum, the payload and the description of a variant, as the editor shows
-/// them. The types have the type arguments of `record`.
 pub fn variant_signature<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -270,8 +259,6 @@ pub fn key_signature_of_declaration(
     }
 }
 
-/// The key of the member `name` of the struct `entity`, which may not declare
-/// it.
 pub fn member_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -310,8 +297,6 @@ pub fn loadable_text(iso_literal_text: &str) -> LoadableText {
         .to()
 }
 
-/// The fields whose function the project writes. Only these have generated
-/// files.
 #[memo]
 pub fn declared_field_keys<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -358,8 +343,8 @@ pub fn entity_names<TProfile: CompilationProfile>(
     client: ClientId,
 ) -> BTreeSet<EntityName> {
     let in_plugins = plugin_names(db).flat_map(|plugin| plugin_entity_names(db, client, plugin));
-    let in_literals = declaration_index(db, client).entities.keys();
-    in_literals.chain(in_plugins.flatten()).copied().collect()
+    let in_literals = declaration_index(db, client).entities.keys().copied();
+    in_literals.chain(in_plugins.flatten()).collect()
 }
 
 pub fn entity_literal_context<TProfile: CompilationProfile>(
@@ -373,7 +358,6 @@ pub fn entity_literal_context<TProfile: CompilationProfile>(
         .ok_or_else(|| unknown_entity_diagnostic(name))
 }
 
-/// `None` when no host file contains the literal.
 pub fn literal_context<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     literal: LiteralId,
@@ -412,11 +396,9 @@ pub struct CompletionCandidate<Name = SelectableName> {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VariantCandidate {
     pub candidate: CompletionCandidate<VariantName>,
-    /// `None` when the variant declares no payload.
     pub payload: Option<()>,
 }
 
-/// The variants of the enum of `record`. The payloads have its type arguments.
 pub fn variants_for_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -428,7 +410,6 @@ pub fn variants_for_record<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The fields that a selection on `record` can name, by name.
 pub(crate) fn fields_of_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -453,8 +434,6 @@ pub fn selectables_for_record<TProfile: CompilationProfile>(
         .filter_map(|selected| {
             let description = field_description(db, client, selected.field);
             let declared = || field_type(db, client, selected.field).clone()?.ok();
-            // The declared type when it depends on type arguments that the
-            // selection has to write.
             let detail = selected_type(db, client, selected.reference())
                 .and_then(Result::ok)
                 .or_else(declared)
@@ -507,8 +486,6 @@ impl<'db> SourceIsoLiteralItem<'db> {
         .wrap_some()
     }
 
-    /// The location of each `name` that defines a selectable, in order. A
-    /// struct with an error can define a name twice.
     pub(crate) fn selectable_names(self, name: SelectableName) -> impl Iterator<Item = Span> {
         let (field, entity) = match self.item {
             IsoLiteralItem::Selectable(field) => (field.wrap_some(), None),
@@ -605,8 +582,6 @@ mod tests {
         }
     }
 
-    /// The path of the first definition of `name` and the paths of the later
-    /// ones.
     fn entity_definition_paths(
         files: &[(&str, &str)],
         name: &str,

@@ -29,7 +29,6 @@ use crate::field_declaration::{
 };
 use crate::plugin::{
     ExportOfPlugin, Field, PluginFieldId, PluginFile, PluginKeyId, PluginName, plugin_field,
-    plugin_field_with_files,
 };
 use crate::resolve_selection::definition_with_key;
 use crate::schema::{SelectableKind, literal_item};
@@ -38,12 +37,10 @@ use crate::{
     ParameterSource, SelectableKey, written_field_name,
 };
 
-/// Where a selectable is defined. The order is the order of the definitions:
-/// the first one of a name counts, and each later one is an error. A plugin is
-/// first, so the error is at the literal.
+/// The first definition of a name counts, and the order of the variants decides
+/// which one is first. A plugin is first, so the error is at the literal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SelectableDefinitionId {
-    /// A key of a struct that a plugin defines.
     PluginKey(PluginKeyId),
     Plugin(PluginFieldId),
     Literal(LiteralId),
@@ -66,22 +63,15 @@ impl SelectableDefinitionId {
     }
 }
 
-/// A definition of a selectable, the same for every source. It has no
-/// positions, and nobody has checked that the entities in its types exist.
+/// It has no positions, and nobody has checked that the entities in its types
+/// exist.
 #[derive(Debug, PartialEq, Eq)]
 struct SelectableDefinition {
-    /// The type of the parent. Its type parameters stay parameters. `Err` when
-    /// a part of it did not parse, as in each type below.
     parent: Result<IsoType, ()>,
     parent_type_parameters: TypeParameterNames,
-    /// The type parameters after the name.
     type_parameters: TypeParameterNames,
-    /// `false` when text that did not parse can declare another type parameter
-    /// after the name, as in `<T U>`.
     every_type_parameter_parsed: bool,
-    /// `Err` is a parameter that did not parse.
     parameters: Vec<Result<SelectableParameter, ()>>,
-    /// The type after `to`, or the type of the member.
     target: Option<Result<IsoType, ()>>,
     directive_set: DiagnosticResult<SelectableDeclarationDirectiveSet>,
     description: Option<DescriptionValue>,
@@ -98,16 +88,11 @@ struct SelectableParameter {
     description: Option<DescriptionValue>,
 }
 
-/// The function that constructs the value of a selectable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SelectableFunction {
-    /// The function that the project passes to the `field` literal.
     Attached,
-    /// Reads the member. Its value is the record of a nested selection.
     SelectMember,
-    /// Reads the member. Each item of its value is a record.
     SelectListMember,
-    /// The function of the plugin that defines the selectable.
     Plugin(ExportOfPlugin),
 }
 
@@ -173,7 +158,6 @@ fn definition_of_key<TProfile: CompilationProfile>(
         every_type_parameter_parsed: true,
         parameters: Vec::new(),
         target: type_.clone().wrap_some(),
-        // Only a `field` accepts `@disposable`.
         directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}).wrap_ok(),
         description: description.dereference(),
         function: if is_list {
@@ -223,7 +207,6 @@ fn definition_of_plugin_field(plugin: PluginName, field: &Field) -> SelectableDe
 }
 
 pub(crate) fn type_parameters_in(parent: &IsoType) -> IndexSet<TypeParameterName> {
-    // A type matches itself with each of its type parameters bound.
     match_parent(parent, parent)
         .into_iter()
         .flat_map(BTreeMap::into_keys)
@@ -246,7 +229,6 @@ fn declared_directive_set(
     .wrap_ok()
 }
 
-/// The type parameters that the types of a definition can use.
 fn scope(parent: &TypeParameterNames, own: &TypeParameterNames) -> IndexSet<TypeParameterName> {
     let own = names_that_parsed(own);
     names_that_parsed(parent)
@@ -257,8 +239,6 @@ fn scope(parent: &TypeParameterNames, own: &TypeParameterNames) -> IndexSet<Type
 }
 
 impl SelectableDefinition {
-    /// `type_`, which is a part of the definition, or an error when an entity
-    /// in it does not exist or does not take these type arguments.
     fn checked<TProfile: CompilationProfile>(
         &self,
         db: &IsographDb<TProfile>,
@@ -270,7 +250,6 @@ impl SelectableDefinition {
     }
 }
 
-/// The name in front of the type arguments, also if it is a type parameter.
 pub fn written_name(type_: &IsoType) -> EntityName {
     match type_ {
         IsoType::Entity(entity) => entity.name(),
@@ -278,7 +257,6 @@ pub fn written_name(type_: &IsoType) -> EntityName {
     }
 }
 
-/// `X` of `Array<X>`.
 fn only_type_argument(type_: &IsoType) -> Option<&IsoType> {
     let IsoType::Entity(entity) = type_ else {
         return None;
@@ -289,7 +267,6 @@ fn only_type_argument(type_: &IsoType) -> Option<&IsoType> {
     argument.wrap_some()
 }
 
-/// The definition of `name` with the ID `id`.
 #[memo]
 fn definition_with_id<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -302,10 +279,8 @@ fn definition_with_id<TProfile: CompilationProfile>(
             definition_of_key(db, client, entity, name.unchecked_conversion())
         }
         SelectableDefinitionId::Plugin(id) => plugin_field(db, client, id.plugin, id.owner, name)
-            .as_ref()
             .ok()?
-            .as_ref()
-            .map(|field| definition_of_plugin_field(id.plugin, field)),
+            .map(|field| definition_of_plugin_field(id.plugin, field.value.reference())),
         SelectableDefinitionId::Literal(literal) => match literal_item(db, literal)?.item {
             IsoLiteralItem::Selectable(field) => definition_of_literal(field).wrap_some(),
             IsoLiteralItem::Entity(entity) => {
@@ -316,7 +291,6 @@ fn definition_with_id<TProfile: CompilationProfile>(
     }
 }
 
-/// The first definition with the key `field`.
 fn field_definition<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -327,8 +301,6 @@ fn field_definition<TProfile: CompilationProfile>(
         .ok_or_else(|| field_declaration_diagnostic(field))
 }
 
-/// The parent type of each definition of `name` on `owner` or on a type
-/// parameter, in path order. `None` when the parent has an error.
 #[memo]
 pub(crate) fn field_parents<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -346,8 +318,6 @@ pub(crate) fn field_parents<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The type parameters of the parent, the parent and the name, like
-/// `field<T> Edge<T>.node`.
 #[memo]
 pub fn field_header<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -368,7 +338,6 @@ pub fn field_header<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// The type parameters of the parent of `field`.
 #[memo]
 pub fn parent_type_parameters<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -380,8 +349,6 @@ pub fn parent_type_parameters<TProfile: CompilationProfile>(
     names.map_err(|_| unparsed_type_parameters(db, client, field))
 }
 
-/// The type parameters after the name of `field`. One that the parent also has
-/// is left out.
 #[memo]
 pub fn field_type_parameters<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -412,8 +379,6 @@ fn unparsed_type_parameters<TProfile: CompilationProfile>(
     )
 }
 
-/// `false` when text that did not parse can declare another type parameter
-/// after the name of `field`.
 #[memo]
 pub(crate) fn every_field_type_parameter_parsed<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -424,7 +389,6 @@ pub(crate) fn every_field_type_parameter_parsed<TProfile: CompilationProfile>(
     definition.is_ok_and(|definition| definition.every_type_parameter_parsed)
 }
 
-/// The parameters of `field`, in order. `Err` when one did not parse.
 #[memo]
 pub fn field_parameter_signatures<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -452,7 +416,6 @@ pub fn field_parameter_signatures<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The parameter at `index` in `field_parameter_signatures`.
 #[memo]
 pub fn field_parameter_signature<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -464,7 +427,6 @@ pub fn field_parameter_signature<TProfile: CompilationProfile>(
     signatures.get(index)?.clone().ok()
 }
 
-/// The description of each parameter of `field` that parsed, in order.
 #[memo]
 pub fn field_parameter_descriptions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -476,11 +438,8 @@ pub fn field_parameter_descriptions<TProfile: CompilationProfile>(
     descriptions.collect::<Vec<_>>().wrap_ok()
 }
 
-/// The parameters of `field` whose position in a selection is known, in order.
-/// A parameter that can be a global but is not known to be one has no known
-/// position, and neither has any parameter after it. `Err` when the field is
-/// not defined. Each is the parameter at the same index in
-/// `field_parameter_signatures`, which can have more items.
+/// A parameter with text that did not parse can be a global, so this list ends
+/// before it and can be shorter than `field_parameter_signatures`.
 #[memo]
 pub fn field_argument_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -529,7 +488,6 @@ pub fn field_has_parameters<TProfile: CompilationProfile>(
     (!names.is_empty()).wrap_ok()
 }
 
-/// `true` when a selection of `field` has to pass a value.
 #[memo]
 pub(crate) fn field_takes_arguments<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -543,8 +501,6 @@ pub(crate) fn field_takes_arguments<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-/// The parameters of `field` with `@global`, and their types. One whose type
-/// has an error is left out.
 #[memo]
 pub(crate) fn global_parameters<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -556,7 +512,6 @@ pub(crate) fn global_parameters<TProfile: CompilationProfile>(
         .flatten()
         .filter(|parameter| parameter.source == Ok(ParameterSource::Global))
         .filter_map(|parameter| {
-            // The type of a global cannot contain a type parameter.
             let type_ = parameter.type_.as_ref();
             let type_ = checked_type(db, client, Slice::new(), type_).ok()?;
             (parameter.name, type_).wrap_some()
@@ -615,20 +570,18 @@ pub fn field_function<TProfile: CompilationProfile>(
     field_definition(db, client, field)?.function.wrap_ok()
 }
 
-/// The files that a plugin returns with `field`.
 pub fn field_files<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     field: SelectableKey,
-) -> Option<(PluginName, &[PluginFile<TProfile::HostLanguage>])> {
+) -> Option<(PluginName, Vec<PluginFile<TProfile::HostLanguage>>)> {
     let Some(SelectableDefinitionId::Plugin(PluginFieldId { plugin, owner })) =
         definition_with_key(db, client, field)
     else {
         return None;
     };
-    let field = plugin_field_with_files(db, client, plugin, owner, field.selectable);
-    let field = field.as_ref().ok()?.as_ref()?;
-    (plugin, field.files.as_slice()).wrap_some()
+    let field = plugin_field(db, client, plugin, owner, field.selectable).ok()??;
+    (plugin, field.files).wrap_some()
 }
 
 #[memo]

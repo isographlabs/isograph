@@ -1193,6 +1193,7 @@ dependencies = [
  "freddie_timer",
  "graphql_plugin",
  "intern",
+ "iso_types",
  "isograph_compiler",
  "isograph_config",
  "isograph_extract_typescript",
@@ -1216,6 +1217,7 @@ dependencies = [
  "thiserror 2.0.20",
  "tokio",
  "tracing",
+ "typescript_artifacts",
  "url",
  "windows-sys 0.61.2",
 ]

@@ -20,22 +20,18 @@ use crate::declaration::{
 };
 use crate::declaration_index::definitions_of_entity;
 use crate::directive_set::{RecordKeyDirectiveSet, record_key_directive_set, written_description};
-use crate::plugin::{
-    Entity, ExportOfPlugin, PluginFile, PluginName, Struct, plugin_entity, plugin_entity_with_files,
-};
+use crate::plugin::{Entity, ExportOfPlugin, PluginFile, PluginName, Struct, plugin_entity};
 use crate::schema::{
     CompletionCandidate, EntityKeyword, EntityLiteral, VariantCandidate, literal_item, member_key,
     unknown_entity_diagnostic,
 };
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralId, SelectableKey};
 
-/// Where an entity is defined. The order is the order of the definitions: the
-/// first one of a name counts, and each later one is an error. A plugin is
-/// first, so the error is at the literal.
+/// The first definition of a name counts, and the order of the variants decides
+/// which one is first. A plugin is first, so the error is at the literal.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum EntityDefinitionId {
     Plugin(PluginName),
-    /// A literal with `@readonly`.
     ReadOnly(LiteralId),
     Literal(LiteralId),
 }
@@ -49,23 +45,18 @@ impl EntityDefinitionId {
     }
 }
 
-/// The first definition of an entity, the same for every source. It has no
-/// positions, and nobody has checked that the entities in its types exist.
+/// It has no positions, and nobody has checked that the entities in its types
+/// exist.
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct EntityDefinition {
     description: Option<DescriptionValue>,
     type_parameters: TypeParameterNames,
-    /// `false` when text that did not parse can declare a type parameter.
     every_type_parameter_parsed: bool,
-    /// `Err` when nothing that parsed follows `struct` or `enum`.
     body: Result<EntityDefinitionBody, MissingBody>,
 }
 
-/// A type that cannot be read is `Err`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum EntityDefinitionBody {
-    /// The type of the entity in the host language. `None` for an `entity`
-    /// literal.
     Opaque(Option<ExportOfPlugin>),
     Wrapper(Result<IsoType, ()>),
     Struct(StructBody),
@@ -75,8 +66,8 @@ enum EntityDefinitionBody {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct StructBody {
     members: MemberNames<ValueKeyName, Member>,
-    /// The key with `@id`. `Err` when no key has it and a part that could
-    /// declare it did not parse.
+    /// `Err` when no key has `@id` and a part that could declare it did not
+    /// parse.
     id: Result<Option<ValueKeyName>, ()>,
 }
 
@@ -88,7 +79,6 @@ pub(crate) struct Member {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Variant {
-    /// `None` when the variant has no payload.
     payload: Option<Result<IsoType, ()>>,
     description: Option<DescriptionValue>,
 }
@@ -207,7 +197,6 @@ fn id_key(record: &RecordDeclaration) -> Result<Option<ValueKeyName>, ()> {
     None.wrap_ok()
 }
 
-/// `None` when the entity is not defined, as in each memo below.
 #[memo]
 fn entity_definition<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -217,10 +206,8 @@ fn entity_definition<TProfile: CompilationProfile>(
     let first = definitions_of_entity(db, client, name).first()?;
     match first.dereference() {
         EntityDefinitionId::Plugin(plugin) => plugin_entity(db, client, plugin, name)
-            .as_ref()
             .ok()?
-            .as_ref()
-            .map(|entity| definition_of_plugin_entity(plugin, entity)),
+            .map(|entity| definition_of_plugin_entity(plugin, entity.value.reference())),
         EntityDefinitionId::ReadOnly(literal) | EntityDefinitionId::Literal(literal) => {
             let literal = literal_item(db, literal)?.entity()?;
             definition_of_literal(literal.item).wrap_some()
@@ -237,7 +224,6 @@ pub(crate) fn entity_is_defined<TProfile: CompilationProfile>(
     entity_definition(db, client, name).is_some()
 }
 
-/// `Err` when the list did not parse.
 #[memo]
 fn type_parameters<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -249,7 +235,6 @@ fn type_parameters<TProfile: CompilationProfile>(
     names.map_err(|_| ()).wrap_some()
 }
 
-/// `false` when text that did not parse can declare a type parameter.
 #[memo]
 pub(crate) fn every_type_parameter_parsed<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -296,8 +281,6 @@ pub fn entity_keyword<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The export of a plugin that is the type of the opaque entity `name` in the
-/// host language. `None` for an `entity` literal.
 #[memo]
 pub fn opaque_entity_export<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -310,22 +293,19 @@ pub fn opaque_entity_export<TProfile: CompilationProfile>(
     }
 }
 
-/// The files that a plugin returns with the entity `name`.
 pub fn entity_files<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> Option<(PluginName, &[PluginFile<TProfile::HostLanguage>])> {
+) -> Option<(PluginName, Vec<PluginFile<TProfile::HostLanguage>>)> {
     let definitions = definitions_of_entity(db, client, name);
     let Some(EntityDefinitionId::Plugin(plugin)) = definitions.first().copied() else {
         return None;
     };
-    let entity = plugin_entity_with_files(db, client, plugin, name);
-    let entity = entity.as_ref().ok()?.as_ref()?;
-    (plugin, entity.files.as_slice()).wrap_some()
+    let entity = plugin_entity(db, client, plugin, name).ok()??;
+    (plugin, entity.files).wrap_some()
 }
 
-/// `false` when the entity can have a key that did not parse.
 #[memo]
 pub(crate) fn every_key_parsed<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -345,8 +325,6 @@ pub(crate) fn every_key_parsed<TProfile: CompilationProfile>(
     })
 }
 
-/// Whether the entity declares the variant, and whether that variant has a
-/// payload. `Err` when the variant can be one that did not parse.
 #[memo]
 pub(crate) fn declared_variant<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -375,8 +353,6 @@ pub fn entity_description<TProfile: CompilationProfile>(
     entity_definition(db, client, name).as_ref()?.description
 }
 
-/// The key of `entity` that has `@id`. `None` when no key has it. `Err` when no
-/// key has it and a part that could declare it did not parse.
 #[memo]
 pub(crate) fn id_member<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -400,7 +376,6 @@ pub(crate) fn id_member<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-/// The first key called `key`. `None` also when the entity has no such key.
 #[memo]
 pub(crate) fn declared_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -412,13 +387,9 @@ pub(crate) fn declared_key<TProfile: CompilationProfile>(
     keys.declared(key.reference()).cloned()
 }
 
-/// What a hover shows about a key of a record.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeySignature {
-    /// The parent with its type parameters, like `Pair<T>`.
     pub parent: String,
-    /// `None` when the type did not parse, or when a type parameter in it has
-    /// type arguments, like `T<String>`.
     pub type_: Option<String>,
     pub description: Option<DescriptionValue>,
 }
@@ -441,8 +412,6 @@ pub fn key_signature<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The keys that a value of `entity` writes, by name, with the types as they
-/// are written.
 #[memo]
 pub fn keys_for_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -462,7 +431,6 @@ pub fn keys_for_entity<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// A variant of `entity`, with the payload as it is written.
 #[memo]
 pub(crate) fn variant_candidate<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -475,7 +443,6 @@ pub(crate) fn variant_candidate<TProfile: CompilationProfile>(
     candidate_of_variant(name, variant).wrap_some()
 }
 
-/// The variants of the enum, by name, with the payloads as they are written.
 #[memo]
 pub fn variants_for_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -517,8 +484,6 @@ pub fn named_type_parameters<TProfile: CompilationProfile>(
     type_parameters(db, client, name).as_ref()?.as_deref().ok()
 }
 
-/// `None` when the entity is not defined, and `Err` when its type parameters
-/// did not parse.
 #[memo]
 pub(crate) fn named_type_head<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -533,7 +498,6 @@ pub(crate) fn named_type_head<TProfile: CompilationProfile>(
         .wrap_some()
 }
 
-/// The literals that define `name`, the first definition first.
 pub(crate) fn entity_definitions<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -560,9 +524,6 @@ fn member_names<'a, T, K: Ord, V>(
     }
 }
 
-/// The type of an entity with its own type parameters as the arguments, like
-/// `Option<T>`. `None` when the entity is not defined or its type parameters
-/// did not parse.
 #[memo]
 pub(crate) fn declared_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -572,8 +533,6 @@ pub(crate) fn declared_type<TProfile: CompilationProfile>(
     EntityType::declared(name, named_type_parameters(db, client, name)?).wrap_some()
 }
 
-/// The type in the parentheses of `struct Cursor(String)`. `Err` when the
-/// definition has no such type, or when the type has an error.
 pub(crate) fn wrapper_payload<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -583,8 +542,6 @@ pub(crate) fn wrapper_payload<TProfile: CompilationProfile>(
     with_type_arguments(db, client, declared.map_err(Postfix::dereference)?, record)
 }
 
-/// The payload of a variant, which is `Unit` if it declares none. `Err` when
-/// the definition has no such variant, or when the type has an error.
 pub(crate) fn variant_payload<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -595,7 +552,6 @@ pub(crate) fn variant_payload<TProfile: CompilationProfile>(
     with_type_arguments(db, client, declared.map_err(Postfix::dereference)?, record)
 }
 
-/// `Err` when the definition has no such key, or when the type has an error.
 pub(crate) fn record_key_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -606,7 +562,6 @@ pub(crate) fn record_key_type<TProfile: CompilationProfile>(
     with_type_arguments(db, client, declared.map_err(Postfix::dereference)?, record)
 }
 
-/// The type of a member of `record`, whose definition writes `declared`.
 fn with_type_arguments<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,

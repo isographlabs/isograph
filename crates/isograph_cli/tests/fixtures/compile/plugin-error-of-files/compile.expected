@@ -1,0 +1,9 @@
+isograph.config.json:4:10: The plugin needs a file.
+  "source_files": ["src/**"],
+  "plugins": {
+    "a": [],
+         ^^
+    "b": ["b.ts"]
+  }
+
+1 error

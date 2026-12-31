@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use common_lang_types::{
     DefinitionLocation, Diagnostic, DiagnosticResult, EntityName, FileSpan,
@@ -163,7 +164,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         };
         WithFiles {
             value: field,
-            files: vec![file, store_file()],
+            files: file.wrap_vec(),
         }
         .wrap_some()
         .wrap_ok()
@@ -278,13 +279,13 @@ fn addition(request: Request, function: PluginExport) -> Addition {
 }
 
 fn store_file() -> PluginFile<TypeScriptHostLanguage> {
-    let text = include_str!("store.ts").to_owned();
-    PluginFile::named("store", TypeScriptArtifact(text))
+    let text = include_str!("store.ts");
+    PluginFile::named("store", TypeScriptArtifact(text.to()))
 }
 
 fn fetch_file() -> PluginFile<TypeScriptHostLanguage> {
-    let text = include_str!("fetch.ts").to_owned();
-    PluginFile::named("fetch", TypeScriptArtifact(text))
+    let text = include_str!("fetch.ts");
+    PluginFile::named("fetch", TypeScriptArtifact(text.to()))
 }
 
 /// The text of the file with the functions of all fields that the plugin
@@ -295,7 +296,7 @@ fn fields_text<TProfile: CompilationProfile>(
     client: ClientId,
     config: &GraphQLConfig,
     object: EntityName,
-) -> String {
+) -> Arc<str> {
     let is_query_type = object == query_type(db, client, config).dereference();
     let exports = object_fields(db, client, config, object)
         .iter()
@@ -321,7 +322,7 @@ fn fields_text<TProfile: CompilationProfile>(
         })
         .collect::<Vec<_>>()
         .concat();
-    format!("import * as store from './store';\n\n{exports}")
+    format!("import * as store from './store';\n\n{exports}").to()
 }
 
 fn defined_field<'a, TProfile: CompilationProfile>(
@@ -612,7 +613,7 @@ mod tests {
                 .expect("the plugin supports the types")
                 .expect("the schema has the field");
         assert_eq!(
-            field.files[0].content().0,
+            field.files[0].content().0.as_ref(),
             "import * as store from './store';
 
 export const Query$version = store.readScalar('Query', 'version', store.value<string>);
@@ -773,7 +774,7 @@ export const Query$version = store.readScalar('Query', 'version', store.value<st
             ]
         );
         assert_eq!(
-            field.files[0].content().0,
+            field.files[0].content().0.as_ref(),
             "import * as store from './store';
 
 export const Query$tags = store.readScalar('Query', 'tags', store.option(store.list(store.value<string>)));

@@ -1,0 +1,7 @@
+{
+  "source_files": ["src/**"],
+  "plugins": {
+    "a": ["a.ts"],
+    "b": ["b.ts"]
+  }
+}

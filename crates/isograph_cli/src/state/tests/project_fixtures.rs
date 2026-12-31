@@ -16,6 +16,7 @@ use prelude::Postfix;
 use tokio::sync::mpsc::unbounded_channel;
 
 use super::fixtures::{check_fixtures, read_folder};
+use super::iso_plugin::IsoPlugin;
 use super::{handle, lsp_request, start_client};
 use crate::ConfigFlag;
 use crate::compile::{CompileRequest, CompilerErrorReport};
@@ -32,19 +33,18 @@ use crate::write_artifacts::ArtifactWriter;
 
 const CONFIG_FILE: &str = "isograph.config.json";
 const DEFAULT_CONFIG: &str = r#"{"source_files":["src/**"]}"#;
-/// A plugin does nothing in a project whose config does not contain it.
-const PLUGINS: Plugins<TestProfile> = &[&GraphQLPlugin];
+pub(super) const PLUGINS: Plugins<TestProfile> =
+    &[&GraphQLPlugin, &IsoPlugin::<false>, &IsoPlugin::<true>];
 
 #[test]
 fn compile_fixtures() {
     check_fixtures("compile", |case| {
         let project = Project::new(case);
         let (state, reports) = compile(project.config_path.reference());
-        let mut printed = StripStream::new(Vec::new());
-        let directory = AbsolutePath::from(project.config_path.directory());
-        write_reports(&mut printed, reports.as_slice(), directory.reference())
-            .expect("writing to a Vec succeeds");
-        let printed = String::from_utf8(printed.into_inner()).expect("the output is UTF-8");
+        let printed = match reports {
+            Ok(reports) => project.printed(reports.as_slice()),
+            Err(error) => project.portable(error.message + "\n"),
+        };
         let files = project.changed_files();
         let generated = files
             .keys()
@@ -52,13 +52,13 @@ fn compile_fixtures() {
             .collect::<String>();
         files
             .into_iter()
-            .filter(|(path, _)| shows_a_plan(path))
+            .filter(|(path, contents)| shows_a_plan(path) && !contents.is_empty())
             .map(|(path, contents)| {
                 let text = String::from_utf8(contents).expect("the generated text is UTF-8");
                 (path, text)
             })
             .chain([
-                ("compile".to_owned(), project.portable(printed)),
+                ("compile".to_owned(), printed),
                 ("generated-files".to_owned(), generated),
                 ("entities".to_owned(), entities(state.reference())),
             ])
@@ -99,8 +99,6 @@ fn format_fixtures() {
     });
 }
 
-/// Whether the generated file `path` has a plan, or a function of a plugin that
-/// depends on the project.
 fn shows_a_plan(path: &str) -> bool {
     ["/loadables/", "/plugins/"]
         .iter()
@@ -110,21 +108,24 @@ fn shows_a_plan(path: &str) -> bool {
             .any(|file| path.ends_with(file))
 }
 
-/// A copy of the project of a case in a temporary folder.
-struct Project {
-    config_path: ConfigPath,
+pub(super) struct Project {
+    pub(super) config_path: ConfigPath,
     copied: BTreeMap<String, Vec<u8>>,
     directory: tempfile::TempDir,
 }
 
 impl Project {
     fn new(case: &Path) -> Self {
+        Self::with_default_config(case, DEFAULT_CONFIG)
+    }
+
+    pub(super) fn with_default_config(case: &Path, config: &str) -> Self {
         let directory = tempfile::tempdir().expect("a test can create a temporary folder");
         let mut copied = read_folder(case);
         copied.retain(|path, _| !path.ends_with(".expected"));
         copied
             .entry(CONFIG_FILE.to_owned())
-            .or_insert_with(|| DEFAULT_CONFIG.to_owned().into_bytes());
+            .or_insert_with(|| config.to_owned().into_bytes());
         for (path, contents) in copied.reference() {
             let path = directory.path().join(path);
             fs::create_dir_all(path.parent().expect("a file is in a folder"))
@@ -139,16 +140,21 @@ impl Project {
         }
     }
 
-    /// The files that a command wrote.
-    fn changed_files(&self) -> BTreeMap<String, Vec<u8>> {
+    pub(super) fn changed_files(&self) -> BTreeMap<String, Vec<u8>> {
         let mut files = read_folder(self.directory.path());
         files.retain(|path, contents| self.copied.get(path) != (&*contents).wrap_some());
         files
     }
 
-    /// The text that a command prints, with `/` in the paths of the project, and
-    /// with `<project>` in place of the temporary folder.
-    fn portable(&self, printed: String) -> String {
+    pub(super) fn printed(&self, reports: &[CompilerErrorReport]) -> String {
+        let mut printed = StripStream::new(Vec::new());
+        let directory = AbsolutePath::from(self.config_path.directory());
+        write_reports(&mut printed, reports, directory.reference())
+            .expect("writing to a Vec succeeds");
+        self.portable(String::from_utf8(printed.into_inner()).expect("the output is UTF-8"))
+    }
+
+    pub(super) fn portable(&self, printed: String) -> String {
         let directory = self.config_path.directory().as_path().join("");
         let directory = directory.to_str().expect("the folder is UTF-8");
         let printed = printed.replace(directory, "<project>/");
@@ -158,8 +164,6 @@ impl Project {
     }
 }
 
-/// The entities of the project, by name, with the location of each definition
-/// that go to definition finds.
 fn entities(state: &IsographState<TestProfile>) -> String {
     let (db, client) = (state.db.reference(), state.compiler_client);
     entity_names(db, client)
@@ -181,9 +185,12 @@ fn entities(state: &IsographState<TestProfile>) -> String {
         .concat()
 }
 
-/// Answers the request of `isograph compile` with the state, the reader and the
-/// writer of the daemon.
-fn compile(config_path: &ConfigPath) -> (IsographState<TestProfile>, Vec<CompilerErrorReport>) {
+pub(super) fn compile(
+    config_path: &ConfigPath,
+) -> (
+    IsographState<TestProfile>,
+    Result<Vec<CompilerErrorReport>, lsp_server::ResponseError>,
+) {
     let mut state = IsographState::<TestProfile>::new(config_path.clone(), ClientId(0), PLUGINS);
     let (sender, responses) = crossbeam::channel::unbounded();
     let client = start_client(&mut state, sender);
@@ -227,10 +234,13 @@ fn compile(config_path: &ConfigPath) -> (IsographState<TestProfile>, Vec<Compile
     let Ok(Message::Response(response)) = responses.try_recv() else {
         panic!("the last event sends the response");
     };
-    let reports = response
-        .result
-        .expect("the files of a case can be read and written");
-    let reports =
-        serde_json::from_value(reports).expect("the response has the type of the request");
+    let reports = match (response.result, response.error) {
+        (Some(reports), None) => serde_json::from_value::<Vec<CompilerErrorReport>>(reports)
+            .expect("the response has the type of the request")
+            .wrap_ok(),
+        (_, error) => error
+            .expect("a response has a result or an error")
+            .wrap_err(),
+    };
     (state, reports)
 }

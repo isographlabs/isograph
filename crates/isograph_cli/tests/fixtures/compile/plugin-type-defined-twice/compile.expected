@@ -1,0 +1,33 @@
+isograph.config.json:5:10: Entity `Pet` is defined more than once, by the plugin `a` and by the plugin `b`.
+  "plugins": {
+    "a": ["a.ts"],
+    "b": ["b.ts"]
+         ^^^^^^^^
+  }
+}
+
+isograph.config.json:5:10: Entity `Toy` is defined more than once, by the plugin `a` and by the plugin `b`.
+  "plugins": {
+    "a": ["a.ts"],
+    "b": ["b.ts"]
+         ^^^^^^^^
+  }
+}
+
+src/page.ts:3:13: Entity `Pet` is defined more than once. The earlier definition is in the plugin `a`.
+// The plugins and the project define the same types. A use of such a type has no
+// error of its own.
+iso(`struct Pet { name: String }`);
+            ^^^
+iso(`enum Mood { Happy }`);
+export const Page = iso(`
+
+src/page.ts:4:11: Entity `Mood` is defined more than once. The earlier definition is in the plugin `b`.
+// error of its own.
+iso(`struct Pet { name: String }`);
+iso(`enum Mood { Happy }`);
+          ^^^^
+export const Page = iso(`
+  field Root.Page(pet: Pet, mood: Mood, toy: Toy, food: Food)
+
+4 errors

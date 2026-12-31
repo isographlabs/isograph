@@ -19,12 +19,9 @@ use crate::timer::{TimerPayload, Timers};
 
 pub use isograph_compiler::IsographDb;
 
-/// Increases with each change of a source file on disk or of the config, and
-/// with each compile request.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ProjectVersion(pub(crate) u64);
 
-/// The files of the artifact folder and their text.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ArtifactFiles(pub std::collections::BTreeMap<ArtifactPath, String>);
 
@@ -37,7 +34,6 @@ pub struct IsographState<TProfile: CompilationProfile> {
     compiler_client: ClientId,
     pub(crate) config_path: ConfigPath,
     pub(crate) version: ProjectVersion,
-    /// An error of the project while it has the version of the refused write.
     pub(crate) artifact_cycle: Option<ArtifactCycleEvent>,
 }
 
@@ -531,8 +527,6 @@ fn answer_after_read<TProfile: CompilationProfile>(
     effects
 }
 
-/// Follows each change on disk of a source file, of a file of a plugin or of
-/// the config.
 fn schedule_diagnostics_and_compile<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
 ) -> Vec<IsographEffect> {
@@ -547,7 +541,9 @@ fn schedule_diagnostics_and_compile<TProfile: CompilationProfile>(
 mod tests {
     mod code_actions;
     mod fixtures;
+    mod iso_plugin;
     mod lsp_fixtures;
+    mod plugin_calls;
     mod project_fixtures;
 
     use std::path::Path;
@@ -866,7 +862,6 @@ mod tests {
         );
     }
 
-    /// Returns the response of the only effect, which is for `sender`.
     fn response_to(
         effects: Vec<IsographEffect>,
         sender: &crossbeam::channel::Sender<lsp_server::Message>,
@@ -1327,8 +1322,6 @@ mod tests {
         );
     }
 
-    /// Client 1 opens `buffer` over a disk file that has no literals. Returns
-    /// `buffer` with the edits of `willSaveWaitUntil` applied.
     fn buffer_after_edits(buffer: &str) -> String {
         let mut state = with_config();
         save_file(&mut state, "/tmp/proj/src/x.ts", "const x = 1;\n");
@@ -1520,8 +1513,6 @@ mod tests {
         line[..byte].encode_utf16().count() as u32
     }
 
-    /// Returns client 1's hover at `line:character` of `src/x.ts`, whose text
-    /// on disk is `text`.
     fn disk_hover(text: &str, line: u32, character: u32) -> Option<lsp_types::Hover> {
         let mut state = with_config();
         save_file(&mut state, "/tmp/proj/src/x.ts", text);
@@ -1533,8 +1524,6 @@ mod tests {
         disk_hover(text, line, character).map(markup_value)
     }
 
-    /// Returns the range of client 1's hover at `line:character` of `src/x.ts`,
-    /// whose text on disk is `text`.
     fn hover_range_on_disk(text: &str, line: u32, character: u32) -> Option<lsp_types::Range> {
         disk_hover(text, line, character).and_then(|hover| hover.range)
     }
@@ -1719,9 +1708,6 @@ mod tests {
     const NESTED: &str = "iso(`field Pet.fullName { owner { name } }`)";
     const ALIASED: &str = "iso(`field Pet.fullName { b: bar }`)";
 
-    /// Returns each one-line fixture with the UTF-16 column of every entity,
-    /// selectable and selection name in it that no declaration in the fixture
-    /// defines.
     fn undeclared_schema_name_positions() -> impl Iterator<Item = (&'static str, u32)> {
         [
             (DECLARED, column(DECLARED, "Pet")),
@@ -1751,8 +1737,6 @@ mod tests {
         }
     }
 
-    /// Returns client 1's `textDocument/definition` result at `line:character`
-    /// of `src/x.ts`, whose text on disk is `text`.
     fn definition_on_disk(text: &str, line: u32, character: u32) -> serde_json::Value {
         let mut state = with_config();
         save_file(&mut state, "/tmp/proj/src/x.ts", text);
@@ -1785,7 +1769,6 @@ mod tests {
     const FULL_NAME_FILE: &str = "iso(`field Pet.fullName { id }`)";
     const SELECTING_FILE: &str = "iso(`field Pet.x { owner { fullName } }`)";
 
-    /// The response that lists the one definition at `needle` in `file`.
     fn definition_json(file: &str, text: &str, needle: &str) -> serde_json::Value {
         let start = column(text, needle);
         serde_json::json!([{
@@ -1991,8 +1974,6 @@ mod tests {
         )
     }
 
-    /// Returns client 1's hover at the `nth` `needle` after `after`, with
-    /// `text` opened as an editor buffer.
     fn buffer_hover(text: &str, after: &str, needle: &str, nth: usize) -> Option<lsp_types::Hover> {
         let mut state = with_config();
         let one = live_client(&mut state);
@@ -2180,8 +2161,6 @@ mod tests {
         text_highlight(line, start, start + needle.encode_utf16().count() as u32)
     }
 
-    /// Returns client 1's highlights at `line:character` of `src/x.ts`, whose
-    /// text on disk is `text`.
     fn highlights_on_disk(
         text: &str,
         line: u32,
@@ -2526,7 +2505,6 @@ mod tests {
         fire_timer(state, timer)
     }
 
-    /// Fires the timer of the diagnostics of the whole project.
     fn fire_project(
         state: &mut IsographState<TestProfile>,
         effects: Vec<IsographEffect>,
@@ -2536,7 +2514,6 @@ mod tests {
         fire_timer(state, timer)
     }
 
-    /// The notifications that `effects` send to `sender`, in their order.
     fn notifications<'a>(
         effects: &'a [IsographEffect],
         sender: &'a crossbeam::channel::Sender<lsp_server::Message>,
@@ -2551,7 +2528,6 @@ mod tests {
             .flat_map(|publish| publish.notifications.iter())
     }
 
-    /// The diagnostics that `effects` send to `sender`, keyed by URI.
     fn published(
         effects: &[IsographEffect],
         sender: &crossbeam::channel::Sender<lsp_server::Message>,
@@ -2909,8 +2885,6 @@ mod tests {
 
     const UNOPENED_URI: &str = "file:///tmp/proj/src/y.ts";
 
-    /// A project in which `src/y.ts` is not open and selects a field that
-    /// `src/x.ts`, which is open, no longer declares.
     fn renamed_in_an_editor() -> (IsographState<TestProfile>, TestClient, Vec<IsographEffect>) {
         let mut state = with_config();
         let y = "export const b = iso(`field Root.b { a }`)(() => null)";
@@ -3349,8 +3323,6 @@ mod tests {
         )
     }
 
-    /// A location as
-    /// `(uri, start line, start character, end line, end character)`.
     type LocationKey = (String, u32, u32, u32, u32);
 
     fn sorted_locations(result: serde_json::Value) -> Vec<LocationKey> {
@@ -3765,7 +3737,6 @@ mod tests {
             );
         }
 
-        /// The watcher also posts a `ConfigChanged` when it lost events.
         #[test]
         fn a_config_changed_without_a_change_only_compares_the_artifact_folder() {
             let mut state = state();

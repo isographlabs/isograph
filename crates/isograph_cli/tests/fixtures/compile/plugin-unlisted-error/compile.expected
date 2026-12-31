@@ -1,0 +1,69 @@
+src/page.ts:4:24: A toy is not supported.
+// name has the message, in place of "is not defined".
+export const Page = iso(`
+  field Root.Page(toy: Toy) {
+                       ^^^
+    pet { name, sound }
+    pet2: pet { name }
+
+src/page.ts:5:5: The query pet is not supported.
+export const Page = iso(`
+  field Root.Page(toy: Toy) {
+    pet { name, sound }
+    ^^^
+    pet2: pet { name }
+    food
+
+src/page.ts:6:11: The query pet is not supported.
+  field Root.Page(toy: Toy) {
+    pet { name, sound }
+    pet2: pet { name }
+          ^^^
+    food
+    every
+
+src/page.ts:7:5: The query food is not supported.
+    pet { name, sound }
+    pet2: pet { name }
+    food
+    ^^^^
+    every
+  }
+
+src/page.ts:8:5: No type has this field.
+    pet2: pet { name }
+    food
+    every
+    ^^^^^
+  }
+`)(read);
+
+src/page.ts:11:32: A toy is not supported.
+  }
+`)(read);
+export const Card = iso(`field Toy.Card { name }`)(read);
+                               ^^^
+export const show = iso(`field Root.show(toys: Array<Toy>) to Option<Toy>`)(read);
+iso(`fn(toy: Toy) => Page(toy)`);
+
+src/page.ts:12:54: A toy is not supported.
+`)(read);
+export const Card = iso(`field Toy.Card { name }`)(read);
+export const show = iso(`field Root.show(toys: Array<Toy>) to Option<Toy>`)(read);
+                                                     ^^^
+iso(`fn(toy: Toy) => Page(toy)`);
+
+src/page.ts:12:70: A toy is not supported.
+`)(read);
+export const Card = iso(`field Toy.Card { name }`)(read);
+export const show = iso(`field Root.show(toys: Array<Toy>) to Option<Toy>`)(read);
+                                                                     ^^^
+iso(`fn(toy: Toy) => Page(toy)`);
+
+src/page.ts:13:14: A toy is not supported.
+export const Card = iso(`field Toy.Card { name }`)(read);
+export const show = iso(`field Root.show(toys: Array<Toy>) to Option<Toy>`)(read);
+iso(`fn(toy: Toy) => Page(toy)`);
+             ^^^
+
+9 errors

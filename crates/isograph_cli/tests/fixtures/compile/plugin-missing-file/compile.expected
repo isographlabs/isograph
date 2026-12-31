@@ -1,0 +1,15 @@
+isograph.config.json:4:10: The plugin `a` needs the file `a.ts`, which does not exist.
+  "source_files": ["src/**"],
+  "plugins": {
+    "a": ["a.ts"],
+         ^^^^^^^^
+    "b": ["b.ts"]
+  }
+
+src/page.ts:2:56: Field `Toy.wrong` is not defined.
+// The plugin `a` is still asked for everything, without a text of its file.
+export const Page = iso(`field Root.Page { toy { name, wrong } }`)(read);
+                                                       ^^^^^
+iso(`fn() => Page`);
+
+2 errors

@@ -161,7 +161,7 @@ impl Plugin<TypeScriptHostLanguage> for FlagsPlugin {
         root: &LoadablePlanKey,
     ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
         let flags = SelectableKey::bare("Root".intern().to(), "flags".intern().to());
-        let file = PluginFile::hashed("log_read", TypeScriptArtifact(LOG_READ.to_owned()));
+        let file = PluginFile::hashed("log_read", TypeScriptArtifact(LOG_READ.into()));
         let mut additions = Vec::new();
         let plans = reached_plans(db, client, root.clone()).clone_err()?;
         for (plan, reached) in plans.iter().enumerate() {
@@ -210,7 +210,7 @@ fn entity_type(name: &str) -> IsoType {
 fn environment_field(config: &FlagsConfig) -> WithFiles<Field, TypeScriptHostLanguage> {
     let value = serde_json::Value::from(config.environment.as_str());
     let text = format!("export const environment = () => {value};\n");
-    let file = PluginFile::hashed("environment", TypeScriptArtifact(text));
+    let file = PluginFile::hashed("environment", TypeScriptArtifact(text.into()));
     let field = Field {
         description: "The environment that this app is built for."
             .intern()
@@ -237,8 +237,8 @@ fn flags_field<TProfile: CompilationProfile>(
     let path = plugin_file(db, config.file.as_path());
     let values = serde_json::json!(flags(db, client, path).clone_err()?);
     let text = format!("export const values = {values:#};\n");
-    let values_file = PluginFile::named("values", TypeScriptArtifact(text));
-    let file = PluginFile::hashed("flags", TypeScriptArtifact(FLAGS.to_owned()));
+    let values_file = PluginFile::named("values", TypeScriptArtifact(text.into()));
+    let file = PluginFile::hashed("flags", TypeScriptArtifact(FLAGS.into()));
     let field = Field {
         description: None,
         parent: root_type(),
@@ -574,11 +574,9 @@ You can't rely on an order between these calls. The functions have no `self`, so
 
 ### When a function runs again
 
-The compiler is built on [Pico](../design-docs/pico.md), which stores the results of functions. It stores what `entity`, `entity_names`, `field`, `field_names` and `additions` return, once for each combination of plugin, client and other arguments. One of them runs again only if the value of the plugin in the config, the list of its files or something that the function read from the database has changed.
+The compiler is built on [Pico](../design-docs/pico.md), which stores the results of functions. It stores what `additions` returns. It doesn't store what the other functions return, and it can call them again after any edit. For example, it asks about a name again after somebody adds or removes a literal. Put expensive work in [a memo](#memos).
 
-If the new result equals the old one, nothing that depends on it runs again. The generated files are compared separately from the rest of the result. So when `field` returns the same field with a new text for one of its files, the compiler writes this file and doesn't check the selections of the field again. `Field` and `Entity` contain neither the text of a file nor a location, because these change often and would cause exactly these checks.
-
-The results of `errors`, `entity_location` and `field_location` are not stored. Put expensive work in a memo.
+The compiler does store what it computes from an answer, such as the definition of a field. If the new definition equals the old one, nothing that depends on it runs again. The generated files are compared separately from the rest of the result. So when `field` returns the same field with a new text for one of its files, the compiler writes this file and doesn't check the selections of the field again. `Field` and `Entity` contain neither the text of a file nor a location, because these change often and would cause exactly these checks.
 
 A `ClientId` stands for the files on disk or for one editor with its unsaved texts. Pass it on to each function that reads the project.
 
@@ -606,7 +604,7 @@ A function with `#[memo]` stores its result, so that several functions of the pl
 
 After an edit, the compiler runs only the functions whose input changed. Whether that helps depends on how the plugin divides its work:
 
-- `entity` and `field` answer for one name. They shouldn't compute all types or fields and pick one of them.
+- `entity` and `field` answer for one name. They shouldn't compute all types or fields and pick one of them. The compiler can ask `field` about one name on every type, so it should first find out whether the field is its own.
 - A memo should return as little as its callers need. For a large file, write one memo for each definition in the file. If a single memo returns all definitions, an edit of one of them changes the result for everybody. With one memo per definition, the results for the others stay the same, and nothing that depends on them runs again.
 
 [Working with Pico](../design-docs/pico.md) has more examples, and `crates/graphql_plugin/src/lib.rs` does this for a schema.
@@ -649,11 +647,14 @@ A panic in a plugin ends the daemon. The command that is running prints `the lsp
 ///
 /// # What a function can read
 ///
-/// The compiler stores what `entity`, `entity_names`, `field`, `field_names`
-/// and `additions` return. It calls them again with the same arguments only if
-/// `config`, the list of `files` or something that they read through `db` has
-/// changed. So a function reads a file with `file_contents` and never with
-/// `std::fs`, and it does not read a clock or an environment variable.
+/// The compiler can call each function again after any edit. Work that takes
+/// long, such as parsing a schema, belongs in a function with `#[memo]`, which
+/// stores its result.
+///
+/// The compiler stores what it computes from the answers. It does not notice
+/// that an answer changes if the reason is not in `db`. So a function reads a
+/// file with `file_contents` and never with `std::fs`, and it does not read a
+/// clock or an environment variable.
 ///
 /// The compiler panics if a function asks for something that depends on its own
 /// answer, directly or through another function that it calls.
@@ -764,6 +765,10 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     /// The owner can be a type of the project or of another plugin. If it is a
     /// struct of this plugin, do not return its members here, because `entity`
     /// has already defined them.
+    ///
+    /// The compiler can ask about one name on every type. So find out first
+    /// whether the field is yours, and do everything that takes long after
+    /// that.
     ///
     /// `Field::parent` has to fit `owner`. It is a type of that entity, such as
     /// `Option<Pet>` for `Option`, or a type parameter for `EveryType`.
@@ -1236,7 +1241,7 @@ pub enum Entity {
 `Opaque` corresponds to an [`entity` literal](../fields.md#types-that-typescript-defines). The type `Voice` of the plugin of the tests is one:
 
 ```rust
-let file = PluginFile::named("voice", TypeScriptArtifact(VOICE.to_owned()));
+let file = PluginFile::named("voice", TypeScriptArtifact(VOICE.into()));
 (Entity::Opaque(file.export("Voice")), file.wrap_vec())
 ```
 
@@ -1394,8 +1399,9 @@ pub struct WithFiles<T, THostLanguage: HostLanguage> {
     /// The type, the field or the list of steps.
     pub value: T,
     /// The files that `value` points to, and each file of the plugin that these
-    /// files import. The compiler does not notice a missing file. TypeScript
-    /// then reports that it cannot find the module.
+    /// files import. A file of a type in `entity_names` can be missing, because
+    /// it is always written. The compiler does not notice another missing file.
+    /// TypeScript then reports that it cannot find the module.
     pub files: Vec<PluginFile<THostLanguage>>,
 }
 ```
@@ -1414,7 +1420,7 @@ If the file of a field is missing in the list, `isograph compile` succeeds and `
 /// compiler panics. A `/` in a name is a folder. Two names have to differ in
 /// more than case, because some file systems do not distinguish them, and the
 /// compiler does not check this.
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct PluginFile<THostLanguage: HostLanguage> {
     name: PluginFileName,
     content: THostLanguage::Artifact,
@@ -1519,7 +1525,8 @@ The name has to be an identifier. For a step, it also must not be a reserved wor
 ### `TypeScriptArtifact`
 
 ```rust
-/// The text of a generated file.
+/// The text of a generated file. If a memo returns the text as an `Arc<str>`,
+/// the calls of a function such as `Plugin::field` share it and copy nothing.
 ///
 /// The function of a field constructs the value from an object with three keys.
 /// `self` is the ID of the record if the entity has a key with `@id`, and
@@ -1535,8 +1542,8 @@ The name has to be an identifier. For a step, it also must not be a reserved wor
 /// pair for a `@disposable` field. If the field has a target, it also reports a
 /// function that returns no constructed field. It does not check that the
 /// function accepts the object or that the value has the type of the target.
-#[derive(PartialEq)]
-pub struct TypeScriptArtifact(pub String);
+#[derive(Clone, PartialEq)]
+pub struct TypeScriptArtifact(pub Arc<str>);
 ```
 
 The compiler writes the text as it is and doesn't format it.

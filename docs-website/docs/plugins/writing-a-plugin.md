@@ -156,7 +156,7 @@ impl Plugin<TypeScriptHostLanguage> for FlagsPlugin {
 fn environment_field(config: &FlagsConfig) -> WithFiles<Field, TypeScriptHostLanguage> {
     let value = serde_json::Value::from(config.environment.as_str());
     let text = format!("export const environment = () => {value};\n");
-    let file = PluginFile::hashed("environment", TypeScriptArtifact(text));
+    let file = PluginFile::hashed("environment", TypeScriptArtifact(text.into()));
     let field = Field {
         description: "The environment that this app is built for."
             .intern()
@@ -411,8 +411,8 @@ fn flags_field<TProfile: CompilationProfile>(
     let path = plugin_file(db, config.file.as_path());
     let values = serde_json::json!(flags(db, client, path).clone_err()?);
     let text = format!("export const values = {values:#};\n");
-    let values_file = PluginFile::named("values", TypeScriptArtifact(text));
-    let file = PluginFile::hashed("flags", TypeScriptArtifact(FLAGS.to_owned()));
+    let values_file = PluginFile::named("values", TypeScriptArtifact(text.into()));
+    let file = PluginFile::hashed("flags", TypeScriptArtifact(FLAGS.into()));
     let field = Field {
         description: None,
         parent: root_type(),
@@ -476,7 +476,7 @@ fn additions<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>
     root: &LoadablePlanKey,
 ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
     let flags = SelectableKey::bare("Root".intern().to(), "flags".intern().to());
-    let file = PluginFile::hashed("log_read", TypeScriptArtifact(LOG_READ.to_owned()));
+    let file = PluginFile::hashed("log_read", TypeScriptArtifact(LOG_READ.into()));
     let mut additions = Vec::new();
     let plans = reached_plans(db, client, root.clone()).clone_err()?;
     for (plan, reached) in plans.iter().enumerate() {
@@ -642,7 +642,7 @@ impl Plugin<TypeScriptHostLanguage> for FlagsPlugin {
         root: &LoadablePlanKey,
     ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
         let flags = SelectableKey::bare("Root".intern().to(), "flags".intern().to());
-        let file = PluginFile::hashed("log_read", TypeScriptArtifact(LOG_READ.to_owned()));
+        let file = PluginFile::hashed("log_read", TypeScriptArtifact(LOG_READ.into()));
         let mut additions = Vec::new();
         let plans = reached_plans(db, client, root.clone()).clone_err()?;
         for (plan, reached) in plans.iter().enumerate() {
@@ -691,7 +691,7 @@ fn entity_type(name: &str) -> IsoType {
 fn environment_field(config: &FlagsConfig) -> WithFiles<Field, TypeScriptHostLanguage> {
     let value = serde_json::Value::from(config.environment.as_str());
     let text = format!("export const environment = () => {value};\n");
-    let file = PluginFile::hashed("environment", TypeScriptArtifact(text));
+    let file = PluginFile::hashed("environment", TypeScriptArtifact(text.into()));
     let field = Field {
         description: "The environment that this app is built for."
             .intern()
@@ -718,8 +718,8 @@ fn flags_field<TProfile: CompilationProfile>(
     let path = plugin_file(db, config.file.as_path());
     let values = serde_json::json!(flags(db, client, path).clone_err()?);
     let text = format!("export const values = {values:#};\n");
-    let values_file = PluginFile::named("values", TypeScriptArtifact(text));
-    let file = PluginFile::hashed("flags", TypeScriptArtifact(FLAGS.to_owned()));
+    let values_file = PluginFile::named("values", TypeScriptArtifact(text.into()));
+    let file = PluginFile::hashed("flags", TypeScriptArtifact(FLAGS.into()));
     let field = Field {
         description: None,
         parent: root_type(),

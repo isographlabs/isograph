@@ -38,8 +38,6 @@ mod tests {
         IsographState::for_test(Path::new("/tmp/proj"), &["src/**"], ".")
     }
 
-    /// Saves `src/a.ts`, fires the diagnostics timer, and returns the effects,
-    /// which contain the timers of the collection.
     fn save(state: &mut IsographState<TestProfile>, contents: &str) -> Vec<IsographEffect> {
         let armed = handle(state, file_saved("src/a.ts", contents));
         let timer = armed_timer(
@@ -123,8 +121,6 @@ mod tests {
         static NEW_RESULTS: Cell<usize> = const { Cell::new(0) };
     }
 
-    /// Adds the results that Pico stores for the first time to the
-    /// `NEW_RESULTS` of the thread that computes them.
     struct CountNewResults;
 
     impl tracing::Subscriber for CountNewResults {
@@ -156,7 +152,6 @@ mod tests {
         number
     }
 
-    /// Finds the references of the field `shared` and renames it.
     fn request_shared(state: &IsographState<TestProfile>) {
         let uri = uri_for_path(state.db.reference(), source_path("src/shared.ts"))
             .expect("the path is absolute");
@@ -194,9 +189,9 @@ mod tests {
     #[test]
     fn a_collection_keeps_the_results_of_a_check_of_many_files() {
         // Pico keeps the results of the last 10_000 calls. After the other
-        // calls here, 17 of them are calls of the compile, the diagnostics and
+        // calls here, 18 of them are calls of the compile, the diagnostics and
         // the two requests.
-        const OTHER_CALLS: usize = 9_983;
+        const OTHER_CALLS: usize = 9_982;
         // A subscriber of one thread misses the spans that another thread
         // reached first.
         tracing::subscriber::set_global_default(CountNewResults)

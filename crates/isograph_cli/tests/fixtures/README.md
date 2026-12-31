@@ -12,12 +12,16 @@ A case of `compile` or `format` is a project, with the paths that its files have
 
 ## Compile fixtures
 
-The test compiles the project with the state, the reader of the disk and the writer of the daemon. The compiler has the plugin `graphql`, which does nothing if the config of the project does not contain it. The cases of this plugin start with `graphql-`, and a comment in the source file says what the case does when it works. The expected files show what it does today.
+The test compiles the project with the state, the reader of the disk and the writer of the daemon. The compiler has the plugins `graphql`, `a` and `b`. A plugin does nothing if the config of the project does not contain it. The cases of `graphql` start with `graphql-`, and those of `a` and `b` with `plugin-`.
 
-- `compile.expected` is the text that `isograph compile` prints in the folder of the project, without the colors.
+The config of `a` and of `b` is a list of files. The first file declares the types and fields of the plugin as `iso` literals, and comments in it add errors and files. The documentation of `IsoPlugin` in `src/state/tests/iso_plugin.rs` lists these comments.
+
+In each case, a comment in the source file says what the case does when it works. The expected files show what it does today.
+
+- `compile.expected` is the text that `isograph compile` prints in the folder of the project, without the colors. If the command fails, it is the message of the failure.
 - `generated-files.expected` lists the files that the command wrote. A project with errors gets only `built_ins.iso`. If the config does not parse, the output directory is not known, and the command writes no file.
 - `entities.expected` lists every entity of the project, including the built-in ones, with the location of each definition that go to definition finds. For example, `String __isograph/sources/built_ins.iso:44:8` says that line 44 of `built_ins.iso` defines `String`. An entity that is defined twice has two lines, and the first one is the definition that the compiler uses.
-- Each generated file in `loadables` and `plugins` has its text in a file with the same path and `.expected` at its end. A file in `loadables` is a top-level `fn` with its plan and each plan that it reaches. `plugins/graphql/store.ts` and `plugins/graphql/fetch.ts` are left out, because they are equal in every case.
+- Each generated file in `loadables` and `plugins` has its text in a file with the same path and `.expected` at its end. A file in `loadables` is a top-level `fn` with its plan and each plan that it reaches. `plugins/graphql/store.ts` and `plugins/graphql/fetch.ts` are left out, because they are equal in every case. Empty files are left out too.
 
 ### The run of a GraphQL case
 

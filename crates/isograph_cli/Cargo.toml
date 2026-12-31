@@ -44,10 +44,12 @@ windows-sys = { version = "0.61.2", features = ["Win32_Foundation"] }
 [dev-dependencies]
 dunce = { workspace = true }
 graphql_plugin = { path = "../graphql_plugin" }
+iso_types = { path = "../iso_types" }
 isograph_config = { path = "../isograph_config" }
 isograph_extract_typescript = { path = "../isograph_extract_typescript" }
 isograph_test_plugin = { path = "../isograph_test_plugin" }
 tokio = { workspace = true, features = ["rt", "macros", "sync", "time", "test-util"] }
+typescript_artifacts = { path = "../typescript_artifacts" }
 
 [lints]
 workspace = true

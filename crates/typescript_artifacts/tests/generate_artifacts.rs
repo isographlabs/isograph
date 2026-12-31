@@ -29,22 +29,11 @@ impl CompilationProfile for TestProfile {
     type HostLanguage = TypeScriptHostLanguage;
 }
 
-/// The config maps a field such as `Root.silly` to the name and the contents of
-/// the file of its function, and `file Root.silly` to those of another file
-/// that the field needs. The value of a key such as `parameter Root.silly`
-/// or `global Root.silly` is the name and the type of a parameter. `prepend`
-/// is the name and the contents of the file of a function that the first step
-/// of the plan of each `fn` calls, and the last step calls that of `last`. The
-/// last step of the plan of each variant below a `fn` whose plan has one step
-/// calls that of `append`. `global prepend` is the name and the type of a
-/// global, and `file fn` is the name and the contents of another file that the
-/// plan of each `fn` needs. The value of a key such as `opaque Theme` is the
-/// name and the contents of the file of an opaque entity.
 #[derive(Debug)]
 struct TestPlugin;
 
 fn file((name, contents): &(String, String)) -> PluginFile<TypeScriptHostLanguage> {
-    PluginFile::named(name, TypeScriptArtifact(contents.clone()))
+    PluginFile::named(name, TypeScriptArtifact(contents.as_str().to()))
 }
 
 impl Plugin<TypeScriptHostLanguage> for TestPlugin {
@@ -229,7 +218,6 @@ fn project(files: &[(&str, &str)]) -> IsographDb<TestProfile> {
     db
 }
 
-/// `fields` is the config of `TestPlugin`.
 fn project_with_plugin(fields: &str, contents: &str) -> IsographDb<TestProfile> {
     let mut db = sources(&[(HOME_PAGE, contents)]);
     set_plugin_config(&mut db, fields);
@@ -242,7 +230,6 @@ fn set_plugin_config(db: &mut IsographDb<TestProfile>, fields: &str) {
     ))));
 }
 
-/// The generated files in the folder `plugins`.
 fn plugin_files(artifacts: &[(ArtifactPath, String)]) -> Vec<(&str, &str)> {
     artifacts
         .iter()
@@ -278,7 +265,6 @@ fn text_at<'a>(artifacts: &'a [(ArtifactPath, String)], path: &str) -> &'a str {
         .expect("the test generated this artifact")
 }
 
-/// The path of a file in the folder of the loadable `text`.
 fn in_loadable(text: &str, file: &str) -> String {
     let hash = format!("{:x}", Sha256::digest(text));
     format!("loadables/{}/{file}", &hash[..16])
@@ -288,8 +274,6 @@ fn plan_of_loadable<'a>(artifacts: &'a [(ArtifactPath, String)], text: &str) -> 
     text_at(artifacts, in_loadable(text, "loadable.ts").as_str())
 }
 
-/// Assertions compare text without whitespace so that they do not depend on
-/// where the formatter breaks lines.
 fn without_whitespace(text: &str) -> String {
     text.chars().filter(|c| !c.is_whitespace()).collect()
 }
@@ -2134,7 +2118,6 @@ const WITH_IDS: &str = "
     iso(`fn() => Page`);
 ";
 
-/// The parameter type of the field `name`, without whitespace.
 fn param_type(artifacts: &[(ArtifactPath, String)], name: &str) -> String {
     artifacts
         .iter()
@@ -2344,6 +2327,26 @@ fn a_field_of_a_plugin_can_need_several_files() {
 }
 
 #[test]
+#[should_panic(expected = "The plugin `test` returned two files `same` with different contents.")]
+fn two_files_of_a_field_with_one_name_have_equal_contents() {
+    let db = project_with_plugin(
+        r#"{ "Root.silly": ["same", "1"], "file Root.silly": ["same", "2"] }"#,
+        "iso(`fn() => silly`);",
+    );
+    artifacts_of(db.reference());
+}
+
+#[test]
+#[should_panic(expected = "The plugin `test` returned two files `same` with different contents.")]
+fn a_file_of_a_field_and_one_of_a_step_with_one_name_have_equal_contents() {
+    let db = project_with_plugin(
+        r#"{ "Root.silly": ["same", "1"], "prepend": ["same", "2"] }"#,
+        "iso(`fn() => silly`);",
+    );
+    artifacts_of(db.reference());
+}
+
+#[test]
 fn a_plugin_can_prepend_a_step_to_the_plan_of_a_literal() {
     let db = project_with_plugin(
         r#"{ "prepend": ["log", "export const log = () => null;"] }"#,
@@ -2504,8 +2507,6 @@ thread_local! {
     static EXPORT_LOOKUPS: Cell<usize> = const { Cell::new(0) };
 }
 
-/// Counts how often a thread looks up the export of a field, which it does each
-/// time it generates an import of the function of the field.
 struct CountExportLookups;
 
 impl tracing::Subscriber for CountExportLookups {
