@@ -38,7 +38,7 @@ import { shout as SillyPet__shout__resolver } from '../../plugins/test/functions
 import {
   sillyPet as Root__sillyPet__resolver,
   silly as Root__silly__resolver,
-} from '../../plugins/test/functions/silly_529abc5b2b63e8ee';
+} from '../../plugins/test/functions/silly_ac0fba4a7f66357e';
 import type { ResponseCache, Voice } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

@@ -288,7 +288,7 @@ export const pet = iso(`
 });
 ```
 
-The response `{ "id": "p1", "name": "Rex", "owner": null }` becomes a `Pet` whose owner is `Option.None`. A response without `name` rejects the promise with an error that contains the path `Pet.name`.
+The response `{ "id": "p1", "name": "Henry", "owner": null }` becomes a `Pet` whose owner is `Option.None`. A response without `name` rejects the promise with an error that contains the path `Pet.name`.
 
 - It uses `entity_names` and `entity_host_shape`, which return the types of the project with the type of each member, wrapper and variant. It defines no type and no field.
 - The API has no file for the whole project. The plugin can return `decoders.ts` with an empty list of steps from each call of `additions`, so the file does not exist in a project without a top-level `fn`. An opaque type such as `Date` has no shape, so the author has to supply its decoder.

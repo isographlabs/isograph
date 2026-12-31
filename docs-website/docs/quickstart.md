@@ -137,15 +137,15 @@ The app requests the pet from `/api/pets/p1`. You have no server yet, so write t
 ```json
 {
   "id": "p1",
-  "name": "Rex",
-  "photoUrl": "/rex.jpg",
+  "name": "Henry",
+  "photoUrl": "/henry.jpg",
   "tagline": "Likes long walks",
   "stay": { "kind": "Stay.AtHome", "value": null },
   "owner": { "kind": "Option.None", "value": null }
 }
 ```
 
-You can add a picture as `public/rex.jpg`. Without it, the browser shows the name in its place.
+You can add a picture as `public/henry.jpg`. Without it, the browser shows the name in its place.
 
 Install the packages, start the compiler and start the development server. The last command uses the `name` in your `package.json`, which is `my-app` here:
 

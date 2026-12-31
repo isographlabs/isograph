@@ -356,7 +356,7 @@ export const silly = () => applyDirectly(text);
 
 export const sillyPet = () =>
   applyDirectly({
-    name: 'Rex',
+    name: 'Henry',
     mood: { kind: 'SillyMood.Hungry', value: { wants: 'a bone' } },
   });
 ";
