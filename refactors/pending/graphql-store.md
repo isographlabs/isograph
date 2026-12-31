@@ -42,16 +42,29 @@ type StoreCell = ReadonlyCell<PromiseWrapper<unknown>> & {
   /** The value is pending again if the cell has an error. */
   readonly clearError: () => void;
 };
-export type GraphQLStore = {
-  readonly cell: (type: string, id: string | null, field: string, args: { readonly [argument: string]: unknown }) => StoreCell;
-};
-export function createGraphQLStore(): GraphQLStore;
+export type StoreLink = { readonly __link: string; readonly __typename: string };
+type StoreRecord = { [parentRecordKey: string]: StoreCell };
+export type GraphQLStore = { [typename: string]: { [id: string]: StoreRecord } };
+export const ROOT_ID = '__ROOT';
+export const createGraphQLStore = (): GraphQLStore => Object.create(null);
+export function getOrCreateCell(mutableStore: GraphQLStore, link: StoreLink, field: string, args: { readonly [argument: string]: unknown }): StoreCell;
 ```
 
-- The store has one cell for each field of each object, with the arguments of the field. The key of an object is its type and its ID. The query type has the ID `null`.
+After the response to `vicePresident(id: "3") { id name nickname }`, the store has these cells. The comment has the value of each one:
+
+```ts
+store.Query.__ROOT['vicePresident____id___"3"']; // { __link: '3', __typename: 'VicePresident' }
+store.VicePresident['3'].name;                   // the name in the response
+store.VicePresident['3'].nickname;               // null
+```
+
+- The names and the keys are those of the store upstream, in [`IsographEnvironment.ts`](https://github.com/isographlabs/isograph/blob/main/libs/isograph-react/src/core/IsographEnvironment.ts) and [`cache.ts`](https://github.com/isographlabs/isograph/blob/main/libs/isograph-react/src/core/cache.ts).
+- The store has one cell for each field of each object, with the arguments of the field. It finds an object by its type and then by its ID. The query type has one object, with the ID `__ROOT`.
+- The key of a cell is the field, and then `____<argument>___<value>` for each argument in the order of the schema. The value is the one that the server receives, so an `Option` is its value or `null`. Unlike upstream, each value is written with `JSON.stringify`, so `null` and `"null"` have different keys.
+- The objects of the store have no prototype, so `constructor` is an ID like any other.
 - `GraphQLStore` is an opaque type of the plugin. `Plugin::entity` returns the file `store.ts` and the type that it exports, so a field can have the global parameter `graphqlStore: GraphQLStore`.
-- `cell` creates the cell if the store does not have it. A cell is pending until its first write.
-- A value is what the server sent, also `null`. The value of a link is the ID of the object, `null`, or a list of IDs. The function of a field makes an `Option` from it.
+- `getOrCreateCell` creates the cell if the store does not have it. The function of a field and the step both call it. A cell is pending until its first write.
+- A value is what the server sent, also `null`. The value of a link is a `StoreLink` or `null`, and the value of a list of links is a list of `StoreLink`s. Its `__typename` is the type that the schema has for the field. The function of a field makes an `Option` from the value.
 - A link follows its value. If the ID changes, the selection set is constructed for the new object, and then the cleanup of the previous one runs.
 - The store never removes a cell.
 

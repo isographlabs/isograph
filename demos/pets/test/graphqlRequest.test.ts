@@ -1,7 +1,11 @@
 import { expect, test, vi } from 'vitest';
 import { sendRequest } from '../src/__isograph/plugins/graphql/fetch';
-import { createGraphQLStore } from '../src/__isograph/plugins/graphql/store';
+import {
+  createGraphQLStore,
+  getOrCreateCell,
+} from '../src/__isograph/plugins/graphql/store';
 
+const query = { __link: '__ROOT', __typename: 'Query' };
 const selection = { args: [], link: null };
 const sendName = sendRequest('query { name }', 'Query', 'Query', [
   { ...selection, responseKey: 'name', field: 'name' },
@@ -27,7 +31,12 @@ test('an Option in a variable of a GraphQL request is its value or null', () => 
 
 test('the errors of a GraphQL response are the error of the fields that wait for it', async () => {
   const graphqlStore = createGraphQLStore();
-  const { promise } = graphqlStore.cell('Query', null, 'name', {}).getUnsafe();
+  const { promise } = getOrCreateCell(
+    graphqlStore,
+    query,
+    'name',
+    {},
+  ).getUnsafe();
   sendName({
     self: null,
     parameters: {
@@ -41,7 +50,13 @@ test('the errors of a GraphQL response are the error of the fields that wait for
 
 test('the fields of an object that the server no longer has get an error', async () => {
   const graphqlStore = createGraphQLStore();
-  const { promise } = graphqlStore.cell('Pet', '1', 'name', {}).getUnsafe();
+  const pet = { __link: '1', __typename: 'Pet' };
+  const { promise } = getOrCreateCell(
+    graphqlStore,
+    pet,
+    'name',
+    {},
+  ).getUnsafe();
   sendRequest('', 'Node', 'Pet', [
     { ...selection, responseKey: 'name', field: 'name' },
   ])({
@@ -57,7 +72,7 @@ test('the fields of an object that the server no longer has get an error', async
 
 test('a field with the error of a GraphQL request waits for the next request', async () => {
   const graphqlStore = createGraphQLStore();
-  const cell = graphqlStore.cell('Query', null, 'name', {});
+  const cell = getOrCreateCell(graphqlStore, query, 'name', {});
   cell.writeError('No name.');
   sendName({
     self: null,
@@ -79,6 +94,11 @@ test('a GraphQL response that arrives after the cleanup is not written', async (
   });
   cleanup();
   await new Promise((resolve) => setTimeout(resolve));
-  const { result } = graphqlStore.cell('Query', null, 'name', {}).getUnsafe();
+  const { result } = getOrCreateCell(
+    graphqlStore,
+    query,
+    'name',
+    {},
+  ).getUnsafe();
   expect(result).toBeNull();
 });

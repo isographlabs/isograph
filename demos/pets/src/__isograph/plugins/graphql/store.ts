@@ -22,20 +22,24 @@ type StoreCell = ReadonlyCell<PromiseWrapper<unknown>> & {
   readonly clearError: () => void;
 };
 
-export type GraphQLStore = {
-  /**
-   * The value of `field` on the object of `type` with this ID, or on the query
-   * type when `id` is `null`. `args` has the arguments of the field in the
-   * order of the schema. The value is the one in a response, but an object is
-   * its ID.
-   */
-  readonly cell: (
-    type: string,
-    id: string | null,
-    field: string,
-    args: { readonly [argument: string]: unknown },
-  ) => StoreCell;
+/** The type and the ID of an object. */
+export type StoreLink = {
+  readonly __link: string;
+  readonly __typename: string;
 };
+
+/** A cell for each field with its arguments, such as `pet____id___"3"`. */
+type StoreRecord = { [parentRecordKey: string]: StoreCell };
+
+/**
+ * The value of a cell is the one in a response, but an object is a `StoreLink`.
+ */
+export type GraphQLStore = {
+  [typename: string]: { [id: string]: StoreRecord };
+};
+
+/** The ID of the query type. */
+export const ROOT_ID = '__ROOT';
 
 function createCell<T>(initial: T): Cell<T> {
   let current = initial;
@@ -109,16 +113,38 @@ function createStoreCell(): StoreCell {
   };
 }
 
-export function createGraphQLStore(): GraphQLStore {
-  const cells = new Map<string, StoreCell>();
-  return {
-    cell: (type, id, field, args) => {
-      const key = JSON.stringify([type, id, field, args]);
-      const cell = cells.get(key) ?? createStoreCell();
-      cells.set(key, cell);
-      return cell;
-    },
-  };
+// Without a prototype, `constructor` is an ID like any other.
+export const createGraphQLStore = (): GraphQLStore => Object.create(null);
+
+/** GraphQL has `null` or the value itself where iso has an `Option`. */
+export function graphqlValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(graphqlValue);
+  }
+  return typeof value === 'object' && value != null && 'value' in value
+    ? graphqlValue(value.value)
+    : value;
+}
+
+/** The arguments of a field, in the order of the schema. */
+type Arguments = { readonly [argument: string]: unknown };
+
+const getParentRecordKey = (field: string, args: Arguments) =>
+  Object.entries(args).reduce(
+    (key, [name, value]) =>
+      `${key}____${name}___${JSON.stringify(graphqlValue(value))}`,
+    field,
+  );
+
+export function getOrCreateCell(
+  mutableStore: GraphQLStore,
+  { __link, __typename }: StoreLink,
+  field: string,
+  args: Arguments,
+): StoreCell {
+  const records = (mutableStore[__typename] ??= Object.create(null));
+  const cells = (records[__link] ??= Object.create(null));
+  return (cells[getParentRecordKey(field, args)] ??= createStoreCell());
 }
 
 type Input = {
@@ -133,16 +159,21 @@ const cellOf = (
   type: string,
   field: string,
   { self, parameters: { graphqlStore, ...args } }: Input,
-) => graphqlStore.cell(type, self, field, args);
+) =>
+  getOrCreateCell(
+    graphqlStore,
+    { __link: self ?? ROOT_ID, __typename: type },
+    field,
+    args,
+  );
 
 /** Makes the value that a reader receives from the one in the store. */
 type Convert<T> = (value: unknown) => T;
 
 export const value = <T>(value: unknown) => value as T;
 
-/** The store has the ID of an object. */
-export const record = <R extends { readonly id: string }>(id: unknown) =>
-  ({ id }) as R;
+export const record = <R extends { readonly id: string }>(link: unknown) =>
+  ({ id: (link as StoreLink).__link }) as R;
 
 export const list =
   <T>(convert: Convert<T>): Convert<ReadonlyArray<T>> =>
@@ -219,8 +250,8 @@ export const readLink =
     mergedSelectionSet: <C>(
       construct: (record: R) => readonly [C, () => void],
     ) =>
-      constructLatest(cellOf(type, field, input), (id) =>
-        construct(convert(id)),
+      constructLatest(cellOf(type, field, input), (link) =>
+        construct(convert(link)),
       ),
     readerSelectionSet: <C, T>(
       constructed: ReadonlyCell<PromiseWrapper<C>>,
@@ -235,8 +266,8 @@ export const readLinks =
     mergedSelectionSet: <C>(
       construct: (record: R) => readonly [C, () => void],
     ) =>
-      constructLatest(cellOf(type, field, input), (ids) =>
-        joinCleanupsOfArray(list(convert)(ids).map(construct)),
+      constructLatest(cellOf(type, field, input), (links) =>
+        joinCleanupsOfArray(list(convert)(links).map(construct)),
       ),
     readerSelectionSet: <C, T>(
       constructed: ReadonlyCell<PromiseWrapper<ReadonlyArray<C>>>,

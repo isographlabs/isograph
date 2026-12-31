@@ -1,4 +1,10 @@
-import type { GraphQLStore } from './store';
+import {
+  getOrCreateCell,
+  type GraphQLStore,
+  graphqlValue,
+  ROOT_ID,
+  type StoreLink,
+} from './store';
 
 /**
  * Sends a request and returns the body of the response, an object with `data`
@@ -37,16 +43,6 @@ type Input = {
   };
 };
 
-/** GraphQL has `null` or the value itself where iso has an `Option`. */
-function graphqlValue(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(graphqlValue);
-  }
-  return typeof value === 'object' && value != null && 'value' in value
-    ? graphqlValue(value.value)
-    : value;
-}
-
 /** The items of a list, the one object of a link, or nothing for `null`. */
 const itemsOf = (value: unknown): ReadonlyArray<unknown> =>
   [value].flat().filter((item) => item != null);
@@ -66,27 +62,27 @@ export const sendRequest =
   ) =>
   ({ self, parameters: { graphqlStore, graphqlFetch, variables } }: Input) => {
     const id = root === 'Node' ? (self as { readonly id: string }).id : null;
-    const cellOf = (type: string, id: string | null, selection: Selection) =>
-      graphqlStore.cell(
-        type,
-        id,
-        selection.field,
+    const rootLink = { __link: id ?? ROOT_ID, __typename: type };
+    const cellOf = (link: StoreLink, { field, args }: Selection) =>
+      getOrCreateCell(
+        graphqlStore,
+        link,
+        field,
         Object.fromEntries(
-          selection.args.map(([name, index]) => [name, variables[index]]),
+          args.map(([name, index]) => [name, variables[index]]),
         ),
       );
 
     // The fields of an object are written before the link to it, so a reader
     // that follows a new link finds them.
     function write(
-      type: string,
-      id: string | null,
+      parent: StoreLink,
       selections: ReadonlyArray<Selection>,
       data: ResponseObject,
     ) {
       for (const selection of selections) {
         const value = data[selection.responseKey];
-        const cell = cellOf(type, id, selection);
+        const cell = cellOf(parent, selection);
         const { link } = selection;
         if (link == null) {
           cell.write(value);
@@ -95,40 +91,35 @@ export const sendRequest =
         const objects = itemsOf(value) as ReadonlyArray<
           ResponseObject & { readonly id: string }
         >;
-        for (const object of objects) {
-          write(link.type, object.id, link.selections, object);
-        }
-        const ids = objects.map(({ id }) => id);
-        cell.write(Array.isArray(value) ? ids : (ids[0] ?? null));
+        const links = objects.map((object) => {
+          const child = { __link: object.id, __typename: link.type };
+          write(child, link.selections, object);
+          return child;
+        });
+        cell.write(Array.isArray(value) ? links : (links[0] ?? null));
       }
     }
 
     function visitCellsWithoutValue(
-      type: string,
-      id: string | null,
+      parent: StoreLink,
       selections: ReadonlyArray<Selection>,
       visit: (cell: ReturnType<typeof cellOf>) => void,
     ) {
       for (const selection of selections) {
-        const cell = cellOf(type, id, selection);
+        const cell = cellOf(parent, selection);
         const { result } = cell.getUnsafe();
         const { link } = selection;
         if (result?.kind !== 'Ok') {
           visit(cell);
         } else if (link != null) {
-          for (const id of itemsOf(result.value)) {
-            visitCellsWithoutValue(
-              link.type,
-              id as string,
-              link.selections,
-              visit,
-            );
+          for (const child of itemsOf(result.value)) {
+            visitCellsWithoutValue(child as StoreLink, link.selections, visit);
           }
         }
       }
     }
 
-    visitCellsWithoutValue(type, id, selections, (cell) => cell.clearError());
+    visitCellsWithoutValue(rootLink, selections, (cell) => cell.clearError());
     let isCleanedUp = false;
     graphqlFetch(text, {
       ...(id == null ? {} : { id }),
@@ -146,12 +137,12 @@ export const sendRequest =
           throw new Error(`The server has no ${type} with the ID ${id}.`);
         }
         if (!isCleanedUp) {
-          write(type, id, selections, object as ResponseObject);
+          write(rootLink, selections, object as ResponseObject);
         }
       })
       .catch((error: unknown) => {
         if (!isCleanedUp) {
-          visitCellsWithoutValue(type, id, selections, (cell) =>
+          visitCellsWithoutValue(rootLink, selections, (cell) =>
             cell.writeError(error),
           );
         }
