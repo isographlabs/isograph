@@ -6,6 +6,11 @@ type Entries = ReadonlyArray<readonly [key: string, value: unknown]>;
 
 export const value: ConvertInput = (value) => value;
 
+export const enumValue =
+  (names: { readonly [kind: string]: string }): ConvertInput =>
+  (value) =>
+    names[(value as Variant<unknown>).kind];
+
 export const list =
   (convert: ConvertInput): ConvertInput =>
   (value) =>

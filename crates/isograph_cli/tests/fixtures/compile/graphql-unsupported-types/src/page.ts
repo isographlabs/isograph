@@ -5,9 +5,6 @@ export const Page = iso(`
     time
     timeOrNull
     times
-    species
-    speciesOrNull
-    speciesList
     node
     nodeOrNull
     nodes

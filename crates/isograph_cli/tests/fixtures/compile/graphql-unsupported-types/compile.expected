@@ -12,57 +12,33 @@ src/page.ts:6:5: `Root.timeOrNull` has the type `Time`, which the GraphQL plugin
     timeOrNull
     ^^^^^^^^^^
     times
-    species
+    node
 
 src/page.ts:7:5: `Root.times` has the type `[Time!]!`, which the GraphQL plugin does not support yet.
     time
     timeOrNull
     times
     ^^^^^
-    species
-    speciesOrNull
-
-src/page.ts:8:5: `Root.species` has the type `Species!`, which the GraphQL plugin does not support yet.
-    timeOrNull
-    times
-    species
-    ^^^^^^^
-    speciesOrNull
-    speciesList
-
-src/page.ts:9:5: `Root.speciesOrNull` has the type `Species`, which the GraphQL plugin does not support yet.
-    times
-    species
-    speciesOrNull
-    ^^^^^^^^^^^^^
-    speciesList
-    node
-
-src/page.ts:10:5: `Root.speciesList` has the type `[Species!]!`, which the GraphQL plugin does not support yet.
-    species
-    speciesOrNull
-    speciesList
-    ^^^^^^^^^^^
     node
     nodeOrNull
 
-src/page.ts:11:5: `Root.node` has the type `Node!`, which the GraphQL plugin does not support yet.
-    speciesOrNull
-    speciesList
+src/page.ts:8:5: `Root.node` has the type `Node!`, which the GraphQL plugin does not support yet.
+    timeOrNull
+    times
     node
     ^^^^
     nodeOrNull
     nodes
 
-src/page.ts:12:5: `Root.nodeOrNull` has the type `Node`, which the GraphQL plugin does not support yet.
-    speciesList
+src/page.ts:9:5: `Root.nodeOrNull` has the type `Node`, which the GraphQL plugin does not support yet.
+    times
     node
     nodeOrNull
     ^^^^^^^^^^
     nodes
     animal
 
-src/page.ts:13:5: `Root.nodes` has the type `[Node!]!`, which the GraphQL plugin does not support yet.
+src/page.ts:10:5: `Root.nodes` has the type `[Node!]!`, which the GraphQL plugin does not support yet.
     node
     nodeOrNull
     nodes
@@ -70,7 +46,7 @@ src/page.ts:13:5: `Root.nodes` has the type `[Node!]!`, which the GraphQL plugin
     animal
     animalOrNull
 
-src/page.ts:14:5: `Root.animal` has the type `Animal!`, which the GraphQL plugin does not support yet.
+src/page.ts:11:5: `Root.animal` has the type `Animal!`, which the GraphQL plugin does not support yet.
     nodeOrNull
     nodes
     animal
@@ -78,7 +54,7 @@ src/page.ts:14:5: `Root.animal` has the type `Animal!`, which the GraphQL plugin
     animalOrNull
     animals
 
-src/page.ts:15:5: `Root.animalOrNull` has the type `Animal`, which the GraphQL plugin does not support yet.
+src/page.ts:12:5: `Root.animalOrNull` has the type `Animal`, which the GraphQL plugin does not support yet.
     nodes
     animal
     animalOrNull
@@ -86,7 +62,7 @@ src/page.ts:15:5: `Root.animalOrNull` has the type `Animal`, which the GraphQL p
     animals
     unknown
 
-src/page.ts:16:5: `Root.animals` has the type `[Animal!]!`, which the GraphQL plugin does not support yet.
+src/page.ts:13:5: `Root.animals` has the type `[Animal!]!`, which the GraphQL plugin does not support yet.
     animal
     animalOrNull
     animals
@@ -94,7 +70,7 @@ src/page.ts:16:5: `Root.animals` has the type `[Animal!]!`, which the GraphQL pl
     unknown
   }
 
-src/page.ts:17:5: `Root.unknown` has the type `Unknown!`, which the GraphQL plugin does not support yet.
+src/page.ts:14:5: `Root.unknown` has the type `Unknown!`, which the GraphQL plugin does not support yet.
     animalOrNull
     animals
     unknown
@@ -102,4 +78,4 @@ src/page.ts:17:5: `Root.unknown` has the type `Unknown!`, which the GraphQL plug
   }
 `)(({ data }) => data);
 
-13 errors
+10 errors

@@ -22,7 +22,7 @@ src/page.ts:7:5: `Root.times` has an argument `value` of the type `[Time!]!`, wh
     species
     speciesOrNull
 
-src/page.ts:8:5: `Root.species` has an argument `value` of the type `Species!`, which the GraphQL plugin does not support yet.
+src/page.ts:8:5: Missing argument `value` for `Root.species`.
     timeOrNull
     times
     species
@@ -30,7 +30,7 @@ src/page.ts:8:5: `Root.species` has an argument `value` of the type `Species!`, 
     speciesOrNull
     speciesList
 
-src/page.ts:9:5: `Root.speciesOrNull` has an argument `value` of the type `Species`, which the GraphQL plugin does not support yet.
+src/page.ts:9:5: Missing argument `value` for `Root.speciesOrNull`.
     times
     species
     speciesOrNull
@@ -38,7 +38,7 @@ src/page.ts:9:5: `Root.speciesOrNull` has an argument `value` of the type `Speci
     speciesList
     filter
 
-src/page.ts:10:5: `Root.speciesList` has an argument `value` of the type `[Species!]!`, which the GraphQL plugin does not support yet.
+src/page.ts:10:5: Missing argument `value` for `Root.speciesList`.
     species
     speciesOrNull
     speciesList

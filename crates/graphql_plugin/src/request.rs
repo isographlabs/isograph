@@ -15,7 +15,10 @@ use prelude::Postfix;
 use typescript_artifacts::TypeScriptArtifact;
 
 use crate::schema::{GraphQLType, ObjectField, is_node, object_field, query_type};
-use crate::{GraphQLConfig, branded, defined_field, input_conversion, linked_object, scalar_type};
+use crate::{
+    GraphQLConfig, branded, conversions_text, defined_field, input_conversion, linked_object,
+    scalar_type,
+};
 
 #[derive(Debug)]
 pub(crate) struct Request {
@@ -70,15 +73,22 @@ struct LinkedSelections {
 }
 
 impl Request {
-    pub(crate) fn file(&self) -> PluginFile<TypeScriptHostLanguage> {
+    pub(crate) fn file<TProfile: CompilationProfile>(
+        &self,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        config: &GraphQLConfig,
+    ) -> PluginFile<TypeScriptHostLanguage> {
         let Self {
             query_type,
             variables,
             selections,
             node,
         } = self;
+        let types = variables.iter().map(|variable| variable.type_.reference());
+        let constants = conversions_text(db, client, config, types);
         let query_type_name = branded(query_type, "TypeName");
-        let first_query = query(variables, selections);
+        let first_query = query(db, client, config, variables, selections);
         let (object, read, node_arguments) = match node {
             None => (query_type, "", "null".to_owned()),
             Some(Node {
@@ -94,7 +104,7 @@ impl Request {
                          selections,
                      }| {
                         let variables = &variables[..*variable_count];
-                        format!(", {}", query(variables, selections))
+                        format!(", {}", query(db, client, config, variables, selections))
                     },
                 );
                 let read = "import * as read from '../read';\n";
@@ -118,7 +128,7 @@ impl Request {
             "import {{ sendRequest }} from '../fetch';
 {input}{variable_name}{read}import type {{ {argument_name}FieldName, TypeName }} from '../store';
 
-export const request = sendRequest({first_query}, {query_type_name}, {node_arguments});
+{constants}export const request = sendRequest({first_query}, {query_type_name}, {node_arguments});
 ",
         );
         PluginFile::hashed(
@@ -128,7 +138,13 @@ export const request = sendRequest({first_query}, {query_type_name}, {node_argum
     }
 }
 
-fn query(variables: &[RequestVariable], selections: &Selections) -> String {
+fn query<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    variables: &[RequestVariable],
+    selections: &Selections,
+) -> String {
     let id = selections.0.keys().any(SelectedField::has_id_variable);
     let id = id
         .to_option()
@@ -147,7 +163,7 @@ fn query(variables: &[RequestVariable], selections: &Selections) -> String {
     let normalization_ast = selections.normalization_ast();
     let conversions = variables
         .iter()
-        .map(|variable| input_conversion(variable.type_.reference()))
+        .map(|variable| input_conversion(db, client, config, variable.type_.reference()))
         .collect::<Vec<_>>()
         .join(", ");
     format!(
@@ -534,7 +550,8 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         let name = "id".intern().to();
         let field = object_field(self.db, self.client, self.config, object, name).as_ref();
         if field.is_some_and(|field| {
-            field.arguments.is_empty() && scalar_type(field.type_.reference()).is_some()
+            field.arguments.is_empty()
+                && scalar_type(self.db, self.client, self.config, field.type_.reference()).is_some()
         }) {
             let arguments = Vec::new();
             let id = SelectedField { name, arguments };
