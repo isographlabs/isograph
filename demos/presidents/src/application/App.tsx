@@ -39,21 +39,24 @@ const kinds = Object.keys(tabs) as ReadonlyArray<Route['kind']>;
 function load(route: Route, cache: ResponseCache) {
   switch (route.kind) {
     case 'Gallery':
-      return iso(`
-        fn(termId: TermId) => GalleryPage(termId)
-      `)({ cache }, route.termId);
+      return iso(`fn(termId: TermId) => GalleryPage(termId)`)(
+        { cache },
+        route.termId,
+      );
     case 'Lineage':
-      return iso(`
-        fn(termId: TermId) => LineagePage(termId)
-      `)({ cache }, route.termId);
+      return iso(`fn(termId: TermId) => LineagePage(termId)`)(
+        { cache },
+        route.termId,
+      );
     case 'MountRushmore':
       return iso(`fn() => MountRushmorePage`)({ cache, voice });
     case 'Favorites':
       return loadFavoritesPage(cache, favoriteIds());
     case 'Timeline':
-      return iso(`
-        fn(pageSize: Number) => TimelinePage(pageSize)
-      `)({ cache }, 10);
+      return iso(`fn(pageSize: Number) => TimelinePage(pageSize)`)(
+        { cache },
+        10,
+      );
   }
 }
 

@@ -30,9 +30,9 @@ test('the generated plan of the timeline loads two pages of the same size', asyn
   };
 
   // `App.tsx` has a literal with this exact text.
-  const [page, disposePage] = iso(`
-        fn(pageSize: Number) => TimelinePage(pageSize)
-      `)({ cache: noCache }, 2) as unknown as ItemCleanupPair<TimelineData>;
+  const [page, disposePage] = iso(
+    `fn(pageSize: Number) => TimelinePage(pageSize)`,
+  )({ cache: noCache }, 2) as unknown as ItemCleanupPair<TimelineData>;
   onTestFinished(disposePage);
   const first = await load(page.firstPage);
   expect(first.ids).toEqual([1, 2]);

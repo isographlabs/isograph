@@ -227,7 +227,8 @@ pub(crate) fn format_standalone<P: Borrow<ParsedIsoLiteral>>(
 
 /// The literals whose text changes, with their new texts.
 ///
-/// The host suffix ends at the next line break or the next literal.
+/// The code after a literal does not count, because the formatter of the host
+/// language can break the line there.
 /// Each prefix includes the formatted width of earlier calls on the line.
 pub(crate) fn format_literals<P: Borrow<ParsedIsoLiteral>>(
     contents: &str,
@@ -235,14 +236,11 @@ pub(crate) fn format_literals<P: Borrow<ParsedIsoLiteral>>(
     mut parse: impl FnMut(IsoLiteralStartIndex, &str) -> Option<P>,
 ) -> impl Iterator<Item = (FileSpan, String)> {
     let line_ending = LineEnding::of_file(contents);
-    let mut literals = ranges
-        .into_iter()
-        .filter_map(move |span| {
-            let range = span.0.as_usize_range();
-            let parsed = parse(IsoLiteralStartIndex(range.start), &contents[range])?;
-            (span, parsed).wrap_some()
-        })
-        .peekable();
+    let mut literals = ranges.into_iter().filter_map(move |span| {
+        let range = span.0.as_usize_range();
+        let parsed = parse(IsoLiteralStartIndex(range.start), &contents[range])?;
+        (span, parsed).wrap_some()
+    });
     let source = contents.strip_prefix('\u{feff}').unwrap_or(contents);
     let mut previous_end = contents.len() - source.len();
     let mut indent = leading_indent(source);
@@ -257,13 +255,6 @@ pub(crate) fn format_literals<P: Borrow<ParsedIsoLiteral>>(
         } else {
             column + line_width(between)
         };
-        let end = literals
-            .peek()
-            .map_or(contents.len(), |(next, _)| next.0.as_usize_range().start);
-        let suffix = &contents[range.end..end];
-        let suffix = suffix
-            .split_once(['\r', '\n'])
-            .map_or(suffix, |(line, _)| line);
         previous_end = range.end;
         let text = &contents[range];
         let formatted = format_recorded(
@@ -271,7 +262,7 @@ pub(crate) fn format_literals<P: Borrow<ParsedIsoLiteral>>(
             parsed.borrow(),
             line_ending,
             indent,
-            prefix + line_width(suffix),
+            prefix + line_width("`"),
         );
         column = formatted.rsplit_once(['\r', '\n']).map_or_else(
             || prefix + line_width(formatted.as_str()),
@@ -359,15 +350,16 @@ mod tests {
     }
 
     #[test]
-    fn a_loadable_fits_only_if_the_indent_and_suffix_fit_too() {
-        let format = |text| format_file::<TestProfile>(Path::new("page.ts"), text, &mut |_| {});
+    fn a_top_level_fn_stays_on_one_line_if_it_ends_before_column_80() {
+        let format =
+            |text: &str| format_file::<TestProfile>(Path::new("page.ts"), text, &mut |_| {});
         let line =
-            "  const screens = iso(`fn() => MountRushmorePage`)(undefined, initialParameters)";
+            "  const startScreens = iso(`fn(id: String) => MountRushmorePageOfAPresident(id)`";
         assert_eq!(line.len(), 80);
-        assert_eq!(format(line), None);
+        assert_eq!(format(format!("{line})(globals);").as_str()), None);
         assert_eq!(
-            format(format!("{line};").as_str()).as_deref(),
-            "  const screens = iso(`\n    fn() => MountRushmorePage\n  `)(undefined, initialParameters);".wrap_some()
+            format(format!(" {line})(globals);").as_str()).as_deref(),
+            "   const startScreens = iso(`\n     fn(id: String) => MountRushmorePageOfAPresident(id)\n   `)(globals);".wrap_some()
         );
     }
 }

@@ -41,11 +41,11 @@ import type { Term__yearsInOffice__param } from './entities/Term/fields/yearsInO
 import type { TermId__fetch__param } from './entities/TermId/fields/fetch/param_type';
 import type { TermRef__fetch__param } from './entities/TermRef/fields/fetch/param_type';
 import type { every_type__luckyNumber__param } from './every_type/fields/luckyNumber/param_type';
-import type loadable__0e3b3cbaf1cd6076 from './loadables/0e3b3cbaf1cd6076/loadable';
-import type loadable__5be8c618c78dd44f from './loadables/5be8c618c78dd44f/loadable';
+import type loadable__08c2036814789e76 from './loadables/08c2036814789e76/loadable';
+import type loadable__108f2bd260eae3c5 from './loadables/108f2bd260eae3c5/loadable';
+import type loadable__3e3a43e463de91fe from './loadables/3e3a43e463de91fe/loadable';
 import type loadable__69e1e2a1a39aa6e7 from './loadables/69e1e2a1a39aa6e7/loadable';
 import type loadable__e3bb69b76968bc17 from './loadables/e3bb69b76968bc17/loadable';
-import type loadable__f88bb2b4c2eedcab from './loadables/f88bb2b4c2eedcab/loadable';
 import type { Connection, Option, President, Term } from './types';
 
 type Type0__President = ItemCleanupPair<ConstructedField<President>>;
@@ -190,36 +190,6 @@ export function iso<$T>(
     & $T
     & MatchesExactString<
       `
-        fn(pageSize: Number) => TimelinePage(pageSize)
-      `,
-      $T
-    >,
-): typeof loadable__f88bb2b4c2eedcab;
-export function iso<$T>(
-  literal:
-    & $T
-    & MatchesExactString<
-      `
-        fn(termId: TermId) => GalleryPage(termId)
-      `,
-      $T
-    >,
-): typeof loadable__5be8c618c78dd44f;
-export function iso<$T>(
-  literal:
-    & $T
-    & MatchesExactString<
-      `
-        fn(termId: TermId) => LineagePage(termId)
-      `,
-      $T
-    >,
-): typeof loadable__0e3b3cbaf1cd6076;
-export function iso<$T>(
-  literal:
-    & $T
-    & MatchesExactString<
-      `
   // The list waits for one request, and each Card then requests its president.
   fn(ids: Array<PresidentId>) => {
     presidents(ids) {
@@ -237,6 +207,21 @@ export function iso<$T>(
 export function iso<$T>(
   literal: $T & MatchesExactString<`fn() => MountRushmorePage`, $T>,
 ): typeof loadable__69e1e2a1a39aa6e7;
+export function iso<$T>(
+  literal:
+    & $T
+    & MatchesExactString<`fn(pageSize: Number) => TimelinePage(pageSize)`, $T>,
+): typeof loadable__3e3a43e463de91fe;
+export function iso<$T>(
+  literal:
+    & $T
+    & MatchesExactString<`fn(termId: TermId) => GalleryPage(termId)`, $T>,
+): typeof loadable__108f2bd260eae3c5;
+export function iso<$T>(
+  literal:
+    & $T
+    & MatchesExactString<`fn(termId: TermId) => LineagePage(termId)`, $T>,
+): typeof loadable__08c2036814789e76;
 export function iso(_literal: string): never {
   throw new Error(
     'iso: Unexpected invocation at runtime. Either the Babel transform was not set up, or it failed to identify this call site. Make sure it is being used verbatim as `iso`.',
