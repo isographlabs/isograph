@@ -20,9 +20,8 @@ pub unsafe extern "C" fn free(text: u64) {
     drop(unsafe { bytes(text) });
 }
 
-/// The result is the JSON text of a `CompiledFile`.
-///
 /// # Safety
+///
 /// Each parameter is as for `free`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn compile(filename: u64, root: u64, config: u64, text: u64) -> u64 {
@@ -36,9 +35,8 @@ pub unsafe extern "C" fn compile(filename: u64, root: u64, config: u64, text: u6
     give(compile_file(file.reference(), text.as_str()).reference())
 }
 
-/// The result is the JSON text of a `CompiledFile`.
-///
 /// # Safety
+///
 /// The parameter is as for `free`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn compile_after_panic(text: u64) -> u64 {

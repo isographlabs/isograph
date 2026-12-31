@@ -1,6 +1,3 @@
-//! The part of the Babel plugin that does not need Babel. It runs as WASM and
-//! says which calls of a file the plugin replaces, and with what.
-
 #[cfg(target_family = "wasm")]
 mod exports;
 
@@ -18,11 +15,9 @@ use swc_common::Span;
 use swc_ecma_ast::Program;
 
 pub struct PluginFile<'a> {
-    /// The absolute path of the file.
     pub filename: &'a str,
     /// The absolute path of the directory of the config.
     pub root: &'a str,
-    /// The text of the config.
     pub config: &'a str,
 }
 
@@ -30,17 +25,14 @@ pub struct PluginFile<'a> {
 #[serde(tag = "kind", content = "value")]
 pub enum CompiledFile {
     Replacements(Vec<ReplacedCall>),
-    /// The first mistake. Babel can report only one error for a file.
     Mistake(Mistake),
-    /// The file does not parse. It contains the word `iso`, but maybe no call
-    /// of it.
+    /// The file contains the word `iso`, but maybe no call of it.
     SyntaxError(Mistake),
     InvalidConfig(String),
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
 pub struct ReplacedCall {
-    /// A call expression.
     pub call: Range,
     pub replacement: Replacement,
 }
@@ -49,13 +41,9 @@ pub struct ReplacedCall {
 #[serde(tag = "kind", content = "value")]
 pub enum Replacement {
     Undefined,
-    /// The statement that is the call is removed.
     NoStatement,
-    /// The first argument of the call.
     Argument,
-    /// `x => x`
     Identity,
-    /// The default export of the file with this path.
     Loadable(String),
 }
 
@@ -102,7 +90,6 @@ fn reported(mistake: IsoMistake, text: &str) -> Mistake {
     }
 }
 
-/// Fails with the first mistake of the file.
 fn replaced_calls(
     program: Program,
     file: &PluginFile<'_>,
@@ -163,7 +150,6 @@ fn replaced_expression(
     .wrap_ok()
 }
 
-/// SWC counts bytes of UTF-8.
 fn utf16_range(span: Span, text: &str) -> Range {
     let position = |byte: u32| text[..byte as usize].encode_utf16().count();
     Range {
