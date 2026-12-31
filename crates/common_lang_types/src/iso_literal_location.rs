@@ -5,7 +5,6 @@ use crate::RelativePathToSourceFile;
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct ClientId(pub u64);
 
-/// A literal of a file. The index counts the literals of the file from 0.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LiteralId {
     pub client: ClientId,
@@ -13,11 +12,9 @@ pub struct LiteralId {
     pub index: usize,
 }
 
-/// The byte offset of the iso literal's text in its file.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct IsoLiteralStartIndex(pub usize);
 
-/// Byte offsets from the start of an iso literal's text.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct LiteralSpan(pub Span);
 
@@ -39,7 +36,6 @@ pub struct DefinitionLocation {
 }
 
 impl DefinitionLocation {
-    /// The location of the name of a definition in an iso literal.
     pub fn of_name(
         path: RelativePathToSourceFile,
         literal_start: IsoLiteralStartIndex,

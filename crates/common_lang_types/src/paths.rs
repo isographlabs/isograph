@@ -25,7 +25,6 @@ pub struct NotAbsoluteError(pub PathBuf);
 impl TryFrom<PathBuf> for AbsolutePath {
     type Error = NotAbsoluteError;
 
-    /// Resolves `.` and `..` from the text of the path, without the disk.
     fn try_from(path: PathBuf) -> Result<Self, Self::Error> {
         if path.is_absolute() {
             AbsolutePath(normalize_lexically(path.as_path())).wrap_ok()
@@ -36,9 +35,8 @@ impl TryFrom<PathBuf> for AbsolutePath {
 }
 
 impl AbsolutePath {
-    /// Resolves every link of `path`. A relative `path` starts at the current
-    /// directory of the process. On Windows the result is `C:\...` and not
-    /// `\\?\C:\...`, unless only the second form can name the file.
+    /// On Windows the result is `C:\...` and not `\\?\C:\...`, unless only the
+    /// second form can name the file.
     pub fn canonicalize(path: &Path) -> io::Result<Self> {
         dunce::canonicalize(path).map(Self)
     }
@@ -51,12 +49,10 @@ impl AbsolutePath {
         self.0.parent().map(|parent| Self(parent.to_owned()))
     }
 
-    /// The path of an entry of this folder.
     pub fn entry(&self, entry: &DirEntry) -> Self {
         AbsolutePath(self.0.join(entry.file_name()))
     }
 
-    /// Fails if the two paths are on different Windows drives.
     pub fn relative_to(&self, folder: &AbsolutePath) -> Result<PathBuf, NotDiffableError> {
         pathdiff::diff_paths(
             without_windows_verbatim_prefix(self.as_path()),
@@ -131,7 +127,6 @@ impl Source for CurrentWorkingDirectory {
     }
 }
 
-/// The absolute path of `<output_directory>/__isograph`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtifactFolder {
     path: AbsolutePath,
@@ -210,14 +205,12 @@ impl fmt::Display for RelativePathToSourceFile {
 }
 
 impl RelativePathToSourceFile {
-    /// The empty path, which names the config directory itself.
     pub fn config_directory() -> Self {
         RelativePathToSourceFile("".intern())
     }
 
-    /// This path, then the path without its last segment, and so on until the
-    /// empty path. For `../x` these are `../x`, `..` and the empty path, although
-    /// the config directory is not above `../x`.
+    /// For `../x` these are `../x`, `..` and the empty path, although the
+    /// config directory is not above `../x`.
     pub fn ancestors(self) -> impl Iterator<Item = Self> {
         Path::new(self.lookup()).ancestors().map(|path| {
             let path = path
@@ -265,7 +258,6 @@ fn strip_windows_verbatim_prefix(path: &Path) -> Option<PathBuf> {
     text.strip_prefix(r"\\?\").map(PathBuf::from)
 }
 
-/// `None` when the path is not UTF-8.
 fn interned(path: &Path) -> Option<StringKey> {
     normalize_lexically(path).to_str().map(Intern::intern)
 }
