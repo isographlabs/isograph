@@ -1,6 +1,5 @@
 'use strict';
 
-/** The name of the generated function. */
 const ISO = 'iso';
 
 /** @type {import('typescript').server.PluginModuleFactory} */
