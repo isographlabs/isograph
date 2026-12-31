@@ -105,7 +105,7 @@ h4 {
 .margin-bottom--lg {
   margin-bottom: 3rem !important;
 }
-.bordered-codeblock {
+.bordered-codeblock .theme-code-block {
   border: 1px solid var(--ifm-alt-background-border);
 }
 

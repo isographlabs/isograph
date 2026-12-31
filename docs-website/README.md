@@ -28,6 +28,10 @@ This command generates static content into the `build` directory and can be serv
 
 Done as part of GitHub actions. Except on `main` and for tags, the build runs with `DOCS_SITE_URL=https://i2.isograph.dev/`, which sets the site's `url` and turns on `noIndex`. For a push to `i2`, the `Deploy i2 website` job force-pushes the output to the `main` branch of `isographlabs/i2-site`. GitHub Pages serves that branch at https://i2.isograph.dev/.
 
+### iso literals
+
+The colors of `iso` literals come from the compiler, through `@isograph/prism`. `pnpm build` and `pnpm start` first build the compiler with Cargo, and that package. The remark plugin in `plugins/isoTokens.ts` runs `isograph tokens` for each code block of a Markdown file. The front page has its code in Markdown files too, `src/pages/_petCard.mdx` and `src/pages/_loadPetPage.mdx`. Docusaurus keeps the pages of earlier builds in a cache. `pnpm clear` deletes it after a change of the tokens in the compiler.
+
 ### Pico demos
 
 The gallery lives at `/pico/demos/`. The production build serves the Explorer at `/pico/demos/play/` and the four demos beneath it. The archive in `vendor/pico-demos.tar.gz` contains the public Vite output from visualizer revision `f74d4bf74e294668fde249ab6bfc4bf8c867be10`. To update it, run `pnpm install --frozen-lockfile && pnpm test && pnpm build` in the visualizer checkout. From that checkout, run the following command with the path to the Isograph checkout, then update the revision above.

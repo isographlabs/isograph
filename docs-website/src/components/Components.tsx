@@ -1,4 +1,5 @@
-import CodeBlock from './CodeBlock';
+import MDXContent from '@theme/MDXContent';
+import PetCard from '../pages/_petCard.mdx';
 
 export default function () {
   return (
@@ -46,51 +47,13 @@ export default function () {
               <code>name</code> and <code>photoUrl</code>)!
             </p>
           </div>
-          <div className="col col--7">
-            <CodeBlock className="bordered-codeblock" language="tsx">
-              {resolverDefinition.trim()}
-            </CodeBlock>
+          <div className="col col--7 bordered-codeblock">
+            <MDXContent>
+              <PetCard />
+            </MDXContent>
           </div>
         </div>
       </div>
     </div>
   );
 }
-
-const resolverDefinition = `
-import { useCell } from '@isograph/react';
-import { iso } from '../__isograph/iso';
-
-export const PetCard = iso(\`
-  field Pet.PetCard {
-    Avatar
-    name
-  }
-\`)(({ data }) => {
-  return function PetCardComponent({
-    onSelect,
-  }: {
-    readonly onSelect: () => void;
-  }) {
-    const { Avatar, name } = useCell(data);
-    return (
-      <button type="button" onClick={onSelect}>
-        <Avatar />
-        {name}
-      </button>
-    );
-  };
-});
-
-export const Avatar = iso(\`
-  field Pet.Avatar {
-    name
-    photoUrl
-  }
-\`)(({ data }) => {
-  return function AvatarComponent() {
-    const { name, photoUrl } = useCell(data);
-    return <img src={photoUrl} alt={name} width={48} />;
-  };
-});
-`;

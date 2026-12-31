@@ -1,4 +1,5 @@
-import CodeBlock from './CodeBlock';
+import MDXContent from '@theme/MDXContent';
+import LoadPetPage from '../pages/_loadPetPage.mdx';
 
 export default function () {
   return (
@@ -38,30 +39,13 @@ export default function () {
               page.
             </p>
           </div>
-          <div className="col col--7">
-            <CodeBlock language="tsx">{resolverDefinition.trim()}</CodeBlock>
+          <div className="col col--7 bordered-codeblock">
+            <MDXContent>
+              <LoadPetPage />
+            </MDXContent>
           </div>
         </div>
       </div>
     </div>
   );
 }
-
-const resolverDefinition = `
-import { brand } from '@isograph/runtime';
-import { createRoot } from 'react-dom/client';
-import { iso } from './__isograph/iso';
-import type { PetId } from './__isograph/types';
-
-const loadPetPage = iso(\`fn(id: PetId) => PetPage(id)\`);
-
-const [PetPage, cleanup] = loadPetPage({}, brand<PetId>('p1'));
-
-const root = createRoot(document.getElementById('root')!);
-root.render(<PetPage />);
-
-export function closePage() {
-  root.unmount();
-  cleanup();
-}
-`;

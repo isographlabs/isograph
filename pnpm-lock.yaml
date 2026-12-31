@@ -148,6 +148,9 @@ importers:
       '@docusaurus/preset-classic':
         specifier: 3.0.1
         version: 3.0.1(@algolia/client-search@5.35.0)(@types/react@19.2.6)(acorn@8.15.0)(eslint@9.34.0(jiti@2.6.1))(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(search-insights@2.17.3)(typescript@5.6.3)
+      '@isograph/prism':
+        specifier: workspace:*
+        version: link:../libs/isograph-prism
       '@mdx-js/react':
         specifier: ^3.0.0
         version: 3.1.0(@types/react@19.2.6)(react@18.3.1)

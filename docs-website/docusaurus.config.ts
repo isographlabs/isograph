@@ -3,6 +3,7 @@ import type { Config } from '@docusaurus/types';
 import { themes as prismThemes } from 'prism-react-renderer';
 
 import inlineCss from './plugins/inlineCss';
+import isoTokens from './plugins/isoTokens';
 import picoDemos from './plugins/picoDemos';
 
 const lightTheme = prismThemes.github;
@@ -61,9 +62,14 @@ const config: Config = {
       {
         docs: {
           sidebarPath: './sidebars.ts',
+          remarkPlugins: [isoTokens],
         },
         blog: {
           showReadingTime: false,
+          remarkPlugins: [isoTokens],
+        },
+        pages: {
+          remarkPlugins: [isoTokens],
         },
         theme: {
           customCss: './src/css/custom.css',

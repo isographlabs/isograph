@@ -1,0 +1,37 @@
+```tsx
+import { useCell } from '@isograph/react';
+import { iso } from '../__isograph/iso';
+
+export const PetCard = iso(`
+  field Pet.PetCard {
+    Avatar
+    name
+  }
+`)(({ data }) => {
+  return function PetCardComponent({
+    onSelect,
+  }: {
+    readonly onSelect: () => void;
+  }) {
+    const { Avatar, name } = useCell(data);
+    return (
+      <button type="button" onClick={onSelect}>
+        <Avatar />
+        {name}
+      </button>
+    );
+  };
+});
+
+export const Avatar = iso(`
+  field Pet.Avatar {
+    name
+    photoUrl
+  }
+`)(({ data }) => {
+  return function AvatarComponent() {
+    const { name, photoUrl } = useCell(data);
+    return <img src={photoUrl} alt={name} width={48} />;
+  };
+});
+```

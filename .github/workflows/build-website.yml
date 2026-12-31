@@ -25,7 +25,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: docs-website/build
-          key: website-${{ inputs.site-url || 'default' }}-${{ hashFiles('docs-website/**', 'libs/**', 'demos/presidents/**', 'crates/babel_isograph_plugin/**', 'crates/iso_calls/**', 'crates/isograph_config/**', 'crates/prelude/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', 'tsconfig.build.json', 'tsdown.config.ts', 'turbo.json', '.github/actions/setup-js/**', '.github/workflows/ci.yml', '.github/workflows/build-website.yml') }}
+          key: website-${{ inputs.site-url || 'default' }}-${{ hashFiles('docs-website/**', 'libs/**', 'demos/presidents/**', 'crates/**', 'relay-crates/**', 'Cargo.toml', 'Cargo.lock', '.cargo/**', 'package.json', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'mise.toml', 'tsconfig.build.json', 'tsdown.config.ts', 'turbo.json', '.github/actions/setup-js/**', '.github/workflows/ci.yml', '.github/workflows/build-website.yml') }}
       - name: Install Rust
         if: steps.website-cache.outputs.cache-hit != 'true'
         uses: actions-rust-lang/setup-rust-toolchain@v2
