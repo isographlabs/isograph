@@ -35,6 +35,7 @@ export const MountRushmorePage = iso(`
     sillyPet {
       name
       shout
+      bring<String>("a ball")
       greeting
       mood {
         when Hungry {
@@ -82,7 +83,7 @@ export const MountRushmorePage = iso(`
         <p>{silly.uppercase}</p>
         <p>
           {sillyPet.greeting} {sillyPet.shout} {sillyPet.name} wants{' '}
-          {sillyPet.mood.Hungry?.wants}.
+          {sillyPet.mood.Hungry?.wants} and brings {sillyPet.bring}.
         </p>
       </main>
     );

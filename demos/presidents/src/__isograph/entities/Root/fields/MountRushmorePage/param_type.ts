@@ -2,6 +2,7 @@ import type { ReadonlyCell } from '@isograph/runtime';
 import type { Root__silly__read } from '../../../../entities/Root/fields/silly/output_type';
 import type { Root__sillyPet__read } from '../../../../entities/Root/fields/sillyPet/output_type';
 import type { Root__term__read } from '../../../../entities/Root/fields/term/output_type';
+import type { SillyPet__bring__output_type } from '../../../../entities/SillyPet/fields/bring/output_type';
 import type { SillyPet__greeting__output_type } from '../../../../entities/SillyPet/fields/greeting/output_type';
 import type { SillyPet__shout__output_type } from '../../../../entities/SillyPet/fields/shout/output_type';
 import type { String__uppercase__read } from '../../../../entities/String/fields/uppercase/output_type';
@@ -32,6 +33,7 @@ export type Root__MountRushmorePage__param = {
     >;
     readonly sillyPet: ReturnType<
       typeof Root__sillyPet__read<{
+        readonly bring: SillyPet__bring__output_type<string>;
         readonly greeting: SillyPet__greeting__output_type;
         readonly mood: {
           readonly Hungry: {

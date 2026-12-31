@@ -28,7 +28,8 @@ use typescript_artifacts::TypeScriptArtifact;
 /// the plan of the records of `PresidentRef.fetch` start and end with a step
 /// that calls the function of `log`. Also defines the entities `SillyPet`,
 /// `SillyMood`, `SillyFood` and `Voice`, and the fields
-/// `Root.sillyPet to SillyPet` and `SillyPet.shout(voice: Voice @global)`.
+/// `Root.sillyPet to SillyPet`, `SillyPet.shout(voice: Voice @global)` and
+/// `SillyPet.bring<U>(toy: U)`, whose value is its argument.
 #[derive(Debug)]
 pub struct TestPlugin;
 
@@ -59,6 +60,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             let field = Field {
                 description: DescriptionValue::from(description.intern()).wrap_some(),
                 parent: every_type(),
+                type_parameters: Vec::new(),
                 parameters: FieldParameter {
                     name: "text".intern().to(),
                     type_: string_type(),
@@ -80,14 +82,17 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         let FieldOwner::Entity(entity) = owner else {
             return None;
         };
-        let (parameters, target, file, imported_files) = match (entity.lookup(), name.lookup()) {
+        let key = (entity.lookup(), name.lookup());
+        let (type_parameters, parameters, target, file, imported_files) = match key {
             ("Root", "silly") => (
+                Vec::new(),
                 Vec::new(),
                 string_type().wrap_some(),
                 silly_file(),
                 text_file(db, client, config).wrap_vec(),
             ),
             ("Root", "sillyPet") => (
+                Vec::new(),
                 Vec::new(),
                 entity_type("SillyPet").wrap_some(),
                 silly_file(),
@@ -101,13 +106,31 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                 };
                 let shout = TypeScriptArtifact(SHOUT.to_owned());
                 let file = PluginFile::hashed("functions/shout", shout);
-                (voice.wrap_vec(), None, file, Vec::new())
+                (Vec::new(), voice.wrap_vec(), None, file, Vec::new())
+            }
+            ("SillyPet", "bring") => {
+                let type_parameter = "U".intern().to();
+                let toy = FieldParameter {
+                    name: "toy".intern().to(),
+                    type_: IsoType::Parameter(type_parameter),
+                    source: ParameterSource::Caller,
+                };
+                let bring = TypeScriptArtifact(BRING.to_owned());
+                let file = PluginFile::hashed("functions/bring", bring);
+                (
+                    type_parameter.wrap_vec(),
+                    toy.wrap_vec(),
+                    None,
+                    file,
+                    Vec::new(),
+                )
             }
             _ => return None,
         };
         let field = Field {
             description: None,
             parent: entity_type(entity.lookup()),
+            type_parameters,
             parameters,
             target,
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
@@ -130,7 +153,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
             FieldOwner::EveryType => &["log"],
             FieldOwner::Entity(entity) => match entity.lookup() {
                 "Root" => &["silly", "sillyPet"],
-                "SillyPet" => &["shout"],
+                "SillyPet" => &["shout", "bring"],
                 _ => &[],
             },
         };
@@ -313,6 +336,11 @@ type Input = {
 
 export const shout = ({ self, parameters: { voice } }: Input) =>
   voice(self.name);
+";
+
+const BRING: &str = "type Input<U> = { readonly parameters: { readonly toy: U } };
+
+export const bring = <U>({ parameters: { toy } }: Input<U>) => toy;
 ";
 
 const VOICE: &str = "export type Voice = (text: string) => string;

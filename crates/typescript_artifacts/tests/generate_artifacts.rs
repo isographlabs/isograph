@@ -86,6 +86,7 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         let field = Field {
             description: None,
             parent: IsoType::Entity(EntityType::new(entity, Vec::new())),
+            type_parameters: Vec::new(),
             parameters: parameters.collect(),
             target: None,
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),

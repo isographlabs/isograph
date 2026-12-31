@@ -166,9 +166,10 @@ fn set_files(db: &mut IsographDb<TestProfile>, files: &[(&str, &str)]) {
 }
 
 /// The parent and the header of each field of the plugin. The header has the
-/// name, the parameters, the target and the directive, as in
-/// `silly(x: String, y: Number @global) to String @disposable`. The type `T` is
-/// a type parameter. Another type is an entity with at most one type argument.
+/// name, the type parameters, the parameters, the target and the directive, as
+/// in `silly<U>(x: String, y: Number @global) to U @disposable`. The types `T`
+/// and `U` are type parameters. Another type is an entity with at most one type
+/// argument.
 /// The second text can also define the first one as an entity, as in
 /// `struct name: String`, `struct(name) name: String` for `@id` on `name`, and
 /// `enum Happy, Hungry: Food`.
@@ -195,6 +196,8 @@ fn test_field((parent, header): &(String, String)) -> (SelectableName, Field) {
             (header, target.wrap_some())
         });
     let (name, parameters) = header.split_once('(').unwrap_or((header, ")"));
+    let (name, type_parameters) = name.split_once('<').unwrap_or((name, ">"));
+    let type_parameters = type_parameters.trim_end_matches('>').split_terminator(", ");
     let parameters = parameters.trim_end_matches(')').split_terminator(", ");
     let parameters = parameters.map(|parameter| {
         let (name, type_) = parameter
@@ -214,6 +217,7 @@ fn test_field((parent, header): &(String, String)) -> (SelectableName, Field) {
     let field = Field {
         description: None,
         parent: parent_type(parent),
+        type_parameters: type_parameters.map(|name| name.intern().to()).collect(),
         parameters: parameters.collect(),
         target: target.map(parent_type),
         directive_set,
@@ -263,7 +267,7 @@ fn fields_on(
 }
 
 fn parent_type(text: &str) -> IsoType {
-    if text == "T" {
+    if matches!(text, "T" | "U") {
         return IsoType::Parameter(text.intern().to());
     }
     let (entity, arguments) = text

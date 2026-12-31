@@ -613,7 +613,15 @@ fn an_error_in_a_type_of_a_plugin_is_at_the_plugin_in_the_config() {
         ),
         (
             r#"["Root", "silly to String<T>"]"#,
-            "The plugin `a` gives the field `Root.silly` the target `String<T>`. The parent has no type parameter `T`.",
+            "The plugin `a` gives the field `Root.silly` the target `String<T>`. The type parameter `T` is not declared.",
+        ),
+        (
+            r#"["T", "silly<T>"]"#,
+            "The plugin `a` gives the field `T.silly` the type parameter `T`. The type parameter `T` is declared more than once.",
+        ),
+        (
+            r#"["Root", "silly<String>"]"#,
+            "The plugin `a` gives the field `Root.silly` the type parameter `String`. The type parameter `String` has the name of a type, so the name would refer to two types.",
         ),
         (
             r#"["Pet", "struct mood: Missing"]"#,
@@ -658,6 +666,29 @@ fn a_selection_passes_its_arguments_to_the_field_of_a_plugin() {
         let page = format!("field Edge<Number>.Page {{ {selection} }}");
         let db = plugin_db(plugins, &["entity Edge<T>", page.as_str()]);
         assert_eq!(fixture_errors(db.reference()), errors, "{selection}");
+    }
+}
+
+#[test]
+fn a_field_of_a_plugin_can_have_type_parameters_of_its_own() {
+    let plugins = r#"{ "a": [["T", "silly<U>(value: U) to U"]] }"#;
+    for (selection, expected) in [
+        (
+            r#"silly<String>("a") { missing }"#,
+            error("missing", "Field `String.missing` is not defined."),
+        ),
+        (
+            r#"silly<Number>("a") { missing }"#,
+            error("\"a\"", "A value of type `String` does not fit `Number`."),
+        ),
+    ] {
+        let page = format!("field Root.Page {{ {selection} }}");
+        let db = plugin_db(plugins, &[page.as_str()]);
+        assert_eq!(
+            fixture_errors(db.reference()).first(),
+            expected.wrap_some().as_ref(),
+            "{selection}"
+        );
     }
 }
 

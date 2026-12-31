@@ -203,7 +203,13 @@ fn definition_of_plugin_field(plugin: PluginName, field: &Field) -> SelectableDe
         parent_type_parameters: type_parameters_in(field.parent.reference())
             .into_boxed_slice()
             .wrap_ok(),
-        type_parameters: IndexSet::new().into_boxed_slice().wrap_ok(),
+        type_parameters: field
+            .type_parameters
+            .iter()
+            .copied()
+            .collect::<IndexSet<_>>()
+            .into_boxed_slice()
+            .wrap_ok(),
         every_type_parameter_parsed: true,
         parameters,
         target: field.target.clone().map(Ok),

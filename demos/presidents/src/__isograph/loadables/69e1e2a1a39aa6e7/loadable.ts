@@ -29,6 +29,7 @@ import {
   luckyNumber as every_type__luckyNumber__resolver,
 } from '../../../data-layer/fields.ts';
 import type { Root__MountRushmorePage__output_type } from '../../entities/Root/fields/MountRushmorePage/output_type';
+import { bring as SillyPet__bring__resolver } from '../../plugins/test/functions/bring_f4a95dd63af8dfa1';
 import {
   log as every_type__log__resolver,
   log,
@@ -347,6 +348,21 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
   steps: [
     {
       kind: 'ConstructOpaqueField',
+      field: SillyPet__bring__resolver,
+      selfKey: null,
+      args: [
+        [
+          'toy',
+          {
+            kind: 'Literal',
+            value: 'a ball',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
       field: SillyPet__greeting__resolver,
       selfKey: null,
       args: [],
@@ -387,20 +403,24 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
   selectionSets: [
     readFields([
       {
-        alias: 'greeting' as SelectionName,
+        alias: 'bring' as SelectionName,
         valueIndex: 0 as ValueIndex,
       },
       {
-        alias: 'mood' as SelectionName,
+        alias: 'greeting' as SelectionName,
         valueIndex: 1 as ValueIndex,
       },
       {
-        alias: 'name' as SelectionName,
+        alias: 'mood' as SelectionName,
         valueIndex: 2 as ValueIndex,
       },
       {
-        alias: 'shout' as SelectionName,
+        alias: 'name' as SelectionName,
         valueIndex: 3 as ValueIndex,
+      },
+      {
+        alias: 'shout' as SelectionName,
+        valueIndex: 4 as ValueIndex,
       },
     ]),
   ],

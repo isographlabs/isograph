@@ -94,6 +94,7 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
         let field = Field {
             description: DescriptionValue::from("The *silly* text.".intern()).wrap_some(),
             parent: root_type(),
+            type_parameters: Vec::new(),
             parameters: FieldParameter {
                 name: "text".intern().to(),
                 type_: string_type(),

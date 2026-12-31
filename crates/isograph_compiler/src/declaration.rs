@@ -152,7 +152,9 @@ fn type_parameters<TProfile: CompilationProfile>(
             // The compiler or another tool can own a declaration with
             // `@readonly`, so the author cannot rename its parameters.
             if readonly_directive_of(declaration).is_some() {
-                insert_type_parameter(&mut parameters, parameter, &mut report);
+                insert_type_parameter(&mut parameters, parameter.item.0, &mut |message| {
+                    report(Diagnostic::new(message, LiteralSpan(parameter.location)));
+                });
             } else {
                 check_type_parameter(db, client, &mut parameters, parameter, &mut report);
             }
@@ -167,15 +169,23 @@ pub(crate) fn check_type_parameter<TProfile: CompilationProfile>(
     parameter: &WithSpan<TypeParameterNameWrapper>,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
-    let key = parameter.item.0;
-    if insert_type_parameter(parameters, parameter, report).is_some()
-        && entity_is_defined(db, client, key.unchecked_conversion()).dereference()
+    check_type_parameter_name(db, client, parameters, parameter.item.0, &mut |message| {
+        report(Diagnostic::new(message, LiteralSpan(parameter.location)));
+    });
+}
+
+pub(crate) fn check_type_parameter_name<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parameters: &mut IndexSet<TypeParameterName>,
+    name: TypeParameterName,
+    report: &mut impl FnMut(String),
+) {
+    if insert_type_parameter(parameters, name, report).is_some()
+        && entity_is_defined(db, client, name.unchecked_conversion()).dereference()
     {
-        report(Diagnostic::new(
-            format!(
-                "The type parameter `{key}` has the name of a type, so the name would refer to two types."
-            ),
-            LiteralSpan(parameter.location),
+        report(format!(
+            "The type parameter `{name}` has the name of a type, so the name would refer to two types."
         ));
     }
 }
@@ -183,19 +193,17 @@ pub(crate) fn check_type_parameter<TProfile: CompilationProfile>(
 /// `None` if `parameters` has the name already, which is an error.
 fn insert_type_parameter(
     parameters: &mut IndexSet<TypeParameterName>,
-    parameter: &WithSpan<TypeParameterNameWrapper>,
-    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+    name: TypeParameterName,
+    report: &mut impl FnMut(String),
 ) -> Option<()> {
-    let key = parameter.item.0;
-    if let Some(message) = type_parameter_name_error(key) {
-        report(Diagnostic::new(message, LiteralSpan(parameter.location)));
+    if let Some(message) = type_parameter_name_error(name) {
+        report(message);
     }
-    if parameters.insert(key) {
+    if parameters.insert(name) {
         return ().wrap_some();
     }
-    report(Diagnostic::new(
-        format!("The type parameter `{key}` is declared more than once."),
-        LiteralSpan(parameter.location),
+    report(format!(
+        "The type parameter `{name}` is declared more than once."
     ));
     None
 }
@@ -472,7 +480,9 @@ pub(crate) fn check_type<TProfile: CompilationProfile>(
         IsoType::Parameter(name) => {
             return scoped_type_parameter(type_parameters, name.unchecked_conversion())
                 .map(IsoType::Parameter)
-                .ok_or_else(|| format!("The parent has no type parameter `{name}`.").wrap_some());
+                .ok_or_else(|| {
+                    format!("The type parameter `{name}` is not declared.").wrap_some()
+                });
         }
         IsoType::Entity(entity) => entity,
     };

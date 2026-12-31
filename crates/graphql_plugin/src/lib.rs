@@ -144,6 +144,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         let field = Field {
             description: object_field_description(db, client, config, object, name).dereference(),
             parent: entity_type(entity, Vec::new()),
+            type_parameters: Vec::new(),
             parameters,
             target,
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),

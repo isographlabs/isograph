@@ -9,7 +9,7 @@ use common_lang_types::{
 };
 use indexmap::set::Slice;
 use intern::string_key::Intern;
-use iso_types::IsoType;
+use iso_types::{IsoType, TypeParameterName};
 use iso_value_check::{ArgumentValue, ConstructorShape};
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -17,7 +17,7 @@ use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 
 use crate::database::DiskFile;
-use crate::declaration::check_type;
+use crate::declaration::{check_type, check_type_parameter_name};
 use crate::declaration_index::{definitions_of_entity, lowercase, names_by_key};
 use crate::entity_definition::{EntityDefinitionId, declared_key, entity_body};
 use crate::project_config::{compiler_config, config_directory};
@@ -272,6 +272,9 @@ pub struct Field {
     /// Markdown, like the text of `@description` in a `field` literal.
     pub description: Option<DescriptionValue>,
     pub parent: IsoType,
+    /// The type parameters after the name, as `U` in
+    /// `field<T> T.get<U>(key: U)`.
+    pub type_parameters: Vec<TypeParameterName>,
     /// In the order in which a selection passes the arguments.
     pub parameters: Vec<FieldParameter>,
     /// The type after `to` in a `field` literal.
@@ -1012,9 +1015,9 @@ pub(crate) fn plugin_entity_type_errors<TProfile: CompilationProfile>(
     })
 }
 
-/// The first error in the parent, in the target and in the type of each
-/// parameter of each field of a plugin, and the plugin. A field on an entity
-/// that is not defined is not checked.
+/// The errors in the type parameters of each field of a plugin, and the first
+/// error in its parent, in its target and in the type of each parameter, with
+/// the plugin. A field on an entity that is not defined is not checked.
 pub(crate) fn plugin_type_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -1038,16 +1041,26 @@ pub(crate) fn plugin_type_errors<TProfile: CompilationProfile>(
                 let type_ = parameter.type_.reference();
                 (format!("parameter `{}: {type_}`", parameter.name), type_)
             });
-            let scope = type_parameters_in(parent);
+            let mut scope = type_parameters_in(parent);
+            let mut errors = Vec::new();
+            field.type_parameters.iter().for_each(|parameter| {
+                check_type_parameter_name(db, client, &mut scope, parameter.dereference(), &mut |error| {
+                    errors.push((format!("type parameter `{parameter}`"), error));
+                });
+            });
             let types = std::iter::once((format!("parent `{parent}`"), parent));
             let types = types.chain(target).chain(parameters);
-            types
-                .filter_map(move |(part, type_)| {
-                    let error = check_type(db, client, scope.as_slice(), type_).err()??;
+            errors.extend(types.filter_map(|(part, type_)| {
+                let error = check_type(db, client, scope.as_slice(), type_).err()??;
+                (part, error).wrap_some()
+            }));
+            errors
+                .into_iter()
+                .map(move |(part, error)| {
                     let message = format!(
                         "The plugin `{plugin}` gives the field `{parent}.{name}` the {part}. {error}"
                     );
-                    (plugin, message).wrap_some()
+                    (plugin, message)
                 })
                 .wrap_some()
         })
