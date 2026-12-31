@@ -23,9 +23,9 @@ use crate::host_language::{
 };
 use crate::validation::SelectableKey;
 use crate::{
-    ArtifactPath, ClientId, ConfigFile, ConfigText, DisposableDirectiveSet, EmptyDirectiveSet,
-    Entity, Field, FieldOwner, FieldParameter, FileSpan, IsoLiteralStartIndex, IsographDb,
-    LiteralSpan, ParameterSource, Plugin, PluginFile, PluginName,
+    Addition, ArtifactPath, ClientId, ConfigFile, ConfigText, DisposableDirectiveSet,
+    EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, FileSpan, IsoLiteralStartIndex,
+    IsographDb, LiteralSpan, LoadablePlanKey, ParameterSource, Plugin, PluginFile, PluginName,
     SelectableDeclarationDirectiveSet, Struct, WithFiles,
 };
 
@@ -177,9 +177,9 @@ fn set_files(db: &mut IsographDb<TestProfile>, files: &[(&str, &str)]) {
 /// `enum Happy, Hungry: Food`.
 ///
 /// The second text can also be an error, as in `error: No pet.`. The first one
-/// is then an entity, a field such as `Root.silly`, `entity_names`, or
-/// `Root.field_names`. The name is in no list if the text starts with
-/// `unlisted error: `.
+/// is then an entity, a field such as `Root.silly`, `entity_names`,
+/// `Root.field_names`, or `additions`. The name is in no list if the text
+/// starts with `unlisted error: `.
 #[derive(Deserialize)]
 pub(crate) struct TestFields(Vec<(String, String)>);
 
@@ -385,6 +385,20 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
             .chain(errors.map(|name| name.intern().to()))
             .collect::<Vec<_>>()
             .wrap_ok()
+    }
+
+    fn additions<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
+        _: &IsographDb<TProfile>,
+        _: ClientId,
+        config: &TestFields,
+        _: &LoadablePlanKey,
+    ) -> DiagnosticResult<WithFiles<Vec<Addition>, TestHostLanguage>> {
+        check_for_error(config, "additions")?;
+        WithFiles {
+            value: Vec::new(),
+            files: Vec::new(),
+        }
+        .wrap_ok()
     }
 }
 

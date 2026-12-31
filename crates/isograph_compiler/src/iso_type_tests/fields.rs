@@ -680,6 +680,23 @@ fn an_error_that_a_plugin_returns_is_at_the_plugin_in_the_config_once() {
 }
 
 #[test]
+fn an_error_of_additions_is_reported_unless_the_fn_reaches_another_error() {
+    for (page, expected) in [
+        ("field Root.Page { x: fn() => Page }", ["No."].as_slice()),
+        // The plans of this page have no end.
+        ("field Root.Page { Page }", &[]),
+    ] {
+        let config = config_with(r#"{ "a": [["additions", "unlisted error: No."]] }"#);
+        let source = file(&[page, "fn() => Page"]);
+        let db = db_with_plugins(config.as_str(), &[(FIXTURE, source.as_str())]);
+        let messages = config_errors(db.reference(), CLIENT)
+            .iter()
+            .map(|error| error.message.lookup());
+        assert_eq!(messages.collect::<Vec<_>>(), expected, "{page}");
+    }
+}
+
+#[test]
 fn a_use_of_a_name_in_no_list_shows_the_error_of_the_plugin() {
     let db = plugin_db(
         r#"{ "a": [["Pet", "unlisted error: No pet."], ["Root.silly", "unlisted error: No silly."]] }"#,

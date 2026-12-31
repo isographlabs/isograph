@@ -55,6 +55,7 @@ A plugin can need files, such as a schema. A relative path of such a file starts
 
 - A file that does not exist or that cannot be read is an error at the value of the plugin.
 - An error that the plugin finds in a file is reported at its place in that file. While there is one, the compiler does not write generated files.
+- An error that the plugin finds in what a `fn` selects is reported at the value of the plugin, if it has no place in a file. It appears only when the `fn` and the fields that it reaches have no other error.
 - Do not put such a file in `__isograph`. The compiler deletes every file there that it did not generate.
 - The file can be outside the folder of the config, and it can be a link. The running compiler notices a change of it there too.
 - `isograph format` does not change the files of plugins.

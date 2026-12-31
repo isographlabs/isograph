@@ -23,11 +23,12 @@ use crate::declaration_index::{definitions_of_entity, lowercase, names_by_key, p
 use crate::entity_definition::{EntityDefinitionId, declared_key, entity_body};
 use crate::project_config::{compiler_config, config_directory};
 use crate::resolve_selection::definitions_on;
+use crate::schema::loadable_literals;
 use crate::selectable_definition::{SelectableDefinitionId, type_parameters_in};
 use crate::{
     ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, LoadablePlanKey,
     LocalOrGlobal, ParameterSource, PlanIndex, SelectableDeclarationDirectiveSet, StepIndex,
-    entity_names, plans_of_fns,
+    entity_names, loadable_has_errors, plans_of_fns,
 };
 
 /// An extension of the compiler that is compiled into the binary.
@@ -37,7 +38,7 @@ use crate::{
 /// the text of files, `entity_names`, `entity_body` and
 /// `named_type_parameters`. For the same reason, `entity` and
 /// `Self::entity_names` can read the text of files, but must not look up
-/// entities or fields. `additions` and `errors` can look up both. `errors` must
+/// entities or fields. `additions` and `errors` can look up both. They must
 /// not read the errors of the project, neither directly nor through another
 /// function, because that is a cycle too. Examples are
 /// `compiler_errors_in_file` and `IsographDb::editor_buffer_paths_of_client`.
@@ -46,7 +47,8 @@ use crate::{
 /// a name in these lists, is reported once: at its location, which is in the
 /// text that `file_contents` returns for its file, or without a location at the
 /// plugin in the config. A use of the name is then not an error of its own. The
-/// same holds for a name whose error is also the error of the list.
+/// same holds for a name whose error is also the error of the list. An error of
+/// `additions` is also reported at its location or at the plugin in the config.
 #[expect(unused_variables, reason = "a default returns nothing")]
 pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     /// The key of the plugin in the section `plugins` of the config. A plugin
@@ -886,9 +888,9 @@ fn message_at_use<TName: PartialEq>(
         .map(|()| error.message.to_string())
 }
 
-/// The errors of the lists of names of the plugins and of the names in them,
-/// which have their place in `file`. `None` stands for the errors that are not
-/// in a file.
+/// The errors of the lists of names of the plugins, of the names in them and of
+/// `Plugin::additions`, which have their place in `file`. `None` stands for the
+/// errors that are not in a file.
 #[memo]
 pub(crate) fn plugin_definition_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -925,11 +927,42 @@ fn plugin_definition_errors_by_file<TProfile: CompilationProfile>(
         errors.map(move |error| (plugin, error.clone()))
     });
     let mut by_file = BTreeMap::<_, Vec<_>>::new();
-    of_entities.chain(of_fields).for_each(|(plugin, error)| {
+    let errors = of_entities
+        .chain(of_fields)
+        .chain(addition_errors(db, client));
+    errors.for_each(|(plugin, error)| {
         let file = place_of_error(error.reference()).map(|(file, _)| file);
         by_file.entry(file).or_default().push((plugin, error));
     });
     by_file
+}
+
+/// The errors of `Plugin::additions`. A top-level `fn` that reaches an error in
+/// a literal is left out, because its plans can have no end. If a plan cannot be
+/// built, the project already reports the cause.
+fn addition_errors<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+) -> impl Iterator<Item = (PluginName, Diagnostic)> {
+    let is_a_plugin_on =
+        plugin_names(db).any(|plugin| matches!(plugin_config(db, plugin), Ok(Some(_))));
+    let texts = is_a_plugin_on
+        .to_option()
+        .map(|()| loadable_literals(db, client));
+    texts
+        .into_iter()
+        .flatten()
+        .copied()
+        .filter(move |text| !loadable_has_errors(db, client, text.dereference()).dereference())
+        .filter_map(move |text| plans_of_fns(db, client, std::iter::once(text)).ok())
+        .flatten()
+        .flat_map(move |plan| {
+            plugin_names(db).filter_map(move |plugin| {
+                let additions = plugin_additions(db, client, plugin, plan.clone());
+                let error = additions.as_ref().err()?;
+                (plugin, error.clone()).wrap_some()
+            })
+        })
 }
 
 /// Each plugin with each owner in `possible_owners`.
