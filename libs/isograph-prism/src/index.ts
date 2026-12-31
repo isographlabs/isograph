@@ -1,16 +1,13 @@
 import { prismTypes } from './prismTypes';
 
-/** A token of `isograph tokens`. `start` and `end` are indices in the text. */
 export type IsoToken = {
   readonly start: number;
   readonly end: number;
   readonly kind: keyof typeof prismTypes;
 };
 
-/** The type `TokenStream` of `prismjs`. */
 export type PrismTokens = string | PrismToken | (string | PrismToken)[];
 
-/** The type `Token` of `prismjs`. */
 type PrismToken = {
   readonly type: string;
   readonly content: PrismTokens;
@@ -19,7 +16,6 @@ type PrismToken = {
   readonly greedy: boolean;
 };
 
-/** The class `Prism.Token`. */
 type PrismTokenClass = new (
   type: string,
   content: PrismTokens,
@@ -27,10 +23,7 @@ type PrismTokenClass = new (
   text?: string,
 ) => PrismToken;
 
-/**
- * For the page: puts the iso tokens into the ones that Prism has. Both are the
- * tokens of the same text. `Token` is `Prism.Token`.
- */
+/** `tokens` and `isoTokens` are the tokens of the same text. */
 export function withIsoTokens(
   tokens: PrismTokens,
   isoTokens: ReadonlyArray<IsoToken>,

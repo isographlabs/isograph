@@ -1,7 +1,4 @@
-/**
- * Prism's name for each kind of token of `isograph tokens`. `variable` is the
- * kind of `true` and `false`.
- */
+/** `variable` is the kind of `true` and `false`. */
 export const prismTypes = {
   comment: 'comment',
   decorator: 'function',

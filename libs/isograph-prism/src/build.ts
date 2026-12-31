@@ -3,10 +3,8 @@ import type { IsoToken } from './index';
 import { prismTypes } from './prismTypes';
 
 /**
- * For a build step: runs `isograph tokens` for a text. `command` is the path of
- * the program `isograph`. `extension` is the extension of a file with this
- * text, such as `iso` or `tsx`. Throws if the compiler returns a kind of token
- * that this package does not know.
+ * `extension` is the extension of a file with this text, such as `iso` or
+ * `tsx`.
  */
 export function isoTokens(
   command: string,

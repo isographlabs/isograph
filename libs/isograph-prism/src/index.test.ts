@@ -15,7 +15,6 @@ class Token {
 }
 
 test('the tokens of an iso literal replace a part of a string of Prism', () => {
-  // iso(`fn() => A`)
   const literal = new Token('string', '`fn() => A`', '', '`fn() => A`');
   const tokens = withIsoTokens(
     ['iso(', literal, ')'],
