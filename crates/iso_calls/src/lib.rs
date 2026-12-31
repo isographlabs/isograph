@@ -1,6 +1,3 @@
-//! Finds the calls of the generated `iso` function in a file, and the mistakes
-//! in them.
-
 mod keyword;
 mod loadable;
 mod parse;
@@ -21,56 +18,42 @@ use keyword::Keyword;
 pub use loadable::{ArtifactPathUnavailable, LoadableHash};
 pub use parse::{input, parse_file, parser_panicked, syntax, visit_unmarked_iso_calls};
 
-/// The name of the generated function.
 pub const ISO: &str = "iso";
 
-/// The name of the generated file that exports `iso`, without its extension.
 pub const ISO_FILE: &str = "iso";
 
-/// A literal in a call of `iso`, such as ``iso(`field Root.x`)(f)``.
 pub struct IsoLiteral<'a> {
-    /// The call of `iso`, without the outer call.
     pub span: Span,
     pub text: &'a TplElement,
-    /// The call of the function that `iso` returns.
     pub outer_call: Option<&'a CallExpr>,
 }
 
-/// A call of `iso` that has a literal.
 pub enum IsoCall<'a> {
-    /// A statement that declares a `struct` or an `enum`.
     Declaration(IsoLiteral<'a>),
     Expression(IsoExpression<'a>),
 }
 
 pub struct IsoExpression<'a> {
     pub literal: IsoLiteral<'a>,
-    /// The name with which the file exports the value of the call.
     pub export: Option<&'a str>,
 }
 
-/// What a correct call of `iso` gives at run time.
 pub enum IsoValue<'a> {
     Entity,
-    /// The function of the field.
     Field(&'a ExprOrSpread),
-    /// The call of the function that `iso` returns.
     Fn(Option<&'a CallExpr>),
 }
 
-/// A wrong call or import of `iso`.
 pub struct IsoMistake {
     pub span: Span,
     pub message: Cow<'static, str>,
 }
 
-/// The message for a literal whose `value` is `None`.
 pub const UNKNOWN_KEYWORD: &str =
     "Invalid iso tag usage. Expected 'entity', 'struct', 'enum', 'fn' or 'field'.";
 
-/// Calls `visit` with each literal and each mistake of a program that SWC's
-/// `resolver` marked. An expression can have both a literal and a mistake.
-/// `unresolved` is the context of a name that no scope of the file defines.
+/// The program is one that SWC's `resolver` marked. An expression can have both
+/// a literal and a mistake.
 pub fn visit_iso_calls(
     program: &Program,
     unresolved: SyntaxContext,
@@ -88,11 +71,9 @@ pub fn visit_iso_calls(
 
 const DEFAULT_EXPORT: &str = "default";
 
-/// The name with which a module exports a variable. If there are several, the
-/// smallest one is used.
+/// If there are several, the smallest one is used.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum ExportName<'a> {
-    /// The name of the variable itself.
     Own,
     Other(&'a str),
     Default,
@@ -116,8 +97,6 @@ impl<'a> ExportName<'a> {
     }
 }
 
-/// The exported variables of a module. A name that is not an identifier, as in
-/// `export { a as "b c" }`, is left out.
 fn export_names(module: &Module) -> BTreeMap<&str, ExportName<'_>> {
     let mut names = BTreeMap::new();
     let mut add = |variable, name| {
@@ -163,10 +142,8 @@ fn export_names(module: &Module) -> BTreeMap<&str, ExportName<'_>> {
     names
 }
 
-/// The context of the name `iso` where it is the generated function. That is an
-/// import of a value named `iso` from any module, because the generated file can
-/// have an alias or be exported again by another file. `unresolved` is the
-/// context of a name that no scope of the file defines.
+/// This is an import of a value named `iso` from any module, because the
+/// generated file can have an alias or be exported again by another file.
 pub fn iso_context(program: &Program, unresolved: SyntaxContext) -> SyntaxContext {
     // A buffer can contain an iso call before its import is written.
     program
@@ -312,9 +289,6 @@ impl<F: FnMut(Result<IsoCall<'_>, IsoMistake>)> IsoCalls<'_, F> {
 }
 
 impl<'a> IsoLiteral<'a> {
-    /// The value of the call as a part of an expression. Returns `None` if the
-    /// text does not start like a declaration. The parser of iso literals
-    /// explains the mistake in such a text.
     pub fn value(&self) -> Option<Result<IsoValue<'a>, IsoMistake>> {
         let arguments = self.outer_call.map(|call| call.args.as_slice());
         match Keyword::of(self.text.raw.as_str())? {
@@ -339,7 +313,6 @@ impl<'a> IsoLiteral<'a> {
     }
 }
 
-/// The literal of a statement that declares a `struct` or an `enum`.
 pub fn iso_declaration(statement: &ExprStmt, iso: SyntaxContext) -> Option<IsoLiteral<'_>> {
     let literal = iso_literal(statement.expr.reference(), iso)?.ok()?;
     match (literal.outer_call, Keyword::of(literal.text.raw.as_str())?) {
@@ -348,8 +321,6 @@ pub fn iso_declaration(statement: &ExprStmt, iso: SyntaxContext) -> Option<IsoLi
     }
 }
 
-/// Finds the literal of an expression that calls `iso`. `iso` is the context of
-/// the name of the function. Returns `None` for any other expression.
 pub fn iso_literal(expr: &Expr, iso: SyntaxContext) -> Option<Result<IsoLiteral<'_>, IsoMistake>> {
     if let Expr::Call(outer) = expr
         && let Callee::Expr(callee) = outer.callee.reference()

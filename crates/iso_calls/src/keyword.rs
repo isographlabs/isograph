@@ -24,7 +24,6 @@ static ENTITY_REGEX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"^(entity|struct|enum)\s+\S").expect("ENTITY_REGEX is a valid regex")
 });
 
-/// The first word of a literal, after any comments.
 pub enum Keyword {
     Entity,
     Struct,
@@ -34,8 +33,6 @@ pub enum Keyword {
 }
 
 impl Keyword {
-    /// Returns `None` if the text does not start like a declaration. The parser
-    /// of iso literals explains the mistake in such a text.
     pub fn of(text: &str) -> Option<Self> {
         let text = if text.contains('\u{feff}') {
             Cow::Owned(text.replace('\u{feff}', " "))

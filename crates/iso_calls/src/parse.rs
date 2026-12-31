@@ -9,8 +9,7 @@ use swc_ecma_transforms_base::resolver;
 
 use crate::{ISO, IsoCall, IsoMistake, visit_iso_calls};
 
-/// `Ok(None)` if the text does not contain `iso`, or if it has a syntax error
-/// and no literal. SWC panics on some texts that do not parse.
+/// SWC panics on some texts that do not parse.
 pub fn parse_file(path: &Path, contents: &str) -> Result<Option<Program>, IsoMistake> {
     if !contents.contains(ISO) {
         return None.wrap_ok();
@@ -26,7 +25,6 @@ pub fn parse_file(path: &Path, contents: &str) -> Result<Option<Program>, IsoMis
     }
 }
 
-/// The mistake of a text on which SWC panics. `None` if it has no literal.
 pub fn parser_panicked(contents: &str) -> Option<IsoMistake> {
     IsoMistake {
         span: iso_before_backtick(contents)?,
@@ -39,7 +37,6 @@ pub fn parser_panicked(contents: &str) -> Option<IsoMistake> {
 
 struct SyntaxError {
     message: Cow<'static, str>,
-    /// `None` if SWC gives no position.
     span: Option<Span>,
 }
 
@@ -67,8 +64,6 @@ fn parse(path: &Path, contents: &str) -> Result<Program, SyntaxError> {
     }
 }
 
-/// The first word `iso` that has a backtick somewhere after it. A text without
-/// this word has no iso literal.
 fn iso_before_backtick(contents: &str) -> Option<Span> {
     let before = &contents[..contents.rfind('`')?];
     let in_name = |character: char| character.is_alphanumeric() || matches!(character, '_' | '$');
@@ -81,7 +76,6 @@ fn iso_before_backtick(contents: &str) -> Option<Span> {
         .map(|iso| Span::new(BytePos(iso.start as u32), BytePos(iso.end as u32)))
 }
 
-/// The syntax that a file with this name can contain.
 pub fn syntax(path: &Path) -> Syntax {
     Syntax::Typescript(TsSyntax {
         tsx: matches!(
@@ -101,14 +95,12 @@ pub fn syntax(path: &Path) -> Syntax {
     })
 }
 
-/// The input of a parser whose positions are byte offsets in the text. Returns
-/// `None` if the text is too long for a position of SWC.
+/// The positions of the parser are byte offsets in the text.
 pub fn input(contents: &str) -> Option<StringInput<'_>> {
     let end = u32::try_from(contents.len()).ok()?;
     StringInput::new(contents, BytePos(0), BytePos(end)).wrap_some()
 }
 
-/// Like `visit_iso_calls`, for a program that no `resolver` has marked.
 pub fn visit_unmarked_iso_calls(
     program: Program,
     visit: impl FnMut(Result<IsoCall<'_>, IsoMistake>),

@@ -6,7 +6,6 @@ use prelude::Postfix;
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
-/// The hash of the text between the backticks of a loadable.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct LoadableHash(u64);
 
@@ -20,18 +19,14 @@ impl LoadableHash {
         Self(hash)
     }
 
-    /// The name of the folder that the compiler writes for the loadable.
     pub fn folder(self) -> String {
         format!("{:016x}", self.0)
     }
 
-    /// The path of the generated file from the artifact folder.
     pub fn path_without_extension(self) -> String {
         format!("loadables/{}/loadable", self.folder())
     }
 
-    /// The path of the generated file, for an import in the file
-    /// `real_filepath`. `root_dir` is the directory of the config.
     pub fn import_path(
         self,
         real_filepath: &Path,
@@ -83,9 +78,8 @@ impl LoadableHash {
 )]
 pub struct ArtifactPathUnavailable;
 
-/// Replaces each `\` in an absolute Windows path, and writes its drive in
-/// upper case. In WebAssembly, `Path` splits only at `/` and compares `c:` with
-/// `C:` as two names, also on Windows.
+/// In WebAssembly, `Path` splits only at `/` and compares `c:` with `C:` as two
+/// names, also on Windows.
 fn with_slashes(path: &Path) -> Cow<'_, Path> {
     match path.as_os_str().as_encoded_bytes() {
         [drive, b':', b'\\' | b'/', ..] if drive.is_ascii_alphabetic() => {
@@ -98,8 +92,8 @@ fn with_slashes(path: &Path) -> Cow<'_, Path> {
     }
 }
 
-/// `Path::join`, which in WebAssembly does not know that a directory such as
-/// `D:\gen` is absolute.
+/// In WebAssembly, `Path::join` does not know that a directory such as `D:\gen`
+/// is absolute.
 fn join_directory(root_dir: &Path, directory: &Path) -> PathBuf {
     let directory = with_slashes(directory);
     match root(directory.reference()) {
@@ -108,12 +102,10 @@ fn join_directory(root_dir: &Path, directory: &Path) -> PathBuf {
     }
 }
 
-/// Where an absolute path starts, after `with_slashes`.
 #[derive(PartialEq)]
 enum Root<'a> {
     Slash,
     Drive(u8),
-    /// The names of the server and the share in `//server/share`.
     Share([Option<&'a [u8]>; 2]),
 }
 
