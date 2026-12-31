@@ -11,7 +11,6 @@ async function exists(file: string): Promise<boolean> {
 
 const BINARY = 'isograph_cli';
 
-/** A key is `<process.platform>-<process.arch>`. */
 const binaries: ReadonlyMap<string, string> = new Map([
   ['darwin-x64', path.join('macos-x64', BINARY)],
   ['darwin-arm64', path.join('macos-arm64', BINARY)],
@@ -20,7 +19,6 @@ const binaries: ReadonlyMap<string, string> = new Map([
   ['win32-x64', path.join('win-x64', `${BINARY}.exe`)],
 ]);
 
-/** The nearest `node_modules/@isograph/compiler` at or above `directory`. */
 async function findIsographCompilerDirectory(
   directory: string,
 ): Promise<string | null> {
