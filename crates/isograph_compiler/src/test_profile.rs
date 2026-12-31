@@ -22,10 +22,10 @@ use crate::host_language::{
 };
 use crate::validation::SelectableKey;
 use crate::{
-    Addition, ArtifactPath, ClientId, ConfigFile, ConfigText, DisposableDirectiveSet,
+    Additions, ArtifactPath, ClientId, ConfigFile, ConfigText, DisposableDirectiveSet,
     EmptyDirectiveSet, Entity, EntityBody, Field, FieldOwner, FieldParameter, FileSpan,
-    IsoLiteralStartIndex, IsographDb, LiteralSpan, LoadablePlanKey, Member, ParameterSource,
-    Plugin, PluginFile, PluginName, SelectableDeclarationDirectiveSet, Struct, Variant, WithFiles,
+    IsoLiteralStartIndex, IsographDb, LiteralSpan, Member, ParameterSource, Plugin, PluginFile,
+    PluginName, SelectableDeclarationDirectiveSet, Struct, Variant, WithFiles, plans_of_entrypoint,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -389,17 +389,27 @@ impl<const IS_B: bool> Plugin<TestHostLanguage> for TestPlugin<IS_B> {
     }
 
     fn additions<TProfile: CompilationProfile<HostLanguage = TestHostLanguage>>(
-        _: &IsographDb<TProfile>,
-        _: ClientId,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
         config: &TestFields,
-        _: &LoadablePlanKey,
-    ) -> DiagnosticResult<WithFiles<Vec<Addition>, TestHostLanguage>> {
-        check_for_error(config, "additions")?;
-        WithFiles {
-            value: Vec::new(),
-            files: Vec::new(),
+        entrypoints: &[LoadableText],
+    ) -> Additions<TestHostLanguage> {
+        let plans = entrypoints
+            .iter()
+            .flat_map(|entrypoint| plans_of_entrypoint(db, client, entrypoint.dereference()))
+            .flatten()
+            .map(|plan| {
+                let additions = check_for_error(config, "additions").map(|()| WithFiles {
+                    value: Vec::new(),
+                    files: Vec::new(),
+                });
+                (plan.clone(), additions)
+            })
+            .collect();
+        Additions {
+            plans,
+            files: Vec::new().wrap_ok(),
         }
-        .wrap_ok()
     }
 }
 

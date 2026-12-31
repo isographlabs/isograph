@@ -4,17 +4,17 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use common_lang_types::{
-    AbsolutePath, CurrentWorkingDirectory, DiagnosticResult, EntityName, ExportName,
+    AbsolutePath, CurrentWorkingDirectory, DiagnosticResult, EntityName, ExportName, LoadableText,
     SelectableName, relative_path_from_absolute_and_working_directory,
 };
 use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
-    Addition, ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText,
+    Addition, Additions, ArtifactPath, ClientId, CompilationProfile, ConfigFile, ConfigText,
     EmptyDirectiveSet, Entity, EntityBody, Field, FieldOwner, FieldParameter, HostLanguage,
     IsoType, IsographDb, LoadablePlanKey, ParameterSource, PlanIndex, PlanStep, Plugin, PluginFile,
     PluginStep, SelectableDeclarationDirectiveSet, SelectableFunction, StepIndex, WithFiles,
-    field_function, reached_plans, selected_plugin_fields,
+    field_function, plans_of_entrypoint, reached_plans, selected_plugin_fields,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -137,47 +137,66 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         db: &IsographDb<TProfile>,
         client: ClientId,
         config: &Self::Config,
-        root: &LoadablePlanKey,
-    ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
-        let mut additions = Vec::new();
-        let mut add = |key: &str, plan: PlanIndex, index: StepIndex| {
-            let Some(function) = config.get(key) else {
-                return;
-            };
-            let global = config.get(format!("global {key}").as_str());
-            let global = global.map(|(name, type_)| {
-                let type_ = EntityType::new(type_.intern().to(), Vec::new());
-                (name.intern().to(), IsoType::Entity(type_))
-            });
-            let step = PluginStep {
-                function: file(function).export(function.0.as_str()),
-                directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
-                arguments: BTreeMap::new(),
-                globals: global.into_iter().collect(),
-            };
-            additions.push(Addition { plan, index, step });
+        entrypoints: &[LoadableText],
+    ) -> Additions<TypeScriptHostLanguage> {
+        let plans = entrypoints
+            .iter()
+            .flat_map(|entrypoint| plans_of_entrypoint(db, client, entrypoint.dereference()))
+            .flatten()
+            .map(|plan| (plan.clone(), additions_to_plan(db, client, config, plan)))
+            .collect();
+        let files = config.get("file project").map(file);
+        Additions {
+            plans,
+            files: files.into_iter().collect::<Vec<_>>().wrap_ok(),
+        }
+    }
+}
+
+fn additions_to_plan<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &BTreeMap<String, (String, String)>,
+    root: &LoadablePlanKey,
+) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
+    let mut additions = Vec::new();
+    let mut add = |key: &str, plan: PlanIndex, index: StepIndex| {
+        let Some(function) = config.get(key) else {
+            return;
         };
-        let plans = reached_plans(db, client, root.clone()).clone_err()?;
-        let end = |plan: PlanIndex| StepIndex(plans[plan.0].nested.len());
-        add("prepend", PlanIndex(0), StepIndex(0));
-        add("last", PlanIndex(0), end(PlanIndex(0)));
-        if plans[0].nested.len() == 1 {
-            for plan in plans {
-                for (step, nested) in plan.steps(db, client)? {
-                    if let (PlanStep::Variant(_), Some(plan)) = (step, nested) {
-                        add("append", plan, end(plan));
-                    }
+        let global = config.get(format!("global {key}").as_str());
+        let global = global.map(|(name, type_)| {
+            let type_ = EntityType::new(type_.intern().to(), Vec::new());
+            (name.intern().to(), IsoType::Entity(type_))
+        });
+        let step = PluginStep {
+            function: file(function).export(function.0.as_str()),
+            directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+            arguments: BTreeMap::new(),
+            globals: global.into_iter().collect(),
+        };
+        additions.push(Addition { plan, index, step });
+    };
+    let plans = reached_plans(db, client, root.clone()).clone_err()?;
+    let end = |plan: PlanIndex| StepIndex(plans[plan.0].nested.len());
+    add("prepend", PlanIndex(0), StepIndex(0));
+    add("last", PlanIndex(0), end(PlanIndex(0)));
+    if plans[0].nested.len() == 1 {
+        for plan in plans {
+            for (step, nested) in plan.steps(db, client)? {
+                if let (PlanStep::Variant(_), Some(plan)) = (step, nested) {
+                    add("append", plan, end(plan));
                 }
             }
         }
-        let files = ["prepend", "last", "append", "file fn"];
-        let files = files.into_iter().filter_map(|key| config.get(key));
-        WithFiles {
-            value: additions,
-            files: files.map(file).collect(),
-        }
-        .wrap_ok()
     }
+    let files = ["prepend", "last", "append", "file fn"];
+    let files = files.into_iter().filter_map(|key| config.get(key));
+    WithFiles {
+        value: additions,
+        files: files.map(file).collect(),
+    }
+    .wrap_ok()
 }
 
 const CLIENT: ClientId = ClientId(1);
@@ -2401,6 +2420,15 @@ fn a_file_for_a_fn_is_written_also_without_a_step() {
             iso(`fn() => Page`);
         ",
     );
+    assert_eq!(
+        plugin_files(artifacts_of(db.reference()).as_slice()),
+        [("plugins/test/helper.ts", "export {};")]
+    );
+}
+
+#[test]
+fn a_plugin_can_write_a_file_for_a_project_without_a_fn() {
+    let db = project_with_plugin(r#"{ "file project": ["helper", "export {};"] }"#, "");
     assert_eq!(
         plugin_files(artifacts_of(db.reference()).as_slice()),
         [("plugins/test/helper.ts", "export {};")]

@@ -3,16 +3,16 @@ use std::path::PathBuf;
 
 use common_lang_types::{
     AbsolutePath, CurrentWorkingDirectory, DefinitionLocation, DescriptionValue, Diagnostic,
-    DiagnosticResult, EntityName, FileSpan, RelativePathToSourceFile, SelectableName,
+    DiagnosticResult, EntityName, FileSpan, LoadableText, RelativePathToSourceFile, SelectableName,
     relative_path_from_absolute_and_working_directory,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
-    Addition, ClientId, CompilationProfile, ConfigFile, ConfigText, EmptyDirectiveSet, Entity,
-    EntityBody, Field, FieldOwner, FieldParameter, IsographDb, LoadablePlanKey, Member,
-    ParameterSource, PlanIndex, Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet,
-    StepIndex, Struct, Variant, WithFiles, root_type, string_type,
+    Addition, Additions, ClientId, CompilationProfile, ConfigFile, ConfigText, EmptyDirectiveSet,
+    Entity, EntityBody, Field, FieldOwner, FieldParameter, IsographDb, Member, ParameterSource,
+    PlanIndex, Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet, StepIndex,
+    Struct, Variant, WithFiles, plans_of_entrypoint, root_type, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -171,11 +171,11 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
     }
 
     fn additions<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
-        _: &IsographDb<TProfile>,
-        _: ClientId,
+        db: &IsographDb<TProfile>,
+        client: ClientId,
         (): &(),
-        _: &LoadablePlanKey,
-    ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
+        entrypoints: &[LoadableText],
+    ) -> Additions<TypeScriptHostLanguage> {
         let file = PluginFile::named("silly", TypeScriptArtifact("".to()));
         let step = PluginStep {
             function: file.export("silly"),
@@ -188,11 +188,22 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
             index: StepIndex(0),
             step,
         };
-        WithFiles {
-            value: addition.wrap_vec(),
-            files: file.wrap_vec(),
+        let plans = entrypoints
+            .iter()
+            .flat_map(|entrypoint| plans_of_entrypoint(db, client, entrypoint.dereference()))
+            .flatten()
+            .map(|plan| {
+                let additions = WithFiles {
+                    value: addition.clone().wrap_vec(),
+                    files: Vec::new(),
+                };
+                (plan.clone(), additions.wrap_ok())
+            })
+            .collect();
+        Additions {
+            plans,
+            files: file.wrap_vec().wrap_ok(),
         }
-        .wrap_ok()
     }
 
     fn entity_location<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(

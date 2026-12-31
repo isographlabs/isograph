@@ -171,7 +171,7 @@ WHERE pets.id = $1
 The first step of the `fn` passes the query and its values to the global `sqlQuery`. This works directly for a database in the browser, and for an app that runs on a server. For a browser with a database on a server, the plugin can also generate a file with all queries of the project. The browser then sends the hash of a query and its values, and the server runs only a query that is in the file.
 
 - It uses `files`, `entity`, `field`, `errors`, and `additions` with globals, as the plugin `graphql` does.
-- The API has no file for the whole project. The plugin can compute all queries in each call of `additions` with `loadable_literals` and return the same `named` file each time. The file is always a `.ts` file, so a server in another language cannot read it directly. The plugin also cannot report an error at a selection for which it cannot make a query.
+- `Additions::files` has the file with all queries. The file is always a `.ts` file, so a server in another language cannot read it directly.
 - The size is large. A list below a list needs aggregation or a second query, each database has its own SQL, and the plugin needs a store like the one of `graphql`.
 
 ## 4. Feature flags in one request for each page
@@ -291,7 +291,7 @@ export const pet = iso(`
 The response `{ "id": "p1", "name": "Henry", "owner": null }` becomes a `Pet` whose owner is `Option.None`. A response without `name` rejects the promise with an error that contains the path `Pet.name`.
 
 - It uses `entity_names` and `entity_host_shape`, which return the types of the project with the type of each member, wrapper and variant. It defines no type and no field.
-- The API has no file for the whole project. The plugin can return `decoders.ts` with an empty list of steps from each call of `additions`, so the file does not exist in a project without a top-level `fn`. An opaque type such as `Date` has no shape, so the author has to supply its decoder.
+- `Additions::files` has `decoders.ts`. An opaque type such as `Date` has no shape, so the author has to supply its decoder.
 - The size is small. It is one function that writes a decoder for each kind of type.
 
 ## 7. Test data and stories
@@ -390,8 +390,8 @@ export const permissions = {
 
 The app reads the file before it shows a link. The plugin can also add a first step that calls the global `requirePermissions(['vet'])`, for example to load a login dialog before a request fails. The server still has to check each request.
 
-- It uses `loadable_literals`, `loadable_record_plan_key` and `reached_plans` to find the fields of each top-level `fn`, and `additions` for the file and the step. `errors` reports an entry for a field that does not exist.
-- The app has only the text of the `fn` as the key, because the function that ``iso(`fn …`)`` returns has no other properties. The API has no file for the whole project.
+- It uses `additions` for the file and the step, with `plans_of_entrypoint` and `reached_plans` to find the fields of each top-level `fn`. `errors` reports an entry for a field that does not exist.
+- The app has only the text of the `fn` as the key, because the function that ``iso(`fn …`)`` returns has no other properties.
 - The size is small. The plugin reads each plan once and collects the permissions of its fields.
 
 ## 10. Typed fields in local storage
@@ -509,15 +509,13 @@ function load(route: Route) {
 A path with a parameter that `Root.PetPage` does not have, or a page that does not exist, is an error in `routes.json`.
 
 - It uses `files`, `field_argument_definitions` for the parameters, `errors`, and `additions` for the file.
-- The API cannot define a top-level `fn`, so the author writes `load`. It has no file for the whole project.
+- The API cannot define a top-level `fn`, so the author writes `load`.
 - The size is small without `load`. It is medium with query parameters and nested routes.
 
 ## What is missing in the plugin API
 
 - A field cannot receive a value that the compiler computes from the selections under it. `Field` has only a `function`, which receives the arguments and the globals. Only an added step can receive such a value, so the result has to go through a store. The mental model has this in its list of what is [not designed yet](../../docs-website/docs/design-docs/mental-model.md#sources). Ideas 3 and 5 need it.
-- A plugin cannot return a file for the whole project. Files come only from an entity, a selected field or a call of `additions`. `entity` must not look up entities or fields. So each call of `additions` has to return the same file, and the file does not exist without a top-level `fn`. Ideas 3, 6, 7, 9 and 12 need it.
-- `additions` does not receive the top-level `fn`s that have the plan, and the app cannot ask a `fn` for facts about it. A plugin can compare the plan with those of all `loadable_literals`, and the app can use the text of the `fn` as a key. Idea 9 needs it.
-- An error cannot be at a literal of the project. `errors` is called only for the files of the plugin. An error of `additions` appears only in `isograph compile`, not in `isograph errors` or at a literal in the editor, and its location is not used. Ideas 3 and 5 need it for a selection that no request can contain.
+- The app cannot ask a `fn` for facts about it. It can use the text of the `fn` as a key. Idea 9 needs it.
 - `Diagnostic` has no severity, so there is no warning. Ideas 2 and 4 need it for a message or a flag that nothing uses. Idea 1 needs it for an endpoint that is deprecated.
 - `files` returns only paths and receives only the config, so a plugin cannot read all files that match a pattern, or a file that another file refers to. Ideas 2 and 11 need patterns. Ideas 1 and 5 need the files that a file refers to.
 - `ReachedPlan` does not contain the type of its records. The plugin `graphql` finds it from the fields of the plan, and finds nothing if all of them are on every type. Ideas 3, 5 and 8 need it.

@@ -34,8 +34,6 @@ use prelude::Postfix;
 use crate::line_index::{byte_offset_at_lsp_position, iso_literal_line_index};
 use crate::markdown::{document_iso_literal, document_iso_literals, parsed_iso_literal_by_id};
 
-/// The range of the hover is the char under `position`. `artifact_uri` returns
-/// `None` when the project has no folder for generated files.
 pub fn hover_for_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -449,7 +447,6 @@ fn value_hover_markdown<TProfile: CompilationProfile>(
     }
 }
 
-/// The parent of the value whose type has this name, as in `Shape { .. }`.
 fn constructed_value_parent<'p, 'a>(
     name: &'p EntityNameWrapperPath<'a>,
 ) -> Option<&'p NonConstantValueParent<'a>> {
@@ -468,8 +465,6 @@ fn constructed_value_parent<'p, 'a>(
     }
 }
 
-/// `None` when the declaration has no parameters. The text has no directive but
-/// `@global`, and `?` for a parameter that did not parse.
 fn parameters_text(parameters: &[Result<ParameterSignature, ()>]) -> Option<String> {
     (!parameters.is_empty()).to_option()?;
     let parameters = parameters
@@ -629,8 +624,6 @@ pub(crate) fn resolved_position_at_lsp_position<TProfile: CompilationProfile>(
     (literal_id, resolve_offset(parsed, cursor.0)?, cursor).wrap_some()
 }
 
-/// Returns the literal whose interior contains `position`, its parse, and the
-/// span of the char under `position`.
 pub(crate) fn ast_at_lsp_position<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -717,8 +710,6 @@ mod tests {
         }
     }
 
-    /// Returns the column of `needle` in UTF-16 code units, the unit of an LSP
-    /// position.
     fn column_of(contents: &str, needle: &str) -> u32 {
         let byte = contents
             .find(needle)
@@ -955,6 +946,20 @@ mod tests {
             hover.contains(
                 "(globals: {\n  readonly cache: string;\n}) => ItemCleanupPair<Root__x__output_type>\n```\n\nThe plugin `silly` needs the global `cache: String`.\n"
             ),
+            "{hover}"
+        );
+    }
+
+    #[test]
+    fn a_top_level_fn_outside_the_source_files_shows_the_global_of_a_step() {
+        let mut db = db_with_silly_plugin(&[("src/x.ts", "iso(`field Root.x`);")]);
+        let contents = "iso(`fn() => x`);";
+        db.set_editor_buffer(client(), source_path("other/x.ts"), contents.to_owned());
+        let position = at(0, column_of(contents, "fn"));
+        let hover =
+            hover_text(db.reference(), "other/x.ts", position).expect("the keyword has a hover");
+        assert!(
+            hover.contains("The plugin `silly` needs the global `cache: String`."),
             "{hover}"
         );
     }

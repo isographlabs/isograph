@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use common_lang_types::{
-    DefinitionLocation, Diagnostic, DiagnosticResult, EntityName, FileSpan,
+    DefinitionLocation, Diagnostic, DiagnosticResult, EntityName, FileSpan, LoadableText,
     RelativePathToSourceFile, SelectableName, VariableName,
 };
 use graphql_schema_parser::ParsedSchema;
@@ -11,10 +11,11 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::{ARRAY, BOOLEAN, EntityType, NUMBER, ROOT, STRING, option_type};
 use isograph_compiler::{
-    Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
+    Addition, Additions, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
     EmptyDirectiveSet, Entity, EntityBody, Field, FieldOwner, FieldParameter, IsoType, IsographDb,
     LoadablePlanKey, Member, ParameterSource, PlanIndex, Plugin, PluginExport, PluginFile,
-    PluginStep, SelectableDeclarationDirectiveSet, StepIndex, Struct, WithFiles, string_type,
+    PluginStep, SelectableDeclarationDirectiveSet, StepIndex, Struct, WithFiles,
+    plans_of_entrypoint, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico_macros::memo;
@@ -255,26 +256,46 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         db: &IsographDb<TProfile>,
         client: ClientId,
         config: &GraphQLConfig,
-        root: &LoadablePlanKey,
-    ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
-        let requests = [RequestRoot::Query, RequestRoot::Node]
-            .into_iter()
-            .filter_map(|request_root| request(db, client, config, root, request_root).transpose())
-            .collect::<DiagnosticResult<Vec<_>>>()?;
-        let (additions, files) = requests
-            .into_iter()
-            .map(|request| {
-                let file = request.file();
-                let addition = addition(request, file.export("request"));
-                (addition, [file, fetch_file()])
+        entrypoints: &[LoadableText],
+    ) -> Additions<TypeScriptHostLanguage> {
+        let plans = entrypoints
+            .iter()
+            .flat_map(|entrypoint| plans_of_entrypoint(db, client, entrypoint.dereference()))
+            .flatten()
+            .map(|plan| {
+                let requests = requests_of_plan(db, client, config, plan.clone());
+                (plan.clone(), requests.clone())
             })
-            .unzip::<_, _, Vec<_>, Vec<_>>();
-        WithFiles {
-            value: additions,
-            files: files.into_iter().flatten().collect(),
+            .collect();
+        Additions {
+            plans,
+            files: Vec::new().wrap_ok(),
         }
-        .wrap_ok()
     }
+}
+
+#[memo]
+fn requests_of_plan<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    root: LoadablePlanKey,
+) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
+    let requests = [RequestRoot::Query, RequestRoot::Node]
+        .into_iter()
+        .filter_map(|request_root| {
+            request(db, client, config, root.reference(), request_root).transpose()
+        })
+        .collect::<DiagnosticResult<Vec<_>>>()?;
+    let (value, files) = requests
+        .into_iter()
+        .map(|request| {
+            let file = request.file();
+            let addition = addition(request, file.export("request"));
+            (addition, file)
+        })
+        .unzip();
+    WithFiles { value, files }.wrap_ok()
 }
 
 fn addition(request: Request, function: PluginExport) -> Addition {
@@ -528,7 +549,7 @@ mod tests {
     use isograph_compiler::{
         ClientId, CompilationProfile, ConfigFile, ConfigText, EntityBody, FieldOwner, IsographDb,
         Plugin, SelectableKey, Struct, compiler_errors_in_file, config_errors,
-        entity_definition_locations, plugin_file, selectable_definition_locations,
+        entity_definition_locations, loadable_text, plugin_file, selectable_definition_locations,
     };
     use isograph_extract_typescript::TypeScriptHostLanguage;
     use pico::Database;
@@ -924,6 +945,32 @@ export const Query$tags = store.readScalar('Query', 'tags', store.option(store.l
         );
         let calls = calls_of("object_fields", || look_up_version(db.reference()));
         assert_eq!(calls, 0);
+    }
+
+    #[test]
+    fn an_edit_of_a_page_does_not_compute_the_request_of_another_page_again() {
+        let mut db = project();
+        write(
+            &mut db,
+            "schema.graphql",
+            "type Query { version: Int name: String }",
+        );
+        let page = |name: &str, field: &str| {
+            format!("iso(`field Root.{name} {{ {field} }}`); iso(`fn() => {name}`);")
+        };
+        write(&mut db, "src/a.ts", page("A", "version").as_str());
+        write(&mut db, "src/b.ts", page("B", "version").as_str());
+        let entrypoints = ["fn() => A", "fn() => B"].map(loadable_text);
+        let compute = |db: &IsographDb<TestProfile>| {
+            let config = config();
+            GraphQLPlugin::additions(db, CLIENT, config.reference(), entrypoints.as_slice());
+        };
+        compute(db.reference());
+        write(&mut db, "src/a.ts", page("A", "name").as_str());
+        // A plan has one request for the query type and one for a node. Each of
+        // them calls this memo.
+        let calls = calls_of("reached_plans", || compute(db.reference()));
+        assert_eq!(calls, 2);
     }
 
     #[test]

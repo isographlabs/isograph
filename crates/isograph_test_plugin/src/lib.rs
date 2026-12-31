@@ -2,20 +2,21 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 
 use common_lang_types::{
-    DefinitionLocation, DescriptionValue, Diagnostic, DiagnosticResult, EntityName, Location,
-    RelativePathToSourceFile, SelectableName, TextSource,
+    DefinitionLocation, DescriptionValue, Diagnostic, DiagnosticResult, EntityName, LoadableText,
+    Location, RelativePathToSourceFile, SelectableName, TextSource,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::EntityType;
 use isograph_compiler::{
-    Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
+    Addition, Additions, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
     EmptyDirectiveSet, Entity, EntityBody, Field, FieldOwner, FieldParameter, FileSpan, IsoType,
     IsographDb, LoadablePlanKey, Member, ParameterSource, PlanIndex, PlanStep, Plugin, PluginFile,
     PluginStep, SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct, Variant,
-    WithFiles, file_contents, plugin_file, reached_plans, string_type,
+    WithFiles, file_contents, plans_of_entrypoint, plugin_file, reached_plans, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
+use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
 use serde::Deserialize;
 use span::Span;
@@ -292,48 +293,73 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         db: &IsographDb<TProfile>,
         client: ClientId,
         _: &TestConfig,
-        root: &LoadablePlanKey,
-    ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
-        let file = log_file();
-        let log = |plan: PlanIndex, index: StepIndex, text: &str| {
-            let text = ArgumentValue::String(text.intern().to());
-            let step = PluginStep {
-                function: file.export("log"),
-                directive_set: SelectableDeclarationDirectiveSet::Disposable(
-                    DisposableDirectiveSet::default(),
-                ),
-                arguments: BTreeMap::from([("text".intern().to(), text)]),
-                globals: BTreeMap::new(),
-            };
-            Addition { plan, index, step }
-        };
-        let fetch = SelectableKey::bare("PresidentRef".intern().to(), "fetch".intern().to());
-        let plans = reached_plans(db, client, root.clone()).clone_err()?;
-        let mut fetched = BTreeSet::new();
-        for plan in plans {
-            for (step, nested) in plan.steps(db, client)? {
-                if matches!(step, PlanStep::Field(step) if step.field == fetch) {
-                    fetched.extend(nested);
-                }
-            }
-        }
-        let fetched = fetched.into_iter().map(|plan| (plan, "PresidentRef.fetch"));
-        let steps = std::iter::once((PlanIndex(0), "fn"))
-            .chain(fetched)
-            .flat_map(|(plan, name)| {
-                let end = StepIndex(plans[plan.0].nested.len());
-                [
-                    log(plan, StepIndex(0), name),
-                    log(plan, end, format!("the last step of {name}").as_str()),
-                ]
+        entrypoints: &[LoadableText],
+    ) -> Additions<TypeScriptHostLanguage> {
+        let plans = entrypoints
+            .iter()
+            .flat_map(|entrypoint| plans_of_entrypoint(db, client, entrypoint.dereference()))
+            .flatten()
+            .map(|plan| {
+                let logs = logs_of_plan(db, client, plan.clone());
+                (plan.clone(), logs.clone())
             })
             .collect();
-        WithFiles {
-            value: steps,
-            files: file.wrap_vec(),
+        let texts = entrypoints.iter().map(|entrypoint| entrypoint.lookup());
+        let texts = texts.collect::<serde_json::Value>();
+        let text = format!("export const entrypoints = {texts:#};\n");
+        let file = PluginFile::named("entrypoints", TypeScriptArtifact(text.to()));
+        Additions {
+            plans,
+            files: file.wrap_vec().wrap_ok(),
         }
-        .wrap_ok()
     }
+}
+
+#[memo]
+fn logs_of_plan<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    root: LoadablePlanKey,
+) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
+    let file = log_file();
+    let log = |plan: PlanIndex, index: StepIndex, text: &str| {
+        let text = ArgumentValue::String(text.intern().to());
+        let step = PluginStep {
+            function: file.export("log"),
+            directive_set: SelectableDeclarationDirectiveSet::Disposable(
+                DisposableDirectiveSet::default(),
+            ),
+            arguments: BTreeMap::from([("text".intern().to(), text)]),
+            globals: BTreeMap::new(),
+        };
+        Addition { plan, index, step }
+    };
+    let fetch = SelectableKey::bare("PresidentRef".intern().to(), "fetch".intern().to());
+    let plans = reached_plans(db, client, root).clone_err()?;
+    let mut fetched = BTreeSet::new();
+    for plan in plans {
+        for (step, nested) in plan.steps(db, client)? {
+            if matches!(step, PlanStep::Field(step) if step.field == fetch) {
+                fetched.extend(nested);
+            }
+        }
+    }
+    let fetched = fetched.into_iter().map(|plan| (plan, "PresidentRef.fetch"));
+    let steps = std::iter::once((PlanIndex(0), "fn"))
+        .chain(fetched)
+        .flat_map(|(plan, name)| {
+            let end = StepIndex(plans[plan.0].nested.len());
+            [
+                log(plan, StepIndex(0), name),
+                log(plan, end, format!("the last step of {name}").as_str()),
+            ]
+        })
+        .collect();
+    WithFiles {
+        value: steps,
+        files: file.wrap_vec(),
+    }
+    .wrap_ok()
 }
 
 fn description(text: &str) -> Option<DescriptionValue> {
