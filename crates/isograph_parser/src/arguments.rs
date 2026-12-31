@@ -177,7 +177,6 @@ pub struct BooleanValue(pub Boolean);
     Hash,
     strum::EnumString,
     strum::IntoStaticStr,
-    serde::Serialize,
 )]
 #[strum(serialize_all = "lowercase", const_into_str)]
 pub enum Boolean {

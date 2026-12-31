@@ -162,13 +162,13 @@ intern_struct! {
 }
 
 /// A field parent modulo renaming of its parameters.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ParentKey {
     Entity(ParentKeyEntity),
     Position(usize),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ParentKeyEntity {
     name: EntityName,
     arguments: Vec<ParentKey>,

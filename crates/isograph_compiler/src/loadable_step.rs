@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
 use prelude::Postfix;
-use serde::Serialize;
 
 use crate::execution_plan::{FieldValue, ValueIndex, ValueTarget};
 use crate::field_declaration::{ArgumentValue, LocalOrGlobal, PlanVariable};
@@ -110,28 +109,6 @@ impl CapturedValue {
 impl LoadablePlanKey {
     pub fn captured_values(&self) -> &[CapturedValue] {
         self.captured_values.as_slice()
-    }
-
-    /// The key with the values that its `MemoRef`s refer to.
-    pub fn serializable<'a, TProfile: CompilationProfile>(
-        &'a self,
-        db: &'a IsographDb<TProfile>,
-    ) -> impl Serialize + use<'a, TProfile> {
-        let Self {
-            selection,
-            captured_values,
-        } = self;
-        (
-            selection
-                .readers()
-                .iter()
-                .map(|reader| reader.lookup(db))
-                .collect::<Vec<_>>(),
-            captured_values
-                .iter()
-                .map(|value| value.lookup(db))
-                .collect::<Vec<_>>(),
-        )
     }
 }
 

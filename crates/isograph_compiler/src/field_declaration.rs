@@ -115,12 +115,12 @@ pub fn parameter_signatures(list: &VariableDeclarationList) -> Vec<Result<Parame
 /// A map from the alias of each selection to the selection. The alias is the
 /// name under which the reader reads the value: the alias that the selection
 /// writes, or else its name.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderSelectionSet<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType>(
     pub BTreeMap<SelectionName, ReaderSelectionItem<TVariable, TTypeArguments, TRecord>>,
 );
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
     Field(ReaderSelection<TVariable, TTypeArguments, TRecord>),
     Variant(ReaderVariant<TVariable, TTypeArguments, TRecord>),
@@ -128,7 +128,7 @@ pub enum ReaderSelectionItem<TVariable, TTypeArguments = Vec<IsoType>, TRecord =
     Loadable(ReaderLoadable<TVariable, TTypeArguments, TRecord>),
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
     /// The type parameters of the function, in order. A plan has none.
     pub type_parameters: Vec<TypeParameterName>,
@@ -144,7 +144,7 @@ pub struct ReaderLoadable<TVariable, TTypeArguments = Vec<IsoType>, TRecord = Is
 
 /// A declaration has the same name `outside` and `inside`. A plan numbers its
 /// variables, so the two numbers can differ.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct CapturedVariable<TVariable> {
     /// The variable of the enclosing declaration or plan, or a global.
     pub outside: TVariable,
@@ -152,7 +152,7 @@ pub struct CapturedVariable<TVariable> {
     pub inside: TVariable,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderVariant<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
     pub entity: EntityName,
     pub variant: common_lang_types::VariantName,
@@ -163,7 +163,7 @@ pub struct ReaderVariant<TVariable, TTypeArguments = Vec<IsoType>, TRecord = Iso
 /// selections are compared field by field, in the order in which the fields are
 /// declared here. A change of that order changes the order of the selection
 /// sets under a field with `to`, and so the generated files.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderSelection<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
     pub name: SelectableKey,
     pub type_arguments: TTypeArguments,
@@ -172,7 +172,7 @@ pub struct ReaderSelection<TVariable, TTypeArguments = Vec<IsoType>, TRecord = I
 }
 
 /// What a selection reads from the target of its field.
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum SelectedTarget<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoType> {
     /// The field is declared without `to`.
     Opaque,
@@ -182,7 +182,7 @@ pub enum SelectedTarget<TVariable, TTypeArguments = Vec<IsoType>, TRecord = IsoT
     Body(NestedSelectionSet<TVariable, TTypeArguments, TRecord>),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum ReaderBody<F, M> {
     Fields(F),
     Match(M),
@@ -200,7 +200,7 @@ impl<F, M> ReaderBody<F, M> {
 pub type NestedSelectionSet<V, A = Vec<IsoType>, R = IsoType> =
     ReaderBody<ReaderSelectionSet<V, A, R>, ReaderMatch<V, A, R>>;
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderMatch<V, A = Vec<IsoType>, R = IsoType> {
     pub entity: EntityName,
     pub arms: BTreeMap<VariantName, NestedSelectionSet<V, A, R>>,
@@ -208,13 +208,11 @@ pub struct ReaderMatch<V, A = Vec<IsoType>, R = IsoType> {
 
 /// A position in the arguments of the loadable whose plan holds the
 /// variable.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct PlanVariable(pub usize);
 
-/// What a variable of a declaration is in a plan. The names of the generated
-/// plans are hashes of the serialized form.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize)]
-#[serde(untagged)]
+/// What a variable of a declaration is in a plan.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum LocalOrGlobal {
     Local(PlanVariable),
     /// The value that the app passes under this name where it starts the page.
