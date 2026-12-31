@@ -77,6 +77,11 @@ In chat, PRs, docs, comments and code, always say which `fn` is meant:
 
 Write only `fn` if the sentence is about both.
 
+The fields that a project declares itself have two kinds:
+
+- A scalar client field has no `to`, such as `field Pet.Card { name }`.
+- A linked client field has a `to`, such as `field Root.favoriteUser to User`.
+
 ## Docs
 
 - Designs are in `refactors/pending`, and move to `refactors/past` when they are done. Known bugs and postponed ideas are one line each in `~/code/pico/plan-iso/i2/known-bugs.md`.
