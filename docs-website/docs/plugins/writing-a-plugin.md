@@ -1,8 +1,8 @@
 # Writing a plugin
 
-Often, the types and fields that an app needs are already described in some other file, like a GraphQL schema or a JSON file of feature flags. A compiler plugin can read that file and define the types and fields for you, so you don't have to write an `iso` literal for each of them and keep it up to date. That's how [the GraphQL plugin](./graphql.md) works.
+In this guide, we'll write a compiler plugin that reads feature flags from a JSON file. If you're not sure what you'd use a plugin for, read [the introduction](./introduction.md) first.
 
-In this guide, we'll write a plugin for feature flags. By the end, an app will be able to select `flags { newCheckout }` on `Root` without declaring any of it, and TypeScript will know that `newCheckout` is a boolean. Plugins are written in Rust and generate TypeScript, so you should be comfortable reading both.
+By the end, an app will be able to select `flags { newCheckout }` on `Root` without declaring any of it, and TypeScript will know that `newCheckout` is a boolean. Plugins are written in Rust and generate TypeScript, so you should be comfortable reading both.
 
 We'll only cover what you need for a first plugin. [The plugin API](./plugin-api.md) is the complete reference.
 

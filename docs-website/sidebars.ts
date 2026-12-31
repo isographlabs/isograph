@@ -33,6 +33,7 @@ const sidebars: SidebarsConfig = {
       type: 'category',
       label: 'Plugins',
       items: [
+        'plugins/introduction',
         'plugins/graphql',
         'plugins/writing-a-plugin',
         'plugins/graphql-reference',

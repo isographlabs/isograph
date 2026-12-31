@@ -1,6 +1,6 @@
 # GraphQL
 
-With the `graphql` plugin, each component says which fields of your GraphQL schema it needs, and the compiler writes the queries. When a component starts using another field, you add the field to that component and save. You don't have to find out which queries should fetch it.
+With the `graphql` plugin, each component says which fields of your GraphQL schema it needs, and the compiler writes the queries. [The introduction](./introduction.md#what-the-graphql-plugin-does) has a short overview of how that works.
 
 This guide is for app developers. It uses [the pets demo](https://github.com/isographlabs/isograph/tree/i2/demos/pets), a small React app with a GraphQL server. Every setting, type and error is in the [GraphQL reference](./graphql-reference.md).
 
