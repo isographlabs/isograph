@@ -9,17 +9,14 @@ import {
 import { HomePage as Root__HomePage__resolver } from '../../../HomePage.tsx';
 import { PetCard as Pet__PetCard__resolver } from '../../../PetCard.tsx';
 import type { Root__HomePage__output_type } from '../../entities/Root/fields/HomePage/output_type';
-import {
-  Person$name as Person__name__resolver,
-  Person$pets as Person__pets__resolver,
-} from '../../plugins/graphql/Person$fields';
+import { Person$pets as Person__pets__resolver } from '../../plugins/graphql/Person$fields';
 import {
   Pet$age as Pet__age__resolver,
   Pet$name as Pet__name__resolver,
   Pet$tagline as Pet__tagline__resolver,
 } from '../../plugins/graphql/Pet$fields';
 import { Query$viewer as Root__viewer__resolver } from '../../plugins/graphql/Query$fields';
-import { request } from '../../plugins/graphql/requests/Query_cdbac66a3acbf092';
+import { request } from '../../plugins/graphql/requests/Query_19b591f11be7ca56';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -96,21 +93,6 @@ let recordPlan1: NestedPlan | null = null;
 const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
   steps: [
     {
-      kind: 'ConstructOpaqueField',
-      field: Person__name__resolver,
-      selfKey: 'id',
-      args: [
-        [
-          'graphqlStore',
-          {
-            kind: 'Global',
-            name: 'graphqlStore',
-          },
-        ],
-      ],
-      data: null,
-    },
-    {
       kind: 'ConstructField',
       field: Person__pets__resolver,
       selfKey: 'id',
@@ -130,12 +112,8 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
   selectionSets: [
     readFields([
       {
-        alias: 'name' as SelectionName,
-        valueIndex: 0 as ValueIndex,
-      },
-      {
         alias: 'pets' as SelectionName,
-        valueIndex: 1 as ValueIndex,
+        valueIndex: 0 as ValueIndex,
       },
     ]),
   ],

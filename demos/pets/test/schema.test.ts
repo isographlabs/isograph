@@ -5,14 +5,14 @@ import { createPetsSchema } from '../server/schema.ts';
 test('a pet links to its owners, and an owner links back to the pet', async () => {
   const result = await graphql({
     schema: createPetsSchema(),
-    source: `{ pet(id: "pet-4") { owners { name pets { name } } } }`,
+    source: `{ pet(id: "pet-4") { owners { id pets { name } } } }`,
   });
   expect(result).toEqual({
     data: {
       pet: {
         owners: [
           {
-            name: 'Felix',
+            id: 'person-2',
             pets: [
               { name: 'Makayla' },
               { name: 'Henry' },
@@ -20,7 +20,7 @@ test('a pet links to its owners, and an owner links back to the pet', async () =
             ],
           },
           {
-            name: 'Ines',
+            id: 'person-3',
             pets: [{ name: 'Tiberius' }, { name: 'Kiki' }, { name: 'Rezor' }],
           },
         ],
@@ -47,14 +47,14 @@ test('the second page of the pets starts after the end cursor of the first', asy
   };
 
   expect(await fetchPage(null)).toEqual({
-    edges: [{ node: { name: 'Biscuit' } }, { node: { name: 'Henry' } }],
-    pageInfo: { hasNextPage: true, hasPreviousPage: false, endCursor: 'pet-3' },
-    totalCount: 4,
+    edges: [{ node: { name: 'Henry' } }, { node: { name: 'Makayla' } }],
+    pageInfo: { hasNextPage: true, hasPreviousPage: false, endCursor: 'pet-1' },
+    totalCount: 3,
   });
-  expect(await fetchPage('pet-3')).toEqual({
-    edges: [{ node: { name: 'Makayla' } }, { node: { name: 'Rezor' } }],
+  expect(await fetchPage('pet-1')).toEqual({
+    edges: [{ node: { name: 'Rezor' } }],
     pageInfo: { hasNextPage: false, hasPreviousPage: true, endCursor: 'pet-6' },
-    totalCount: 4,
+    totalCount: 3,
   });
 });
 
@@ -84,7 +84,7 @@ test('the newsfeed contains each type of its union', async () => {
           {
             node: {
               __typename: 'BlogPost',
-              title: 'Biscuit goes to the dog park',
+              title: 'Makayla goes to the dog park',
             },
           },
           {

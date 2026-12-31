@@ -13,14 +13,15 @@ type Query {
   viewer: Person!  pet(id: ID!): Pet  pets(filter: PetFilter): [Pet!]!
   search(text: String!, limit: Int = 10): [SearchResult!]!
 }
-type Person implements Node { id: ID!  name: String! }
+type Person implements Node { id: ID!  pets: [Pet!]! }
 type Pet implements Node {
   id: ID!  name: String!  nicknames: [String!]!  species: Species!
   stats: PetStats  weightHistory: [Float]
 }
 type PetStats { cuteness: Int! }
+type Clinic implements Node { id: ID!  name: String! }
 enum Species { CAT DOG }
-union SearchResult = Pet | Person
+union SearchResult = Pet | Clinic
 input PetFilter { species: [Species!]  minimumAge: Int! = 0 }
 ```
 
@@ -31,20 +32,22 @@ struct Query {}
 struct Person { id: String @id }
 struct Pet { id: String @id }
 struct PetStats {}
+struct Clinic { id: String @id }
 enum Species { CAT, DOG }
-enum SearchResult { Pet(Pet), Person(Person) }
+enum SearchResult { Pet(Pet), Clinic(Clinic) }
 struct PetFilter { species: Option<Array<Species>>, minimumAge: Number }
 field Root.viewer to Person                                              // readLink
 field Root.pet(id: String) to Option<Pet>                                // readLink
 field Root.pets(filter: Option<PetFilter>) to Pet                        // readLinks
 field Root.search(text: String, limit: Option<Number>) to SearchResult   // readLinks
-field Person.name                                                        // readScalar, string
+field Person.pets to Pet                                                 // readLinks
 field Pet.name                                                           // readScalar, string
 field Pet.nicknames                                                      // readScalar, ReadonlyArray<string>
 field Pet.species                                                        // readScalar, Species
 field Pet.stats to Option<PetStats>                                      // readLink
 field Pet.weightHistory                                                  // readScalar, Option<ReadonlyArray<Option<number>>>
 field PetStats.cuteness                                                  // readScalar, number
+field Clinic.name                                                        // readScalar, string
 ```
 
 ### Structs and fields
@@ -107,15 +110,15 @@ export const PetCard = iso(`
 `)(({ data }) => () => { /* … */ });
 export const HomePage = iso(`
   field Root.HomePage(id: String) {
-    viewer { name }
+    viewer { pets { id, PetCard } }
     pet(id) { when Some { PetCard, weightHistory } }
     pets(Option.None)
   }
 `)(({ data }) => () => {
   const { viewer, pet } = useCell(data);
-  const { name } = readPromise(useCell(viewer));
+  const pets = readPromise(useCell(readPromise(useCell(viewer)).pets));
   const found = readPromise(useCell(pet)).Some;
-  return <main><h1>{readPromise(useCell(name))}</h1>{found != null && <found.PetCard />}</main>;
+  return <main>{pets.map(({ id, PetCard }) => <PetCard key={id} />)}{found != null && <found.PetCard />}</main>;
 });
 ```
 

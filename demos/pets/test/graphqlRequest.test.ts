@@ -72,7 +72,7 @@ test('a field with the error of a GraphQL request waits for the next request', a
 
 test('a GraphQL response that arrives after the cleanup is not written', async () => {
   const graphqlStore = createGraphQLStore();
-  const response = Promise.resolve({ data: { name: 'Rex' } });
+  const response = Promise.resolve({ data: { name: 'Mimi' } });
   const [, cleanup] = sendName({
     self: null,
     parameters: { graphqlStore, graphqlFetch: () => response, variables: [] },

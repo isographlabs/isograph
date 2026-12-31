@@ -1,4 +1,4 @@
-export type Species = 'CAT' | 'DOG' | 'PARROT' | 'RABBIT';
+export type Species = 'CAT' | 'DOG';
 
 export type Pet = {
   readonly kind: 'Pet';
@@ -33,7 +33,6 @@ export type BestFriendRelationship = {
 export type Person = {
   readonly kind: 'Person';
   readonly id: string;
-  readonly name: string;
 };
 
 export type Clinic = {
@@ -126,7 +125,7 @@ const pets: ReadonlyArray<Pet> = [
     kind: 'Pet',
     id: 'pet-1',
     name: 'Makayla',
-    nicknames: ['Princess', 'Your Highness'],
+    nicknames: ['Princess'],
     species: 'DOG',
     age: 16,
     tagline: 'The OG',
@@ -205,7 +204,7 @@ const pets: ReadonlyArray<Pet> = [
     species: 'CAT',
     age: 3,
     tagline: 'The golden child',
-    favoritePhrase: "I'll get that laser pointer, you just watch!",
+    favoritePhrase: "I'll get that lazer pointer, you just watch!",
     stats: {
       intelligence: 95,
       cuteness: 55,
@@ -254,152 +253,12 @@ const pets: ReadonlyArray<Pet> = [
     bestFriendRelationship: null,
     clinicId: 'clinic-2',
   },
-  {
-    kind: 'Pet',
-    id: 'pet-7',
-    name: 'Waffles',
-    nicknames: ['Waffle Iron'],
-    species: 'RABBIT',
-    age: 2,
-    tagline: 'The one behind the sofa',
-    favoritePhrase: 'That cable was already broken.',
-    stats: {
-      intelligence: 60,
-      cuteness: 98,
-      hunger: 85,
-      sociability: 40,
-      energy: 75,
-    },
-    allergies: [],
-    weightHistory: [1.7, 1.8, 1.8, 1.9, 1.9, 2],
-    ownerIds: ['person-4'],
-    bestFriendRelationship: {
-      bestFriendId: 'pet-8',
-      since: '2025-04-01T10:00:00.000Z',
-    },
-    clinicId: 'clinic-2',
-  },
-  {
-    kind: 'Pet',
-    id: 'pet-8',
-    name: 'Clover',
-    nicknames: [],
-    species: 'RABBIT',
-    age: 4,
-    tagline: 'The gardener',
-    favoritePhrase: null,
-    stats: {
-      intelligence: 45,
-      cuteness: 92,
-      hunger: 90,
-      sociability: 70,
-      energy: 50,
-    },
-    allergies: null,
-    weightHistory: null,
-    ownerIds: ['person-4'],
-    bestFriendRelationship: {
-      bestFriendId: 'pet-7',
-      since: '2025-04-01T10:00:00.000Z',
-    },
-    clinicId: 'clinic-2',
-  },
-  {
-    kind: 'Pet',
-    id: 'pet-9',
-    name: 'Mango',
-    nicknames: ['The Alarm Clock', 'Mangolito'],
-    species: 'PARROT',
-    age: 19,
-    tagline: 'The one who repeats everything',
-    favoritePhrase: 'The one who repeats everything!',
-    stats: {
-      intelligence: 88,
-      cuteness: 61,
-      hunger: 40,
-      sociability: 99,
-      energy: 93,
-    },
-    allergies: ['avocado'],
-    weightHistory: [0.4, 0.4, 0.4, 0.4, 0.4, 0.4],
-    ownerIds: ['person-5'],
-    bestFriendRelationship: {
-      bestFriendId: 'pet-10',
-      since: '2022-08-13T06:00:00.000Z',
-    },
-    clinicId: 'clinic-1',
-  },
-  {
-    kind: 'Pet',
-    id: 'pet-10',
-    name: 'Pepper',
-    nicknames: [],
-    species: 'CAT',
-    age: 6,
-    tagline: 'The one who watches the parrot',
-    favoritePhrase: 'I only want to talk to him.',
-    stats: {
-      intelligence: 82,
-      cuteness: 47,
-      hunger: 78,
-      sociability: 15,
-      energy: 66,
-    },
-    allergies: null,
-    weightHistory: null,
-    ownerIds: ['person-5'],
-    bestFriendRelationship: null,
-    clinicId: null,
-  },
-  {
-    kind: 'Pet',
-    id: 'pet-11',
-    name: 'Biscuit',
-    nicknames: ['Crumbs'],
-    species: 'DOG',
-    age: 1,
-    tagline: 'The new one',
-    favoritePhrase: 'Is this food?',
-    stats: {
-      intelligence: 12,
-      cuteness: 100,
-      hunger: 100,
-      sociability: 100,
-      energy: 100,
-    },
-    allergies: [],
-    weightHistory: [null, null, 3.1, 4.8, 6.6, 8.3],
-    ownerIds: ['person-1', 'person-5'],
-    bestFriendRelationship: {
-      bestFriendId: 'pet-3',
-      since: '2026-01-10T15:30:00.000Z',
-    },
-    clinicId: 'clinic-1',
-  },
-  {
-    kind: 'Pet',
-    id: 'pet-12',
-    name: 'Ziggy',
-    nicknames: [],
-    species: 'PARROT',
-    age: 9,
-    tagline: 'The quiet one',
-    favoritePhrase: null,
-    stats: null,
-    allergies: null,
-    weightHistory: null,
-    ownerIds: [],
-    bestFriendRelationship: null,
-    clinicId: null,
-  },
 ];
 
 const people: ReadonlyArray<Person> = [
-  { kind: 'Person', id: 'person-1', name: 'Nora' },
-  { kind: 'Person', id: 'person-2', name: 'Felix' },
-  { kind: 'Person', id: 'person-3', name: 'Ines' },
-  { kind: 'Person', id: 'person-4', name: 'Otto' },
-  { kind: 'Person', id: 'person-5', name: 'Mina' },
+  { kind: 'Person', id: 'person-1' },
+  { kind: 'Person', id: 'person-2' },
+  { kind: 'Person', id: 'person-3' },
 ];
 
 const clinics: ReadonlyArray<Clinic> = [
@@ -496,27 +355,6 @@ const checkIns: ReadonlyArray<CheckIn> = [
     time: '2026-03-12T15:00:00.000Z',
     location: 'Hallway',
   },
-  {
-    kind: 'CheckIn',
-    id: 'check-in-11',
-    petId: 'pet-7',
-    time: '2026-03-11T18:20:00.000Z',
-    location: 'Behind the sofa',
-  },
-  {
-    kind: 'CheckIn',
-    id: 'check-in-12',
-    petId: 'pet-9',
-    time: '2026-03-14T05:00:00.000Z',
-    location: 'Next to your ear',
-  },
-  {
-    kind: 'CheckIn',
-    id: 'check-in-13',
-    petId: 'pet-11',
-    time: '2026-03-14T11:45:00.000Z',
-    location: 'Dog park',
-  },
 ];
 
 const vetVisits: ReadonlyArray<VetVisit> = [
@@ -555,7 +393,7 @@ const vetVisits: ReadonlyArray<VetVisit> = [
   {
     kind: 'VetVisit',
     id: 'vet-visit-5',
-    petId: 'pet-7',
+    petId: 'pet-6',
     time: '2025-12-01T11:00:00.000Z',
     clinicId: 'clinic-2',
     reason: 'Teeth',
@@ -575,29 +413,11 @@ const posts: ReadonlyArray<BlogPost> = [
   {
     kind: 'BlogPost',
     id: 'post-2',
-    authorId: 'person-5',
-    time: '2026-02-15T06:10:00.000Z',
-    title: 'How to live with a parrot',
-    content: 'Get up at five. You have no choice.',
-    petIds: ['pet-9', 'pet-10'],
-  },
-  {
-    kind: 'BlogPost',
-    id: 'post-3',
     authorId: 'person-1',
     time: '2026-03-14T12:00:00.000Z',
-    title: 'Biscuit goes to the dog park',
-    content: 'He met every dog, every person and one very patient duck.',
-    petIds: ['pet-11'],
-  },
-  {
-    kind: 'BlogPost',
-    id: 'post-4',
-    authorId: 'person-4',
-    time: '2026-03-11T20:00:00.000Z',
-    title: 'Why the lamp does not work',
-    content: 'I found the cable. I found Waffles next to the cable.',
-    petIds: ['pet-7', 'pet-8'],
+    title: 'Makayla goes to the dog park',
+    content: 'She met every dog, every person and one very patient duck.',
+    petIds: ['pet-1'],
   },
 ];
 
@@ -620,7 +440,7 @@ const comments: ReadonlyArray<Comment> = [
     kind: 'Comment',
     id: 'comment-3',
     authorId: 'person-3',
-    postId: 'post-3',
+    postId: 'post-2',
     text: 'How is the duck?',
   },
 ];

@@ -1,6 +1,6 @@
 import { sendRequest } from '../fetch';
 
-export const request = sendRequest("query { viewer { id name pets { id age name tagline } } }", 'Query', 'Query', [
+export const request = sendRequest("query { viewer { id pets { id age name tagline } } }", 'Query', 'Query', [
   {
     "responseKey": "viewer",
     "field": "viewer",
@@ -8,12 +8,6 @@ export const request = sendRequest("query { viewer { id name pets { id age name 
     "link": {
       "type": "Person",
       "selections": [
-        {
-          "responseKey": "name",
-          "field": "name",
-          "args": [],
-          "link": null
-        },
         {
           "responseKey": "pets",
           "field": "pets",

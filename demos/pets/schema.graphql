@@ -167,8 +167,6 @@ type Pet implements Node {
 enum Species {
   CAT
   DOG
-  PARROT
-  RABBIT
 }
 
 """
@@ -194,10 +192,6 @@ type InsuranceQuote {
 
 type Person implements Node {
   id: ID!
-  """
-  The first name
-  """
-  name: String!
   """
   The other direction of `Pet.owners`
   """
@@ -268,7 +262,7 @@ type Advertisement implements Node {
   message: String!
 }
 
-union SearchResult = Pet | Person | Clinic
+union SearchResult = Pet | Clinic
 
 union NewsfeedItem = CheckIn | BlogPost | Advertisement
 

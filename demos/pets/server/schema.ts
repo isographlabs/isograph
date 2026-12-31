@@ -101,12 +101,8 @@ export function createPetsSchema(): GraphQLSchema {
           }: { readonly text: string; readonly limit?: number | null },
         ) =>
           slice(
-            [
-              ...data.pets.values(),
-              ...data.people.values(),
-              ...data.clinics.values(),
-            ].filter(({ name }) =>
-              name.toLowerCase().includes(text.toLowerCase()),
+            [...data.pets.values(), ...data.clinics.values()].filter(
+              ({ name }) => name.toLowerCase().includes(text.toLowerCase()),
             ),
             0,
             limit,
@@ -183,7 +179,7 @@ export function createPetsSchema(): GraphQLSchema {
       Node: { __resolveType: ({ kind }: NodeRecord) => kind },
       Activity: { __resolveType: ({ kind }: CheckIn | VetVisit) => kind },
       SearchResult: {
-        __resolveType: ({ kind }: Pet | Person | Clinic) => kind,
+        __resolveType: ({ kind }: Pet | Clinic) => kind,
       },
       NewsfeedItem: {
         __resolveType: ({ kind }: CheckIn | BlogPost | Advertisement) => kind,

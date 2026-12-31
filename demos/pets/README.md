@@ -26,7 +26,7 @@ The same address in a browser is a page for queries, which loads its script from
       node {
         name
         owners {
-          name
+          id
           pets {
             name
           }
@@ -44,5 +44,5 @@ The same address in a browser is a page for queries, which loads its script from
 The same query without a browser:
 
 ```sh
-curl http://localhost:4100/graphql --json '{"query":"{ pets(first: 2, filter: { species: [DOG] }) { edges { node { name owners { name pets { name } } } } pageInfo { hasNextPage endCursor } } }"}'
+curl http://localhost:4100/graphql --json '{"query":"{ pets(first: 2, filter: { species: [DOG] }) { edges { node { name owners { id pets { name } } } } pageInfo { hasNextPage endCursor } } }"}'
 ```

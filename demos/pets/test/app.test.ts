@@ -34,11 +34,10 @@ test('the home page shows the pets of the viewer', async ({
   const html = await vi.waitFor(() =>
     renderToStaticMarkup(createElement(HomePage)),
   );
-  expect(html).toContain('The pets of Nora');
+  expect(html).toContain('My pets');
   expect(html.match(/<strong>\w+/g)).toEqual([
     '<strong>Makayla',
     '<strong>Mimi',
-    '<strong>Biscuit',
   ]);
 });
 
@@ -66,5 +65,5 @@ test('a call of loadDetails requests the details of the pet', async ({
   const html = await vi.waitFor(() =>
     renderToStaticMarkup(createElement(PetDetails)),
   );
-  expect(html).toContain('Princess, Your Highness');
+  expect(html).toContain('Princess');
 });
