@@ -31,50 +31,105 @@ use crate::{
     entity_names, loadable_has_errors, plans_of_fns,
 };
 
-/// An extension of the compiler that is compiled into the binary.
+/// A plugin gives a project types and fields that no `iso` literal declares.
+/// The plugin `graphql`, for example, reads a GraphQL schema and defines the
+/// type `Pet` and the field `Pet.name`. A plugin can also add its own steps to
+/// what a `fn` runs, such as a step that sends a request, and it can report
+/// errors in the files that it reads.
 ///
-/// `field` and `field_names` must not look up fields, neither directly nor
-/// through another function, because Pico panics on the cycle. They can read
-/// the text of files, `entity_names`, `entity_body` and
-/// `named_type_parameters`. For the same reason, `entity` and
-/// `Self::entity_names` can read the text of files, but must not look up
-/// entities or fields. `additions` and `errors` can look up both. They must
-/// not read the errors of the project, neither directly nor through another
-/// function, because that is a cycle too. Examples are
-/// `compiler_errors_in_file` and `IsographDb::editor_buffer_paths_of_client`.
+/// A plugin is usually an empty struct. It is a part of the compiler, because
+/// `main` passes it to `isograph_cli::run`, and a project turns it on with a
+/// key in its config. Only `NAME` and `Config` are required. The default of
+/// each function adds nothing.
 ///
-/// An error of `entity_names` or `field_names`, or of `entity` or `field` for
-/// a name in these lists, is reported once: at its location, which is in the
-/// text that `file_contents` returns for its file, or without a location at the
-/// plugin in the config. A use of the name is then not an error of its own. The
-/// same holds for a name whose error is also the error of the list. An error of
-/// `additions` is also reported at its location or at the plugin in the config.
+/// No function has a `self`. The compiler calls `files` first and the others in
+/// any order, and a call cannot leave a value for the next one.
+///
+/// # Arguments
+///
+/// - `db` is the database of the compiler, which has the files and the literals
+///   of the project. You pass it to functions such as `file_contents`.
+/// - `client` says which text a file has: the one on disk, or the one in an
+///   editor, which may not be saved yet. You pass it on together with `db`.
+/// - `config` is the value that the project gave the plugin in its config.
+///
+/// # What a function can read
+///
+/// The compiler stores what `entity`, `entity_names`, `field`, `field_names`
+/// and `additions` return. It calls them again with the same arguments only if
+/// `config`, the list of `files` or something that they read through `db` has
+/// changed. So a function reads a file with `file_contents` and never with
+/// `std::fs`, and it does not read a clock or an environment variable.
+///
+/// The compiler panics if a function asks for something that depends on its own
+/// answer, directly or through another function that it calls.
+///
+/// - `entity` and `Self::entity_names` can read files. They must not ask for a
+///   type or a field.
+/// - `field` and `field_names` can read files and call the functions
+///   `entity_names`, `entity_body` and `named_type_parameters` of this crate.
+///   They must not ask for a field.
+/// - The other functions can ask for types and fields. `errors` and `additions`
+///   must not ask for the errors of the project, as `compiler_errors_in_file`
+///   and `IsographDb::editor_buffer_paths_of_client` do.
+///
+/// # Errors
+///
+/// Return an error for every mistake that the author of the app can make,
+/// because a panic ends the compiler.
+///
+/// The compiler reports an error of `entity_names` or `field_names`, and an
+/// error of `entity` or `field` for a name in these lists, even if no literal
+/// uses the name. The error appears once, at its location, which is a range in
+/// the text that `file_contents` returns. An error without a location appears
+/// at the plugin in the config. A literal that uses the name then gets no error
+/// of its own.
+///
+/// If the name is not in the list, each literal that uses it shows the message
+/// in place of "is not defined", and the location is not used. This is how a
+/// plugin explains why it does not support something.
+///
+/// An error of `additions` also appears once, at its location or at the plugin
+/// in the config.
 #[expect(unused_variables, reason = "a default returns nothing")]
 pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
-    /// The key of the plugin in the section `plugins` of the config. A plugin
-    /// without a key in the config is off.
+    /// The name under which a project turns the plugin on. With the name
+    /// `"flags"`, the config has the key `flags` in its section `plugins`, and
+    /// the generated files of the plugin are in `__isograph/plugins/flags`. A
+    /// plugin without a key in the config is off. Two plugins of one compiler
+    /// need different names.
     const NAME: &'static str;
 
-    /// The value under that key. Each key in the value that this type does not
-    /// read is an error, also without `#[serde(deny_unknown_fields)]`. The
-    /// compiler does not find such a key in a type with `#[serde(flatten)]`, in
-    /// an untagged enum and in an internally tagged enum.
+    /// The options that a project can set. `serde` reads this type from the
+    /// value in the config, such as `{ "file": "flags.json" }`.
+    ///
+    /// A key that the type does not have is an error in the config, also
+    /// without `#[serde(deny_unknown_fields)]`. The compiler cannot find such a
+    /// key in a type with `#[serde(flatten)]`, in an untagged enum or in an
+    /// internally tagged enum.
     type Config: DeserializeOwned;
 
-    /// The files that the plugin needs. The compiler reads and watches them. A
-    /// relative path starts at the folder of the config. An error is at the
-    /// plugin in the config, also if it has a location.
+    /// The files that the plugin reads, such as a schema. The compiler reads
+    /// and watches them, and the other functions get their text from
+    /// `file_contents`. A relative path starts at the folder of the config.
+    ///
+    /// The compiler calls this function first, each time that it reads the
+    /// config. If it returns an error, the error appears at the plugin in the
+    /// config, even if it has a location, and no other function is called. If a
+    /// file does not exist, the compiler reports that itself, and
+    /// `file_contents` returns `None`.
     fn files(config: &Self::Config) -> DiagnosticResult<Vec<PathBuf>> {
         Vec::new().wrap_ok()
     }
 
-    /// The entity `name`, and the files that it needs. `Ok(None)` for a name
-    /// that is not one of the plugin: the compiler asks each plugin about each
-    /// name, also about `String`.
+    /// Defines the type `name`, such as `Pet`, and returns the generated files
+    /// that the type needs.
     ///
-    /// Each use of a name that is not in `entity_names` shows the message of
-    /// its error in place of "is not defined". The location of the error is not
-    /// used.
+    /// The compiler calls this function when it needs to know what a type name
+    /// is. It asks every plugin about every name, even about `String` and the
+    /// types of the project, so return `Ok(None)` for a name that is not yours.
+    /// A name for which this function returns a type also has to be in
+    /// `entity_names`.
     fn entity<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -84,10 +139,17 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         None.wrap_ok()
     }
 
-    /// Every name for which `entity` returns an entity, and each name whose
-    /// error is reported also without a use. Completion and the generated types
-    /// contain only the entities with these names, and the compiler finds
-    /// conflicts and wrong types only in them.
+    /// Lists every type that `entity` defines. The compiler uses the list for
+    /// completion, to write `types.ts` and the files of the types, and to find
+    /// types with conflicts or errors.
+    ///
+    /// The compiler does not compare the list with `entity`. A literal can use
+    /// a type that is missing here, but the type is not in `types.ts`. If the
+    /// list has a name for which `entity` returns `Ok(None)`,
+    /// `isograph compile` fails.
+    ///
+    /// The list can also have a name for which `entity` returns an error. The
+    /// compiler then reports the error even if no literal uses the name.
     fn entity_names<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -96,14 +158,21 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         Vec::new().wrap_ok()
     }
 
-    /// The field `name` on `owner`, and the files that each use of it needs.
-    /// The parent of the field belongs to `owner`: it is a type of that entity,
-    /// or a type parameter for `EveryType`.
+    /// Defines the field `name` on the type `owner`, and returns the generated
+    /// files that the field needs. For `Pet.name`, `owner` is
+    /// `FieldOwner::Entity` with `Pet`, and `name` is `name`. The files are
+    /// written if a literal selects the field.
     ///
-    /// `Ok(None)` for a name that is not one of the plugin, as in `entity`.
-    /// Each selection of a name that is not in `field_names`, or for which the
-    /// compiler does not ask for `field_names`, shows the message of its error
-    /// in place of "is not defined". The location of the error is not used.
+    /// The compiler calls this function when it needs to know what a field is.
+    /// To find `name` on a `Pet`, it asks about `Pet` and also about
+    /// `FieldOwner::EveryType`, which is for fields that every type has, such
+    /// as `field<T> T.log`. Return `Ok(None)` for a field that is not yours.
+    /// The owner can be a type of the project or of another plugin. If it is a
+    /// struct of this plugin, do not return its members here, because `entity`
+    /// has already defined them.
+    ///
+    /// `Field::parent` has to fit `owner`. It is a type of that entity, such as
+    /// `Option<Pet>` for `Option`, or a type parameter for `EveryType`.
     fn field<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -114,10 +183,15 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         None.wrap_ok()
     }
 
-    /// Every name for which `field` returns a field on `owner`, and each name
-    /// whose error is reported also without a use. The compiler finds conflicts
-    /// and wrong types only in the fields with these names. It does not ask for
-    /// the names on an entity that no literal defines and no plugin lists.
+    /// Lists every field that `field` defines on `owner`. The compiler uses the
+    /// list for completion, and to find fields with conflicts or errors.
+    ///
+    /// The compiler does not compare the list with `field`, so a literal can
+    /// select a field that is missing here. It calls this function for
+    /// `EveryType` and for each type that a literal defines or that a plugin
+    /// has in `entity_names`. It does not ask about other types, so nothing
+    /// reports a field on a type that does not exist. As in `entity_names`, the
+    /// list can have a name for which `field` returns an error.
     fn field_names<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -127,12 +201,17 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         Vec::new().wrap_ok()
     }
 
-    /// The place of the name of `entity` in the text that `file_contents`
-    /// returns for its file. The editor opens it for "Go to Definition". `None`
-    /// if the plugin has no such place.
+    /// Says where a type is defined, so that "Go to Definition" on `Pet` can
+    /// open the line `type Pet` in the schema. Return `None` if there is no
+    /// such place.
     ///
-    /// The place is not a part of the entity, because each edit above it
-    /// changes it. The compiler asks only for an entity that `entity` returns.
+    /// The location is the range of the name in the text that `file_contents`
+    /// returns, usually for one of `files`. The compiler calls this function
+    /// only for a type that `entity` defines.
+    ///
+    /// The location is not a part of `Entity`, because every edit above the
+    /// definition moves it. The compiler would then check everything that uses
+    /// the type again.
     fn entity_location<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -142,9 +221,9 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         None
     }
 
-    /// The place of the name of a field, as in `entity_location`. The compiler
-    /// asks for a field that `field` returns, and for a member of a struct that
-    /// `entity` returns.
+    /// Says where a field is defined, as `entity_location` does for a type. The
+    /// compiler calls this function for the fields that `field` defines, and
+    /// for the members of the structs that `entity` defines.
     fn field_location<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -155,10 +234,16 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         None
     }
 
-    /// The errors in `path`, which is one of `files`. The compiler asks for them
-    /// only when it collects the errors of files, and not to resolve a
-    /// selection. The spans are in the text that `file_contents` returns for
-    /// `path`. A file without a text has no errors.
+    /// Reports the errors in one of `files` that belong to no type or field,
+    /// such as a syntax error between two definitions of a schema.
+    ///
+    /// The compiler calls this function for each file when it collects the
+    /// errors of the project. A literal is still checked if this function
+    /// returns an error, but no generated files are written.
+    ///
+    /// Each span is a range of bytes in the text that `file_contents` returns
+    /// for `path`. If `file_contents` returns `None`, return no errors, because
+    /// a span has to be in a text.
     fn errors<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -168,13 +253,30 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
         Vec::new()
     }
 
-    /// The steps that the plugin adds to the plan `root` and to the plans that
-    /// it reaches, and the files that they need. The compiler calls this
-    /// function once for each distinct plan of a `fn`, also of a `fn` in a
-    /// selection set.
+    /// Adds steps to what a `fn` runs, and returns the generated files that the
+    /// steps need. The plugin `graphql` adds a step that sends the request of a
+    /// page before the fields of the page are constructed.
     ///
-    /// `reached_plans` returns these plans, and `ReachedPlan::steps` the steps of
-    /// one of them, both without the steps of any plugin.
+    /// A `fn` runs a plan, which is a list of steps, and most steps construct
+    /// one field. If a field leads to records, such as `Root.pet to Pet`, these
+    /// records have a plan of their own. `reached_plans` returns the plan
+    /// `root` and all plans below it, and `ReachedPlan::steps` returns the
+    /// steps of one of them. Neither returns a step that a plugin added.
+    ///
+    /// The compiler calls this function to check the project, also in an open
+    /// editor, to write the generated files, and to show an entry point on
+    /// hover. It calls the function once for each different plan of a `fn`.
+    /// `root` is the plan of an entry point, such as `fn() => HomePage`, or of
+    /// a nested `fn` in a selection set, such as `loadMore: fn() => { age }`.
+    /// Two of them with equal plans share one call. The plan of a nested `fn`
+    /// is not below the plan of the `fn` around it.
+    ///
+    /// The files are written even if the list of steps is empty.
+    ///
+    /// Return an error if the plugin does not support what a `fn` selects. The
+    /// location can be in a literal of the app. The compiler does not check an
+    /// entry point that reaches an error in a literal, so the error of the
+    /// plugin appears when the other one is fixed.
     fn additions<TProfile: CompilationProfile<HostLanguage = THostLanguage>>(
         db: &IsographDb<TProfile>,
         client: ClientId,
@@ -189,73 +291,116 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     }
 }
 
-/// A step that a plugin adds to a plan. Steps with the same `plan` and
-/// `index` run in the order of the plugins, and those of one plugin in the
-/// order of its list.
+/// Puts a new step at one place in a plan. `Plugin::additions` returns a list
+/// of them.
 ///
-/// The steps, the selection sets and the captured values of the plan read the
-/// same values as without the new step. The value of a `fn` does not change
-/// either.
+/// A new step does not change what the rest of the app receives. The other
+/// steps get the same values as without it, and the `fn` returns the same
+/// value.
+///
+/// If several steps have the same `plan` and `index`, those of the first plugin
+/// in the list of `isograph_cli::run` run first. The steps of one plugin run in
+/// the order in which `Plugin::additions` returns them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Addition {
-    /// The plan that gets the new step.
+    /// The plan that gets the step, as a position in the list that
+    /// `reached_plans` returns for `root`. `PlanIndex(0)` is the plan of the
+    /// `fn` itself. The compiler ignores a step for a plan that is not in the
+    /// list.
     pub plan: PlanIndex,
-    /// The new step runs before the step at this index of the plan. It runs last
-    /// if there is no such step.
+    /// The new step runs before the step at this position, so `StepIndex(0)` is
+    /// the start of the plan. If there is no step at this position, the new
+    /// step runs last. The positions do not count added steps.
     pub index: StepIndex,
+    /// What runs at this place.
     pub step: PluginStep,
 }
 
-/// A step that calls a function of a plugin with the record of the plan. The
-/// compiler checks neither the types of the arguments nor whether the types of
-/// the globals exist.
+/// A step that calls a function in a generated file of the plugin. The step
+/// runs for each record that its plan runs on.
+///
+/// The function receives one object. Its `self` is the record, even if the type
+/// of the record has an `@id`, and its `parameters` has the values of
+/// `arguments` and `globals`. Neither the compiler nor TypeScript checks that
+/// the function fits these values.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PluginStep {
+    /// The function to call. Return its file from `Plugin::additions` too.
     pub function: PluginExport,
-    /// `Disposable` if the function returns a value and its cleanup, like the
-    /// function of a field with `@disposable`.
+    /// `Disposable` means that the function returns a pair of a value and a
+    /// cleanup, like the function of a field with `@disposable`. With `None`,
+    /// the compiler ignores what the function returns.
     pub directive_set: SelectableDeclarationDirectiveSet,
-    /// A global in an argument has to be in `globals`, unless a selected field
-    /// already needs it.
+    /// The values that the function finds in `parameters`, by name. A value can
+    /// be written here, or it can be copied from an argument of another step in
+    /// a plan of the same `fn`, such as the ID in `pet(id)`.
+    ///
+    /// If a value contains a global, add this global to `globals`. You can
+    /// leave it out only if a field in the same `fn` already needs it.
     pub arguments: BTreeMap<VariableName, ArgumentValue<LocalOrGlobal>>,
-    /// The function receives each of them like an argument. The app has to pass
-    /// them to each `fn` literal whose plan has the step or contains a `fn`
-    /// whose plan has it. The compile fails if one of them has another type in
-    /// the same `fn`.
+    /// Values that the app has to pass, by name and with their types, such as a
+    /// function that sends requests. The app passes them in the first argument
+    /// of each entry point that runs the step, and of each entry point with a
+    /// nested `fn` that runs it. The function finds them in `parameters`.
+    ///
+    /// Within one `fn`, a global has the same type everywhere. Otherwise
+    /// `isograph compile` fails. The compiler does not check that the type
+    /// exists.
     pub globals: BTreeMap<VariableName, IsoType>,
 }
 
-/// An entity that a plugin adds to the project.
+/// A type that a plugin defines. Isograph calls every type an entity.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Entity {
-    /// The type of the entity in the host language.
+    /// A type that the plugin writes in TypeScript, such as
+    /// `export type Voice = (text: string) => string`. The export has the type.
+    /// This is like an `entity` literal.
     Opaque(PluginExport),
+    /// A record with members, such as `struct Pet { name: String }`. The
+    /// compiler writes its TypeScript type.
     Struct(Struct),
-    /// The payload of each variant. `None` is a variant without a payload.
+    /// One of several variants, such as `enum Mood { Happy, Hungry(Food) }`.
+    /// The value of the map is the type in the parentheses, or `None` for a
+    /// variant without them. The compiler writes the TypeScript type.
     Enum(BTreeMap<VariantName, Option<IsoType>>),
 }
 
+/// The members of a struct. A selection can read each of them, so a plugin does
+/// not define a field for a member.
+///
+/// Whoever creates a record has to provide all members. For a value that can
+/// arrive later, define a field.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Struct {
-    /// The member with `@id`.
+    /// The member that identifies a record, such as `id: PetId @id`. The
+    /// function of each field on the type receives its value as `self`. Without
+    /// such a member, the function receives the whole record.
     pub id: Option<(ValueKeyName, IsoType)>,
     /// The other members.
     pub members: BTreeMap<ValueKeyName, IsoType>,
 }
 
-/// What a plugin returns, and the generated files that it needs. The compiler
-/// writes the files of each entity, of each selected field and of each plan of
-/// a `fn`.
+/// Something that a plugin defines, together with the generated files that it
+/// needs.
 #[derive(PartialEq)]
 pub struct WithFiles<T, THostLanguage: HostLanguage> {
+    /// The type, the field or the list of steps.
     pub value: T,
+    /// The files that `value` points to, and each file of the plugin that these
+    /// files import. The compiler does not notice a missing file. TypeScript
+    /// then reports that it cannot find the module.
     pub files: Vec<PluginFile<THostLanguage>>,
 }
 
-/// The compiler writes a file once, also if a plugin returns it several times.
-/// It panics if two files of a plugin with one name have different contents.
-/// Two files of a plugin need two names that differ in more than case. A `/` in
-/// a name is a folder.
+/// A TypeScript file that the compiler writes into
+/// `__isograph/plugins/<plugin>`. The file has the functions of fields and
+/// steps, or the type of an `Entity::Opaque`.
+///
+/// Several functions of a plugin can return the same file, and it is written
+/// once. Two files with the same name must have the same content. Otherwise the
+/// compiler panics. A `/` in a name is a folder. Two names have to differ in
+/// more than case, because some file systems do not distinguish them, and the
+/// compiler does not check this.
 #[derive(PartialEq)]
 pub struct PluginFile<THostLanguage: HostLanguage> {
     name: PluginFileName,
@@ -263,9 +408,10 @@ pub struct PluginFile<THostLanguage: HostLanguage> {
 }
 
 impl<THostLanguage: HostLanguage> PluginFile<THostLanguage> {
-    /// `named("store", text)` is `__isograph/plugins/graphql/store.ts`. This is
-    /// for a file that the app or another file of the plugin imports, because
-    /// the path does not change with the content.
+    /// Makes a file whose path stays the same when its content changes. Use it
+    /// for a file that the app or another file of the plugin imports. In the
+    /// plugin `graphql`, `named("store", text)` is
+    /// `__isograph/plugins/graphql/store.ts`.
     pub fn named(name: &str, content: THostLanguage::Artifact) -> Self {
         Self {
             name: name.intern().to(),
@@ -273,17 +419,25 @@ impl<THostLanguage: HostLanguage> PluginFile<THostLanguage> {
         }
     }
 
-    /// `hashed("requests/PetPage", text)` is
-    /// `__isograph/plugins/graphql/requests/PetPage_e7c7e121ea050df0.ts`. The
-    /// hash is the one of the content. This is for a file that only a field, an
-    /// opaque type or a step points to, because the compiler then updates each
-    /// import when the path changes.
+    /// Makes a file with a hash of its content in the name. In the plugin
+    /// `graphql`, `hashed("requests/PetPage", text)` is
+    /// `__isograph/plugins/graphql/requests/PetPage_e7c7e121ea050df0.ts`. Files
+    /// with different contents never have the same name, so several functions
+    /// can use one prefix.
+    ///
+    /// Use it for a file that only a field, a type or a step of the plugin
+    /// points to. The compiler writes the new path into each import when the
+    /// content changes. It does not do that for an import that the app or
+    /// another file of the plugin contains.
     pub fn hashed(prefix: &str, content: THostLanguage::Artifact) -> Self {
         let hash = Sha256::digest(content.reference());
         Self::named(format!("{prefix}_{hash:.16x}").as_str(), content)
     }
 
-    /// The export `name` of this file. The plugin has to return the file too.
+    /// Points to the export `name` of this file, such as the function of a
+    /// field. Return the file as well, in the same `WithFiles`. The compiler
+    /// does not read the text of the file, so only TypeScript reports an export
+    /// that does not exist.
     pub fn export(&self, name: &str) -> PluginExport {
         PluginExport {
             file: self.name,
@@ -291,16 +445,19 @@ impl<THostLanguage: HostLanguage> PluginFile<THostLanguage> {
         }
     }
 
+    /// The path of the file in the folder of the plugin, without `.ts`.
     pub fn name(&self) -> PluginFileName {
         self.name
     }
 
+    /// The text of the file, as it was passed to `named` or `hashed`.
     pub fn content(&self) -> &THostLanguage::Artifact {
         self.content.reference()
     }
 }
 
-/// One export of a file of the plugin.
+/// A function or a type in a generated file of the plugin. `PluginFile::export`
+/// makes one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct PluginExport {
     file: PluginFileName,
@@ -308,40 +465,63 @@ pub struct PluginExport {
 }
 
 impl PluginExport {
+    /// The name of the file, as `PluginFile::name` returns it.
     pub fn file(self) -> PluginFileName {
         self.file
     }
 
+    /// The name of the export in the file.
     pub fn name(self) -> ExportName {
         self.name
     }
 }
 
-/// A field that a plugin adds to the project. A selection reads it like a
-/// `field`.
+/// A field that a plugin defines. The app selects it like a field that an `iso`
+/// literal declares. The name of the field is the argument `name` of
+/// `Plugin::field`.
+///
+/// `field Pet.owner(kind: String) to Owner` has the `parent` `Pet`, one item in
+/// `parameters` and the `target` `Owner`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Field {
-    /// Markdown, like the text of `@description` in a `field` literal.
+    /// The text that the editor shows when somebody hovers over the field. It
+    /// is Markdown, like the text of `@description` in a `field` literal.
     pub description: Option<DescriptionValue>,
+    /// The type before the dot. For a field on every type, this is a type
+    /// parameter, such as `T` in `field<T> T.log`.
     pub parent: IsoType,
-    /// The type parameters after the name, as `U` in
-    /// `field<T> T.get<U>(key: U)`.
+    /// The type parameters after the name, such as `U` in
+    /// `field<T> T.get<U>(key: U)`. Those of the parent, such as `T`, are not
+    /// in this list.
     pub type_parameters: Vec<TypeParameterName>,
-    /// In the order in which a selection passes the arguments.
+    /// The parameters, in the order in which a selection passes the arguments.
     pub parameters: Vec<FieldParameter>,
-    /// The type after `to` in a `field` literal.
+    /// The type after `to`, such as `Owner` in `field Pet.owner to Owner`. A
+    /// selection can select from this type. `None` is a field without `to`. Its
+    /// value is what the function returns, and TypeScript infers the type.
     pub target: Option<IsoType>,
-    /// `Disposable` is `@disposable` in a `field` literal.
+    /// `Disposable` is `@disposable` in a `field` literal. The function then
+    /// returns a pair of the value and a cleanup.
     pub directive_set: SelectableDeclarationDirectiveSet,
-    /// The function that constructs the value of the field.
+    /// The function that constructs the value of the field. It receives and
+    /// returns the same as the function of a `field` literal with this parent,
+    /// `to` and directive. Its `data` is always `null`, because a field of a
+    /// plugin has no selection set. Return its file in the same `WithFiles`.
     pub function: PluginExport,
 }
 
+/// One parameter of a field, such as `kind: String` in
+/// `field Pet.owner(kind: String)`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FieldParameter {
+    /// The function of the field finds the value under this name in
+    /// `parameters`.
     pub name: VariableName,
+    /// The type after the colon, such as `String`.
     pub type_: IsoType,
-    /// `Global` is `@global` in a `field` literal.
+    /// `Caller` is a parameter that each selection of the field passes.
+    /// `Global` is `@global` in a `field` literal. The app passes such a value
+    /// once, in the first argument of an entry point.
     pub source: ParameterSource,
 }
 
@@ -369,8 +549,8 @@ pub struct ExportOfPlugin {
     pub export: PluginExport,
 }
 
-/// A `Plugin` of any type, so that different plugins can be in one list. Every
-/// `Plugin` implements it.
+/// Allows plugins of different types to be in one list. Every `Plugin` has this
+/// trait already, so a plugin author does not implement it.
 pub trait AnyPlugin<TProfile: CompilationProfile>: Debug + Sync {
     fn name(&self) -> &'static str;
 
@@ -560,6 +740,9 @@ fn deserialize_config<TConfig: DeserializeOwned>(
     }
 }
 
+/// The plugins that a compiler contains, such as
+/// `&[&GraphQLPlugin, &MyPlugin]`. This is the argument of `isograph_cli::run`.
+/// The order decides only which added step runs first, as `Addition` describes.
 pub type Plugins<TProfile> = &'static [&'static dyn AnyPlugin<TProfile>];
 
 /// The plugin `name` with `config`, or the messages of the errors in `config`.
@@ -601,10 +784,13 @@ pub(crate) fn resolved_plugin_files<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The path under which the database has `file`, which `Plugin::files`
-/// returned. Panics if there is no such path. The compiler reports such a file
-/// as an error of the config and does not call the other functions of the
-/// plugin.
+/// Converts a path that `Plugin::files` returned into the path that
+/// `file_contents` takes. Pass exactly the same path, such as the one in the
+/// config.
+///
+/// This function panics if the database cannot have the path. That does not
+/// happen for a path that `Plugin::files` returned, because the compiler then
+/// reports an error in the config and calls no other function of the plugin.
 pub fn plugin_file<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     file: &Path,
