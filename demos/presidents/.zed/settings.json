@@ -1,5 +1,11 @@
 {
   "lsp": {
+    "isograph": {
+      "binary": {
+        "path": "../../target/debug/isograph-test-plugin",
+        "arguments": ["lsp"]
+      }
+    },
     "vtsls": {
       "settings": {
         "typescript": { "tsserver": { "pluginPaths": ["."] } },
