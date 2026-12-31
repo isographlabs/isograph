@@ -7,7 +7,7 @@ repo_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)
 log_dir="$repo_root/target/watch"
 processes=()
 
-trap 'kill "${processes[@]}" 2>/dev/null' EXIT
+trap 'kill "${processes[@]}" 2>/dev/null; wait' EXIT
 trap 'exit 1' HUP INT TERM
 
 start_server() {
