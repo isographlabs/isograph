@@ -13,11 +13,11 @@ use isograph_compiler::{
     Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
     EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, IsoType, IsographDb,
     LoadablePlanKey, ParameterSource, PlanIndex, Plugin, PluginExport, PluginFile, PluginStep,
-    SelectableDeclarationDirectiveSet, StepIndex, Struct, WithFiles, string_type,
+    SelectableDeclarationDirectiveSet, StepIndex, Struct, WithFiles, reached_plans, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico_macros::memo;
-use prelude::Postfix;
+use prelude::{ErrClone, Postfix};
 use serde::Deserialize;
 use typescript_artifacts::TypeScriptArtifact;
 
@@ -26,8 +26,9 @@ mod schema;
 
 use crate::request::{Request, RequestRoot, request};
 use crate::schema::{
-    GraphQLType, NonNullType, ObjectField, has_id, object_field, object_field_description,
-    object_field_location, object_fields, object_location, object_names, parsed_schema, query_type,
+    GraphQLType, NonNullType, ObjectField, has_id, name_in_store, object_field,
+    object_field_description, object_field_location, object_fields, object_location, object_names,
+    parsed_schema, query_type,
 };
 
 /// The type of the global `graphqlStore`.
@@ -50,7 +51,9 @@ const PURE: &str = "/* @__PURE__ */";
 /// The first step of each plan of a `fn` that constructs a field of the query
 /// type sends a request with the global `graphqlFetch` and writes the response
 /// into the store. So does the first step of the plan of a nested `fn` on an
-/// object that implements `Node`, if it constructs a field of this object.
+/// object that implements `Node`, if it constructs a field of this object. A
+/// field without a value in the store waits until a response has it, and fails
+/// if the request of its plan fails.
 #[derive(Debug)]
 pub struct GraphQLPlugin;
 
@@ -242,16 +245,26 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             .into_iter()
             .filter_map(|request_root| request(db, client, config, root, request_root).transpose())
             .collect::<DiagnosticResult<Vec<_>>>()?;
+        let plans = reached_plans(db, client, root.clone()).clone_err()?;
+        let end = StepIndex(plans[0].nested.len());
         let (additions, files) = requests
             .into_iter()
             .map(|request| {
                 let file = request.file();
-                let addition = addition(request, file.export("request"));
-                (addition, [file, fetch_file()])
+                let steps = [
+                    (StepIndex(0), request_step(request, file.export("request"))),
+                    (end, end_request_step()),
+                ];
+                let additions = steps.map(|(index, step)| Addition {
+                    plan: PlanIndex(0),
+                    index,
+                    step,
+                });
+                (additions, [file, fetch_file()])
             })
             .unzip::<_, _, Vec<_>, Vec<_>>();
         WithFiles {
-            value: additions,
+            value: additions.into_iter().flatten().collect(),
             files: files.into_iter().flatten().collect(),
         }
         .wrap_ok()
@@ -259,28 +272,32 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
 }
 
 /// The step that sends `request` with `function`.
-fn addition(request: Request, function: PluginExport) -> Addition {
+fn request_step(request: Request, function: PluginExport) -> PluginStep {
     let variables = request.variables.into_iter();
     let variables = variables.map(|variable| variable.value).collect();
-    let step = PluginStep {
+    PluginStep {
         function,
         directive_set: SelectableDeclarationDirectiveSet::Disposable(
             DisposableDirectiveSet::default(),
         ),
         arguments: BTreeMap::from([("variables".intern().to(), ArgumentValue::List(variables))]),
-        globals: [("graphqlStore", STORE), ("graphqlFetch", FETCH)]
-            .into_iter()
-            .map(|(name, type_)| {
-                let type_ = entity_type(type_.intern().to(), Vec::new());
-                (name.intern().to(), type_)
-            })
-            .collect(),
-    };
-    Addition {
-        plan: PlanIndex(0),
-        index: StepIndex(0),
-        step,
+        globals: BTreeMap::from([global("graphqlStore", STORE), global("graphqlFetch", FETCH)]),
     }
+}
+
+/// The step after which no field fails with the request of its plan.
+fn end_request_step() -> PluginStep {
+    PluginStep {
+        function: fetch_file().export("endRequest"),
+        directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
+        arguments: BTreeMap::new(),
+        globals: BTreeMap::from([global("graphqlStore", STORE)]),
+    }
+}
+
+fn global(name: &str, type_: &str) -> (VariableName, IsoType) {
+    let type_ = entity_type(type_.intern().to(), Vec::new());
+    (name.intern().to(), type_)
 }
 
 fn store_file() -> PluginFile<TypeScriptHostLanguage> {
@@ -303,6 +320,7 @@ fn fields_text<TProfile: CompilationProfile>(
     object: EntityName,
 ) -> String {
     let is_query_type = object == query_type(db, client, config).dereference();
+    let typename = name_in_store(db, client, config, object);
     let exports = object_fields(db, client, config, object)
         .iter()
         // Only `Root` has a field `id`.
@@ -319,9 +337,12 @@ fn fields_text<TProfile: CompilationProfile>(
                     ("readLink", type_)
                 }
             };
+            let arguments = field.arguments.iter();
+            let arguments = arguments.map(|argument| format!("'{}'", argument.name));
+            let arguments = arguments.collect::<Vec<_>>().join(", ");
             let convert = conversion(value);
             format!(
-                "export const {object}${name} = {PURE} store.{function}('{object}', '{name}', {convert});\n"
+                "export const {object}${name} = {PURE} store.{function}('{typename}', '{name}', [{arguments}], {convert});\n"
             )
             .wrap_some()
         })
@@ -771,7 +792,7 @@ mod tests {
             field.files[0].content().0,
             "import * as store from './store';
 
-export const Query$tags = /* @__PURE__ */ store.readScalar('Query', 'tags', /* @__PURE__ */ store.option(/* @__PURE__ */ store.list(store.value<string>)));
+export const Query$tags = /* @__PURE__ */ store.readScalar('Query', 'tags', ['id', 'first'], /* @__PURE__ */ store.option(/* @__PURE__ */ store.list(store.value<string>)));
 "
         );
     }

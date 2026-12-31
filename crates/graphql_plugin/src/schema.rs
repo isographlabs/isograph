@@ -286,6 +286,21 @@ pub(crate) fn has_id<TProfile: CompilationProfile>(
         })
 }
 
+/// The name that the store has for the object type `name`. It is always
+/// `Query` for the query type.
+pub(crate) fn name_in_store<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> EntityName {
+    if name == *query_type(db, client, config) {
+        "Query".intern().to()
+    } else {
+        name
+    }
+}
+
 /// Whether the query type has the field `node(id: ID!): Node`, and the object
 /// type `name` implements `Node`.
 #[memo]

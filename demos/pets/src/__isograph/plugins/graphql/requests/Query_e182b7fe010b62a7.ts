@@ -1,0 +1,37 @@
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query ($v0: ID!) { pet____id___v_v0: pet(id: $v0) { age id name tagline } }", [
+  {
+    "kind": "Linked",
+    "fieldName": "pet",
+    "arguments": [
+      [
+        "id",
+        "v0"
+      ]
+    ],
+    "concreteType": "Pet",
+    "selections": [
+      {
+        "kind": "Scalar",
+        "fieldName": "age",
+        "arguments": []
+      },
+      {
+        "kind": "Scalar",
+        "fieldName": "id",
+        "arguments": []
+      },
+      {
+        "kind": "Scalar",
+        "fieldName": "name",
+        "arguments": []
+      },
+      {
+        "kind": "Scalar",
+        "fieldName": "tagline",
+        "arguments": []
+      }
+    ]
+  }
+]);

@@ -1,11 +1,40 @@
+import { readPromise } from '@isograph/runtime';
 import { expect, test, vi } from 'vitest';
-import { sendRequest } from '../src/__isograph/plugins/graphql/fetch';
-import { createGraphQLStore } from '../src/__isograph/plugins/graphql/store';
+import {
+  endRequest,
+  type GraphQLFetch,
+  sendRequest,
+} from '../src/__isograph/plugins/graphql/fetch';
+import {
+  createGraphQLStore,
+  getOrInsertRecord,
+  readLink,
+  readScalar,
+  record,
+  value,
+} from '../src/__isograph/plugins/graphql/store';
 
-const selection = { args: [], link: null };
-const sendName = sendRequest('query { name }', 'Query', 'Query', [
-  { ...selection, responseKey: 'name', field: 'name' },
+const name = { kind: 'Scalar', fieldName: 'name', arguments: [] } as const;
+const sendName = sendRequest('query { name }', [name]);
+const readName = readScalar('Query', 'name', [], value<string>);
+const sendPet = sendRequest('', [
+  {
+    kind: 'Linked',
+    fieldName: 'pet',
+    arguments: [],
+    concreteType: 'Pet',
+    selections: [name],
+  },
 ]);
+
+const inputOf = (graphqlFetch: GraphQLFetch) => ({
+  self: null,
+  parameters: {
+    graphqlStore: createGraphQLStore(),
+    graphqlFetch,
+    variables: [],
+  },
+});
 
 test('an Option in a variable of a GraphQL request is its value or null', () => {
   const graphqlFetch = vi.fn(async () => ({ data: {} }));
@@ -15,8 +44,6 @@ test('an Option in a variable of a GraphQL request is its value or null', () => 
   ];
   sendRequest(
     '',
-    'Query',
-    'Query',
     [],
   )({
     self: null,
@@ -25,60 +52,128 @@ test('an Option in a variable of a GraphQL request is its value or null', () => 
   expect(graphqlFetch).toHaveBeenCalledWith('', { v0: null, v1: ['a'] });
 });
 
-test('the errors of a GraphQL response are the error of the fields that wait for it', async () => {
-  const graphqlStore = createGraphQLStore();
-  const { promise } = graphqlStore.cell('Query', null, 'name', {}).getUnsafe();
-  sendName({
-    self: null,
-    parameters: {
-      graphqlStore,
-      graphqlFetch: async () => ({ data: null, errors: ['No name.'] }),
-      variables: [],
-    },
-  });
-  await expect(promise).rejects.toMatchObject({ cause: ['No name.'] });
+test('a value from the response of another request wakes a field', async () => {
+  const input = inputOf(async () => ({ data: { name: 'Mimi' } }));
+  const { parameters } = input;
+  const graphqlFetch = () => new Promise(() => {});
+  sendName({ self: null, parameters: { ...parameters, graphqlFetch } });
+  const { promise } = readName(input);
+  sendName(input);
+  expect(await promise).toBe('Mimi');
+  expect(parameters.graphqlStore.subscriptions.size).toBe(0);
 });
 
-test('the fields of an object that the server no longer has get an error', async () => {
-  const graphqlStore = createGraphQLStore();
-  const { promise } = graphqlStore.cell('Pet', '1', 'name', {}).getUnsafe();
-  sendRequest('', 'Node', 'Pet', [
-    { ...selection, responseKey: 'name', field: 'name' },
-  ])({
-    self: { id: '1' },
-    parameters: {
-      graphqlStore,
-      graphqlFetch: async () => ({ data: { node: null } }),
-      variables: [],
-    },
-  });
-  await expect(promise).rejects.toThrow('The server has no Pet with the ID 1.');
+test('a field without a value fails with the request of its own plan', async () => {
+  const input = inputOf(() => Promise.reject(new Error('No server.')));
+  sendName(input);
+  // A linked client field runs a plan with another request in between.
+  const { parameters } = input;
+  const graphqlFetch = () => new Promise(() => {});
+  sendName({ self: null, parameters: { ...parameters, graphqlFetch } });
+  endRequest(input);
+  const { promise } = readName(input);
+  endRequest(input);
+  await expect(promise).rejects.toThrow('No server.');
 });
 
-test('a field with the error of a GraphQL request waits for the next request', async () => {
-  const graphqlStore = createGraphQLStore();
-  const cell = graphqlStore.cell('Query', null, 'name', {});
-  cell.writeError('No name.');
-  sendName({
-    self: null,
-    parameters: {
-      graphqlStore,
-      graphqlFetch: () => new Promise(() => {}),
-      variables: [],
-    },
-  });
-  expect(cell.getUnsafe().result).toBeNull();
+test('a field of an object from the response of another request fails with the request of its own page', async () => {
+  const input = inputOf(async () => ({
+    data: { pet: { id: '3', name: 'Mimi' } },
+  }));
+  const { parameters } = input;
+  let fail = () => {};
+  const graphqlFetch = () =>
+    new Promise((_, reject) => {
+      fail = () => reject(new Error('No server.'));
+    });
+  sendPet({ self: null, parameters: { ...parameters, graphqlFetch } });
+  const readEmail = readScalar('Pet', 'email', [], value<string>);
+  const [email] = readLink(
+    'Query',
+    'pet',
+    [],
+    record,
+  )(input).mergedSelectionSet(({ id }) => [
+    readEmail({ ...input, self: id }),
+    () => {},
+  ]);
+  endRequest(input);
+  sendPet(input);
+  endRequest(input);
+  const { promise } = await email.promise;
+  fail();
+  await expect(promise).rejects.toThrow('No server.');
+  expect(parameters.graphqlStore.subscriptions.size).toBe(0);
 });
 
-test('a GraphQL response that arrives after the cleanup is not written', async () => {
-  const graphqlStore = createGraphQLStore();
-  const response = Promise.resolve({ data: { name: 'Mimi' } });
-  const [, cleanup] = sendName({
-    self: null,
-    parameters: { graphqlStore, graphqlFetch: () => response, variables: [] },
+test('a field that the GraphQL response lacks is null', async () => {
+  const input = inputOf(async () => ({ data: {} }));
+  sendName(input);
+  expect(await readName(input).promise).toBeNull();
+});
+
+test('a GraphQL response with errors is the cause of the error of the fields that wait for it', async () => {
+  const response = { data: null, errors: ['No name.'] };
+  const input = inputOf(async () => response);
+  sendName(input);
+  await expect(readName(input).promise).rejects.toMatchObject({
+    message: 'Network response had errors',
+    cause: response,
   });
+});
+
+test('a field without a value fails if the server no longer has its object', async () => {
+  const input = inputOf(async () => ({ data: { node____id___v_id: null } }));
+  sendRequest('', [
+    {
+      kind: 'Linked',
+      fieldName: 'node',
+      arguments: [['id', 'id']],
+      concreteType: 'Pet',
+      selections: [name],
+    },
+  ])({ ...input, self: { id: '3' } });
+  const readPetName = readScalar('Pet', 'name', [], value<string>);
+  const { promise } = readPetName({ ...input, self: '3' });
+  await expect(promise).rejects.toThrow('The server has no Pet with the ID 3.');
+});
+
+test('a field stops waiting if the cleanup ran before the GraphQL response', async () => {
+  const input = inputOf(async () => ({ data: { name: 'Mimi' } }));
+  const [, cleanup] = sendName(input);
+  const { promise } = readName(input);
   cleanup();
-  await new Promise((resolve) => setTimeout(resolve));
-  const { result } = graphqlStore.cell('Query', null, 'name', {}).getUnsafe();
-  expect(result).toBeNull();
+  await expect(promise).rejects.toThrow(
+    'The cleanup ran before the GraphQL response arrived.',
+  );
+  expect(input.parameters.graphqlStore.subscriptions.size).toBe(0);
+});
+
+test('a field stays suspended if the GraphQL response has another object in its place', async () => {
+  const input = inputOf(
+    vi
+      .fn<GraphQLFetch>()
+      .mockResolvedValueOnce({ data: { pet: { id: '4', name: 'Kiki' } } })
+      .mockResolvedValueOnce({ data: { pet: { id: '3', name: 'Mimi' } } }),
+  );
+  const { graphqlStore } = input.parameters;
+  const root = getOrInsertRecord(graphqlStore, {
+    __link: '__ROOT',
+    __typename: 'Query',
+  });
+  root['pet'] = { __link: '3', __typename: 'Pet' };
+  sendPet(input);
+  const readPetName = readScalar('Pet', 'name', [], value<string>);
+  const [petName] = readLink(
+    'Query',
+    'pet',
+    [],
+    record,
+  )(input).mergedSelectionSet(({ id }) => [
+    readPetName({ ...input, self: id }),
+    () => {},
+  ]);
+  await graphqlStore.requests[0];
+  sendPet(input);
+  expect(await readPromise(petName).promise).toBe('Mimi');
 });

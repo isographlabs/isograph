@@ -1,5 +1,10 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
+import type {
+  NestedPlan,
+  ReadonlyCell,
+  SelectionName,
+  ValueIndex,
+} from '@isograph/runtime';
 import {
   execute,
   readFields,
@@ -16,7 +21,8 @@ import {
   Pet$tagline as Pet__tagline__resolver,
 } from '../../plugins/graphql/Pet$fields';
 import { Query$viewer as Root__viewer__resolver } from '../../plugins/graphql/Query$fields';
-import { request } from '../../plugins/graphql/requests/Query_19b591f11be7ca56';
+import { endRequest } from '../../plugins/graphql/fetch';
+import { request } from '../../plugins/graphql/requests/Query_0f0028964ce0d9ae';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -76,6 +82,37 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         {
           alias: 'viewer' as SelectionName,
           valueIndex: 1 as ValueIndex,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: endRequest,
+      selfKey: null,
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: (input: {
+        readonly data: ReadonlyCell<{
+          readonly value: unknown;
+        }>;
+      }) => input.data.getUnsafe().value,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'value' as SelectionName,
+          valueIndex: 2 as ValueIndex,
         },
       ],
     },

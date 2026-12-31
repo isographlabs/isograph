@@ -116,13 +116,13 @@ export const HomePage = iso(`
   }
 `)(({ data }) => () => {
   const { viewer, pet } = useCell(data);
-  const pets = readPromise(useCell(readPromise(useCell(viewer)).pets));
-  const found = readPromise(useCell(pet)).Some;
+  const pets = readPromise(readPromise(viewer).pets);
+  const found = readPromise(pet).Some;
   return <main>{pets.map(({ id, PetCard }) => <PetCard key={id} />)}{found != null && <found.PetCard />}</main>;
 });
 ```
 
-- The value of each field is a cell of a promise wrapper, for a link and for a scalar, because each waits for its value in the store and can get another one later (see [graphql-store.md](graphql-store.md)).
+- The value of each field is a promise wrapper, for a link and for a scalar, because each can wait for the response. It does not change after that (see [graphql-store.md](graphql-store.md)).
 - `pets` has no selection set, so its promise wrapper contains a `ReadonlyArray<Pet>`, and the type `Pet` has only `id`.
 - The function of an author's field receives the ID as `self`. It selects what it needs, as `PetCard` does.
 

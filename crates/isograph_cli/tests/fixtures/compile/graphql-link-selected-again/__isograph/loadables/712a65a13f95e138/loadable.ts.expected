@@ -1,6 +1,7 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type {
   NestedPlan,
+  ReadonlyCell,
   SelectionName,
   ValueIndex,
   VariableIndex,
@@ -13,10 +14,16 @@ import {
   Pet$name as Pet__name__resolver,
 } from '../../plugins/graphql/Pet$fields';
 import { Query$pet as Root__pet__resolver } from '../../plugins/graphql/Query$fields';
-import { request as $request } from '../../plugins/graphql/requests/Query_56dd862c1de6e3fc';
-import { request } from '../../plugins/graphql/requests/Query_6b0ab6f3c02db3bc';
+import { endRequest } from '../../plugins/graphql/fetch';
+import { request as $request } from '../../plugins/graphql/requests/Query_553a4757b89d8d61';
+import { request } from '../../plugins/graphql/requests/Query_e63f6e4929a4efc6';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
+type Type0 = {
+  readonly data: ReadonlyCell<{
+    readonly value: unknown;
+  }>;
+};
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
@@ -109,6 +116,33 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         },
       ],
     },
+    {
+      kind: 'ConstructOpaqueField',
+      field: endRequest,
+      selfKey: null,
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: (input: Type0) => input.data.getUnsafe().value,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'value' as SelectionName,
+          valueIndex: 3 as ValueIndex,
+        },
+      ],
+    },
   ],
   selectionSets: [
     readFields([
@@ -178,6 +212,33 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       ],
       data: null,
       nested: getRecordPlan3,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: endRequest,
+      selfKey: null,
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: (input: Type0) => input.data.getUnsafe().value,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'value' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+      ],
     },
   ],
   selectionSets: [

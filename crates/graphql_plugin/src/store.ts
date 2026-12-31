@@ -1,245 +1,262 @@
 import { joinCleanupsOfArray } from '@isograph/disposable-types';
 import {
-  type Cell,
   mapPromiseWrapper,
   type PromiseWrapper,
-  type ReadonlyCell,
-  type Result,
   transpose,
+  wrapPromise,
   wrapResolvedValue,
 } from '@isograph/runtime';
 import type { Option } from '../../types';
 
-/** The value is pending until the first write. */
-type StoreCell = ReadonlyCell<PromiseWrapper<unknown>> & {
-  readonly write: (value: unknown) => void;
-  /**
-   * If the value is pending, each reader throws `error` until the next `write`
-   * or `clearError`.
-   */
-  readonly writeError: (error: unknown) => void;
-  /** The value is pending again if the cell has an error. */
-  readonly clearError: () => void;
+/** The ID of an object. It is `__ROOT` for the query type. */
+export type DataId = string;
+
+/** The type and the ID of an object. */
+export type StoreLink = {
+  readonly __link: DataId;
+  readonly __typename: string;
 };
+
+/**
+ * A value for each field with its arguments, such as `pet____id___"3"`. It is
+ * the one in the response, but an object is a `StoreLink`.
+ */
+type StoreRecord = { [parentRecordKey: string]: unknown };
 
 export type GraphQLStore = {
+  readonly data: { [typename: string]: { [id: DataId]: StoreRecord } };
+  /** The fields that wait for a value of a record. */
+  readonly subscriptions: Set<{
+    readonly link: StoreLink;
+    readonly callback: () => void;
+  }>;
   /**
-   * The value of `field` on the object of `type` with this ID, or on the query
-   * type when `id` is `null`. `args` has the arguments of the field in the
-   * order of the schema. The value is the one in a response, but an object is
-   * its ID.
+   * The requests of the plans that run now. The last one is the innermost. A
+   * field that waits fails with it.
    */
-  readonly cell: (
-    type: string,
-    id: string | null,
-    field: string,
-    args: { readonly [argument: string]: unknown },
-  ) => StoreCell;
+  readonly requests: Array<Promise<void>>;
 };
 
-function createCell<T>(initial: T): Cell<T> {
-  let current = initial;
-  const listeners = new Set<(value: T) => void>();
-  return {
-    getUnsafe: () => current,
-    set: (next) => {
-      current = next;
-      listeners.forEach((onChange) => onChange(next));
-    },
-    subscribe: (onChange) => {
-      listeners.add(onChange);
-      return [current, () => listeners.delete(onChange)];
-    },
+/** The IDs of the records that a response has, for each type. */
+export type EncounteredIds = Map<string, Set<DataId>>;
+
+export const ROOT_ID = '__ROOT';
+
+// An ID comes from the server and can be `constructor` or `__proto__`. An
+// object without a prototype has no value for them.
+export const createGraphQLStore = (): GraphQLStore => ({
+  data: Object.create(null),
+  subscriptions: new Set(),
+  requests: [],
+});
+
+export function getOrInsertRecord(
+  mutableStore: GraphQLStore,
+  { __link, __typename }: StoreLink,
+): StoreRecord {
+  const recordsById = (mutableStore.data[__typename] ??= Object.create(null));
+  return (recordsById[__link] ??= Object.create(null));
+}
+
+function subscribeToAnyChangesToRecord(
+  { subscriptions: mutableSubscriptions }: GraphQLStore,
+  link: StoreLink,
+  callback: () => void,
+): () => void {
+  const subscription = { link, callback };
+  mutableSubscriptions.add(subscription);
+  return () => {
+    mutableSubscriptions.delete(subscription);
   };
 }
 
-function createPending() {
-  let resolve: (value: unknown) => void = () => {};
-  let reject: (error: unknown) => void = () => {};
-  const wrapper: {
-    readonly promise: Promise<unknown>;
-    result: Result<unknown, unknown> | null;
-  } = {
-    promise: new Promise((resolvePromise, rejectPromise) => {
-      resolve = resolvePromise;
-      reject = rejectPromise;
-    }),
-    result: null,
-  };
-  // An error that nobody reads is not an unhandled rejection.
-  wrapper.promise.catch(() => {});
-  return { wrapper, resolve, reject };
+export function callSubscriptions(
+  { subscriptions }: GraphQLStore,
+  encounteredIds: EncounteredIds,
+): void {
+  subscriptions.forEach(({ link, callback }) => {
+    if (encounteredIds.get(link.__typename)?.has(link.__link) === true) {
+      callback();
+    }
+  });
 }
 
-function createStoreCell(): StoreCell {
-  let last = createPending();
-  const { getUnsafe, set, subscribe } = createCell<PromiseWrapper<unknown>>(
-    last.wrapper,
+/** GraphQL has `null` or the value itself where iso has an `Option`. */
+export function graphqlValue(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(graphqlValue);
+  }
+  return typeof value === 'object' && value != null && 'value' in value
+    ? graphqlValue(value.value)
+    : value;
+}
+
+/** `args` are in the order of the schema. */
+export const getParentRecordKey = (
+  field: string,
+  args: ReadonlyArray<readonly [name: string, value: unknown]>,
+): string =>
+  args.reduce(
+    (key, [name, value]) =>
+      `${key}____${name}___${JSON.stringify(graphqlValue(value))}`,
+    field,
   );
-  return {
-    getUnsafe,
-    subscribe,
-    write: (value) => {
-      const { wrapper, resolve } = last;
-      if (wrapper.result == null) {
-        // The promise tells the readers, so the cell keeps this wrapper.
-        wrapper.result = { kind: 'Ok', value };
-        resolve(value);
-      } else {
-        const next = wrapResolvedValue(value);
-        const { result } = getUnsafe();
-        if (JSON.stringify(next.result) !== JSON.stringify(result)) {
-          set(next);
-        }
-      }
-    },
-    writeError: (error) => {
-      const { wrapper, reject } = last;
-      if (wrapper.result == null) {
-        wrapper.result = { kind: 'Err', error };
-        reject(error);
-      }
-    },
-    clearError: () => {
-      if (getUnsafe().result?.kind === 'Err') {
-        last = createPending();
-        set(last.wrapper);
-      }
-    },
-  };
-}
-
-export function createGraphQLStore(): GraphQLStore {
-  const cells = new Map<string, StoreCell>();
-  return {
-    cell: (type, id, field, args) => {
-      const key = JSON.stringify([type, id, field, args]);
-      const cell = cells.get(key) ?? createStoreCell();
-      cells.set(key, cell);
-      return cell;
-    },
-  };
-}
 
 type Input = {
-  readonly self: string | null;
+  readonly self: DataId | null;
   readonly parameters: {
     readonly graphqlStore: GraphQLStore;
     readonly [argument: string]: unknown;
   };
 };
 
-const cellOf = (
+/**
+ * The value of a field in the store. If there is none, the promise waits until
+ * a response has it, and rejects if the innermost request fails.
+ */
+function read<V>(
   type: string,
   field: string,
-  { self, parameters: { graphqlStore, ...args } }: Input,
-) => graphqlStore.cell(type, self, field, args);
+  argumentNames: ReadonlyArray<string>,
+  { self, parameters }: Input,
+): PromiseWrapper<V> {
+  const { graphqlStore: mutableStore } = parameters;
+  const link = { __link: self ?? ROOT_ID, __typename: type };
+  const key = getParentRecordKey(
+    field,
+    argumentNames.map((name) => [name, parameters[name]]),
+  );
+  const lookUp = () =>
+    mutableStore.data[type]?.[link.__link]?.[key] as V | undefined;
+  const value = lookUp();
+  if (value !== undefined) {
+    return wrapResolvedValue(value);
+  }
+  return wrapPromise(
+    new Promise<V>((resolve, reject) => {
+      const unsubscribe = subscribeToAnyChangesToRecord(
+        mutableStore,
+        link,
+        () => {
+          const value = lookUp();
+          if (value !== undefined) {
+            unsubscribe();
+            resolve(value);
+          }
+        },
+      );
+      mutableStore.requests.at(-1)?.catch((error: unknown) => {
+        unsubscribe();
+        reject(error);
+      });
+    }),
+  );
+}
 
-/** Makes the value that a reader receives from the one in the store. */
-type Convert<T> = (value: unknown) => T;
+export const value = <T>(value: T) => value;
 
-export const value = <T>(value: unknown) => value as T;
-
-/** The store has the ID of an object. */
-export const record = <R extends { readonly id: string }>(id: unknown) =>
-  ({ id }) as R;
+export const record = <R extends { readonly id: DataId }>(link: StoreLink) =>
+  ({ id: link.__link }) as R;
 
 export const list =
-  <T>(convert: Convert<T>): Convert<ReadonlyArray<T>> =>
-  (value) =>
-    (value as ReadonlyArray<unknown>).map(convert);
+  <V, T>(convert: (value: V) => T) =>
+  (values: ReadonlyArray<V>): ReadonlyArray<T> =>
+    values.map(convert);
 
 export const option =
-  <T>(convert: Convert<T>): Convert<Option<T>> =>
-  (value) =>
+  <V, T>(convert: (value: V) => T) =>
+  (value: V | null): Option<T> =>
     (value == null
       ? { kind: 'Option.None', value: null }
       : { kind: 'Option.Some', value: convert(value) }) as Option<T>;
 
 /**
- * `getUnsafe` returns the same result until `cell` changes, as React requires.
+ * The function of a field that contains no object. `convert` makes the value
+ * that a reader receives from the one in the store.
  */
-function mapCell<T, U>(
-  cell: ReadonlyCell<PromiseWrapper<T>>,
-  f: (value: T) => U,
-): ReadonlyCell<PromiseWrapper<U>> {
-  let last: readonly [PromiseWrapper<T>, PromiseWrapper<U>] | null = null;
-  const map = (wrapper: PromiseWrapper<T>) => {
-    if (last?.[0] !== wrapper) {
-      last = [wrapper, mapPromiseWrapper(wrapper, f)];
-    }
-    return last[1];
-  };
-  return {
-    getUnsafe: () => map(cell.getUnsafe()),
-    subscribe: (onChange) => {
-      const [current, cleanup] = cell.subscribe((next) => onChange(map(next)));
-      return [map(current), cleanup];
-    },
-  };
-}
+export const readScalar =
+  <V, T>(
+    type: string,
+    field: string,
+    argumentNames: ReadonlyArray<string>,
+    convert: (value: V) => T,
+  ) =>
+  (input: Input) =>
+    mapPromiseWrapper(read<V>(type, field, argumentNames, input), convert);
 
 /**
- * The cell holds what `construct` returned for the latest value of `cell`. Each
- * later value is constructed before the previous one is disposed.
+ * `construct` with the request that is the innermost one now. The value of a
+ * link can come from another request after the plan ended, and the fields below
+ * the link fail with the request of their own plan. If `construct` throws, the
+ * requests that it added are removed too.
  */
-function constructLatest<C>(
-  cell: StoreCell,
-  construct: (value: unknown) => readonly [C, () => void],
-) {
-  const constructWrapper = (value: PromiseWrapper<unknown>) =>
-    transpose(mapPromiseWrapper(value, construct));
-  const [value, unsubscribe] = cell.subscribe((value) => {
-    const disposePrevious = dispose;
-    [current, dispose] = constructWrapper(value);
-    constructed.set(current);
-    disposePrevious();
-  });
-  let [current, dispose] = constructWrapper(value);
-  const constructed = createCell(current);
-  return [
-    constructed,
-    () => {
-      unsubscribe();
-      dispose();
-    },
-  ] as const;
+function withInnermostRequest<V, C>(
+  { requests: mutableRequests }: GraphQLStore,
+  construct: (value: V) => C,
+): (value: V) => C {
+  const request = mutableRequests.at(-1);
+  if (request === undefined) {
+    return construct;
+  }
+  return (value) => {
+    const { length } = mutableRequests;
+    mutableRequests.push(request);
+    try {
+      return construct(value);
+    } finally {
+      mutableRequests.length = length;
+    }
+  };
 }
-
-/** The function of a field that contains no object. */
-export const readScalar =
-  <T>(type: string, field: string, convert: Convert<T>) =>
-  (input: Input) =>
-    mapCell(cellOf(type, field, input), convert);
 
 /** The function of a field that is one object. */
 export const readLink =
-  <R>(type: string, field: string, convert: Convert<R>) =>
+  <L extends StoreLink | null, R>(
+    type: string,
+    field: string,
+    argumentNames: ReadonlyArray<string>,
+    convert: (link: L) => R,
+  ) =>
   (input: Input) => ({
     mergedSelectionSet: <C>(
       construct: (record: R) => readonly [C, () => void],
     ) =>
-      constructLatest(cellOf(type, field, input), (id) =>
-        construct(convert(id)),
+      transpose(
+        mapPromiseWrapper(
+          read<L>(type, field, argumentNames, input),
+          withInnermostRequest(input.parameters.graphqlStore, (link) =>
+            construct(convert(link)),
+          ),
+        ),
       ),
     readerSelectionSet: <C, T>(
-      constructed: ReadonlyCell<PromiseWrapper<C>>,
-      read: (record: C) => T,
-    ) => mapCell(constructed, read),
+      constructed: PromiseWrapper<C>,
+      readRecord: (record: C) => T,
+    ) => mapPromiseWrapper(constructed, readRecord),
   });
 
 /** The function of a field that is a list of objects. */
 export const readLinks =
-  <R>(type: string, field: string, convert: Convert<R>) =>
+  <R>(
+    type: string,
+    field: string,
+    argumentNames: ReadonlyArray<string>,
+    convert: (link: StoreLink) => R,
+  ) =>
   (input: Input) => ({
     mergedSelectionSet: <C>(
       construct: (record: R) => readonly [C, () => void],
     ) =>
-      constructLatest(cellOf(type, field, input), (ids) =>
-        joinCleanupsOfArray(list(convert)(ids).map(construct)),
+      transpose(
+        mapPromiseWrapper(
+          read<ReadonlyArray<StoreLink>>(type, field, argumentNames, input),
+          withInnermostRequest(input.parameters.graphqlStore, (links) =>
+            joinCleanupsOfArray(links.map((link) => construct(convert(link)))),
+          ),
+        ),
       ),
     readerSelectionSet: <C, T>(
-      constructed: ReadonlyCell<PromiseWrapper<ReadonlyArray<C>>>,
-      read: (record: C) => T,
-    ) => mapCell(constructed, (records) => records.map(read)),
+      constructed: PromiseWrapper<ReadonlyArray<C>>,
+      readRecord: (record: C) => T,
+    ) => mapPromiseWrapper(constructed, (records) => records.map(readRecord)),
   });

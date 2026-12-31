@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use common_lang_types::{DiagnosticResult, EntityName, SelectableName, VariableName};
+use intern::string_key::Intern;
 use iso_types::ROOT;
 use isograph_compiler::{
     ArgumentValue, ClientId, CompilationProfile, ExecutionPlanStep, FieldOwner, IsographDb,
@@ -8,25 +9,24 @@ use isograph_compiler::{
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::{ErrClone, Postfix};
-use serde::Serialize;
 use serde_json::json;
 use typescript_artifacts::TypeScriptArtifact;
 
-use crate::schema::{GraphQLType, is_node, query_type};
+use crate::schema::{GraphQLType, is_node, name_in_store, query_type};
 use crate::{GraphQLConfig, defined_field, linked_object};
 
 /// The fields of one object that the plan of a `fn` constructs.
 #[derive(Debug)]
 pub(crate) struct Request {
     root: RequestRoot,
-    /// The type of the object.
+    /// The name of the type of the object in the store.
     object: EntityName,
     pub(crate) variables: Vec<RequestVariable>,
     selections: Selections,
 }
 
 /// The object whose fields a request has.
-#[derive(Clone, Copy, Debug, strum::Display)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum RequestRoot {
     /// The query type.
     Query,
@@ -43,7 +43,7 @@ pub(crate) struct RequestVariable {
 
 /// The position in `Request::variables`. The text of the request has `$v0` for
 /// the first variable.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, derive_more::Display)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, derive_more::Display)]
 #[display("v{_0}")]
 struct VariableIndex(usize);
 
@@ -60,6 +60,7 @@ struct SelectedField {
 /// What a link selects on the objects that it leads to.
 #[derive(Debug)]
 struct LinkedSelections {
+    /// The name of the type of these objects in the store.
     object: EntityName,
     selections: Selections,
 }
@@ -71,9 +72,9 @@ impl Request {
             RequestRoot::Node => (
                 "$id: ID!".to_owned().wrap_some(),
                 format!(
-                    "node(id: $id) {{ ... on {} {} }}",
+                    "{{ node____id___v_id: node(id: $id) {{ ... on {} {} }} }}",
                     self.object,
-                    self.selections.text_with_id()
+                    self.selections.text()
                 ),
             ),
         };
@@ -90,18 +91,18 @@ impl Request {
         } else {
             format!("({variables}) ")
         };
-        format!("query {variables}{{ {selections} }}")
+        format!("query {variables}{selections}")
     }
 
     /// The file that exports `request`, the function that sends this request.
     pub(crate) fn file(&self) -> PluginFile<TypeScriptHostLanguage> {
         let text = serde_json::Value::from(self.text());
-        let Self { root, object, .. } = self;
-        let selections = self.selections.written();
+        let object = self.object;
+        let normalization_ast = self.normalization_ast();
         let content = format!(
             "import {{ sendRequest }} from '../fetch';
 
-export const request = sendRequest({text}, '{root}', '{object}', {selections:#});
+export const request = sendRequest({text}, {normalization_ast:#});
 "
         );
         PluginFile::hashed(
@@ -109,45 +110,72 @@ export const request = sendRequest({text}, '{root}', '{object}', {selections:#})
             TypeScriptArtifact(content),
         )
     }
+
+    /// The `NormalizationAstNodes` of `fetch.ts` for the query type.
+    fn normalization_ast(&self) -> serde_json::Value {
+        let selections = self.selections.normalization_ast();
+        match self.root {
+            RequestRoot::Query => selections,
+            RequestRoot::Node => json!([{
+                "kind": "Linked",
+                "fieldName": "node",
+                "arguments": [["id", "id"]],
+                "concreteType": self.object,
+                "selections": selections,
+            }]),
+        }
+    }
 }
 
 impl Selections {
+    /// Adds `id`, which is the key of an object in the store.
+    fn insert_id(&mut self) {
+        let id = SelectedField {
+            name: "id".intern().to(),
+            arguments: Vec::new(),
+        };
+        self.0.insert(id, None);
+    }
+
+    /// A selection set, such as `{ id name }`.
     fn text(&self) -> String {
-        self.0
+        let selections = self
+            .0
             .iter()
             .map(|(field, link)| {
                 let link = link
                     .as_ref()
-                    .map_or_default(|link| format!(" {}", link.selections.text_with_id()));
+                    .map_or_default(|link| format!(" {}", link.selections.text()));
                 format!("{}{link}", field.text())
             })
             .collect::<Vec<_>>()
-            .join(" ")
+            .join(" ");
+        format!("{{ {selections} }}")
     }
 
-    /// The selection set of an object that has an ID.
-    fn text_with_id(&self) -> String {
-        let selections = self.text();
-        if selections.is_empty() {
-            "{ id }".to_owned()
-        } else {
-            format!("{{ id {selections} }}")
-        }
-    }
-
-    /// The `Selection`s of `fetch.ts`.
-    fn written(&self) -> serde_json::Value {
+    /// The `NormalizationAstNodes` of `fetch.ts`.
+    fn normalization_ast(&self) -> serde_json::Value {
         self.0
             .iter()
-            .map(|(field, link)| {
-                json!({
-                    "responseKey": field.response_key(),
-                    "field": field.name,
-                    "args": field.arguments,
-                    "link": link.as_ref().map(|link| {
-                        json!({ "type": link.object, "selections": link.selections.written() })
+            .map(|(SelectedField { name, arguments }, link)| {
+                let arguments = arguments
+                    .iter()
+                    .map(|(name, variable)| (name, variable.to_string()))
+                    .collect::<Vec<_>>();
+                match link {
+                    None => json!({
+                        "kind": "Scalar",
+                        "fieldName": name,
+                        "arguments": arguments,
                     }),
-                })
+                    Some(LinkedSelections { object, selections }) => json!({
+                        "kind": "Linked",
+                        "fieldName": name,
+                        "arguments": arguments,
+                        "concreteType": object,
+                        "selections": selections.normalization_ast(),
+                    }),
+                }
             })
             .collect()
     }
@@ -155,11 +183,16 @@ impl Selections {
 
 impl SelectedField {
     /// Two selections of a field with different arguments need two keys.
+    /// `getNetworkResponseKey` of `fetch.ts` returns the same key.
     fn response_key(&self) -> String {
         std::iter::once(self.name.to_string())
-            .chain(self.arguments.iter().map(|(_, index)| index.to_string()))
+            .chain(
+                self.arguments
+                    .iter()
+                    .map(|(name, variable)| format!("{name}___v_{variable}")),
+            )
             .collect::<Vec<_>>()
-            .join("__")
+            .join("____")
     }
 
     fn text(&self) -> String {
@@ -190,7 +223,8 @@ pub(crate) fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHost
     let (entity, object, plan_count) = match request_root {
         RequestRoot::Query => {
             let query_type = query_type(db, client, config).dereference();
-            (*ROOT, query_type, plans.len())
+            let name = name_in_store(db, client, config, query_type);
+            (*ROOT, name, plans.len())
         }
         RequestRoot::Node => {
             let entity = record_entity(db, client, plans[0].reference())?
@@ -212,15 +246,21 @@ pub(crate) fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHost
     let mut selections = Selections::default();
     (0..plan_count)
         .try_for_each(|index| builder.select(entity, PlanIndex(index), &mut selections))?;
-    (!selections.0.is_empty())
-        .to_option()
-        .map(|()| Request {
-            root: request_root,
-            object,
-            variables: builder.variables,
-            selections,
-        })
-        .wrap_ok()
+    if selections.0.is_empty() {
+        return None.wrap_ok();
+    }
+    match request_root {
+        RequestRoot::Query => {}
+        RequestRoot::Node => selections.insert_id(),
+    }
+    Request {
+        root: request_root,
+        object,
+        variables: builder.variables,
+        selections,
+    }
+    .wrap_some()
+    .wrap_ok()
 }
 
 /// The entity of the record of `plan`. Each field of a record is on its entity
@@ -301,7 +341,11 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         let Some((_, field)) = defined_field(db, client.dereference(), config, entity, name) else {
             return ().wrap_ok();
         };
-        let link = linked_object(db, client.dereference(), config, field.type_.reference());
+        let linked = linked_object(db, client.dereference(), config, field.type_.reference());
+        let link = linked.map(|object| LinkedSelections {
+            object: name_in_store(db, client.dereference(), config, object),
+            selections: Selections::default(),
+        });
         let arguments = field
             .arguments
             .iter()
@@ -316,14 +360,12 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         let selected = mutable_selections
             .0
             .entry(SelectedField { name, arguments })
-            .or_insert_with(|| {
-                link.map(|object| LinkedSelections {
-                    object,
-                    selections: Selections::default(),
-                })
-            });
-        if let (Some(link), Some(nested)) = (selected, nested) {
-            self.select(link.object, nested, &mut link.selections)?;
+            .or_insert(link);
+        if let (Some(object), Some(link)) = (linked, selected) {
+            link.selections.insert_id();
+            if let Some(nested) = nested {
+                self.select(object, nested, &mut link.selections)?;
+            }
         }
         ().wrap_ok()
     }
@@ -389,8 +431,8 @@ iso(`fn() => Page`);
         assert_eq!(
             texts(source),
             ["query ($v0: ID!, $v1: ID!) { \
-              pet__v0: pet(id: $v0) { id friend { id } name } \
-              pet__v1: pet(id: $v1) { id name } }"]
+              pet____id___v_v0: pet(id: $v0) { friend { id } id name } \
+              pet____id___v_v1: pet(id: $v1) { id name } }"]
         );
     }
 
@@ -406,8 +448,8 @@ iso(`fn() => Page`);
         assert_eq!(
             texts(source),
             [
-                "query ($v0: ID!) { pet__v0: pet(id: $v0) { id friend { id } } }",
-                "query ($v0: ID!) { pet__v0: pet(id: $v0) { id name } }",
+                "query ($v0: ID!) { pet____id___v_v0: pet(id: $v0) { friend { id } id } }",
+                "query ($v0: ID!) { pet____id___v_v0: pet(id: $v0) { id name } }",
             ]
         );
     }
@@ -421,7 +463,7 @@ iso(`fn() => Page`);
 "#;
         assert_eq!(
             texts(source),
-            ["query ($v0: ID!) { pet__v0: pet(id: $v0) { id name } }"]
+            ["query ($v0: ID!) { pet____id___v_v0: pet(id: $v0) { id name } }"]
         );
     }
 }

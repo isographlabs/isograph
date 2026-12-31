@@ -848,8 +848,10 @@ pub trait Plugin<THostLanguage: HostLanguage>: Debug + Sync {
     }
 
     /// Adds steps to what a `fn` runs, and returns the generated files that the
-    /// steps need. The plugin `graphql` adds a step that sends the request of a
-    /// page before the fields of the page are constructed.
+    /// steps need. The plugin `graphql` adds two steps for each request. The
+    /// first one sends the request before the fields of the page are
+    /// constructed. The second one runs after them, so that a field that is
+    /// constructed later does not fail with this request.
     ///
     /// A `fn` runs a plan, which is a list of steps, and most steps construct
     /// one field. If a field leads to records, such as `Root.pet to Pet`, these

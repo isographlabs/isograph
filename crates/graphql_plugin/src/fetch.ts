@@ -1,4 +1,14 @@
-import type { GraphQLStore } from './store';
+import {
+  callSubscriptions,
+  type DataId,
+  type EncounteredIds,
+  getOrInsertRecord,
+  getParentRecordKey,
+  type GraphQLStore,
+  graphqlValue,
+  ROOT_ID,
+  type StoreLink,
+} from './store';
 
 /**
  * Sends a request and returns the body of the response, an object with `data`
@@ -6,26 +16,112 @@ import type { GraphQLStore } from './store';
  */
 export type GraphQLFetch = (
   text: string,
-  variables: { readonly [name: string]: unknown },
+  variables: Variables,
 ) => Promise<unknown>;
 
-type ResponseBody = {
-  readonly data: ResponseObject;
+type NetworkResponse = {
+  readonly data?: NetworkResponseObject | null;
   readonly errors?: unknown;
 };
 
-type ResponseObject = { readonly [responseKey: string]: unknown };
-
-type Selection = {
-  readonly responseKey: string;
-  readonly field: string;
-  /** Each argument with the position of its value in the variables. */
-  readonly args: ReadonlyArray<readonly [string, number]>;
-  readonly link: {
-    readonly type: string;
-    readonly selections: ReadonlyArray<Selection>;
-  } | null;
+type NetworkResponseObject = {
+  readonly id: DataId;
+  readonly [networkResponseKey: string]: unknown;
 };
+
+/** The value of a field that is an object or a list of objects. */
+type LinkedNetworkResponse =
+  | NetworkResponseObject
+  | ReadonlyArray<NetworkResponseObject>
+  | null
+  | undefined;
+
+type NormalizationAstNode = NormalizationScalarField | NormalizationLinkedField;
+
+type NormalizationAstNodes = ReadonlyArray<NormalizationAstNode>;
+
+type NormalizationScalarField = {
+  readonly kind: 'Scalar';
+  readonly fieldName: string;
+  readonly arguments: Arguments;
+};
+
+type NormalizationLinkedField = {
+  readonly kind: 'Linked';
+  readonly fieldName: string;
+  readonly arguments: Arguments;
+  readonly concreteType: string;
+  readonly selections: NormalizationAstNodes;
+};
+
+/** Each argument with the name of its variable. */
+type Arguments = ReadonlyArray<readonly [name: string, variable: string]>;
+
+type Variables = { readonly [name: string]: unknown };
+
+const getNetworkResponseKey = ({
+  fieldName,
+  arguments: args,
+}: NormalizationAstNode) =>
+  [
+    fieldName,
+    ...args.map(([name, variable]) => `${name}___v_${variable}`),
+  ].join('____');
+
+const isArray = (value: unknown): value is ReadonlyArray<unknown> =>
+  Array.isArray(value);
+
+/**
+ * Writes the fields of the object `parent` into the store, and adds each object
+ * that it writes to `mutableEncounteredIds`.
+ */
+function normalize(
+  mutableStore: GraphQLStore,
+  normalizationAst: NormalizationAstNodes,
+  networkResponse: NetworkResponseObject,
+  variables: Variables,
+  parent: StoreLink,
+  mutableEncounteredIds: EncounteredIds,
+): void {
+  const mutableRecord = getOrInsertRecord(mutableStore, parent);
+  const ids = mutableEncounteredIds.get(parent.__typename) ?? new Set();
+  mutableEncounteredIds.set(parent.__typename, ids.add(parent.__link));
+  for (const node of normalizationAst) {
+    const networkResponseData = networkResponse[getNetworkResponseKey(node)];
+    const parentRecordKey = getParentRecordKey(
+      node.fieldName,
+      node.arguments.map(([name, variable]) => [name, variables[variable]]),
+    );
+    switch (node.kind) {
+      case 'Scalar':
+        mutableRecord[parentRecordKey] = networkResponseData ?? null;
+        break;
+      case 'Linked': {
+        const normalizeObject = (object: NetworkResponseObject): StoreLink => {
+          const link = { __link: object.id, __typename: node.concreteType };
+          normalize(
+            mutableStore,
+            node.selections,
+            object,
+            variables,
+            link,
+            mutableEncounteredIds,
+          );
+          return link;
+        };
+        const linked = networkResponseData as LinkedNetworkResponse;
+        if (linked == null) {
+          mutableRecord[parentRecordKey] = null;
+        } else if (isArray(linked)) {
+          mutableRecord[parentRecordKey] = linked.map(normalizeObject);
+        } else {
+          mutableRecord[parentRecordKey] = normalizeObject(linked);
+        }
+        break;
+      }
+    }
+  }
+}
 
 type Input = {
   /** The record of the `fn`. */
@@ -37,125 +133,64 @@ type Input = {
   };
 };
 
-/** GraphQL has `null` or the value itself where iso has an `Option`. */
-function graphqlValue(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(graphqlValue);
-  }
-  return typeof value === 'object' && value != null && 'value' in value
-    ? graphqlValue(value.value)
-    : value;
-}
-
-/** The items of a list, the one object of a link, or nothing for `null`. */
-const itemsOf = (value: unknown): ReadonlyArray<unknown> =>
-  [value].flat().filter((item) => item != null);
-
 /**
- * The function of the step that sends a request. It writes the response into
- * the store, unless its cleanup runs first. `selections` are on the query type,
- * or on the record of the nested `fn`, which the request finds with
- * `node(id: $id)`. `type` is the type of that object.
+ * The function of the first step of a plan with a request. A field that starts
+ * to wait before `endRequest` runs fails if the request fails. The response is
+ * written into the store. If the cleanup runs first, the request fails, so that
+ * these fields stop waiting. If the record has an ID, the request finds it with
+ * `node(id: $id)`.
  */
 export const sendRequest =
-  (
-    text: string,
-    root: 'Query' | 'Node',
-    type: string,
-    selections: ReadonlyArray<Selection>,
-  ) =>
-  ({ self, parameters: { graphqlStore, graphqlFetch, variables } }: Input) => {
-    const id = root === 'Node' ? (self as { readonly id: string }).id : null;
-    const cellOf = (type: string, id: string | null, selection: Selection) =>
-      graphqlStore.cell(
-        type,
-        id,
-        selection.field,
-        Object.fromEntries(
-          selection.args.map(([name, index]) => [name, variables[index]]),
-        ),
-      );
-
-    // The fields of an object are written before the link to it, so a reader
-    // that follows a new link finds them.
-    function write(
-      type: string,
-      id: string | null,
-      selections: ReadonlyArray<Selection>,
-      data: ResponseObject,
-    ) {
-      for (const selection of selections) {
-        const value = data[selection.responseKey];
-        const cell = cellOf(type, id, selection);
-        const { link } = selection;
-        if (link == null) {
-          cell.write(value);
-          continue;
-        }
-        const objects = itemsOf(value) as ReadonlyArray<
-          ResponseObject & { readonly id: string }
-        >;
-        for (const object of objects) {
-          write(link.type, object.id, link.selections, object);
-        }
-        const ids = objects.map(({ id }) => id);
-        cell.write(Array.isArray(value) ? ids : (ids[0] ?? null));
-      }
-    }
-
-    function visitCellsWithoutValue(
-      type: string,
-      id: string | null,
-      selections: ReadonlyArray<Selection>,
-      visit: (cell: ReturnType<typeof cellOf>) => void,
-    ) {
-      for (const selection of selections) {
-        const cell = cellOf(type, id, selection);
-        const { result } = cell.getUnsafe();
-        const { link } = selection;
-        if (result?.kind !== 'Ok') {
-          visit(cell);
-        } else if (link != null) {
-          for (const id of itemsOf(result.value)) {
-            visitCellsWithoutValue(
-              link.type,
-              id as string,
-              link.selections,
-              visit,
-            );
-          }
-        }
-      }
-    }
-
-    visitCellsWithoutValue(type, id, selections, (cell) => cell.clearError());
-    let isCleanedUp = false;
-    graphqlFetch(text, {
+  (text: string, normalizationAst: NormalizationAstNodes) =>
+  ({
+    self,
+    parameters: { graphqlStore: mutableStore, graphqlFetch, variables: values },
+  }: Input) => {
+    const { id } = (self ?? {}) as { readonly id?: DataId };
+    const variables = {
       ...(id == null ? {} : { id }),
       ...Object.fromEntries(
-        variables.map((value, index) => [`v${index}`, graphqlValue(value)]),
+        values.map((value, index) => [`v${index}`, graphqlValue(value)]),
       ),
-    })
-      .then((body) => {
-        const { data, errors } = body as ResponseBody;
-        if (errors != null) {
-          throw new Error('The GraphQL request failed.', { cause: errors });
-        }
-        const object = id == null ? data : data['node'];
-        if (id != null && object == null) {
-          throw new Error(`The server has no ${type} with the ID ${id}.`);
-        }
-        if (!isCleanedUp) {
-          write(type, id, selections, object as ResponseObject);
-        }
-      })
-      .catch((error: unknown) => {
-        if (!isCleanedUp) {
-          visitCellsWithoutValue(type, id, selections, (cell) =>
-            cell.writeError(error),
-          );
-        }
-      });
+    };
+    let isCleanedUp = false;
+    const request = graphqlFetch(text, variables).then((response) => {
+      if (isCleanedUp) {
+        throw new Error('The cleanup ran before the GraphQL response arrived.');
+      }
+      const { data, errors } = response as NetworkResponse;
+      if (errors != null) {
+        throw new Error('Network response had errors', { cause: response });
+      }
+      if (data == null) {
+        throw new Error('Network response had no data', { cause: response });
+      }
+      const [node] = normalizationAst;
+      if (
+        node?.kind === 'Linked' &&
+        // Only `node(id: $id)` has this variable.
+        node.arguments[0]?.[1] === 'id' &&
+        data[getNetworkResponseKey(node)] == null
+      ) {
+        const message = `The server has no ${node.concreteType} with the ID ${id}.`;
+        throw new Error(message, { cause: response });
+      }
+      const root = { __link: ROOT_ID, __typename: 'Query' };
+      const encounteredIds: EncounteredIds = new Map();
+      normalize(
+        mutableStore,
+        normalizationAst,
+        data,
+        variables,
+        root,
+        encounteredIds,
+      );
+      callSubscriptions(mutableStore, encounteredIds);
+    });
+    // If the store has every value, no field waits for the request. A failure
+    // would then be an unhandled rejection.
+    request.catch(() => {});
+    mutableStore.requests.push(request);
     return [
       null,
       () => {
@@ -163,3 +198,15 @@ export const sendRequest =
       },
     ] as const;
   };
+
+/**
+ * The function of the last step of a plan with a request. A plan runs
+ * synchronously, so the last request is one of this plan, if no step throws.
+ */
+export const endRequest = ({
+  parameters: { graphqlStore: mutableStore },
+}: {
+  readonly parameters: { readonly graphqlStore: GraphQLStore };
+}) => {
+  mutableStore.requests.pop();
+};
