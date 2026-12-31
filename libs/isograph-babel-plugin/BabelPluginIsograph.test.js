@@ -19,7 +19,6 @@ afterAll(() => {
 });
 
 /**
- * Writes `config` as `isograph.config.json` into a new temp directory.
  * @param {Record<string, unknown>} config
  * @returns {string} the directory
  */
@@ -34,9 +33,7 @@ function projectWithConfig(config) {
 }
 
 /**
- * Writes a config into a new temp directory for each entry of `configs`, which
- * maps the name of the file to its text. The directory has a `tsx` that runs
- * Node, which removes the types itself.
+ * The directory has a `tsx` that runs Node, which removes the types itself.
  * @param {Record<string, string>} configs
  * @returns {string} the directory
  */

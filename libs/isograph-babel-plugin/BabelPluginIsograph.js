@@ -15,7 +15,6 @@ const JSON_CONFIG = 'isograph.config.json';
 const JS_CONFIG = 'isograph.config.js';
 const TS_CONFIG = 'isograph.config.ts';
 
-/** The name of the generated function. */
 const ISO = 'iso';
 
 const configExplorer = cosmiconfig('isograph', {
@@ -124,7 +123,6 @@ function callsIso(t, program) {
   let calls = false;
   t.traverseFast(program, (node) => {
     calls ||=
-      // `import { iso as other }`
       (t.isImportSpecifier(node) &&
         t.isIdentifier(node.imported, { name: ISO }) &&
         node.local.name !== ISO) ||

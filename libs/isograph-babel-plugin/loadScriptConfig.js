@@ -16,7 +16,6 @@ function isOnPath(program) {
 }
 
 /**
- * The nearest installed `tsx` at or above `directory`.
  * @param {string} directory
  * @returns {string | null}
  */
@@ -52,7 +51,6 @@ function findExecutor(directory) {
 }
 
 /**
- * Evaluates a `.js` or `.ts` config in another process, as the compiler does.
  * A Babel plugin cannot wait for the `import` of an ES module.
  * @param {string} filepath
  * @returns {string} the text that the program printed
