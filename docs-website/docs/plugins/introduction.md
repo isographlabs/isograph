@@ -10,17 +10,17 @@ The GraphQL plugin does all three. It defines the types and fields of your Graph
 
 ## Why write a plugin
 
-You can write a plugin to:
+The compiler knows every field that a page selects, including the fields that its components select. A plugin gets this list and can generate code from it. For example, you can write a plugin to:
 
-- Load all data of a page in one request. The compiler knows every field that a page selects, including the fields that its components select. The plugin gets this list and generates the request from it.
-- Log what your app does. The plugin adds a step to every page that logs when the page opens and when it closes. You don't have to change the pages.
-- Measure how long a page takes. The plugin adds one step at the start of the page and one at the end.
-- Use types and fields from a file that you already have, such as a GraphQL schema, an OpenAPI file or a JSON file. You don't have to declare them again in `iso` literals.
-- Load only what a page shows. For feature flags or translations, the plugin knows which flags or messages the components of a page select.
-- Add a field to every type. With a field `log`, for example, any component can log the object that it shows.
-- Save values in the browser. The plugin defines a field such as `Root.theme`, which reads and writes the local storage.
-- Enforce a rule. The plugin reports an error in the editor if a public page selects a field that only administrators may see, for example.
-- Generate a file about each page, such as the permissions that a user needs to open it.
+- Call gRPC services. The plugin reads your `.proto` files and defines a type for each message and a field for each method. It generates the calls of each page. If a service supports field masks, the page receives only the fields that it selects.
+- Query a SQL database. The plugin reads the schema of the database and defines a type for each table. For each page, it generates a query that selects only the columns that the page needs.
+- Call a REST API. The plugin reads an OpenAPI file, defines a field for each endpoint, and sends the requests of a page before the page renders.
+- Log and trace. The plugin adds steps to every page, for example to start and end an OpenTelemetry span. You don't have to change the pages.
+- Load feature flags. The plugin defines a field for each flag, and loads all flags that a page uses in one request.
+- Translate your app. The plugin defines a field for each message, and a page loads only the messages that its components select.
+- Receive live updates. The plugin opens a WebSocket for a page and subscribes to the records that the page shows.
+- Validate responses. The plugin generates a function that checks at run time whether a response has the types that your fields declare.
+- Generate test data. The plugin knows which fields a component selects, so it can generate mock data for tests and Storybook.
 
 ## What the GraphQL plugin does
 
