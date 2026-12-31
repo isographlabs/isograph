@@ -1,0 +1,10 @@
+type Query {
+  count: Int!
+  pet: Pet!
+}
+
+type Pet {
+  id: ID!
+  name: String!
+  quote: Float
+}

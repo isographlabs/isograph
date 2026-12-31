@@ -1,0 +1,88 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  pets {
+    id
+  }
+}
+Variables: {}
+Response: {
+  data: { pets: [ { id: '1' }, { id: '2' } ] }
+}
+
+Request 2:
+{
+  count
+}
+Variables: {}
+Response: { data: { count: 2 } }
+
+Request 3:
+query ($id: ID!) {
+  node(id: $id) {
+    ... on Pet {
+      id
+      age
+    }
+  }
+}
+Variables: { id: '1' }
+Response: { data: { node: { id: '1', age: 11 } } }
+
+Request 4:
+{
+  count
+}
+Variables: {}
+Response: { data: { count: 2 } }
+
+Request 5:
+query ($id: ID!) {
+  node(id: $id) {
+    ... on Pet {
+      id
+      age
+    }
+  }
+}
+Variables: { id: '2' }
+Response: { data: { node: { id: '2', age: 7 } } }
+
+Store: {
+  'Pet 1.age': 11,
+  'Pet 2.age': 7,
+  'Query.count': 2,
+  'Query.pets': [ '1', '2' ]
+}
+
+Page: {
+  pets: [
+    {
+      load: {
+        requests: [ 2, 3 ],
+        value: { age: { kind: 'Option.Some', value: 11 }, root: { count: 2 } }
+      }
+    },
+    {
+      load: {
+        requests: [ 4, 5 ],
+        value: { age: { kind: 'Option.Some', value: 7 }, root: { count: 2 } }
+      }
+    }
+  ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

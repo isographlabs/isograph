@@ -1,0 +1,9 @@
+export const rootValue = {
+  count: 1,
+  pet: { id: '1', name: 'Makayla', age: 11 },
+};
+
+export const args = {
+  'fn(id: String) => { pet(id) { when Some { age, PetCard } }, count }': ['1'],
+  'fn() => count': [],
+};

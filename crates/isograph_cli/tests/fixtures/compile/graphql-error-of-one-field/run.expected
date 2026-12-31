@@ -1,0 +1,46 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  count
+  pet {
+    id
+    name
+    quote
+  }
+}
+Variables: {}
+Response: {
+  errors: [
+    {
+      message: 'Makayla is too old for an insurance.',
+      locations: [ { line: 1, column: 29 } ],
+      path: [ 'pet', 'quote' ]
+    }
+  ],
+  data: { count: 1, pet: { id: '1', name: 'Makayla', quote: null } }
+}
+
+Store: {
+  'Query.count': throws Error: The GraphQL request failed.,
+  'Query.pet': throws Error: The GraphQL request failed.
+}
+
+Page: {
+  count: throws Error: The GraphQL request failed.,
+  pet: throws Error: The GraphQL request failed.
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: { count: waits, pet: waits }
+
+Store: as after the first call
+
+Page: as after the first call

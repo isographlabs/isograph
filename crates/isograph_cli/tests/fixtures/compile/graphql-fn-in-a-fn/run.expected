@@ -1,0 +1,114 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  pets {
+    id
+  }
+}
+Variables: {}
+Response: {
+  data: { pets: [ { id: '1' }, { id: '2' } ] }
+}
+
+Request 2:
+query ($id: ID!) {
+  node(id: $id) {
+    ... on Pet {
+      id
+      name
+    }
+  }
+}
+Variables: { id: '1' }
+Response: { data: { node: { id: '1', name: 'Makayla' } } }
+
+Request 3:
+query ($id: ID!) {
+  node(id: $id) {
+    ... on Pet {
+      id
+      age
+    }
+  }
+}
+Variables: { id: '1' }
+Response: { data: { node: { id: '1', age: 11 } } }
+
+Request 4:
+query ($id: ID!) {
+  node(id: $id) {
+    ... on Pet {
+      id
+      name
+    }
+  }
+}
+Variables: { id: '2' }
+Response: { data: { node: { id: '2', name: 'Mimi' } } }
+
+Request 5:
+query ($id: ID!) {
+  node(id: $id) {
+    ... on Pet {
+      id
+      age
+    }
+  }
+}
+Variables: { id: '2' }
+Response: { data: { node: { id: '2', age: 7 } } }
+
+Store: {
+  'Pet 1.age': 11,
+  'Pet 1.name': 'Makayla',
+  'Pet 2.age': 7,
+  'Pet 2.name': 'Mimi',
+  'Query.pets': [ '1', '2' ]
+}
+
+Page: {
+  pets: [
+    {
+      load: {
+        requests: [ 2 ],
+        value: {
+          loadMore: {
+            requests: [ 3 ],
+            value: {
+              age: { kind: 'Option.Some', value: 11 },
+              name: 'Makayla'
+            }
+          },
+          name: 'Makayla'
+        }
+      }
+    },
+    {
+      load: {
+        requests: [ 4 ],
+        value: {
+          loadMore: {
+            requests: [ 5 ],
+            value: { age: { kind: 'Option.Some', value: 7 }, name: 'Mimi' }
+          },
+          name: 'Mimi'
+        }
+      }
+    }
+  ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

@@ -1,0 +1,72 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+query ($v0: ID!) {
+  count
+  pet__v0: pet(id: $v0) {
+    id
+    name
+  }
+  pets {
+    id
+    name
+  }
+}
+Variables: { v0: '1' }
+Response: {
+  data: {
+    count: 2,
+    pet__v0: { id: '1', name: 'Makayla' },
+    pets: [ { id: '1', name: 'Makayla' }, { id: '2', name: 'Mimi' } ]
+  }
+}
+
+Request 2:
+query ($id: ID!) {
+  node(id: $id) {
+    ... on Pet {
+      id
+      age
+    }
+  }
+}
+Variables: { id: '1' }
+Response: { data: { node: { id: '1', age: 11 } } }
+
+Store: {
+  'Pet 1.age': 11,
+  'Pet 1.name': 'Makayla',
+  'Pet 2.name': 'Mimi',
+  'Query.count': 2,
+  "Query.pet(id: '1')": '1',
+  'Query.pets': [ '1', '2' ]
+}
+
+Page: {
+  all: [ { Card: { petName: 'Makayla' } }, { Card: { petName: 'Mimi' } } ],
+  one: {
+    pet: {
+      Card: { petName: 'Makayla' },
+      loadYears: {
+        requests: [ 2 ],
+        value: { years: { kind: 'Option.Some', value: 11 } }
+      },
+      number: '1'
+    }
+  },
+  total: 2
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

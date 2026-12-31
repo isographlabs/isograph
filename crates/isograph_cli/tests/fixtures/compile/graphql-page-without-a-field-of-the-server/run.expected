@@ -1,0 +1,21 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+No request.
+
+Store: {}
+
+Page: { title: 'Pets' }
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

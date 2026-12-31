@@ -1,0 +1,45 @@
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
+import { execute, readFields } from '@isograph/runtime';
+import {
+  Page as Root__Page__resolver,
+  title as Root__title__resolver,
+} from '../../../src/page.ts';
+import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
+
+let recordPlan0: NestedPlan | null = null;
+const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
+  steps: [
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__title__resolver,
+      selfKey: null,
+      args: [],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__Page__resolver,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'title' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'value' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+export default (globals: {}) =>
+  execute(getRecordPlan0().steps, [], globals, null) as ItemCleanupPair<
+    Root__Page__output_type
+  >;

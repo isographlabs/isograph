@@ -1,0 +1,54 @@
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query { count pets { id age friend { id age name } name } }", 'Query', 'Query', [
+  {
+    "responseKey": "count",
+    "field": "count",
+    "args": [],
+    "link": null
+  },
+  {
+    "responseKey": "pets",
+    "field": "pets",
+    "args": [],
+    "link": {
+      "type": "Pet",
+      "selections": [
+        {
+          "responseKey": "age",
+          "field": "age",
+          "args": [],
+          "link": null
+        },
+        {
+          "responseKey": "friend",
+          "field": "friend",
+          "args": [],
+          "link": {
+            "type": "Pet",
+            "selections": [
+              {
+                "responseKey": "age",
+                "field": "age",
+                "args": [],
+                "link": null
+              },
+              {
+                "responseKey": "name",
+                "field": "name",
+                "args": [],
+                "link": null
+              }
+            ]
+          }
+        },
+        {
+          "responseKey": "name",
+          "field": "name",
+          "args": [],
+          "link": null
+        }
+      ]
+    }
+  }
+]);

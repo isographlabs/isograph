@@ -1,0 +1,100 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  pet {
+    id
+    friend {
+      id
+    }
+    name
+  }
+}
+Variables: {}
+Response: {
+  data: { pet: { id: '1', friend: { id: '2' }, name: 'Makayla' } }
+}
+
+Request 2:
+query ($id: ID!) {
+  node(id: $id) {
+    ... on Pet {
+      id
+      friend {
+        id
+      }
+      name
+    }
+  }
+}
+Variables: { id: '2' }
+Response: {
+  data: { node: { id: '2', friend: { id: '3' }, name: 'Mimi' } }
+}
+
+Request 3:
+query ($id: ID!) {
+  node(id: $id) {
+    ... on Pet {
+      id
+      friend {
+        id
+      }
+      name
+    }
+  }
+}
+Variables: { id: '3' }
+Response: { data: { node: { id: '3', friend: null, name: 'Kiki' } } }
+
+Store: {
+  'Pet 1.friend': '2',
+  'Pet 1.name': 'Makayla',
+  'Pet 2.friend': '3',
+  'Pet 2.name': 'Mimi',
+  'Pet 3.friend': null,
+  'Pet 3.name': 'Kiki',
+  'Query.pet': '1'
+}
+
+Page: {
+  pet: {
+    PetCard: {
+      friend: {
+        Some: {
+          id: '2',
+          loadCard: {
+            requests: [ 2 ],
+            value: {
+              friend: {
+                Some: {
+                  id: '3',
+                  loadCard: {
+                    requests: [ 3 ],
+                    value: { friend: { Some: null }, name: 'Kiki' }
+                  }
+                }
+              },
+              name: 'Mimi'
+            }
+          }
+        }
+      },
+      name: 'Makayla'
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

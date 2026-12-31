@@ -1,0 +1,44 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  count
+}
+Variables: {}
+Response: { data: { count: 2 } }
+
+Request 2:
+query ($v0: ID!) {
+  pet__v0: pet(id: $v0) {
+    id
+    name
+  }
+}
+Variables: { v0: '2' }
+Response: { data: { pet__v0: { id: '2', name: 'Mimi' } } }
+
+Store: { 'Pet 2.name': 'Mimi', 'Query.count': 2, "Query.pet(id: '2')": '2' }
+
+Page: {
+  count: 2,
+  loadCount: { requests: [], value: 2 },
+  loadPet: {
+    args: [ '2' ],
+    requests: [ 2 ],
+    value: { count: 2, pet: { Some: { name: 'Mimi' } } }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

@@ -1,0 +1,89 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+query ($v0: ID!, $v1: Int!, $v2: Int!) {
+  pet__v0: pet(id: $v0) {
+    id
+    friends__v1__v2: friends(first: $v1, skip: $v2) {
+      id
+      name
+    }
+  }
+}
+Variables: { v0: '1', v1: 1, v2: 0 }
+Response: {
+  data: {
+    pet__v0: { id: '1', friends__v1__v2: [ { id: '2', name: 'Mimi' } ] }
+  }
+}
+
+Request 2:
+query ($id: ID!, $v0: Int!, $v1: Int!) {
+  node(id: $id) {
+    ... on Pet {
+      id
+      friends__v0__v1: friends(first: $v0, skip: $v1) {
+        id
+        age
+        name
+      }
+    }
+  }
+}
+Variables: { id: '1', v0: 1, v1: 0 }
+Response: {
+  data: {
+    node: { id: '1', friends__v0__v1: [ { id: '2', age: 7, name: 'Mimi' } ] }
+  }
+}
+
+Request 3:
+query ($id: ID!, $v0: Int!, $v1: Int!) {
+  node(id: $id) {
+    ... on Pet {
+      id
+      friends__v0__v1: friends(first: $v0, skip: $v1) {
+        id
+        name
+      }
+    }
+  }
+}
+Variables: { id: '1', v0: 1, v1: 1 }
+Response: { data: { node: { id: '1', friends__v0__v1: [] } } }
+
+Store: {
+  'Pet 1.friends(first: 1, skip: 0)': [ '2' ],
+  'Pet 1.friends(first: 1, skip: 1)': [],
+  'Pet 2.age': 7,
+  'Pet 2.name': 'Mimi',
+  "Query.pet(id: '1')": '1'
+}
+
+Page: {
+  pet: {
+    Some: {
+      friends: [ { name: 'Mimi' } ],
+      loadMore: {
+        requests: [ 2 ],
+        value: [ { age: { kind: 'Option.Some', value: 7 }, name: 'Mimi' } ]
+      },
+      loadOther: { args: [ 1 ], requests: [ 3 ], value: [] },
+      loadSame: { requests: [], value: [ { name: 'Mimi' } ] }
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

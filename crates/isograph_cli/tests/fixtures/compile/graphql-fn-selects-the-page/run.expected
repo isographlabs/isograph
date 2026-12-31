@@ -1,0 +1,72 @@
+# fn(id: String) => { pet(id) { when Some { age, PetCard } }, count }
+
+Arguments: [ '1' ]
+
+## The first call
+
+Request 1:
+query ($v0: ID!) {
+  count
+  pet__v0: pet(id: $v0) {
+    id
+    age
+    name
+  }
+}
+Variables: { v0: '1' }
+Response: { data: { count: 1, pet__v0: { id: '1', age: 11, name: 'Makayla' } } }
+
+Store: {
+  'Pet 1.age': 11,
+  'Pet 1.name': 'Makayla',
+  'Query.count': 1,
+  "Query.pet(id: '1')": '1'
+}
+
+Page: {
+  count: 1,
+  pet: {
+    Some: {
+      PetCard: { name: 'Makayla' },
+      age: { kind: 'Option.Some', value: 11 }
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => count
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  count
+}
+Variables: {}
+Response: { data: { count: 1 } }
+
+Store: { 'Query.count': 1 }
+
+Page: 1
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

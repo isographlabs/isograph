@@ -1,0 +1,38 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  pets {
+    id
+    name
+  }
+}
+Variables: {}
+Response: {
+  data: { pets: [ { id: '1', name: 'Makayla' }, { id: '2', name: 'Mimi' } ] }
+}
+
+Store: {
+  'Pet 1.name': 'Makayla',
+  'Pet 2.name': 'Mimi',
+  'Query.pets': [ '1', '2' ]
+}
+
+Page: {
+  favoritePet: { name: 'Makayla' },
+  pets: [ { name: 'Makayla' }, { name: 'Mimi' } ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

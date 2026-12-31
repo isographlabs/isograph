@@ -1,0 +1,10 @@
+type Query {
+  count: Int!
+  pet(id: ID!): Pet
+}
+
+type Pet {
+  id: ID!
+  name: String!
+  age: Int
+}
