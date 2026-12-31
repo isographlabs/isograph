@@ -50,7 +50,7 @@ This is about the design. What gets built is still only what the owner asked for
 - The first line of a PR is `behavior-preserving refactor`, `behavior-preserving addition` or `not behavior-preserving`. Then `## What` and `## Why`, for someone who has not read the chat.
 - A PR always shows its new and changed structs, enums and function signatures as code. It also shows the important ways in which information is conveyed: who returns a value, who asks for it, and what comes out, with one example from start to end. The same holds for an explanation in chat.
 - A bug fix has a test that fails without it, and says whether a better architecture would have made the bug impossible. That architecture is the next PR.
-- Everything new that the demo and the tests can exercise, they do, in the first PR where that is possible, also a new ability of plugins. The demo is `demos/presidents`, and its plugin is `isograph_test_plugin`. The demo change is part of that PR.
+- Everything new that the demo and the tests can exercise, they do, in the first PR where that is possible, also a new ability of plugins. `demos/pets` is the demo of the GraphQL plugin. Everything else goes into `demos/presidents`, which uses no GraphQL and whose plugin is `isograph_test_plugin`. The demo change is part of that PR.
 - Before a push that reorders stacked PRs, retarget them to a base that contains none of their heads. Otherwise GitHub closes them as merged.
 
 ## Reviews
