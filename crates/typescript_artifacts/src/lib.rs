@@ -19,7 +19,7 @@ use std::collections::BTreeSet;
 
 use common_lang_types::{ConstExportName, DiagnosticResult};
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, PluginName,
+    ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, PluginExport,
     SelectableFunction, declared_field_keys, field_function, loadable_literals, plugin_artifact,
     selected_plugin_fields,
 };
@@ -29,7 +29,7 @@ use prelude::{ErrClone, Postfix};
 
 pub use crate::loadable::{loadable_function_type_text, loadable_path};
 use crate::module::TypeScriptModule;
-use crate::names::{GeneratedFile, GeneratedModule, PluginFile};
+use crate::names::{GeneratedFile, GeneratedModule};
 
 const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true,\n        \"allowImportingTsExtensions\": true,\n        \"noEmit\": true\n    }\n}\n";
 
@@ -120,16 +120,12 @@ where
             .into_iter()
             .chain(selected_plugin_fields)
             .filter_map(|key| match field_function(db, client, key) {
-                Ok(SelectableFunction::Plugin(plugin, function)) => {
-                    (plugin.dereference(), function.dereference()).wrap_some()
-                }
+                Ok(SelectableFunction::Plugin(export)) => export.dereference().wrap_some(),
                 Ok(_) | Err(_) => None,
             })
             .collect::<BTreeSet<_>>()
             .into_iter()
-            .map(|(plugin, function)| {
-                Artifact::OptionalFile(plugin_function_artifact(db, client, plugin, function))
-            });
+            .map(|export| Artifact::OptionalFile(plugin_function_artifact(db, client, export)));
     let loadables = literals.map(|text| loadable::loadable_artifact(db, client, text));
     let record_plans = generated_plans
         .iter()
@@ -152,21 +148,20 @@ where
     .wrap_ok()
 }
 
-/// The file with `function`, a function of `plugin`. `None` if the plugin has no
-/// such function.
+/// The file with the function `export`. `None` if the plugin has no such
+/// function.
 #[memo(raw)]
 fn plugin_function_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    plugin: PluginName,
-    function: ConstExportName,
+    export: PluginExport,
 ) -> DiagnosticResult<Option<(ArtifactPath, String)>>
 where
     TProfile::HostLanguage: HostLanguage<Artifact = TypeScriptArtifact>,
 {
-    plugin_artifact(db, client, plugin, function)
+    plugin_artifact(db, client, export)
         .map(|TypeScriptArtifact(text)| {
-            let module = GeneratedModule::Plugins(PluginFile { plugin, function });
+            let module = GeneratedModule::Plugins(export);
             (GeneratedFile::Module(module).path()?, text).wrap_ok()
         })
         .transpose()

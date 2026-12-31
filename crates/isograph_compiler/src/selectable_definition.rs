@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
-    ConstExportName, DescriptionValue, Diagnostic, DiagnosticResult, EntityName, SelectableName,
-    ValueKeyName, VariableName,
+    DescriptionValue, Diagnostic, DiagnosticResult, EntityName, SelectableName, ValueKeyName,
+    VariableName,
 };
 use indexmap::{IndexSet, set::Slice};
 use iso_types::{ARRAY, EntityType, IsoType, TypeParameterName, match_parent};
@@ -27,7 +27,7 @@ use crate::field_declaration::{
     ParameterSignature, field_declaration_diagnostic, parameter_source,
     unparsed_argument_definition,
 };
-use crate::plugin::{Field, PluginFieldId, PluginName, plugin_field};
+use crate::plugin::{Field, PluginExport, PluginFieldId, PluginName, plugin_field};
 use crate::resolve_selection::definition_with_key;
 use crate::schema::{SelectableKind, literal_item};
 use crate::{
@@ -85,8 +85,8 @@ pub enum SelectableFunction {
     SelectMember,
     /// Reads the member. Each item of its value is a record.
     SelectListMember,
-    /// The plugin that defines the selectable, and the name of the function.
-    Plugin(PluginName, ConstExportName),
+    /// The function of the plugin that defines the selectable.
+    Plugin(PluginExport),
 }
 
 fn definition_of_literal(declaration: &SelectableDeclaration) -> SelectableDefinition {
@@ -187,7 +187,10 @@ fn definition_of_plugin_field(plugin: PluginName, field: &Field) -> SelectableDe
         target: field.target.clone().map(Ok),
         directive_set: field.directive_set.wrap_ok(),
         description: None,
-        function: SelectableFunction::Plugin(plugin, field.function),
+        function: SelectableFunction::Plugin(PluginExport {
+            plugin,
+            name: field.function,
+        }),
     }
 }
 
@@ -565,7 +568,7 @@ pub fn field_target<TProfile: CompilationProfile>(
         }
         SelectableFunction::Attached
         | SelectableFunction::SelectMember
-        | SelectableFunction::Plugin(..) => target,
+        | SelectableFunction::Plugin(_) => target,
     };
     definition.checked(db, client, record).wrap_some()
 }

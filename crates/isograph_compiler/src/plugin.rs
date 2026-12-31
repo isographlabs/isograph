@@ -175,6 +175,14 @@ pub struct PluginFieldId {
     pub owner: FieldOwner,
 }
 
+/// A value that a generated file of a plugin exports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct PluginExport {
+    pub plugin: PluginName,
+    /// Also the name of the file.
+    pub name: ConstExportName,
+}
+
 /// A `Plugin` of any type, so that different plugins can be in one list. Every
 /// `Plugin` implements it.
 pub trait AnyPlugin<TProfile: CompilationProfile>: Debug + Sync {
@@ -582,16 +590,15 @@ pub fn additions<TProfile: CompilationProfile>(
         .map(|additions| additions.into_iter().flatten().copied())
 }
 
-/// The file with the function `name` of `plugin`. `None` if the plugin has no
-/// such function, is off, or has a config that is not valid.
+/// The file with `export`. `None` if the plugin has no such file, is off, or has
+/// a config that is not valid.
 pub fn plugin_artifact<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    plugin: PluginName,
-    name: ConstExportName,
+    export: PluginExport,
 ) -> Option<<TProfile::HostLanguage as HostLanguage>::Artifact> {
-    let config = plugin_config(db, plugin).as_ref().ok()?.as_ref()?;
-    config.plugin.artifact(db, client, name)
+    let config = plugin_config(db, export.plugin).as_ref().ok()?.as_ref()?;
+    config.plugin.artifact(db, client, export.name)
 }
 
 /// The plugins that define each field. The key has the parent and the name of the

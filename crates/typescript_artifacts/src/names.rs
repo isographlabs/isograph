@@ -3,14 +3,12 @@
 
 use std::fmt;
 
-use common_lang_types::{
-    ConstExportName, DiagnosticResult, EntityName, LoadableText, SelectableName, VariantName,
-};
+use common_lang_types::{DiagnosticResult, EntityName, LoadableText, SelectableName, VariantName};
 use intern::Lookup;
 use iso_calls::{ISO_FILE, LoadableHash};
 use iso_types::{ParentKey, ParentKeyKind};
 use isograph_compiler::{
-    ArtifactPath, CompilationProfile, FieldOwner, IsographDb, PluginName, SelectableKey,
+    ArtifactPath, CompilationProfile, FieldOwner, IsographDb, PluginExport, SelectableKey,
 };
 use prelude::Postfix;
 use sha2::{Digest, Sha256};
@@ -60,14 +58,7 @@ pub(crate) enum GeneratedModule {
     EveryType(FieldFile),
     RecordPlans(RecordPlanHash),
     Loadables(LoadableHash),
-    Plugins(PluginFile),
-}
-
-/// The file of a function of a plugin.
-#[derive(Clone, Copy, Debug)]
-pub(crate) struct PluginFile {
-    pub(crate) plugin: PluginName,
-    pub(crate) function: ConstExportName,
+    Plugins(PluginExport),
 }
 
 /// A file of a field on an entity.
@@ -130,9 +121,7 @@ impl GeneratedModule {
             }
             Self::RecordPlans(RecordPlanHash(hash)) => format!("record_plans/{hash:016x}"),
             Self::Loadables(hash) => hash.path_without_extension(),
-            Self::Plugins(PluginFile { plugin, function }) => {
-                format!("plugins/{plugin}/{function}")
-            }
+            Self::Plugins(PluginExport { plugin, name }) => format!("plugins/{plugin}/{name}"),
         }
     }
 }

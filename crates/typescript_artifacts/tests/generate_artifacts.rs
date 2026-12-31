@@ -2457,7 +2457,7 @@ fn function_of_a_selected_field(db: &IsographDb<TestProfile>) -> Option<ConstExp
     FUNCTION_READS.fetch_add(1, Ordering::SeqCst);
     let field = selected_plugin_fields(db, CLIENT).first()?;
     match field_function(db, CLIENT, field.dereference()) {
-        Ok(SelectableFunction::Plugin(_, function)) => function.dereference().wrap_some(),
+        Ok(SelectableFunction::Plugin(export)) => export.name.wrap_some(),
         Ok(_) | Err(_) => None,
     }
 }

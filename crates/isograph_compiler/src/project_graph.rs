@@ -158,7 +158,7 @@ pub fn selected_plugin_fields<TProfile: CompilationProfile>(
         .copied()
         .filter(|field| {
             let function = field_function(db, client, field.dereference());
-            matches!(function, Ok(SelectableFunction::Plugin(..)))
+            matches!(function, Ok(SelectableFunction::Plugin(_)))
         })
         .collect()
 }
