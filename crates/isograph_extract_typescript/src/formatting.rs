@@ -70,8 +70,6 @@ fn visit_program(
     });
 }
 
-/// Finds the literals of a text that does not parse. A statement can start in
-/// the middle of another one here, so nobody knows how a literal is used.
 pub(super) fn recover_iso_calls(path: &Path, contents: &str, mut visit: impl FnMut(FileSpan)) {
     let Some(input) = input(contents) else {
         return;
