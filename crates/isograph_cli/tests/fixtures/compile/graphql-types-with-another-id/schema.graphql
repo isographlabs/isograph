@@ -1,0 +1,23 @@
+type Query {
+  withoutId: WithoutId!
+  withNullableId: WithNullableId!
+  withNull: WithNullableId!
+  withStringId: WithStringId!
+  withNumberId: WithNumberId!
+}
+
+type WithoutId {
+  name: String!
+}
+
+type WithNullableId {
+  id: ID
+}
+
+type WithStringId {
+  id: String!
+}
+
+type WithNumberId {
+  id: Int!
+}

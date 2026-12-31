@@ -1,14 +1,10 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
-import {
-  execute,
-  readFields,
-  selectMember,
-  wholeRecord,
-} from '@isograph/runtime';
+import { execute, readFields } from '@isograph/runtime';
 import { Page as Root__Page__resolver } from '../../../src/page.ts';
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
 import {
+  Query$id as Query__id__resolver,
   Query$query as Query__query__resolver,
   Query$version as Query__version__resolver,
 } from '../../plugins/graphql/Query$fields';
@@ -132,17 +128,24 @@ let recordPlan1: NestedPlan | null = null;
 const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
   steps: [
     {
-      kind: 'ConstructField',
-      field: selectMember('id'),
+      kind: 'ConstructOpaqueField',
+      field: Query__id__resolver,
       selfKey: null,
-      args: [],
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
       data: null,
-      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
       field: Query__query__resolver,
-      selfKey: 'id',
+      selfKey: null,
       args: [
         [
           'graphqlStore',
@@ -158,7 +161,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: Query__version__resolver,
-      selfKey: 'id',
+      selfKey: null,
       args: [
         [
           'graphqlStore',
@@ -194,7 +197,7 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: Query__version__resolver,
-      selfKey: 'id',
+      selfKey: null,
       args: [
         [
           'graphqlStore',

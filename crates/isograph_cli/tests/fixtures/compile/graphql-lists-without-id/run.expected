@@ -1,0 +1,197 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+query ($v0: Int!) {
+  pets {
+    id
+    someWeeks {
+      minutes
+    }
+    walks____year___v_v0: walks(year: $v0) {
+      minutes
+      stops {
+        street
+      }
+    }
+    walksOrNull {
+      minutes
+    }
+    weeks {
+      minutes
+    }
+  }
+}
+Variables: { v0: 2020 }
+Response: {
+  data: {
+    pets: [
+      {
+        id: '1',
+        someWeeks: [ null, [ null, { minutes: 70 } ] ],
+        walks____year___v_v0: [
+          {
+            minutes: 10,
+            stops: [ { street: 'Street 10' }, { street: 'Park Avenue' } ]
+          },
+          {
+            minutes: 20,
+            stops: [ { street: 'Street 20' }, { street: 'Park Avenue' } ]
+          }
+        ],
+        walksOrNull: [ null, { minutes: 30 } ],
+        weeks: [
+          [ { minutes: 40 }, { minutes: 50 } ],
+          [],
+          [ { minutes: 60 } ]
+        ]
+      },
+      {
+        id: '2',
+        someWeeks: [],
+        walks____year___v_v0: [],
+        walksOrNull: null,
+        weeks: []
+      }
+    ]
+  }
+}
+
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        pets: [
+          { __link: '1', __typename: 'Pet' },
+          { __link: '2', __typename: 'Pet' }
+        ]
+      }
+    },
+    Pet: {
+      '1': {
+        id: '1',
+        someWeeks: [
+          null,
+          [
+            null,
+            { __link: 'Pet:1.someWeeks.1.1', __typename: 'Walk' }
+          ]
+        ],
+        walks____year___2020: [
+          {
+            __link: 'Pet:1.walks.0____year___2020',
+            __typename: 'Walk'
+          },
+          {
+            __link: 'Pet:1.walks.1____year___2020',
+            __typename: 'Walk'
+          }
+        ],
+        walksOrNull: [ null, { __link: 'Pet:1.walksOrNull.1', __typename: 'Walk' } ],
+        weeks: [
+          [
+            { __link: 'Pet:1.weeks.0.0', __typename: 'Walk' },
+            { __link: 'Pet:1.weeks.0.1', __typename: 'Walk' }
+          ],
+          [],
+          [ { __link: 'Pet:1.weeks.2.0', __typename: 'Walk' } ]
+        ]
+      },
+      '2': {
+        id: '2',
+        someWeeks: [],
+        walks____year___2020: [],
+        walksOrNull: null,
+        weeks: []
+      }
+    },
+    Walk: {
+      'Pet:1.someWeeks.1.1': { minutes: 70 },
+      'Pet:1.walks.0____year___2020': {
+        minutes: 10,
+        stops: [
+          {
+            __link: 'Walk:Pet:1.walks.0____year___2020.stops.0',
+            __typename: 'Stop'
+          },
+          {
+            __link: 'Walk:Pet:1.walks.0____year___2020.stops.1',
+            __typename: 'Stop'
+          }
+        ]
+      },
+      'Pet:1.walks.1____year___2020': {
+        minutes: 20,
+        stops: [
+          {
+            __link: 'Walk:Pet:1.walks.1____year___2020.stops.0',
+            __typename: 'Stop'
+          },
+          {
+            __link: 'Walk:Pet:1.walks.1____year___2020.stops.1',
+            __typename: 'Stop'
+          }
+        ]
+      },
+      'Pet:1.walksOrNull.1': { minutes: 30 },
+      'Pet:1.weeks.0.0': { minutes: 40 },
+      'Pet:1.weeks.0.1': { minutes: 50 },
+      'Pet:1.weeks.2.0': { minutes: 60 }
+    },
+    Stop: {
+      'Walk:Pet:1.walks.0____year___2020.stops.0': { street: 'Street 10' },
+      'Walk:Pet:1.walks.0____year___2020.stops.1': { street: 'Park Avenue' },
+      'Walk:Pet:1.walks.1____year___2020.stops.0': { street: 'Street 20' },
+      'Walk:Pet:1.walks.1____year___2020.stops.1': { street: 'Park Avenue' }
+    }
+  },
+  subscriptions: []
+}
+
+Page: {
+  pets: [
+    {
+      someWeeks: [
+        { kind: 'Option.None', value: null },
+        {
+          kind: 'Option.Some',
+          value: [ { Some: null }, { Some: { minutes: 70 } } ]
+        }
+      ],
+      walks: [
+        {
+          minutes: 10,
+          stops: [ { street: 'Street 10' }, { street: 'Park Avenue' } ]
+        },
+        {
+          minutes: 20,
+          stops: [ { street: 'Street 20' }, { street: 'Park Avenue' } ]
+        }
+      ],
+      walksOrNull: {
+        kind: 'Option.Some',
+        value: [ { Some: null }, { Some: { minutes: 30 } } ]
+      },
+      weeks: [ [ { minutes: 40 }, { minutes: 50 } ], [], [ { minutes: 60 } ] ]
+    },
+    {
+      someWeeks: [],
+      walks: [],
+      walksOrNull: { kind: 'Option.None', value: null },
+      weeks: []
+    }
+  ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

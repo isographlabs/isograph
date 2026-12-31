@@ -80,8 +80,10 @@ export const getParentRecordKey = (
   field: FieldName,
   args: ArgumentValues,
 ): ParentRecordKey =>
-  args.reduce<string>(
-    (key, [name, value]) =>
-      `${key}____${name}___${JSON.stringify(value ?? null)}`,
-    field,
-  ) as ParentRecordKey;
+  [field, ...args.map(getStoreKeyChunkForArgument)].join('') as ParentRecordKey;
+
+export const getStoreKeyChunkForArgument = ([
+  name,
+  value,
+]: ArgumentValues[number]): string =>
+  `____${name}___${JSON.stringify(value ?? null)}`;

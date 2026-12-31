@@ -6,7 +6,9 @@ import {
   type FieldName,
   getOrInsertRecord,
   getParentRecordKey,
+  getStoreKeyChunkForArgument,
   type GraphQLStore,
+  ROOT_ID,
   type StoreLink,
   type StoreRecord,
   type TypeName,
@@ -21,7 +23,7 @@ type NetworkResponseKey = string & {
 };
 
 export type NetworkResponseObject = {
-  readonly id?: DataId;
+  readonly id?: DataId | null;
   readonly [key: NetworkResponseKey]: unknown;
 };
 
@@ -70,8 +72,32 @@ const getArgumentValues = (
 ): ArgumentValues =>
   args.map(([name, variable]) => [name, variables[variable]]);
 
+function getDataIdOfNetworkResponse(
+  queryType: TypeName,
+  parentRecordLink: StoreLink,
+  dataToNormalize: NetworkResponseObject,
+  astNode: NormalizationLinkedField,
+  variables: Variables,
+  indexes: ReadonlyArray<number>,
+): DataId {
+  if (astNode.concreteType === queryType) {
+    return ROOT_ID;
+  }
+  const dataId = dataToNormalize.id;
+  if (dataId != null) {
+    return dataId;
+  }
+  const { __typename, __link } = parentRecordLink;
+  const args = getArgumentValues(astNode.arguments, variables);
+  return [
+    [`${__typename}:${__link}`, astNode.fieldName, ...indexes].join('.'),
+    ...args.map(getStoreKeyChunkForArgument),
+  ].join('') as DataId;
+}
+
 export function normalizeDataIntoRecord(
   mutableStore: GraphQLStore,
+  queryType: TypeName,
   normalizationAst: NormalizationAstNodes,
   networkResponseParentRecord: NetworkResponseObject,
   mutableTargetParentRecord: StoreRecord,
@@ -92,9 +118,11 @@ export function normalizeDataIntoRecord(
       case 'Linked':
         normalizeLinkedField(
           mutableStore,
+          queryType,
           normalizationNode,
           networkResponseParentRecord,
           mutableTargetParentRecord,
+          targetParentRecordLink,
           variables,
           mutableEncounteredIds,
         );
@@ -135,9 +163,11 @@ function normalizeScalarField(
 
 function normalizeLinkedField(
   mutableStore: GraphQLStore,
+  queryType: TypeName,
   astNode: NormalizationLinkedField,
   networkResponseParentRecord: NetworkResponseObject,
   mutableTargetParentRecord: StoreRecord,
+  targetParentRecordLink: StoreLink,
   variables: Variables,
   mutableEncounteredIds: EncounteredIds,
 ): void {
@@ -147,42 +177,51 @@ function normalizeLinkedField(
   );
   mutableTargetParentRecord[parentRecordKey] = normalizeLinks(
     mutableStore,
+    queryType,
     astNode,
     networkResponseParentRecord[getNetworkResponseKey(astNode)],
-    astNode.listDepth,
+    targetParentRecordLink,
     variables,
+    [],
     mutableEncounteredIds,
   );
 }
 
 function normalizeLinks(
   mutableStore: GraphQLStore,
+  queryType: TypeName,
   astNode: NormalizationLinkedField,
   networkResponseData: unknown,
-  listDepth: number,
+  targetParentRecordLink: StoreLink,
   variables: Variables,
+  indexes: ReadonlyArray<number>,
   mutableEncounteredIds: EncounteredIds,
 ): unknown {
   if (networkResponseData == null) {
     return null;
   }
-  if (listDepth > 0) {
-    return (networkResponseData as ReadonlyArray<unknown>).map((item) =>
+  if (indexes.length < astNode.listDepth) {
+    return (networkResponseData as ReadonlyArray<unknown>).map((item, index) =>
       normalizeLinks(
         mutableStore,
+        queryType,
         astNode,
         item,
-        listDepth - 1,
+        targetParentRecordLink,
         variables,
+        [...indexes, index],
         mutableEncounteredIds,
       ),
     );
   }
   const dataId = normalizeNetworkResponseObject(
     mutableStore,
+    queryType,
     astNode,
     networkResponseData as NetworkResponseObject,
+    targetParentRecordLink,
     variables,
+    indexes,
     mutableEncounteredIds,
   );
   return { __link: dataId, __typename: astNode.concreteType };
@@ -190,15 +229,26 @@ function normalizeLinks(
 
 function normalizeNetworkResponseObject(
   mutableStore: GraphQLStore,
+  queryType: TypeName,
   astNode: NormalizationLinkedField,
   networkResponseData: NetworkResponseObject,
+  targetParentRecordLink: StoreLink,
   variables: Variables,
+  indexes: ReadonlyArray<number>,
   mutableEncounteredIds: EncounteredIds,
 ): DataId {
-  const dataId = networkResponseData.id!;
+  const dataId = getDataIdOfNetworkResponse(
+    queryType,
+    targetParentRecordLink,
+    networkResponseData,
+    astNode,
+    variables,
+    indexes,
+  );
   const link = { __link: dataId, __typename: astNode.concreteType };
   normalizeDataIntoRecord(
     mutableStore,
+    queryType,
     astNode.selections,
     networkResponseData,
     getOrInsertRecord(mutableStore, link),

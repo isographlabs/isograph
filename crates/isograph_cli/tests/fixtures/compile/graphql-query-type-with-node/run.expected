@@ -13,34 +13,16 @@ Request 1:
 Variables: {}
 Response: { data: { query: { id: 'query' } } }
 
-Request 2:
-query ($id: ID!) {
-  node____id___v_id: node(id: $id) {
-    ... on Query {
-      count
-      id
-    }
-  }
-}
-Variables: { id: 'query' }
-Response: { data: { node____id___v_id: { count: 2, id: 'query' } } }
-
 Store: {
   data: {
     Query: {
-      __ROOT: {
-        query: { __link: 'query', __typename: 'Query' },
-        'node____id___"query"': { __link: 'query', __typename: 'Query' }
-      },
-      query: { id: 'query', count: 2 }
+      __ROOT: { id: 'query', query: { __link: '__ROOT', __typename: 'Query' } }
     }
   },
-  subscriptions: []
+  subscriptions: [ { __link: '__ROOT', __typename: 'Query' } ]
 }
 
-Page: {
-  query: { load: { requests: [ 2 ], value: 2 } }
-}
+Page: { query: { load: { requests: [], value: waits } } }
 
 ## The second call
 
@@ -48,6 +30,16 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  data: {
+    Query: {
+      __ROOT: { id: 'query', query: { __link: '__ROOT', __typename: 'Query' } }
+    }
+  },
+  subscriptions: [
+    { __link: '__ROOT', __typename: 'Query' },
+    { __link: '__ROOT', __typename: 'Query' }
+  ]
+}
 
 Page: as after the first call

@@ -6,6 +6,11 @@ export const PetDetails = iso(`
   field Pet.PetDetails {
     nicknames
     favoritePhrase
+    stats {
+      when Some {
+        StatsList
+      }
+    }
     vetVisits {
       id
       reason
@@ -20,6 +25,7 @@ export const PetDetails = iso(`
     const pet = useCell(data);
     const nicknames = readPromise(pet.nicknames);
     const favoritePhrase = readPromise(pet.favoritePhrase);
+    const { Some: stats } = readPromise(pet.stats);
     const { value: visits } = readPromise(pet.vetVisits);
     const friends = readPromise(pet.potentialBestFriends);
     return (
@@ -28,6 +34,8 @@ export const PetDetails = iso(`
         <p>{nicknames.length === 0 ? 'None' : nicknames.join(', ')}</p>
         <h2>Favorite phrase</h2>
         <p>{favoritePhrase.value ?? 'None'}</p>
+        <h2>Stats</h2>
+        {stats == null ? <p>None</p> : <stats.StatsList />}
         <h2>Visits to the vet</h2>
         {visits == null ? (
           <p>The pet has no clinic.</p>

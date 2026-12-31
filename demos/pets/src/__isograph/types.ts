@@ -1,12 +1,30 @@
 import type { nominal } from '@isograph/runtime';
 import type { GraphQLFetch as GraphQLFetch__entity } from './plugins/graphql/fetch';
-import type { GraphQLStore as GraphQLStore__entity } from './plugins/graphql/store';
+import type {
+  DataId as Address__entity,
+  DataId as BestFriendRelationship__entity,
+  DataId as CheckInPayload__entity,
+  GraphQLStore as GraphQLStore__entity,
+  DataId as InsuranceQuote__entity,
+  DataId as Mutation__entity,
+  DataId as NewsfeedConnection__entity,
+  DataId as NewsfeedEdge__entity,
+  DataId as PageInfo__entity,
+  DataId as PetConnection__entity,
+  DataId as PetEdge__entity,
+  DataId as PetStats__entity,
+  DataId as Query__entity,
+  DataId as SetBestFriendPayload__entity,
+  DataId as SetTaglinePayload__entity,
+} from './plugins/graphql/store';
 
+export type Address = Address__entity;
 export type Advertisement = {
   readonly id: string;
 } & {
   readonly [nominal]: readonly ['Advertisement'];
 };
+export type BestFriendRelationship = BestFriendRelationship__entity;
 export type BlogPost = {
   readonly id: string;
 } & {
@@ -17,6 +35,7 @@ export type CheckIn = {
 } & {
   readonly [nominal]: readonly ['CheckIn'];
 };
+export type CheckInPayload = CheckInPayload__entity;
 export type Clinic = {
   readonly id: string;
 } & {
@@ -29,10 +48,14 @@ export type Comment = {
 };
 export type GraphQLFetch = GraphQLFetch__entity;
 export type GraphQLStore = GraphQLStore__entity;
+export type InsuranceQuote = InsuranceQuote__entity;
+export type Mutation = Mutation__entity;
 export type Never = {
   readonly kind: 'Never';
   readonly value: never;
 };
+export type NewsfeedConnection = NewsfeedConnection__entity;
+export type NewsfeedEdge = NewsfeedEdge__entity;
 export type Option<T> =
   & ({
     readonly kind: 'Option.None';
@@ -44,6 +67,7 @@ export type Option<T> =
   & {
     readonly [nominal]: readonly ['Option', (value: T) => T];
   };
+export type PageInfo = PageInfo__entity;
 export type Person = {
   readonly id: string;
 } & {
@@ -54,6 +78,10 @@ export type Pet = {
 } & {
   readonly [nominal]: readonly ['Pet'];
 };
+export type PetConnection = PetConnection__entity;
+export type PetEdge = PetEdge__entity;
+export type PetStats = PetStats__entity;
+export type Query = Query__entity;
 export type Result<$T, E> =
   & ({
     readonly kind: 'Result.Err';
@@ -65,6 +93,8 @@ export type Result<$T, E> =
   & {
     readonly [nominal]: readonly ['Result', (value: $T) => $T, (value: E) => E];
   };
+export type SetBestFriendPayload = SetBestFriendPayload__entity;
+export type SetTaglinePayload = SetTaglinePayload__entity;
 export type SourcePosition = {
   readonly column: number;
   readonly line: number;

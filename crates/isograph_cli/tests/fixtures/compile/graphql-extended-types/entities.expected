@@ -5,6 +5,7 @@ Number __isograph/sources/built_ins.iso:15:8
 Option __isograph/sources/built_ins.iso:19:6
 Person extensions/pets.graphql:10:6
 Pet schema.graphql:17:6
+Query schema.graphql:9:6
 Result __isograph/sources/built_ins.iso:26:6
 Root __isograph/sources/built_ins.iso:33:8
 SourcePosition __isograph/sources/built_ins.iso:37:8

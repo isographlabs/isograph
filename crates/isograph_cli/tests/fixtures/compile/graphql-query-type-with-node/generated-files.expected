@@ -10,7 +10,6 @@ __isograph/plugins/graphql/fetch.ts
 __isograph/plugins/graphql/input.ts
 __isograph/plugins/graphql/normalize.ts
 __isograph/plugins/graphql/read.ts
-__isograph/plugins/graphql/requests/Query_3e96ac3a6bd05fa6.ts
 __isograph/plugins/graphql/requests/Query_a69d267d4ed23cdf.ts
 __isograph/plugins/graphql/store.ts
 __isograph/sources/built_ins.iso

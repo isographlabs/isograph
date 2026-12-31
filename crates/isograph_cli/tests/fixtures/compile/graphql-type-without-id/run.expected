@@ -1,0 +1,71 @@
+# fn(id: String) => Page(id)
+
+Arguments: [ '1' ]
+
+## The first call
+
+Request 1:
+query ($v0: ID!) {
+  pet____id___v_v0: pet(id: $v0) {
+    collar {
+      __typename
+    }
+    id
+    query {
+      id
+    }
+    stats {
+      weight
+    }
+  }
+}
+Variables: { v0: '1' }
+Response: {
+  data: {
+    pet____id___v_v0: {
+      collar: null,
+      id: '1',
+      query: { id: 'query' },
+      stats: { weight: 12 }
+    }
+  }
+}
+
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        id: 'query',
+        'pet____id___"1"': { __link: '1', __typename: 'Pet' }
+      }
+    },
+    Pet: {
+      '1': {
+        collar: null,
+        id: '1',
+        query: { __link: '__ROOT', __typename: 'Query' },
+        stats: { __link: 'Pet:1.stats', __typename: 'PetStats' }
+      }
+    },
+    PetStats: { 'Pet:1.stats': { weight: 12 } }
+  },
+  subscriptions: []
+}
+
+Page: {
+  pet: {
+    collar: { kind: 'Option.None', value: null },
+    query: { loadId: { requests: [], value: { id: 'query' } } },
+    stats: { weight: 12 }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

@@ -1,0 +1,6 @@
+import * as read from './read';
+import type { FieldName, TypeName } from './store';
+
+export const Pet$collar = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.object('Pet' as TypeName), 'collar' as FieldName, [], /* @__PURE__ */ read.option(read.dataId), read.item);
+export const Pet$query = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.object('Pet' as TypeName), 'query' as FieldName, [], read.dataId, read.item);
+export const Pet$stats = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.object('Pet' as TypeName), 'stats' as FieldName, [], read.dataId, read.item);

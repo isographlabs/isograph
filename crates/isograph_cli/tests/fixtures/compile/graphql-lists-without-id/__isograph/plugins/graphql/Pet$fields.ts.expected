@@ -1,0 +1,8 @@
+import * as input from './input';
+import * as read from './read';
+import type { ArgumentName, FieldName, TypeName } from './store';
+
+export const Pet$someWeeks = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.object('Pet' as TypeName), 'someWeeks' as FieldName, [], /* @__PURE__ */ read.option(read.dataId), /* @__PURE__ */ read.listOf(/* @__PURE__ */ read.optionOf(/* @__PURE__ */ read.listOf(read.item))));
+export const Pet$walks = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.object('Pet' as TypeName), 'walks' as FieldName, [['year' as ArgumentName, input.value]], read.dataId, /* @__PURE__ */ read.listOf(read.item));
+export const Pet$walksOrNull = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.object('Pet' as TypeName), 'walksOrNull' as FieldName, [], /* @__PURE__ */ read.option(read.dataId), /* @__PURE__ */ read.optionOf(/* @__PURE__ */ read.listOf(read.item)));
+export const Pet$weeks = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.object('Pet' as TypeName), 'weeks' as FieldName, [], read.dataId, /* @__PURE__ */ read.listOf(/* @__PURE__ */ read.listOf(read.item)));

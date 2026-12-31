@@ -274,20 +274,32 @@ pub(crate) fn object_field<TProfile: CompilationProfile>(
 }
 
 #[memo]
+pub(crate) fn is_object_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> bool {
+    object_names(db, client, config).any(|object| object == name)
+}
+
+#[memo]
 pub(crate) fn has_id<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     config: &GraphQLConfig,
     name: EntityName,
 ) -> bool {
-    object_field(db, client, config, name, "id".intern().to())
-        .as_ref()
-        .is_some_and(|field| {
-            matches!(
-                field.type_,
-                GraphQLType::NonNull(NonNullType::Named(type_)) if type_.lookup() == "ID"
-            )
-        })
+    name != *query_type(db, client, config)
+        && object_field(db, client, config, name, "id".intern().to())
+            .as_ref()
+            .is_some_and(|field| {
+                field.arguments.is_empty()
+                    && matches!(
+                        field.type_,
+                        GraphQLType::NonNull(NonNullType::Named(type_)) if type_.lookup() == "ID"
+                    )
+            })
 }
 
 #[memo]
@@ -309,6 +321,7 @@ pub(crate) fn is_node<TProfile: CompilationProfile>(
     let query_type = query_type(db, client, config).dereference();
     object_field(db, client, config, query_type, "node".intern().to()).as_ref()
         == node_field.reference().wrap_some()
+        && has_id(db, client, config, name).dereference()
         && definitions(db, client, config).any(|definition| {
             let (object, interfaces) = match definition {
                 TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(

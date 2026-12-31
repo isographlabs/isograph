@@ -1,0 +1,20 @@
+type Query {
+  pets: [Pet!]!
+}
+
+type Pet {
+  id: ID!
+  walks(year: Int!): [Walk!]!
+  walksOrNull: [Walk]
+  weeks: [[Walk!]!]!
+  someWeeks: [[Walk]]!
+}
+
+type Walk {
+  minutes: Int!
+  stops: [Stop!]!
+}
+
+type Stop {
+  street: String!
+}

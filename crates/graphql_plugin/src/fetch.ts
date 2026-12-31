@@ -67,6 +67,7 @@ export const sendRequest =
       const encounteredIds: EncounteredIds = new Map();
       normalizeDataIntoRecord(
         mutableStore,
+        queryType,
         normalizationAst,
         data ?? {},
         getOrInsertRecord(mutableStore, root),

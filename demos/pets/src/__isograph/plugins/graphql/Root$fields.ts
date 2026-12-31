@@ -2,6 +2,7 @@ import * as input from './input';
 import * as read from './read';
 import type { ArgumentName, FieldName, TypeName } from './store';
 
+export const Root$newsfeed = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('Query' as TypeName), 'newsfeed' as FieldName, [['first' as ArgumentName, input.value], ['after' as ArgumentName, /* @__PURE__ */ input.option(input.value)]], read.dataId, read.item);
 export const Root$pet = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('Query' as TypeName), 'pet' as FieldName, [['id' as ArgumentName, input.value]], /* @__PURE__ */ read.option(read.record<import('../../types').Pet>), read.item);
 export const Root$petByName = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('Query' as TypeName), 'petByName' as FieldName, [['name' as ArgumentName, input.value]], /* @__PURE__ */ read.option(read.record<import('../../types').Pet>), read.item);
 export const Root$petsById = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('Query' as TypeName), 'petsById' as FieldName, [['ids' as ArgumentName, /* @__PURE__ */ input.list(input.value)]], /* @__PURE__ */ read.option(read.record<import('../../types').Pet>), /* @__PURE__ */ read.listOf(read.item));
