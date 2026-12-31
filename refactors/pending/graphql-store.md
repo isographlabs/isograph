@@ -15,10 +15,9 @@ export const VicePresidentPage = iso(`
     vicePresident(id) { when Some { name, nickname } }
   }
 `)(({ data }) => () => {
-  const found = readPromise(useCell(useCell(data).vicePresident)).Some;
-  return found == null ? 'nobody' : <Name name={found.name} />;
+  const found = readPromise(useCell(data).vicePresident).Some;
+  return found == null ? 'nobody' : readPromise(found.name);
 });
-const Name = ({ name }: { name: ReadonlyCell<PromiseWrapper<string>> }) => readPromise(useCell(name));
 
 // the app
 const graphqlStore = createGraphQLStore();
@@ -27,7 +26,8 @@ const graphqlFetch: GraphQLFetch = (query, variables) =>
 iso(`fn(id: String) => VicePresidentPage(id)`)({ graphqlStore, graphqlFetch }, '3');
 ```
 
-- The value of `vicePresident`, `name` and `nickname` is a cell of a promise wrapper. A component that reads it suspends until the store has the value, and renders again when the store gets another value.
+- The value of `vicePresident`, `name` and `nickname` is a promise wrapper. A component that reads it suspends until the store has the value.
+- A field takes the value that the store has when the field is constructed, and keeps it. If another response changes the store later, a component on the screen does not change. A component that is constructed after that response gets the new value.
 - The value of `name` is a `string`, and the value of `nickname` is an `Option<string>`, because the schema has `String` without `!`.
 - Two top-level `fn`s that receive the same store share its values. On login, the app starts its pages with a new store.
 
@@ -35,23 +35,26 @@ iso(`fn(id: String) => VicePresidentPage(id)`)({ graphqlStore, graphqlFetch }, '
 
 ```ts
 // crates/graphql_plugin/src/store.ts, which the compiler copies to __isograph/plugins/graphql/store.ts
-type StoreCell = ReadonlyCell<PromiseWrapper<unknown>> & {
+type StoreEntry = {
+  readonly read: () => PromiseWrapper<unknown>;
+  /** A reader that has a value which is not pending keeps it. */
   readonly write: (value: unknown) => void;
-  /** If the value is pending, each reader throws `error` until the next `write` or `clearError`. */
+  /**
+   * Only for a pending value. Its readers get the error, and later ones wait
+   * for the next write.
+   */
   readonly writeError: (error: unknown) => void;
-  /** The value is pending again if the cell has an error. */
-  readonly clearError: () => void;
 };
 export type DataId = string;
 export type StoreLink = { readonly __link: DataId; readonly __typename: string };
-type StoreRecord = { [parentRecordKey: string]: StoreCell };
+type StoreRecord = { [parentRecordKey: string]: StoreEntry };
 export type GraphQLStore = { [typename: string]: { [id: DataId]: StoreRecord } };
 export const ROOT_ID = '__ROOT';
 export const createGraphQLStore = (): GraphQLStore => Object.create(null);
-export function getOrCreateCell(mutableStore: GraphQLStore, link: StoreLink, field: string, args: { readonly [argument: string]: unknown }): StoreCell;
+export function getOrCreateEntry(mutableStore: GraphQLStore, link: StoreLink, field: string, args: { readonly [argument: string]: unknown }): StoreEntry;
 ```
 
-After the response to `vicePresident(id: "3") { id name nickname }`, the store has these cells. The comment has the value of each one:
+After the response to `vicePresident(id: "3") { id name nickname }`, the store has these entries. The comment has the value of each one:
 
 ```ts
 store.Query.__ROOT['vicePresident____id___"3"']; // { __link: '3', __typename: 'VicePresident' }
@@ -60,15 +63,15 @@ store.VicePresident['3'].nickname;               // null
 ```
 
 - The names and the keys are those of the store upstream, in [`IsographEnvironment.ts`](https://github.com/isographlabs/isograph/blob/main/libs/isograph-react/src/core/IsographEnvironment.ts) and [`cache.ts`](https://github.com/isographlabs/isograph/blob/main/libs/isograph-react/src/core/cache.ts).
-- The store has one cell for each field of each object, with the arguments of the field. It finds an object by its type and then by its ID. The query type has one object, with the ID `__ROOT`.
-- The key of a cell is the field, and then `____<argument>___<value>` for each argument in the order of the schema. The value is the one that the server receives, so an `Option` is its value or `null`. Unlike upstream, each value is written with `JSON.stringify`, so `null` and `"null"` have different keys.
+- The store has one entry for each field of each object, with the arguments of the field. It finds an object by its type and then by its ID. The query type has one object, with the ID `__ROOT`.
+- The key of an entry is the field, and then `____<argument>___<value>` for each argument in the order of the schema. The value is the one that the server receives, so an `Option` is its value or `null`. Unlike upstream, each value is written with `JSON.stringify`, so `null` and `"null"` have different keys.
 - The objects of the store have no prototype, so `constructor` is an ID like any other.
 - An object whose type has no field `id: ID!` has a generated ID. Upstream also takes an `id` of another type, if the response has one. See [Objects without an ID](#objects-without-an-id).
 - `GraphQLStore` is an opaque type of the plugin. `Plugin::entity` returns the file `store.ts` and the type that it exports, so a field can have the global parameter `graphqlStore: GraphQLStore`.
-- `getOrCreateCell` creates the cell if the store does not have it. The function of a field and the step both call it. A cell is pending until its first write.
+- `getOrCreateEntry` creates the entry if the store does not have it. The function of a field and the step both call it. An entry is pending until its first write. `read` returns the pending value or the last one that was written. `writeError` gives the error to the readers of the pending value and makes the entry pending again, so later readers wait for the next response.
 - A value is what the server sent, also `null`. The value of a link is a `StoreLink` or `null`, and the value of a list of links is a list of `StoreLink`s. Its `__typename` is the type that the schema has for the field. The function of a field makes an `Option` from the value.
-- A link follows its value. If the `StoreLink` changes, the selection set is constructed for the new object, and then the cleanup of the previous one runs.
-- The store never removes a cell.
+- A link does not follow the store. The selection set is constructed once, for the object or the objects that the link has at that time. The cleanup of the `fn` disposes them. If the cleanup runs before the link has a value, they are disposed as soon as they are constructed.
+- The store never removes an entry.
 
 ### Objects without an ID
 
@@ -79,7 +82,7 @@ type PetStats { weight: Int! }
 type Walk { minutes: Int! }
 ```
 
-`PetStats` and `Walk` have no field `id: ID!`. The step makes the ID of such an object from the link that leads to it: `<type of the parent>:<ID of the parent>.<field>`, then `.<index>` in a list, then the arguments as in the key of a cell.
+`PetStats` and `Walk` have no field `id: ID!`. The step makes the ID of such an object from the link that leads to it: `<type of the parent>:<ID of the parent>.<field>`, then `.<index>` in a list, then the arguments as in the key of an entry.
 
 ```ts
 store.Pet['3'].stats;                                     // { __link: 'Pet:3.stats', __typename: 'PetStats' }
@@ -88,8 +91,8 @@ store.Walk['Pet:3.walks.0____year___2020'].minutes;       // 30, the first walk 
 ```
 
 - In iso, such a type is an opaque type and not a struct, because the author has no ID to select. Its value is the generated ID, a `string`. The type is the export `DataId` of `store.ts`. A selection of `id` is the error of a field that does not exist. If the type has a field `id` of another type, such as `id: ID`, that field is a field like the others.
-- A link to such an object does not change while the object is there, so a later response writes the new values into the same cells. If the order of a list changes, the values move between the objects.
-- The query type is always such an opaque type. Each link to it has the ID `__ROOT`, so `pet(id) { query { version } }` and `version` on `Root` read the same cell.
+- A link to such an object does not change while the object is there, so a later response writes the new values into the same entries. If the order of a list changes, the values move between the objects.
+- The query type is always such an opaque type. Each link to it has the ID `__ROOT`, so `pet(id) { query { version } }` and `version` on `Root` read the same entry.
 - A nested `fn` on such an object sends no request, because no request can find the object with `node(id)`.
 
 ```rust
@@ -159,17 +162,16 @@ export const request = sendRequest(
 }
 ```
 
-- The step always sends its request. It does not read the store first, and two steps do not share a request.
+- A page shows the values of the store at once and always sends its query; the response goes into the store, and a page that already has its values keeps them until it is opened again. Two steps do not share a request.
 - Each link in the text has `id` if the type has the field `id: ID!`, because the store needs it for the key. A link to any other type has only what the plan selects. If the plan selects nothing on it, the link has `__typename`, as upstream, because GraphQL does not allow an empty selection set. Nothing reads this value.
 - Each argument in the text is a variable, also when the author wrote a constant. One value that the schema wants as `ID!` in one place and as `String!` in another is two variables.
 - A field that is selected twice with the same arguments is in the text once. A field with arguments has an alias made of its variables, so the same field can be in the text with other arguments.
 - An `Option` in the variables is sent as its value or as `null`.
 - The step writes the fields of an object before the link to the object.
 - Nothing reads the value of the step. If its cleanup runs before the response arrives, nothing is written.
-- If the promise of `graphqlFetch` rejects, its reason is the error of the request. If the response has `errors`, the error is `new Error('The GraphQL request failed.', { cause: errors })`, and `data` is not written. The step writes the error into each field of the request that has no value and that it reaches from the query type, or from the object of the nested `fn`, through the links in the store. A field that has a value keeps it.
-- Before the step sends its request, each field of the request that has an error is pending again. A page that is opened again after a failed request therefore suspends until the new response arrives.
-- If a call made the error of a field pending again and is cleaned up before its response arrives, the field stays pending. A page that showed the error then waits until another request writes the field.
-- If a request fails while another one for the same field is running, and the field has no value, the field throws the error until the response of the other one arrives. An error boundary that already shows its fallback keeps it.
+- If the promise of `graphqlFetch` rejects, its reason is the error of the request. If the response has `errors`, the error is `new Error('The GraphQL request failed.', { cause: errors })`, and `data` is not written. The step writes the error into each field of the request that is pending and that it reaches from the query type, or from the object of the nested `fn`, through the links in the store. A field that has a value keeps it.
+- A page that is opened again after a failed request suspends until the new response arrives, because the fields without a value are pending again after the error.
+- If two requests for the same pending field are running and the first one fails, the field throws the error, also if the other response has the value. A component that is constructed later gets the value.
 - The last response that arrives decides the value of a field. If the response of an older call arrives after the one of a newer call, the store keeps the older value.
 - A nested `fn` has a plan of its own. If this plan constructs a field of the query type, it has a step of its own, which sends a request at each call.
 - A nested `fn` captures the value of a field that the enclosing selection set selects with equal arguments and an equal selection set, so its plan does not construct that field. In `field Root.Page { vicePresidents { name }, refresh: fn() => vicePresidents { name } }`, the plan of `refresh` has no step. A call of `refresh` returns the captured value, sends no request and does not fetch again.
@@ -229,7 +231,8 @@ A page waits forever for a field of the schema that no request contains. The com
 - A nested `fn` is on an object whose type does not implement `Node` or has no field `id: ID!`, or the query type does not have the field `node(id: ID!): Node`. The nested `fn` sends no request for the object. This includes an object of the query type that a link leads to.
 - A nested `fn` is around the `when` of a link that can be `null`, as in `vicePresident(id) { load: fn() => when Some { homeState } }`. This nested `fn` is on the `Option` and not on the object, and sends no request. In `vicePresident(id) { when Some { load: fn() => homeState } }`, the nested `fn` is on the object and sends one.
 - A component contains itself through a link, such as `field Person.Tree { name, friend { Tree } }`. The query covers one level: it has the fields of the person, and only the ID of the friend.
-- Another request changes a link to an object, or adds an object to a list, without the fields that a mounted page reads from that object.
+- A page is constructed for an object that the store has in a link or a list, and the response of the page has another object there. The fields of the first object that had no value stay pending.
+- A page waits for a field of an object, and the response of another page changes the link that led to this object. If the request of the first page then fails, its error goes to the fields of the new object. The field of the first object stays pending.
 
 These parts do not exist either:
 

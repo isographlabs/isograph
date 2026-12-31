@@ -10,8 +10,8 @@ export const StatsList = iso(`
 `)(({ data }) => {
   return function StatsListComponent() {
     const stats = useCell(data);
-    const cuteness = readPromise(useCell(stats.cuteness));
-    const intelligence = readPromise(useCell(stats.intelligence));
+    const cuteness = readPromise(stats.cuteness);
+    const intelligence = readPromise(stats.intelligence);
     return (
       <p>
         Cuteness: {cuteness}, intelligence: {intelligence}

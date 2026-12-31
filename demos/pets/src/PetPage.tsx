@@ -18,7 +18,7 @@ export const PetPage = iso(`
   }
 `)(({ data }) => {
   return function PetPageComponent() {
-    const { Some: pet } = readPromise(useCell(useCell(data).pet));
+    const { Some: pet } = readPromise(useCell(data).pet);
     const { state: PetDetails, setState } =
       useUpdatableDisposableState<() => ReactNode>();
     if (pet == null) {

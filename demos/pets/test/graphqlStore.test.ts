@@ -2,7 +2,7 @@ import { readPromise } from '@isograph/runtime';
 import { expect, test, vi } from 'vitest';
 import {
   createGraphQLStore,
-  getOrCreateCell,
+  getOrCreateEntry,
   option,
   readLink,
   readLinks,
@@ -17,10 +17,10 @@ const pet = (id: string) => ({
   __typename: 'Pet',
 });
 
-test('the GraphQL store has a cell by type, ID and field with its arguments', () => {
+test('the GraphQL store has an entry by type, ID and field with its arguments', () => {
   const graphqlStore = createGraphQLStore();
-  const name = getOrCreateCell(graphqlStore, pet('3'), 'name', {});
-  const kiki = getOrCreateCell(graphqlStore, query, 'pet', {
+  const name = getOrCreateEntry(graphqlStore, pet('3'), 'name', {});
+  const kiki = getOrCreateEntry(graphqlStore, query, 'pet', {
     id: '3',
   });
   expect(graphqlStore['Pet']?.['3']?.['name']).toBe(name);
@@ -32,7 +32,7 @@ test('the GraphQL store has a cell by type, ID and field with its arguments', ()
 test('an Option in an argument is its value or null in the key of a field', () => {
   const graphqlStore = createGraphQLStore();
   const tags = (first: unknown) =>
-    getOrCreateCell(graphqlStore, query, 'tags', { first });
+    getOrCreateEntry(graphqlStore, query, 'tags', { first });
   tags({ kind: 'Option.None', value: null });
   tags({ kind: 'Option.Some', value: 'null' });
   expect(Object.keys(graphqlStore['Query']!['__ROOT']!)).toEqual([
@@ -44,30 +44,37 @@ test('an Option in an argument is its value or null in the key of a field', () =
 test('an object of the GraphQL store can have the ID `constructor`', () => {
   const graphqlStore = createGraphQLStore();
   const link = pet('constructor');
-  const name = getOrCreateCell(graphqlStore, link, 'name', {});
+  const name = getOrCreateEntry(graphqlStore, link, 'name', {});
   expect(graphqlStore['Pet']?.['constructor']).toEqual({ name });
 });
 
-test('a field of the GraphQL store is pending until a write, and a later write reaches its reader', async () => {
+test('a field of the GraphQL store takes the first value that it can get and keeps it', async () => {
   const graphqlStore = createGraphQLStore();
-  const count = readScalar(
-    'Query',
-    'count',
-    value<number>,
-  )({ self: null, parameters: { graphqlStore } });
-  const pending = count.getUnsafe();
-  expect(pending.result).toBeNull();
+  const readCount = () =>
+    readScalar(
+      'Query',
+      'count',
+      value<number>,
+    )({ self: null, parameters: { graphqlStore } });
+  const count = readCount();
+  expect(count.result).toBeNull();
 
-  const { write } = getOrCreateCell(graphqlStore, query, 'count', {});
+  const { write } = getOrCreateEntry(graphqlStore, query, 'count', {});
   write(1);
-  expect(await pending.promise).toBe(1);
-
-  let latest = null;
-  count.subscribe(({ result }) => {
-    latest = result;
-  });
+  expect(await count.promise).toBe(1);
   write(2);
-  expect(latest).toEqual({ kind: 'Ok', value: 2 });
+  expect(readPromise(count)).toBe(1);
+  expect(readPromise(readCount())).toBe(2);
+});
+
+test('a read of the GraphQL store after an error waits for the next value', async () => {
+  const entry = getOrCreateEntry(createGraphQLStore(), query, 'count', {});
+  const failed = entry.read();
+  entry.writeError('No count.');
+  const { promise } = entry.read();
+  await expect(failed.promise).rejects.toBe('No count.');
+  entry.write(1);
+  expect(await promise).toBe(1);
 });
 
 test('a field of the GraphQL store has one value for each set of arguments', () => {
@@ -77,71 +84,42 @@ test('a field of the GraphQL store has one value for each set of arguments', () 
       'Query',
       'count',
       value<number>,
-    )({ self: null, parameters: { graphqlStore, until } }).getUnsafe();
-  getOrCreateCell(graphqlStore, query, 'count', { until: 1801 }).write(2);
-  getOrCreateCell(graphqlStore, query, 'count', { until: 1805 }).write(3);
+    )({ self: null, parameters: { graphqlStore, until } });
+  getOrCreateEntry(graphqlStore, query, 'count', { until: 1801 }).write(2);
+  getOrCreateEntry(graphqlStore, query, 'count', { until: 1805 }).write(3);
 
   expect(readPromise(count(1801))).toBe(2);
   expect(readPromise(count(1805))).toBe(3);
 });
 
-test('a nullable field of the GraphQL store is the same Option at each read', () => {
+test('a nullable field of the GraphQL store is an Option', () => {
   const graphqlStore = createGraphQLStore();
-  const link = pet('3');
-  getOrCreateCell(graphqlStore, link, 'nickname', {}).write(null);
-  const { getUnsafe } = readScalar(
+  getOrCreateEntry(graphqlStore, pet('3'), 'nickname', {}).write(null);
+  const nickname = readScalar(
     'Pet',
     'nickname',
     option(value<string>),
   )({ self: '3', parameters: { graphqlStore } });
-
-  const nickname = getUnsafe();
   expect(readPromise(nickname)).toEqual({ kind: 'Option.None', value: null });
-  expect(getUnsafe()).toBe(nickname);
 });
 
-test('a write of an equal list to the GraphQL store notifies nobody', () => {
-  const { subscribe, write } = getOrCreateCell(
-    createGraphQLStore(),
-    query,
-    'tags',
-    {},
-  );
-  write(['a']);
-  const onChange = vi.fn();
-  subscribe(onChange);
-  write(['a']);
-  expect(onChange).not.toHaveBeenCalled();
-});
-
-test('a later list of the GraphQL store replaces the records of the previous one', () => {
+test('a cleanup disposes the records of a list that arrives later', async () => {
   const graphqlStore = createGraphQLStore();
-  const { write } = getOrCreateCell(graphqlStore, query, 'pets', {});
-  write([pet('1'), pet('2')]);
-  const { mergedSelectionSet, readerSelectionSet } = readLinks(
+  const { mergedSelectionSet } = readLinks(
     'Query',
     'pets',
     record,
   )({ self: null, parameters: { graphqlStore } });
-  const events: Array<string> = [];
-  const [constructed, cleanup] = mergedSelectionSet(({ id }) => {
-    events.push(`construct ${id}`);
-    return [id, () => events.push(`dispose ${id}`)];
-  });
-  const ids = readerSelectionSet(constructed, (id) => id);
-
-  write([pet('3')]);
-  expect(readPromise(ids.getUnsafe())).toEqual(['3']);
-  cleanup();
-  write([pet('4')]);
-  expect(events).toEqual([
-    'construct 1',
-    'construct 2',
-    'construct 3',
-    'dispose 2',
-    'dispose 1',
-    'dispose 3',
+  const dispose = vi.fn();
+  const [pets, cleanup] = mergedSelectionSet(({ id }) => [
+    id,
+    () => dispose(id),
   ]);
+  cleanup();
+  const { write } = getOrCreateEntry(graphqlStore, query, 'pets', {});
+  write([pet('1'), pet('2')]);
+  await pets.promise;
+  expect(dispose.mock.calls).toEqual([['2'], ['1']]);
 });
 
 test('a nullable link of the GraphQL store is an Option of the object', () => {
@@ -153,10 +131,10 @@ test('a nullable link of the GraphQL store is an Option of the object', () => {
       option(record),
     )({ self: null, parameters: { graphqlStore, id } });
     const [found] = mergedSelectionSet((record) => [record, () => {}]);
-    return readPromise(found.getUnsafe());
+    return readPromise(found);
   };
   const write = (id: string, link: unknown) =>
-    getOrCreateCell(graphqlStore, query, 'pet', { id }).write(link);
+    getOrCreateEntry(graphqlStore, query, 'pet', { id }).write(link);
   write('3', pet('3'));
   write('99', null);
 

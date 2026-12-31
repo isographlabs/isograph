@@ -2,7 +2,7 @@ import { expect, test, vi } from 'vitest';
 import { sendRequest } from '../src/__isograph/plugins/graphql/fetch';
 import {
   createGraphQLStore,
-  getOrCreateCell,
+  getOrCreateEntry,
 } from '../src/__isograph/plugins/graphql/store';
 
 const query = { __link: '__ROOT', __typename: 'Query' };
@@ -44,7 +44,7 @@ test('the ID of an object without a field `id` is made of the link to it', async
   });
   await new Promise((resolve) => setTimeout(resolve));
   const valueOf = (key: string) =>
-    graphqlStore['Pet']!['3']![key]!.getUnsafe().result;
+    graphqlStore['Pet']!['3']![key]!.read().result;
   expect(valueOf('stats')).toEqual({
     kind: 'Ok',
     value: { __link: 'Pet:3.stats', __typename: 'PetStats' },
@@ -79,12 +79,7 @@ test('an Option in a variable of a GraphQL request is its value or null', () => 
 
 test('the errors of a GraphQL response are the error of the fields that wait for it', async () => {
   const graphqlStore = createGraphQLStore();
-  const { promise } = getOrCreateCell(
-    graphqlStore,
-    query,
-    'name',
-    {},
-  ).getUnsafe();
+  const { promise } = getOrCreateEntry(graphqlStore, query, 'name', {}).read();
   sendName({
     self: null,
     parameters: {
@@ -99,12 +94,7 @@ test('the errors of a GraphQL response are the error of the fields that wait for
 test('the fields of an object that the server no longer has get an error', async () => {
   const graphqlStore = createGraphQLStore();
   const pet = { __link: '1', __typename: 'Pet' };
-  const { promise } = getOrCreateCell(
-    graphqlStore,
-    pet,
-    'name',
-    {},
-  ).getUnsafe();
+  const { promise } = getOrCreateEntry(graphqlStore, pet, 'name', {}).read();
   sendRequest('', 'Node', 'Pet', [
     { ...selection, responseKey: 'name', field: 'name' },
   ])({
@@ -118,21 +108,6 @@ test('the fields of an object that the server no longer has get an error', async
   await expect(promise).rejects.toThrow('The server has no Pet with the ID 1.');
 });
 
-test('a field with the error of a GraphQL request waits for the next request', async () => {
-  const graphqlStore = createGraphQLStore();
-  const cell = getOrCreateCell(graphqlStore, query, 'name', {});
-  cell.writeError('No name.');
-  sendName({
-    self: null,
-    parameters: {
-      graphqlStore,
-      graphqlFetch: () => new Promise(() => {}),
-      variables: [],
-    },
-  });
-  expect(cell.getUnsafe().result).toBeNull();
-});
-
 test('a GraphQL response that arrives after the cleanup is not written', async () => {
   const graphqlStore = createGraphQLStore();
   const response = Promise.resolve({ data: { name: 'Mimi' } });
@@ -142,11 +117,6 @@ test('a GraphQL response that arrives after the cleanup is not written', async (
   });
   cleanup();
   await new Promise((resolve) => setTimeout(resolve));
-  const { result } = getOrCreateCell(
-    graphqlStore,
-    query,
-    'name',
-    {},
-  ).getUnsafe();
+  const { result } = getOrCreateEntry(graphqlStore, query, 'name', {}).read();
   expect(result).toBeNull();
 });

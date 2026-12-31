@@ -19,10 +19,10 @@ export const PetDetails = iso(`
 `)(({ data }) => {
   return function PetDetailsComponent() {
     const pet = useCell(data);
-    const nicknames = readPromise(useCell(pet.nicknames));
-    const favoritePhrase = readPromise(useCell(pet.favoritePhrase));
-    const { Some: stats } = readPromise(useCell(pet.stats));
-    const friends = readPromise(useCell(pet.potentialBestFriends));
+    const nicknames = readPromise(pet.nicknames);
+    const favoritePhrase = readPromise(pet.favoritePhrase);
+    const { Some: stats } = readPromise(pet.stats);
+    const friends = readPromise(pet.potentialBestFriends);
     return (
       <>
         <h2>Nicknames</h2>

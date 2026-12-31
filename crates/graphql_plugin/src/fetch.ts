@@ -1,6 +1,6 @@
 import {
   type DataId,
-  getOrCreateCell,
+  getOrCreateEntry,
   getParentRecordKey,
   type GraphQLStore,
   graphqlValue,
@@ -72,8 +72,8 @@ export const sendRequest =
     const rootLink = { __link: id ?? ROOT_ID, __typename: type };
     const argumentsOf = ({ args }: Selection) =>
       Object.fromEntries(args.map(([name, index]) => [name, variables[index]]));
-    const cellOf = (link: StoreLink, selection: Selection) =>
-      getOrCreateCell(
+    const entryOf = (link: StoreLink, selection: Selection) =>
+      getOrCreateEntry(
         graphqlStore,
         link,
         selection.field,
@@ -89,10 +89,10 @@ export const sendRequest =
     ) {
       for (const selection of selections) {
         const value = data[selection.responseKey];
-        const cell = cellOf(parent, selection);
+        const entry = entryOf(parent, selection);
         const { link } = selection;
         if (link == null) {
-          cell.write(value);
+          entry.write(value);
           continue;
         }
         const objects = itemsOf(value) as ReadonlyArray<ResponseObject>;
@@ -111,30 +111,29 @@ export const sendRequest =
           write(child, link.selections, object);
           return child;
         });
-        cell.write(Array.isArray(value) ? links : (links[0] ?? null));
+        entry.write(Array.isArray(value) ? links : (links[0] ?? null));
       }
     }
 
-    function visitCellsWithoutValue(
+    /** Each selected field without a value gets the error. */
+    function writeError(
       parent: StoreLink,
       selections: ReadonlyArray<Selection>,
-      visit: (cell: ReturnType<typeof cellOf>) => void,
+      error: unknown,
     ) {
       for (const selection of selections) {
-        const cell = cellOf(parent, selection);
-        const { result } = cell.getUnsafe();
-        const { link } = selection;
+        const entry = entryOf(parent, selection);
+        const { result } = entry.read();
         if (result?.kind !== 'Ok') {
-          visit(cell);
-        } else if (link != null) {
+          entry.writeError(error);
+        } else if (selection.link != null) {
           for (const child of itemsOf(result.value)) {
-            visitCellsWithoutValue(child as StoreLink, link.selections, visit);
+            writeError(child as StoreLink, selection.link.selections, error);
           }
         }
       }
     }
 
-    visitCellsWithoutValue(rootLink, selections, (cell) => cell.clearError());
     let isCleanedUp = false;
     graphqlFetch(text, {
       ...(id == null ? {} : { id }),
@@ -157,9 +156,7 @@ export const sendRequest =
       })
       .catch((error: unknown) => {
         if (!isCleanedUp) {
-          visitCellsWithoutValue(rootLink, selections, (cell) =>
-            cell.writeError(error),
-          );
+          writeError(rootLink, selections, error);
         }
       });
     return [

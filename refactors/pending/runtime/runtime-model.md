@@ -96,8 +96,8 @@ The plugin declares:
 struct User { id: String }
 
 field Root.user(id: String, graphqlStore: GraphQLStore @global) to Option<User> @provided
-field User.name(graphqlStore: GraphQLStore @global) @provided                        // a cell of the name, which arrives later
-field User.email(graphqlStore: GraphQLStore @global) @provided                       // a cell of the email, which arrives later
+field User.name(graphqlStore: GraphQLStore @global) @provided                        // the name, which arrives later
+field User.email(graphqlStore: GraphQLStore @global) @provided                       // the email, which arrives later
 field User.bestFriend(graphqlStore: GraphQLStore @global) to Option<User> @provided
 ```
 
@@ -106,11 +106,11 @@ The plugin also declares the entities `GraphQLStore` and `GraphQLFetch`. Each fi
 - A struct has the members that each of its values has. A response has only what its query asked for, so the struct of a GraphQL type has only `id`, and every other field of the type is a field whose function the plugin provides.
 - The value of a `User` is all of its struct and nothing more: `{ id: '5' }`. It only says which user it is.
 - An interface or a union is a generated enum.
-- The store has a cell for a field of a record from the first read or the first write of that field, under the record, the field and the arguments of the field. `Root` is a record of the store. The store never removes a cell. A read creates the cell as pending, which means that the value of the cell has not arrived. A write creates the cell or sets it. A write to a pending cell makes that value arrive, and a component that reads a cell renders again after each write to it.
-- The store keeps what the server sent. If a request fails, the cell of each of its fields that has no value has the error.
-- `name` has no declared type, so its type is that of its function. The function gets or creates the cell of the name of its user and returns it. The reader gets that cell, one for each user in a store, and the value of the cell arrives later.
-- `user` gets or creates the cell of `user(5)` on `Root`, whose value says which user it is. The reader gets a cell whose value arrives later: `Some` with the object of the selection set for `{ id: '5' }`, or `None`. `user` does not wait for `name`.
-- Each field of the plugin with a selection set under it follows its own cell only, also `bestFriend`. If a later write changes the ID, the selection set is applied to the new user, and then the cleanup of the previous one runs.
+- The store has an entry for a field of a record from the first read or the first write of that field, under the record, the field and the arguments of the field. `Root` is a record of the store. The store never removes an entry. A read creates the entry as pending, which means that its value has not arrived. A write to a pending entry makes that value arrive. A later write replaces the value in the store, and who has read the previous one keeps it.
+- The store keeps what the server sent. If a request fails, the entry of each of its pending fields has the error until the next read.
+- `name` has no declared type, so its type is that of its function. The function gets or creates the entry of the name of its user and returns its value. The reader gets that value, which can arrive later and does not change after that.
+- `user` gets or creates the entry of `user(5)` on `Root`, whose value says which user it is. The reader gets a value that arrives later: `Some` with the object of the selection set for `{ id: '5' }`, or `None`. `user` does not wait for `name`.
+- The selection set under a field of the plugin, also under `bestFriend`, is applied once, to the user that the store has when the field is constructed or that arrives later. If a later write changes the ID, the page keeps the previous user.
 
 The author writes:
 
@@ -137,9 +137,9 @@ query ($v0: ID!) { user__v0: user(id: $v0) { id name } }         # { "user__v0":
 query ($v0: ID!) { user__v0: user(id: $v0) { id email name } }   # { "user__v0": { "id": "5", "email": "a@x", "name": "A2" } }
 ```
 
-- The step always sends the query with the fetch, and writes the response into the store when it arrives. The write sets the cell of each field that the response has a value for. The step does not read the store first.
+- The step always sends the query with the fetch, and writes the response into the store when it arrives. The write sets the entry of each field that the response has a value for. The step does not read the store first.
 - No field reads the value of the step. The fields read the store. The cleanup of the step drops a response that has not arrived.
-- A response with `errors` is a failed request, and the step writes none of its data. The step writes the error to each field of the request that has no value and that it reaches from `Root` through the store. For `user`, the selection set under `user` is not applied, and the reader gets the error. Before a step sends its query, each of its fields that has an error is pending again.
+- A response with `errors` is a failed request, and the step writes none of its data. The step writes the error to each field of the request that is pending and that it reaches from `Root` through the store. For `user`, the selection set under `user` is not applied, and the reader gets the error. A read of a field that has an error makes the field pending again.
 
 The app starts each page with a `fn`. The first argument of the call is the object with the values of the globals of the page, and the argument of the page follows. `createGraphQLStore` is a function of the plugin that returns an empty store.
 
@@ -150,28 +150,28 @@ iso(`fn(id: String) => PageA(id)`)({ graphqlStore, graphqlFetch }, '5');
 iso(`fn(id: String) => PageB(id)`)({ graphqlStore, graphqlFetch }, '5');
 ```
 
-The app gives both pages the same store, so both pages get the same cell for the name of the user 5.
+The app gives both pages the same store, so both pages read the same entry for the name of the user 5.
 
 - PageA starts with an empty store. Its step sends the query of PageA. When the response arrives, PageA and its `Avatar` show `"A"`.
-- PageB then starts with the same store. Its step sends the query of PageB. PageB shows `"A"` at once. When the response arrives, both pages and both `Avatar` components show `"A2"`, and PageB shows `"a@x"`.
+- PageB then starts with the same store. Its step sends the query of PageB. PageB shows `"A"` at once. When the response arrives, PageB shows `"a@x"`, and the store has the name `"A2"`. Both pages keep `"A"`.
 - PageB then starts once more with the same store. It shows `"A2"` and `"a@x"` at once. Its step sends the query again.
-- PageA and PageB both start with one empty store before a response arrives. The step of each page sends its query. When the response of PageA arrives first and that of PageB second, both pages and both `Avatar` components show `"A"` after the first and `"A2"` after the second, and PageB shows `"a@x"` after the second.
+- PageA and PageB both start with one empty store before a response arrives. The step of each page sends its query. When the response of PageA arrives first and that of PageB second, both pages and both `Avatar` components show `"A"` after the first, and PageB shows `"a@x"` after the second. Both pages keep `"A"`.
 - PageA starts with an empty store, and its request fails. Its step writes the error to `user(5)`, and PageA gets the error. PageA then starts once more with the same store. `user(5)` is pending again, and its step sends the query again.
 
 If the app gives each page a store of its own, PageA shows `"A"`, and its `Avatar` shows `"A"`. PageB shows `"A2"` and `"a@x"`, and its own `Avatar` shows `"A2"`. The plugin, the types of the fields and the functions are the same as with one store.
 
-An app that needs an empty store, as after a login, creates a new store and starts its pages with it, because the store never removes a cell.
+An app that needs an empty store, as after a login, creates a new store and starts its pages with it, because the store never removes an entry.
 
-The type of `self` has only `id`, so a function of the author gets `name` by selecting it. A function of the author that computes from `name` returns a cell that is derived from it.
+The type of `self` has only `id`, so a function of the author gets `name` by selecting it. A function of the author that computes from `name` returns a value that arrives later.
 
-A store for REST is the same case. The values say only which record they are, the functions of the fields read cells in a store that they require from the app, and the functions that fetch write into it.
+A store for REST is the same case. The values say only which record they are, the functions of the fields read values in a store that they require from the app, and the functions that fetch write into it.
 
 ## Open
 
-- A value that is replaced as a whole. Without a store, nothing calls a function again. A page that is opened again calls its functions again, and a cache of responses gives them the old response. This needs the selection set under a field applied to each value of a cell, and what was constructed for the old value cleaned up, as the fields of the GraphQL plugin do.
+- A value that is replaced as a whole. Without a store, nothing calls a function again. A page that is opened again calls its functions again, and a cache of responses gives them the old response. This needs the selection set under a field applied to each value of a cell, and what was constructed for the old value cleaned up.
 - A definition that selects its own field at another place. The query of the GraphQL plugin covers one level of it. Over records that refer to each other, the calls do not end. With an argument that grows at each level, such as a list that contains the definition's own argument, the plan has no end.
 - Two fields of two authors that declare a global of one name. With two types, they cannot be on one page. With one type, they get one value, which the authors may not mean to share. Neither author can change the name that the other declared.
-- With the normalized store, a response sets several cells, and a reader must not get some of them set and some not.
+- With the normalized store, a component on the screen keeps its values when a later response changes the store. PageB can therefore show an older name beside a newer email.
 - With the normalized store, an older response that arrives late sets older values.
 - A field of the plugin whose argument is a value that a function supplied. The step receives only the arguments of the page.
 - With the normalized store, two requests that are in flight for one field, of which one fails.

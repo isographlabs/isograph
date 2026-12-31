@@ -41,6 +41,20 @@ test('the home page shows the pets of the viewer', async ({
   ]);
 });
 
+test('a second call of the same fn has its values at once and sends its request again', async ({
+  onTestFinished,
+}) => {
+  const globals = createGlobals();
+  const load = () => {
+    const [HomePage, dispose] = iso(`fn() => HomePage`)(globals);
+    onTestFinished(dispose);
+    return () => renderToStaticMarkup(createElement(HomePage));
+  };
+  const html = await vi.waitFor(load());
+  expect(load()()).toBe(html);
+  expect(globals.graphqlFetch).toHaveBeenCalledTimes(2);
+});
+
 test('a call of loadDetails requests the details of the pet', async ({
   onTestFinished,
 }) => {
@@ -51,7 +65,7 @@ test('a call of loadDetails requests the details of the pet', async ({
     'pet-1',
   ) as unknown as ItemCleanupPair<PetPageData>;
   onTestFinished(disposePage);
-  const { Some: pet } = await page.pet.getUnsafe().promise;
+  const { Some: pet } = await page.pet.promise;
   globals.graphqlFetch.mockClear();
 
   const [PetDetails, dispose] = pet!.loadDetails();
