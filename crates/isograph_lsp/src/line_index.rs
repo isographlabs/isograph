@@ -135,7 +135,7 @@ impl LineIndex {
     }
 
     /// Returns the number of UTF-16 code units of the text in `span`.
-    pub(crate) fn utf16_len(&self, FileSpan(span): FileSpan) -> u32 {
+    pub fn utf16_len(&self, FileSpan(span): FileSpan) -> u32 {
         let first = self
             .wide_chars
             .partition_point(|wide| wide.start < span.start);

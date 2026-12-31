@@ -31,6 +31,7 @@ prelude = { path = "../prelude" }
 serde = { workspace = true, features = ["derive"] }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
+span = { path = "../span" }
 tempfile = "3"
 thiserror = "2"
 tokio = { workspace = true, features = ["rt", "macros", "signal", "sync", "time", "net"] }
@@ -46,7 +47,6 @@ graphql_plugin = { path = "../graphql_plugin" }
 isograph_config = { path = "../isograph_config" }
 isograph_extract_typescript = { path = "../isograph_extract_typescript" }
 isograph_test_plugin = { path = "../isograph_test_plugin" }
-span = { path = "../span" }
 tokio = { workspace = true, features = ["rt", "macros", "sync", "time", "test-util"] }
 
 [lints]

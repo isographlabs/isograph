@@ -9,7 +9,7 @@ The compiler is a program written in Rust, named `isograph`. This page describes
 - `isograph compile`, `isograph errors` and `isograph graph` start the daemon if it is not running.
 - An editor starts `isograph lsp`, which passes messages between the editor and the daemon.
 
-`isograph format` is an exception. It reads the files itself and needs no daemon.
+`isograph format` and `isograph tokens` need no daemon. `isograph format` reads the files itself, and `isograph tokens` reads a text from stdin.
 
 [The workflow page](../workflow.md) describes the commands.
 

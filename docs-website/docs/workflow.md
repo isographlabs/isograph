@@ -34,7 +34,7 @@ While the project has an error, the compiler does not update the generated files
 
 ## Commands
 
-Each command uses the nearest config in the current folder or a folder above it. `--config <path>` names another config.
+Each command except `isograph tokens` uses the nearest config in the current folder or a folder above it. With `--config <path>`, it uses another config.
 
 - `isograph start` starts the daemon if it is not running. `isograph` without a command does the same.
 - `isograph status` prints whether the daemon is running. The exit code is 1 if it is not running.
@@ -44,6 +44,7 @@ Each command uses the nearest config in the current folder or a folder above it.
 - `isograph errors` prints the errors. It starts the daemon if needed. It does not wait until the generated files are written, so run `isograph compile` before `tsc`.
 - `isograph graph` prints a diagram of the fields that the `fn` literals of the project reach. The diagram is in the language of [Mermaid](https://mermaid.js.org/), and with `--format graphviz` it is in the language of [Graphviz](https://graphviz.org/). The presidents demo has [an example](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/graph.mmd).
 - `isograph format` formats the `iso` literals in the source files. `isograph format --check` lists the files that need formatting and changes nothing.
+- `isograph tokens --extension tsx` reads a text from stdin and prints the tokens of its `iso` literals for a syntax highlighter. The output is JSON, such as `[{"start":5,"end":10,"kind":"keyword"}]`. `start` and `end` are indices in a JavaScript string, and `kind` is a token type of the language server protocol. With `--extension iso`, the text is that of a `.iso` file.
 - `isograph logs` prints the log of the daemon and follows it. `--level debug` prints more.
 - `isograph config-path` prints the path of the config.
 - `isograph lsp` is the language server. Editors start it.

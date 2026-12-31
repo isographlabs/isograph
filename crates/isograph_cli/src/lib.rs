@@ -41,6 +41,7 @@ mod state;
 #[cfg(test)]
 mod test_profile;
 mod timer;
+mod tokens;
 mod watch;
 mod write_artifacts;
 mod write_file;
@@ -73,6 +74,7 @@ pub fn run<TProfile: CompilationProfile>(plugins: Plugins<TProfile>) -> ExitCode
         CliVerb::Errors(args) => errors::run(args.reference()),
         CliVerb::Graph(args) => graph::run(args.reference()),
         CliVerb::Format(args) => format::run::<TProfile>(args),
+        CliVerb::Tokens(args) => tokens::run::<TProfile::HostLanguage>(args.reference()),
         CliVerb::ConfigPath(id) => config_path::run(id.reference()),
         CliVerb::Lsp(args) => lsp_stdio::run(args.reference()),
     }
@@ -118,6 +120,10 @@ enum CliVerb<TProfile: CompilationProfile> {
     /// Format iso literals in configured source files on disk.
     Format(format::FormatArgs),
 
+    /// Read a text from stdin and print the tokens of its iso literals as JSON,
+    /// for a syntax highlighter. Needs no config.
+    Tokens(tokens::TokensArgs),
+
     /// Print the canonical isograph config path.
     ConfigPath(ConfigFlag),
 
@@ -127,8 +133,8 @@ enum CliVerb<TProfile: CompilationProfile> {
 
 impl<TProfile: CompilationProfile> CliVerb<TProfile> {
     /// The config of a command that first checks the build of the running
-    /// daemon. `None` for a command that works with a daemon of any build, or
-    /// that runs another command which makes this check.
+    /// daemon. `None` for a command without a config, that works with a daemon
+    /// of any build, or that runs another command which makes this check.
     fn config_of_required_build(&self) -> Option<&ConfigFlag> {
         let id = match self {
             Self::Lifecycle(verb) => match verb {
@@ -144,6 +150,7 @@ impl<TProfile: CompilationProfile> CliVerb<TProfile> {
             Self::Format(args) => args.id.reference(),
             Self::Graph(args) => args.id.reference(),
             Self::Compile(id) | Self::ConfigPath(id) => id,
+            Self::Tokens(_) => return None,
             // The `isograph start` that it runs reports another build, and the
             // editor shows that error.
             Self::Lsp(_) => return None,

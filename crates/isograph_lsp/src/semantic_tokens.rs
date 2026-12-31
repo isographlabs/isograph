@@ -336,6 +336,13 @@ pub fn semantic_token_legend() -> SemanticTokensLegend {
     }
 }
 
+/// The type of a token. The type of a selectable name can depend on its
+/// declaration, which is not known here.
+pub fn semantic_token_type(token: IsographSemanticToken) -> SemanticTokenType {
+    let (token_type, _) = lsp_token(token);
+    token_type.semantic_token_type()
+}
+
 fn lsp_token(token: IsographSemanticToken) -> (LspTokenType, &'static [LspTokenModifier]) {
     match token {
         IsographSemanticToken::Keyword => (LspTokenType::Keyword, &[]),

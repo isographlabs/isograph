@@ -32,4 +32,4 @@ pub use markdown::{
 };
 pub use references::{References, ReferencesUnderCursor, references_at_lsp_position};
 pub use rename::{prepare_rename, rename};
-pub use semantic_tokens::semantic_token_legend;
+pub use semantic_tokens::{semantic_token_legend, semantic_token_type};
