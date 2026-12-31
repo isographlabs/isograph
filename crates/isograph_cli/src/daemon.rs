@@ -41,11 +41,9 @@ pub fn run<TProfile: CompilationProfile>(
 }
 
 /// `freddie_cli` sets a panic hook that aborts the process, and a hook runs
-/// before `catch_unwind` can catch. This hook only logs a panic on the current
-/// thread. If nothing catches that panic, it unwinds out of `main`, which ends
-/// the process. A panic on another thread still aborts, and so does a panic in
-/// a spawned task, because tokio would catch it and the daemon would run on
-/// without the task.
+/// before `catch_unwind` can catch. A panic on another thread still aborts, and
+/// so does a panic in a spawned task, because tokio would catch it and the
+/// daemon would run on without the task.
 fn unwind_panics_on_this_thread() {
     let this_thread = std::thread::current().id();
     let abort = std::panic::take_hook();
@@ -131,15 +129,9 @@ async fn serve<TProfile: CompilationProfile>(
         let _ = effect_tx.send(effect);
     }
 
-    // Without `--force`, `isograph stop` sends SIGTERM on unix, and on Windows
-    // it calls `App::ask_to_quit`, which sends `InternalEvent::Quit` on the
-    // socket. This task sends SIGTERM into the event channel as `Quit`, so
-    // `handle` turns it into `Kill`, the effect loop breaks, and `serve`
-    // returns.
-    //
-    // This is a spawned task and not another `select!` arm, because an arm
-    // that completes drops the other futures and skips the graceful shutdown
-    // that this task runs.
+    // This is a spawned task and not another `select!` arm, because an arm that
+    // completes drops the other futures and skips the graceful shutdown that
+    // this task runs.
     #[cfg(unix)]
     match tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
         Ok(mut term) => {
@@ -410,8 +402,6 @@ fn log_write_error(result: Result<(), WriteArtifactsError>) {
     });
 }
 
-/// Sends each notification in order. When the session has disconnected, the
-/// remaining notifications are dropped.
 fn send_notifications(publish: PublishDiagnosticsEffect) {
     let PublishDiagnosticsEffect {
         sender,
@@ -424,8 +414,6 @@ fn send_notifications(publish: PublishDiagnosticsEffect) {
         .unwrap_or_else(|()| tracing::debug!("publishDiagnostics to a closed session"));
 }
 
-/// Spawns the timer on the runtime without awaiting it, so a pending sleep does
-/// not block the effect loop.
 fn schedule_timer(timer: TimerEffect<TimerPayload>, event_tx: &UnboundedSender<IsographEvent>) {
     let TimerEffect {
         delay,
@@ -527,8 +515,6 @@ mod tests {
             .expect("the session is live")
     }
 
-    /// Runs the disk reader until it has handled `requests`. Its own watcher
-    /// reports nothing.
     async fn read_disk(
         directory: &std::path::Path,
         source_files: &[&str],
@@ -629,8 +615,6 @@ mod tests {
         ));
     }
 
-    /// A project in the folder `config` of a temporary directory, whose files
-    /// are watched and read.
     struct WatchedProject {
         root: std::path::PathBuf,
         event_rx: tokio::sync::mpsc::UnboundedReceiver<IsographEvent>,
@@ -638,7 +622,6 @@ mod tests {
     }
 
     impl WatchedProject {
-        /// Creates `folders` before the watcher starts.
         fn new(folders: &[&str], output_directory: &str) -> Self {
             let dir = tempfile::tempdir().expect("a test can create a temporary directory");
             let root = dunce::canonicalize(dir.path()).expect("the test made the directory");
@@ -718,9 +701,6 @@ mod tests {
             .await;
         }
 
-        /// Writes a file in the existing folder `artifacts`, and waits until
-        /// exactly that file is posted.
-        ///
         /// The event of a folder that was created shortly before can start a
         /// new watch, which posts the whole folder instead of the file. macOS
         /// also reports a creation from before the start. Events arrive in

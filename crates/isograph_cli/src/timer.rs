@@ -7,16 +7,11 @@ use prelude::Postfix;
 
 use crate::effect::{IsographEffect, no_effects};
 
-/// What to do when the timer fires.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum TimerPayload {
-    /// Sends the errors of the open files, and asks the editors to request the
-    /// semantic tokens again.
     DiagnosticsDebounce,
-    /// Sends the errors of every source file.
     ProjectDiagnosticsDebounce,
     CompileDebounce,
-    /// Runs only while no client is connected.
     IdleShutdown,
     GarbageCollection,
 }
@@ -51,7 +46,6 @@ impl TimerPayload {
     }
 }
 
-/// The first guard whose timer fires ends both.
 #[derive(Debug)]
 struct RunningTimer {
     inactivity: TimerGuard,
@@ -62,7 +56,6 @@ struct RunningTimer {
 pub(crate) struct Timers(BTreeMap<TimerPayload, RunningTimer>);
 
 impl Timers {
-    /// Starts the timer, or restarts its inactivity if it runs.
     pub(crate) fn arm(&mut self, payload: TimerPayload) -> Vec<IsographEffect> {
         let delay = payload.delay();
         let (inactivity, effect) = timer_effect_and_guard(delay.inactivity, payload);
@@ -86,7 +79,6 @@ impl Timers {
             .collect()
     }
 
-    /// Does nothing if the timer does not run.
     pub(crate) fn rearm(&mut self, payload: TimerPayload) -> Vec<IsographEffect> {
         if self.0.contains_key(payload.reference()) {
             self.arm(payload)
@@ -99,8 +91,7 @@ impl Timers {
         self.0.remove(payload.reference());
     }
 
-    /// Ends the timer that fired. `None` if it was cancelled or restarted after
-    /// it fired.
+    /// `None` if the timer was cancelled or restarted after it fired.
     pub(crate) fn remove_fired(
         &mut self,
         fired: &TimerFired<TimerPayload>,

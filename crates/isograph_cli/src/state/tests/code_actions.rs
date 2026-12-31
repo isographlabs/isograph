@@ -300,8 +300,6 @@ fn text_that_did_not_parse_after_a_declaration_prevents_an_edit_of_its_selection
     assert!(quick_fixes(buffer, "has no target").is_empty());
 }
 
-/// The titles of the fixes that create a field for a selection in `buffer`,
-/// each with the file after the fix.
 fn created_fields(buffer: &str) -> Vec<(String, String)> {
     quick_fixes(buffer, "is not defined")
         .into_iter()

@@ -61,16 +61,11 @@ pub(crate) enum ConnectError {
     NotConnected(#[from] LspError),
 }
 
-/// Why there is no connection, although `isograph start` did not reject the
-/// config or the build of a running daemon. Another start can succeed.
+/// Another start can succeed.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum DaemonNotRunning {
-    /// `isograph start` failed. For example, the daemon died before it was
-    /// ready, the lock is not readable, or a running daemon was not ready in
-    /// time.
     #[error("{0}")]
     Start(StartFailed),
-    /// The daemon was ready and ended before the connection opened.
     #[error("{0}")]
     Connect(PortError),
 }
@@ -120,16 +115,13 @@ pub(crate) struct DaemonProcess {
 
 #[derive(Debug)]
 pub(crate) enum DaemonExit {
-    /// `isograph stop`, `isograph restart` or the idle shutdown ended it.
     Stopped,
     /// The time is when its connection closed.
     Crashed(Instant),
 }
 
 impl DaemonProcess {
-    /// How the process ended, once its connection is closed. A daemon that
-    /// stops removes its port file before its connections close. Returns after
-    /// a crash when `isograph start` can start another daemon.
+    /// A daemon that stops removes its port file before its connections close.
     pub(crate) fn exit(&self) -> DaemonExit {
         let closed = Instant::now();
         match crate::discover::read_port(self.port_path.reference()) {
@@ -162,7 +154,6 @@ impl DaemonProcess {
 
 const DEATH_DEADLINE: Duration = Duration::from_secs(5);
 
-/// Runs `executable start`, which starts the daemon if needed, and connects.
 pub(crate) fn connect(
     executable: &Path,
     config: Option<&Path>,
@@ -257,8 +248,6 @@ pub(crate) enum RequestError {
     NoResult(&'static str),
 }
 
-/// Starts the daemon if needed, and returns the open connection with the
-/// daemon's answer.
 pub(crate) fn request<TRequest: Request<Params = ()>>(
     config: Option<&Path>,
 ) -> Result<(BufReader<TcpStream>, serde_json::Value), RequestError> {
@@ -307,7 +296,6 @@ pub(crate) fn initialize(
     ().wrap_ok()
 }
 
-/// Sends `event` to the daemon on a new connection.
 #[cfg(any(windows, test))]
 pub(crate) fn notify(
     stream: TcpStream,
@@ -360,8 +348,6 @@ mod tests {
     use super::{DaemonExit, DaemonProcess};
     use crate::discover::{PortFile, port_file, write_port_file};
 
-    /// Takes the lock of a daemon. Returns the path of the file that a wait for
-    /// the lock creates.
     fn hold(lock: &Path) -> (Instance, PathBuf) {
         let held = acquire_at(lock).expect("nothing holds the lock");
         let waiters = lock.with_extension("lock.waiters");

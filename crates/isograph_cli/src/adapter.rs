@@ -53,9 +53,7 @@ pub(crate) fn semantic_tokens_response<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-/// Asks each editor that supports it to request the semantic tokens of its open
-/// documents again. A schema change can change the tokens of a document that
-/// was not edited.
+/// A schema change can change the tokens of a document that was not edited.
 pub(crate) fn refresh_semantic_tokens(
     sessions: &mut LiveSessions,
 ) -> impl Iterator<Item = IsographEffect> {
@@ -130,7 +128,6 @@ pub(crate) fn definition_response<TProfile: CompilationProfile>(
     response.wrap_ok()
 }
 
-/// The start of the file when `source` has no position.
 fn source_lsp_location<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     source: SourceDirective<'_>,
@@ -147,8 +144,7 @@ fn source_lsp_location<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// A cast to `u32` drops the fraction, and a negative number becomes 0. So the
-/// line 1.5 is the first one, and so is the line 0.
+/// A cast to `u32` drops the fraction, and a negative number becomes 0.
 fn lsp_position(position: SourcePosition) -> lsp_types::Position {
     lsp_types::Position::new((position.line - 1.0) as u32, (position.column - 1.0) as u32)
 }
@@ -246,8 +242,6 @@ pub(crate) fn rename_response<TProfile: CompilationProfile>(
     .wrap_ok()
 }
 
-/// Returns the locations of `declarations` first, then the location of every
-/// reference.
 fn reference_lsp_locations<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -440,7 +434,6 @@ pub(crate) fn uri_for_path<TProfile: CompilationProfile>(
     file_uri(absolute.reference())
 }
 
-/// `file` is relative to the config directory.
 fn uri_for_source<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     file: &str,
@@ -453,8 +446,6 @@ fn uri_for_source<TProfile: CompilationProfile>(
     file_uri(absolute.reference())
 }
 
-/// `None` when the config is not valid, or when the path of the file is not a
-/// valid URI.
 fn artifact_uri<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     path: ArtifactPath,
@@ -630,7 +621,6 @@ pub(crate) mod tests {
         lines
     }
 
-    /// Clamps a column past the end of its line to the end of the line.
     fn byte_offset(source: &str, position: lsp_types::Position) -> usize {
         let lines = line_contents(source);
         let Some(line) = lines.get(position.line as usize) else {
@@ -649,8 +639,6 @@ pub(crate) mod tests {
             .unwrap_or(line.end)
     }
 
-    /// Resolves every range against the original `source`, as LSP specifies,
-    /// and applies the edits from the last start to the first.
     pub(crate) fn apply_text_edits(source: &str, edits: &[lsp_types::TextEdit]) -> String {
         let mut resolved = edits
             .iter()
@@ -891,7 +879,6 @@ pub(crate) mod tests {
 
     const PET: &str = "iso(`\n  field Pet.owner { id }\n`)\n";
 
-    /// The definition of `owner` in `src/Pet.ts`, whose text on disk is `PET`.
     fn owner_definition() -> isograph_compiler::DefinitionLocation {
         let start = PET.find("owner").expect("the fixture names owner") as u32;
         isograph_compiler::DefinitionLocation {

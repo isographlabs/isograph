@@ -47,8 +47,6 @@ fn print_tokens<THostLanguage: HostLanguage>(
     writeln!(io::stdout(), "{}", serde_json::to_string(&tokens)?)
 }
 
-/// The tokens of the iso literals, and of the comments of a `.iso` file, in
-/// source order.
 fn tokens<THostLanguage: HostLanguage>(path: &Path, text: &str) -> Vec<Token> {
     let ((literals, _), comments) = match IsoSourceKind::of_path(path) {
         IsoSourceKind::Embedded => (

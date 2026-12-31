@@ -18,7 +18,6 @@ use crate::lsp_proxy::{
 };
 use crate::lsp_without_daemon::{self, NoDaemon};
 
-/// The streams the proxy writes to, and what a reconnect needs.
 struct ProxyIo<'a> {
     args: &'a LspArgs,
     /// Read once, at startup. After a rebuild replaces the file, Linux reports
@@ -97,7 +96,6 @@ fn spawn_daemon_reader(stream: TcpStream, process: DaemonProcess, events: Sender
     });
 }
 
-/// Sends each message read from `reader`, then `Ended` or `Failed`.
 fn read_stream(
     mut reader: impl BufRead,
     event: impl Fn(StreamEvent) -> ProxyEvent,

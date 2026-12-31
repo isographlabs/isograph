@@ -13,30 +13,22 @@ use crate::event::LiveSession;
 use crate::state::IsographState;
 use crate::timer::{TimerPayload, Timers};
 
-/// The files whose diagnostics are computed and sent.
 #[derive(Clone, Copy, Debug)]
 pub(crate) enum DiagnosticsScope {
-    /// The files that the client has open. What was sent for the config and for
-    /// other files stays.
     OpenFiles,
-    /// The config, every source file, every file in which a plugin found
-    /// errors, and the open Markdown documents.
     Project,
 }
 
-/// The diagnostics last sent to one client. The map holds only the paths whose
-/// last notification had a non-empty list.
+/// The map holds only the paths whose last notification had a non-empty list.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct PublishedDiagnostics(pub BTreeMap<AbsolutePath, Vec<lsp_types::Diagnostic>>);
 
-/// Restarts the timers of both scopes.
 pub(crate) fn arm_diagnostics(timers: &mut Timers) -> Vec<IsographEffect> {
     let mut effects = timers.arm(TimerPayload::DiagnosticsDebounce);
     effects.extend(timers.arm(TimerPayload::ProjectDiagnosticsDebounce));
     effects
 }
 
-/// `None` when the client does not accept diagnostics.
 pub(crate) fn diagnostics_capabilities(
     capabilities: &lsp_types::ClientCapabilities,
 ) -> Option<&lsp_types::PublishDiagnosticsClientCapabilities> {
@@ -47,8 +39,6 @@ pub(crate) fn diagnostics_capabilities(
         .as_ref()
 }
 
-/// Returns one effect for each live client that accepts diagnostics, with the
-/// diagnostics that changed for that client.
 pub(crate) fn publish_diagnostics<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     scope: DiagnosticsScope,
@@ -99,7 +89,6 @@ fn open_paths<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// Sends the lists of `current` that differ from what was sent before.
 fn publish_to_client(
     session: &mut LiveSession,
     mut current: BTreeMap<AbsolutePath, Vec<lsp_types::Diagnostic>>,
@@ -139,7 +128,6 @@ fn publish_to_client(
     .wrap_some()
 }
 
-/// An error without a location is at the start of the file.
 fn config_diagnostic(error: &CompilerErrorReport) -> lsp_types::Diagnostic {
     let range = error
         .location
@@ -148,9 +136,6 @@ fn config_diagnostic(error: &CompilerErrorReport) -> lsp_types::Diagnostic {
     isograph_lsp::diagnostic(range, error.message.clone())
 }
 
-/// Returns the diagnostics of the source files and the files of plugins in
-/// `scope` and of each Markdown document that `client` has open, leaving out
-/// the files that have no diagnostics.
 fn client_diagnostics<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -202,8 +187,8 @@ fn client_diagnostics<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// The errors of each file that has errors. This function is a memo because
-/// Pico keeps only a limited number of the results that no memo reads.
+/// This function is a memo because Pico keeps only a limited number of the
+/// results that no memo reads.
 #[memo]
 fn source_file_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -234,8 +219,6 @@ fn document_diagnostics<TProfile: CompilationProfile>(
     .as_deref()
 }
 
-/// Returns each path whose `current` list differs from `published`, and an
-/// empty list for each published path that is absent from `current`.
 fn changed_diagnostics<'a>(
     published: &'a PublishedDiagnostics,
     current: &'a BTreeMap<AbsolutePath, Vec<lsp_types::Diagnostic>>,

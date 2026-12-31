@@ -22,7 +22,6 @@ pub(crate) enum DeletableFolderError {
 impl DeletableFolder {
     pub(crate) fn new(folder: ArtifactFolder) -> Result<Self, DeletableFolderError> {
         let artifacts = match folder_id(folder.as_path()) {
-            // A missing folder holds nothing.
             Err(error) if error.source.kind() == io::ErrorKind::NotFound => {
                 return DeletableFolder(folder).wrap_ok();
             }
@@ -76,8 +75,6 @@ pub(crate) fn folder_id(path: &Path) -> Result<FolderId, PathError> {
         })
 }
 
-/// Two paths of the same folder have the same value, also if they differ in a
-/// link or in the case of a letter.
 #[cfg(not(unix))]
 pub(crate) fn folder_id(path: &Path) -> Result<FolderId, PathError> {
     resolve(path)
@@ -92,7 +89,6 @@ mod tests {
     use super::{DeletableFolder, DeletableFolderError};
     use crate::discover::artifact_folder_for_test;
 
-    /// Checks the artifact folder of a config in the folder `config` of `root`.
     fn check(
         root: &Path,
         config: &str,

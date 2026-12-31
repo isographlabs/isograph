@@ -12,7 +12,6 @@ const MAX_ARROWS: usize = 500;
 /// The number of UTF-16 code units that Mermaid accepts by default.
 const MAX_CHARACTERS: usize = 50_000;
 
-/// `text` is the flowchart, which has `arrows` arrows.
 pub(crate) fn limit_warning(text: &str, arrows: usize) -> Option<String> {
     let characters = text.encode_utf16().count();
     (arrows > MAX_ARROWS || characters > MAX_CHARACTERS)
@@ -45,9 +44,8 @@ flowchart TB
   classDef fnBox fill:#fef6f6,stroke:#eeb0b0,color:#000
 ";
 
-/// A Mermaid flowchart. A thick arrow leads to the box of a field. Each ID
-/// starts with `n$`, because Mermaid reads an ID that starts with a word like
-/// `end` as a keyword.
+/// Each ID starts with `n$`, because Mermaid reads an ID that starts with a
+/// word like `end` as a keyword.
 pub(crate) fn mermaid(diagram: &Diagram) -> impl Display {
     fmt::from_fn(move |out| {
         let arrows = diagram.arrows();
@@ -118,7 +116,6 @@ fn write_box(
     writeln!(out, "  end")
 }
 
-/// `parent` is the ID of the box or of the node that `nodes` are in.
 fn write_nodes(out: &mut Formatter<'_>, parent: &str, nodes: &[Node]) -> fmt::Result {
     nodes
         .iter()
@@ -141,7 +138,6 @@ fn write_node(out: &mut Formatter<'_>, id: &str, label: &[LabelPart], class: &st
     writeln!(out, "  n${id}(\"{}\"):::{class}", html(label))
 }
 
-/// The text of a label can have HTML tags.
 fn html(label: &[LabelPart]) -> impl Display {
     fmt::from_fn(move |out| {
         label.iter().try_for_each(|part| match part {

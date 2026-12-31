@@ -34,18 +34,14 @@ use crate::write_artifacts::{WriteArtifactsError, changed_after_each_write};
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CompilerErrorReport {
-    /// The path of a source file is the config directory joined with it.
     pub path: AbsolutePath,
     pub message: String,
-    /// `None` for an error of the config without a known position, of a file that
-    /// could not be read, and of a generated file.
     pub location: Option<ErrorLocation>,
     pub related_information: Vec<RelatedReport>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ErrorLocation {
-    /// Lines are 0-based, and columns count UTF-16 code units, as in LSP.
     pub range: lsp_types::Range,
     pub excerpt: Excerpt,
 }
@@ -71,7 +67,6 @@ impl ErrorLocation {
     }
 }
 
-/// Another place that explains the error.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RelatedReport {
     pub path: AbsolutePath,
@@ -79,8 +74,6 @@ pub struct RelatedReport {
     pub location: ErrorLocation,
 }
 
-/// Returns the errors of the files that are on disk when the request arrives.
-/// The text of a file that the client has open is the text of its editor.
 pub(crate) enum IsographErrorsRequest {}
 
 impl lsp_types::request::Request for IsographErrorsRequest {
@@ -126,9 +119,7 @@ fn errors_response<TProfile: CompilationProfile>(
     project_errors(input).map_err(|error| LSPRuntimeError::UnexpectedError(error.to_string()))
 }
 
-/// Compiles the files that are on disk when the request arrives, and responds
-/// once the artifacts are written. The artifacts are current only when the
-/// response has no reports.
+/// The artifacts are current only when the response has no reports.
 pub(crate) enum CompileRequest {}
 
 impl lsp_types::request::Request for CompileRequest {
@@ -255,7 +246,6 @@ pub(crate) fn stop_writing<TProfile: CompilationProfile>(
     effects
 }
 
-/// Shows `message` in each connected editor.
 fn show_error(sessions: &LiveSessions, message: String) -> Vec<IsographEffect> {
     let params = serde_json::to_value(lsp_types::ShowMessageParams {
         typ: lsp_types::MessageType::ERROR,
@@ -342,7 +332,6 @@ pub(crate) fn compile_for_request<TProfile: CompilationProfile>(
     effects
 }
 
-/// Returns the response as `Break` if the artifacts are not to be written.
 fn artifacts_for_request<TProfile: CompilationProfile>(
     state: &mut IsographState<TProfile>,
     effects: &mut Vec<IsographEffect>,
@@ -406,7 +395,7 @@ fn generate_artifacts<TProfile: CompilationProfile>(
 }
 
 /// The file of the built-in entities does not depend on the errors of the
-/// project. Returns `None` if the config is not valid or if the writer stopped.
+/// project.
 fn write_built_ins<TProfile: CompilationProfile>(
     state: &IsographState<TProfile>,
 ) -> Option<IsographEffect> {
@@ -422,7 +411,6 @@ fn write_built_ins<TProfile: CompilationProfile>(
     .wrap_some()
 }
 
-/// The artifact folder and all of its files.
 fn generated_files<TProfile: CompilationProfile>(
     input: &CompileInput<'_, TProfile>,
 ) -> DiagnosticResult<(ArtifactFolder, ArtifactFiles)> {
@@ -434,9 +422,6 @@ fn generated_files<TProfile: CompilationProfile>(
     (folder, ArtifactFiles(files.collect())).wrap_ok()
 }
 
-/// The errors of the config are first, then the error of a generated file. The
-/// errors of the source files and of the files of the plugins are sorted by
-/// path, then by start position.
 pub(crate) fn project_errors<TProfile: CompilationProfile>(
     input: &CompileInput<'_, TProfile>,
 ) -> Result<Vec<CompilerErrorReport>, ProjectErrorsError> {
@@ -492,7 +477,6 @@ pub(crate) fn config_reports<TProfile: CompilationProfile>(
         .collect()
 }
 
-/// Returns the function that finds the location of an error in the config.
 pub(crate) fn config_location(config: &ConfigFile) -> impl Fn(FileSpan) -> ErrorLocation {
     let text = match config {
         ConfigFile::Readable(ConfigText::Json(text)) => (text, LineIndex::new(text)).wrap_some(),
@@ -507,8 +491,8 @@ pub(crate) fn config_location(config: &ConfigFile) -> impl Fn(FileSpan) -> Error
     }
 }
 
-/// The reports of each file that has errors. This function is a memo because
-/// Pico keeps only a limited number of the results that no memo reads.
+/// This function is a memo because Pico keeps only a limited number of the
+/// results that no memo reads.
 #[memo]
 fn source_files_with_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -751,7 +735,6 @@ mod tests {
         assert!(notifications(&mut state).is_empty());
     }
 
-    /// Compiles and returns the effects that notify a client.
     fn notifications(state: &mut IsographState<TestProfile>) -> Vec<IsographEffect> {
         compile(state)
             .into_iter()
@@ -1219,7 +1202,6 @@ mod generation_tests {
         request_project(state, "isograph/compile", output_directory, text)
     }
 
-    /// Sends a request, and answers its disk read with one source file.
     fn request_project(
         state: &mut IsographState<TestProfile>,
         method: &str,
@@ -1409,7 +1391,6 @@ mod generation_tests {
         .to()
     }
 
-    /// Returns a clean project whose writer stopped.
     fn stopped_state() -> IsographState<TestProfile> {
         let mut state = state();
         handle(&mut state, scan(HOME_ROUTE).to());

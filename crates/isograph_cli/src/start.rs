@@ -101,7 +101,6 @@ pub(crate) fn wait_until_listening(
         .unwrap_or_else(|| WaitError::TimedOut.wrap_err())
 }
 
-/// Returns `None` while the wait goes on.
 fn outcome(
     event: StartWaitEvent,
     port_path: &PortFilePath,

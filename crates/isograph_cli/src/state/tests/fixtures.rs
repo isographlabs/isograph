@@ -4,9 +4,6 @@ use std::path::Path;
 
 use prelude::Postfix;
 
-/// Compares the outputs of each case in the folder `kind` with the
-/// `*.expected` files of the case. `outputs` returns the text of each of these
-/// files by its name without `.expected`.
 pub(super) fn check_fixtures(
     kind: &str,
     mut outputs: impl FnMut(&Path) -> BTreeMap<String, String>,
@@ -56,8 +53,6 @@ pub(super) fn check_fixtures(
     );
 }
 
-/// The texts of the files of `case` that end with `suffix`, keyed by path
-/// without `suffix`.
 pub(super) fn files(case: &Path, suffix: &str) -> BTreeMap<String, String> {
     read_folder(case)
         .into_iter()
@@ -69,8 +64,6 @@ pub(super) fn files(case: &Path, suffix: &str) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// The files at every depth of `folder`, keyed by their path from `folder` with
-/// `/` between the names.
 pub(super) fn read_folder(folder: &Path) -> BTreeMap<String, Vec<u8>> {
     let mut files = BTreeMap::new();
     let mut folders = (String::new(), folder.to_owned()).wrap_vec();

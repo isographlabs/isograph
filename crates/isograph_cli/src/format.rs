@@ -158,9 +158,6 @@ pub(crate) fn parse_for_formatting<P: Borrow<ParsedIsoLiteral>>(
     }
 }
 
-/// One blank line stands between two declarations without a comment between
-/// them. A comment keeps its place, which is on the line of the item before it,
-/// on the next line, or after a blank line.
 pub(crate) fn format_standalone<P: Borrow<ParsedIsoLiteral>>(
     contents: &str,
     mut parse: impl FnMut(IsoLiteralStartIndex, &str) -> Option<P>,
@@ -225,11 +222,8 @@ pub(crate) fn format_standalone<P: Borrow<ParsedIsoLiteral>>(
     }
 }
 
-/// The literals whose text changes, with their new texts.
-///
 /// The code after a literal does not count, because the formatter of the host
 /// language can break the line there.
-/// Each prefix includes the formatted width of earlier calls on the line.
 pub(crate) fn format_literals<P: Borrow<ParsedIsoLiteral>>(
     contents: &str,
     ranges: impl IntoIterator<Item = FileSpan>,

@@ -29,7 +29,6 @@ pub const CONFIG_FILE_NAMES: [&str; 3] = [
     "isograph.config.ts",
 ];
 
-/// The path of a config file and the folder that holds it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct ConfigPath {
     path: AbsolutePath,
@@ -111,10 +110,9 @@ pub enum DiscoverError {
     Load(LoadError),
 }
 
-/// Returns the canonical path of the config that `flag` names, or of the
-/// nearest isograph config at or above the current directory. The path is
-/// canonical so that two paths to one file select the same daemon. On Windows
-/// it is `C:\...` and not `\\?\C:\...`, which Node cannot run a script from.
+/// The path is canonical so that two paths to one file select the same daemon.
+/// On Windows it is `C:\...` and not `\\?\C:\...`, which Node cannot run a
+/// script from.
 pub fn config_path(flag: Option<&Path>) -> Result<ConfigPath, DiscoverError> {
     let named = match flag {
         Some(path) => path.to_owned(),
@@ -148,13 +146,11 @@ fn nearest_config(start: &Path) -> Option<PathBuf> {
 #[error("{}{}: {message}", .path.display(), self.position_after_path())]
 pub struct InvalidConfig {
     pub path: PathBuf,
-    /// The first position of the error. `None` if it is not known.
     pub position: Option<lsp_types::Position>,
     pub message: String,
 }
 
 impl InvalidConfig {
-    /// `:2:20`, or nothing.
     fn position_after_path(&self) -> String {
         self.position.map_or_else(String::new, |position| {
             format!(":{}:{}", position.line + 1, position.character + 1)
@@ -204,14 +200,12 @@ pub(crate) fn globs_for_test(source_files: &[&str], output_directory: &str) -> P
         .expect("the fixture has valid source globs")
 }
 
-/// Returns the globs of the config, which must be valid.
 pub(crate) fn load_project(config_path: &ConfigPath) -> Result<ProjectGlobs, LoadError> {
     let file = checked_config(config_path, config_json(config_path)?);
     config_globs(file.reference())
         .map_err(|error| invalid_config(config_path, file.reference(), error.wrap_vec()))
 }
 
-/// Fails with all errors of the config.
 pub(crate) fn check_config<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
     plugins: Plugins<TProfile>,
@@ -239,9 +233,7 @@ fn invalid_config(
     LoadError::Invalid(errors.collect())
 }
 
-/// The files that the daemon reads and watches.
 pub(crate) struct ProjectFiles {
-    /// `None` if the config or a pattern of it is not valid.
     pub globs: Option<ProjectGlobs>,
     pub plugin_files: BTreeSet<RelativePathToSourceFile>,
 }
@@ -267,7 +259,6 @@ impl ProjectFiles {
     }
 }
 
-/// Reads the config file, or runs it if it is a script.
 pub(crate) fn read_config(config: &ConfigPath) -> ConfigFile {
     config_json(config).map_or_else(
         |error| ConfigFile::Unreadable(error.to_string()),
@@ -275,7 +266,6 @@ pub(crate) fn read_config(config: &ConfigPath) -> ConfigFile {
     )
 }
 
-/// Fails if the artifact folder of the config holds the config itself.
 fn checked_config(config_path: &ConfigPath, text: ConfigText) -> ConfigFile {
     let Ok(folder) = text.parse().map(|config| config.artifact_folder) else {
         return ConfigFile::Readable(text);
@@ -290,7 +280,6 @@ fn checked_config(config_path: &ConfigPath, text: ConfigText) -> ConfigFile {
     }
 }
 
-/// The path of a daemon's port file, which is next to its lock file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PortFilePath(PathBuf);
 
@@ -304,13 +293,10 @@ pub fn port_file(lock: &Path) -> PortFilePath {
     PortFilePath(lock.with_extension("port"))
 }
 
-/// The contents of the port file: the port of the daemon's LSP listener, the
-/// daemon's pid, and the build of its executable.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct PortFile {
     pub port: NonZeroU16,
     pub pid: u32,
-    /// `None` if the linker wrote no id.
     pub build: Option<BuildId>,
 }
 
@@ -420,12 +406,10 @@ enum ConfigSyntax {
     TypeScript,
 }
 
-/// A program that evaluates a `.js` or `.ts` config.
 enum JsRuntime {
     Bun,
     Deno,
     Node,
-    /// Node with the script of a `tsx` that is installed in the project.
     Tsx(PathBuf),
 }
 
@@ -438,8 +422,7 @@ impl JsRuntime {
         }
     }
 
-    /// Returns a command that prints the config as JSON. Its last argument, the
-    /// path of the config, is missing.
+    /// The last argument, the path of the config, is missing.
     fn export_to_json(&self) -> Command {
         let mut command = Command::new(self.program());
         match self {
@@ -493,7 +476,6 @@ pub enum LoadError {
     JsFailed(JsFailed),
     #[error("could not run {} on {}: {}", .0.program, .0.path.display(), .0.source)]
     JsIo(JsIo),
-    /// All errors of the config. Each is on its own line.
     #[error("{}", .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n"))]
     Invalid(Vec<InvalidConfig>),
 }
@@ -518,8 +500,7 @@ fn tsx_cli(start: &Path) -> Option<PathBuf> {
     })
 }
 
-/// Returns a runtime that is already installed. No package manager runs `tsx`,
-/// because it could download it.
+/// No package manager runs `tsx`, because it could download it.
 fn first_runtime(config: &Path) -> Option<JsRuntime> {
     if on_path(JsRuntime::Bun.program()) {
         return JsRuntime::Bun.wrap_some();
@@ -534,8 +515,6 @@ fn first_runtime(config: &Path) -> Option<JsRuntime> {
 
 const EXPORT_TO_JSON: &str = include_str!("export_to_json.js");
 
-/// Returns the config as JSON text. A `.js` or `.ts` config is evaluated with a
-/// JavaScript runtime.
 pub fn config_json(config: &ConfigPath) -> Result<ConfigText, LoadError> {
     let path = config.path().as_path();
     match syntax(path) {
@@ -819,7 +798,6 @@ mod tests {
         );
     }
 
-    /// Returns `None` without Node.
     fn run_node(config: &Path) -> Option<Result<String, LoadError>> {
         on_path("node")
             .to_option()

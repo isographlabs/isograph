@@ -108,7 +108,6 @@ fn connection_from_stream(
     (lsp_server::Connection { sender, receiver }, io_threads).wrap_ok()
 }
 
-/// A source that returns each `ClientId` only once.
 #[derive(Debug)]
 pub(crate) struct ClientIdSource(u64);
 
@@ -461,7 +460,6 @@ mod tests {
         listen_and_reply_with_files(&[]).await
     }
 
-    /// Each file is a path and its text.
     async fn listen_and_reply_with_files(
         files: &[(&str, &str)],
     ) -> (u16, UnboundedReceiver<IsographEvent>) {
@@ -820,7 +818,6 @@ mod tests {
         );
         assert!(response.error.is_none(), "{response:?}");
         assert_eq!(response.result, None, "a null result decodes as None");
-        // The event loop answers another connection.
         let (mut writer, mut reader) = split(connect(port));
         initialize(&mut writer, &mut reader);
         let response = request_response(
@@ -979,8 +976,6 @@ mod tests {
         quit_on_a_new_connection(port, &mut event_rx).await;
     }
 
-    /// Sends `Quit` with `notify` on a new connection, and awaits its
-    /// `Quit` and its `Gone`.
     async fn quit_on_a_new_connection(port: u16, event_rx: &mut UnboundedReceiver<IsographEvent>) {
         notify(connect(port), InternalEvent::Quit).expect("notify returns");
         let client = take_started(event_rx).await.client;
@@ -1389,9 +1384,6 @@ mod tests {
         drop(reader);
     }
 
-    /// Returns the next event after a second connection initializes. That event
-    /// is the second connection's `Started`, unless an earlier connection sent
-    /// an event first.
     async fn first_event_after_a_second_connection(
         port: u16,
         event_rx: &mut UnboundedReceiver<IsographEvent>,

@@ -35,7 +35,6 @@ pub(crate) enum ProxyEvent {
 #[derive(Debug)]
 pub(crate) struct DaemonClosedEvent {
     pub exit: DaemonExit,
-    /// `None` when the stream ended after a whole message.
     pub error: Option<ReadMessageError>,
 }
 
@@ -55,8 +54,6 @@ pub(crate) enum StreamEvent {
 pub(crate) enum ProxyEffect {
     WriteEditor(Outgoing),
     WriteDaemon(Outgoing),
-    /// Runs `isograph start`, connects, and makes the new connection the one
-    /// that `WriteDaemon` writes to.
     Reconnect,
     Report(ProxyError),
     Exit(ExitCode),
@@ -84,20 +81,14 @@ pub(crate) enum ProxyError {
     NoDaemon(NoDaemon),
 }
 
-/// What the editor sent that a new daemon connection needs to be sent again.
 #[derive(Default)]
 pub(crate) struct ProxyState {
     handshake: Handshake,
     documents: BTreeMap<lsp_types::Uri, lsp_types::TextDocumentItem>,
-    /// Editor requests written to the daemon that the daemon has not answered.
     pending: BTreeSet<RequestId>,
-    /// The documents whose last diagnostics from the daemon were not empty.
     diagnosed: BTreeSet<lsp_types::Uri>,
     connection: Connection,
-    /// The crashes and failed starts of the daemon within the last
-    /// `CRASH_PERIOD`.
     recent_crashes: Vec<Instant>,
-    /// The `shutdown` request of the editor. No new daemon is needed after it.
     shutdown: Option<RequestId>,
 }
 
@@ -105,10 +96,7 @@ pub(crate) struct ProxyState {
 enum Handshake {
     #[default]
     NotStarted,
-    /// The editor sent `initialize`, and the daemon has not answered it.
     Requested(InitializeRequest),
-    /// The daemon answered the editor's `initialize`, and the editor has not
-    /// sent `initialized`.
     Answered(EditorInitialize),
     Initialized(EditorInitialize),
 }
@@ -118,15 +106,13 @@ struct InitializeRequest {
     initialize: EditorInitialize,
 }
 
-/// The params of the request.
 struct EditorInitialize(serde_json::Value);
 
 #[derive(Default)]
 enum Connection {
     #[default]
     Open,
-    /// The proxy sent its own `initialize` to a new daemon and waits for the
-    /// answer. Editor messages wait here, in order.
+    /// Editor messages wait here, in order.
     Replaying(Vec<Frame>),
     /// There is no daemon, and the editor has not sent `initialize`. Before
     /// that request, the protocol allows no message to the editor.
@@ -165,8 +151,6 @@ pub(crate) fn handle(state: &mut ProxyState, event: ProxyEvent) -> Vec<ProxyEffe
     }
 }
 
-/// Answers the requests that no daemon will answer. The editor sends only
-/// `exit` after them.
 fn without_daemon_after_shutdown(state: &mut ProxyState) -> Vec<ProxyEffect> {
     match mem::take(&mut state.connection) {
         Connection::Open | Connection::Lost(_) => {}
@@ -182,7 +166,6 @@ enum NextStep {
     GiveUp,
 }
 
-/// Counts a crash or a failed start.
 fn next_step(state: &mut ProxyState, at: Instant) -> NextStep {
     state
         .recent_crashes
@@ -226,8 +209,6 @@ fn report_and_reconnect(state: &mut ProxyState, error: ProxyError) -> Vec<ProxyE
     effects
 }
 
-/// Clears the diagnostics, shows `reason` in the editor and ends the proxy,
-/// once the editor has sent `initialize`.
 fn give_up(state: &mut ProxyState, reason: NoDaemon) -> Vec<ProxyEffect> {
     // VS Code keeps the diagnostics when it starts the proxy again.
     let mut effects = clear_diagnostics(state).collect::<Vec<_>>();
@@ -278,8 +259,6 @@ fn from_editor(state: &mut ProxyState, frame: Frame) -> Vec<ProxyEffect> {
     }
 }
 
-/// Records what `frame` tells a later replay and returns the effect that
-/// writes it to the daemon.
 fn to_daemon(state: &mut ProxyState, frame: Frame) -> ProxyEffect {
     record(state, frame.message.reference());
     ProxyEffect::WriteDaemon(Outgoing::Forwarded(frame.bytes))
@@ -387,8 +366,6 @@ fn from_daemon(state: &mut ProxyState, frame: Frame) -> Vec<ProxyEffect> {
     }
 }
 
-/// Answers every pending request and clears the diagnostics the old daemon
-/// published.
 fn discard_session(state: &mut ProxyState) -> Vec<ProxyEffect> {
     let mut effects = mem::take(&mut state.pending)
         .into_iter()
@@ -414,7 +391,6 @@ fn discard_session(state: &mut ProxyState) -> Vec<ProxyEffect> {
     effects
 }
 
-/// Discards the session with the old daemon, reconnects, and starts the replay.
 fn daemon_closed(state: &mut ProxyState) -> Vec<ProxyEffect> {
     let mut effects = discard_session(state);
     effects.push(ProxyEffect::Reconnect);
@@ -463,8 +439,6 @@ fn clear_diagnostics(state: &mut ProxyState) -> impl Iterator<Item = ProxyEffect
     })
 }
 
-/// Sends `initialized` and a `didOpen` per open document when the editor had
-/// sent `initialized`, then the queued editor messages.
 fn finish_replay(state: &mut ProxyState) -> Vec<ProxyEffect> {
     let queue = match mem::take(&mut state.connection) {
         Connection::Open | Connection::Lost(_) => Vec::new(),
@@ -547,8 +521,6 @@ mod tests {
         handle(state, ProxyEvent::DaemonClosed(closed))
     }
 
-    /// Asserts that a new daemon is started after each of `MAX_RESTARTS`
-    /// crashes.
     fn crash_until_the_limit(state: &mut ProxyState, at: Instant) {
         for _ in 0..MAX_RESTARTS {
             assert!(

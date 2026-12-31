@@ -47,7 +47,6 @@ pub enum SourceFileEvent {
     Rescan,
 }
 
-/// Work for the task that reads the disk.
 #[derive(Debug)]
 pub(crate) enum DiskRequest {
     PathsChanged(Vec<DebouncedEvent>),
@@ -93,19 +92,14 @@ pub struct Watcher {
     outside: BTreeMap<PathBuf, OutsideFolder>,
 }
 
-/// A folder that is watched in addition to the config directory.
 #[derive(PartialEq)]
 struct OutsideFolder {
     path: PathBuf,
     mode: RecursiveMode,
-    /// `None` if the folder cannot be read.
     id: Option<FolderId>,
 }
 
 impl OutsideFolder {
-    /// `folder`, or the closest folder above it if it does not exist, with the
-    /// path that has no links. `None` if the watch of the config directory
-    /// covers that folder.
     fn find(
         config_directory: CurrentWorkingDirectory,
         folder: &Path,
@@ -130,9 +124,7 @@ impl OutsideFolder {
     }
 }
 
-/// The output directory and the folders of the files of the plugins, if they
-/// are outside the config directory. `notify` has one watch for each path
-/// without links, so that path is the key.
+/// `notify` has one watch for each path without links, so that path is the key.
 fn outside_folders(
     config_directory: CurrentWorkingDirectory,
     output_directory: Option<&Path>,
@@ -156,7 +148,6 @@ fn outside_folders(
         .collect()
 }
 
-/// `path`, and if it is a link, its target, which can be another link.
 fn linked_paths(path: AbsolutePath) -> impl Iterator<Item = PathBuf> {
     // Linux follows at most 40 links.
     std::iter::successors(path.as_path().to_owned().wrap_some(), |path| {
@@ -167,10 +158,9 @@ fn linked_paths(path: AbsolutePath) -> impl Iterator<Item = PathBuf> {
 }
 
 impl Watcher {
-    /// Watches the output directory and the folders of the files of the plugins
-    /// that are outside the config directory. Returns the whole artifact folder
-    /// if a new watch starts, because a change before that has no event. For
-    /// the same reason, the files of the plugins have to be read after this.
+    /// Returns the whole artifact folder if a new watch starts, because a
+    /// change before that has no event. For the same reason, the files of the
+    /// plugins have to be read after this.
     ///
     /// The system does not report that a link has another target, and Linux
     /// does not report that a folder above a watched one is moved.
@@ -296,8 +286,7 @@ pub(crate) fn config_edit(events: &[DebouncedEvent], config_path: &ConfigPath) -
     })
 }
 
-/// Whether `folder` or a folder above it was created, deleted or moved. A new
-/// folder can have the same `FolderId` as a deleted one.
+/// A new folder can have the same `FolderId` as a deleted one.
 fn is_replaced(events: &[DebouncedEvent], folder: &Path) -> bool {
     events.iter().any(|event| {
         event.need_rescan()
@@ -311,9 +300,8 @@ fn is_replaced(events: &[DebouncedEvent], folder: &Path) -> bool {
     })
 }
 
-/// Reads the config and every source file that its globs match. The files of
-/// the plugins are not read, because the watch of their folders has to start
-/// first.
+/// The files of the plugins are not read, because the watch of their folders
+/// has to start first.
 pub(crate) fn read_project<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
     plugins: Plugins<TProfile>,
@@ -336,8 +324,6 @@ pub(crate) enum ReadProjectError {
     Join(#[from] tokio::task::JoinError),
 }
 
-/// Fails when a folder that can hold source files cannot be listed, or when the
-/// path of a source file is not UTF-8. An invalid config is not a failure.
 pub(crate) fn try_read_project<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
     plugins: Plugins<TProfile>,
@@ -352,7 +338,6 @@ pub(crate) fn try_read_project<TProfile: CompilationProfile>(
     }
 }
 
-/// Reads every source file of the project.
 fn scan_project<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
     globs: &ProjectGlobs,
@@ -370,8 +355,6 @@ fn whole_project() -> BTreeMap<RelativePathToSourceFile, SourceFileEvent> {
     )])
 }
 
-/// Reads the source files that `events` can have changed, and every file of a
-/// plugin if one of `events` changes something.
 pub(crate) fn scan_changes<TProfile: CompilationProfile>(
     events: &[DebouncedEvent],
     files: &ProjectFiles,
@@ -410,7 +393,6 @@ pub(crate) fn read_plugin_files(
     }
 }
 
-/// Reads what changed at the paths of `changes`.
 fn scan<TProfile: CompilationProfile>(
     config_path: &ConfigPath,
     globs: &ProjectGlobs,
@@ -439,8 +421,6 @@ fn scan<TProfile: CompilationProfile>(
     scan
 }
 
-/// `None` if such an event changes no text and no path, like the events that
-/// reading a file causes.
 fn change_of(kind: EventKind) -> Option<SourceFileEvent> {
     match kind {
         EventKind::Access(_)
@@ -517,7 +497,6 @@ fn categorize_and_filter_events(
     changes
 }
 
-/// Returns `None` if nothing changed in the artifact folder.
 pub(crate) fn changed_artifacts(
     events: &[DebouncedEvent],
     globs: &ProjectGlobs,
@@ -560,8 +539,7 @@ pub(crate) fn changed_artifacts(
     }
 }
 
-/// Visits the source paths in `folder`, which is the config directory or a
-/// folder in it. A link is not a source path, and the walk does not enter it.
+/// A link is not a source path, and the walk does not enter it.
 pub(crate) fn visit_source_paths(
     config_path: &ConfigPath,
     folder: &AbsolutePath,
@@ -697,10 +675,8 @@ fn rescan<TProfile: CompilationProfile>(
 pub(crate) enum ReadFileError {
     #[error("{} does not exist", .0.as_path().display())]
     NotFound(AbsolutePath),
-    /// The folder could not be listed, so the set of its files is unknown.
     #[error("{0}")]
     Folder(UnreadableFileError),
-    /// The path is not a folder, and its text could not be read.
     #[error("{0}")]
     File(UnreadableFileError),
 }
@@ -757,8 +733,7 @@ pub(crate) struct SourceFile {
     pub text: String,
 }
 
-/// Returns `None` when `path` is not a source file. No part of `path` below the
-/// config directory is a link.
+/// No part of `path` below the config directory is a link.
 pub(crate) fn read_source_file<TProfile: CompilationProfile>(
     config_directory: CurrentWorkingDirectory,
     globs: &ProjectGlobs,
@@ -1533,8 +1508,6 @@ mod tests {
         assert!(h.state.db.get_disk_file_map().untracked().0.is_empty());
     }
 
-    /// Writes the file, and ingests what the watcher reports until it reports
-    /// that file.
     fn write_and_ingest(h: &mut Harness, disk_rx: &mut UnboundedReceiver<DiskRequest>, file: &str) {
         h.write(file, "a");
         while contents(h.state.reference(), file).is_none() {

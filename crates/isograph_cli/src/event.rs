@@ -111,7 +111,6 @@ pub enum ClientConnectionEvent {
     Gone(ClientId),
 }
 
-/// A request that is answered from the files on disk.
 #[derive(Debug)]
 pub enum ProjectRequest {
     Compile(AfterCompute),
@@ -119,7 +118,6 @@ pub enum ProjectRequest {
     Graph(AfterCompute),
 }
 
-/// The project on disk at one moment after `request` arrived.
 #[derive(Debug)]
 pub(crate) struct ProjectReadEvent {
     pub request: ProjectRequest,
@@ -140,12 +138,9 @@ pub struct ArtifactsChangedEvent {
     pub paths: BTreeSet<AbsolutePath>,
 }
 
-/// Another program changed this generated file in the same way after each of
-/// the last writes, so the writer stopped.
 #[derive(Debug)]
 pub struct ArtifactCycleEvent {
     pub path: AbsolutePath,
-    /// The version of the refused write.
     pub version: crate::state::ProjectVersion,
 }
 
@@ -166,7 +161,6 @@ pub enum IsographEvent {
     ArtifactsReplaced(ArtifactsReplacedEvent),
     #[from]
     ArtifactsChanged(ArtifactsChangedEvent),
-    /// The artifact folder is not as the last write left it.
     ArtifactsDiffer,
     #[from]
     ArtifactCycle(ArtifactCycleEvent),
@@ -176,12 +170,9 @@ pub enum IsographEvent {
     Timer(freddie_timer::TimerFired<TimerPayload>),
 }
 
-/// A new version of the config, of the source files that its globs match and of
-/// the files of its plugins.
 #[derive(Clone, Debug)]
 pub struct ConfigChangedEvent {
     pub config: isograph_compiler::ConfigFile,
-    /// Has no source files if the config or one of its globs is invalid.
     pub scan: DiskScanEvent,
 }
 
@@ -190,6 +181,5 @@ pub struct DiskScanEvent {
     /// Relative to the config directory. Only a complete walk proves that
     /// unlisted files disappeared.
     pub complete_subtrees: BTreeSet<RelativePathToSourceFile>,
-    /// The text of each file, or the error of reading it.
     pub files: Vec<(RelativePathToSourceFile, DiagnosticResult<String>)>,
 }

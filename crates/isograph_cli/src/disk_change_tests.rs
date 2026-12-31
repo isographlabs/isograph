@@ -26,8 +26,6 @@ use crate::write_artifacts::ArtifactWriter;
 
 const CONFIG: &str = "isograph.config.json";
 
-/// The state, the files and the writer of a daemon, without its watcher and its
-/// timers.
 struct Daemon {
     state: IsographState<TestProfile>,
     files: ProjectFiles,
@@ -73,8 +71,6 @@ impl Daemon {
         }
     }
 
-    /// Handles `event` and everything that follows from it. Each timer fires at
-    /// once.
     fn handle(&mut self, event: IsographEvent) {
         let (event_tx, mut event_rx) = unbounded_channel();
         let (disk_tx, _) = unbounded_channel();
@@ -147,7 +143,6 @@ impl Project {
         self.changed(&[(EventKind::Any, from), (EventKind::Any, to)]);
     }
 
-    /// Reports the paths to the running daemon, and compares it with a new one.
     fn changed(&mut self, changes: &[(EventKind, &str)]) {
         let config_path = self.daemon.state.config_path.clone();
         let directory = config_path.directory();
@@ -183,7 +178,6 @@ fn write_file(path: &Path, text: &str) {
     std::fs::write(path, text).expect("the test owns the folder");
 }
 
-/// The text of each file at every depth of `folder`.
 fn files(folder: &Path) -> BTreeMap<PathBuf, String> {
     let mut files = BTreeMap::new();
     let mut folders = folder.to_owned().wrap_vec();

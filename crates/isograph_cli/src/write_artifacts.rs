@@ -16,7 +16,6 @@ pub(crate) enum ComparedArtifacts {
     Differ,
 }
 
-/// Writes only the files that differ from what is on disk.
 #[derive(Debug, Default)]
 pub(crate) struct ArtifactWriter {
     /// `None` if the next write has to read the folder. The files are `None` if
@@ -25,8 +24,7 @@ pub(crate) struct ArtifactWriter {
     /// `None` if the last write failed, or if the folder changed later than
     /// `REACTION_TIME` after it.
     last_write: Option<LastWrite>,
-    /// What followed the writes before the last one. `None` if the latest of
-    /// them had no reaction.
+    /// What followed the writes before the last one.
     reaction: Option<Reaction>,
 }
 
@@ -39,21 +37,15 @@ struct LastWrite {
 /// A slower change is not a reaction to the write.
 const REACTION_TIME: Duration = Duration::from_secs(5);
 
-/// After this many writes with the same reaction, the writer stops.
 const WRITES_WITH_REACTION: usize = 3;
 
-/// What another program changes after each write of one version.
 #[derive(Debug)]
 struct Reaction {
-    /// The files that had the same text after each of the last `writes` writes.
-    /// The daemon did not write that text.
     changed: BTreeMap<ArtifactPath, String>,
     writes: usize,
 }
 
 impl Reaction {
-    /// `on_disk` is the folder after one more write of `files`. Returns `None`
-    /// if every file in it has the text of `files`.
     fn next(previous: Option<Self>, on_disk: ArtifactFiles, files: &ArtifactFiles) -> Option<Self> {
         let mut changed = on_disk.0;
         changed.retain(|path, text| files.0.get(path).is_none_or(|written| written != text));
@@ -73,7 +65,6 @@ impl Reaction {
         repeated.unwrap_or(Self { changed, writes: 1 }).wrap_some()
     }
 
-    /// The first changed file, if the writer has to stop.
     fn repeated_change(&self) -> Option<ArtifactPath> {
         if self.writes < WRITES_WITH_REACTION {
             return None;
@@ -83,10 +74,8 @@ impl Reaction {
 }
 
 impl ArtifactWriter {
-    /// Makes the folder hold exactly `files`. If it cannot, it deletes the
-    /// folder, so the folder never holds only a part of the files. If another
-    /// program made the same change after each of the last writes of `version`,
-    /// it leaves the folder as it is, and the next write starts to count again.
+    /// If it cannot write all files, it deletes the folder, so the folder never
+    /// holds only a part of the files.
     pub(crate) fn write(
         &mut self,
         folder: ArtifactFolder,
@@ -147,10 +136,8 @@ impl ArtifactWriter {
         result
     }
 
-    /// Writes one file if it differs on disk, and leaves the rest of the folder
-    /// as it is. Stops like `write` if another program made the same change to
-    /// the file after each of the last writes. Does nothing if the folder is a
-    /// link, because the next `write` replaces the link.
+    /// Does nothing if the folder is a link, because the next `write` replaces
+    /// the link.
     pub(crate) fn write_beside_others(
         &mut self,
         folder: ArtifactFolder,
@@ -201,8 +188,6 @@ impl ArtifactWriter {
         self.compare(folder, whole_folder.reference())
     }
 
-    /// Compares what is at and below `paths` with what the last write left
-    /// there. If they differ, the next write replaces the folder.
     pub(crate) fn compare(
         &mut self,
         folder: &ArtifactFolder,
@@ -232,7 +217,6 @@ fn write_every_file(
     write_artifacts(folder, ArtifactFiles::default().reference(), files)
 }
 
-/// Whether everything that can have changed is on disk as `on_disk` lists it.
 fn holds(
     folder: &ArtifactFolder,
     on_disk: &ArtifactFiles,
@@ -267,7 +251,6 @@ fn read_artifact_folder(folder: &ArtifactFolder) -> Option<ArtifactFiles> {
     ArtifactFiles(files).wrap_some()
 }
 
-/// Has no file if it is missing or if the daemon cannot have written it.
 fn read_artifact(folder: &ArtifactFolder, path: ArtifactPath) -> ArtifactFiles {
     let mut files = BTreeMap::new();
     read_path(folder, folder.join(path).reference(), &mut files)
@@ -275,7 +258,7 @@ fn read_artifact(folder: &ArtifactFolder, path: ArtifactPath) -> ArtifactFiles {
 }
 
 /// Leaves an empty folder if only its content can be deleted, for example
-/// because its parent is read-only. Does not follow links.
+/// because its parent is read-only.
 fn delete_folder(folder: &DeletableFolder) -> Result<(), PathError> {
     let path = folder.folder().as_path();
     match std::fs::remove_dir_all(path) {
@@ -290,7 +273,6 @@ fn delete_folder(folder: &DeletableFolder) -> Result<(), PathError> {
     }
 }
 
-/// Does not follow links.
 fn is_empty_folder(path: &Path) -> bool {
     path.symlink_metadata()
         .is_ok_and(|metadata| metadata.is_dir())
@@ -305,7 +287,6 @@ enum ReadArtifactsError {
     NotAnArtifact(PathBuf),
 }
 
-/// Adds the files at and below `path` to `files`. A missing path has no files.
 fn read_path(
     folder: &ArtifactFolder,
     path: &AbsolutePath,
@@ -379,7 +360,6 @@ pub(crate) enum WriteArtifactsError {
     ChangedAfterEachWrite(AbsolutePath),
 }
 
-/// What happened to a generated file, without its path.
 pub(crate) fn changed_after_each_write() -> String {
     format!(
         "another program changed this file after each of the last \
@@ -448,7 +428,6 @@ fn write_artifact(file: &AbsolutePath, text: &str) -> Result<(), WriteArtifactsE
         })
 }
 
-/// Removes each empty folder between `file` and `folder`, innermost first.
 fn remove_empty_ancestors(folder: &ArtifactFolder, file: &AbsolutePath) {
     let folder = folder.as_path();
     file.as_path()
@@ -687,9 +666,7 @@ mod tests {
             .expect("the file exists")
     }
 
-    /// Gives the file a modification time that no write gives it, and returns
-    /// that time. Two writes within a few milliseconds can give a file the
-    /// same time.
+    /// Two writes within a few milliseconds can give a file the same time.
     fn backdated(folder: &ArtifactFolder, file: &str) -> SystemTime {
         std::fs::File::options()
             .write(true)
@@ -703,8 +680,6 @@ mod tests {
         BTreeSet::from([absolute_path_for_test(folder.join(path).as_path())])
     }
 
-    /// Writes two files, lets `change` change the folder and return the paths
-    /// that the watcher reports, and expects that both files are written again.
     fn assert_rewritten(change: impl FnOnce(&Path) -> BTreeSet<AbsolutePath>) {
         let dir = tempfile::tempdir().expect("a test can create a temp directory");
         let folder = folder_in(dir.path());
@@ -835,8 +810,6 @@ mod tests {
         writer.write(folder.clone(), files([("iso.ts", "iso")]), VERSION)
     }
 
-    /// Calls `change` after each of three writes, with the number of the write.
-    /// Returns the result of the fourth write.
     fn write_after_changes(
         writer: &mut ArtifactWriter,
         folder: &ArtifactFolder,

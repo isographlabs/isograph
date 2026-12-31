@@ -21,7 +21,6 @@ pub(crate) enum ReadMessageError {
     Payload(serde_json::Error),
 }
 
-/// One LSP message: the bytes that carry it on the wire, and the message.
 #[derive(Debug)]
 pub(crate) struct Frame {
     pub bytes: Vec<u8>,
@@ -29,8 +28,6 @@ pub(crate) struct Frame {
 }
 
 impl Frame {
-    /// Returns `None` at the end of the stream. The bytes carry only the
-    /// Content-Length header.
     pub(crate) fn read(reader: &mut impl BufRead) -> Result<Option<Frame>, ReadMessageError> {
         let Some(body) = read_body(reader)? else {
             return None.wrap_ok();
@@ -42,7 +39,6 @@ impl Frame {
     }
 }
 
-/// Returns `None` at the end of the stream.
 pub(crate) fn read_message(reader: &mut impl BufRead) -> Result<Option<Message>, ReadMessageError> {
     let Some(body) = read_body(reader)? else {
         return None.wrap_ok();
@@ -54,7 +50,6 @@ fn parse(body: &[u8]) -> Result<Message, ReadMessageError> {
     serde_json::from_slice::<Message>(body).map_err(ReadMessageError::Payload)
 }
 
-/// Returns `None` at the end of the stream.
 fn read_body(reader: &mut impl BufRead) -> Result<Option<Vec<u8>>, ReadMessageError> {
     let Some(size) = read_content_length(reader)? else {
         return None.wrap_ok();
@@ -68,7 +63,6 @@ fn read_body(reader: &mut impl BufRead) -> Result<Option<Vec<u8>>, ReadMessageEr
     body.wrap_some().wrap_ok()
 }
 
-/// Returns `None` at the end of the stream.
 fn read_content_length(reader: &mut impl BufRead) -> Result<Option<u64>, ReadMessageError> {
     let mut size = None;
     let mut line = String::new();

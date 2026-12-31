@@ -29,8 +29,6 @@ fn lsp_fixtures() {
     });
 }
 
-/// The responses to the requests of `case`, and the formatted text of each
-/// document after the last request.
 fn outputs(case: &Path) -> Result<BTreeMap<String, String>, std::fmt::Error> {
     let mut state = with_config();
     handle(&mut state, project_on_disk(case).to());
@@ -137,8 +135,6 @@ fn outputs(case: &Path) -> Result<BTreeMap<String, String>, std::fmt::Error> {
     outputs.wrap_ok()
 }
 
-/// Formats a document as an editor does, and asserts that the formatted text
-/// has no further edits.
 fn formatted(
     state: &mut IsographState<TestProfile>,
     client: &TestClient,
@@ -164,7 +160,6 @@ fn formatted(
     formatted
 }
 
-/// The config of `case` and the source files that the client does not open.
 fn project_on_disk(case: &Path) -> ConfigChangedEvent {
     let config = files(case, "isograph.config.json")
         .into_values()

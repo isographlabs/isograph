@@ -29,8 +29,6 @@ pub(crate) enum GraphFormat {
     Graphviz,
 }
 
-/// Returns a diagram of the files that are on disk when the request arrives.
-/// The text of a file that the client has open is the text of its editor.
 pub(crate) enum GraphRequest {}
 
 impl lsp_types::request::Request for GraphRequest {
@@ -74,8 +72,6 @@ pub(crate) fn run(args: &GraphArgs) -> ExitCode {
     }
 }
 
-/// Returns a warning when the format is Mermaid and Mermaid does not draw the
-/// graph by default.
 fn print_graph(GraphArgs { id, format }: &GraphArgs) -> Result<Option<String>, GraphCommandError> {
     let (_, graph) = lsp_client::request::<GraphRequest>(id.config.as_deref())?;
     let diagram = serde_json::from_value::<Diagram>(graph)?;

@@ -80,12 +80,10 @@ pub fn run<TProfile: CompilationProfile>(plugins: Plugins<TProfile>) -> ExitCode
     }
 }
 
-/// The name of the compiler in `--version`, and of the folder of its logs.
 const PROGRAM_NAME: &str = "isograph";
 
-/// The name under which the executable was started, for a message that names a
-/// command. `current_exe` is not used, because on Linux its path ends in
-/// ` (deleted)` after a new build has replaced the file.
+/// `current_exe` is not used, because on Linux its path ends in ` (deleted)`
+/// after a new build has replaced the file.
 fn executable_name() -> String {
     std::env::args_os()
         .next()
@@ -132,9 +130,6 @@ enum CliVerb<TProfile: CompilationProfile> {
 }
 
 impl<TProfile: CompilationProfile> CliVerb<TProfile> {
-    /// The config of a command that first checks the build of the running
-    /// daemon. `None` for a command without a config, that works with a daemon
-    /// of any build, or that runs another command which makes this check.
     fn config_of_required_build(&self) -> Option<&ConfigFlag> {
         let id = match self {
             Self::Lifecycle(verb) => match verb {

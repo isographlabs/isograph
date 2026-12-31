@@ -27,9 +27,6 @@ impl<'state, TState> LSPRequestDispatch<'state, TState> {
         }
     }
 
-    /// Calls `handler` and returns `Break` when the request's method is
-    /// `TRequest::METHOD`, and returns `Continue` otherwise. A chain of
-    /// `on_request_sync(...)?` calls therefore runs the first matching handler.
     pub(crate) fn on_request_sync<TRequest: Request>(
         self,
         handler: impl FnOnce(&TState, ClientId, TRequest::Params) -> LSPRuntimeResult<TRequest::Result>,

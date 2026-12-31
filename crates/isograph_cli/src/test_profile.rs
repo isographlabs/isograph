@@ -27,7 +27,6 @@ impl CompilationProfile for TestProfile {
 
 pub(crate) const PLUGINS: Plugins<TestProfile> = &[&TestPlugin];
 
-/// Returns the timer that `guard` belongs to.
 pub(crate) fn armed_timer<'a>(
     effects: &'a [IsographEffect],
     guard: Option<&TimerGuard>,
@@ -67,7 +66,6 @@ pub(crate) fn diagnostics_capabilities() -> lsp_types::ClientCapabilities {
     }
 }
 
-/// Starts a session whose ID neither another session nor the compiler has.
 pub(crate) fn start_session(
     state: &mut IsographState<TestProfile>,
     sender: crossbeam::channel::Sender<lsp_server::Message>,
@@ -98,8 +96,6 @@ pub(crate) fn written(effects: Vec<IsographEffect>) -> WriteArtifactsEffect {
         .expect("the effects write the artifacts")
 }
 
-/// Fires a timer and returns the effects without the timers of the garbage
-/// collection.
 pub(crate) fn fire_timer(
     state: &mut IsographState<TestProfile>,
     event: TimerFired<TimerPayload>,
@@ -117,7 +113,6 @@ pub(crate) fn source_path(path: &str) -> RelativePathToSourceFile {
         .expect("the test path is UTF-8")
 }
 
-/// What the watcher posts for a file whose text changed.
 pub(crate) fn file_saved(path: &str, text: &str) -> IsographEvent {
     DiskScanEvent {
         complete_subtrees: BTreeSet::new(),
@@ -126,7 +121,6 @@ pub(crate) fn file_saved(path: &str, text: &str) -> IsographEvent {
     .to()
 }
 
-/// What the watcher posts for a file or a folder that was deleted.
 pub(crate) fn path_deleted(path: &str) -> IsographEvent {
     DiskScanEvent {
         complete_subtrees: BTreeSet::from([source_path(path)]),

@@ -5,7 +5,6 @@ use prelude::Postfix;
 use crate::discover::{self, ConfigPath, PortFile};
 use crate::{ConfigFlag, executable_name};
 
-/// The identifier that the linker wrote into an executable, in hexadecimal.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct BuildId(String);
 
@@ -44,7 +43,6 @@ pub(crate) struct DifferentBuild {
     command: Option<BuildId>,
 }
 
-/// Fails if the running daemon of this config is a different build.
 pub(crate) fn check(id: &ConfigFlag) -> Result<(), DifferentBuild> {
     // The command itself reports a missing config and an invalid port file.
     let Ok((config, instance)) = discover::instance_for_config_path(id.config.as_deref()) else {

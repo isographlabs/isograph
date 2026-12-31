@@ -9,12 +9,9 @@ use isograph_parser::DeclarationKeyword;
 use pico_macros::memo;
 use prelude::Postfix;
 
-/// What a drawing of a project shows. Each ID consists of names, digits, `.`
-/// and `$`.
+/// Each ID consists of names, digits, `.` and `$`.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Diagram {
-    /// The top-level `fn`s that select a field without a selection set after
-    /// it.
     pub functions: Vec<FunctionNode>,
     pub boxes: Vec<LiteralBox>,
 }
@@ -23,12 +20,9 @@ pub(crate) struct Diagram {
 pub(crate) struct FunctionNode {
     pub id: String,
     pub label: Vec<LabelPart>,
-    /// The ID of the box of the selected field. `None` when the field has no
-    /// box.
     pub field_box: Option<String>,
 }
 
-/// A box with the selection set of one literal.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct LiteralBox {
     pub id: String,
@@ -40,27 +34,21 @@ pub(crate) struct LiteralBox {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum LiteralBoxKind {
     Field,
-    /// A top-level `fn`.
     Loadable,
 }
 
-/// A selection. Its ID is the `node_id` of its position.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Node {
     pub label: Vec<LabelPart>,
     pub kind: NodeKind,
-    /// The selections directly in this one.
     pub nodes: Vec<Node>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum NodeKind {
-    /// A field that is declared without a selection set.
     Field,
-    /// A field that is declared with a selection set, by the ID of its box.
     FieldWithBox(String),
     Variant,
-    /// A `fn` in a selection set, or a selection set without a field.
     Loadable,
 }
 
@@ -70,18 +58,14 @@ pub(crate) enum LabelPart {
     Bold(String),
 }
 
-/// The arrows of a diagram. Each is the ID of its start and the ID of its end.
+/// Each arrow is the ID of its start and the ID of its end.
 #[derive(Default)]
 pub(crate) struct Arrows {
-    /// From a node to each node directly in it.
     pub nodes: Vec<(String, String)>,
-    /// From a node to the box of its field, when the node is not in that box.
     pub boxes: Vec<(String, String)>,
-    /// From a node to the box that it is in. The field selects itself.
     pub own_box: Vec<(String, String)>,
 }
 
-/// The ID of the node at `index` in a box or in a node, whose ID is `parent`.
 pub(crate) fn node_id(parent: &str, index: usize) -> String {
     format!("{parent}${index}")
 }
@@ -111,7 +95,6 @@ impl Arrows {
         self.nodes.len() + self.boxes.len() + self.own_box.len()
     }
 
-    /// `literal` is the ID of the box that the node is in.
     fn add_node(&mut self, literal: &str, id: String, Node { kind, nodes, .. }: &Node) {
         nodes.iter().enumerate().for_each(|(index, node)| {
             let nested = node_id(id.as_str(), index);
@@ -194,8 +177,6 @@ fn function_label(
     ]
 }
 
-/// The parent, the name and the type as the first definition of `field` writes
-/// them.
 fn field_label<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -267,8 +248,7 @@ fn box_of_field(graph: &ProjectGraph<'_>, field: SelectableKey) -> Option<String
 }
 
 /// Two definitions with the same parent and other names for its type parameters
-/// have the same ID. The ID of `field<T> Result<T, String>.x` is
-/// `Result$0$String.x`.
+/// have the same ID.
 fn field_id(field: SelectableKey) -> String {
     let name = field.selectable;
     match field.parent().kind() {
@@ -302,8 +282,6 @@ pub(crate) mod tests {
     use super::{Diagram, diagram};
     use crate::test_profile::db_with;
 
-    /// Has every kind of node, of box and of arrow, a box without a node, and a
-    /// field that selects itself.
     pub(crate) const EACH_KIND: &str = "\
         iso(`struct User { id: String }`);
         iso(`field<T> Option<T>.isSome to Boolean {}`);

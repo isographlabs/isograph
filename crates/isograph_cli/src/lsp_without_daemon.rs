@@ -11,7 +11,6 @@ use crate::executable_name;
 use crate::lsp_client::{DaemonNotRunning, LspError};
 use crate::lsp_proxy::{CRASH_PERIOD, MAX_RESTARTS};
 
-/// Why the editor has no daemon, in the words that the editor shows.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum NoDaemon {
     #[error("{}", not_connected(.0))]
@@ -76,8 +75,6 @@ impl NoDaemon {
     }
 }
 
-/// Speaks LSP without a daemon. The editor shows `reason` once, and no feature
-/// is available. Returns when the editor exits or closes its stream.
 pub(crate) fn serve(
     reason: &NoDaemon,
     reader: &mut impl BufRead,

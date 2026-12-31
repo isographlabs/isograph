@@ -11,13 +11,11 @@ const STYLES: &str = "  \
   edge [color=\"#8d98a8\" penwidth=1.3 arrowsize=0.7]
 ";
 
-/// The look of an arrow to a box.
 const TO_BOX: &str = "color=\"#4f6fc4\" penwidth=1.8";
 
 const LOADABLE_COLORS: &str = "color=\"#eeb0b0\" fillcolor=\"#fde8e8\"";
 
-/// A directed graph in the DOT language. Graphviz draws a box around a subgraph
-/// whose ID starts with `cluster`.
+/// Graphviz draws a box around a subgraph whose ID starts with `cluster`.
 pub(crate) fn graphviz(diagram: &Diagram) -> impl Display {
     fmt::from_fn(move |out| {
         let arrows = diagram.arrows();
@@ -104,7 +102,6 @@ fn write_arrow_to_own_box(out: &mut Formatter<'_>, from: &str, to: &str) -> fmt:
     )
 }
 
-/// `parent` is the ID of the box or of the node that `nodes` are in.
 fn write_nodes(out: &mut Formatter<'_>, parent: &str, nodes: &[Node]) -> fmt::Result {
     nodes
         .iter()
