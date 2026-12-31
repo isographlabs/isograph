@@ -8,6 +8,8 @@ These rules hold for all work. Read the other files when the work needs them, an
 - `mental-model.md` for the language and the types.
 - `pico.md` for a memo, a source, a check or an LSP handler.
 
+A folder can have an `AGENTS.md` of its own, with the rules for its code. Read it before you change something there, and put a rule that only concerns this code into it. `crates/graphql_plugin` has one.
+
 ## Design
 
 The most important thing in a design is to articulate all of its degrees of freedom comprehensively, and to make sure that the primitives are orthogonal and comprehensive:
@@ -40,12 +42,6 @@ This is about the design. What gets built is still only what the owner asked for
 - A plugin follows the same rules: it gets the database and one name, and returns what belongs to that name.
 
 `pico.md` has the reasons and an example.
-
-## The GraphQL plugin
-
-The canonical rule of the GraphQL plugin: never inspect the network response, or any other object, to find out what it contains or what type it has. The compiler knows this from the schema and the selections, so it generates a data structure that says it, such as the normalization AST, the way to read a field, or the conversion of an argument. The TypeScript code follows this structure and reads only the keys that it gives.
-
-- Code such as `typeof value === 'object'`, `'value' in value`, `Array.isArray(value)`, `Object.keys(value)` or splitting a `kind` shows that something is missing in the generated data. Generate it.
 
 ## Landing
 
