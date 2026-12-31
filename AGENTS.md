@@ -23,6 +23,7 @@ This is about the design. What gets built is still only what the owner asked for
 - Build what the owner asked for and nothing else. No extra rule, special case, option, type or helper.
 - Do not insert unnecessary restrictions that complicate the underlying model.
 - Use no new pattern without a reason. Before you choose how to pass, return or store something, find out how the code does it for the same kind of thing, and do the same. If you deviate, tell the owner why before the PR.
+- Before you design something that happens at run time, such as a store or a request, read how upstream does it (`~/code/isograph`), and do the same. List each difference and its reason for the owner before the PR.
 - A new struct, enum, variant, field or function needs a fact that the code could not express before, and a production reader.
 - Choose the cleanest design. i2 has no users, so a small diff and compatibility do not count.
 - The execution plan, the iso syntax and the APIs for authors do not grow without the owner's approval.
@@ -91,6 +92,7 @@ The fields that a project declares itself have two kinds:
 - Designs are in `refactors/pending`, and move to `refactors/past` when they are done. Known bugs and postponed ideas are one line each in `~/code/pico/plan-iso/i2/known-bugs.md`.
 - A design doc says what we build, with the types and examples in full. It contains no history and no rejected options.
 - Nothing in a design doc is built before the owner approves it. If the code does not fit the doc, stop and ask.
+- The first sentence of a page says what its subject is, and what it does follows at once. No introduction about the reader's problems.
 - Guides for people and references for agents are separate pages. A guide is short and shows how to do something. A reference is complete: each type, function, contract and error. Both follow the section "Don't sound like an LLM" of `~/code/dotfiles/agents/AGENTS.md`.
 - A PR that changes the API for plugins also updates `docs-website/docs/plugins/writing-a-plugin.md` and `docs-website/docs/plugins/plugin-api.md`. The trait `Plugin`, each of its functions and each type of the API have a `///` comment that a plugin author understands without other knowledge, and `plugin-api.md` shows the trait with these comments.
 - An `iso` block in Markdown shows the text of a `.iso` file. A `field` or a `fn` of an author is in a `ts` or `tsx` block, with its iso call.

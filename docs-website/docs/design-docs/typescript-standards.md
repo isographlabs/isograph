@@ -6,4 +6,5 @@ These rules are for the runtime, the plugins, the extension and the demos, and n
 - Properties are `readonly`. An array is a `ReadonlyArray<T>`. A pair is `readonly [A, B]`.
 - A union of objects has a `kind` in upper camel case, such as `'Loadable'`, and code switches on it.
 - A parameter that is mutated has a name that starts with `mutable`.
+- Code never iterates over the keys of an object. The compiler generates what the code has to visit as a list in advance, such as a normalization AST or the names of the arguments of a field.
 - No `useEffect` with Isograph. A side effect is a field with `@disposable`: its function starts it, and its cleanup ends it.

@@ -34,7 +34,13 @@ const tabs: {
   Timeline: { label: 'Timeline', segment: 'timeline' },
 };
 
-const kinds = Object.keys(tabs) as ReadonlyArray<Route['kind']>;
+const kinds: ReadonlyArray<Route['kind']> = [
+  'Gallery',
+  'Lineage',
+  'MountRushmore',
+  'Favorites',
+  'Timeline',
+];
 
 function load(route: Route, cache: ResponseCache) {
   switch (route.kind) {
