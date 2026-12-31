@@ -24,10 +24,17 @@ Response: {
 }
 
 Store: {
-  'Clinic 1.name': 'The clinic',
-  'Pet 1.name': 'Makayla',
-  'Query.clinic': '1',
-  'Query.pet': '1'
+  data: {
+    Query: {
+      __ROOT: {
+        clinic: { __link: '1', __typename: 'Clinic' },
+        pet: { __link: '1', __typename: 'Pet' }
+      }
+    },
+    Clinic: { '1': { id: '1', name: 'The clinic' } },
+    Pet: { '1': { id: '1', name: 'Makayla' } }
+  },
+  subscriptions: []
 }
 
 Page: {

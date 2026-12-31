@@ -12,8 +12,8 @@ Request 1:
     owner {
       id
       pets {
-        id
         age
+        id
       }
       phone
     }
@@ -27,7 +27,7 @@ Response: {
       name: 'Makayla',
       owner: {
         id: '1',
-        pets: [ { id: '1', age: 11 }, { id: '2', age: 7 } ],
+        pets: [ { age: 11, id: '1' }, { age: 7, id: '2' } ],
         phone: '555 0100'
       }
     }
@@ -35,13 +35,29 @@ Response: {
 }
 
 Store: {
-  'Person 1.pets': [ '1', '2' ],
-  'Person 1.phone': '555 0100',
-  'Pet 1.age': 11,
-  'Pet 1.name': 'Makayla',
-  'Pet 1.owner': '1',
-  'Pet 2.age': 7,
-  'Query.pet': '1'
+  data: {
+    Query: { __ROOT: { pet: { __link: '1', __typename: 'Pet' } } },
+    Pet: {
+      '1': {
+        id: '1',
+        name: 'Makayla',
+        age: 11,
+        owner: { __link: '1', __typename: 'Person' }
+      },
+      '2': { age: 7, id: '2' }
+    },
+    Person: {
+      '1': {
+        id: '1',
+        pets: [
+          { __link: '1', __typename: 'Pet' },
+          { __link: '2', __typename: 'Pet' }
+        ],
+        phone: '555 0100'
+      }
+    }
+  },
+  subscriptions: []
 }
 
 Page: {

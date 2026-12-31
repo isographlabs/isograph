@@ -1,0 +1,241 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  cube {
+    id
+    name
+  }
+  grid {
+    id
+    name
+  }
+  gridOrNull {
+    id
+    name
+  }
+  noGrid {
+    id
+    name
+  }
+  noPets {
+    id
+    name
+  }
+  pets {
+    id
+    name
+  }
+  petsOrNull {
+    id
+    name
+  }
+  somePets {
+    id
+    name
+  }
+  somePetsInRows {
+    id
+    name
+  }
+  somePetsInRowsOrNull {
+    id
+    name
+  }
+  somePetsInSomeRows {
+    id
+    name
+  }
+  somePetsInSomeRowsOrNull {
+    id
+    name
+  }
+  somePetsOrNull {
+    id
+    name
+  }
+  someRows {
+    id
+    name
+  }
+  someRowsOrNull {
+    id
+    name
+  }
+}
+Variables: {}
+Response: {
+  data: {
+    cube: [
+      [
+        [ { id: '1', name: 'Makayla' } ],
+        [ { id: '2', name: 'Mimi' } ]
+      ],
+      [ [] ]
+    ],
+    grid: [
+      [ { id: '1', name: 'Makayla' }, { id: '2', name: 'Mimi' } ],
+      [],
+      [ { id: '2', name: 'Mimi' } ]
+    ],
+    gridOrNull: [ [ { id: '1', name: 'Makayla' } ], [ { id: '2', name: 'Mimi' } ] ],
+    noGrid: null,
+    noPets: null,
+    pets: [ { id: '1', name: 'Makayla' }, { id: '2', name: 'Mimi' } ],
+    petsOrNull: [ { id: '1', name: 'Makayla' } ],
+    somePets: [ { id: '1', name: 'Makayla' }, null, { id: '2', name: 'Mimi' } ],
+    somePetsInRows: [
+      [ null, { id: '1', name: 'Makayla' } ],
+      [ { id: '2', name: 'Mimi' } ]
+    ],
+    somePetsInRowsOrNull: [ [ { id: '1', name: 'Makayla' }, null ] ],
+    somePetsInSomeRows: [ null, [ null, { id: '2', name: 'Mimi' } ] ],
+    somePetsInSomeRowsOrNull: [ [ { id: '1', name: 'Makayla' }, null ], null ],
+    somePetsOrNull: [ null, { id: '1', name: 'Makayla' } ],
+    someRows: [
+      null,
+      [ { id: '1', name: 'Makayla' }, { id: '2', name: 'Mimi' } ]
+    ],
+    someRowsOrNull: [ [ { id: '1', name: 'Makayla' } ], null ]
+  }
+}
+
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        cube: [
+          [
+            [ { __link: '1', __typename: 'Pet' } ],
+            [ { __link: '2', __typename: 'Pet' } ]
+          ],
+          [ [] ]
+        ],
+        grid: [
+          [
+            { __link: '1', __typename: 'Pet' },
+            { __link: '2', __typename: 'Pet' }
+          ],
+          [],
+          [ { __link: '2', __typename: 'Pet' } ]
+        ],
+        gridOrNull: [
+          [ { __link: '1', __typename: 'Pet' } ],
+          [ { __link: '2', __typename: 'Pet' } ]
+        ],
+        noGrid: null,
+        noPets: null,
+        pets: [
+          { __link: '1', __typename: 'Pet' },
+          { __link: '2', __typename: 'Pet' }
+        ],
+        petsOrNull: [ { __link: '1', __typename: 'Pet' } ],
+        somePets: [
+          { __link: '1', __typename: 'Pet' },
+          null,
+          { __link: '2', __typename: 'Pet' }
+        ],
+        somePetsInRows: [
+          [ null, { __link: '1', __typename: 'Pet' } ],
+          [ { __link: '2', __typename: 'Pet' } ]
+        ],
+        somePetsInRowsOrNull: [ [ { __link: '1', __typename: 'Pet' }, null ] ],
+        somePetsInSomeRows: [ null, [ null, { __link: '2', __typename: 'Pet' } ] ],
+        somePetsInSomeRowsOrNull: [ [ { __link: '1', __typename: 'Pet' }, null ], null ],
+        somePetsOrNull: [ null, { __link: '1', __typename: 'Pet' } ],
+        someRows: [
+          null,
+          [
+            { __link: '1', __typename: 'Pet' },
+            { __link: '2', __typename: 'Pet' }
+          ]
+        ],
+        someRowsOrNull: [ [ { __link: '1', __typename: 'Pet' } ], null ]
+      }
+    },
+    Pet: {
+      '1': { id: '1', name: 'Makayla' },
+      '2': { id: '2', name: 'Mimi' }
+    }
+  },
+  subscriptions: []
+}
+
+Page: {
+  cube: [ [ [ { name: 'Makayla' } ], [ { name: 'Mimi' } ] ], [ [] ] ],
+  grid: [
+    [ { name: 'Makayla' }, { name: 'Mimi' } ],
+    [],
+    [ { name: 'Mimi' } ]
+  ],
+  gridOrNull: {
+    kind: 'Option.Some',
+    value: [ [ { name: 'Makayla' } ], [ { name: 'Mimi' } ] ]
+  },
+  noGrid: { kind: 'Option.None', value: null },
+  noPets: { kind: 'Option.None', value: null },
+  pets: [ { name: 'Makayla' }, { name: 'Mimi' } ],
+  petsOrNull: { kind: 'Option.Some', value: [ { name: 'Makayla' } ] },
+  somePets: [
+    { Some: { name: 'Makayla' } },
+    { Some: null },
+    { Some: { name: 'Mimi' } }
+  ],
+  somePetsInRows: [
+    [ { Some: null }, { Some: { name: 'Makayla' } } ],
+    [ { Some: { name: 'Mimi' } } ]
+  ],
+  somePetsInRowsOrNull: {
+    kind: 'Option.Some',
+    value: [ [ { Some: { name: 'Makayla' } }, { Some: null } ] ]
+  },
+  somePetsInSomeRows: [
+    { kind: 'Option.None', value: null },
+    {
+      kind: 'Option.Some',
+      value: [ { Some: null }, { Some: { name: 'Mimi' } } ]
+    }
+  ],
+  somePetsInSomeRowsOrNull: {
+    kind: 'Option.Some',
+    value: [
+      {
+        kind: 'Option.Some',
+        value: [ { Some: { name: 'Makayla' } }, { Some: null } ]
+      },
+      { kind: 'Option.None', value: null }
+    ]
+  },
+  somePetsOrNull: {
+    kind: 'Option.Some',
+    value: [ { Some: null }, { Some: { name: 'Makayla' } } ]
+  },
+  someRows: [
+    { kind: 'Option.None', value: null },
+    {
+      kind: 'Option.Some',
+      value: [ { name: 'Makayla' }, { name: 'Mimi' } ]
+    }
+  ],
+  someRowsOrNull: {
+    kind: 'Option.Some',
+    value: [
+      { kind: 'Option.Some', value: [ { name: 'Makayla' } ] },
+      { kind: 'Option.None', value: null }
+    ]
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

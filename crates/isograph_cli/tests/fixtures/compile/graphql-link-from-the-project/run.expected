@@ -6,7 +6,7 @@ Arguments: []
 
 No request.
 
-Store: { 'Pet 1.name': waits }
+Store: { data: {}, subscriptions: [ { __link: '1', __typename: 'Pet' } ] }
 
 Page: { favoritePet: { name: waits } }
 
@@ -16,6 +16,12 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  data: {},
+  subscriptions: [
+    { __link: '1', __typename: 'Pet' },
+    { __link: '1', __typename: 'Pet' }
+  ]
+}
 
 Page: as after the first call

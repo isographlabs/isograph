@@ -1,84 +1,146 @@
+import { readPromise } from '@isograph/runtime';
 import { expect, test, vi } from 'vitest';
-import { sendRequest } from '../src/__isograph/plugins/graphql/fetch';
-import { createGraphQLStore } from '../src/__isograph/plugins/graphql/store';
+import { unhandledRejections } from './fixture';
+import {
+  type GraphQLFetch,
+  sendRequest,
+} from '../src/__isograph/plugins/graphql/fetch';
+import * as input from '../src/__isograph/plugins/graphql/input';
+import {
+  item,
+  object,
+  readLinks,
+  readScalar,
+  record,
+  root,
+  value,
+} from '../src/__isograph/plugins/graphql/read';
+import {
+  createGraphQLStore,
+  type DataId,
+  type FieldName,
+  getOrInsertRecord,
+  type ParentRecordKey,
+  ROOT_ID,
+  type TypeName,
+} from '../src/__isograph/plugins/graphql/store';
 
-const selection = { args: [], link: null };
-const sendName = sendRequest('query { name }', 'Query', 'Query', [
-  { ...selection, responseKey: 'name', field: 'name' },
-]);
+const queryType = 'Query' as TypeName;
+const petType = 'Pet' as TypeName;
+const petField = 'pet' as FieldName;
+const nameField = 'name' as FieldName;
 
-test('an Option in a variable of a GraphQL request is its value or null', () => {
+const name = { kind: 'Scalar', fieldName: nameField, arguments: [] } as const;
+const sendName = sendRequest('query { name }', queryType, [name], [], null);
+const readName = readScalar(root(queryType), nameField, [], value<string>);
+const sendPet = sendRequest(
+  '',
+  queryType,
+  [
+    {
+      kind: 'Linked',
+      fieldName: petField,
+      arguments: [],
+      listDepth: 0,
+      concreteType: petType,
+      selections: [name],
+    },
+  ],
+  [],
+  null,
+);
+
+const responses = () => new Promise((resolve) => setTimeout(resolve));
+
+const inputOf = (graphqlFetch: GraphQLFetch) => ({
+  self: null,
+  parameters: {
+    graphqlStore: createGraphQLStore(),
+    graphqlFetch,
+    variables: [],
+  },
+});
+
+test('an Option in a variable of a GraphQL request is its value or is left out', () => {
   const graphqlFetch = vi.fn(async () => ({ data: {} }));
+  const none = { kind: 'Option.None', value: null };
   const variables = [
-    { kind: 'Option.None', value: null },
-    { kind: 'Option.Some', value: ['a'] },
+    none,
+    { kind: 'Option.Some', value: [{ kind: 'Option.Some', value: 'a' }, none] },
   ];
   sendRequest(
     '',
-    'Query',
-    'Query',
+    queryType,
     [],
+    [
+      input.option(input.value),
+      input.option(input.list(input.option(input.value))),
+    ],
+    null,
   )({
     self: null,
     parameters: { graphqlStore: createGraphQLStore(), graphqlFetch, variables },
   });
-  expect(graphqlFetch).toHaveBeenCalledWith('', { v0: null, v1: ['a'] });
+  expect(graphqlFetch.mock.calls).toStrictEqual([['', { v1: ['a', null] }]]);
 });
 
-test('the errors of a GraphQL response are the error of the fields that wait for it', async () => {
-  const graphqlStore = createGraphQLStore();
-  const { promise } = graphqlStore.cell('Query', null, 'name', {}).getUnsafe();
-  sendName({
-    self: null,
-    parameters: {
-      graphqlStore,
-      graphqlFetch: async () => ({ data: null, errors: ['No name.'] }),
-      variables: [],
-    },
-  });
-  await expect(promise).rejects.toMatchObject({ cause: ['No name.'] });
+test('a value from the response of another request wakes a field', async () => {
+  const stepInput = inputOf(async () => ({ data: { name: 'Mimi' } }));
+  const { parameters } = stepInput;
+  const graphqlFetch = () => new Promise(() => {});
+  sendName({ self: null, parameters: { ...parameters, graphqlFetch } });
+  const { promise } = readName(stepInput);
+  sendName(stepInput);
+  expect(await promise).toBe('Mimi');
+  expect(parameters.graphqlStore.subscriptions.size).toBe(0);
 });
 
-test('the fields of an object that the server no longer has get an error', async () => {
-  const graphqlStore = createGraphQLStore();
-  const { promise } = graphqlStore.cell('Pet', '1', 'name', {}).getUnsafe();
-  sendRequest('', 'Node', 'Pet', [
-    { ...selection, responseKey: 'name', field: 'name' },
-  ])({
-    self: { id: '1' },
-    parameters: {
-      graphqlStore,
-      graphqlFetch: async () => ({ data: { node: null } }),
-      variables: [],
-    },
-  });
-  await expect(promise).rejects.toThrow('The server has no Pet with the ID 1.');
+test('a field that the GraphQL response lacks is null', async () => {
+  const stepInput = inputOf(async () => ({ data: {} }));
+  sendName(stepInput);
+  expect(await readName(stepInput).promise).toBeNull();
 });
 
-test('a field with the error of a GraphQL request waits for the next request', async () => {
-  const graphqlStore = createGraphQLStore();
-  const cell = graphqlStore.cell('Query', null, 'name', {});
-  cell.writeError('No name.');
-  sendName({
-    self: null,
-    parameters: {
-      graphqlStore,
-      graphqlFetch: () => new Promise(() => {}),
-      variables: [],
-    },
+test('a GraphQL response with errors is the cause of an error that nothing handles', async () => {
+  const response = { data: null, errors: ['No name.'] };
+  const rejections = await unhandledRejections(async () => {
+    sendName(inputOf(async () => response));
+    await responses();
   });
-  expect(cell.getUnsafe().result).toBeNull();
+  expect(rejections).toMatchObject([
+    { message: 'Network response had errors', cause: response },
+  ]);
 });
 
-test('a GraphQL response that arrives after the cleanup is not written', async () => {
-  const graphqlStore = createGraphQLStore();
-  const response = Promise.resolve({ data: { name: 'Mimi' } });
-  const [, cleanup] = sendName({
-    self: null,
-    parameters: { graphqlStore, graphqlFetch: () => response, variables: [] },
+test('a field stays suspended if the GraphQL response has another object in its place', async () => {
+  const stepInput = inputOf(
+    vi
+      .fn<GraphQLFetch>()
+      .mockResolvedValueOnce({ data: { pet: { id: '4', name: 'Kiki' } } })
+      .mockResolvedValueOnce({ data: { pet: { id: '3', name: 'Mimi' } } }),
+  );
+  const { graphqlStore } = stepInput.parameters;
+  const query = getOrInsertRecord(graphqlStore, {
+    __link: ROOT_ID,
+    __typename: queryType,
   });
-  cleanup();
-  await new Promise((resolve) => setTimeout(resolve));
-  const { result } = graphqlStore.cell('Query', null, 'name', {}).getUnsafe();
-  expect(result).toBeNull();
+  query['pet' as ParentRecordKey] = {
+    __link: '3' as DataId,
+    __typename: petType,
+  };
+  sendPet(stepInput);
+  const readPetName = readScalar(object(petType), nameField, [], value<string>);
+  const [petName] = readLinks(
+    root(queryType),
+    petField,
+    [],
+    record,
+    item,
+  )(stepInput).mergedSelectionSet(({ id }) => [
+    readPetName({ ...stepInput, self: id }),
+    () => {},
+  ]);
+  await responses();
+  sendPet(stepInput);
+  expect(await readPromise(petName).promise).toBe('Mimi');
 });

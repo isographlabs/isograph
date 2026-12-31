@@ -29,7 +29,21 @@ Request 3:
 Variables: {}
 Response: { data: { count: 2 } }
 
-Store: { 'Query.count': 2, 'Query.pets': [ '1', '2' ] }
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        pets: [
+          { __link: '1', __typename: 'Pet' },
+          { __link: '2', __typename: 'Pet' }
+        ],
+        count: 2
+      }
+    },
+    Pet: { '1': { id: '1' }, '2': { id: '2' } }
+  },
+  subscriptions: []
+}
 
 Page: {
   pets: [

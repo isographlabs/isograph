@@ -6,25 +6,39 @@ Arguments: [ '1' ]
 
 Request 1:
 query ($v0: ID!) {
-  pet__v0: pet(id: $v0) {
-    id
+  pet____id___v_v0: pet(id: $v0) {
     friend {
       id
     }
+    id
     name
   }
 }
 Variables: { v0: '1' }
 Response: {
-  data: { pet__v0: { id: '1', friend: { id: '2' }, name: 'Makayla' } }
+  data: {
+    pet____id___v_v0: { friend: { id: '2' }, id: '1', name: 'Makayla' }
+  }
 }
 
 Store: {
-  'Pet 1.friend': '2',
-  'Pet 1.name': 'Makayla',
-  'Pet 2.friend': waits,
-  'Pet 2.name': waits,
-  "Query.pet(id: '1')": '1'
+  data: {
+    Query: {
+      __ROOT: { 'pet____id___"1"': { __link: '1', __typename: 'Pet' } }
+    },
+    Pet: {
+      '1': {
+        friend: { __link: '2', __typename: 'Pet' },
+        id: '1',
+        name: 'Makayla'
+      },
+      '2': { id: '2' }
+    }
+  },
+  subscriptions: [
+    { __link: '2', __typename: 'Pet' },
+    { __link: '2', __typename: 'Pet' }
+  ]
 }
 
 Page: {
@@ -42,6 +56,26 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  data: {
+    Query: {
+      __ROOT: { 'pet____id___"1"': { __link: '1', __typename: 'Pet' } }
+    },
+    Pet: {
+      '1': {
+        friend: { __link: '2', __typename: 'Pet' },
+        id: '1',
+        name: 'Makayla'
+      },
+      '2': { id: '2' }
+    }
+  },
+  subscriptions: [
+    { __link: '2', __typename: 'Pet' },
+    { __link: '2', __typename: 'Pet' },
+    { __link: '2', __typename: 'Pet' },
+    { __link: '2', __typename: 'Pet' }
+  ]
+}
 
 Page: as after the first call

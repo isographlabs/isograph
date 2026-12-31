@@ -21,10 +21,10 @@ import {
   Pet$name as Pet__name__resolver,
 } from '../../plugins/graphql/Pet$fields';
 import {
-  Query$count as Root__count__resolver,
-  Query$pet as Root__pet__resolver,
-} from '../../plugins/graphql/Query$fields';
-import { request } from '../../plugins/graphql/requests/Query_0071843f3b93519c';
+  Root$count as Root__count__resolver,
+  Root$pet as Root__pet__resolver,
+} from '../../plugins/graphql/Root$fields';
+import { request } from '../../plugins/graphql/requests/Query_1e3ec2fed348bef3';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

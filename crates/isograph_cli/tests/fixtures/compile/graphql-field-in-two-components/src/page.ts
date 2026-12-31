@@ -1,6 +1,6 @@
 // Two components select fields of one pet: `name` in both, `checkIns` with
-// equal and with different arguments. `None` is sent as `null`, so the server
-// does not use the default value.
+// equal and with different arguments. `None` is left out of the request, so the
+// server uses the default value.
 export const PetCard = iso(`
   field Pet.PetCard {
     name

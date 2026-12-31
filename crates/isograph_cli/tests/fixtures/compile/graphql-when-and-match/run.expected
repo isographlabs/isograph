@@ -6,20 +6,20 @@ Arguments: []
 
 Request 1:
 query ($v0: ID!, $v1: ID!) {
-  pet__v0: pet(id: $v0) {
-    id
+  pet____id___v_v0: pet(id: $v0) {
     age
     friend {
-      id
       age
       friend {
         id
         name
       }
+      id
     }
+    id
     name
   }
-  pet__v1: pet(id: $v1) {
+  pet____id___v_v1: pet(id: $v1) {
     id
     name
   }
@@ -27,24 +27,35 @@ query ($v0: ID!, $v1: ID!) {
 Variables: { v0: '1', v1: '9' }
 Response: {
   data: {
-    pet__v0: {
-      id: '1',
+    pet____id___v_v0: {
       age: 11,
-      friend: { id: '2', age: 7, friend: null },
+      friend: { age: 7, friend: null, id: '2' },
+      id: '1',
       name: 'Makayla'
     },
-    pet__v1: null
+    pet____id___v_v1: null
   }
 }
 
 Store: {
-  'Pet 1.age': 11,
-  'Pet 1.friend': '2',
-  'Pet 1.name': 'Makayla',
-  'Pet 2.age': 7,
-  'Pet 2.friend': null,
-  "Query.pet(id: '1')": '1',
-  "Query.pet(id: '9')": null
+  data: {
+    Query: {
+      __ROOT: {
+        'pet____id___"1"': { __link: '1', __typename: 'Pet' },
+        'pet____id___"9"': null
+      }
+    },
+    Pet: {
+      '1': {
+        age: 11,
+        friend: { __link: '2', __typename: 'Pet' },
+        id: '1',
+        name: 'Makayla'
+      },
+      '2': { age: 7, friend: null, id: '2' }
+    }
+  },
+  subscriptions: []
 }
 
 Page: {

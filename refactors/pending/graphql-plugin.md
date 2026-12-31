@@ -25,7 +25,7 @@ union SearchResult = Pet | Clinic
 input PetFilter { species: [Species!]  minimumAge: Int! = 0 }
 ```
 
-The plugin defines these types and fields. They are written as iso here only for the reader. [The reference of the plugin](../../docs-website/docs/plugins/graphql-reference.md#what-does-not-work-yet) says which of them the plugin does not define yet. A field of a scalar or an enum has no `to`. The comment has the function of `store.ts` that the field uses, and for a scalar the type of its value.
+The plugin defines these types and fields. They are written as iso here only for the reader. [The reference of the plugin](../../docs-website/docs/plugins/graphql-reference.md#what-does-not-work-yet) says which of them the plugin does not define yet. A field of a scalar or an enum has no `to`. The comment has the function of `read.ts` that the field uses, and for a scalar the type of its value.
 
 ```iso
 struct Query {}
@@ -36,15 +36,15 @@ struct Clinic { id: String @id }
 enum Species { CAT, DOG }
 enum SearchResult { Pet(Pet), Clinic(Clinic) }
 struct PetFilter { species: Option<Array<Species>>, minimumAge: Number }
-field Root.viewer to Person                                              // readLink
-field Root.pet(id: String) to Option<Pet>                                // readLink
+field Root.viewer to Person                                              // readLinks
+field Root.pet(id: String) to Option<Pet>                                // readLinks
 field Root.pets(filter: Option<PetFilter>) to Pet                        // readLinks
 field Root.search(text: String, limit: Option<Number>) to SearchResult   // readLinks
 field Person.pets to Pet                                                 // readLinks
 field Pet.name                                                           // readScalar, string
 field Pet.nicknames                                                      // readScalar, ReadonlyArray<string>
 field Pet.species                                                        // readScalar, Species
-field Pet.stats to Option<PetStats>                                      // readLink
+field Pet.stats to Option<PetStats>                                      // readLinks
 field Pet.weightHistory                                                  // readScalar, Option<ReadonlyArray<Option<number>>>
 field PetStats.cuteness                                                  // readScalar, number
 field Clinic.name                                                        // readScalar, string
@@ -61,9 +61,9 @@ field Clinic.name                                                        // read
 ### Types
 
 - `T!` is `T`, and `T` is `Option<T>`. `Int` and `Float` are `Number`, and `ID` is `String`.
-- The type after `to` leaves out the list, because a selection set applies to each item. `field Root.terms to Term` in the Presidents demo follows the same rule. The value of a scalar or an enum is the whole value with its lists, and each part that can be null is an `Option`: `[String!]!` is `ReadonlyArray<string>`, and `[String]` is `Option<ReadonlyArray<Option<string>>>`.
+- The type after `to` leaves out the list, because a selection set applies to each item. `field Root.terms to Term` in the Presidents demo follows the same rule. `nodes: [Issue]` is a field `to Option<Issue>`, and its value is an `Option` of an array. The value of a scalar or an enum is the whole value with its lists, and each part that can be null is an `Option`: `[String!]!` is `ReadonlyArray<string>`, and `[String]` is `Option<ReadonlyArray<Option<string>>>`.
 - An argument and a member of an input object write each list: `[Species!]` is `Option<Array<Species>>`.
-- A selection passes every argument, because iso has no default values. The plugin does not use the default of the schema: `limit: Int = 10` is `limit: Option<Number>`, and the author writes `Option.Some(10)`.
+- A selection passes every argument, because iso has no default values. `limit: Int = 10` is `limit: Option<Number>`. `Option.None` leaves the argument out, so the default of the schema applies. An explicit `null` cannot be sent yet. A type with `!` is not an `Option`, so for `first: Int! = 10` the author writes the value.
 - A GraphQL enum is an enum without payloads. A union is an enum with one variant for each type.
 - An interface is an enum too, with one variant for each object type that names it after `implements`. GraphQL requires that an object type names each of its interfaces itself, also those that another interface implements. `interface Actor { login: String! }` with the types `User` and `Bot` is `enum Actor { Bot(Bot), User(User) }`. An interface is never a variant. An interface that no type implements is an enum without variants.
 - A field of an interface is a `field` on the enum, such as `field Actor.login`. A selection can use it beside a variant: `actor { login, when User { name } }`. The function of such a field, and the function of an author's field on an interface, receive the value of the enum as `self`, such as `{ kind: 'Actor.User', value: … }`, and not an ID. This also holds for `Node`, whose `id` is a `field`.
@@ -85,8 +85,6 @@ The plugin gives each name of the schema a name that is valid in iso, and it tur
 
 ```rust
 // from crates/graphql_plugin/src/names.rs
-/// The name in iso for each of `names`, which are all names of one group in the schema: its types, or the fields, the enum values or the members of one type, or the arguments of one field.
-/// `taken` are the names of the built-in entities for the types, and empty for every other group.
 pub(crate) fn iso_names<TName: Copy + Ord + Lookup, TIsoName: Copy + From<StringKey> + Lookup>(names: impl IntoIterator<Item = TName>, kind: NameKind, taken: &BTreeSet<TIsoName>) -> BTreeMap<TName, TIsoName>;
 pub(crate) enum NameKind { Entity, Selectable, Variant, Argument }
 ```
@@ -116,13 +114,13 @@ export const HomePage = iso(`
   }
 `)(({ data }) => () => {
   const { viewer, pet } = useCell(data);
-  const pets = readPromise(useCell(readPromise(useCell(viewer)).pets));
-  const found = readPromise(useCell(pet)).Some;
+  const pets = readPromise(readPromise(viewer).pets);
+  const found = readPromise(pet).Some;
   return <main>{pets.map(({ id, PetCard }) => <PetCard key={id} />)}{found != null && <found.PetCard />}</main>;
 });
 ```
 
-- The value of each field is a cell of a promise wrapper, for a link and for a scalar, because each waits for its value in the store and can get another one later (see [graphql-store.md](graphql-store.md)).
+- The value of each field is a promise wrapper, for a link and for a scalar, because each can wait for the response. It does not change after that (see [graphql-store.md](graphql-store.md)).
 - `pets` has no selection set, so its promise wrapper contains a `ReadonlyArray<Pet>`, and the type `Pet` has only `id`.
 - The function of an author's field receives the ID as `self`. It selects what it needs, as `PetCard` does.
 
@@ -133,7 +131,7 @@ export const HomePage = iso(`
 - The generator of the host language is `typescript_artifacts`. It knows the plan and TypeScript. It imports the function of a field from the file of the plugin.
 - A binary passes its plugins to `isograph_cli::run`. The binary `isograph`, from the crate `ts_graphql_react_isograph_cli`, passes the plugin `graphql`. Its `main.rs` names the plugin, the generator and the package together.
 - A function of the plugin receives the database, the config of the plugin and one name, and returns what belongs to that name.
-- The files `store.ts` and `fetch.ts` are part of the plugin. The compiler copies them to `__isograph/plugins/graphql`, beside one file for each object type and one for each request. The file of a type, such as `Pet$fields.ts`, has the functions of all its fields. A bundler removes those that nothing uses. The runtime `@isograph/runtime` does not know plugins.
+- The files `store.ts`, `read.ts`, `fetch.ts` and `normalize.ts` are part of the plugin. The compiler copies them to `__isograph/plugins/graphql`, beside one file for each object type and one for each request. The file of a type, such as `Pet$fields.ts`, has the functions of all its fields. A bundler removes those that nothing uses. The runtime `@isograph/runtime` does not know plugins.
 
 ```text
 schema.graphql --> graphql_plugin --types, fields, steps--> core

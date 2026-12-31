@@ -1,0 +1,88 @@
+# fn(ids: Array<String>) => Page(ids)
+
+Arguments: [ [ '1', '99', '2', '3' ] ]
+
+## The first call
+
+Request 1:
+query ($v0: [ID!]!) {
+  petsById____ids___v_v0: petsById(ids: $v0) {
+    friends {
+      id
+      name
+    }
+    id
+    name
+  }
+}
+Variables: { v0: [ '1', '99', '2', '3' ] }
+Response: {
+  data: {
+    petsById____ids___v_v0: [
+      {
+        friends: [ { id: '2', name: 'Mimi' } ],
+        id: '1',
+        name: 'Makayla'
+      },
+      null,
+      { friends: [], id: '2', name: 'Mimi' },
+      { friends: null, id: '3', name: 'Kiki' }
+    ]
+  }
+}
+
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        'petsById____ids___["1","99","2","3"]': [
+          { __link: '1', __typename: 'Pet' },
+          null,
+          { __link: '2', __typename: 'Pet' },
+          { __link: '3', __typename: 'Pet' }
+        ]
+      }
+    },
+    Pet: {
+      '1': {
+        friends: [ { __link: '2', __typename: 'Pet' } ],
+        id: '1',
+        name: 'Makayla'
+      },
+      '2': { id: '2', name: 'Mimi', friends: [] },
+      '3': { friends: null, id: '3', name: 'Kiki' }
+    }
+  },
+  subscriptions: []
+}
+
+Page: {
+  petsById: {
+    kind: 'Option.Some',
+    value: [
+      {
+        Some: {
+          friends: { kind: 'Option.Some', value: [ { name: 'Mimi' } ] },
+          name: 'Makayla'
+        }
+      },
+      { Some: null },
+      {
+        Some: { friends: { kind: 'Option.Some', value: [] }, name: 'Mimi' }
+      },
+      {
+        Some: { friends: { kind: 'Option.None', value: null }, name: 'Kiki' }
+      }
+    ]
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

@@ -1,0 +1,8 @@
+import * as input from './input';
+import * as read from './read';
+import type { ArgumentName, FieldName, TypeName } from './store';
+
+export const Root$byId = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'byId' as FieldName, [['id' as ArgumentName, input.value]], read.value<string>);
+export const Root$byName = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'byName' as FieldName, [['name' as ArgumentName, input.value]], read.value<string>);
+export const Root$byOtherId = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'byOtherId' as FieldName, [['otherId' as ArgumentName, input.value]], read.value<string>);
+export const Root$range = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'range' as FieldName, [['from' as ArgumentName, input.value], ['to' as ArgumentName, input.value]], /* @__PURE__ */ read.list(read.value<number>));

@@ -17,9 +17,21 @@ Response: {
 }
 
 Store: {
-  'Pet 1.name': 'Makayla',
-  'Pet 2.name': 'Mimi',
-  'Query.pets': [ '1', '2' ]
+  data: {
+    Query: {
+      __ROOT: {
+        pets: [
+          { __link: '1', __typename: 'Pet' },
+          { __link: '2', __typename: 'Pet' }
+        ]
+      }
+    },
+    Pet: {
+      '1': { id: '1', name: 'Makayla' },
+      '2': { id: '2', name: 'Mimi' }
+    }
+  },
+  subscriptions: []
 }
 
 Page: {

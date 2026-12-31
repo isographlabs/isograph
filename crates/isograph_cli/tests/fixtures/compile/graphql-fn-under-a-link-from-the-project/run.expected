@@ -6,18 +6,26 @@ Arguments: []
 
 Request 1:
 query ($id: ID!) {
-  node(id: $id) {
+  node____id___v_id: node(id: $id) {
     ... on Pet {
-      id
       age
+      id
       name
     }
   }
 }
 Variables: { id: '1' }
-Response: { data: { node: { id: '1', age: 11, name: 'Makayla' } } }
+Response: { data: { node____id___v_id: { age: 11, id: '1', name: 'Makayla' } } }
 
-Store: { 'Pet 1.age': 11, 'Pet 1.name': 'Makayla' }
+Store: {
+  data: {
+    Query: {
+      __ROOT: { 'node____id___"1"': { __link: '1', __typename: 'Pet' } }
+    },
+    Pet: { '1': { age: 11, id: '1', name: 'Makayla' } }
+  },
+  subscriptions: []
+}
 
 Page: {
   favoritePet: {

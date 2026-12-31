@@ -12,9 +12,9 @@ export const PetCard = iso(`
 `)(({ data }) => {
   return function PetCardComponent() {
     const pet = useCell(data);
-    const name = readPromise(useCell(pet.name));
-    const age = readPromise(useCell(pet.age));
-    const tagline = readPromise(useCell(pet.tagline));
+    const name = readPromise(pet.name);
+    const age = readPromise(pet.age);
+    const tagline = readPromise(pet.tagline);
     return (
       <a className="card" href={`#/pets/${pet.id}`}>
         <strong>{name}</strong>

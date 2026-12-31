@@ -38,18 +38,25 @@ Response: {
 }
 
 Store: {
-  'Query.booleans': [ true, false ],
-  'Query.floats': [ 0.5, 1 ],
-  'Query.ids': [ '1', '2' ],
-  'Query.itemsOrNull': [ 'Makayla', null ],
-  'Query.lists': [ [ 1, 2 ], [] ],
-  'Query.listsOrNull': [ [ 1, null ], null ],
-  'Query.names': [ 'Makayla', 'Mimi' ],
-  'Query.noList': null,
-  'Query.noListOfItemsOrNull': null,
-  'Query.noNames': [],
-  'Query.someList': [ 'Makayla' ],
-  'Query.someListOfItemsOrNull': [ null, 'Mimi' ]
+  data: {
+    Query: {
+      __ROOT: {
+        booleans: [ true, false ],
+        floats: [ 0.5, 1 ],
+        ids: [ '1', '2' ],
+        itemsOrNull: [ 'Makayla', null ],
+        lists: [ [ 1, 2 ], [] ],
+        listsOrNull: [ [ 1, null ], null ],
+        names: [ 'Makayla', 'Mimi' ],
+        noList: null,
+        noListOfItemsOrNull: null,
+        noNames: [],
+        someList: [ 'Makayla' ],
+        someListOfItemsOrNull: [ null, 'Mimi' ]
+      }
+    }
+  },
+  subscriptions: []
 }
 
 Page: {

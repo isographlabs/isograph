@@ -17,7 +17,7 @@ The test compiles the project with the state, the reader of the disk and the wri
 - `compile.expected` is the text that `isograph compile` prints in the folder of the project, without the colors.
 - `generated-files.expected` lists the files that the command wrote. A project with errors gets only `built_ins.iso`. If the config does not parse, the output directory is not known, and the command writes no file.
 - `entities.expected` lists every entity of the project, including the built-in ones, with the location of each definition that go to definition finds. For example, `String __isograph/sources/built_ins.iso:44:8` says that line 44 of `built_ins.iso` defines `String`. An entity that is defined twice has two lines, and the first one is the definition that the compiler uses.
-- Each generated file in `loadables` and `plugins` has its text in a file with the same path and `.expected` at its end. A file in `loadables` is a top-level `fn` with its plan and each plan that it reaches. `plugins/graphql/store.ts` and `plugins/graphql/fetch.ts` are left out, because they are equal in every case.
+- Each generated file in `loadables` and `plugins` has its text in a file with the same path and `.expected` at its end. A file in `loadables` is a top-level `fn` with its plan and each plan that it reaches. `store.ts`, `read.ts`, `fetch.ts` and `normalize.ts` of `plugins/graphql` are left out, because they are equal in every case.
 
 ### The run of a GraphQL case
 
@@ -26,11 +26,12 @@ A case of the plugin `graphql` without a compile error also has a file `server.t
 `demos/pets/test/graphqlFixtures.test.ts` calls each top-level `fn` twice with the same store, and each nested `fn` on the page after the response. It does not compile anything, because it imports the expected files of `loadables` and `plugins`. `run.expected` shows the result:
 
 - Each query with line breaks added, with its variables and its response. The test fails if a query is not valid for the schema.
-- The store after all responses. `Pet 1.name` is the field `name` of the `Pet` with the ID `1`.
+- The store after all responses. `data` is what `store.data` contains, and `subscriptions` has the object of each field that still waits.
 - The page after all responses, without its cells and promises. `requests` in a nested `fn` are the numbers of the requests that its call sent.
 - For the second call, also the page before the response, with the values that the store has already. It has `…` for each nested `fn`, because nothing has called them yet.
+- The errors of the requests that failed, if there are any. Nothing in the plugin handles them.
 
-A field without a value is `waits` in the store and on the page.
+A field without a value is `waits` on the page.
 
 For example, this is the `compile.expected` of a project whose file `src/b.iso` defines an entity again:
 

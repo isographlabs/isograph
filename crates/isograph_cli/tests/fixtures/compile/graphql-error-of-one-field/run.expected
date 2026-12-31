@@ -26,21 +26,37 @@ Response: {
 }
 
 Store: {
-  'Query.count': throws Error: The GraphQL request failed.,
-  'Query.pet': throws Error: The GraphQL request failed.
+  data: {},
+  subscriptions: [
+    { __link: '__ROOT', __typename: 'Query' },
+    { __link: '__ROOT', __typename: 'Query' }
+  ]
 }
 
-Page: {
-  count: throws Error: The GraphQL request failed.,
-  pet: throws Error: The GraphQL request failed.
-}
+Page: { count: waits, pet: waits }
 
 ## The second call
 
 Requests: as in the first call
 
-Page before the response: { count: waits, pet: waits }
+Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  data: {},
+  subscriptions: [
+    { __link: '__ROOT', __typename: 'Query' },
+    { __link: '__ROOT', __typename: 'Query' },
+    { __link: '__ROOT', __typename: 'Query' },
+    { __link: '__ROOT', __typename: 'Query' }
+  ]
+}
 
 Page: as after the first call
+
+
+# Errors that nothing handles
+
+[
+  'Error: Network response had errors',
+  'Error: Network response had errors'
+]

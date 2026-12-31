@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
+use std::fmt::Display;
 
 use common_lang_types::{DiagnosticResult, EntityName, SelectableName, VariableName};
+use intern::string_key::Intern;
 use iso_types::ROOT;
 use isograph_compiler::{
     ArgumentValue, ClientId, CompilationProfile, ExecutionPlanStep, FieldOwner, IsographDb,
@@ -8,30 +10,23 @@ use isograph_compiler::{
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::{ErrClone, Postfix};
-use serde::Serialize;
-use serde_json::json;
 use typescript_artifacts::TypeScriptArtifact;
 
 use crate::schema::{GraphQLType, is_node, query_type};
-use crate::{GraphQLConfig, defined_field, linked_object};
+use crate::{GraphQLConfig, branded, defined_field, input_conversion, linked_object};
 
-/// The fields of one object that the plan of a `fn` constructs.
 #[derive(Debug)]
 pub(crate) struct Request {
     root: RequestRoot,
-    /// The type of the object.
+    query_type: EntityName,
     object: EntityName,
     pub(crate) variables: Vec<RequestVariable>,
     selections: Selections,
 }
 
-/// The object whose fields a request has.
-#[derive(Clone, Copy, Debug, strum::Display)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum RequestRoot {
-    /// The query type.
     Query,
-    /// The record of the nested `fn`. The request finds it with
-    /// `node(id: $id)`.
     Node,
 }
 
@@ -41,9 +36,7 @@ pub(crate) struct RequestVariable {
     type_: GraphQLType,
 }
 
-/// The position in `Request::variables`. The text of the request has `$v0` for
-/// the first variable.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, derive_more::Display)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, derive_more::Display)]
 #[display("v{_0}")]
 struct VariableIndex(usize);
 
@@ -53,13 +46,12 @@ struct Selections(BTreeMap<SelectedField, Option<LinkedSelections>>);
 #[derive(Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct SelectedField {
     name: SelectableName,
-    /// In the order of the schema.
     arguments: Vec<(VariableName, VariableIndex)>,
 }
 
-/// What a link selects on the objects that it leads to.
 #[derive(Debug)]
 struct LinkedSelections {
+    list_depth: usize,
     object: EntityName,
     selections: Selections,
 }
@@ -71,9 +63,9 @@ impl Request {
             RequestRoot::Node => (
                 "$id: ID!".to_owned().wrap_some(),
                 format!(
-                    "node(id: $id) {{ ... on {} {} }}",
+                    "{{ node____id___v_id: node(id: $id) {{ ... on {} {} }} }}",
                     self.object,
-                    self.selections.text_with_id()
+                    self.selections.text()
                 ),
             ),
         };
@@ -90,18 +82,43 @@ impl Request {
         } else {
             format!("({variables}) ")
         };
-        format!("query {variables}{{ {selections} }}")
+        format!("query {variables}{selections}")
     }
 
-    /// The file that exports `request`, the function that sends this request.
     pub(crate) fn file(&self) -> PluginFile<TypeScriptHostLanguage> {
         let text = serde_json::Value::from(self.text());
-        let Self { root, object, .. } = self;
-        let selections = self.selections.written();
+        let (query_type, object) = (self.query_type, self.object);
+        let normalization_ast = self.normalization_ast();
+        let query_type = branded(query_type, "TypeName");
+        let conversions = self.variables.iter();
+        let conversions = conversions
+            .map(|variable| input_conversion(variable.type_.reference()))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let (read, to_link) = match self.root {
+            RequestRoot::Query => ("", "null".to_owned()),
+            RequestRoot::Node => (
+                "import * as read from '../read';\n",
+                format!("read.idOf(read.object({}))", branded(object, "TypeName")),
+            ),
+        };
+        let input = if self.variables.is_empty() {
+            ""
+        } else {
+            "import * as input from '../input';\n"
+        };
+        let (variable_name, argument_name) = match self.root {
+            RequestRoot::Query if self.variables.is_empty() => ("", ""),
+            RequestRoot::Query | RequestRoot::Node => (
+                "import type { VariableName } from '../normalize';\n",
+                "ArgumentName, ",
+            ),
+        };
         let content = format!(
             "import {{ sendRequest }} from '../fetch';
+{input}{variable_name}{read}import type {{ {argument_name}FieldName, TypeName }} from '../store';
 
-export const request = sendRequest({text}, '{root}', '{object}', {selections:#});
+export const request = sendRequest({text}, {query_type}, {normalization_ast}, [{conversions}], {to_link});
 "
         );
         PluginFile::hashed(
@@ -109,57 +126,95 @@ export const request = sendRequest({text}, '{root}', '{object}', {selections:#})
             TypeScriptArtifact(content),
         )
     }
+
+    fn normalization_ast(&self) -> String {
+        match self.root {
+            RequestRoot::Query => self.selections.normalization_ast(),
+            RequestRoot::Node => {
+                let arguments = [("id", "id")].into_iter();
+                let link = (0, self.object, self.selections.reference()).wrap_some();
+                normalization_ast_nodes([normalization_ast_node("node", arguments, link)])
+            }
+        }
+    }
 }
 
 impl Selections {
+    fn insert_id(&mut self) {
+        let id = SelectedField {
+            name: "id".intern().to(),
+            arguments: Vec::new(),
+        };
+        self.0.insert(id, None);
+    }
+
     fn text(&self) -> String {
-        self.0
+        let selections = self
+            .0
             .iter()
             .map(|(field, link)| {
                 let link = link
                     .as_ref()
-                    .map_or_default(|link| format!(" {}", link.selections.text_with_id()));
+                    .map_or_default(|link| format!(" {}", link.selections.text()));
                 format!("{}{link}", field.text())
             })
             .collect::<Vec<_>>()
-            .join(" ")
+            .join(" ");
+        format!("{{ {selections} }}")
     }
 
-    /// The selection set of an object that has an ID.
-    fn text_with_id(&self) -> String {
-        let selections = self.text();
-        if selections.is_empty() {
-            "{ id }".to_owned()
-        } else {
-            format!("{{ id {selections} }}")
-        }
+    fn normalization_ast(&self) -> String {
+        normalization_ast_nodes(self.0.iter().map(|(field, link)| {
+            let link = link.as_ref();
+            let link = link.map(|link| (link.list_depth, link.object, link.selections.reference()));
+            normalization_ast_node(field.name, field.arguments.iter().copied(), link)
+        }))
     }
+}
 
-    /// The `Selection`s of `fetch.ts`.
-    fn written(&self) -> serde_json::Value {
-        self.0
-            .iter()
-            .map(|(field, link)| {
-                json!({
-                    "responseKey": field.response_key(),
-                    "field": field.name,
-                    "args": field.arguments,
-                    "link": link.as_ref().map(|link| {
-                        json!({ "type": link.object, "selections": link.selections.written() })
-                    }),
-                })
-            })
-            .collect()
+fn normalization_ast_nodes(nodes: impl IntoIterator<Item = String>) -> String {
+    let nodes = nodes
+        .into_iter()
+        .map(|node| format!("  {},\n", node.replace('\n', "\n  ")))
+        .collect::<Vec<_>>()
+        .concat();
+    format!("[\n{nodes}]")
+}
+
+fn normalization_ast_node(
+    name: impl Display,
+    arguments: impl Iterator<Item = (impl Display, impl Display)>,
+    link: Option<(usize, EntityName, &Selections)>,
+) -> String {
+    let name = branded(name, "FieldName");
+    let arguments = arguments
+        .map(|(name, variable)| {
+            let variable = branded(variable, "VariableName");
+            format!("[{}, {variable}]", branded(name, "ArgumentName"))
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    match link {
+        None => format!("{{ kind: 'Scalar', fieldName: {name}, arguments: [{arguments}] }}"),
+        Some((list_depth, object, selections)) => format!(
+            "{{ kind: 'Linked', fieldName: {name}, arguments: [{arguments}], listDepth: {list_depth}, concreteType: {}, selections: {} }}",
+            branded(object, "TypeName"),
+            selections.normalization_ast(),
+        ),
     }
 }
 
 impl SelectedField {
-    /// Two selections of a field with different arguments need two keys.
+    /// `getNetworkResponseKey` of `normalize.ts` returns the same key.
     fn response_key(&self) -> String {
         std::iter::once(self.name.to_string())
-            .chain(self.arguments.iter().map(|(_, index)| index.to_string()))
+            .chain(
+                self.arguments
+                    .iter()
+                    .map(|(name, variable)| format!("{name}___v_{variable}")),
+            )
             .collect::<Vec<_>>()
-            .join("__")
+            .join("____")
     }
 
     fn text(&self) -> String {
@@ -176,9 +231,6 @@ impl SelectedField {
     }
 }
 
-/// The request of `request_root` for the plan `root` of a `fn`. `None` if the
-/// plan constructs no field of that object, or if `node(id)` cannot find the
-/// object. For the query type, the plans that `root` reaches count too.
 pub(crate) fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -187,11 +239,9 @@ pub(crate) fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHost
     request_root: RequestRoot,
 ) -> DiagnosticResult<Option<Request>> {
     let plans = reached_plans(db, client, root.clone()).clone_err()?;
+    let query_type = query_type(db, client, config).dereference();
     let (entity, object, plan_count) = match request_root {
-        RequestRoot::Query => {
-            let query_type = query_type(db, client, config).dereference();
-            (*ROOT, query_type, plans.len())
-        }
+        RequestRoot::Query => (*ROOT, query_type, plans.len()),
         RequestRoot::Node => {
             let entity = record_entity(db, client, plans[0].reference())?
                 .filter(|entity| is_node(db, client, config, entity.dereference()).dereference());
@@ -212,19 +262,24 @@ pub(crate) fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHost
     let mut selections = Selections::default();
     (0..plan_count)
         .try_for_each(|index| builder.select(entity, PlanIndex(index), &mut selections))?;
-    (!selections.0.is_empty())
-        .to_option()
-        .map(|()| Request {
-            root: request_root,
-            object,
-            variables: builder.variables,
-            selections,
-        })
-        .wrap_ok()
+    if selections.0.is_empty() {
+        return None.wrap_ok();
+    }
+    match request_root {
+        RequestRoot::Query => {}
+        RequestRoot::Node => selections.insert_id(),
+    }
+    Request {
+        root: request_root,
+        query_type,
+        object,
+        variables: builder.variables,
+        selections,
+    }
+    .wrap_some()
+    .wrap_ok()
 }
 
-/// The entity of the record of `plan`. Each field of a record is on its entity
-/// or on every type. `None` if the plan has no field on an entity.
 fn record_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -246,7 +301,6 @@ struct RequestBuilder<'a, TProfile: CompilationProfile> {
     client: ClientId,
     config: &'a GraphQLConfig,
     plans: &'a [ReachedPlan],
-    /// The plans that contain the current one.
     path: Vec<&'a LoadablePlanKey>,
     variables: Vec<RequestVariable>,
 }
@@ -254,9 +308,6 @@ struct RequestBuilder<'a, TProfile: CompilationProfile> {
 impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
     RequestBuilder<'_, TProfile>
 {
-    /// Adds the GraphQL fields that `plan` selects on `entity`. A plan can
-    /// reach itself, but a GraphQL query cannot, so nothing is added for a plan
-    /// inside an equal one.
     fn select(
         &mut self,
         entity: EntityName,
@@ -301,7 +352,12 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         let Some((_, field)) = defined_field(db, client.dereference(), config, entity, name) else {
             return ().wrap_ok();
         };
-        let link = linked_object(db, client.dereference(), config, field.type_.reference());
+        let linked = linked_object(db, client.dereference(), config, field.type_.reference());
+        let link = linked.map(|object| LinkedSelections {
+            list_depth: field.type_.list_depth(),
+            object,
+            selections: Selections::default(),
+        });
         let arguments = field
             .arguments
             .iter()
@@ -316,14 +372,12 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         let selected = mutable_selections
             .0
             .entry(SelectedField { name, arguments })
-            .or_insert_with(|| {
-                link.map(|object| LinkedSelections {
-                    object,
-                    selections: Selections::default(),
-                })
-            });
-        if let (Some(link), Some(nested)) = (selected, nested) {
-            self.select(link.object, nested, &mut link.selections)?;
+            .or_insert(link);
+        if let (Some(object), Some(link)) = (linked, selected) {
+            link.selections.insert_id();
+            if let Some(nested) = nested {
+                self.select(object, nested, &mut link.selections)?;
+            }
         }
         ().wrap_ok()
     }
@@ -355,7 +409,6 @@ mod tests {
 
     use crate::tests::{CLIENT, project, write};
 
-    /// The text of each request of a project with `source` in a file.
     fn texts(source: &str) -> Vec<String> {
         let mut db = project();
         write(
@@ -389,8 +442,8 @@ iso(`fn() => Page`);
         assert_eq!(
             texts(source),
             ["query ($v0: ID!, $v1: ID!) { \
-              pet__v0: pet(id: $v0) { id friend { id } name } \
-              pet__v1: pet(id: $v1) { id name } }"]
+              pet____id___v_v0: pet(id: $v0) { friend { id } id name } \
+              pet____id___v_v1: pet(id: $v1) { id name } }"]
         );
     }
 
@@ -406,8 +459,8 @@ iso(`fn() => Page`);
         assert_eq!(
             texts(source),
             [
-                "query ($v0: ID!) { pet__v0: pet(id: $v0) { id friend { id } } }",
-                "query ($v0: ID!) { pet__v0: pet(id: $v0) { id name } }",
+                "query ($v0: ID!) { pet____id___v_v0: pet(id: $v0) { friend { id } id } }",
+                "query ($v0: ID!) { pet____id___v_v0: pet(id: $v0) { id name } }",
             ]
         );
     }
@@ -421,7 +474,7 @@ iso(`fn() => Page`);
 "#;
         assert_eq!(
             texts(source),
-            ["query ($v0: ID!) { pet__v0: pet(id: $v0) { id name } }"]
+            ["query ($v0: ID!) { pet____id___v_v0: pet(id: $v0) { id name } }"]
         );
     }
 }

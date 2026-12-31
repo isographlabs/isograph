@@ -1,5 +1,5 @@
-// The page shows the `id` and the `name` of the pets of a field in each form
-// that the plugin supports: `T!`, `T` and `[T!]!`.
+// The page shows the `id` and the `name` of the pets of a field with the type
+// `Pet!`, `Pet` or `[Pet!]!`.
 export const Page = iso(`
   field Root.Page {
     pet {

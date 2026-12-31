@@ -1,4 +1,5 @@
-import * as store from './store';
+import * as read from './read';
+import type { FieldName, TypeName } from './store';
 
-export const Pet$name = /* @__PURE__ */ store.readScalar('Pet', 'name', store.value<string>);
-export const Pet$quote = /* @__PURE__ */ store.readScalar('Pet', 'quote', /* @__PURE__ */ store.option(store.value<number>));
+export const Pet$name = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.object('Pet' as TypeName), 'name' as FieldName, [], read.value<string>);
+export const Pet$quote = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.object('Pet' as TypeName), 'quote' as FieldName, [], /* @__PURE__ */ read.option(read.value<number>));

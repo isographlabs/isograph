@@ -6,6 +6,10 @@ export const PetDetails = iso(`
   field Pet.PetDetails {
     nicknames
     favoritePhrase
+    vetVisits {
+      id
+      reason
+    }
     potentialBestFriends {
       id
       PetCard
@@ -14,15 +18,26 @@ export const PetDetails = iso(`
 `)(({ data }) => {
   return function PetDetailsComponent() {
     const pet = useCell(data);
-    const nicknames = readPromise(useCell(pet.nicknames));
-    const favoritePhrase = readPromise(useCell(pet.favoritePhrase));
-    const friends = readPromise(useCell(pet.potentialBestFriends));
+    const nicknames = readPromise(pet.nicknames);
+    const favoritePhrase = readPromise(pet.favoritePhrase);
+    const { value: visits } = readPromise(pet.vetVisits);
+    const friends = readPromise(pet.potentialBestFriends);
     return (
       <>
         <h2>Nicknames</h2>
         <p>{nicknames.length === 0 ? 'None' : nicknames.join(', ')}</p>
         <h2>Favorite phrase</h2>
         <p>{favoritePhrase.value ?? 'None'}</p>
+        <h2>Visits to the vet</h2>
+        {visits == null ? (
+          <p>The pet has no clinic.</p>
+        ) : (
+          <ul>
+            {visits.map(({ id, reason }) => (
+              <li key={id}>{readPromise(reason)}</li>
+            ))}
+          </ul>
+        )}
         <h2>Potential best friends</h2>
         <div className="cards">
           {friends.map(({ id, PetCard }) => (

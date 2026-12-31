@@ -6,7 +6,7 @@ Arguments: []
 
 No request.
 
-Store: {}
+Store: { data: {}, subscriptions: [] }
 
 Page: { title: 'Pets' }
 

@@ -13,15 +13,26 @@ Response: { data: { count: 2 } }
 
 Request 2:
 query ($v0: ID!) {
-  pet__v0: pet(id: $v0) {
+  pet____id___v_v0: pet(id: $v0) {
     id
     name
   }
 }
 Variables: { v0: '2' }
-Response: { data: { pet__v0: { id: '2', name: 'Mimi' } } }
+Response: { data: { pet____id___v_v0: { id: '2', name: 'Mimi' } } }
 
-Store: { 'Pet 2.name': 'Mimi', 'Query.count': 2, "Query.pet(id: '2')": '2' }
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        count: 2,
+        'pet____id___"2"': { __link: '2', __typename: 'Pet' }
+      }
+    },
+    Pet: { '2': { id: '2', name: 'Mimi' } }
+  },
+  subscriptions: []
+}
 
 Page: {
   count: 2,

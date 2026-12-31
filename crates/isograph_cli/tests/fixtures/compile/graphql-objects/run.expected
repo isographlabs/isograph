@@ -39,14 +39,26 @@ Response: {
 }
 
 Store: {
-  'Pet 1.name': 'Makayla',
-  'Pet 2.name': 'Mimi',
-  'Pet 3.name': 'Henry',
-  'Query.noPet': null,
-  'Query.noPets': [],
-  'Query.pet': '1',
-  'Query.pets': [ '3', '1' ],
-  'Query.somePet': '2'
+  data: {
+    Query: {
+      __ROOT: {
+        noPet: null,
+        noPets: [],
+        pet: { __link: '1', __typename: 'Pet' },
+        pets: [
+          { __link: '3', __typename: 'Pet' },
+          { __link: '1', __typename: 'Pet' }
+        ],
+        somePet: { __link: '2', __typename: 'Pet' }
+      }
+    },
+    Pet: {
+      '1': { id: '1', name: 'Makayla' },
+      '2': { id: '2', name: 'Mimi' },
+      '3': { id: '3', name: 'Henry' }
+    }
+  },
+  subscriptions: []
 }
 
 Page: {

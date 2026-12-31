@@ -20,19 +20,19 @@ Arguments: [
 
 Request 1:
 query ($v0: ID!, $v1: Boolean!, $v2: Float!, $v3: Float, $v4: [String!]!, $v5: String, $v6: [Int], $v7: Int!, $v8: Int, $v9: [Int], $v10: Int, $v11: String!, $v12: [String!]!) {
-  anId__v0: anId(value: $v0)
-  boolean__v1: boolean(value: $v1)
-  float__v2: float(value: $v2)
-  floatOrNull__v3: floatOrNull(value: $v3)
-  int__v7: int(value: $v7)
-  intOrNull__v8: intOrNull(value: $v8)
-  intOrNull__v10: intOrNull(value: $v10)
-  listOfIntsOrNull__v6: listOfIntsOrNull(value: $v6)
-  listOfIntsOrNull__v9: listOfIntsOrNull(value: $v9)
-  string__v11: string(value: $v11)
-  stringOrNull__v5: stringOrNull(value: $v5)
-  strings__v4: strings(value: $v4)
-  strings__v12: strings(value: $v12)
+  anId____value___v_v0: anId(value: $v0)
+  boolean____value___v_v1: boolean(value: $v1)
+  float____value___v_v2: float(value: $v2)
+  floatOrNull____value___v_v3: floatOrNull(value: $v3)
+  int____value___v_v7: int(value: $v7)
+  intOrNull____value___v_v8: intOrNull(value: $v8)
+  intOrNull____value___v_v10: intOrNull(value: $v10)
+  listOfIntsOrNull____value___v_v6: listOfIntsOrNull(value: $v6)
+  listOfIntsOrNull____value___v_v9: listOfIntsOrNull(value: $v9)
+  string____value___v_v11: string(value: $v11)
+  stringOrNull____value___v_v5: stringOrNull(value: $v5)
+  strings____value___v_v4: strings(value: $v4)
+  strings____value___v_v12: strings(value: $v12)
 }
 Variables: {
   v0: 'Makayla',
@@ -45,42 +45,48 @@ Variables: {
   v7: 2,
   v8: 3,
   v9: [ null, 4 ],
-  v10: null,
   v11: 'Makayla',
   v12: [ 'Henry' ]
 }
 Response: {
   data: {
-    anId__v0: '"Makayla"',
-    boolean__v1: 'true',
-    float__v2: '2',
-    floatOrNull__v3: '3',
-    int__v7: '2',
-    intOrNull__v8: '3',
-    intOrNull__v10: 'null',
-    listOfIntsOrNull__v6: '[3,2]',
-    listOfIntsOrNull__v9: '[null,4]',
-    string__v11: '"Makayla"',
-    stringOrNull__v5: '"Makayla"',
-    strings__v4: '["Makayla","Mimi"]',
-    strings__v12: '["Henry"]'
+    anId____value___v_v0: '"Makayla"',
+    boolean____value___v_v1: 'true',
+    float____value___v_v2: '2',
+    floatOrNull____value___v_v3: '3',
+    int____value___v_v7: '2',
+    intOrNull____value___v_v8: '3',
+    intOrNull____value___v_v10: 'left out',
+    listOfIntsOrNull____value___v_v6: '[3,2]',
+    listOfIntsOrNull____value___v_v9: '[null,4]',
+    string____value___v_v11: '"Makayla"',
+    stringOrNull____value___v_v5: '"Makayla"',
+    strings____value___v_v4: '["Makayla","Mimi"]',
+    strings____value___v_v12: '["Henry"]'
   }
 }
 
 Store: {
-  "Query.anId(value: 'Makayla')": '"Makayla"',
-  'Query.boolean(value: true)': 'true',
-  'Query.float(value: 2)': '2',
-  "Query.floatOrNull(value: { kind: 'Option.Some', value: 3 })": '3',
-  'Query.int(value: 2)': '2',
-  "Query.intOrNull(value: { kind: 'Option.None', value: null })": 'null',
-  "Query.intOrNull(value: { kind: 'Option.Some', value: 3 })": '3',
-  "Query.listOfIntsOrNull(value: { kind: 'Option.Some', value: [ { kind: 'Option.None', value: null }, { kind: 'Option.Some', value: 4 } ] })": '[null,4]',
-  "Query.listOfIntsOrNull(value: { kind: 'Option.Some', value: [ { kind: 'Option.Some', value: 3 }, { kind: 'Option.Some', value: 2 } ] })": '[3,2]',
-  "Query.string(value: 'Makayla')": '"Makayla"',
-  "Query.stringOrNull(value: { kind: 'Option.Some', value: 'Makayla' })": '"Makayla"',
-  "Query.strings(value: [ 'Henry' ])": '["Henry"]',
-  "Query.strings(value: [ 'Makayla', 'Mimi' ])": '["Makayla","Mimi"]'
+  data: {
+    Query: {
+      __ROOT: {
+        'anId____value___"Makayla"': '"Makayla"',
+        boolean____value___true: 'true',
+        float____value___2: '2',
+        floatOrNull____value___3: '3',
+        int____value___2: '2',
+        intOrNull____value___3: '3',
+        intOrNull____value___null: 'left out',
+        'listOfIntsOrNull____value___[3,2]': '[3,2]',
+        'listOfIntsOrNull____value___[null,4]': '[null,4]',
+        'string____value___"Makayla"': '"Makayla"',
+        'stringOrNull____value___"Makayla"': '"Makayla"',
+        'strings____value___["Makayla","Mimi"]': '["Makayla","Mimi"]',
+        'strings____value___["Henry"]': '["Henry"]'
+      }
+    }
+  },
+  subscriptions: []
 }
 
 Page: {
@@ -94,7 +100,7 @@ Page: {
   int: '2',
   intOrNull: '3',
   listOfIntsOrNull: '[null,4]',
-  noInt: 'null',
+  noInt: 'left out',
   string: '"Makayla"',
   strings: '["Henry"]'
 }

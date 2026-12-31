@@ -1,0 +1,18 @@
+import * as read from './read';
+import type { FieldName, TypeName } from './store';
+
+export const Root$anId = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'anId' as FieldName, [], read.value<string>);
+export const Root$boolean = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'boolean' as FieldName, [], read.value<boolean>);
+export const Root$float = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'float' as FieldName, [], read.value<number>);
+export const Root$int = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'int' as FieldName, [], read.value<number>);
+export const Root$noBoolean = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'noBoolean' as FieldName, [], /* @__PURE__ */ read.option(read.value<boolean>));
+export const Root$noFloat = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'noFloat' as FieldName, [], /* @__PURE__ */ read.option(read.value<number>));
+export const Root$noId = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'noId' as FieldName, [], /* @__PURE__ */ read.option(read.value<string>));
+export const Root$noInt = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'noInt' as FieldName, [], /* @__PURE__ */ read.option(read.value<number>));
+export const Root$noString = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'noString' as FieldName, [], /* @__PURE__ */ read.option(read.value<string>));
+export const Root$someBoolean = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'someBoolean' as FieldName, [], /* @__PURE__ */ read.option(read.value<boolean>));
+export const Root$someFloat = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'someFloat' as FieldName, [], /* @__PURE__ */ read.option(read.value<number>));
+export const Root$someId = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'someId' as FieldName, [], /* @__PURE__ */ read.option(read.value<string>));
+export const Root$someInt = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'someInt' as FieldName, [], /* @__PURE__ */ read.option(read.value<number>));
+export const Root$someString = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'someString' as FieldName, [], /* @__PURE__ */ read.option(read.value<string>));
+export const Root$string = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'string' as FieldName, [], read.value<string>);

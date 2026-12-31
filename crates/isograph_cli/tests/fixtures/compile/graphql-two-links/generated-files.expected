@@ -10,9 +10,12 @@ __isograph/iso.ts
 __isograph/loadables/7dcb5122cc1a4012/loadable.ts
 __isograph/plugins/graphql/Person$fields.ts
 __isograph/plugins/graphql/Pet$fields.ts
-__isograph/plugins/graphql/Query$fields.ts
+__isograph/plugins/graphql/Root$fields.ts
 __isograph/plugins/graphql/fetch.ts
-__isograph/plugins/graphql/requests/Query_a87034d1e5cb8b67.ts
+__isograph/plugins/graphql/input.ts
+__isograph/plugins/graphql/normalize.ts
+__isograph/plugins/graphql/read.ts
+__isograph/plugins/graphql/requests/Query_882798d5f369f08e.ts
 __isograph/plugins/graphql/store.ts
 __isograph/sources/built_ins.iso
 __isograph/tsconfig.json

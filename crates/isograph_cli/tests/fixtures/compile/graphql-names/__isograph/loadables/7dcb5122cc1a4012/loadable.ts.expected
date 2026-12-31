@@ -8,21 +8,21 @@ import {
   Pet$value as Pet__value__resolver,
 } from '../../plugins/graphql/Pet$fields';
 import {
-  Query$class as Root__class__resolver,
-  Query$constructor as Root__constructor__resolver,
-  Query$default as Root__default__resolver,
-  Query$field as Root__field__resolver,
-  Query$fn as Root__fn__resolver,
-  Query$kind as Root__kind__resolver,
-  Query$match as Root__match__resolver,
-  Query$pet as Root__pet__resolver,
-  Query$result as Root__result__resolver,
-  Query$self as Root__self__resolver,
-  Query$value as Root__value__resolver,
-  Query$variables as Root__variables__resolver,
-  Query$when as Root__when__resolver,
-} from '../../plugins/graphql/Query$fields';
-import { request } from '../../plugins/graphql/requests/Query_784d4b4a58d2bb62';
+  Root$class as Root__class__resolver,
+  Root$constructor as Root__constructor__resolver,
+  Root$default as Root__default__resolver,
+  Root$field as Root__field__resolver,
+  Root$fn as Root__fn__resolver,
+  Root$kind as Root__kind__resolver,
+  Root$match as Root__match__resolver,
+  Root$pet as Root__pet__resolver,
+  Root$result as Root__result__resolver,
+  Root$self as Root__self__resolver,
+  Root$value as Root__value__resolver,
+  Root$variables as Root__variables__resolver,
+  Root$when as Root__when__resolver,
+} from '../../plugins/graphql/Root$fields';
+import { request } from '../../plugins/graphql/requests/Query_66c0ad347b25d1bf';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

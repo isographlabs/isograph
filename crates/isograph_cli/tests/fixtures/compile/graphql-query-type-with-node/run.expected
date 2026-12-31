@@ -15,17 +15,28 @@ Response: { data: { query: { id: 'query' } } }
 
 Request 2:
 query ($id: ID!) {
-  node(id: $id) {
+  node____id___v_id: node(id: $id) {
     ... on Query {
-      id
       count
+      id
     }
   }
 }
 Variables: { id: 'query' }
-Response: { data: { node: { id: 'query', count: 2 } } }
+Response: { data: { node____id___v_id: { count: 2, id: 'query' } } }
 
-Store: { 'Query query.count': 2, 'Query.query': 'query' }
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        query: { __link: 'query', __typename: 'Query' },
+        'node____id___"query"': { __link: 'query', __typename: 'Query' }
+      },
+      query: { id: 'query', count: 2 }
+    }
+  },
+  subscriptions: []
+}
 
 Page: {
   query: { load: { requests: [ 2 ], value: 2 } }

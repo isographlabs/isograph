@@ -13,10 +13,10 @@ import {
   Pet$friends as Pet__friends__resolver,
   Pet$name as Pet__name__resolver,
 } from '../../plugins/graphql/Pet$fields';
-import { Query$pet as Root__pet__resolver } from '../../plugins/graphql/Query$fields';
-import { request as $request } from '../../plugins/graphql/requests/Pet_1397ad5c5072973c';
-import { request as $2$request } from '../../plugins/graphql/requests/Pet_7f9bb926057e3e4e';
-import { request } from '../../plugins/graphql/requests/Query_c5b3ffe9080a25e2';
+import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/Root$fields';
+import { request as $request } from '../../plugins/graphql/requests/Pet_2c290fddbe45bc94';
+import { request as $2$request } from '../../plugins/graphql/requests/Pet_98e74603a4fb66a7';
+import { request } from '../../plugins/graphql/requests/Query_edce4c712a82452d';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

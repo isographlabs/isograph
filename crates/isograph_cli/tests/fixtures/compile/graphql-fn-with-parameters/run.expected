@@ -6,51 +6,67 @@ Arguments: [ '1', 0 ]
 
 Request 1:
 query ($v0: ID!) {
-  pet__v0: pet(id: $v0) {
+  pet____id___v_v0: pet(id: $v0) {
     id
   }
 }
 Variables: { v0: '1' }
-Response: { data: { pet__v0: { id: '1' } } }
+Response: { data: { pet____id___v_v0: { id: '1' } } }
 
 Request 2:
 query ($id: ID!, $v0: Int!, $v1: Int!, $v2: Int!) {
-  node(id: $id) {
+  node____id___v_id: node(id: $id) {
     ... on Pet {
-      id
-      friends__v0__v1: friends(first: $v0, skip: $v1) {
-        id
-        friends__v0__v2: friends(first: $v0, skip: $v2) {
-          id
+      friends____first___v_v0____skip___v_v1: friends(first: $v0, skip: $v1) {
+        friends____first___v_v0____skip___v_v2: friends(first: $v0, skip: $v2) {
           age
+          id
         }
+        id
         name
       }
+      id
     }
   }
 }
 Variables: { id: '1', v0: 1, v1: 0, v2: 0 }
 Response: {
   data: {
-    node: {
-      id: '1',
-      friends__v0__v1: [
+    node____id___v_id: {
+      friends____first___v_v0____skip___v_v1: [
         {
+          friends____first___v_v0____skip___v_v2: [ { age: 11, id: '1' } ],
           id: '2',
-          friends__v0__v2: [ { id: '1', age: 11 } ],
           name: 'Mimi'
         }
-      ]
+      ],
+      id: '1'
     }
   }
 }
 
 Store: {
-  'Pet 1.age': 11,
-  'Pet 1.friends(first: 1, skip: 0)': [ '2' ],
-  'Pet 2.friends(first: 1, skip: 0)': [ '1' ],
-  'Pet 2.name': 'Mimi',
-  "Query.pet(id: '1')": '1'
+  data: {
+    Query: {
+      __ROOT: {
+        'pet____id___"1"': { __link: '1', __typename: 'Pet' },
+        'node____id___"1"': { __link: '1', __typename: 'Pet' }
+      }
+    },
+    Pet: {
+      '1': {
+        id: '1',
+        age: 11,
+        friends____first___1____skip___0: [ { __link: '2', __typename: 'Pet' } ]
+      },
+      '2': {
+        friends____first___1____skip___0: [ { __link: '1', __typename: 'Pet' } ],
+        id: '2',
+        name: 'Mimi'
+      }
+    }
+  },
+  subscriptions: []
 }
 
 Page: {
