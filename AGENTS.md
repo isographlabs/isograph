@@ -75,7 +75,7 @@ The pets in the demo, its tests and the docs are Makayla, Mimi, Henry, Tiberius,
 
 In chat, PRs, docs, comments and code, always say which `fn` is meant:
 
-- A top-level `fn` is an `iso` literal that the app calls, such as ``iso(`fn() => HomePage`)``.
+- A top-level `fn` is an `iso` literal that the app calls, such as ``iso(`fn() => HomePage`)``. An entry point (`entrypoint` in code) is the same thing.
 - A nested `fn` is in a selection set, such as `loadMore: fn() => { age }`.
 
 Write only `fn` if the sentence is about both.
@@ -91,7 +91,7 @@ The fields that a project declares itself have two kinds:
 - A design doc says what we build, with the types and examples in full. It contains no history and no rejected options.
 - Nothing in a design doc is built before the owner approves it. If the code does not fit the doc, stop and ask.
 - Guides for people and references for agents are separate pages. A guide is short and shows how to do something. A reference is complete: each type, function, contract and error. Both follow the section "Don't sound like an LLM" of `~/code/dotfiles/agents/AGENTS.md`.
-- A PR that changes the API for plugins also updates `docs-website/docs/plugins/writing-a-plugin.md` and `docs-website/docs/plugins/plugin-api.md`.
+- A PR that changes the API for plugins also updates `docs-website/docs/plugins/writing-a-plugin.md` and `docs-website/docs/plugins/plugin-api.md`. The trait `Plugin`, each of its functions and each type of the API have a `///` comment that a plugin author understands without other knowledge, and `plugin-api.md` shows the trait with these comments.
 - An `iso` block in Markdown shows the text of a `.iso` file. A `field` or a `fn` of an author is in a `ts` or `tsx` block, with its iso call.
 
 ## Comments
