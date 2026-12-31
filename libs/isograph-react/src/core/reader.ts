@@ -12,7 +12,7 @@ import type {
   ComponentOrFieldName,
   IsographEnvironment,
 } from './IsographEnvironment';
-import { type StoreLink } from './IsographEnvironment';
+import { type Link, type StoreLink } from './IsographEnvironment';
 import type { Arguments } from './util';
 
 export type TopLevelReaderArtifact<
@@ -110,7 +110,7 @@ export type ReaderLinkedField = {
   readonly condition:
     | (() => EagerReaderArtifact<
         { data: any; parameters: any; startUpdate?: StartUpdate<any> },
-        StoreLink | null | (StoreLink | null)[] | StoreLink[]
+        Link<any> | null | (Link<any> | null)[] | Link<any>[]
       >)
     | null;
   readonly isUpdatable: boolean;

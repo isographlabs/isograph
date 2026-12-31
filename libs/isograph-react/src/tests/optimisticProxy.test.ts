@@ -1,10 +1,14 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { type EncounteredIds } from '../core/cache';
+import { type EncounteredIds, type ScalarParentRecordKey } from '../core/cache';
 import {
   createIsographStore,
+  type DataId,
   type IsographEnvironment,
+  ROOT_ID,
   type StoreLayerData,
+  type StoreLink,
+  type TypeName,
 } from '../core/IsographEnvironment';
 import {
   addNetworkResponseStoreLayer as addNetworkResponseStoreLayerInner,
@@ -21,13 +25,17 @@ import { createIsographEnvironment } from '../react/createIsographEnvironment';
 
 vi.mock(import('../core/subscribe'), { spy: true });
 
-const CHANGES = new Map([['Query', new Set(['__ROOT'])]]);
+const ROOT: StoreLink = { __link: ROOT_ID, __typename: 'Query' as TypeName };
+const COUNTER = 'counter' as ScalarParentRecordKey;
+const CHANGES: EncounteredIds = new Map([
+  ['Query' as TypeName, new Set([ROOT_ID])],
+]);
 const NO_CHANGES = new Map();
 
 test('a record can have the ID "constructor"', () => {
   const record = getOrInsertRecord(createIsographStore(), {
-    __link: 'constructor',
-    __typename: 'Economist',
+    __link: 'constructor' as DataId,
+    __typename: 'Economist' as TypeName,
   });
 
   expect(record).toEqual({});
@@ -70,12 +78,7 @@ describe('optimisticLayer', () => {
         },
       });
 
-      expect(
-        getStoreRecordProxy(environment.store, {
-          __link: '__ROOT',
-          __typename: 'Query',
-        })?.['counter'],
-      ).toBe(4);
+      expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(4);
     });
   });
 
@@ -94,12 +97,7 @@ describe('optimisticLayer', () => {
           },
         },
       });
-      expect(
-        getStoreRecordProxy(environment.store, {
-          __link: '__ROOT',
-          __typename: 'Query',
-        })?.['counter'],
-      ).toBe(3);
+      expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(3);
     });
   });
 
@@ -109,12 +107,7 @@ describe('optimisticLayer', () => {
       addOptimisticStoreLayer(environment, (counter) => counter + 1);
       addOptimisticStoreLayer(environment, (counter) => counter + 1);
 
-      expect(
-        getStoreRecordProxy(environment.store, {
-          __link: '__ROOT',
-          __typename: 'Query',
-        })?.['counter'],
-      ).toBe(3);
+      expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(3);
     });
   });
 
@@ -156,7 +149,7 @@ describe('optimisticLayer', () => {
                   surname: 'foo',
                 },
               },
-            };
+            } as StoreLayerData;
             return CHANGES;
           },
         );
@@ -170,7 +163,7 @@ describe('optimisticLayer', () => {
               name: 'foo',
             },
           },
-        };
+        } as StoreLayerData;
 
         revertOptimisticStoreLayerAndMaybeReplace(
           environment,
@@ -178,7 +171,7 @@ describe('optimisticLayer', () => {
           (storeLayer) => {
             ignoreReadonly(storeLayer).data = {
               Query: { __ROOT: { surname: 'bar' } },
-            };
+            } as StoreLayerData;
             return CHANGES;
           },
         );
@@ -197,7 +190,7 @@ describe('optimisticLayer', () => {
           (storeLayer) => {
             ignoreReadonly(storeLayer).data = {
               Pet: { 1: { surname: 'foo' } },
-            };
+            } as StoreLayerData;
             return new Map([['Pet', new Set(['1'])]]);
           },
         );
@@ -208,7 +201,7 @@ describe('optimisticLayer', () => {
         );
         ignoreReadonly(environment.store).data = {
           Query: { __ROOT: { name: 'foo' } },
-        };
+        } as StoreLayerData;
 
         revertOptimisticStoreLayerAndMaybeReplace(
           environment,
@@ -241,12 +234,7 @@ describe('optimisticLayer', () => {
           kind: 'BaseStoreLayer',
         });
 
-        expect(
-          getStoreRecordProxy(environment.store, {
-            __link: '__ROOT',
-            __typename: 'Query',
-          })?.['counter'],
-        ).toBe(5);
+        expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(5);
       });
 
       test('merges children', () => {
@@ -262,12 +250,9 @@ describe('optimisticLayer', () => {
           kind: 'BaseStoreLayer',
         });
 
-        expect(
-          getStoreRecordProxy(environment.store, {
-            __link: '__ROOT',
-            __typename: 'Query',
-          })?.['counter'],
-        ).toBe(12);
+        expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(
+          12,
+        );
       });
 
       test('merges children and stops at optimistic child node', () => {
@@ -287,12 +272,9 @@ describe('optimisticLayer', () => {
             kind: 'BaseStoreLayer',
           },
         });
-        expect(
-          getStoreRecordProxy(environment.store, {
-            __link: '__ROOT',
-            __typename: 'Query',
-          })?.['counter'],
-        ).toBe(13);
+        expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(
+          13,
+        );
       });
 
       test('reexecutes updates while merging children', () => {
@@ -312,12 +294,9 @@ describe('optimisticLayer', () => {
             kind: 'BaseStoreLayer',
           },
         });
-        expect(
-          getStoreRecordProxy(environment.store, {
-            __link: '__ROOT',
-            __typename: 'Query',
-          })?.['counter'],
-        ).toBe(16);
+        expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(
+          16,
+        );
       });
 
       test('stops at optimistic child node', () => {
@@ -336,12 +315,7 @@ describe('optimisticLayer', () => {
           },
         });
 
-        expect(
-          getStoreRecordProxy(environment.store, {
-            __link: '__ROOT',
-            __typename: 'Query',
-          })?.['counter'],
-        ).toBe(6);
+        expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(6);
       });
     });
 
@@ -366,12 +340,9 @@ describe('optimisticLayer', () => {
           },
         });
 
-        expect(
-          getStoreRecordProxy(environment.store, {
-            __link: '__ROOT',
-            __typename: 'Query',
-          })?.['counter'],
-        ).toBe(12);
+        expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(
+          12,
+        );
       });
 
       test('merges child NetworkResponseStoreLayer', () => {
@@ -393,12 +364,9 @@ describe('optimisticLayer', () => {
           },
         });
 
-        expect(
-          getStoreRecordProxy(environment.store, {
-            __link: '__ROOT',
-            __typename: 'Query',
-          })?.['counter'],
-        ).toBe(12);
+        expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(
+          12,
+        );
       });
 
       test('merges between two NetworkResponseStoreLayers', () => {
@@ -421,12 +389,9 @@ describe('optimisticLayer', () => {
           },
         });
 
-        expect(
-          getStoreRecordProxy(environment.store, {
-            __link: '__ROOT',
-            __typename: 'Query',
-          })?.['counter'],
-        ).toBe(12);
+        expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(
+          12,
+        );
       });
     });
 
@@ -450,12 +415,7 @@ describe('optimisticLayer', () => {
           },
         });
 
-        expect(
-          getStoreRecordProxy(environment.store, {
-            __link: '__ROOT',
-            __typename: 'Query',
-          })?.['counter'],
-        ).toBe(5);
+        expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(5);
       });
       test("doesn't merge child nodes if has parent nodes", () => {
         addOptimisticStoreLayer(environment, (counter) => counter + 1);
@@ -480,12 +440,7 @@ describe('optimisticLayer', () => {
           },
         });
 
-        expect(
-          getStoreRecordProxy(environment.store, {
-            __link: '__ROOT',
-            __typename: 'Query',
-          })?.['counter'],
-        ).toBe(6);
+        expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(6);
       });
     });
 
@@ -510,7 +465,7 @@ describe('optimisticLayer', () => {
             (storeLayer) => {
               ignoreReadonly(storeLayer).data = {
                 Pet: { 1: { surname: 'foo' } },
-              };
+              } as StoreLayerData;
               return new Map([['Pet', new Set(['1'])]]);
             },
           );
@@ -521,7 +476,7 @@ describe('optimisticLayer', () => {
           );
           ignoreReadonly(environment.store).data = {
             Query: { __ROOT: { name: 'foo' } },
-          };
+          } as StoreLayerData;
 
           revert(environment, node, null);
 
@@ -547,12 +502,9 @@ describe('optimisticLayer', () => {
             kind: 'BaseStoreLayer',
           });
 
-          expect(
-            getStoreRecordProxy(environment.store, {
-              __link: '__ROOT',
-              __typename: 'Query',
-            })?.['counter'],
-          ).toBe(0);
+          expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(
+            0,
+          );
         });
 
         test('merges children', () => {
@@ -568,12 +520,9 @@ describe('optimisticLayer', () => {
             kind: 'BaseStoreLayer',
           });
 
-          expect(
-            getStoreRecordProxy(environment.store, {
-              __link: '__ROOT',
-              __typename: 'Query',
-            })?.['counter'],
-          ).toBe(12);
+          expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(
+            12,
+          );
         });
 
         test('merges children and stops at optimistic child node', () => {
@@ -593,12 +542,9 @@ describe('optimisticLayer', () => {
               kind: 'BaseStoreLayer',
             },
           });
-          expect(
-            getStoreRecordProxy(environment.store, {
-              __link: '__ROOT',
-              __typename: 'Query',
-            })?.['counter'],
-          ).toBe(13);
+          expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(
+            13,
+          );
         });
 
         test('reexecutes updates while merging children', () => {
@@ -618,12 +564,9 @@ describe('optimisticLayer', () => {
               kind: 'BaseStoreLayer',
             },
           });
-          expect(
-            getStoreRecordProxy(environment.store, {
-              __link: '__ROOT',
-              __typename: 'Query',
-            })?.['counter'],
-          ).toBe(15);
+          expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(
+            15,
+          );
         });
 
         test('stops at optimistic child node', () => {
@@ -642,12 +585,9 @@ describe('optimisticLayer', () => {
             },
           });
 
-          expect(
-            getStoreRecordProxy(environment.store, {
-              __link: '__ROOT',
-              __typename: 'Query',
-            })?.['counter'],
-          ).toBe(1);
+          expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(
+            1,
+          );
         });
       });
 
@@ -672,12 +612,9 @@ describe('optimisticLayer', () => {
             },
           });
 
-          expect(
-            getStoreRecordProxy(environment.store, {
-              __link: '__ROOT',
-              __typename: 'Query',
-            })?.['counter'],
-          ).toBe(12);
+          expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(
+            12,
+          );
         });
 
         test('merges child NetworkResponseStoreLayer', () => {
@@ -699,12 +636,9 @@ describe('optimisticLayer', () => {
             },
           });
 
-          expect(
-            getStoreRecordProxy(environment.store, {
-              __link: '__ROOT',
-              __typename: 'Query',
-            })?.['counter'],
-          ).toBe(12);
+          expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(
+            12,
+          );
         });
 
         test('removes self and merges two adjacent NetworkResponseStoreLayers', () => {
@@ -727,12 +661,9 @@ describe('optimisticLayer', () => {
             },
           });
 
-          expect(
-            getStoreRecordProxy(environment.store, {
-              __link: '__ROOT',
-              __typename: 'Query',
-            })?.['counter'],
-          ).toBe(12);
+          expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(
+            12,
+          );
         });
       });
 
@@ -753,12 +684,9 @@ describe('optimisticLayer', () => {
             },
           });
 
-          expect(
-            getStoreRecordProxy(environment.store, {
-              __link: '__ROOT',
-              __typename: 'Query',
-            })?.['counter'],
-          ).toBe(1);
+          expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(
+            1,
+          );
         });
 
         test("doesn't merge child nodes if has parent nodes", () => {
@@ -781,12 +709,9 @@ describe('optimisticLayer', () => {
             },
           });
 
-          expect(
-            getStoreRecordProxy(environment.store, {
-              __link: '__ROOT',
-              __typename: 'Query',
-            })?.['counter'],
-          ).toBe(2);
+          expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(
+            2,
+          );
         });
       });
     });
@@ -848,11 +773,7 @@ describe('optimisticLayer', () => {
     storeLayer: StoreLayer,
     value: (counter: number) => number,
   ): EncounteredIds => {
-    const { counter } =
-      getStoreRecordProxy(storeLayer, {
-        __link: '__ROOT',
-        __typename: 'Query',
-      }) ?? {};
+    const { [COUNTER]: counter } = getStoreRecordProxy(storeLayer, ROOT) ?? {};
     const nextCounter = value(Number(counter));
 
     ignoreReadonly(storeLayer).data = {
@@ -861,7 +782,7 @@ describe('optimisticLayer', () => {
           counter: nextCounter,
         },
       },
-    };
+    } as StoreLayerData;
 
     return counter !== nextCounter ? CHANGES : NO_CHANGES;
   };

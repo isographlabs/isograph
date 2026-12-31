@@ -1,10 +1,6 @@
 import type { ParentCache } from '@isograph/react-disposable-state';
 import type { Brand } from './brand';
-import type {
-  LinkedParentRecordKey,
-  ParentRecordKey,
-  ScalarParentRecordKey,
-} from './cache';
+import type { LinkedParentRecordKey, ScalarParentRecordKey } from './cache';
 import type {
   IsographEntrypoint,
   IsographOperation,
@@ -114,7 +110,7 @@ export type IsographComponentFunction = <
   startUpdate: ExtractStartUpdate<TReadFromStore>,
 ) => React.FC<any>;
 
-export interface Link<T extends TypeName> extends StoreLink {
+export interface Link<T extends string> {
   readonly __link: Brand<DataId, T>;
   readonly __typename: T;
 }
@@ -150,17 +146,19 @@ export type DataTypeValueLinked =
 export type StoreRecord = {
   [key: ScalarParentRecordKey]: DataTypeValueScalar;
   [key: LinkedParentRecordKey]: DataTypeValueLinked;
-  readonly [key: ParentRecordKey]: DataTypeValueScalar | DataTypeValueLinked;
   // TODO __typename?: T, which is restricted to being a concrete string
   // TODO this shouldn't always be named id
   readonly __typename?: TypeName;
   readonly id?: DataId;
 };
 
-export type TypeName = string;
-export type DataId = string;
+declare const typeNameBrand: unique symbol;
+export type TypeName = string & { readonly [typeNameBrand]: true };
 
-export const ROOT_ID: DataId & '__ROOT' = '__ROOT';
+declare const dataIdBrand: unique symbol;
+export type DataId = string & { readonly [dataIdBrand]: true };
+
+export const ROOT_ID = '__ROOT' as DataId & '__ROOT';
 
 export type StoreLayerData = {
   [index: TypeName]: {

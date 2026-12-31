@@ -1,11 +1,17 @@
-import { insertEmptySetIfMissing, type EncounteredIds } from './cache';
+import {
+  insertEmptySetIfMissing,
+  type EncounteredIds,
+  type ParentRecordKey,
+} from './cache';
 import { callSubscriptions } from './subscribe';
 import type {
   BaseStoreLayerData,
+  DataId,
   IsographEnvironment,
   StoreLayerData,
   StoreLink,
   StoreRecord,
+  TypeName,
 } from './IsographEnvironment';
 
 export function getOrInsertRecord(
@@ -183,13 +189,19 @@ export function addNetworkResponseStoreLayer(
 }
 
 function mergeDataLayer(target: StoreLayerData, source: StoreLayerData): void {
-  for (const [typeName, sourceById] of Object.entries(source)) {
+  for (const [typeName, sourceById] of Object.entries(source) as [
+    TypeName,
+    StoreLayerData[TypeName],
+  ][]) {
     if (sourceById == null) {
       target[typeName] = sourceById;
       continue;
     }
     const targetRecordById = (target[typeName] ??= Object.create(null));
-    for (const [id, sourceRecord] of Object.entries(sourceById)) {
+    for (const [id, sourceRecord] of Object.entries(sourceById) as [
+      DataId,
+      StoreRecord | null,
+    ][]) {
       if (sourceRecord == null) {
         targetRecordById[id] = null;
         continue;
@@ -511,22 +523,28 @@ function compareData(
   newData: StoreLayerData,
   encounteredIds: EncounteredIds,
 ): void {
-  const oldDataTypeNames = new Set(Object.keys(oldData));
-  const newDataTypeNames = new Set(Object.keys(newData));
+  const oldDataTypeNames = new Set(Object.keys(oldData) as TypeName[]);
+  const newDataTypeNames = new Set(Object.keys(newData) as TypeName[]);
 
   for (const oldTypeName of oldDataTypeNames.difference(newDataTypeNames)) {
     const set = insertEmptySetIfMissing(encounteredIds, oldTypeName);
     for (const id in oldData[oldTypeName]) {
-      set.add(id);
+      set.add(id as DataId);
     }
   }
 
-  for (const [typeName, newRecords] of Object.entries(newData)) {
+  for (const [typeName, newRecords] of Object.entries(newData) as [
+    TypeName,
+    StoreLayerData[TypeName],
+  ][]) {
     if (newRecords == null) {
       continue;
     }
     const oldRecords = oldData[typeName];
-    outer: for (const [id, newRecord] of Object.entries(newRecords)) {
+    outer: for (const [id, newRecord] of Object.entries(newRecords) as [
+      DataId,
+      StoreRecord | null,
+    ][]) {
       if (newRecord == null) {
         continue;
       }
@@ -534,7 +552,7 @@ function compareData(
 
       for (const [recordKey, newRecordValue] of Object.entries(newRecord)) {
         // TODO: compare links, compare arrays
-        if (newRecordValue !== oldRecord?.[recordKey]) {
+        if (newRecordValue !== oldRecord?.[recordKey as ParentRecordKey]) {
           const set = insertEmptySetIfMissing(encounteredIds, typeName);
           set.add(id);
           continue outer;

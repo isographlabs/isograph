@@ -4,7 +4,7 @@ import type {
   FragmentReference,
   UnknownTReadFromStore,
 } from './FragmentReference';
-import type { ComponentOrFieldName, TypeName } from './IsographEnvironment';
+import type { ComponentOrFieldName } from './IsographEnvironment';
 import type { TopLevelReaderArtifact } from './reader';
 import type { Arguments } from './util';
 
@@ -85,7 +85,7 @@ export type IsographEntrypoint<
   readonly readerWithRefetchQueries:
     | RawReaderWithRefetchQueries<TReadFromStore, TClientFieldValue>
     | ReaderWithRefetchQueriesLoader<TReadFromStore, TClientFieldValue>;
-  readonly concreteType: TypeName;
+  readonly concreteType: string;
   /**
    * This field exists solely for typechecking, and will not exist at runtime.
    */
@@ -149,7 +149,7 @@ export type NormalizationLinkedField = {
   readonly fieldName: string;
   readonly arguments: Arguments | null;
   readonly selections: NormalizationAstNodes;
-  readonly concreteType: TypeName | null;
+  readonly concreteType: string | null;
 };
 
 export type NormalizationInlineFragment = {
@@ -162,7 +162,7 @@ export type NormalizationInlineFragment = {
 export type RefetchQueryNormalizationArtifact = {
   readonly kind: 'RefetchQuery';
   readonly networkRequestInfo: NetworkRequestInfo<NormalizationAst>;
-  readonly concreteType: TypeName;
+  readonly concreteType: string;
 };
 
 // TODO rename

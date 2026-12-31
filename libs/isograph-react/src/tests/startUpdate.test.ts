@@ -3,15 +3,14 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 
 import type { ExtractUpdatableData } from '../core/FragmentReference';
 import { getOrCreateCacheForArtifact } from '../core/getOrCreateCacheForArtifact';
-import { ROOT_ID, type BaseStoreLayerData } from '../core/IsographEnvironment';
 import { createUpdatableProxy } from '../core/startUpdate';
 import { createIsographEnvironment } from '../react/createIsographEnvironment';
 import type { Query__linkedUpdate__param } from './__isograph/Query/linkedUpdate/param_type';
 import type { Query__startUpdate__param } from './__isograph/Query/startUpdate/param_type';
 
-const getDefaultStore = (): BaseStoreLayerData => ({
+const getDefaultStore = () => ({
   Query: {
-    [ROOT_ID]: {
+    __ROOT: {
       node____id___0: {
         __link: '0',
         __typename: 'Economist',

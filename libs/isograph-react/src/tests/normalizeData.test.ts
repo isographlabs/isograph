@@ -4,7 +4,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest';
 import {
   createIsographStore,
   ROOT_ID,
-  type BaseStoreLayerData,
+  type DataId,
+  type TypeName,
 } from '../core/IsographEnvironment';
 import { normalizeData } from '../core/cache';
 import { getOrCreateCacheForArtifact } from '../core/getOrCreateCacheForArtifact';
@@ -57,7 +58,7 @@ describe('normalize undefined field', () => {
       {},
       {
         __link: ROOT_ID,
-        __typename: normalizeUndefinedFieldEntrypoint.concreteType,
+        __typename: normalizeUndefinedFieldEntrypoint.concreteType as TypeName,
       },
       new Map(),
     );
@@ -89,7 +90,7 @@ describe('normalize undefined field', () => {
       {},
       {
         __link: ROOT_ID,
-        __typename: normalizeUndefinedFieldEntrypoint.concreteType,
+        __typename: normalizeUndefinedFieldEntrypoint.concreteType as TypeName,
       },
       new Map(),
     );
@@ -125,7 +126,7 @@ describe('nested Query', () => {
         query: { node____id___v_id: { __typename: 'Economist', id: '1' } },
       },
       { id: '1' },
-      { __link: ROOT_ID, __typename: entrypoint.concreteType },
+      { __link: ROOT_ID, __typename: entrypoint.concreteType as TypeName },
       new Map(),
     );
 
@@ -148,11 +149,11 @@ describe('nested Query', () => {
           },
         },
       },
-    } satisfies BaseStoreLayerData);
+    });
   });
 
   test('should be read', () => {
-    const store: BaseStoreLayerData = {
+    const store = {
       Economist: {
         '1': {
           __typename: 'Economist',
@@ -160,7 +161,7 @@ describe('nested Query', () => {
         },
       },
       Query: {
-        [ROOT_ID]: {
+        __ROOT: {
           'node____id___"1"': {
             __typename: 'Economist',
             __link: '1',
@@ -188,8 +189,8 @@ describe('nested Query', () => {
 
     expect(data).toStrictEqual({
       encounteredRecords: new Map([
-        ['Economist', new Set(['1'])],
-        ['Query', new Set([ROOT_ID])],
+        ['Economist' as TypeName, new Set(['1' as DataId])],
+        ['Query' as TypeName, new Set([ROOT_ID])],
       ]),
       item: {
         query: {

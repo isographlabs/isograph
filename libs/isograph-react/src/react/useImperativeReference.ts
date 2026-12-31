@@ -18,6 +18,7 @@ import { type UnknownTReadFromStore } from '../core/FragmentReference';
 import {
   getOrLoadReaderWithRefetchQueries,
   ROOT_ID,
+  type TypeName,
 } from '../core/IsographEnvironment';
 import { maybeMakeNetworkRequest } from '../core/makeNetworkRequest';
 import { useIsographEnvironment } from './IsographEnvironmentProvider';
@@ -87,7 +88,10 @@ export function useImperativeReference<
           readerWithRefetchQueries,
           fieldName,
           readerArtifactKind,
-          root: { __link: ROOT_ID, __typename: entrypoint.concreteType },
+          root: {
+            __link: ROOT_ID,
+            __typename: entrypoint.concreteType as TypeName,
+          },
           variables,
           networkRequest,
         },

@@ -19,6 +19,7 @@ import {
   type IsographEnvironment,
   getOrLoadReaderWithRefetchQueries,
   ROOT_ID,
+  type TypeName,
 } from './IsographEnvironment';
 import { maybeMakeNetworkRequest } from './makeNetworkRequest';
 import { stableCopy } from './util';
@@ -74,7 +75,10 @@ export function getOrCreateCacheForArtifact<
         readerWithRefetchQueries,
         fieldName,
         readerArtifactKind,
-        root: { __link: ROOT_ID, __typename: entrypoint.concreteType },
+        root: {
+          __link: ROOT_ID,
+          __typename: entrypoint.concreteType as TypeName,
+        },
         variables,
         networkRequest: networkRequest,
       },

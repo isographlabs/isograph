@@ -25,7 +25,11 @@ import {
   retainQuery,
   unretainQuery,
 } from './garbageCollection';
-import type { IsographEnvironment, StoreLink } from './IsographEnvironment';
+import type {
+  IsographEnvironment,
+  StoreLink,
+  TypeName,
+} from './IsographEnvironment';
 import { ROOT_ID } from './IsographEnvironment';
 import { logMessage } from './logging';
 import {
@@ -97,7 +101,7 @@ export function maybeMakeNetworkRequest<
         variables,
         {
           __link: ROOT_ID,
-          __typename: artifact.concreteType,
+          __typename: artifact.concreteType as TypeName,
         },
       );
 
@@ -230,7 +234,10 @@ export function makeNetworkRequest<
         });
       }
 
-      const root = { __link: ROOT_ID, __typename: artifact.concreteType };
+      const root = {
+        __link: ROOT_ID,
+        __typename: artifact.concreteType as TypeName,
+      };
 
       if (status.kind === 'UndisposedIncomplete') {
         if (status.optimistic != null) {
@@ -482,7 +489,10 @@ function fetchNormalizationAstAndRetainArtifact<
       ? wrapResolvedValue(artifact.networkRequestInfo.normalizationAst)
       : wrapPromise(artifact.networkRequestInfo.normalizationAst.loader());
 
-  const root = { __link: ROOT_ID, __typename: artifact.concreteType };
+  const root = {
+    __link: ROOT_ID,
+    __typename: artifact.concreteType as TypeName,
+  };
   const retainedQuery: RetainedQuery = {
     normalizationAst: normalizationAst,
     variables,
@@ -510,7 +520,10 @@ function makeOptimisticUpdate<
   variables: ExtractParameters<TReadFromStore>,
   optimisticNetworkResponse: TRawResponseType,
 ): OptimisticStoreLayer {
-  const root = { __link: ROOT_ID, __typename: artifact.concreteType };
+  const root = {
+    __link: ROOT_ID,
+    __typename: artifact.concreteType as TypeName,
+  };
 
   if (
     artifact.networkRequestInfo.normalizationAst.kind ===

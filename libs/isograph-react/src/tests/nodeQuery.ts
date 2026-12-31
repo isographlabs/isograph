@@ -1,5 +1,5 @@
 import type { RetainedQuery } from '../core/garbageCollection';
-import { ROOT_ID } from '../core/IsographEnvironment';
+import { ROOT_ID, type TypeName } from '../core/IsographEnvironment';
 import { wrapResolvedValue } from '../core/PromiseWrapper';
 import { iso } from '@iso';
 
@@ -18,5 +18,5 @@ export const nodeFieldRetainedQuery: RetainedQuery = {
     nodeFieldEntrypoint.networkRequestInfo.normalizationAst,
   ),
   variables: { id: 0 },
-  root: { __link: ROOT_ID, __typename: 'Query' },
+  root: { __link: ROOT_ID, __typename: 'Query' as TypeName },
 };
