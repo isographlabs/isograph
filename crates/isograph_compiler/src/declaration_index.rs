@@ -7,6 +7,7 @@ use isograph_parser::{IsoLiteralItem, SelectableDeclaration};
 use pico_macros::memo;
 use prelude::Postfix;
 
+use crate::built_ins_file::built_ins_path;
 use crate::directive_set::readonly_directive_of;
 use crate::entity_definition::EntityDefinitionId;
 use crate::plugin::{plugin_definition_names, plugin_definitions, plugin_entity, plugin_names};
@@ -87,6 +88,21 @@ pub(crate) fn definitions_of_entity<TProfile: CompilationProfile>(
         .map(EntityDefinitionId::Plugin)
         .chain(literals.into_iter().flatten().copied())
         .collect()
+}
+
+/// Whether the compiler defines the type `name` for every project, as it does
+/// for `String` and `Option`.
+#[memo]
+pub fn is_built_in_entity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> bool {
+    built_ins_path(db).is_some_and(|path| {
+        let declarations = declarations_in_file(db, client, path);
+        let mut entities = declarations.entities.iter();
+        entities.any(|(entity, _)| entity.dereference() == name)
+    })
 }
 
 /// The definitions of `name` on `owner` or on a type parameter.

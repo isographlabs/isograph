@@ -212,11 +212,11 @@ The second argument is the normalization AST. Its nodes are those of upstream, a
 ```
 
 - A page shows the values of the store at once and always sends its request. Two steps do not share a request.
-- The compiler adds `id` to the selections of each link and of a `node` request, because the store needs it for the key. As upstream, this `id` is a field like the others, so the normalization AST and the store have it too. The compiler does so if the type has a field `id` without arguments whose type is made of built-in scalars or enums, such as `ID!`, `ID` or `Int!`.
+- The compiler adds `id` to the selections of each link and of a `node` request, because the store needs it for the key. As upstream, this `id` is a field like the others, so the normalization AST and the store have it too. The compiler does so if the type has a field `id` without arguments whose type is made of scalars or enums, such as `ID!`, `ID` or `Int!`.
 - If a link would have no selections, it has `__typename`, as upstream, because GraphQL does not allow an empty selection set. Nothing reads this value.
 - Each argument in the text is a variable, also when the author wrote a constant. One value that the schema wants as `ID!` in one place and as `String!` in another is two variables.
 - A field that is selected twice with the same arguments is in the text once. A field with arguments has an alias made of its arguments and their variables, as upstream, so the same field can be in the text with other arguments.
-- The value of a variable is converted according to its type in the schema, with functions of `input.ts`. The function for `[Species!]`, where `Species` is an enum, is `input.option(input.list(input.enumValue))`. An enum value is sent as its name in the schema, such as `DOG` for `Species.DOG`. The functions of the fields use the same ones for the key in the store.
+- The value of a variable is converted according to its type in the schema, with functions of `input.ts`. The function for `[Species!]`, where `Species` is an enum, is `input.option(input.list(input.enumValue))`. An enum value is sent as its name in the schema, such as `DOG` for `Species.DOG`. The value of a custom scalar is sent as it is, and a field with a custom scalar has the value that the server sent. If the type of the scalar is a `struct` of the project, its members are sent sorted by name, so the key does not depend on the order in which the author writes them. The functions of the fields use the same ones for the key in the store.
 - `Option.Some` is sent as its value. For `Option.None`, the variable is missing, so a default value of the schema applies. A variable can be missing only if its type can be `null`, and this is so for each `Option`. In a list, `Option.None` is `null`, because the other items keep their places.
 - Nothing reads the value of the step. If its cleanup runs before the response arrives, the request fails with `new Error('The cleanup ran before the GraphQL response arrived.')`. Nothing is written, and the fields of this plan stop waiting. If the response of another page has the value of such a field first, the field constructs its selection set and cleans it up at once.
 - If the promise of `graphqlFetch` rejects, its reason is the error of the request. If the response has `errors`, the error is `new Error('Network response had errors', { cause: response })`, as upstream. A request that fails writes nothing. Each field of its plan that still waits has its error, and a field with a value from the store keeps the value.
@@ -340,6 +340,6 @@ If a page is constructed for an object that the store has in a link, the store d
 These parts do not exist either:
 
 - An end for objects that lead back to themselves through a field that is not from the plugin. In `field Pet.Tree { name, neighbor { Tree } }`, if the function of `neighbor` returns the same pet, the runtime constructs `Tree` again and again during the call of the `fn`. Each time it sends a request, until the call throws a `RangeError`.
-- Fields whose type is a union, an interface, a custom scalar, or a list of objects that can be `null` or contain `null`.
+- Fields whose type is a union, an interface, or a list of objects that can be `null` or contain `null`.
 - Garbage collection of the store.
 - Mutations and subscriptions.

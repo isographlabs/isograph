@@ -1,0 +1,20 @@
+import * as input from './input';
+import * as store from './store';
+
+const Route$convert: input.ConvertInput = /* @__PURE__ */ input.inputObject(() => [
+  ['detours', input.list(Route$convert)],
+  ['ends', Pair$convert(Location$convert)],
+]);
+
+const Pair$convert = (T$convert: input.ConvertInput): input.ConvertInput => /* @__PURE__ */ input.inputObject(() => [
+  ['first', T$convert],
+  ['second', T$convert],
+]);
+
+const Location$convert: input.ConvertInput = /* @__PURE__ */ input.inputObject(() => [
+  ['lat', input.value],
+  ['lng', input.value],
+]);
+
+export const Query$pets = /* @__PURE__ */ store.readLinks('Query', 'pets', [['bornAfter', input.value]], store.record<import('../../types').Pet>);
+export const Query$walks = /* @__PURE__ */ store.readScalar('Query', 'walks', [['along', Route$convert]], store.value<number>);

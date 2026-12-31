@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, Location, SelectableName, TextSource, VariableName,
+    Diagnostic, DiagnosticResult, EntityName, Location, SelectableName, VariableName,
 };
 use intern::string_key::Intern;
 use iso_types::OPTION;
@@ -19,7 +19,8 @@ use crate::schema::{
     GraphQLType, ObjectField, TypeKind, is_node, name_in_store, object_field, query_type, type_kind,
 };
 use crate::{
-    GraphQLConfig, OutputType, defined_field, import_of_input, input_conversion, output_type,
+    GraphQLConfig, OutputType, conversions_text, defined_field, import_of_input, input_conversion,
+    location_in_file, output_type,
 };
 
 /// The GraphQL fields that a plan constructs on its record.
@@ -111,6 +112,9 @@ impl Request {
         let object = self.object;
         let normalization_ast = self.normalization_ast();
         let import = import_of_input("../input", !self.variables.is_empty());
+        let types = self.variables.iter();
+        let types = types.map(|variable| variable.type_.reference());
+        let constants = conversions_text(db, client, config, types);
         let conversions = self.variables.iter();
         let conversions = conversions
             .map(|variable| input_conversion(db, client, config, variable.type_.reference()))
@@ -119,7 +123,7 @@ impl Request {
         let content = format!(
             "import {{ sendRequest }} from '../fetch';
 {import}
-export const request = sendRequest({text}, {normalization_ast:#}, [{conversions}]);
+{constants}export const request = sendRequest({text}, {normalization_ast:#}, [{conversions}]);
 "
         );
         PluginFile::hashed(
@@ -316,12 +320,8 @@ fn field_location<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> Option<Location> {
-    let definition = selectable_definition_locations(db, client, field).next()?;
-    let text_source = TextSource {
-        relative_path_to_source_file: definition.path,
-        span: None,
-    };
-    Location::new(text_source, definition.span.0).wrap_some()
+    let mut definitions = selectable_definition_locations(db, client, field);
+    definitions.next().map(location_in_file)
 }
 
 /// The type that has the GraphQL fields of `plan`, or the enum around it. An

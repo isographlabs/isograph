@@ -11,6 +11,11 @@ export const PetDetails = iso(`
         StatsList
       }
     }
+    checkIns(Option.Some(3), 0) {
+      id
+      time
+      location
+    }
     potentialBestFriends {
       id
       PetCard
@@ -22,6 +27,7 @@ export const PetDetails = iso(`
     const nicknames = readPromise(pet.nicknames);
     const favoritePhrase = readPromise(pet.favoritePhrase);
     const { Some: stats } = readPromise(pet.stats);
+    const checkIns = readPromise(pet.checkIns);
     const friends = readPromise(pet.potentialBestFriends);
     return (
       <>
@@ -31,6 +37,14 @@ export const PetDetails = iso(`
         <p>{favoritePhrase.value ?? 'None'}</p>
         <h2>Stats</h2>
         {stats == null ? <p>None</p> : <stats.StatsList />}
+        <h2>Latest check-ins</h2>
+        <ul>
+          {checkIns.map(({ id, time, location }) => (
+            <li key={id}>
+              {readPromise(time).split('T')[0]}: {readPromise(location)}
+            </li>
+          ))}
+        </ul>
         <h2>Potential best friends</h2>
         <div className="cards">
           {friends.map(({ id, PetCard }) => (

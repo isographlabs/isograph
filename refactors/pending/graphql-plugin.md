@@ -68,7 +68,7 @@ field Clinic.name                                                        // read
 - A GraphQL enum is an enum without payloads. A union is an enum with one variant for each type.
 - An interface is an enum too, with one variant for each object type that names it after `implements`. GraphQL requires that an object type names each of its interfaces itself, also those that another interface implements. `interface Actor { login: String! }` with the types `User` and `Bot` is `enum Actor { Bot(Bot), User(User) }`. An interface is never a variant. An interface that no type implements is an enum without variants.
 - A field of an interface is a `field` on the enum, such as `field Actor.login`. A selection can use it beside a variant: `actor { login, when User { name } }`. The function of such a field, and the function of an author's field on an interface, receive the value of the enum as `self`, such as `{ kind: 'Actor.User', value: … }`, and not an ID. This also holds for `Node`, whose `id` is a `field`.
-- The author declares the type of a custom scalar: ``export const DateTime = iso(`entity DateTime`)<string>();``. Without the declaration, each field with this type has the error "Entity `DateTime` is not defined.", also if nothing selects the field (open question 1).
+- The author declares the type of a custom scalar: ``export const DateTime = iso(`entity DateTime`)<string>();``. Only a selection of a field with this type, or with an argument that contains this type, needs the declaration. The error at the selection says which declaration is missing. A scalar with the name of a built-in type, such as `Number`, is an error at its name in the schema.
 - `Mutation` and `Subscription` are types with fields like every other object type. At first, `Root` has no field for them, so a page cannot select them.
 
 ### Names
@@ -149,14 +149,6 @@ graphql_plugin --functions of fields and requests-----> src/__isograph/plugins/g
 2. The plugin changes the names that are not valid or not free in iso, and reports the errors of the schema that are not syntax errors.
 3. `demos/pets` has its pages. CI compiles them with the binary `isograph`, compares the generated files with the checked-in ones, and checks the types.
 4. The VS Code extension sends the unsaved text of a schema.
-
-## Open questions
-
-The PRs build the recommendation.
-
-1. Does a project have to declare a custom scalar that it does not use? The GitHub schema has 12 custom scalars, in about 1,200 places. Only mutations use one of them.
-   - Yes. Core has no special case, and each type in `types.ts` is defined. This is the recommendation.
-   - No. Core reports only the errors of the fields that the project uses. `types.ts` then needs the same filter, and a mistake of the plugin stays hidden.
 
 ## Requests
 

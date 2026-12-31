@@ -1,19 +1,23 @@
 use std::collections::BTreeMap;
+use std::fmt::Display;
 use std::path::PathBuf;
 
 use common_lang_types::{
-    DefinitionLocation, Diagnostic, DiagnosticResult, EntityName, FileSpan,
-    RelativePathToSourceFile, SelectableName, VariableName,
+    DefinitionLocation, Diagnostic, DiagnosticResult, EntityName, FileSpan, Location,
+    RelativePathToSourceFile, SelectableName, TextSource, ValueKeyName, VariableName,
 };
 use graphql_schema_parser::ParsedSchema;
+use indexmap::IndexSet;
 use intern::Lookup;
 use intern::string_key::Intern;
-use iso_types::{ARRAY, EntityType, ROOT, option_type};
+use iso_types::{ARRAY, EntityType, ROOT, TypeParameterName, option_type};
 use isograph_compiler::{
-    Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
-    EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, IsoType, IsographDb,
-    LoadablePlanKey, ParameterSource, Plugin, PluginExport, PluginFile, PluginStep,
-    SelectableDeclarationDirectiveSet, StepIndex, Struct, WithFiles, reached_plans, string_type,
+    Addition, ArgumentValue, ClientId, CompilationProfile, ConstructorShape,
+    DisposableDirectiveSet, EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, IsoType,
+    IsographDb, LoadablePlanKey, ParameterSource, Plugin, PluginExport, PluginFile, PluginStep,
+    SelectableDeclarationDirectiveSet, StepIndex, Struct, WithFiles, declared_key_type,
+    entity_body, entity_is_defined, is_built_in_entity, named_type_parameters, reached_plans,
+    string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico_macros::memo;
@@ -48,11 +52,11 @@ const PURE: &str = "/* @__PURE__ */";
 /// object type with its fields, and the fields of the query type on `Root`. An
 /// object type with a field `id: ID!` is a struct. Every other one is an opaque
 /// type, and so is the query type. A field reads from the global
-/// `graphqlStore`. The plugin defines only fields whose type is made of
-/// built-in scalars and enums or is `T`, `T!` or `[T!]!`, where `T` is an object
-/// type. The types of their arguments are made of built-in scalars and enums. A
-/// selection of another field of the schema is an error with the type that the
-/// plugin does not support.
+/// `graphqlStore`. The plugin defines only fields whose type is made of scalars
+/// and enums or is `T`, `T!` or `[T!]!`, where `T` is an object type. The types
+/// of their arguments are made of scalars and enums. The project has to define
+/// the type of a custom scalar. A selection of another field of the schema is
+/// an error with the type that the plugin does not support.
 ///
 /// The plan of each `fn` and the plan of the records of each field that is not
 /// from the plugin start with a step that sends a request, if they construct
@@ -109,6 +113,11 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             Some(TypeKind::Object) => {
                 return opaque(store_file(), DATA_ID).wrap_some().wrap_ok();
             }
+            Some(TypeKind::CustomScalar) if is_built_in_entity(db, client, name).dereference() => {
+                let location = type_location(db, client, config, name).map(location_in_file);
+                let message = format!("The scalar `{name}` has the name of a built-in type.");
+                return Diagnostic::new(message, location).wrap_err();
+            }
             Some(
                 TypeKind::BuiltInScalar(_)
                 | TypeKind::CustomScalar
@@ -136,9 +145,11 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             .filter(
                 |name| match type_kind(db, client, config, name.dereference()) {
                     Some(TypeKind::Enum | TypeKind::Object) => true,
+                    Some(TypeKind::CustomScalar) => {
+                        is_built_in_entity(db, client, name.dereference()).dereference()
+                    }
                     Some(
                         TypeKind::BuiltInScalar(_)
-                        | TypeKind::CustomScalar
                         | TypeKind::Interface
                         | TypeKind::Union
                         | TypeKind::InputObject,
@@ -324,6 +335,14 @@ fn global(name: &str, type_: &str) -> (VariableName, IsoType) {
     (name.intern().to(), type_)
 }
 
+pub(crate) fn location_in_file(definition: DefinitionLocation) -> Location {
+    let text_source = TextSource {
+        relative_path_to_source_file: definition.path,
+        span: None,
+    };
+    Location::new(text_source, definition.span.0)
+}
+
 /// The opaque type that `file` exports as `name`.
 fn opaque(
     file: PluginFile<TypeScriptHostLanguage>,
@@ -368,8 +387,10 @@ fn fields_text<TProfile: CompilationProfile>(
             (name, field, signature).wrap_some()
         })
         .collect::<Vec<_>>();
-    let mut arguments = fields.iter().flat_map(|(_, field, _)| &field.arguments);
-    let import = import_of_input("./input", arguments.next().is_some());
+    let arguments = fields.iter().flat_map(|(_, field, _)| &field.arguments);
+    let types = arguments.map(|argument| argument.type_.reference());
+    let import = import_of_input("./input", types.clone().next().is_some());
+    let constants = conversions_text(db, client, config, types);
     let exports = fields
         .into_iter()
         .map(|(name, field, Signature { read, convert, .. })| {
@@ -386,7 +407,7 @@ fn fields_text<TProfile: CompilationProfile>(
         })
         .collect::<Vec<_>>()
         .concat();
-    format!("{import}import * as store from './store';\n\n{exports}")
+    format!("{import}import * as store from './store';\n\n{constants}{exports}")
 }
 
 /// The import of `input.ts` for a file that converts arguments. TypeScript can
@@ -464,6 +485,12 @@ struct UnsupportedType<'a> {
 /// Why the plugin has no iso type for a type of the schema.
 #[derive(strum::Display)]
 enum UnsupportedReason {
+    #[strum(
+        to_string = "but the project does not define the scalar `{0}`. Define it, for example with ``export const {0} = iso(`entity {0}`)<string>();``."
+    )]
+    UndefinedScalar(EntityName),
+    #[strum(to_string = "but the scalar `{0}` has the name of a built-in type.")]
+    BuiltInName(EntityName),
     #[strum(to_string = "which the GraphQL plugin does not support yet.")]
     NotSupported,
 }
@@ -558,12 +585,30 @@ fn output_type<TProfile: CompilationProfile>(
         } else {
             "store.dataId".to_owned()
         }),
-        Some(
-            TypeKind::CustomScalar | TypeKind::Interface | TypeKind::Union | TypeKind::InputObject,
-        )
-        | None => return UnsupportedReason::NotSupported.wrap_err(),
+        Some(TypeKind::CustomScalar) => {
+            check_custom_scalar(db, client, name)?;
+            OutputType::Value(format!("store.value<import('../../types').{name}>"))
+        }
+        Some(TypeKind::Interface | TypeKind::Union | TypeKind::InputObject) | None => {
+            return UnsupportedReason::NotSupported.wrap_err();
+        }
     }
     .wrap_ok()
+}
+
+/// Fails if the custom scalar `name` has no type in iso.
+fn check_custom_scalar<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Result<(), UnsupportedReason> {
+    if is_built_in_entity(db, client, name).dereference() {
+        UnsupportedReason::BuiltInName(name).wrap_err()
+    } else if entity_is_defined(db, client, name).dereference() {
+        ().wrap_ok()
+    } else {
+        UnsupportedReason::UndefinedScalar(name).wrap_err()
+    }
 }
 
 /// Fails if the plugin does not support `type_` as the type of an argument.
@@ -587,39 +632,185 @@ fn named_input_type<TProfile: CompilationProfile>(
 ) -> Result<EntityName, UnsupportedReason> {
     match type_kind(db, client, config, name).dereference() {
         Some(TypeKind::BuiltInScalar(entity)) => entity.wrap_ok(),
+        Some(TypeKind::CustomScalar) => check_custom_scalar(db, client, name).map(|()| name),
         Some(TypeKind::Enum) => name.wrap_ok(),
-        Some(
-            TypeKind::CustomScalar
-            | TypeKind::Object
-            | TypeKind::Interface
-            | TypeKind::Union
-            | TypeKind::InputObject,
-        )
+        Some(TypeKind::Object | TypeKind::Interface | TypeKind::Union | TypeKind::InputObject)
         | None => UnsupportedReason::NotSupported.wrap_err(),
     }
 }
 
-/// The function that makes the value that the server receives for an argument
-/// of the type `type_`.
+/// The function that makes the value that the server receives for a value of
+/// the type `type_`. It can use the constants of `conversions_text`.
 fn input_conversion<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     config: &GraphQLConfig,
     type_: &GraphQLType,
 ) -> String {
-    let convert = match type_kind(db, client, config, type_.named_type()) {
-        Some(TypeKind::Enum) => "input.enumValue",
+    let name = type_.named_type();
+    let convert = match type_kind(db, client, config, name) {
+        Some(TypeKind::CustomScalar) => {
+            scalar_conversion(db, client, entity_type(name, Vec::new()).reference())
+        }
+        Some(TypeKind::Enum) => "input.enumValue".to_owned(),
         Some(
             TypeKind::BuiltInScalar(_)
-            | TypeKind::CustomScalar
             | TypeKind::Object
             | TypeKind::Interface
             | TypeKind::Union
             | TypeKind::InputObject,
         )
-        | None => "input.value",
+        | None => "input.value".to_owned(),
     };
-    conversion("input", type_, convert.to_owned())
+    conversion("input", type_, convert)
+}
+
+/// As `input_conversion`, for a type of the project in a custom scalar. The
+/// value of a struct gets its members in one order. Every other value except a
+/// list stays as it is.
+fn scalar_conversion<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_: &IsoType,
+) -> String {
+    let type_ = match type_ {
+        IsoType::Entity(type_) => type_,
+        IsoType::Parameter(name) => return conversion_name(name),
+    };
+    let arguments = type_.arguments().iter();
+    let arguments = arguments
+        .map(|argument| scalar_conversion(db, client, argument))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let name = type_.name();
+    if name == *ARRAY {
+        format!("input.list({arguments})")
+    } else if struct_members(db, client, name).is_none() {
+        "input.value".to_owned()
+    } else if arguments.is_empty() {
+        conversion_name(name)
+    } else {
+        format!("{}({arguments})", conversion_name(name))
+    }
+}
+
+/// The name of the constant for the type `name`, or of the parameter for the
+/// type parameter `name`. A name in iso or GraphQL has no `$`, so no other name
+/// in the file is the same.
+fn conversion_name(name: impl Display) -> String {
+    format!("{name}$convert")
+}
+
+/// The members of the struct `name` that have a type, sorted by name. `None` if
+/// `name` is not a struct with members.
+fn struct_members<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Option<Vec<(ValueKeyName, &IsoType)>> {
+    let members = match entity_body(db, client, name).as_ref()?.as_ref().ok()? {
+        ConstructorShape::Record(members) => members.parsed().keys(),
+        ConstructorShape::Opaque | ConstructorShape::Wrapper | ConstructorShape::Enum(_) => {
+            return None;
+        }
+    };
+    members
+        .filter_map(|member| {
+            let type_ = declared_key_type(db, client, name, member.dereference());
+            (member.dereference(), type_.as_ref().ok()?).wrap_some()
+        })
+        .collect::<Vec<_>>()
+        .wrap_some()
+}
+
+/// The constant for each struct in the values of `types`. The constant of a
+/// struct with type parameters is a function of their conversions.
+fn conversions_text<'a, TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    types: impl Iterator<Item = &'a GraphQLType>,
+) -> String {
+    let mut names = types.map(GraphQLType::named_type).collect::<IndexSet<_>>();
+    let mut constants = String::new();
+    let mut walked = 0;
+    while let Some(&name) = names.get_index(walked) {
+        match type_kind(db, client, config, name) {
+            Some(
+                TypeKind::CustomScalar
+                | TypeKind::Enum
+                | TypeKind::Object
+                | TypeKind::Interface
+                | TypeKind::Union
+                | TypeKind::InputObject,
+            )
+            | None => {
+                if let Some(members) = struct_members(db, client, name) {
+                    let parameters = named_type_parameters(db, client, name)
+                        .into_iter()
+                        .flatten();
+                    let conversions = members
+                        .iter()
+                        .map(|(member, type_)| (member, scalar_conversion(db, client, type_)));
+                    constants.push_str(&conversion_constant(name, parameters, conversions));
+                    for (_, type_) in members {
+                        add_structs(db, client, type_, &mut names);
+                    }
+                }
+            }
+            Some(TypeKind::BuiltInScalar(_)) => {}
+        }
+        walked += 1;
+    }
+    constants
+}
+
+/// Adds the structs whose constants `scalar_conversion` uses for `type_`.
+fn add_structs<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_: &IsoType,
+    mutable_structs: &mut IndexSet<EntityName>,
+) {
+    match type_ {
+        IsoType::Entity(type_) => {
+            let name = type_.name();
+            let is_struct = struct_members(db, client, name).is_some();
+            if is_struct {
+                mutable_structs.insert(name);
+            }
+            if is_struct || name == *ARRAY {
+                for argument in type_.arguments() {
+                    add_structs(db, client, argument, mutable_structs);
+                }
+            }
+        }
+        IsoType::Parameter(_) => {}
+    }
+}
+
+/// The constant that converts an object with `members`. Each one has the
+/// function for its value.
+fn conversion_constant<'a>(
+    name: EntityName,
+    parameters: impl Iterator<Item = &'a TypeParameterName>,
+    members: impl Iterator<Item = (&'a ValueKeyName, String)>,
+) -> String {
+    let constant = conversion_name(name);
+    let parameters = parameters
+        .map(|parameter| format!("{}: input.ConvertInput", conversion_name(parameter)))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let members = members
+        .map(|(member, convert)| format!("  ['{member}', {convert}],\n"))
+        .collect::<Vec<_>>()
+        .concat();
+    let convert = format!("{PURE} input.inputObject(() => [\n{members}])");
+    if parameters.is_empty() {
+        format!("const {constant}: input.ConvertInput = {convert};\n\n")
+    } else {
+        format!("const {constant} = ({parameters}): input.ConvertInput => {convert};\n\n")
+    }
 }
 
 /// `type_` in iso, where `entity` is the type in iso for its named type.
@@ -873,15 +1064,42 @@ mod tests {
     }
 
     #[test]
+    fn a_field_with_a_custom_scalar_needs_a_type_of_the_project() {
+        let mut db = project();
+        let schema = "scalar Date  type Query { today: Date }";
+        write(&mut db, "schema.graphql", schema);
+        assert_eq!(root_field_names(db.reference()), [""; 0]);
+        write(&mut db, "src/a.ts", "iso(`entity Date`)<string>();");
+        assert_eq!(root_field_names(db.reference()), ["today"]);
+    }
+
+    #[test]
+    fn a_custom_scalar_with_the_name_of_a_built_in_type_is_an_error() {
+        let mut db = project();
+        let schema = "scalar Number  type Query { count: Number }";
+        write(&mut db, "schema.graphql", schema);
+        assert_eq!(
+            compiler_errors_in_file(db.reference(), CLIENT, path(&db, "schema.graphql")),
+            &Diagnostic::new(
+                "The scalar `Number` has the name of a built-in type.",
+                FileSpan(Span::new(7, 13)),
+            )
+            .wrap_vec()
+            .wrap_ok()
+            .wrap_some()
+        );
+    }
+
+    #[test]
     fn a_selection_of_a_field_with_an_unsupported_type_is_an_error() {
         let mut db = project();
         write(
             &mut db,
             "schema.graphql",
-            "scalar Time type Query { now: Time! pets(after: Time): Int unused: Time }",
+            "scalar Time type Query { now: Time! pets(after: Time): Int grid: [[Query]] unused: Time }",
         );
         write(&mut db, "extension.graphql", "");
-        write(&mut db, "src/a.iso", "field Root.Page { now, pets }");
+        write(&mut db, "src/a.iso", "field Root.Page { now, pets, grid }");
         let page = path(db.reference(), "src/a.iso");
         let errors = compiler_errors_in_file(db.reference(), CLIENT, page);
         let errors = errors.iter().flatten().flatten();
@@ -890,8 +1108,9 @@ mod tests {
             messages.collect::<Vec<_>>(),
             [
                 "A field needs a resolver. Declare it in an embedded iso call.",
-                "`Root.now` has the type `Time!`, which the GraphQL plugin does not support yet.",
-                "`Root.pets` has an argument `after` of the type `Time`, which the GraphQL plugin does not support yet.",
+                "`Root.now` has the type `Time!`, but the project does not define the scalar `Time`. Define it, for example with ``export const Time = iso(`entity Time`)<string>();``.",
+                "`Root.pets` has an argument `after` of the type `Time`, but the project does not define the scalar `Time`. Define it, for example with ``export const Time = iso(`entity Time`)<string>();``.",
+                "`Root.grid` has the type `[[Query]]`, which the GraphQL plugin does not support yet.",
             ]
         );
         assert_eq!(config_errors(db.reference(), CLIENT), &[]);

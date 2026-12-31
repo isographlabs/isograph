@@ -1,4 +1,5 @@
 import type { nominal } from '@isograph/runtime';
+import type { DateTime as DateTime__entity } from '../DateTime.ts';
 import type { GraphQLFetch as GraphQLFetch__entity } from './plugins/graphql/fetch';
 import type {
   DataId as Address__entity,
@@ -46,6 +47,7 @@ export type Comment = {
 } & {
   readonly [nominal]: readonly ['Comment'];
 };
+export type DateTime = typeof DateTime__entity;
 export type GraphQLFetch = GraphQLFetch__entity;
 export type GraphQLStore = GraphQLStore__entity;
 export type InsuranceQuote = InsuranceQuote__entity;

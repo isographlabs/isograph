@@ -75,12 +75,14 @@ test('a call of loadDetails requests the details of the pet', async ({
   onTestFinished(dispose);
   expect(globals.graphqlFetch.mock.calls).toEqual([
     [
-      'query ($id: ID!) { node____id___v_id: node(id: $id) { ... on Pet { favoritePhrase id nicknames potentialBestFriends { age id name species tagline } stats { cuteness intelligence } } } }',
-      { id: 'pet-1' },
+      'query ($id: ID!, $v0: Int, $v1: Int!) { node____id___v_id: node(id: $id) { ... on Pet { checkIns____limit___v_v0____skip___v_v1: checkIns(limit: $v0, skip: $v1) { id location time } favoritePhrase id nicknames potentialBestFriends { age id name species tagline } stats { cuteness intelligence } } } }',
+      { id: 'pet-1', v0: 3, v1: 0 },
     ],
   ]);
   const html = await vi.waitFor(() =>
     renderToStaticMarkup(createElement(PetDetails)),
   );
   expect(html).toContain('Princess');
+  expect(html).toContain('2026-03-14: Dreamland');
+  expect(html).toContain('Cuteness: 50, intelligence: 100');
 });

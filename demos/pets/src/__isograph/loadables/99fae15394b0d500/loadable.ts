@@ -19,7 +19,12 @@ import { PetPage as Root__PetPage__resolver } from '../../../PetPage.tsx';
 import { StatsList as PetStats__StatsList__resolver } from '../../../StatsList.tsx';
 import type { Root__PetPage__output_type } from '../../entities/Root/fields/PetPage/output_type';
 import {
+  CheckIn$location as CheckIn__location__resolver,
+  CheckIn$time as CheckIn__time__resolver,
+} from '../../plugins/graphql/CheckIn$fields';
+import {
   Pet$age as Pet__age__resolver,
+  Pet$checkIns as Pet__checkIns__resolver,
   Pet$favoritePhrase as Pet__favoritePhrase__resolver,
   Pet$name as Pet__name__resolver,
   Pet$nicknames as Pet__nicknames__resolver,
@@ -34,7 +39,7 @@ import {
 } from '../../plugins/graphql/PetStats$fields';
 import { Query$pet as Root__pet__resolver } from '../../plugins/graphql/Query$fields';
 import { endRequest } from '../../plugins/graphql/fetch';
-import { request as $request } from '../../plugins/graphql/requests/Pet_a7f4c4adaea143fa';
+import { request as $request } from '../../plugins/graphql/requests/Pet_61cc92e8337f5e47';
 import { request } from '../../plugins/graphql/requests/Query_dc3a308a8b9bc26b';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
@@ -312,7 +317,31 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
           'variables',
           {
             kind: 'List',
-            value: [],
+            value: [
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.Some',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'Literal',
+                      value: 3,
+                    },
+                  ],
+                ],
+              },
+              {
+                kind: 'Literal',
+                value: 0,
+              },
+            ],
           },
         ],
         [
@@ -331,6 +360,51 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
         ],
       ],
       data: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: Pet__checkIns__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'limit',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Option.Some',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Literal',
+                  value: 3,
+                },
+              ],
+            ],
+          },
+        ],
+        [
+          'skip',
+          {
+            kind: 'Literal',
+            value: 0,
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+      nested: getRecordPlan4,
     },
     {
       kind: 'ConstructOpaqueField',
@@ -376,7 +450,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
         ],
       ],
       data: null,
-      nested: getRecordPlan4,
+      nested: getRecordPlan5,
     },
     {
       kind: 'ConstructField',
@@ -392,7 +466,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
         ],
       ],
       data: null,
-      nested: getRecordPlan5,
+      nested: getRecordPlan6,
     },
     {
       kind: 'ConstructOpaqueField',
@@ -401,20 +475,24 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
       args: [],
       data: [
         {
-          alias: 'favoritePhrase' as SelectionName,
+          alias: 'checkIns' as SelectionName,
           valueIndex: 1 as ValueIndex,
         },
         {
-          alias: 'nicknames' as SelectionName,
+          alias: 'favoritePhrase' as SelectionName,
           valueIndex: 2 as ValueIndex,
         },
         {
-          alias: 'potentialBestFriends' as SelectionName,
+          alias: 'nicknames' as SelectionName,
           valueIndex: 3 as ValueIndex,
         },
         {
-          alias: 'stats' as SelectionName,
+          alias: 'potentialBestFriends' as SelectionName,
           valueIndex: 4 as ValueIndex,
+        },
+        {
+          alias: 'stats' as SelectionName,
+          valueIndex: 5 as ValueIndex,
         },
       ],
     },
@@ -441,7 +519,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
       data: [
         {
           alias: 'value' as SelectionName,
-          valueIndex: 5 as ValueIndex,
+          valueIndex: 6 as ValueIndex,
         },
       ],
     },
@@ -450,13 +528,72 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 5 as ValueIndex,
+        valueIndex: 6 as ValueIndex,
       },
     ]),
   ],
 });
 let recordPlan4: NestedPlan | null = null;
 const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: selectMember('id'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: CheckIn__location__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: CheckIn__time__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'id' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+      {
+        alias: 'location' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+      {
+        alias: 'time' as SelectionName,
+        valueIndex: 2 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan5: NestedPlan | null = null;
+const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
   steps: [
     {
       kind: 'ConstructOpaqueField',
@@ -568,8 +705,8 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
     ]),
   ],
 });
-let recordPlan5: NestedPlan | null = null;
-const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
+let recordPlan6: NestedPlan | null = null;
+const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -577,7 +714,7 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan6,
+      nested: getRecordPlan7,
     },
   ],
   selectionSets: [
@@ -589,8 +726,8 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
     ]),
   ],
 });
-let recordPlan6: NestedPlan | null = null;
-const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
+let recordPlan7: NestedPlan | null = null;
+const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
   steps: [
     {
       kind: 'ConstructOpaqueField',

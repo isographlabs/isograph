@@ -50,6 +50,24 @@ test('a field of the GraphQL store has one value for each set of arguments', () 
   expect(readPromise(count({ kind: 'Option.Some', value: 1805 }))).toBe(3);
 });
 
+test('two orders of the members of a struct are one key', () => {
+  const graphqlStore = createGraphQLStore();
+  const location = input.inputObject(() => [
+    ['lat', input.value],
+    ['lng', input.value],
+  ]);
+  const count = (near: unknown) =>
+    readScalar(
+      'Query',
+      'count',
+      [['near', location]],
+      value<number>,
+    )({ self: null, parameters: { graphqlStore, near } });
+  const root = getOrInsertRecord(graphqlStore, query);
+  root['count____near___{"lat":47,"lng":8}'] = 2;
+  expect(readPromise(count({ lng: 8, lat: 47 }))).toBe(2);
+});
+
 test('a nullable field of the GraphQL store is an Option', () => {
   const graphqlStore = createGraphQLStore();
   getOrInsertRecord(graphqlStore, pet('3'))['nickname'] = null;

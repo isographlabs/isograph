@@ -1,5 +1,6 @@
 import type {
   ConstructedField,
+  Entity,
   IdentityWithInput,
   MatchesExactString,
   MatchesWhitespaceAndString,
@@ -14,6 +15,9 @@ import type loadable__52434a9079778c9a from './loadables/52434a9079778c9a/loadab
 import type loadable__99fae15394b0d500 from './loadables/99fae15394b0d500/loadable';
 import type { Pet } from './types';
 
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'entity DateTime', T>,
+): Entity;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Pet.PetCard', T>,
 ): IdentityWithInput<Pet__PetCard__param>;

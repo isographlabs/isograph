@@ -1,0 +1,16 @@
+scalar DateTime
+
+scalar Color
+
+scalar Route
+
+type Query {
+  pets(bornAfter: DateTime!): [Pet!]!
+  walks(along: Route!): Int!
+}
+
+type Pet {
+  id: ID!
+  born: DateTime!
+  color: Color!
+}

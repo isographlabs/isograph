@@ -1,0 +1,53 @@
+import { sendRequest } from '../fetch';
+import * as input from '../input';
+
+const Route$convert: input.ConvertInput = /* @__PURE__ */ input.inputObject(() => [
+  ['detours', input.list(Route$convert)],
+  ['ends', Pair$convert(Location$convert)],
+]);
+
+const Pair$convert = (T$convert: input.ConvertInput): input.ConvertInput => /* @__PURE__ */ input.inputObject(() => [
+  ['first', T$convert],
+  ['second', T$convert],
+]);
+
+const Location$convert: input.ConvertInput = /* @__PURE__ */ input.inputObject(() => [
+  ['lat', input.value],
+  ['lng', input.value],
+]);
+
+export const request = sendRequest("query ($v0: DateTime!, $v1: Route!) { pets____bornAfter___v_v0: pets(bornAfter: $v0) { born id } walks____along___v_v1: walks(along: $v1) }", [
+  {
+    "kind": "Linked",
+    "fieldName": "pets",
+    "arguments": [
+      [
+        "bornAfter",
+        "v0"
+      ]
+    ],
+    "concreteType": "Pet",
+    "selections": [
+      {
+        "kind": "Scalar",
+        "fieldName": "born",
+        "arguments": []
+      },
+      {
+        "kind": "Scalar",
+        "fieldName": "id",
+        "arguments": []
+      }
+    ]
+  },
+  {
+    "kind": "Scalar",
+    "fieldName": "walks",
+    "arguments": [
+      [
+        "along",
+        "v1"
+      ]
+    ]
+  }
+], [input.value, Route$convert]);

@@ -67,8 +67,9 @@ use crate::{
 /// - `entity` and `Self::entity_names` can read files. They must not ask for a
 ///   type or a field.
 /// - `field` and `field_names` can read files and call the functions
-///   `entity_names`, `entity_body` and `named_type_parameters` of this crate.
-///   They must not ask for a field.
+///   `entity_names`, `entity_is_defined`, `entity_body`, `declared_key_type`
+///   and `named_type_parameters` of this crate. They must not ask for a field.
+/// - Each function can call `is_built_in_entity` of this crate.
 /// - The other functions can ask for types and fields. `errors` and `additions`
 ///   must not ask for the errors of the project, as `compiler_errors_in_file`
 ///   and `IsographDb::editor_buffer_paths_of_client` do.
