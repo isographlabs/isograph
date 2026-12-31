@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use common_lang_types::{DiagnosticResult, LoadableText, SelectableName, VariableName};
+use common_lang_types::{DiagnosticResult, SelectableName, VariableName};
 use indexmap::IndexSet;
 use intern::Lookup;
 use isograph_compiler::{
@@ -8,8 +8,8 @@ use isograph_compiler::{
     IsographDb, LoadablePlanKey, LoadableStep, LocalOrGlobal, MatchProjection, PlanIndex,
     PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey, RecordPlanReader,
     SelectableDeclarationDirectiveSet, SelectableFunction, SelectableKey, StepIndex, ValueIndex,
-    VariantStep, additions, field_function, global_value, loadable_record_plan_key,
-    nested_record_plan, reached_plans, received_values,
+    VariantStep, additions, field_function, global_value, nested_record_plan, reached_plans,
+    received_values,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -197,35 +197,6 @@ fn plans_with_additions<TProfile: CompilationProfile>(
             return with_additions.wrap_ok();
         }
     }
-}
-
-/// The plan of each of `literals` and of each nested `fn` that they reach,
-/// once. The plans end only in a project without errors, where no argument
-/// grows on the way from a field back to itself.
-pub(crate) fn plans_of_fns<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    literals: impl Iterator<Item = LoadableText>,
-) -> DiagnosticResult<IndexSet<LoadablePlanKey>> {
-    let mut of_fns = literals
-        .map(|text| loadable_record_plan_key(db, client, text).clone())
-        .collect::<DiagnosticResult<IndexSet<_>>>()?;
-    let mut plans = of_fns.clone();
-    let mut walked = 0;
-    while let Some(plan) = plans.get_index(walked) {
-        let plan = nested_record_plan(db, client, plan.clone()).clone_err()?;
-        let steps = plan.steps.0.iter();
-        let of_records = steps.clone().filter_map(PlanStep::record_plan_key);
-        plans.extend(of_records.map(|key| key.clone().to()));
-        for step in steps {
-            if let PlanStep::Loadable(step) = step {
-                plans.insert(step.plan_key());
-                of_fns.insert(step.plan_key());
-            }
-        }
-        walked += 1;
-    }
-    of_fns.wrap_ok()
 }
 
 /// The variables of the plans of a file: `plan`, and then each other

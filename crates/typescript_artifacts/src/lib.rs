@@ -21,7 +21,7 @@ use common_lang_types::{ConstExportName, DiagnosticResult, EntityName};
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, HostLanguage, IsographDb, LoadablePlanKey,
     PluginFile, PluginName, SelectableKey, addition_files, declared_field_keys, entity_files,
-    entity_names, field_files, loadable_literals, selected_plugin_fields,
+    entity_names, field_files, loadable_literals, plans_of_fns, selected_plugin_fields,
 };
 use pico::MemoRef;
 use pico_macros::memo;
@@ -125,7 +125,7 @@ where
     let plugin_output_types = selected_plugin_fields
         .clone()
         .map(|key| output_type::output_type_artifact(db, client, key));
-    let plans_of_fns = execution_plan::plans_of_fns(db, client, literals.clone())?;
+    let plans_of_fns = plans_of_fns(db, client, literals.clone())?;
     let sources = selected_plugin_fields
         .map(PluginFileSource::Field)
         .chain(

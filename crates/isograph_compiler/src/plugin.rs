@@ -8,7 +8,6 @@ use common_lang_types::{
     LiteralSpan, LoadableText, Location, PluginFileName, RelativePathToSourceFile, SelectableName,
     ValueKeyName, VariableName, VariantName, relative_path_from_absolute_and_working_directory,
 };
-use indexmap::IndexSet;
 use indexmap::set::Slice;
 use intern::string_key::Intern;
 use iso_types::{IsoType, TypeParameterName};
@@ -27,8 +26,8 @@ use crate::resolve_selection::definitions_on;
 use crate::selectable_definition::{SelectableDefinitionId, type_parameters_in};
 use crate::{
     ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, LoadablePlanKey,
-    LocalOrGlobal, ParameterSource, PlanIndex, PlanStep, SelectableDeclarationDirectiveSet,
-    StepIndex, entity_names, loadable_record_plan_key, reached_plans,
+    LocalOrGlobal, ParameterSource, PlanIndex, SelectableDeclarationDirectiveSet, StepIndex,
+    entity_names, plans_of_fns,
 };
 
 /// An extension of the compiler that is compiled into the binary.
@@ -1123,25 +1122,14 @@ pub fn globals_of_steps<TProfile: CompilationProfile>(
     client: ClientId,
     text: LoadableText,
 ) -> DiagnosticResult<BTreeSet<(VariableName, IsoType, PluginName)>> {
-    let root = loadable_record_plan_key(db, client, text).clone()?;
-    let mut roots = IndexSet::from([root]);
     let mut globals = BTreeSet::new();
-    let mut walked = 0;
-    while let Some(root) = roots.get_index(walked).cloned() {
-        for added in additions(db, client, root.reference())? {
+    for plan in plans_of_fns(db, client, std::iter::once(text))? {
+        for added in additions(db, client, plan.reference())? {
             let of_step = added.addition.step.globals.iter();
             globals.extend(
                 of_step.map(|(name, type_)| (name.dereference(), type_.clone(), added.plugin)),
             );
         }
-        for plan in reached_plans(db, client, root).clone_err()? {
-            for (step, _) in plan.steps(db, client)? {
-                if let PlanStep::Loadable(step) = step {
-                    roots.insert(step.plan_key());
-                }
-            }
-        }
-        walked += 1;
     }
     globals.wrap_ok()
 }

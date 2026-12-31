@@ -838,6 +838,34 @@ pub fn reached_plans<TProfile: CompilationProfile>(
     plans.wrap_ok()
 }
 
+/// The plan of each of `literals` and of each nested `fn` that they reach,
+/// once. The plans can have no end if `loadable_has_errors`.
+pub fn plans_of_fns<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    literals: impl Iterator<Item = LoadableText>,
+) -> DiagnosticResult<IndexSet<LoadablePlanKey>> {
+    let mut of_fns = literals
+        .map(|text| loadable_record_plan_key(db, client, text).clone())
+        .collect::<DiagnosticResult<IndexSet<_>>>()?;
+    let mut plans = of_fns.clone();
+    let mut walked = 0;
+    while let Some(plan) = plans.get_index(walked) {
+        let plan = nested_record_plan(db, client, plan.clone()).clone_err()?;
+        let steps = plan.steps.0.iter();
+        let of_records = steps.clone().filter_map(PlanStep::record_plan_key);
+        plans.extend(of_records.map(|key| key.clone().to()));
+        for step in steps {
+            if let PlanStep::Loadable(step) = step {
+                plans.insert(step.plan_key());
+                of_fns.insert(step.plan_key());
+            }
+        }
+        walked += 1;
+    }
+    of_fns.wrap_ok()
+}
+
 /// The key of the record that the function of `field` receives as `self`.
 fn self_key<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,

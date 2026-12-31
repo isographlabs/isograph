@@ -66,7 +66,7 @@ pub use execution_plan::{
     ExecutionPlan, ExecutionPlanStep, ExecutionPlanStepTarget, MatchProjection, NestedPlan,
     PlanIndex, PlanReader, PlanSelectionSet, PlanStep, ReachedPlan, StepIndex, ValueIndex,
     VariantStep, composed_selection_set, global_value, loadable_record_plan_key,
-    nested_record_plan, reached_plans, received_values,
+    nested_record_plan, plans_of_fns, reached_plans, received_values,
 };
 pub use expected_type::{entities_for_value, expected_type, variables_for_value};
 pub use field_declaration::{
