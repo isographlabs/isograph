@@ -128,7 +128,7 @@ export const PageB = iso(`
 `)(({ data }) => …);
 ```
 
-The author writes no request. The plugin adds a step to the plan of each page. The function of the step is in a file that the plugin generates for the request. The file has one query and the fields that the query asks for, with their arguments. The plugin passes the arguments of the page to the step as one list, `variables`, which here holds `id`, and the file has the position of each variable of the query in the list. The query asks for the plugin's fields that the plan selects where every field that supplied a value, from the root of the page down, is a field of the plugin. It also asks for `id` on each type that has one. If a field of the author supplies a `User`, no query asks for the fields of the plugin that are selected on it, so their values never arrive.
+The author writes no request. The plugin adds a step to the plan of each page. The function of the step is in a file that the plugin generates for the request. The file has one query and the fields that the query asks for, with their arguments. The plugin passes the arguments of the page to the step as one list, `variables`, which here holds `id`, and the file has the position of each variable of the query in the list. The query asks for the plugin's fields that the plan selects where every field that supplied a value, from the root of the page down, is a field of the plugin. It also asks for `id` on each type that has one. If a field of the author supplies a `User`, the plugin adds the steps to the plan of this user, and the first one sends a query of its own with `node(id)`.
 
 ```graphql
 # PageA

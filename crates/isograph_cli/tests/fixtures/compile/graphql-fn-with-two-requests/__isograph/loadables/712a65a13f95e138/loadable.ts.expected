@@ -8,19 +8,26 @@ import type {
 } from '@isograph/runtime';
 import { execute, readFields, returnData } from '@isograph/runtime';
 import {
-  PetCard as Pet__PetCard__resolver,
+  root as Pet__root__resolver,
   Page as Root__Page__resolver,
 } from '../../../src/page.ts';
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
+import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/Pet$fields';
 import {
-  Pet$age as Pet__age__resolver,
-  Pet$name as Pet__name__resolver,
-} from '../../plugins/graphql/Pet$fields';
-import { Query$pet as Root__pet__resolver } from '../../plugins/graphql/Query$fields';
+  Query$pet as Root__pet__resolver,
+  Query$version as Root__version__resolver,
+} from '../../plugins/graphql/Query$fields';
 import { endRequest } from '../../plugins/graphql/fetch';
-import { request } from '../../plugins/graphql/requests/Query_e63f6e4929a4efc6';
+import { request as $request } from '../../plugins/graphql/requests/Pet_4d994c883795478b';
+import { request } from '../../plugins/graphql/requests/Query_57c99459d827c990';
+import { request as $2$request } from '../../plugins/graphql/requests/Query_e428d2a321f0c57b';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
+type Type0 = {
+  readonly data: ReadonlyCell<{
+    readonly value: unknown;
+  }>;
+};
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
@@ -118,11 +125,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: (input: {
-        readonly data: ReadonlyCell<{
-          readonly value: unknown;
-        }>;
-      }) => input.data.getUnsafe().value,
+      field: (input: Type0) => input.data.getUnsafe().value,
       selfKey: null,
       args: [],
       data: [
@@ -146,10 +149,43 @@ let recordPlan1: NestedPlan | null = null;
 const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
   steps: [
     {
-      kind: 'ConstructOpaqueField',
-      field: Pet__name__resolver,
-      selfKey: 'id',
+      kind: 'Loadable',
+      plan: getRecordPlan2,
+      capturedVariables: [],
+      capturedValues: [],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'load' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan2: NestedPlan | null = null;
+const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
+  steps: [
+    {
+      kind: 'ConstructDisposableOpaqueField',
+      field: $request,
+      selfKey: null,
       args: [
+        [
+          'variables',
+          {
+            kind: 'List',
+            value: [],
+          },
+        ],
+        [
+          'graphqlFetch',
+          {
+            kind: 'Global',
+            name: 'graphqlFetch',
+          },
+        ],
         [
           'graphqlStore',
           {
@@ -160,43 +196,6 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       ],
       data: null,
     },
-    {
-      kind: 'Loadable',
-      plan: getRecordPlan2,
-      capturedVariables: [],
-      capturedValues: [
-        0 as ValueIndex,
-      ],
-    },
-    {
-      kind: 'ConstructOpaqueField',
-      field: Pet__PetCard__resolver,
-      selfKey: 'id',
-      args: [],
-      data: [
-        {
-          alias: 'loadMore' as SelectionName,
-          valueIndex: 1 as ValueIndex,
-        },
-        {
-          alias: 'name' as SelectionName,
-          valueIndex: 0 as ValueIndex,
-        },
-      ],
-    },
-  ],
-  selectionSets: [
-    readFields([
-      {
-        alias: 'PetCard' as SelectionName,
-        valueIndex: 2 as ValueIndex,
-      },
-    ]),
-  ],
-});
-let recordPlan2: NestedPlan | null = null;
-const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
-  steps: [
     {
       kind: 'ConstructOpaqueField',
       field: Pet__age__resolver,
@@ -213,6 +212,14 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
       data: null,
     },
     {
+      kind: 'ConstructField',
+      field: Pet__root__resolver,
+      selfKey: 'id',
+      args: [],
+      data: null,
+      nested: getRecordPlan3,
+    },
+    {
       kind: 'ConstructOpaqueField',
       field: returnData,
       selfKey: null,
@@ -223,8 +230,35 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
           valueIndex: 1 as ValueIndex,
         },
         {
-          alias: 'name' as SelectionName,
-          valueIndex: 0 as ValueIndex,
+          alias: 'root' as SelectionName,
+          valueIndex: 2 as ValueIndex,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: endRequest,
+      selfKey: null,
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: (input: Type0) => input.data.getUnsafe().value,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'value' as SelectionName,
+          valueIndex: 3 as ValueIndex,
         },
       ],
     },
@@ -233,7 +267,79 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 2 as ValueIndex,
+        valueIndex: 3 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan3: NestedPlan | null = null;
+const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
+  steps: [
+    {
+      kind: 'ConstructDisposableOpaqueField',
+      field: $2$request,
+      selfKey: null,
+      args: [
+        [
+          'variables',
+          {
+            kind: 'List',
+            value: [],
+          },
+        ],
+        [
+          'graphqlFetch',
+          {
+            kind: 'Global',
+            name: 'graphqlFetch',
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Root__version__resolver,
+      selfKey: null,
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: endRequest,
+      selfKey: null,
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'version' as SelectionName,
+        valueIndex: 1 as ValueIndex,
       },
     ]),
   ],

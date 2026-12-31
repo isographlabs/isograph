@@ -1,6 +1,6 @@
 # GraphQL requests and the store
 
-The first step of a `fn` that constructs a field of the query type sends one request for the GraphQL fields that the `fn` constructs, and writes the response into a store. A nested `fn` on an object that constructs a field of this object sends a request with `node(id)` in the same way. Each GraphQL field reads from that store. If the store does not have the value yet, the field suspends until a response has it, or until the request of its plan fails. The app provides the store and the function that sends a request as the globals `graphqlStore` and `graphqlFetch`. The compiler knows only fields, steps and globals. The runtime has no code for GraphQL.
+The first step of a `fn` that constructs GraphQL fields sends one request for them, and writes the response into a store. A field that is not from the plugin and that leads to an object, such as a linked client field, sends a request of its own for the fields that are selected on this object. Each GraphQL field reads from that store. If the store does not have the value yet, the field suspends until a response has it, or until the request of its plan fails. The app provides the store and the function that sends a request as the globals `graphqlStore` and `graphqlFetch`. The compiler knows only fields, steps and globals. The runtime has no code for GraphQL.
 
 ## What the author and the app write
 
@@ -117,7 +117,7 @@ type Walk { minutes: Int! }
 - If the type has a field `id` of another type, such as `id: ID`, the author can select it like the other fields. If the value is a string, it is the ID of the object, as upstream. Otherwise, as with `null` or with `id: Int!`, the object has a generated ID.
 - A link to an object with a generated ID does not change while the object is there, so a later response writes the new values into the same record. If the order of a list changes, the values move between the objects.
 - The query type is always such an opaque type. Each link to the type `Query` has the ID `__ROOT`, as upstream, so `pet(id) { query { version } }` and `version` on `Root` have the same value. If the schema has another name for the query type, as in `schema { query: query_root }`, the generated files still have the name `Query` for it, so the store has it as `Query`.
-- A nested `fn` on an opaque type sends no request, because no request can find the object with `node(id)`.
+- No request can find an object of an opaque type with `node(id)`. A nested `fn` on it, or a linked client field that leads to it, is therefore a compile error if it selects a GraphQL field there. The query type is an exception, because a request for its fields needs no ID.
 
 ### The function of a field
 
@@ -146,7 +146,7 @@ The selection set under a link is constructed once, for the object or the object
 export type GraphQLFetch = (text: string, variables: { readonly [name: string]: unknown }) => Promise<unknown>;
 ```
 
-The plugin adds two steps to each plan of a `fn` that constructs a field of the query type, in the plan itself or in a nested plan. The first step of the plan sends the request and adds its promise to `store.requests`. The last step removes the promise. A plan runs synchronously, so the last promise in `store.requests` belongs to the innermost plan that runs. The compiler calls `Plugin::additions` with the key of the plan, and the plugin returns:
+The plugin adds two steps to the plan of a `fn`, and to the plan of the records of each field or member that is not from the plugin, if this plan constructs GraphQL fields. [Where a request starts](#where-a-request-starts) has the rule. The first step of the plan sends the request and adds its promise to `store.requests`. The last step removes the promise. A plan runs synchronously, so the last promise in `store.requests` belongs to the innermost plan with a request that runs. The compiler calls `Plugin::additions` with the key of the plan of the `fn`, and the plugin returns:
 
 ```rust
 // shortened
@@ -154,7 +154,7 @@ let file = PluginFile::hashed("requests/Query", TypeScriptArtifact(/* the text o
 WithFiles {
     value: vec![
         Addition {
-            plan: PlanIndex(0),
+            plan: PlanIndex(0), // the plan that sends the request
             index: StepIndex(0),
             step: PluginStep {
                 function: file.export("request"),
@@ -219,8 +219,68 @@ The last argument is the normalization AST. Its nodes are those of upstream, and
 - Nothing reads the value of the step. If its cleanup runs before the response arrives, the request fails with `new Error('The cleanup ran before the GraphQL response arrived.')`. Nothing is written, and the fields of this plan stop waiting. If the response of another page has the value of such a field first, the field constructs its selection set and cleans it up at once.
 - If the promise of `graphqlFetch` rejects, its reason is the error of the request. If the response has `errors`, the error is `new Error('Network response had errors', { cause: response })`, as upstream. A request that fails writes nothing. Each field of its plan that still waits has its error, and a field with a value from the store keeps the value.
 - The last response that arrives decides the value of a field. If the response of an older call arrives after the one of a newer call, the store keeps the older value.
-- A nested `fn` has a plan of its own. If this plan constructs a field of the query type, it has the two steps, and each call sends a request.
+- A nested `fn` has a plan of its own. If this plan constructs GraphQL fields, it has the two steps, and each call sends a request.
 - A nested `fn` captures the value of a field that the enclosing selection set selects with equal arguments and an equal selection set, so its plan does not construct that field. In `field Root.Page { vicePresidents { name }, refresh: fn() => vicePresidents { name } }`, the plan of `refresh` sends no request. A call of `refresh` returns the captured value, sends no request and does not fetch again.
+
+### Where a request starts
+
+A request starts at the plan of a `fn`, and at the plan of the records of each step that is a field or a member and is not from the plugin. It contains the GraphQL fields of this plan, and the fields below them, up to the next plan at which a request starts. A plan without GraphQL fields has no request, and no plan has more than one. Equal steps have one plan, so they have one request.
+
+```graphql
+interface Node { id: ID! }
+type Query { node(id: ID!): Node  pet(id: ID!): Pet! }
+type Pet implements Node { id: ID!  name: String!  age: Int! }
+```
+
+```ts
+export const favoritePet = iso(`field Root.favoritePet to Pet`)(() =>
+  applyDirectly(brand<Pet>({ id: '3' })),
+);
+iso(`fn() => { pet("1") { name }, favoritePet { age } }`);
+```
+
+The plan of this `fn` sends the first query, and the plan of the records of `favoritePet` sends the second one:
+
+```graphql
+query ($v0: ID!) { pet____id___v_v0: pet(id: $v0) { id name } }
+query ($id: ID!) { node____id___v_id: node(id: $id) { ... on Pet { age id } } }
+```
+
+The steps run in this order, and `store.requests` has these promises after each of them:
+
+```text
+request of the page     [page]
+favoritePet
+  request of its plan   [page, favoritePet]
+  age                   [page, favoritePet]    fails with favoritePet
+  endRequest            [page]
+pet                     [page]                 fails with page
+endRequest              []
+```
+
+- If a field leads to a list, each object of the list sends a request.
+- The type of the record is the type that has the GraphQL fields of the plan. An `Option<Pet>` counts as `Pet`. If the record is `None`, the first step sends nothing and adds a resolved promise, which the last step removes.
+- If the type is `Root` or the query type, the request is a query for its fields. Otherwise the request finds the object with `node(id)`. For this, the query type needs the field `node(id: ID!): Node`, and the type has to implement `Node` and to have the field `id: ID!`.
+- If the request can do neither, `additions` returns an error at the name of the field in its declaration, or without a place for a nested `fn`. In the example, if `Pet` does not implement `Node`:
+
+```text
+`Root.favoritePet` leads to `Pet`, but no query can ask for `age` there, because `node(id: ID!): Node` cannot find a `Pet`.
+```
+
+- An enum other than `Option` around a GraphQL object, such as `enum Found { Pet(Pet), Nothing }`, has this error too, if a GraphQL field is selected inside it. The built-in `Result<Pet, String>` has the same error.
+
+```rust
+// crates/graphql_plugin/src/request.rs
+/// The object whose fields a request has.
+enum RequestRoot {
+    /// The query type.
+    Query,
+    /// The record of the plan. The request finds it with `node(id: $id)`.
+    Node,
+}
+/// Each request that one of `plans` sends, with the plan that sends it.
+fn requests(db, client, config, plans: &[ReachedPlan]) -> DiagnosticResult<Vec<(PlanIndex, Request)>>;
+```
 
 ### A nested `fn` on an object
 
@@ -258,34 +318,13 @@ export const request = sendRequest(
 );
 ```
 
-```rust
-// crates/graphql_plugin/src/request.rs
-/// The object whose fields a request has.
-enum RequestRoot {
-    /// The query type.
-    Query,
-    /// The record of the nested `fn`. The request finds it with
-    /// `node(id: $id)`.
-    Node,
-}
-fn request(db, client, config, root: &LoadablePlanKey, request_root: RequestRoot) -> DiagnosticResult<Option<Request>>;
-```
-
-- The function of the step receives the record of the nested `fn` as `self`. The variable `$id` is `self.id`. As upstream, the response is written from the query type, so the store also has the link `node____id___"3"` in `__ROOT` of `Query`.
+- The function of the step receives the record of the plan as `self`. The variable `$id` is `self.id`. As upstream, the response is written from the query type, so the store also has the link `node____id___"3"` in `__ROOT` of `Query`.
 - `name` is not in the text, because `loadHomeState` captures it, so the plan has no step for it.
-- The type of the object is the entity of the first field in the plan that is not on every type. All these fields are on one record, so they have the same entity.
-- The query type needs the field `node(id: ID!): Node`, and the type of the object has to implement `Node` and to have the field `id: ID!`. Otherwise there is no such request, and each of these fields stays suspended until another response has its value.
 - If the server no longer has the object, `node` is `null`, and the request fails with `new Error('The server has no VicePresident with the ID 3.', { cause: response })`. Nothing is written. Only the fields without a value have this error.
-- If the plan also reaches a field of the query type, it sends two requests. A field without a value gets it from either response, but it fails only with the request that was sent last. If the other request fails, its fields stay suspended.
 
 ## What is not built
 
-If no request contains a field of the schema and the store does not have its value, the field stays suspended until the response of another page has the value. The compiler reports no error. This happens in these cases:
-
-- A field that is not from the plugin leads to an object of the schema. No query contains the fields of that object, also if the field is selected inside a query. Only a nested `fn` on that object requests the fields that it constructs.
-- A nested `fn` is on an object whose type does not implement `Node` or has no field `id: ID!`, or the query type does not have the field `node(id: ID!): Node`. The nested `fn` sends no request for the object. This includes an object of the query type that a link leads to.
-- A nested `fn` is around the `when` of a link that can be `null`, as in `vicePresident(id) { load: fn() => when Some { homeState } }`. This nested `fn` is on the `Option` and not on the object, and sends no request. In `vicePresident(id) { when Some { load: fn() => homeState } }`, the nested `fn` is on the object and sends one.
-- A component contains itself through a link, such as `field Person.Tree { name, friend { Tree } }`. The query covers one level: it has the fields of the person, and only the ID of the friend.
+If a component contains itself through a link, such as `field Person.Tree { name, friend { Tree } }`, the query covers one level. It has the fields of the person, and only the ID of the friend. The compiler reports no error, and the `name` of the friend stays suspended until another response has its value.
 
 The same happens if a page is constructed for an object that the store has in a link, the store does not have all of its fields, and the response has another object in this link. The page keeps the first object, and the response has only the fields of the second one.
 

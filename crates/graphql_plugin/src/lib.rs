@@ -12,7 +12,7 @@ use iso_types::{ARRAY, BOOLEAN, EntityType, NUMBER, ROOT, STRING, option_type};
 use isograph_compiler::{
     Addition, ArgumentValue, ClientId, CompilationProfile, DisposableDirectiveSet,
     EmptyDirectiveSet, Entity, Field, FieldOwner, FieldParameter, IsoType, IsographDb,
-    LoadablePlanKey, ParameterSource, PlanIndex, Plugin, PluginExport, PluginFile, PluginStep,
+    LoadablePlanKey, ParameterSource, Plugin, PluginExport, PluginFile, PluginStep,
     SelectableDeclarationDirectiveSet, StepIndex, Struct, WithFiles, reached_plans, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
@@ -24,7 +24,7 @@ use typescript_artifacts::TypeScriptArtifact;
 mod request;
 mod schema;
 
-use crate::request::{Request, RequestRoot, request};
+use crate::request::{Request, requests};
 use crate::schema::{
     GraphQLType, NonNullType, ObjectField, has_id, is_object_type, name_in_store, object_field,
     object_field_description, object_field_location, object_fields, object_location, object_names,
@@ -53,12 +53,11 @@ const PURE: &str = "/* @__PURE__ */";
 /// are made of built-in scalars. A selection of another field of the schema is
 /// an error with the type that the plugin does not support.
 ///
-/// The first step of each plan of a `fn` that constructs a field of the query
-/// type sends a request with the global `graphqlFetch` and writes the response
-/// into the store. So does the first step of the plan of a nested `fn` on an
-/// object that implements `Node`, if it constructs a field of this object. A
-/// field without a value in the store waits until a response has it, and fails
-/// if the request of its plan fails.
+/// The plan of each `fn` and the plan of the records of each field that is not
+/// from the plugin start with a step that sends a request, if they construct
+/// GraphQL fields. The step calls the global `graphqlFetch` and writes the
+/// response into the store. A field without a value in the store waits until a
+/// response has it, and fails if the request of its plan fails.
 #[derive(Debug)]
 pub struct GraphQLPlugin;
 
@@ -235,25 +234,17 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         config: &GraphQLConfig,
         root: &LoadablePlanKey,
     ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
-        let requests = [RequestRoot::Query, RequestRoot::Node]
-            .into_iter()
-            .filter_map(|request_root| request(db, client, config, root, request_root).transpose())
-            .collect::<DiagnosticResult<Vec<_>>>()?;
         let plans = reached_plans(db, client, root.clone()).clone_err()?;
-        let end = StepIndex(plans[0].nested.len());
-        let (additions, files) = requests
+        let (additions, files) = requests(db, client, config, plans)?
             .into_iter()
-            .map(|request| {
+            .map(|(plan, request)| {
                 let file = request.file();
+                let end = StepIndex(plans[plan.0].nested.len());
                 let steps = [
                     (StepIndex(0), request_step(request, file.export("request"))),
                     (end, end_request_step()),
                 ];
-                let additions = steps.map(|(index, step)| Addition {
-                    plan: PlanIndex(0),
-                    index,
-                    step,
-                });
+                let additions = steps.map(|(index, step)| Addition { plan, index, step });
                 (additions, [file, fetch_file()])
             })
             .unzip::<_, _, Vec<_>, Vec<_>>();

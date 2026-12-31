@@ -91,7 +91,7 @@ refetchedRecords(response, (president) => president.id);
 
 ## GraphQL
 
-This section was written when the plugin doc proposed `field Root.query to Query @disposable`, with one request for each selection of `query`. Today the fields of the query type are fields on `Root` ([graphql-plugin.md](../graphql-plugin.md#structs-and-fields)), and a step that the plugin adds to the plan of a `fn` sends the request ([graphql-store.md](../graphql-store.md)). For a nested `fn` on an object that implements `Node`, this request is `node(id: $id)`.
+This section was written when the plugin doc proposed `field Root.query to Query @disposable`, with one request for each selection of `query`. Today the fields of the query type are fields on `Root` ([graphql-plugin.md](../graphql-plugin.md#structs-and-fields)), and a step that the plugin adds to the plan of a `fn` sends the request ([graphql-store.md](../graphql-store.md)). For a nested `fn` on an object that implements `Node`, and for such an object that a field of the author supplies, this request is `node(id: $id)`.
 
 Upstream [refetches from the root](https://github.com/isographlabs/isograph/blob/262ee53df/crates/isograph_schema/src/process_client_field_declaration.rs#L215-L247) if the type is itself the query, mutation or subscription type. Otherwise it uses `node(id: $id)` if the type [has a field `id`](https://github.com/isographlabs/isograph/blob/262ee53df/crates/graphql_network_protocol/src/nested_server_schema/parse_nested_server_schema.rs#L200-L207). It does not check that the type implements `Node` or that the query type has `node`. A type without `id` has no refetch.
 

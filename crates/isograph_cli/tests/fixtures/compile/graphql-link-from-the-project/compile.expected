@@ -1,1 +1,9 @@
-0 errors
+src/page.ts:6:14: `Root.favoritePet` leads to `Pet`, but no query can ask for `name` there, because `node(id: ID!): Node` cannot find a `Pet`.
+
+export const favoritePet = iso(`
+  field Root.favoritePet to Pet
+             ^^^^^^^^^^^
+`)(() => applyDirectly({ id: '1' }));
+
+
+1 error

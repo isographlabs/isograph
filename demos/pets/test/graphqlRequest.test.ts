@@ -112,6 +112,32 @@ test('a field that the GraphQL response lacks is null', async () => {
   expect(await readName(input).promise).toBeNull();
 });
 
+test('a record that is None sends no GraphQL request and keeps the one of the outer plan', () => {
+  const graphqlFetch = vi.fn(async () => ({ data: {} }));
+  const graphqlStore = createGraphQLStore();
+  const outer = Promise.resolve();
+  graphqlStore.requests.push(outer);
+  sendRequest(
+    '',
+    [],
+  )({
+    self: { kind: 'Option.None', value: null },
+    parameters: { graphqlStore, graphqlFetch, variables: [] },
+  });
+  endRequest({ parameters: { graphqlStore } });
+  expect(graphqlFetch).not.toHaveBeenCalled();
+  expect(graphqlStore.requests.at(-1)).toBe(outer);
+});
+
+test('a record that is Some of `Root` sends a GraphQL request', () => {
+  const graphqlFetch = vi.fn(async () => ({ data: {} }));
+  sendName({
+    ...inputOf(graphqlFetch),
+    self: { kind: 'Option.Some', value: null },
+  });
+  expect(graphqlFetch).toHaveBeenCalled();
+});
+
 test('the ID of an object without the field `id` is made of the link to it', async () => {
   const linked = {
     kind: 'Linked',

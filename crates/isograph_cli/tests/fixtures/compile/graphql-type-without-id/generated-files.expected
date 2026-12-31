@@ -14,6 +14,7 @@ __isograph/plugins/graphql/PetStats$fields.ts
 __isograph/plugins/graphql/Query$fields.ts
 __isograph/plugins/graphql/fetch.ts
 __isograph/plugins/graphql/requests/Query_c019b5605e64630e.ts
+__isograph/plugins/graphql/requests/Query_c1ea9e82eb0d6979.ts
 __isograph/plugins/graphql/store.ts
 __isograph/sources/built_ins.iso
 __isograph/tsconfig.json

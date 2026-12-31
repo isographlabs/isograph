@@ -1,5 +1,5 @@
-// `favoritePet` is a field of the project and not of the schema. The page shows
-// the `name` of its pet, and a query asks for it.
+// `favoritePet` is a field of the project and not of the schema. `Pet` does not
+// implement `Node`, so no query can ask for the `name` of its pet.
 import { applyDirectly } from '@isograph/runtime';
 
 export const favoritePet = iso(`

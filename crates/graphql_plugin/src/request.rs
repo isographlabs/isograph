@@ -1,21 +1,24 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{DiagnosticResult, EntityName, SelectableName, VariableName};
+use common_lang_types::{
+    Diagnostic, DiagnosticResult, EntityName, Location, SelectableName, TextSource, VariableName,
+};
 use intern::string_key::Intern;
-use iso_types::ROOT;
+use iso_types::OPTION;
 use isograph_compiler::{
     ArgumentValue, ClientId, CompilationProfile, ExecutionPlanStep, FieldOwner, IsographDb,
-    LoadablePlanKey, LocalOrGlobal, PlanIndex, PlanStep, PluginFile, ReachedPlan, reached_plans,
+    LoadablePlanKey, LocalOrGlobal, PlanIndex, PlanStep, PluginFile, ReachedPlan, SelectableKey,
+    selectable_definition_locations, written_field_name,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
-use prelude::{ErrClone, Postfix};
+use prelude::Postfix;
 use serde_json::json;
 use typescript_artifacts::TypeScriptArtifact;
 
-use crate::schema::{GraphQLType, is_node, name_in_store, object_field, query_type};
+use crate::schema::{GraphQLType, ObjectField, is_node, name_in_store, object_field, query_type};
 use crate::{GraphQLConfig, defined_field, linked_object, scalar_type};
 
-/// The fields of one object that the plan of a `fn` constructs.
+/// The GraphQL fields that a plan constructs on its record.
 #[derive(Debug)]
 pub(crate) struct Request {
     root: RequestRoot,
@@ -30,8 +33,7 @@ pub(crate) struct Request {
 pub(crate) enum RequestRoot {
     /// The query type.
     Query,
-    /// The record of the nested `fn`. The request finds it with
-    /// `node(id: $id)`.
+    /// The record of the plan. The request finds it with `node(id: $id)`.
     Node,
 }
 
@@ -204,32 +206,45 @@ impl SelectedField {
     }
 }
 
-/// The request of `request_root` for the plan `root` of a `fn`. `None` if the
-/// plan constructs no field of that object, or if `node(id)` cannot find the
-/// object. For the query type, the plans that `root` reaches count too.
-pub(crate) fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+/// Each request that one of `plans` sends, with the plan that sends it. A
+/// request starts at the first plan, which is the plan of a `fn`, and at the
+/// records of each field that is not from the plugin.
+pub(crate) fn requests<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     config: &GraphQLConfig,
-    root: &LoadablePlanKey,
-    request_root: RequestRoot,
+    plans: &[ReachedPlan],
+) -> DiagnosticResult<Vec<(PlanIndex, Request)>> {
+    let mut starts = BTreeMap::from([(PlanIndex(0), None)]);
+    for plan in plans {
+        for (step, nested) in plan.steps(db, client)? {
+            if let (PlanStep::Field(step), Some(nested)) = (step, nested)
+                && graphql_field(db, client, config, step.field).is_none()
+            {
+                starts.insert(nested, step.field.wrap_some());
+            }
+        }
+    }
+    starts
+        .into_iter()
+        .filter_map(|(plan, field)| {
+            request(db, client, config, plans, plan, field)
+                .transpose()
+                .map(|request| (plan, request?).wrap_ok())
+        })
+        .collect()
+}
+
+/// The request that starts at `plan`, the plan of a `fn` or of the records of
+/// `field`. `None` if it would have no fields.
+fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    plans: &[ReachedPlan],
+    plan: PlanIndex,
+    field: Option<SelectableKey>,
 ) -> DiagnosticResult<Option<Request>> {
-    let plans = reached_plans(db, client, root.clone()).clone_err()?;
-    let (entity, object, plan_count) = match request_root {
-        RequestRoot::Query => {
-            let query_type = query_type(db, client, config).dereference();
-            let name = name_in_store(db, client, config, query_type);
-            (*ROOT, name, plans.len())
-        }
-        RequestRoot::Node => {
-            let entity = record_entity(db, client, plans[0].reference())?
-                .filter(|entity| is_node(db, client, config, entity.dereference()).dereference());
-            let Some(entity) = entity else {
-                return None.wrap_ok();
-            };
-            (entity, entity, 1)
-        }
-    };
     let mut builder = RequestBuilder {
         db,
         client,
@@ -239,18 +254,39 @@ pub(crate) fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHost
         variables: Vec::new(),
     };
     let mut selections = Selections::default();
-    (0..plan_count)
-        .try_for_each(|index| builder.select(entity, PlanIndex(index), &mut selections))?;
-    if selections.0.is_empty() {
+    builder.select(plan, &mut selections)?;
+    let (Some(entity), Some((selected, _))) = (
+        record_entity(db, client, config, plans, plan)?,
+        selections.0.first_key_value(),
+    ) else {
         return None.wrap_ok();
-    }
-    match request_root {
-        RequestRoot::Query => {}
-        RequestRoot::Node => builder.select_id(entity, &mut selections),
-    }
+    };
+    let root = if entity == *query_type(db, client, config) {
+        RequestRoot::Query
+    } else if *is_node(db, client, config, entity) {
+        builder.select_id(entity, &mut selections);
+        RequestRoot::Node
+    } else {
+        let start = match field {
+            Some(field) => {
+                let field = written_field_name(db, client, field);
+                format!("`{field}` leads to `{entity}`")
+            }
+            None => format!("A nested `fn` is on `{entity}`"),
+        };
+        let selected = selected.name;
+        return Diagnostic::new(
+            format!(
+                "{start}, but no query can ask for `{selected}` there, \
+                 because `node(id: ID!): Node` cannot find a `{entity}`."
+            ),
+            field.and_then(|field| field_location(db, client, field)),
+        )
+        .wrap_err();
+    };
     Request {
-        root: request_root,
-        object,
+        root,
+        object: name_in_store(db, client, config, entity),
         variables: builder.variables,
         selections,
     }
@@ -258,22 +294,58 @@ pub(crate) fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHost
     .wrap_ok()
 }
 
-/// The entity of the record of `plan`. Each field of a record is on its entity
-/// or on every type. `None` if the plan has no field on an entity.
+/// The place of the name in the definition of `field`.
+fn field_location<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: SelectableKey,
+) -> Option<Location> {
+    let definition = selectable_definition_locations(db, client, field).next()?;
+    let text_source = TextSource {
+        relative_path_to_source_file: definition.path,
+        span: None,
+    };
+    Location::new(text_source, definition.span.0).wrap_some()
+}
+
+/// The type that has the GraphQL fields of `plan`, or the enum around it. An
+/// `Option` does not count. `None` if the plan has no such field.
 fn record_entity<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    plan: &ReachedPlan,
+    config: &GraphQLConfig,
+    plans: &[ReachedPlan],
+    plan: PlanIndex,
 ) -> DiagnosticResult<Option<EntityName>> {
-    plan.steps(db, client)?
-        .find_map(|(step, _)| match step {
-            PlanStep::Field(step) => match step.field.entity() {
-                FieldOwner::Entity(entity) => entity.wrap_some(),
-                FieldOwner::EveryType => None,
-            },
-            PlanStep::Variant(_) | PlanStep::SelectionSet(_) | PlanStep::Loadable(_) => None,
+    plans[plan.0]
+        .steps(db, client)?
+        .filter_map(|(step, nested)| match (step, nested) {
+            (PlanStep::Field(step), _) => {
+                let (object, _) = graphql_field(db, client, config, step.field)?;
+                object.wrap_ok().wrap_some()
+            }
+            (PlanStep::Variant(step), Some(nested)) if step.entity == OPTION => {
+                record_entity(db, client, config, plans, nested).transpose()
+            }
+            (PlanStep::Variant(step), _) => step.entity.wrap_ok().wrap_some(),
+            (PlanStep::SelectionSet(_) | PlanStep::Loadable(_), _) => None,
         })
-        .wrap_ok()
+        .next()
+        .transpose()
+}
+
+/// The field of the schema that `field` reads, and the object type that has it.
+/// `None` if the plugin does not define `field`.
+fn graphql_field<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    field: SelectableKey,
+) -> Option<(EntityName, &'a ObjectField)> {
+    let FieldOwner::Entity(entity) = field.entity() else {
+        return None;
+    };
+    defined_field(db, client, config, entity, field.selectable)
 }
 
 struct RequestBuilder<'a, TProfile: CompilationProfile> {
@@ -289,12 +361,11 @@ struct RequestBuilder<'a, TProfile: CompilationProfile> {
 impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
     RequestBuilder<'_, TProfile>
 {
-    /// Adds the GraphQL fields that `plan` selects on `entity`. A plan can
-    /// reach itself, but a GraphQL query cannot, so nothing is added for a plan
-    /// inside an equal one.
+    /// Adds the GraphQL fields that `plan` selects. A plan can reach itself, but
+    /// a GraphQL query cannot, so nothing is added for a plan inside an equal
+    /// one.
     fn select(
         &mut self,
-        entity: EntityName,
         plan: PlanIndex,
         mutable_selections: &mut Selections,
     ) -> DiagnosticResult<()> {
@@ -306,11 +377,9 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         plan.steps(self.db, self.client)?
             .try_for_each(|(step, nested)| match (step, nested) {
                 (PlanStep::Field(step), nested) => {
-                    self.select_field(entity, step, nested, mutable_selections)
+                    self.select_field(step, nested, mutable_selections)
                 }
-                (PlanStep::Variant(_), Some(nested)) => {
-                    self.select(entity, nested, mutable_selections)
-                }
+                (PlanStep::Variant(_), Some(nested)) => self.select(nested, mutable_selections),
                 (PlanStep::Variant(_) | PlanStep::SelectionSet(_) | PlanStep::Loadable(_), _) => {
                     ().wrap_ok()
                 }
@@ -321,7 +390,6 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
 
     fn select_field(
         &mut self,
-        entity: EntityName,
         step: &ExecutionPlanStep,
         nested: Option<PlanIndex>,
         mutable_selections: &mut Selections,
@@ -329,11 +397,8 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         let Self {
             db, client, config, ..
         } = self;
-        let (owner, name) = (step.field.entity(), step.field.selectable);
-        if owner != FieldOwner::Entity(entity) {
-            return ().wrap_ok();
-        }
-        let Some((_, field)) = defined_field(db, client.dereference(), config, entity, name) else {
+        let name = step.field.selectable;
+        let Some((_, field)) = graphql_field(db, client.dereference(), config, step.field) else {
             return ().wrap_ok();
         };
         let linked = linked_object(db, client.dereference(), config, field.type_.reference());
@@ -359,7 +424,7 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         if let (Some(object), Some(link)) = (linked, selected) {
             self.select_id(object, &mut link.selections);
             if let Some(nested) = nested {
-                self.select(object, nested, &mut link.selections)?;
+                self.select(nested, &mut link.selections)?;
             }
         }
         ().wrap_ok()
@@ -400,31 +465,34 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
 
 #[cfg(test)]
 mod tests {
+    use common_lang_types::DiagnosticResult;
     use isograph_compiler::HostLanguage;
     use isograph_extract_typescript::TypeScriptHostLanguage;
     use prelude::Postfix;
 
     use crate::tests::{CLIENT, project, write};
 
+    const SCHEMA: &str = "interface Node { id: ID! } \
+        type Query { pet(id: ID!): Pet! node(id: ID!): Node } \
+        type Pet implements Node { id: ID! name: String! friend: Pet! food: Food! } \
+        type Food { id: ID brand: String! }";
+
     /// The text of each generated file of a project with `source` in a file.
-    fn files(schema: &str, source: &str) -> Vec<String> {
+    fn files(schema: &str, source: &str) -> DiagnosticResult<Vec<String>> {
         let mut db = project();
         write(&mut db, "schema.graphql", schema);
         write(&mut db, "src/a.ts", source);
-        TypeScriptHostLanguage::generate_artifacts(db.reference(), CLIENT)
-            .expect("the literals have no error")
+        TypeScriptHostLanguage::generate_artifacts(db.reference(), CLIENT)?
             .into_iter()
             .map(|(_, file)| file.clone())
-            .collect()
+            .collect::<Vec<_>>()
+            .wrap_ok()
     }
 
     /// The text of each request of a project with `source` in a file.
     fn texts(source: &str) -> Vec<String> {
-        let schema = "interface Node { id: ID! } \
-            type Query { pet(id: ID!): Pet! node(id: ID!): Node } \
-            type Pet implements Node { id: ID! name: String! friend: Pet! food: Food! } \
-            type Food { id: ID brand: String! }";
-        let mut texts = files(schema, source)
+        let mut texts = files(SCHEMA, source)
+            .expect("the literals have no error")
             .iter()
             .filter_map(|file| file.split_once("sendRequest(\"")?.1.split_once('"'))
             .map(|(text, _)| text.to_owned())
@@ -502,10 +570,76 @@ iso(`fn() => Page`);
 export const Page = iso(`field Root.Page { link { version } }`)(() => null);
 iso(`fn() => Page`);
 ";
-        let files = files(schema, source);
+        let files = files(schema, source).expect("the literals have no error");
         let name = files
             .iter()
             .find(|file| file.contains("'query_root'") || file.contains("\"query_root\""));
         assert_eq!(name, None);
+    }
+
+    #[test]
+    fn a_linked_client_field_has_a_request_of_its_own() {
+        let source = r#"
+export const neighbor = iso(`field Pet.neighbor to Option<Pet>`)(() => null);
+export const Page = iso(`field Root.Page {
+  pet("1") { name, neighbor { when Some { friend { id } } } }
+}`)(() => null);
+iso(`fn() => Page`);
+"#;
+        assert_eq!(
+            texts(source),
+            [
+                "query ($id: ID!) { node____id___v_id: node(id: $id) { ... on Pet { friend { id } id } } }",
+                "query ($v0: ID!) { pet____id___v_v0: pet(id: $v0) { id name } }",
+            ]
+        );
+    }
+
+    #[test]
+    fn the_type_of_a_record_is_that_of_its_graphql_fields() {
+        let source = r#"
+export const Empty = iso(`field Unit.Empty`)(() => null);
+export const favorite = iso(`field Root.favorite to Option<Pet>`)(() => null);
+iso(`fn() => favorite { when Some { name }, when None { Empty } }`);
+"#;
+        assert_eq!(
+            texts(source),
+            ["query ($id: ID!) { node____id___v_id: node(id: $id) { ... on Pet { id name } } }"]
+        );
+    }
+
+    fn error(schema: &str, source: &str) -> String {
+        let files = files(schema, source);
+        files.expect_err("no query is possible").message.to_string()
+    }
+
+    #[test]
+    fn a_pet_inside_an_enum_of_the_project_cannot_be_requested() {
+        let source = r#"
+iso(`enum Found { Pet(Pet), Nothing }`);
+export const found = iso(`field Root.found to Found`)(() => null);
+iso(`fn() => found { when Pet { name } }`);
+"#;
+        assert_eq!(
+            error(SCHEMA, source),
+            "`Root.found` leads to `Found`, but no query can ask for `name` there, \
+             because `node(id: ID!): Node` cannot find a `Found`."
+        );
+    }
+
+    #[test]
+    fn a_nested_fn_on_an_object_needs_the_field_node_of_the_query_type() {
+        let schema = "interface Node { id: ID! } \
+            type Query { pet(id: ID!): Pet! } \
+            type Pet implements Node { id: ID! name: String! }";
+        let source = r#"
+export const Page = iso(`field Root.Page { pet("1") { load: fn() => name } }`)(() => null);
+iso(`fn() => Page`);
+"#;
+        assert_eq!(
+            error(schema, source),
+            "A nested `fn` is on `Pet`, but no query can ask for `name` there, \
+             because `node(id: ID!): Node` cannot find a `Pet`."
+        );
     }
 }

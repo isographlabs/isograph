@@ -154,7 +154,7 @@ function normalize(
 }
 
 type Input = {
-  /** The record of the `fn`. */
+  /** The record of the plan that has the step. */
   readonly self: unknown;
   readonly parameters: {
     readonly graphqlStore: GraphQLStore;
@@ -163,12 +163,22 @@ type Input = {
   };
 };
 
+/** Whether `record` is `None`, or `Some` with a `None` inside. */
+function isNone(record: unknown): boolean {
+  const option = record as { kind?: unknown; value?: unknown } | null;
+  return (
+    option?.kind === 'Option.None' ||
+    (option?.kind === 'Option.Some' && isNone(option.value))
+  );
+}
+
 /**
  * The function of the first step of a plan with a request. A field that starts
  * to wait before `endRequest` runs fails if the request fails. The response is
  * written into the store. If the cleanup runs first, the request fails, so that
  * these fields stop waiting. If the record has an ID, the request finds it with
- * `node(id: $id)`.
+ * `node(id: $id)`. If the record is `None`, nothing is sent, and the promise of
+ * the plan is a resolved one.
  */
 export const sendRequest =
   (text: string, normalizationAst: NormalizationAstNodes) =>
@@ -176,7 +186,11 @@ export const sendRequest =
     self,
     parameters: { graphqlStore: mutableStore, graphqlFetch, variables: values },
   }: Input) => {
-    const { id } = (self ?? {}) as { readonly id?: DataId };
+    if (isNone(self)) {
+      mutableStore.requests.push(Promise.resolve());
+      return [null, () => {}] as const;
+    }
+    const { id } = (graphqlValue(self) ?? {}) as { readonly id?: DataId };
     const variables = {
       ...(id == null ? {} : { id }),
       ...Object.fromEntries(

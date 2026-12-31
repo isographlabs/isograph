@@ -10,10 +10,14 @@ export const HomePage = iso(`
         PetCard
       }
     }
+    favoritePet {
+      PetCard
+    }
   }
 `)(({ data }) => {
   return function HomePageComponent() {
-    const viewer = readPromise(useCell(data).viewer);
+    const { viewer: viewerPromise, favoritePet } = useCell(data);
+    const viewer = readPromise(viewerPromise);
     const pets = readPromise(viewer.pets);
     return (
       <>
@@ -22,6 +26,10 @@ export const HomePage = iso(`
           {pets.map(({ id, PetCard }) => (
             <PetCard key={id} />
           ))}
+        </div>
+        <h2>The favorite pet of everybody</h2>
+        <div className="cards">
+          <favoritePet.PetCard />
         </div>
       </>
     );

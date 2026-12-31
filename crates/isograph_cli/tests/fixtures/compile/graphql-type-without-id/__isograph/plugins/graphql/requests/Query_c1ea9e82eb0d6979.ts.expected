@@ -1,0 +1,9 @@
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query { id }", [
+  {
+    "kind": "Scalar",
+    "fieldName": "id",
+    "arguments": []
+  }
+]);

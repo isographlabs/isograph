@@ -12,9 +12,15 @@ import type { Root__Page__output_type } from '../../entities/Root/fields/Page/ou
 import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/Pet$fields';
 import { Query$pet as Root__pet__resolver } from '../../plugins/graphql/Query$fields';
 import { endRequest } from '../../plugins/graphql/fetch';
+import { request as $request } from '../../plugins/graphql/requests/Pet_4d994c883795478b';
 import { request } from '../../plugins/graphql/requests/Query_57c99459d827c990';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
+type Type0 = {
+  readonly data: ReadonlyCell<{
+    readonly value: unknown;
+  }>;
+};
 let recordPlan0: NestedPlan | null = null;
 const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   steps: [
@@ -112,11 +118,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: (input: {
-        readonly data: ReadonlyCell<{
-          readonly value: unknown;
-        }>;
-      }) => input.data.getUnsafe().value,
+      field: (input: Type0) => input.data.getUnsafe().value,
       selfKey: null,
       args: [],
       data: [
@@ -159,6 +161,35 @@ let recordPlan2: NestedPlan | null = null;
 const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
   steps: [
     {
+      kind: 'ConstructDisposableOpaqueField',
+      field: $request,
+      selfKey: null,
+      args: [
+        [
+          'variables',
+          {
+            kind: 'List',
+            value: [],
+          },
+        ],
+        [
+          'graphqlFetch',
+          {
+            kind: 'Global',
+            name: 'graphqlFetch',
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
       kind: 'ConstructField',
       field: selectVariant('Option.Some'),
       selfKey: null,
@@ -166,12 +197,39 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
       data: null,
       nested: getRecordPlan3,
     },
+    {
+      kind: 'ConstructOpaqueField',
+      field: endRequest,
+      selfKey: null,
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: (input: Type0) => input.data.getUnsafe().value,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'value' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+      ],
+    },
   ],
   selectionSets: [
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 0 as ValueIndex,
+        valueIndex: 1 as ValueIndex,
       },
     ]),
   ],
