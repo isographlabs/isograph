@@ -30,7 +30,6 @@ impl<'a> TokenText<'a> {
         self.text().intern().to::<T>().with_span(self.location)
     }
 
-    /// Converts a byte range inside `text()` into a span in the file.
     pub(crate) fn sub_span(self, range: Range<usize>) -> Span {
         Span::new(
             self.location.start + range.start as u32,

@@ -4,7 +4,6 @@ use span::WithSpan;
 use crate::token_cursor::TokenCursor;
 use crate::{EntityNameWrapper, Expectation, GraphQLTokenKind, ParseError};
 
-/// Spec 2.12 `Type`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum TypeAnnotation {
     Named(NamedTypeAnnotation),
@@ -12,7 +11,6 @@ pub enum TypeAnnotation {
     NonNull(NonNullTypeAnnotation),
 }
 
-/// Spec 2.12 `NonNullType`. The span of the inner type excludes the `!`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NonNullTypeAnnotation(pub WithSpan<NullableTypeAnnotation>);
 
@@ -22,11 +20,9 @@ pub enum NullableTypeAnnotation {
     List(Box<ListTypeAnnotation>),
 }
 
-/// Spec 2.12 `NamedType`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct NamedTypeAnnotation(pub EntityNameWrapper);
 
-/// Spec 2.12 `ListType : [ Type ]`. The span includes the brackets.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListTypeAnnotation(pub WithSpan<TypeAnnotation>);
 

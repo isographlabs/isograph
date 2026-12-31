@@ -23,8 +23,6 @@ use crate::{
     UnionTypeDefinition, UnionTypeExtension,
 };
 
-/// The top-level definitions and extensions of one schema file, in source
-/// order. Each one parses or fails independently of the others.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParsedSchema(
     pub Vec<Result<WithSpan<TypeSystemDefinitionOrExtension>, WithSpan<DefinitionError>>>,
@@ -43,8 +41,6 @@ pub fn parse_schema(text: &str) -> ParsedSchema {
     )
 }
 
-/// The span that wraps a `DefinitionError` runs from the first token of the
-/// definition to the last token that recovery skipped.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct DefinitionError {
     pub name: Option<DefinitionName>,
@@ -668,7 +664,6 @@ fn parse_directives(
     .collect()
 }
 
-/// Parses `Name Arguments?` after `@` has been consumed.
 fn parse_directive(cursor: &mut TokenCursor<'_>) -> Result<Directive, WithSpan<ParseError>> {
     let name = cursor
         .require_token(GraphQLTokenKind::Identifier)?
@@ -703,8 +698,6 @@ fn parse_argument(
     })
 }
 
-/// Parses `open item+ close`, or returns no items when the next token is not
-/// `open`.
 fn parse_optional_nonempty_group<T>(
     cursor: &mut TokenCursor<'_>,
     open: GraphQLTokenKind,
@@ -717,7 +710,6 @@ fn parse_optional_nonempty_group<T>(
     }
 }
 
-/// Parses `item+ close` after `open` has been consumed.
 fn parse_nonempty_group_after_open<T>(
     cursor: &mut TokenCursor<'_>,
     close: GraphQLTokenKind,
@@ -727,7 +719,6 @@ fn parse_nonempty_group_after_open<T>(
     finish_group(cursor, close, parse_item, first.wrap_vec())
 }
 
-/// Parses `item* close` after `open` has been consumed.
 pub(crate) fn parse_group_after_open<T>(
     cursor: &mut TokenCursor<'_>,
     close: GraphQLTokenKind,
@@ -777,8 +768,6 @@ mod tests {
         TypeSystemDefinitionOrExtension, TypeSystemExtension, UnionTypeDefinition,
     };
 
-    /// Skips the description, if `text` has one, and the keyword, then runs
-    /// `parse`.
     fn after_keyword<T>(
         text: &str,
         parse: impl FnOnce(
@@ -978,7 +967,6 @@ mod tests {
             .collect()
     }
 
-    /// Prints the annotation as SDL.
     fn shape(annotation: &TypeAnnotation) -> String {
         match annotation {
             TypeAnnotation::Named(named) => named.0.0.to_string(),
@@ -1569,8 +1557,6 @@ mod tests {
         assert_eq!(definition.name.location, span_of(text, "type"));
     }
 
-    /// Skips the `extend` keyword, then runs `parse_type_system_extension` on
-    /// the rest of `text`.
     fn after_extend(text: &str) -> Result<TypeSystemExtension, DefinitionError> {
         with_cursor(text, |cursor| {
             cursor.advance();
@@ -1807,8 +1793,6 @@ mod tests {
         }
     }
 
-    /// Returns the declared name of each entry, inside `Ok` when the entry
-    /// parsed and inside `Err` when it failed.
     fn outline(text: &str) -> Vec<Result<Option<DefinitionName>, Option<DefinitionName>>> {
         entries(text)
             .iter()

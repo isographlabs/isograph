@@ -1,5 +1,4 @@
 pub(crate) const EXTEND: &str = "extend";
-/// The keyword before the locations of a directive.
 pub(crate) const ON: &str = "on";
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, strum::EnumString)]

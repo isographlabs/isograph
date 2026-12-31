@@ -127,7 +127,6 @@ pub(crate) enum StringToken {
     StringCharacters,
 }
 
-/// The value of a `\u{...}` escape.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum VariableWidthEscape {
     Scalar(char),

@@ -9,7 +9,6 @@ use crate::string_value::consume_string_value_if;
 use crate::token_cursor::{TokenCursor, TokenText};
 use crate::{Expectation, GraphQLTokenKind, ParseError};
 
-/// Spec 2.10 `Value[Const]`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ConstantValue {
     Int(IntegerValue),
@@ -22,27 +21,21 @@ pub enum ConstantValue {
     Object(ObjectValue),
 }
 
-/// Spec 2.10.7 `ListValue[Const]`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ListValue(pub Vec<WithSpan<ConstantValue>>);
 
-/// Spec 2.10.8 `ObjectValue[Const]`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ObjectValue(pub Vec<WithSpan<ObjectField>>);
 
-/// Spec 2.10.8 `ObjectField[Const] : Name : Value[Const]`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ObjectField {
     pub name: WithSpan<ValueKeyNameWrapper>,
     pub value: WithSpan<ConstantValue>,
 }
 
-/// Spec 2.10.1 `IntValue`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct IntegerValue(pub i64);
 
-/// Spec 2.10.2 `FloatValue`. The value is stored as its bits so that the tree
-/// can be `Eq`.
 #[derive(Copy, Clone, PartialEq, Eq)]
 pub struct FloatValue(u64);
 
@@ -62,7 +55,6 @@ impl std::fmt::Debug for FloatValue {
     }
 }
 
-/// Spec 2.10.3 `BooleanValue`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct BooleanValue(pub Boolean);
 
@@ -72,15 +64,12 @@ pub enum Boolean {
     False,
 }
 
-/// Spec 2.10.5 `NullValue`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct NullValue;
 
-/// Spec 2.10.4 `StringValue`. The wrapped value is the decoded string.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct StringLiteralValueWrapper(pub StringLiteralValue);
 
-/// Spec 2.10.6 `EnumValue`.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct EnumLiteralValueWrapper(pub EnumLiteralValue);
 
