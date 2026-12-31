@@ -5,6 +5,7 @@ These rules are for the runtime, the plugins, the extension and the demos, and n
 - No `any`. Use `unknown` and narrow it.
 - Properties are `readonly`. An array is a `ReadonlyArray<T>`. A pair is `readonly [A, B]`.
 - A list of pairs or objects in a signature has a named type, such as `args: ArgumentValues`, and not `args: ReadonlyArray<readonly [name: string, value: unknown]>`.
+- A file has one subject. For example, the store, reading from it, normalizing a response and sending a request are four files.
 - A union of objects has a `kind` in upper camel case, such as `'Loadable'`, and code switches on it.
 - A parameter that is mutated has a name that starts with `mutable`.
 - Code never iterates over the keys of an object. The compiler generates what the code has to visit as a list in advance, such as a normalization AST or the names of the arguments of a field.
