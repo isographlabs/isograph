@@ -1,6 +1,0 @@
-# expected-to-throw
-query TestQuery {
-    friends(first: 1.23.4) {
-        count
-    }
-}

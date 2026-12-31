@@ -1,4 +1,3 @@
-use graphql_syntax::TokenKind;
 use intern::string_key::{Intern, StringKey};
 use logos::Logos;
 use prelude::Postfix;
@@ -7,6 +6,8 @@ use common_lang_types::{
     Diagnostic, DiagnosticResult, Location, Span, TextSource, WithEmbeddedLocation,
     WithLocationPostfix, WithSpan, WithSpanPostfix,
 };
+
+use super::relay_lexer::TokenKind;
 
 pub(crate) struct PeekableLexer<'source> {
     current: WithSpan<TokenKind>,

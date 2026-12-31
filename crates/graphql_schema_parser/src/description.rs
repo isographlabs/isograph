@@ -1,11 +1,10 @@
 use std::collections::VecDeque;
 
 use common_lang_types::{DescriptionValue, WithEmbeddedLocation};
-use graphql_syntax::TokenKind;
 use intern::string_key::Intern;
 use prelude::Postfix;
 
-use super::peekable_lexer::PeekableLexer;
+use super::{peekable_lexer::PeekableLexer, relay_lexer::TokenKind};
 
 pub(crate) fn parse_optional_description(
     tokens: &mut PeekableLexer,

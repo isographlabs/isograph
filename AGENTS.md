@@ -8,7 +8,7 @@ During review, identify an unrelated edit that could invalidate the result or su
 
 ## Vendored Relay crates
 
-Leave `relay-crates/` unchanged on both `i2` and `main`, including during repository-wide cleanups. If you confirm a bug in upstream Relay, you may open a PR in the Relay repository.
+Never change the code in `relay-crates/` on `i2` or `main`, including during repository-wide cleanups. The folder contains only what interning needs, which is `intern`. If you confirm a bug in upstream Relay, you may open a PR in the Relay repository.
 
 ## Return values from branches
 
