@@ -35,7 +35,6 @@ impl zed::Extension for IsographExtension {
     }
 }
 
-/// The value of `lsp.isograph.settings` in the Zed settings.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct IsographSettings {
