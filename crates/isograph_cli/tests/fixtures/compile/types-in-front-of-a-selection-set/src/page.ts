@@ -12,3 +12,4 @@ export const afterAnAlias = iso(`field Root.afterAnAlias => { details: Foo* { pe
 export const afterANestedFn = iso(`field Root.afterANestedFn => { load: fn() => Stay* { pet { name } } }`)(() => null);
 export const twoNames = iso(`field Root.twoNames => Async(*await, *now) { pet { name } }`)(() => null);
 export const sameNameTwice = iso(`field Root.sameNameTwice => Async(*x) Result(*x) { pet { name } }`)(() => null);
+export const underscoreAsName = iso(`field Root.underscoreAsName => Async(*_) Result(*_) { pet { name } }`)(() => null);

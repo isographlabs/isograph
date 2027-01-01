@@ -512,6 +512,14 @@ fn check_types_in_front<TProfile: CompilationProfile>(
         let TypeInFrontForm::Names(names) = form.item.reference() else {
             return;
         };
+        items_that_parsed(names.0.reference())
+            .filter(|introduced| introduced.item.0 == "_")
+            .for_each(|introduced| {
+                report(Diagnostic::new(
+                    "No type can introduce the name `_`. `*_` before a field marks a layer that stays.",
+                    LiteralSpan(introduced.location),
+                ));
+            });
         let Some(names) = every_item(names.0.reference()) else {
             return;
         };
@@ -522,6 +530,9 @@ fn check_types_in_front<TProfile: CompilationProfile>(
             ));
             return;
         };
+        if introduced.item.0 == "_" {
+            return;
+        }
         let end_of_scope = match type_in_front.parent.reference() {
             TypeInFrontParent::Block(block) => match block.inner.selection_set.as_ref() {
                 Ok(selection_set) => selection_set.location.end,

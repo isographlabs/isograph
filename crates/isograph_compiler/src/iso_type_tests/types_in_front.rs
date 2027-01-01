@@ -47,6 +47,17 @@ fn a_type_in_front_of_a_selection_set_introduces_exactly_one_name() {
 }
 
 #[test]
+fn a_type_in_front_of_a_selection_set_cannot_introduce_an_underscore() {
+    assert_eq!(
+        literal_errors("field Pet.PetCard => Async(*_) { name }"),
+        [error(
+            "*_",
+            "No type can introduce the name `_`. `*_` before a field marks a layer that stays."
+        )]
+    );
+}
+
+#[test]
 fn a_name_that_is_introduced_a_second_time_is_an_error_at_the_second_one() {
     for literal in [
         "field Pet.PetCard => Async(*x) Result(^*x^) { name }",
