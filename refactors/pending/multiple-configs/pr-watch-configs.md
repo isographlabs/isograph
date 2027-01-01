@@ -10,7 +10,7 @@ The [upstream CLI](https://github.com/isographlabs/isograph/blob/262ee53df/crate
 
 ## What the editor sends and receives
 
-After the editor sends `initialized`, the proxy sends one `client/registerCapability` request if the editor set `capabilities.workspace.didChangeWatchedFiles.dynamicRegistration` to `true` in `initialize`. The request has these parameters.
+After the editor sends `initialized`, the proxy sends one `client/registerCapability` request if the editor set `capabilities.workspace.didChangeWatchedFiles.dynamicRegistration` to `true` in `initialize`. The proxy uses [`next_proxy_request`](./pr-proxy-refresh.md) for the ID. No server expects the reply, so the ID goes into no connection's map. The request has these parameters.
 
 ```json
 {
@@ -72,21 +72,21 @@ fn config_paths(state: &mut ProxyState, event: ConfigPathsEvent) -> Vec<ProxyEff
 
 - `config_paths` compares the result for each URI with `OpenDocument.config`. Two failed lookups keep the same fallback. A connected daemon whose canonical path stays the same reloads its own config.
 - For each change, `config_paths` saves the current `TextDocumentItem`, calls `close_document` for the old server and calls `open_document` with the saved item and the new result. These functions handle pending requests and diagnostics as on an editor close and open. After `shutdown` no document moves.
-- After the moves, the proxy requests [`workspace/semanticTokens/refresh`](https://microsoft.github.io/language-server-protocol/specifications/lsp/3.17/specification/#semanticTokens_refreshRequest) once for the batch if any document moved and the editor set `capabilities.workspace.semanticTokens.refreshSupport` to `true`. A new daemon receives the resulting token requests after the open. The proxy uses [`next_proxy_request`](./pr-proxy-refresh.md) for registration and refresh. No server expects either reply, so neither ID goes into a connection's map.
+- Each server [arms its diagnostics timer on close and open](../../../crates/isograph_cli/src/adapter.rs#L326-L365). [When the timer fires](../../../crates/isograph_cli/src/state.rs#L322-L329), the server [requests fresh semantic tokens](../../../crates/isograph_cli/src/adapter.rs#L57-L80) if the editor supports the request. The proxy forwards these requests and generates no additional refresh.
 
-The [event model](../../../docs-website/docs/design-docs/event-model.md#outer) describes the reader's new event and when the proxy sends each request. The [editor guide](../../../docs-website/docs/workflow.md#editors) says when the editor picks up config changes and when a file needs to be reopened.
+The [event model](../../../docs-website/docs/design-docs/event-model.md#outer) describes the registration and the reader's new event. The [editor guide](../../../docs-website/docs/workflow.md#editors) says when the editor picks up config changes and when a file needs to be reopened.
 
 ## Example, tests and demo
 
-In [cli.rs](../../../crates/ts_graphql_react_isograph_cli/tests/cli.rs), the editor advertises both capabilities, accepts the registration and opens an empty `model.iso` outside any project. An unsaved edit replaces the buffer with this declaration.
+In [cli.rs](../../../crates/ts_graphql_react_isograph_cli/tests/cli.rs), the editor supports registration and semantic token refresh, accepts the registration and opens an empty `model.iso` outside any project. An unsaved edit replaces the buffer with this declaration.
 
 ```iso
 struct UserId(String)
 ```
 
-The editor asks for the definition of `String` and gets `null`. The test writes `isograph.config.json` beside the file with `{"source_files":["model.iso"]}` and sends a creation notification. The editor answers the refresh request and asks for the same definition. The answer points into `__isograph/sources/built_ins.iso`. The test removes the config and sends a deletion notification. After the refresh the same request returns `null` again. The test restores the config so that `Daemon::drop` can stop the daemon.
+The editor asks for the definition of `String` and gets `null`. The test writes `isograph.config.json` beside the file with `{"source_files":["model.iso"]}` and sends a creation notification followed immediately by the same definition request. The answer points into `__isograph/sources/built_ins.iso`. The test removes the config and sends a deletion notification. The same request returns `null` again. The test restores the config so that `Daemon::drop` can stop the daemon.
 
-Tests of `handle` cover the two capability checks independently and a batch that changes no project. The demo configs stay in place. The CLI test exercises the changes that need a new or deleted config.
+The test waits for each response by ID, answering any interleaved refresh requests by their own IDs. A refresh can come from either server. Tests of `handle` check that a client without dynamic registration gets no registration request and that a move sends no refresh from the proxy. The demo configs stay in place. The CLI test exercises the changes that need a new or deleted config.
 
 ## Checks
 
