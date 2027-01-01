@@ -2,7 +2,7 @@ use super::{FIXTURE, db_with, db_with_fixture, error, fixture_errors};
 use prelude::Postfix;
 
 fn selection_errors(declarations: &str, selection: &str) -> Vec<(String, String)> {
-    let source = format!("iso(`field String.page {{ {selection} }}`)");
+    let source = format!("iso(`field String.page => {{ {selection} }}`)");
     let db = db_with(&[("src/fields.ts", declarations), (FIXTURE, source.as_str())]);
     fixture_errors(db.reference())
 }
@@ -21,8 +21,10 @@ fn assert_mismatch_in_invalid_field(declarations: &str, selection: &str) {
 fn a_type_parameter_constructs_no_value() {
     for value in ["T(1)", "T.Foo", "T<Number>(1)"] {
         let db = db_with_fixture(
-            format!("iso(`field<T> T.use(a: Number)`) iso(`field<T> T.page {{ use({value}) }}`)")
-                .as_str(),
+            format!(
+                "iso(`field<T> T.use(a: Number)`) iso(`field<T> T.page => {{ use({value}) }}`)"
+            )
+            .as_str(),
         );
         assert_eq!(
             fixture_errors(db.reference()),
@@ -54,7 +56,7 @@ fn a_variant_payload_checks_each_element_of_the_expected_array() {
 fn a_variant_that_declares_the_payload_unit_takes_one_value() {
     let db = db_with_fixture(
         "iso(`enum Mode { On(Unit), Off }`) iso(`field Mode.itself(mode: Mode)`) \
-         iso(`field Mode.page(unit: Unit) { \
+         iso(`field Mode.page(unit: Unit) => { \
             a: itself(Mode.On(unit)), b: itself(Mode.Off), c: itself(Mode.On) \
          }`)",
     );

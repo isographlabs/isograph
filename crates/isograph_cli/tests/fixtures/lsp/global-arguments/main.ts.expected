@@ -11,7 +11,7 @@ export const text = iso(`
   field Root.text(value: String)
 `)(f);
 export const page = iso(`
-  field Root.page(first: Number, name: String, cache: Cache @global) {
+  field Root.page(first: Number, name: String, cache: Cache @global) => {
     term(first)
     named: text(name)
     kept: keep(cache)
@@ -22,27 +22,27 @@ export const page = iso(`
   }
 `)(f);
 export const wrong = iso(`
-  field Root.wrong(other: Cache) {
+  field Root.wrong(other: Cache) => {
     passed: term(other, 1)
     missing: term
   }
 `)(f);
 iso(`fn(name: String @global, first: Number) => page(first, name)`);
 export const broken = iso(`
-  field Root.broken(id: Number, cache: Cache @) {
+  field Root.broken(id: Number, cache: Cache @) => {
     kept: keep(id)
     text(cache)
   }
 `)(f);
 export const unknown = iso(`
-  field Root.unknown {
+  field Root.unknown => {
     broken("a", 2, 3)
     short: broken
   }
 `)(f);
 export const partial = iso(`field Root.partial(cache: Cache @global, id: Number 5 @global)`)(f);
 export const unparsed = iso(`
-  field Root.unparsed {
+  field Root.unparsed => {
     partial(1, 2)
     short: partial
   }
@@ -50,7 +50,7 @@ export const unparsed = iso(`
 export const k = iso(`field Root.k(cache: Cache 5 @global, id: Number)`)(f);
 export const e = iso(`field Root.e(id: Number, id: Number 5)`)(f);
 export const both = iso(`
-  field Root.both {
+  field Root.both => {
     k(1)
     e
   }

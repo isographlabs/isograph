@@ -8,7 +8,7 @@ export const text = iso(`
   field Option<String>.text
 `)(read);
 export const view = iso(`
-  field Array<String>.view {
+  field Array<String>.view => {
     head {}
   }
 `)(render);
@@ -16,7 +16,7 @@ export const zip = iso(`
   field<A> Option<A>.with<T>(value: T) to Either<A, T>
 `)(pair);
 export const other = iso(`
-  field<T> Option<T>.other {}
+  field<T> Option<T>.other => {}
 `)(render);
 iso(`
   enum Either<T, E> {

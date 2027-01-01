@@ -215,7 +215,7 @@ mod tests {
     fn a_buffer_is_encoded_until_it_is_removed() {
         let mut db = db_with(&[]);
         let path = source_path("src/a.ts");
-        intern_file(&mut db, path, "iso(`field Query.x { id }`)");
+        intern_file(&mut db, path, "iso(`field Query.x => { id }`)");
         db.set_editor_buffer(client(), path, "iso(`fn() => A`)".to_owned());
         let buffer = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
             .as_ref()
@@ -308,13 +308,13 @@ mod tests {
         intern_file(
             &mut db,
             path,
-            "iso(`field Query.Home to User { viewer { name }, unknown }`)",
+            "iso(`field Query.Home to User => { viewer { name }, unknown }`)",
         );
         let lsp = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
             .as_ref()
             .expect("the test interned this path");
         assert_eq!(
-            [lsp[3], lsp[7], lsp[9], lsp[11]].map(type_and_modifiers),
+            [lsp[3], lsp[8], lsp[10], lsp[12]].map(type_and_modifiers),
             [
                 (
                     lsp_types::SemanticTokenType::TYPE,
@@ -336,13 +336,13 @@ mod tests {
             client(),
             path,
             isograph_compiler::DocumentLanguage::Markdown,
-            "```ts\niso(`field Query.Home { viewer }`)\n```\n".to_owned(),
+            "```ts\niso(`field Query.Home => { viewer }`)\n```\n".to_owned(),
         );
         let lsp = lsp_semantic_tokens_for_file::<TestProfile>(&db, client(), path)
             .as_ref()
             .expect("the test opened this document");
         assert_eq!(
-            type_and_modifiers(lsp[5]),
+            type_and_modifiers(lsp[6]),
             (lsp_types::SemanticTokenType::TYPE, vec![])
         );
     }

@@ -18,7 +18,7 @@ export const then = iso(`
   field Root.then
 `)(f);
 export const c = iso(`
-  field Root.c {
+  field Root.c => {
     then
   }
 `)(f);

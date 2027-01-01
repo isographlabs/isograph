@@ -1,7 +1,7 @@
 // The query of `loadFriends` has the parameter `skip` of the field around it,
 // the parameter `first` of the `fn` and the ID of the pet.
 export const Page = iso(`
-  field Root.Page(id: String, skip: Number) {
+  field Root.Page(id: String, skip: Number) => {
     match pet(id) {
       Pending => {}
       Ready => match {

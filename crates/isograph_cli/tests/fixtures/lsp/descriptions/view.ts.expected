@@ -8,7 +8,7 @@ export const avatar = iso(`
   ) @description("A square picture.")
 `)(read);
 export const page = iso(`
-  field String.page(width: Number @description("The width of the page.")) {
+  field String.page(width: Number @description("The width of the page.")) => {
     years(Range { from: 1, until: 2 })
     avatar(width, Shape { side: true })
   }
@@ -20,7 +20,7 @@ const load = iso(`
   fn(width: Number @description("The width of the window.")) => home(width)
 `);
 export const small = iso(`
-  field String.small {
+  field String.small => {
     avatar(5, Shape { side: true })
   }
 `)(read);

@@ -8,7 +8,7 @@ import { EmptyFrame, Frame, PendingFrame } from './Frame';
 export const Card = iso(`
   field Term.Card @description(
     "Selecting the portrait opens that president’s gallery."
-  ) {
+  ) => {
     president {
       match fetch {
         Pending => {}

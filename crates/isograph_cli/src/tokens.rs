@@ -97,7 +97,7 @@ mod tests {
 
     #[test]
     fn a_literal_with_a_syntax_error_has_tokens_at_utf16_offsets() {
-        let text = "'🐈'; iso(`field Pet.name { … }`)";
+        let text = "'🐈'; iso(`field Pet.name => { … }`)";
         let units = text.encode_utf16().collect::<Vec<_>>();
         let tokens = tokens::<TypeScriptHostLanguage>(Path::new("a.tsx"), text);
         let texts = tokens.iter().map(|token| {
@@ -109,6 +109,7 @@ mod tests {
             ("Pet", "type"),
             (".", "operator"),
             ("name", "property"),
+            ("=>", "operator"),
             ("{", "operator"),
             ("…", "comment"),
             ("}", "operator"),

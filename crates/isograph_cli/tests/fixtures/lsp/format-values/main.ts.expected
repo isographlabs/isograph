@@ -46,37 +46,37 @@ export const log = iso(`
   field Root.log(text: String, count: Number, urgent: Boolean)
 `)(read);
 export const records = iso(`
-  field Root.records {
+  field Root.records => {
     move(Point { x: 1, y: -2.5e3 })
     clear(Nothing {})
   }
 `)(read);
 export const wrapped = iso(`
-  field Root.wrapped {
+  field Root.wrapped => {
     find(Id("a, b { c }"))
     log("(", 0, true)
   }
 `)(read);
 export const variants = iso(`
-  field Root.variants {
+  field Root.variants => {
     show(Shape.Dot)
     show2: show(Shape.Circle(Point { x: 1, y: 2 }))
   }
 `)(read);
 export const arrays = iso(`
-  field Root.arrays {
+  field Root.arrays => {
     add([])
     rows: add([[1, 2], [], [3]])
   }
 `)(read);
 export const lines = iso(`
-  field Root.lines {
+  field Root.lines => {
     move(Point { x: 1, y: 2 })
     add([[1], [2]])
   }
 `)(read);
 export const longArguments = iso(`
-  field Root.longArguments {
+  field Root.longArguments => {
     log(
       "This text and the arguments after it do not fit on one line."
       1000
@@ -85,7 +85,7 @@ export const longArguments = iso(`
   }
 `)(read);
 export const longRecord = iso(`
-  field Root.longRecord {
+  field Root.longRecord => {
     draw(
       Line {
         from: Point { x: 1000, y: 2000 }
@@ -96,7 +96,7 @@ export const longRecord = iso(`
   }
 `)(read);
 export const longNestedRecord = iso(`
-  field Root.longNestedRecord {
+  field Root.longNestedRecord => {
     draw(
       Line {
         from: Point {
@@ -110,7 +110,7 @@ export const longNestedRecord = iso(`
   }
 `)(read);
 export const longArray = iso(`
-  field Root.longArray {
+  field Root.longArray => {
     add(
       [
         [1000000, 2000000, 3000000]
@@ -121,7 +121,7 @@ export const longArray = iso(`
   }
 `)(read);
 export const longVariant = iso(`
-  field Root.longVariant {
+  field Root.longVariant => {
     show(
       Shape.Polygon(
         [
@@ -134,7 +134,7 @@ export const longVariant = iso(`
   }
 `)(read);
 export const variables = iso(`
-  field Root.variables(point: Point, shapes: Array<Shape>) {
+  field Root.variables(point: Point, shapes: Array<Shape>) => {
     move(point)
   }
 `)(read);

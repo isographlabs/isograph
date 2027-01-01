@@ -15,5 +15,5 @@ export const load = iso(`
 `);
 export const Card = iso(`
   // Not allowed
-  field User.Card { name }
+  field User.Card => { name }
 `)(a);

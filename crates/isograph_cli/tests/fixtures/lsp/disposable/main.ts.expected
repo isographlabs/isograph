@@ -4,7 +4,7 @@ export const ticker = iso(`
   )
 `)(subscribe);
 export const price = iso(`
-  field Root.price @disposable {
+  field Root.price @disposable => {
     ticker
   }
 `)(render);

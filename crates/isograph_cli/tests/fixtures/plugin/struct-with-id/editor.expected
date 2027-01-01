@@ -4,13 +4,13 @@ src/page.ts:02:32 Pet
 src/page.ts:02:36 Card
   field **Pet.Card**
   defined at <project>/src/page.ts:2:36
-src/page.ts:02:43 id
+src/page.ts:02:46 id
   field **Pet.id**: **PetId**
   defined at <project>/a.ts:2:19
-src/page.ts:02:47 name
+src/page.ts:02:50 name
   field **Pet.name**: **String**
   defined at <project>/a.ts:2:34
-src/page.ts:02:53 greet
+src/page.ts:02:56 greet
   field **Pet.greet**
   defined at <project>/a.ts:9:37
 src/page.ts:04:09 Root

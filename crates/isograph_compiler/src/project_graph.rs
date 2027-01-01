@@ -400,10 +400,10 @@ mod tests {
     fn the_graph_has_the_selection_sets_that_a_fn_reaches() {
         let db = project(&[
             "struct User { id: String }",
-            "field User.name to String { id }",
-            "field User.unused { id }",
+            "field User.name to String => { id }",
+            "field User.unused => { id }",
             "field Root.user to User",
-            "field Root.Page { user { name, missing { id } } }",
+            "field Root.Page => { user { name, missing { id } } }",
             "fn() => Page",
         ]);
         assert_eq!(
@@ -444,7 +444,7 @@ mod tests {
     fn a_field_that_selects_itself_is_in_the_graph_once() {
         let db = project(&[
             "field Root.next to Option<Root>",
-            "field Root.Lineage { next { when Some { Lineage } } }",
+            "field Root.Lineage => { next { when Some { Lineage } } }",
             "fn() => Lineage",
         ]);
         assert_eq!(

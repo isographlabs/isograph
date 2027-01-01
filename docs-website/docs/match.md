@@ -20,7 +20,7 @@ import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const StayNote = iso(`
-  field Pet.StayNote {
+  field Pet.StayNote => {
     name
     match stay {
       AtHome => {}
@@ -67,7 +67,7 @@ import { iso } from '../__isograph/iso';
 import type { Option, Stay } from '../__isograph/types';
 
 export const nextStay = iso(`
-  field Pet.nextStay to Option<Stay> {
+  field Pet.nextStay to Option<Stay> => {
     stay
   }
 `)(({ data }) =>
@@ -82,7 +82,7 @@ export const nextStay = iso(`
 );
 
 export const plan = iso(`
-  field Pet.plan {
+  field Pet.plan => {
     match nextStay {
       None => {}
       Some => match {
@@ -115,7 +115,7 @@ export const plan = iso(`
 import { iso } from '../__isograph/iso';
 
 export const isBoarding = iso(`
-  field Pet.isBoarding {
+  field Pet.isBoarding => {
     match stay {
       Boarding => {}
       _ => {}
@@ -137,7 +137,7 @@ import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const CallOwner = iso(`
-  field Pet.CallOwner {
+  field Pet.CallOwner => {
     owner {
       when Some {
         name

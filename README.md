@@ -14,7 +14,7 @@ This is a React component that shows the photo of a pet:
 
 ```tsx
 export const Avatar = iso(`
-  field Pet.Avatar {
+  field Pet.Avatar => {
     name
     photoUrl
   }
@@ -32,7 +32,7 @@ Another component selects `Avatar` like any other field of a pet:
 
 ```tsx
 export const PetCard = iso(`
-  field Pet.PetCard {
+  field Pet.PetCard => {
     Avatar
     name
   }

@@ -37,7 +37,7 @@ mod tests {
 
     #[test]
     fn each_surplus_diagnostic_carries_the_same_edit_for_all_extra_arguments() {
-        let page = "iso(`field String.page { take(true, [2, 3], 4) }`)";
+        let page = "iso(`field String.page => { take(true, [2, 3], 4) }`)";
         let db = db_with(&[
             ("src/take.ts", "iso(`field String.take(n: Number)`)"),
             ("src/page.ts", page),
@@ -66,7 +66,7 @@ mod tests {
 
     #[test]
     fn a_list_that_a_field_does_not_accept_is_removed_also_when_an_argument_did_not_parse() {
-        let page = "iso(`field String.page { take(1 2) }`)";
+        let page = "iso(`field String.page => { take(1 2) }`)";
         let db = db_with(&[
             ("src/take.ts", "iso(`field String.take`)"),
             ("src/page.ts", page),
@@ -92,7 +92,10 @@ mod tests {
                 "src/take.ts",
                 "iso(`field String.take(n: Array<Number, m: Number>)`)",
             ),
-            ("src/page.ts", "iso(`field String.page { take([1], 2) }`)"),
+            (
+                "src/page.ts",
+                "iso(`field String.page => { take([1], 2) }`)",
+            ),
         ]);
         let literal = LiteralId {
             client: CLIENT,

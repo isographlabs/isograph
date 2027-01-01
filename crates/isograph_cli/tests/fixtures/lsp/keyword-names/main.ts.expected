@@ -5,7 +5,7 @@ export const to = iso(`
   field String.to
 `)(read);
 export const match = iso(`
-  field String.match {
+  field String.match => {
     as
     to
   }

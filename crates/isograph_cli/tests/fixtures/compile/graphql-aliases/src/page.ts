@@ -1,12 +1,12 @@
 // Each kind of selection has an alias. The query does not have it.
 export const PetCard = iso(`
-  field Pet.PetCard {
+  field Pet.PetCard => {
     petName: name
   }
 `)(({ data }) => data);
 
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     total: count
     one: pet("1") {
       ready: when Ready {

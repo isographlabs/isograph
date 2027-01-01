@@ -17,7 +17,7 @@ use prelude::Postfix;
 #[test]
 fn each_match_arm_checks_its_own_aliases_and_directives() {
     let db = db_with_fixture(
-        "iso(`field String.x`) iso(`enum E { A(String), B(E) }`) iso(`field String.e to E`) iso(`field String.page { match e { B => match { A => { x, x } }, _ => { x @bad } } }`)",
+        "iso(`field String.x`) iso(`enum E { A(String), B(E) }`) iso(`field String.e to E`) iso(`field String.page => { match e { B => match { A => { x, x } }, _ => { x @bad } } }`)",
     );
     let errors = fixture_errors(db.reference());
     assert!(errors.contains(&error(
@@ -60,7 +60,7 @@ fn a_variant_requires_an_enum_parent() {
         ),
     ] {
         let db = db_with_fixture(
-            format!("iso(`{declaration}`) iso(`{field}.page {{ when Some {{}} }}`)").as_str(),
+            format!("iso(`{declaration}`) iso(`{field}.page => {{ when Some {{}} }}`)").as_str(),
         );
         assert_eq!(fixture_errors(db.reference()), [error("Some", message)]);
     }
@@ -114,7 +114,7 @@ fn an_enum_error_says_which_field_or_payload_has_the_type() {
             format!(
                 "iso(`struct Name(String)`) iso(`entity User`) iso(`enum Either<T, E> {{ Ok(T), Err(E) }}`) \
                  iso(`field<T> T.itself to T`) \
-                 iso(`field<T> T.choice to {target}`) iso(`field<T> T.page {{ {body} }}`)"
+                 iso(`field<T> T.choice to {target}`) iso(`field<T> T.page => {{ {body} }}`)"
             )
             .as_str(),
         );
@@ -124,7 +124,7 @@ fn an_enum_error_says_which_field_or_payload_has_the_type() {
 
 #[test]
 fn an_unknown_variant_is_reported_on_the_name_even_with_an_alias() {
-    let db = db_with_fixture("iso(`field Option<String>.page { absent: when Empty {} }`)");
+    let db = db_with_fixture("iso(`field Option<String>.page => { absent: when Empty {} }`)");
     assert_eq!(
         fixture_errors(db.reference()),
         [error(
@@ -136,7 +136,7 @@ fn an_unknown_variant_is_reported_on_the_name_even_with_an_alias() {
 
 #[test]
 fn an_incomplete_enum_cannot_rule_out_a_variant() {
-    let db = db_with_fixture("iso(`enum Mode { 5 }`) iso(`field Mode.page { when Off {} }`)");
+    let db = db_with_fixture("iso(`enum Mode { 5 }`) iso(`field Mode.page => { when Off {} }`)");
     assert!(fixture_errors(db.reference()).is_empty());
 }
 
@@ -145,7 +145,7 @@ fn ok_rejects_a_field_of_the_error_type() {
     let db = db_with_fixture(
         "iso(`entity User`) iso(`entity Error`) iso(`field Error.message`) \
          iso(`enum Either<T, E> { Ok(T), Err(E) }`) \
-         iso(`field Either<User, Error>.page { when Ok { message } }`)",
+         iso(`field Either<User, Error>.page => { when Ok { message } }`)",
     );
     assert_eq!(
         fixture_errors(db.reference()),
@@ -157,7 +157,7 @@ fn ok_rejects_a_field_of_the_error_type() {
 fn a_variant_without_a_payload_selects_the_fields_of_unit() {
     let db = db_with_fixture(
         "iso(`field Unit.EmptyState`) iso(`field<T> T.describe`) \
-         iso(`enum Mode { Off }`) iso(`field Mode.page { when Off { EmptyState, describe, name } }`)",
+         iso(`enum Mode { Off }`) iso(`field Mode.page => { when Off { EmptyState, describe, name } }`)",
     );
     assert_eq!(
         fixture_errors(db.reference()),
@@ -167,7 +167,7 @@ fn a_variant_without_a_payload_selects_the_fields_of_unit() {
 
 #[test]
 fn a_variant_and_a_field_share_the_response_namespace() {
-    let source = "iso(`field Option<String>.name`) iso(`field Option<String>.page { Some: name, when Some {}, Some: {} }`)";
+    let source = "iso(`field Option<String>.name`) iso(`field Option<String>.page => { Some: name, when Some {}, Some: {} }`)";
     let db = db_with_fixture(source);
     assert_eq!(
         fixture_errors(db.reference()),
@@ -189,7 +189,7 @@ fn a_variant_and_a_field_share_the_response_namespace() {
 #[test]
 fn each_set_reports_its_duplicates_before_checks_on_its_selections() {
     let db = db_with_fixture(
-        "iso(`field String.name`) iso(`field Option<String>.page {
+        "iso(`field String.name`) iso(`field Option<String>.page => {
             outer: when Some @first { outer: name, inner: name, 1, inner: name @second }
             outer: when None {}
         }`)",
@@ -217,7 +217,7 @@ fn each_set_reports_its_duplicates_before_checks_on_its_selections() {
 #[test]
 fn a_distinct_variant_alias_frees_the_variant_name_for_a_field() {
     let db = db_with_fixture(
-        "iso(`field Option<String>.name`) iso(`field Option<String>.page { Some: name, item: when Some {} }`)",
+        "iso(`field Option<String>.name`) iso(`field Option<String>.page => { Some: name, item: when Some {} }`)",
     );
     assert_eq!(fixture_errors(db.reference()), vec![]);
 }
@@ -249,7 +249,7 @@ fn a_partial_overlap_is_an_error() {
 fn a_message_names_a_field_with_the_type_parameters_that_its_declaration_writes() {
     for (literals, expected) in [
         (
-            "iso(`field<T> Option<T>.a<U>(v: U) { a<Array<U>>([v]) }`)",
+            "iso(`field<T> Option<T>.a<U>(v: U) => { a<Array<U>>([v]) }`)",
             [
                 error(
                     "a",
@@ -274,7 +274,7 @@ fn a_message_names_a_field_with_the_type_parameters_that_its_declaration_writes(
             )],
         ),
         (
-            "iso(`field<T> Option<T>.a { a }`) iso(`field<U> Option<U>.a { a }`)",
+            "iso(`field<T> Option<T>.a => { a }`) iso(`field<U> Option<U>.a => { a }`)",
             &[
                 error(
                     "a",
@@ -288,11 +288,11 @@ fn a_message_names_a_field_with_the_type_parameters_that_its_declaration_writes(
             ],
         ),
         (
-            "iso(`field<T> Option<T>.a(v: Number)`) iso(`field Option<String>.b { a }`)",
+            "iso(`field<T> Option<T>.a(v: Number)`) iso(`field Option<String>.b => { a }`)",
             &[error("a", "Missing argument `v` for `Option<T>.a`.")],
         ),
         (
-            "iso(`field<T> Option<T>.a`) iso(`field Option<String>.b { a(1) { b } }`)",
+            "iso(`field<T> Option<T>.a`) iso(`field Option<String>.b => { a(1) { b } }`)",
             &[
                 error(
                     "1",
@@ -321,7 +321,7 @@ fn a_rejected_overlap_does_not_hide_a_later_disjoint_field() {
          iso(`field Array<String>.first to String`) \
          iso(`field String.length`) \
          iso(`field Root.strings to Array<String>`) \
-         iso(`field Root.page { strings { first { length } } }`)",
+         iso(`field Root.page => { strings { first { length } } }`)",
     );
     assert_eq!(
         fixture_errors(db.reference()),
@@ -346,8 +346,8 @@ fn a_rejected_field_on_a_type_parameter_does_not_exclude_a_field_on_another_enti
 #[test]
 fn a_repeated_type_parameter_of_a_field_counts_once() {
     for fixture in [
-        "iso(`field Root.get<T, T>(value: T)`) iso(`field Root.page { get<Number>(1) }`)",
-        "iso(`field<T> Option<T>.get<T>(value: T)`) iso(`field Option<Number>.page { get(1) }`)",
+        "iso(`field Root.get<T, T>(value: T)`) iso(`field Root.page => { get<Number>(1) }`)",
+        "iso(`field<T> Option<T>.get<T>(value: T)`) iso(`field Option<Number>.page => { get(1) }`)",
     ] {
         let db = db_with_fixture(fixture);
         assert_eq!(
@@ -374,7 +374,7 @@ fn a_field_parameter_is_out_of_scope_in_the_parent() {
 fn a_selection_checks_its_argument_and_resolves_children_with_the_substituted_target() {
     let db = db_with_fixture(
         "iso(`field<T> Array<T>.get<U>(key: U) to T`) \
-         iso(`field Array<Number>.page { get<String>(1) { missing } }`)",
+         iso(`field Array<Number>.page => { get<String>(1) { missing } }`)",
     );
     assert_eq!(
         fixture_errors(db.reference()),
@@ -407,7 +407,7 @@ fn loadable_type_arguments_put_the_inferred_types_first() {
 #[test]
 fn a_duplicate_argument_reports_its_own_type_error_and_takes_a_value() {
     let db = db_with_fixture(
-        "iso(`field String.use(n: Number, n: Missing)`) iso(`field String.page { use(1, 2) }`)",
+        "iso(`field String.use(n: Number, n: Missing)`) iso(`field String.page => { use(1, 2) }`)",
     );
     assert_eq!(
         fixture_errors(db.reference()),
@@ -421,7 +421,7 @@ fn a_duplicate_argument_reports_its_own_type_error_and_takes_a_value() {
 #[test]
 fn a_field_that_is_defined_again_checks_its_selections_with_its_own_arguments() {
     let db = db_with_fixture(
-        "iso(`field Root.take(n: Number)`) iso(`field Root.page(x: Number)`) iso(`field Root.page(y: Number) { a: take(y), b: take(x) }`)",
+        "iso(`field Root.take(n: Number)`) iso(`field Root.page(x: Number)`) iso(`field Root.page(y: Number) => { a: take(y), b: take(x) }`)",
     );
     assert_eq!(
         fixture_errors(db.reference()),
@@ -457,7 +457,7 @@ fn a_selection_is_an_error_unless_a_field_with_a_broken_parent_can_match_the_rec
         ),
     ] {
         let declarations = format!("iso(`entity Pet<T>`) iso(`entity User`) {fields}");
-        let page = "iso(`field Pet<String>.page { name }`)";
+        let page = "iso(`field Pet<String>.page => { name }`)";
         let db = db_with(&[("src/fields.ts", declarations.as_str()), (FIXTURE, page)]);
         assert_eq!(
             fixture_errors(db.reference())
@@ -475,11 +475,11 @@ fn a_selection_set_below_a_name_that_is_not_defined_has_no_errors() {
     for selection_set in ["{ e, e }", "{ { e } }", "{ e @first }"] {
         for (literal, broken) in [
             (
-                format!("field Root.page {{ missing {selection_set} }}"),
+                format!("field Root.page => {{ missing {selection_set} }}"),
                 error("missing", "Field `Root.missing` is not defined."),
             ),
             (
-                format!("field Missing.page {selection_set}"),
+                format!("field Missing.page => {selection_set}"),
                 error("Missing", "Entity `Missing` is not defined."),
             ),
         ] {
@@ -521,7 +521,7 @@ fn a_repeated_name_is_an_error_below_each_field_that_is_defined() {
         "n { x, x }",
         "pet { a: { x, x } }",
     ] {
-        let source = format!("iso(`field Root.page {{ {selection} }}`)");
+        let source = format!("iso(`field Root.page => {{ {selection} }}`)");
         let db = db_with(&[
             ("src/definitions.ts", definitions.as_str()),
             (FIXTURE, source.as_str()),
@@ -553,7 +553,7 @@ fn plugin_db(plugins: &str, literals: &[&str]) -> IsographDb<TestProfile> {
 fn a_selection_finds_the_field_of_a_plugin() {
     let db = plugin_db(
         r#"{ "a": [["Root", "silly"], ["T", "generic"]] }"#,
-        &["field Root.Page { silly, generic }"],
+        &["field Root.Page => { silly, generic }"],
     );
     assert_eq!(fixture_errors(db.reference()), []);
 }
@@ -565,7 +565,7 @@ fn a_selection_set_on_a_field_of_a_plugin_reads_its_target() {
         &[
             "entity Name",
             "field Name.x",
-            "field Root.Page { silly { x } }",
+            "field Root.Page => { silly { x } }",
         ],
     );
     assert_eq!(fixture_errors(db.reference()), []);
@@ -578,7 +578,7 @@ fn a_selection_set_on_a_field_of_a_plugin_reads_its_target() {
 fn a_target_of_a_field_of_a_plugin_can_name_the_type_parameter_of_the_parent() {
     let db = plugin_db(
         r#"{ "a": [["T", "same to T"]] }"#,
-        &["field Root.Page { same { missing } }"],
+        &["field Root.Page => { same { missing } }"],
     );
     assert_eq!(
         fixture_errors(db.reference()),
@@ -590,7 +590,7 @@ fn a_target_of_a_field_of_a_plugin_can_name_the_type_parameter_of_the_parent() {
 fn a_selection_set_on_a_field_with_an_invalid_target_has_no_error() {
     let db = plugin_db(
         r#"{ "a": [["Root", "silly to Edge"]] }"#,
-        &["entity Edge<T>", "field Root.Page { silly { node } }"],
+        &["entity Edge<T>", "field Root.Page => { silly { node } }"],
     );
     assert_eq!(fixture_errors(db.reference()), []);
 }
@@ -658,23 +658,23 @@ fn an_error_that_a_plugin_returns_is_at_the_plugin_in_the_config_once() {
     for (definitions, page) in [
         (
             r#"["Pet", "error: No."]"#,
-            "field Root.Page(pet: Pet) { loud }",
+            "field Root.Page(pet: Pet) => { loud }",
         ),
         (
             r#"["Pet", "error: No."], ["Root", "pet to Pet"]"#,
-            "field Root.Page { pet { name }, loud }",
+            "field Root.Page => { pet { name }, loud }",
         ),
         (
             r#"["Root.silly", "error: No."], ["Root.pet", "error: No."]"#,
-            "field Root.Page { silly, pet, loud }",
+            "field Root.Page => { silly, pet, loud }",
         ),
         (
             r#"["entity_names", "error: No."], ["Pet", "error: No."]"#,
-            "field Root.Page(pet: Pet) { loud }",
+            "field Root.Page(pet: Pet) => { loud }",
         ),
         (
             r#"["Root.field_names", "error: No."], ["Root.silly", "error: No."]"#,
-            "field Root.Page { silly, loud }",
+            "field Root.Page => { silly, loud }",
         ),
     ] {
         let plugins = format!(r#"{{ "a": ^[{definitions}, ["Root", "loud"]]^ }}"#);
@@ -692,8 +692,8 @@ fn an_error_that_a_plugin_returns_is_at_the_plugin_in_the_config_once() {
 #[test]
 fn an_error_of_additions_is_reported_unless_the_fn_reaches_another_error() {
     for (page, expected) in [
-        ("field Root.Page { x: fn() => Page }", ["No."].as_slice()),
-        ("field Root.Page { Page }", &[]),
+        ("field Root.Page => { x: fn() => Page }", ["No."].as_slice()),
+        ("field Root.Page => { Page }", &[]),
     ] {
         let config = config_with(r#"{ "a": [["additions", "unlisted error: No."]] }"#);
         let source = file(&[page, "fn() => Page"]);
@@ -709,7 +709,7 @@ fn an_error_of_additions_is_reported_unless_the_fn_reaches_another_error() {
 fn a_use_of_a_name_in_no_list_shows_the_error_of_the_plugin() {
     let db = plugin_db(
         r#"{ "a": [["Pet", "unlisted error: No pet."], ["Root.silly", "unlisted error: No silly."]] }"#,
-        &["field Root.Page(pet: Pet) { silly }"],
+        &["field Root.Page(pet: Pet) => { silly }"],
     );
     assert_eq!(
         fixture_errors(db.reference()),
@@ -726,7 +726,7 @@ fn a_selection_on_an_entity_in_no_list_shows_the_error_of_the_field() {
             ["Pet", "struct name: String"],
             ["Pet.silly", "error: No silly."]
         ] }"#,
-        &["field Pet.Card { silly }"],
+        &["field Pet.Card => { silly }"],
     );
     assert_eq!(
         fixture_errors(db.reference()),
@@ -755,7 +755,7 @@ fn a_selection_passes_its_arguments_to_the_field_of_a_plugin() {
             )],
         ),
     ] {
-        let page = format!("field Edge<Number>.Page {{ {selection} }}");
+        let page = format!("field Edge<Number>.Page => {{ {selection} }}");
         let db = plugin_db(plugins, &["entity Edge<T>", page.as_str()]);
         assert_eq!(fixture_errors(db.reference()), errors, "{selection}");
     }
@@ -774,7 +774,7 @@ fn a_field_of_a_plugin_can_have_type_parameters_of_its_own() {
             error("\"a\"", "A value of type `String` does not fit `Number`."),
         ),
     ] {
-        let page = format!("field Root.Page {{ {selection} }}");
+        let page = format!("field Root.Page => {{ {selection} }}");
         let db = plugin_db(plugins, &[page.as_str()]);
         assert_eq!(
             fixture_errors(db.reference()).first(),
@@ -797,7 +797,7 @@ fn a_field_of_a_plugin_can_be_disposable() {
 fn a_quick_fix_removes_an_extra_argument_of_the_field_of_a_plugin() {
     let db = plugin_db(
         r#"{ "a": [["Root", "silly"]] }"#,
-        &["field Root.Page { silly(1) }"],
+        &["field Root.Page => { silly(1) }"],
     );
     let errors =
         iso_literal_validation_errors_in_file(db.reference(), CLIENT, source_path(FIXTURE));
@@ -841,7 +841,7 @@ fn a_selection_checks_the_members_and_the_variants_of_an_entity_of_a_plugin() {
         ] }"#,
         &[
             "field Pet.nick",
-            "field Pet.Card(other: Pet) { name, nick, a, toys { wants, b }, mood { when Hungry { wants, c }, when D {} } }",
+            "field Pet.Card(other: Pet) => { name, nick, a, toys { wants, b }, mood { when Hungry { wants, c }, when D {} } }",
         ],
     );
     assert_eq!(
@@ -861,7 +861,7 @@ fn a_value_of_an_entity_of_a_plugin_is_checked() {
         r#"{ "a": [["Food", "struct wants: String"], ["Mood", "enum Happy, Hungry: Food"]] }"#,
         &[
             "field Root.feed(mood: Mood)",
-            "field Root.Page { a: feed(Mood.Happy), b: feed(Mood.Hungry(Food { wants: 1 })) }",
+            "field Root.Page => { a: feed(Mood.Happy), b: feed(Mood.Hungry(Food { wants: 1 })) }",
         ],
     );
     assert_eq!(
@@ -879,8 +879,8 @@ fn a_plugin_can_define_a_wrapper_and_a_type_with_a_type_parameter() {
         r#"{ "a": [["Name", "wrapper String"], ["Pair", "<T> struct first: T"]] }"#,
         &[
             "field Root.greet(name: Name)",
-            "field Root.Page { greet(Name(1)) }",
-            "field Pair<Name>.Card { first { missing } }",
+            "field Root.Page => { greet(Name(1)) }",
+            "field Pair<Name>.Card => { first { missing } }",
         ],
     );
     assert_eq!(
@@ -1048,7 +1048,7 @@ fn fields_of_plugins_without_a_common_record_do_not_conflict() {
 fn a_selection_of_a_field_that_two_plugins_define_has_no_error() {
     let db = plugin_db(
         r#"{ "a": [["Root", "silly"]], "b": [["Root", "silly"]] }"#,
-        &["field Root.Page { silly }"],
+        &["field Root.Page => { silly }"],
     );
     assert_eq!(fixture_errors(db.reference()), []);
 }
@@ -1057,7 +1057,7 @@ fn a_selection_of_a_field_that_two_plugins_define_has_no_error() {
 fn a_field_or_a_type_is_not_undefined_while_the_config_of_a_plugin_has_an_error() {
     let literals = file(&[
         "field Root.feed(food: Food, text: String)",
-        "field Root.Page(food: Food) { silly, feed($food, Text(1)) }",
+        "field Root.Page(food: Food) => { silly, feed($food, Text(1)) }",
     ]);
     for config in [config_with(r#"{ "a": 1 }"#), "{}".to_owned()] {
         let db = db_with_plugins(config.as_str(), &[(FIXTURE, literals.as_str())]);

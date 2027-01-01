@@ -3,7 +3,7 @@ export const user = iso(`
 `)(() => null);
 const   notIso  =  'stays as it is';
 export const page = iso(`
-  field Root.page {
+  field Root.page => {
     user {
       id
     }

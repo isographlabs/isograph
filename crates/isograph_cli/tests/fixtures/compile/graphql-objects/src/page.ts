@@ -1,7 +1,7 @@
 // The page shows the `id` and the `name` of the pets of a field in each form
 // that the plugin supports: `T!`, `T` and `[T!]!`.
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     match pet {
       Pending => {}
       Ready => match {

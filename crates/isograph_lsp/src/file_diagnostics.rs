@@ -166,7 +166,7 @@ mod tests {
         );
         db.insert_disk_file(
             page,
-            "export const Page = iso(`field Root.Page {\n  user(missing)\n}`)(() => null)"
+            "export const Page = iso(`field Root.Page => {\n  user(missing)\n}`)(() => null)"
                 .to_owned(),
         );
         let diagnostics = lsp_diagnostics_for_file(&db, client(), page)
@@ -227,7 +227,7 @@ mod tests {
     #[test]
     fn a_stray_close_parenthesis_is_reported_as_unexpected_close_parenthesis() {
         let diagnostics = diagnostics_of(
-            "export const x = iso(`field Pet.x { id ) }`)(() => 1); export const Pet = iso(`entity Pet`)(); export const id = iso(`field Pet.id`)(() => 1)",
+            "export const x = iso(`field Pet.x => { id ) }`)(() => 1); export const Pet = iso(`entity Pet`)(); export const id = iso(`field Pet.id`)(() => 1)",
         );
         assert_eq!(
             diagnostics
@@ -239,8 +239,8 @@ mod tests {
         assert_eq!(
             diagnostics[0].range,
             lsp_types::Range::new(
-                lsp_types::Position::new(0, 39),
-                lsp_types::Position::new(0, 40)
+                lsp_types::Position::new(0, 42),
+                lsp_types::Position::new(0, 43)
             )
         );
     }
@@ -263,7 +263,7 @@ mod tests {
 
     #[test]
     fn an_unknown_directive_is_reported_on_its_directive_list() {
-        let contents = "export const Pet = iso(`entity Pet`)(); export const id = iso(`field Pet.id`)(() => 1); export const f = iso(`field Pet.f @component { id }`)(() => 1)";
+        let contents = "export const Pet = iso(`entity Pet`)(); export const id = iso(`field Pet.id`)(() => 1); export const f = iso(`field Pet.f @component => { id }`)(() => 1)";
         let diagnostics = diagnostics_of(contents);
         assert_eq!(diagnostics.len(), 1);
         let start = contents
@@ -426,7 +426,7 @@ mod validation_tests {
     #[test]
     fn an_undefined_parent_entity_is_one_error_on_its_name() {
         assert_eq!(
-            errors_in("iso(`field Ownr.x { a { b }, c }`)", &[]),
+            errors_in("iso(`field Ownr.x => { a { b }, c }`)", &[]),
             (unknown_entity("Ownr"), "Ownr".to_owned()).wrap_vec()
         );
     }
@@ -434,7 +434,7 @@ mod validation_tests {
     #[test]
     fn an_undefined_selection_is_an_error_on_its_field_name_and_stops_its_branch() {
         let errors = errors_in(
-            "iso(`field Owner.x { nope { deeper }, displayName, nickname }`)",
+            "iso(`field Owner.x => { nope { deeper }, displayName, nickname }`)",
             &[],
         );
         assert_unknown_selectables(errors.as_slice(), &["nope", "nickname"]);
@@ -443,10 +443,10 @@ mod validation_tests {
     #[test]
     fn an_aliased_selection_is_checked_by_its_field_name() {
         assert_eq!(
-            errors_in("iso(`field Owner.x { alias: displayName }`)", &[]),
+            errors_in("iso(`field Owner.x => { alias: displayName }`)", &[]),
             vec![]
         );
-        let errors = errors_in("iso(`field Owner.x { alias: nope }`)", &[]);
+        let errors = errors_in("iso(`field Owner.x => { alias: nope }`)", &[]);
         assert_unknown_selectables(errors.as_slice(), &["nope"]);
     }
 
@@ -461,7 +461,7 @@ mod validation_tests {
     fn each_argument_past_the_last_definition_is_an_error_on_that_argument() {
         let fields = ("src/Fields.ts", "iso(`field Owner.whole(x: Number)`)");
         assert_eq!(
-            errors_in("iso(`field Owner.a { whole(1, 2, 3) }`)", &[fields]),
+            errors_in("iso(`field Owner.a => { whole(1, 2, 3) }`)", &[fields]),
             vec![too_many("whole", 1, 3, "2"), too_many("whole", 1, 3, "3")]
         );
     }
@@ -469,7 +469,7 @@ mod validation_tests {
     #[test]
     fn an_argument_to_a_field_without_definitions_is_an_error_on_that_argument() {
         assert_eq!(
-            errors_in("iso(`field Owner.x { displayName(1) }`)", &[]),
+            errors_in("iso(`field Owner.x => { displayName(1) }`)", &[]),
             too_many("displayName", 0, 1, "1").wrap_vec()
         );
     }
@@ -481,19 +481,19 @@ mod validation_tests {
             "iso(`field Owner.whole(x: Number)`) iso(`field Owner.empty()`) iso(`field Owner.partial(x: Number, y Number)`) iso(`field Owner.failed(y Number)`)",
         );
         assert_eq!(
-            errors_in("iso(`field Owner.a { whole(1, 2) }`)", &[fields]),
+            errors_in("iso(`field Owner.a => { whole(1, 2) }`)", &[fields]),
             too_many("whole", 1, 2, "2").wrap_vec()
         );
         assert_eq!(
-            errors_in("iso(`field Owner.a { empty(2) }`)", &[fields]),
+            errors_in("iso(`field Owner.a => { empty(2) }`)", &[fields]),
             too_many("empty", 0, 1, "2").wrap_vec()
         );
         assert_eq!(
-            errors_in("iso(`field Owner.a { partial(1, 2, 3) }`)", &[fields]),
+            errors_in("iso(`field Owner.a => { partial(1, 2, 3) }`)", &[fields]),
             vec![]
         );
         assert_eq!(
-            errors_in("iso(`field Owner.a { failed(2, 3) }`)", &[fields]),
+            errors_in("iso(`field Owner.a => { failed(2, 3) }`)", &[fields]),
             vec![]
         );
     }
@@ -511,17 +511,17 @@ mod validation_tests {
             "iso(`field Owner.both(x: Number, y: Number)`)",
         );
         assert_eq!(
-            errors_in("iso(`field Owner.a { both(1, 2) }`)", &[fields]),
+            errors_in("iso(`field Owner.a => { both(1, 2) }`)", &[fields]),
             vec![]
         );
         assert_eq!(
-            errors_in("iso(`field Owner.a { both(1) }`)", &[fields]),
+            errors_in("iso(`field Owner.a => { both(1) }`)", &[fields]),
             missing("y").wrap_vec()
         );
         for selection in ["both", "both()"] {
             assert_eq!(
                 errors_in(
-                    format!("iso(`field Owner.a {{ {selection} }}`)").as_str(),
+                    format!("iso(`field Owner.a => {{ {selection} }}`)").as_str(),
                     &[fields]
                 ),
                 vec![missing("x"), missing("y")],
@@ -531,7 +531,7 @@ mod validation_tests {
         for selection in ["both(1, : 2)", "both(: 2)"] {
             assert_eq!(
                 errors_in(
-                    format!("iso(`field Owner.a {{ {selection} }}`)").as_str(),
+                    format!("iso(`field Owner.a => {{ {selection} }}`)").as_str(),
                     &[fields]
                 ),
                 vec![],
@@ -592,7 +592,7 @@ mod validation_tests {
 
     fn argument_value_errors(body: &str) -> Vec<(String, String)> {
         errors_in(
-            format!("iso(`field Owner.x {{ {body} }}`)").as_str(),
+            format!("iso(`field Owner.x => {{ {body} }}`)").as_str(),
             &[ARGUMENT_FIELDS],
         )
     }
@@ -612,7 +612,7 @@ mod validation_tests {
 
     #[test]
     fn an_undeclared_variable_has_a_diagnostic_and_its_selection_has_a_hover() {
-        let contents = "export const x = iso(`field Owner.x { limited(missing) }`)(() => 1)";
+        let contents = "export const x = iso(`field Owner.x => { limited(missing) }`)(() => 1)";
         let db = db_with(&[
             ("src/Owner.ts", OWNER),
             ARGUMENT_FIELDS,
@@ -648,7 +648,7 @@ mod validation_tests {
     #[test]
     fn a_selection_set_under_a_field_without_a_target_is_an_error_on_the_set() {
         assert_eq!(
-            errors_in("iso(`field Owner.x { displayName { id } }`)", &[]),
+            errors_in("iso(`field Owner.x => { displayName { id } }`)", &[]),
             (
                 "Field `Owner.displayName` has no target to select into.".to_owned(),
                 "{ id }".to_owned()
@@ -659,9 +659,9 @@ mod validation_tests {
 
     #[test]
     fn a_selection_through_to_selects_on_the_target() {
-        let pet = "iso(`entity Pet`) iso(`field Pet.owner to Owner { id }`) iso(`field Pet.id`)";
+        let pet = "iso(`entity Pet`) iso(`field Pet.owner to Owner => { id }`) iso(`field Pet.id`)";
         let errors = errors_in(
-            "iso(`field Pet.card { owner { displayName, nope } }`)",
+            "iso(`field Pet.card => { owner { displayName, nope } }`)",
             &[("src/Pet.ts", pet)],
         );
         assert_unknown_selectables(errors.as_slice(), &["nope"]);
@@ -669,10 +669,10 @@ mod validation_tests {
 
     #[test]
     fn nothing_is_checked_under_an_undefined_target() {
-        let pet = "iso(`entity Pet`) iso(`field Pet.owner to Ownr { id }`) iso(`field Pet.id`)";
+        let pet = "iso(`entity Pet`) iso(`field Pet.owner to Ownr => { id }`) iso(`field Pet.id`)";
         assert_eq!(
             errors_in(
-                "iso(`field Pet.card { owner { nope }, id }`)",
+                "iso(`field Pet.card => { owner { nope }, id }`)",
                 &[("src/Pet.ts", pet)]
             ),
             vec![]
@@ -911,7 +911,7 @@ mod validation_tests {
                 [("The parameter `n` is not used.", "n")].as_slice(),
             ),
         ] {
-            let contents = format!("iso(`field Root.page(count: Number) {{ {selections} }}`)");
+            let contents = format!("iso(`field Root.page(count: Number) => {{ {selections} }}`)");
             let mut errors = errors_in(
                 contents.as_str(),
                 &[(
@@ -928,7 +928,7 @@ mod validation_tests {
     fn a_loadable_reads_the_record_and_the_type_parameters_around_it() {
         assert_eq!(
             errors_in(
-                "iso(`field<T> Box<T>.page(value: T) { some: fn(other: T) => both<T>(value, other) }`)",
+                "iso(`field<T> Box<T>.page(value: T) => { some: fn(other: T) => both<T>(value, other) }`)",
                 &[(
                     "src/box.ts",
                     "iso(`struct Box<T> { value: T }`) iso(`field<T> Box<T>.both<U>(a: T, b: U)`)",
@@ -942,7 +942,8 @@ mod validation_tests {
     fn a_function_in_a_field_declares_type_parameters() {
         let errors = |selection: &str| {
             errors_in(
-                format!("iso(`field<T> Box<T>.page(value: T) {{ load: {selection} }}`)").as_str(),
+                format!("iso(`field<T> Box<T>.page(value: T) => {{ load: {selection} }}`)")
+                    .as_str(),
                 &[(
                     "src/box.ts",
                     "iso(`struct Box<T> { value: T }`) iso(`field<T> Box<T>.both<U>(a: T, b: U)`)",
@@ -1027,7 +1028,7 @@ mod validation_tests {
         );
     }
 
-    const PAGE: &str = "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.name to User`) iso(`field Root.Page { user { name } }`)";
+    const PAGE: &str = "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.name to User`) iso(`field Root.Page => { user { name } }`)";
 
     #[test]
     fn the_braces_of_a_loadable_are_checked_as_in_a_field() {
@@ -1158,7 +1159,7 @@ mod validation_tests {
             errors_in(
                 [
                     PAGE,
-                    "iso(`field Root.Other { user, user2: user { name { name } } }`)"
+                    "iso(`field Root.Other => { user, user2: user { name { name } } }`)"
                 ]
                 .join(" ")
                 .as_str(),
@@ -1171,7 +1172,7 @@ mod validation_tests {
     #[test]
     fn each_message_names_the_reference() {
         let messages = errors_in(
-            "iso(`field Ownr.a`) iso(`field Owner.b { nope, displayName { id } }`) iso(`entity Owner`)",
+            "iso(`field Ownr.a`) iso(`field Owner.b => { nope, displayName { id } }`) iso(`entity Owner`)",
             &[],
         )
         .into_iter()
@@ -1193,15 +1194,15 @@ mod validation_tests {
         let files = [
             (
                 "src/Owner.ts",
-                "export const Owner = iso(`entity Owner`)()\nexport const displayName = iso(`field Owner.displayName @description(\"How the owner signs.\")`)(() => 1)\nexport const OwnerBadge = iso(`field Owner.OwnerBadge { displayName }`)(() => 1)",
+                "export const Owner = iso(`entity Owner`)()\nexport const displayName = iso(`field Owner.displayName @description(\"How the owner signs.\")`)(() => 1)\nexport const OwnerBadge = iso(`field Owner.OwnerBadge => { displayName }`)(() => 1)",
             ),
             (
                 "src/Pet.ts",
-                "export const Pet = iso(`entity Pet`)()\nexport const id = iso(`field Pet.id`)(() => 1)\nexport const owner = iso(`field Pet.owner to Owner { id }`)(() => 1)",
+                "export const Pet = iso(`entity Pet`)()\nexport const id = iso(`field Pet.id`)(() => 1)\nexport const owner = iso(`field Pet.owner to Owner => { id }`)(() => 1)",
             ),
             (
                 "src/Card.ts",
-                "export const card = iso(`field Pet.card(id: String) { owner { displayName, OwnerBadge }, id }`)(() => 1)",
+                "export const card = iso(`field Pet.card(id: String) => { owner { displayName, OwnerBadge }, id }`)(() => 1)",
             ),
         ];
         let db = db_with(&files);
@@ -1218,7 +1219,7 @@ mod validation_tests {
     fn parse_errors_come_before_validation_errors() {
         let db = db_with(&[(
             "src/a.ts",
-            "export const x = iso(`field Ownr.x { ) }`)(() => 1)",
+            "export const x = iso(`field Ownr.x => { ) }`)(() => 1)",
         )]);
         let messages = lsp_diagnostics_for_file(&db, client(), source_path("src/a.ts"))
             .clone()
@@ -1280,7 +1281,7 @@ mod validation_tests {
     #[test]
     fn a_selection_and_a_fn_accept_no_description() {
         for literal in [
-            r#"field Owner.x { displayName @description("d") }"#,
+            r#"field Owner.x => { displayName @description("d") }"#,
             r#"fn(owner: Owner) => displayName @description("d")"#,
         ] {
             let errors = errors_in(format!("iso(`{literal}`)").as_str(), &[]);
@@ -1421,7 +1422,7 @@ mod validation_tests {
         for literal in [
             "field Owner.avatar(size: Number @foo)",
             "fn(size: Number @foo) => at(size)",
-            "field Root.x { load: fn(size: Number @foo) => at(size) }",
+            "field Root.x => { load: fn(size: Number @foo) => at(size) }",
         ] {
             let errors = errors_in(
                 format!("iso(`{literal}`)").as_str(),
@@ -1456,14 +1457,14 @@ mod validation_tests {
 
     #[test]
     fn each_unknown_directive_on_a_selection_is_an_error() {
-        let errors = errors_in("iso(`field Owner.x { displayName @a @b }`)", &[]);
+        let errors = errors_in("iso(`field Owner.x => { displayName @a @b }`)", &[]);
         assert_eq!(errors.len(), 2);
         assert_eq!(directive_set_texts(&errors), vec!["@a", "@b"]);
     }
 
     #[test]
     fn a_directive_on_a_selection_of_an_undefined_field_is_reported_before_the_unknown_field() {
-        let errors = errors_in("iso(`field Owner.x { missing @loadable }`)", &[]);
+        let errors = errors_in("iso(`field Owner.x => { missing @loadable }`)", &[]);
         assert_eq!(errors.len(), 2);
         assert_eq!(directive_set_texts(&errors[..1]), "@loadable".wrap_vec());
         assert_unknown_selectables(&errors[1..], &["missing"]);
@@ -1471,7 +1472,7 @@ mod validation_tests {
 
     #[test]
     fn an_invalid_directive_list_is_no_parse_error_and_one_validation_error() {
-        let literal = "field Owner.x @updatable { displayName }";
+        let literal = "field Owner.x @updatable => { displayName }";
         assert_eq!(isograph_parser::parse_iso_literal(literal).errors, vec![]);
         let errors = errors_in(&format!("iso(`{literal}`)"), &[]);
         assert_eq!(errors.len(), 1);
@@ -1483,7 +1484,7 @@ mod validation_tests {
     #[test]
     fn disposable_on_a_field_declaration_has_no_error() {
         assert_eq!(
-            errors_in("iso(`field Root.Header @disposable { user }`)", &[ROOT]),
+            errors_in("iso(`field Root.Header @disposable => { user }`)", &[ROOT]),
             vec![]
         );
     }
@@ -1492,7 +1493,7 @@ mod validation_tests {
     fn the_arguments_of_a_directive_are_not_counted_while_one_does_not_parse() {
         for directives in ["@disposable(1, : 2)", "@disposable(: 2)"] {
             let errors = errors_in(
-                format!("iso(`field Root.Header {directives} {{ user }}`)").as_str(),
+                format!("iso(`field Root.Header {directives} => {{ user }}`)").as_str(),
                 &[ROOT],
             );
             assert_eq!(errors, vec![], "{directives}");

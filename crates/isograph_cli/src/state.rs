@@ -1185,7 +1185,7 @@ mod tests {
 
     const HOME_URI: &str = "file:///tmp/proj/src/Home.ts";
     const HOME_DISK: &str = "export const Home = iso(`fn() => HomeRoute`)";
-    const FIELD_X: &str = "iso(`field Root.x{id}`)";
+    const FIELD_X: &str = "iso(`field Root.x=>{id}`)";
     const LOADABLE_A: &str = "iso(`fn() => A`)";
 
     fn lsp_type(token: lsp_types::SemanticToken) -> lsp_types::SemanticTokenType {
@@ -1297,7 +1297,7 @@ mod tests {
         let [edit] = edits.as_slice() else {
             panic!("expected one edit, got {edits:?}");
         };
-        assert_eq!(edit.new_text, "\n  field Root.x {\n    id\n  }\n");
+        assert_eq!(edit.new_text, "\n  field Root.x => {\n    id\n  }\n");
     }
 
     #[test]
@@ -1710,10 +1710,10 @@ mod tests {
         );
     }
 
-    const DECLARED: &str = "iso(`field Pet.x(id: ID) { id }`)";
+    const DECLARED: &str = "iso(`field Pet.x(id: ID) => { id }`)";
     const LOADABLE_X: &str = "iso(`fn() => X`)";
-    const NESTED: &str = "iso(`field Pet.fullName { owner { name } }`)";
-    const ALIASED: &str = "iso(`field Pet.fullName { b: bar }`)";
+    const NESTED: &str = "iso(`field Pet.fullName => { owner { name } }`)";
+    const ALIASED: &str = "iso(`field Pet.fullName => { b: bar }`)";
 
     fn undeclared_schema_name_positions() -> impl Iterator<Item = (&'static str, u32)> {
         [
@@ -1772,9 +1772,9 @@ mod tests {
         }
     }
 
-    const PET_FILE: &str = "iso(`entity Pet`) iso(`field Pet.owner to Pet { id }`)";
-    const FULL_NAME_FILE: &str = "iso(`field Pet.fullName { id }`)";
-    const SELECTING_FILE: &str = "iso(`field Pet.x { owner { fullName } }`)";
+    const PET_FILE: &str = "iso(`entity Pet`) iso(`field Pet.owner to Pet => { id }`)";
+    const FULL_NAME_FILE: &str = "iso(`field Pet.fullName => { id }`)";
+    const SELECTING_FILE: &str = "iso(`field Pet.x => { owner { fullName } }`)";
 
     fn definition_json(file: &str, text: &str, needle: &str) -> serde_json::Value {
         let start = column(text, needle);
@@ -1963,9 +1963,9 @@ mod tests {
         }
     }
 
-    const PET_MULTILINE: &str = "import { iso } from '@iso';\n\nexport const fullName = iso(`\n    field Pet.fullName @foo(123, qux)\n    {\n        id\n    }\n`);\n";
+    const PET_MULTILINE: &str = "import { iso } from '@iso';\n\nexport const fullName = iso(`\n    field Pet.fullName @foo(123, qux)\n    => {\n        id\n    }\n`);\n";
     const PET_ONE_LINE: &str =
-        "export const fullName = iso(`field Pet.fullName @foo(123, qux) { id, name }`);\n";
+        "export const fullName = iso(`field Pet.fullName @foo(123, qux) => { id, name }`);\n";
 
     fn position_of(text: &str, after: &str, needle: &str, nth: usize) -> (u32, u32) {
         let from = text.find(after).expect("the fixture contains `after`");
@@ -2058,7 +2058,7 @@ mod tests {
 
     #[test]
     fn hover_range_on_a_two_byte_character_in_a_string_spans_one_utf16_unit() {
-        let text = "iso(`field Pet.fullName @foo(\"é\") { id }`)";
+        let text = "iso(`field Pet.fullName @foo(\"é\") => { id }`)";
         let e_acute = column(text, "é");
         assert_eq!(
             hover_range_on_disk(text, 0, e_acute),
@@ -2217,7 +2217,7 @@ mod tests {
             highlights_on_disk(trailing, 0, column(trailing, "  `") + 1),
             Vec::new().wrap_some()
         );
-        let comma = "iso(`field Root.x { a, b }`)";
+        let comma = "iso(`field Root.x => { a, b }`)";
         assert_eq!(
             highlights_on_disk(comma, 0, column(comma, ",")),
             Vec::new().wrap_some()
@@ -2685,7 +2685,7 @@ mod tests {
     fn an_editor_buffer_selecting_an_undefined_field_publishes_that_validation_error() {
         let mut state = with_config();
         let (client_1, sender) = diagnostics_client(&mut state);
-        let text = "export const x = iso(`field Root.x { nope }`)(() => null)";
+        let text = "export const x = iso(`field Root.x => { nope }`)(() => null)";
         let armed = handle(&mut state, did_open(client_1, X_URI, text));
         let effects = fire(&mut state, armed);
         let start = text.find("nope").expect("the fixture selects nope") as u32;
@@ -2894,7 +2894,7 @@ mod tests {
 
     fn renamed_in_an_editor() -> (IsographState<TestProfile>, TestClient, Vec<IsographEffect>) {
         let mut state = with_config();
-        let y = "export const b = iso(`field Root.b { a }`)(() => null)";
+        let y = "export const b = iso(`field Root.b => { a }`)(() => null)";
         save_file(&mut state, "/tmp/proj/src/y.ts", y);
         let (client, sender) = diagnostics_client(&mut state);
         handle(&mut state, did_open(client, X_URI, DECLARATION));
@@ -3207,7 +3207,7 @@ mod tests {
             did_open_markdown(
                 client_1,
                 README_URI,
-                "```iso\nfield User.Avatar { name }\n```\n\n```ts\niso(`field User.Badge { name }`)\n```\n",
+                "```iso\nfield User.Avatar => { name }\n```\n\n```ts\niso(`field User.Badge => { name }`)\n```\n",
             ),
         );
         assert!(fire(&mut state, armed).is_empty());
@@ -3379,13 +3379,13 @@ mod tests {
             iso(`field String.parent to Number`);
             iso(`field Number.name`);
             iso(`field String.name`);"#;
-        let page = "/* 𐐀 */ iso (`field String.page { parent { label: name } }`)";
+        let page = "/* 𐐀 */ iso (`field String.page => { parent { label: name } }`)";
         let mut state = with_config();
         save_file(&mut state, "/tmp/proj/src/x.ts", definitions);
         save_file(
             &mut state,
             "/tmp/proj/src/y.ts",
-            "iso(`field String.page { name }`)",
+            "iso(`field String.page => { name }`)",
         );
         let client = live_client(&mut state);
         handle(&mut state, did_open(client.client, Y_URI, page));
@@ -3461,7 +3461,7 @@ mod tests {
 
     #[test]
     fn references_to_a_field_come_from_selections_in_every_file_by_field_name() {
-        let aliasing = "iso(`field Pet.y { owner { n: fullName }, fullName }`)";
+        let aliasing = "iso(`field Pet.y => { owner { n: fullName }, fullName }`)";
         let mut state = with_config();
         save_file(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);
         save_file(&mut state, "/tmp/proj/src/fullName.ts", FULL_NAME_FILE);
@@ -3516,7 +3516,7 @@ mod tests {
 
     #[test]
     fn references_read_the_clients_buffer_and_another_client_reads_disk() {
-        let buffer = "iso(`field Pet.y { fullName }`)";
+        let buffer = "iso(`field Pet.y => { fullName }`)";
         let mut state = with_config();
         save_file(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);
         save_file(&mut state, "/tmp/proj/src/fullName.ts", FULL_NAME_FILE);
@@ -3554,7 +3554,7 @@ mod tests {
 
     #[test]
     fn references_outside_every_literal_are_null_and_without_a_target_are_empty() {
-        let undefined = "iso(`field Pet.z { bogus }`)";
+        let undefined = "iso(`field Pet.z => { bogus }`)";
         let mut state = with_config();
         save_file(&mut state, "/tmp/proj/src/Pet.ts", PET_FILE);
         save_file(&mut state, "/tmp/proj/src/x.ts", undefined);

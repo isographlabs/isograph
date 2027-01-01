@@ -61,7 +61,7 @@ fn error(span: &str, message: &str) -> (String, String) {
 fn a_variable_whose_type_does_not_fit_the_position_it_fills_is_an_error() {
     let errors = |ty: &str| {
         fixture_errors(db_with_fixture(format!(
-            "iso(`field Root.leaf(c: Option<Number>)`) iso(`field Root.Outer(a: {ty}) {{ leaf(a) }}`)"
+            "iso(`field Root.leaf(c: Option<Number>)`) iso(`field Root.Outer(a: {ty}) => {{ leaf(a) }}`)"
         ).as_str()).reference())
     };
     assert_eq!(

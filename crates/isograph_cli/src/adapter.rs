@@ -580,7 +580,7 @@ pub(crate) mod tests {
         format_iso_literals, relative_from_uri, uri_for_path,
     };
 
-    const PRETTY: &str = "export const fullName = iso(`\n  field Pet.fullName(bar: Int, baz: String) {\n    id\n  }\n`);\n";
+    const PRETTY: &str = "export const fullName = iso(`\n  field Pet.fullName(bar: Int, baz: String) => {\n    id\n  }\n`);\n";
 
     fn client() -> ClientId {
         ClientId(1)
@@ -592,7 +592,7 @@ pub(crate) mod tests {
 
     fn source_with_blank_spaces(spaces: usize) -> String {
         format!(
-            "export const fullName = iso(`\n  field Pet.fullName(bar: Int, baz: String) {{\n    id,\n{}\n  }}\n`);\n",
+            "export const fullName = iso(`\n  field Pet.fullName(bar: Int, baz: String) => {{\n    id,\n{}\n  }}\n`);\n",
             " ".repeat(spaces)
         )
     }
@@ -732,10 +732,10 @@ pub(crate) mod tests {
         });
     }
 
-    pub(crate) const TWO_LITERALS: &str = "const a = iso(`field Root.x{id,name}`)(() => 1);\nconst b = 1;\nconst c = iso(`field Root.y{id}`);\nexport default c;\n";
-    pub(crate) const TWO_LITERALS_PRETTY: &str = "const a = iso(`\n  field Root.x {\n    id\n    name\n  }\n`)(() => 1);\nconst b = 1;\nconst c = iso(`\n  field Root.y {\n    id\n  }\n`);\nexport default c;\n";
-    pub(crate) const THREE_LITERALS: &str = "const a = iso(`field Root.x{id,name}`);\nconst b = 1;\nconst c = iso(`field Root.y{id}`);\nfoo(c);\nconst d = iso(`field Root.z{a,b,c}`);\nexport default d;\n";
-    pub(crate) const THREE_LITERALS_PRETTY: &str = "const a = iso(`\n  field Root.x {\n    id\n    name\n  }\n`);\nconst b = 1;\nconst c = iso(`\n  field Root.y {\n    id\n  }\n`);\nfoo(c);\nconst d = iso(`\n  field Root.z {\n    a\n    b\n    c\n  }\n`);\nexport default d;\n";
+    pub(crate) const TWO_LITERALS: &str = "const a = iso(`field Root.x=>{id,name}`)(() => 1);\nconst b = 1;\nconst c = iso(`field Root.y=>{id}`);\nexport default c;\n";
+    pub(crate) const TWO_LITERALS_PRETTY: &str = "const a = iso(`\n  field Root.x => {\n    id\n    name\n  }\n`)(() => 1);\nconst b = 1;\nconst c = iso(`\n  field Root.y => {\n    id\n  }\n`);\nexport default c;\n";
+    pub(crate) const THREE_LITERALS: &str = "const a = iso(`field Root.x=>{id,name}`);\nconst b = 1;\nconst c = iso(`field Root.y=>{id}`);\nfoo(c);\nconst d = iso(`field Root.z=>{a,b,c}`);\nexport default d;\n";
+    pub(crate) const THREE_LITERALS_PRETTY: &str = "const a = iso(`\n  field Root.x => {\n    id\n    name\n  }\n`);\nconst b = 1;\nconst c = iso(`\n  field Root.y => {\n    id\n  }\n`);\nfoo(c);\nconst d = iso(`\n  field Root.z => {\n    a\n    b\n    c\n  }\n`);\nexport default d;\n";
 
     #[test]
     fn two_literals_are_two_edits_of_their_interiors() {
@@ -877,7 +877,7 @@ pub(crate) mod tests {
         );
     }
 
-    const PET: &str = "iso(`\n  field Pet.owner { id }\n`)\n";
+    const PET: &str = "iso(`\n  field Pet.owner => { id }\n`)\n";
 
     fn owner_definition() -> isograph_compiler::DefinitionLocation {
         let start = PET.find("owner").expect("the fixture names owner") as u32;
@@ -940,7 +940,7 @@ pub(crate) mod tests {
         db.insert_disk_file(source_path("a.txt"), "a\nbc".to_owned());
         db.insert_disk_file(
             source_path("src/x.iso"),
-            "field Root.x { silly }".to_owned(),
+            "field Root.x => { silly }".to_owned(),
         );
         let uri = |path: &str| {
             uri_for_path(db.reference(), source_path(path)).expect("the path has a URI")
@@ -948,7 +948,7 @@ pub(crate) mod tests {
         let params = lsp_types::GotoDefinitionParams {
             text_document_position_params: lsp_types::TextDocumentPositionParams::new(
                 lsp_types::TextDocumentIdentifier::new(uri("src/x.iso")),
-                lsp_types::Position::new(0, 15),
+                lsp_types::Position::new(0, 18),
             ),
             work_done_progress_params: Default::default(),
             partial_result_params: Default::default(),

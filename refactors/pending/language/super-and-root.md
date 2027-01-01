@@ -4,7 +4,7 @@
 
 ```text
 // from src/Library.tsx
-field Library.Page {
+field Library.Page => {
   album {
     cover {
       caption
@@ -27,7 +27,7 @@ I propose `on User($self) { Card }`. The word `on` puts `User` in the type names
 
 ```text
 // from src/User.tsx
-field User.Page(self: User) {
+field User.Page(self: User) => {
   photo {
     viaField: User(self) { Card }
     owner: on User($self) { Card }
@@ -76,14 +76,14 @@ In v0, both references stop at the enclosing field declaration. The compiler mus
 
 ```text
 // from src/Album.tsx
-field Album.Page {
+field Album.Page => {
   cover {
     album: $super { title }
     Card
   }
 }
 
-field Photo.Card {
+field Photo.Card => {
   caption
 }
 ```
@@ -108,14 +108,14 @@ Two readers can share the step that constructs `cover` and still mean different 
 
 ```text
 // from src/Library.tsx
-field Library.Page {
+field Library.Page => {
   album {
     cover { $root { title } }
     Card
   }
 }
 
-field Album.Card {
+field Album.Card => {
   cover { $root { title } }
 }
 ```
@@ -132,7 +132,7 @@ For v0 I would allow a reference across an arm boundary only when the same decla
 
 ```text
 // from src/Album.tsx
-field Album.Card {
+field Album.Card => {
   heading: title
   match thumbnail {
     Some => { caption, album: $super { title } }

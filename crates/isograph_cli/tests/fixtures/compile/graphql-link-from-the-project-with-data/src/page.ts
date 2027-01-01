@@ -5,13 +5,13 @@
 import { applyDirectly } from '@isograph/runtime';
 
 export const again = iso(`
-  field Pet.again to Pet {
+  field Pet.again to Pet => {
     name
   }
 `)(({ self }) => applyDirectly({ id: self }));
 
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     pets {
       age
       again {

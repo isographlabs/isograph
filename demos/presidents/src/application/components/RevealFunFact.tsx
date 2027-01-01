@@ -11,7 +11,7 @@ import { log } from '../../log';
 export const RevealFunFact = iso(`
   field President.RevealFunFact @description(
     "Both requests start at the click."
-  ) {
+  ) => {
     loadFacts: fn() => {
       name
       funFact

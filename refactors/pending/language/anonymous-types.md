@@ -35,7 +35,7 @@ The selection in `Term.Nameplate` stays the same, because a `match` arm writes t
 
 ## Where it can stand
 
-The grammar has room everywhere. A type name must start with an uppercase letter, so `struct` and `enum` cannot be type names. After `to struct { … }`, a second `{` starts the selection set.
+The grammar has room everywhere. A type name must start with an uppercase letter, so `struct` and `enum` cannot be type names. After `to struct { … }`, the `=>` stands before the selection set.
 
 - The payload of a variant is the most useful place, because the name of the struct often repeats the name of the variant.
 - A member of a struct is useful for the same reason, as in `pageInfo: PageInfo`. This includes `Array<struct { … }>` and `Option<struct { … }>`.

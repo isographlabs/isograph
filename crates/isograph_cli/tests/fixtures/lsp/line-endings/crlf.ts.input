@@ -1,16 +1,16 @@
 export const g = iso(`field   Root.g`)(run);
 export const h = iso(`
-  field Root.h {
+  field Root.h => {
     g, again: g
   }
 `)(run);
 export const blank = iso(`
-  field Root.blank {
+  field Root.blank => {
 
     g,
   }
 `)(run);
-export const nested = iso(`field Root.nested { set: { g
+export const nested = iso(`field Root.nested => { set: { g
 
 again: g }
 last: g }`)(run);

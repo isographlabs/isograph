@@ -47,7 +47,7 @@ The same holds for a [plugin](../plugins/plugin-api.md). The functions of its tr
 
 ## Errors
 
-- A function returns an error only if a fact that it needs is missing. It does not ask whether the rest of the declaration is correct. In `field User.Avatar(size: Missing) { name }`, only the check of the argument `size` fails.
+- A function returns an error only if a fact that it needs is missing. It does not ask whether the rest of the declaration is correct. In `field User.Avatar(size: Missing) => { name }`, only the check of the argument `size` fails.
 - "Is this name in the list?" has the answer yes as soon as the name is found. The answer no needs a list that parsed completely.
 - `project_errors` asks every question about every file and collects the errors. A new kind of error belongs there. Code that generates files does not check its input, because no file is written while the project has an error.
 

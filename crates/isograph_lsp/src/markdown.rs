@@ -292,10 +292,10 @@ mod tests {
 
     #[test]
     fn an_unclosed_fence_is_a_literal_to_the_end_of_the_document() {
-        let contents = "# A\n\n```iso\nfield User.Avatar {\n  name\n";
+        let contents = "# A\n\n```iso\nfield User.Avatar => {\n  name\n";
         assert_eq!(
             literals_of(contents),
-            literal("field User.Avatar {\n  name", "# A\n\n```iso\n".len()).wrap_vec()
+            literal("field User.Avatar => {\n  name", "# A\n\n```iso\n".len()).wrap_vec()
         );
     }
 
@@ -310,10 +310,10 @@ mod tests {
 
     #[test]
     fn a_crlf_block_is_one_literal_that_keeps_its_carriage_returns() {
-        let contents = "```iso\r\nfield User.Avatar {\r\n  name\r\n}\r\n```\r\n";
+        let contents = "```iso\r\nfield User.Avatar => {\r\n  name\r\n}\r\n```\r\n";
         assert_eq!(
             literals_of(contents),
-            literal("field User.Avatar {\r\n  name\r\n}", "```iso\r\n".len()).wrap_vec()
+            literal("field User.Avatar => {\r\n  name\r\n}", "```iso\r\n".len()).wrap_vec()
         );
     }
 

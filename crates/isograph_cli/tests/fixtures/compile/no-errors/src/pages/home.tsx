@@ -7,7 +7,7 @@ export const president = iso(`
 `)(({ parameters }) => load(parameters.id));
 
 export const HomePage = iso(`
-  field Root.HomePage(id: PresidentId) {
+  field Root.HomePage(id: PresidentId) => {
     president(id) {
       name
     }

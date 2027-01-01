@@ -11,7 +11,7 @@ type VicePresident { id: ID!  name: String!  nickname: String }
 
 ```tsx
 export const VicePresidentPage = iso(`
-  field Root.VicePresidentPage(id: String) {
+  field Root.VicePresidentPage(id: String) => {
     match vicePresident(id) {
       Pending => {}
       Ready => match {
@@ -128,7 +128,7 @@ export const request = sendRequest(
 
 - The step always sends its request. It does not read the store first, and two steps do not share a request.
 - Each link in the text has `id`, because the store needs it for the key.
-- If a component contains itself through a link, such as `field Person.Tree { name, friend { Tree } }`, the query would be infinitely large, and `additions` returns the error ``A query is infinitely large, because the selection set of `Person.friend` contains itself.`` at the name `friend` in the schema. The error does not say which component has to change. It is also an error if the data ends, such as a person whose `friend` is `null`. A nested `fn` in the cycle starts another request, so `friend { load: fn() => Tree }` is no error.
+- If a component contains itself through a link, such as `field Person.Tree => { name, friend { Tree } }`, the query would be infinitely large, and `additions` returns the error ``A query is infinitely large, because the selection set of `Person.friend` contains itself.`` at the name `friend` in the schema. The error does not say which component has to change. It is also an error if the data ends, such as a person whose `friend` is `null`. A nested `fn` in the cycle starts another request, so `friend { load: fn() => Tree }` is no error.
 - Each argument in the text is a variable, also when the author wrote a constant. One value that the schema wants as `ID!` in one place and as `String!` in another is two variables.
 - A field that is selected twice with the same arguments is in the text once. A field with arguments has an alias made of its variables, so the same field can be in the text with other arguments.
 - An `Option` in the variables is sent as its value or as `null`. The compiler generates the conversion of each variable from its type in the schema. For `[Int]`, it is `inputOption(inputList(inputOption((value) => value)))`.
@@ -141,7 +141,7 @@ export const request = sendRequest(
 - If a request fails while another one for the same field is running, and the field has no value, the field is `Result.Err` until the response of the other one arrives.
 - The last response that arrives decides the value of a field. If the response of an older call arrives after the one of a newer call, the store keeps the older value.
 - A nested `fn` has a plan of its own. If this plan constructs a field of the query type, it has a step of its own, which sends a request at each call.
-- A nested `fn` captures the value of a field that the enclosing selection set selects with equal arguments and an equal selection set, so its plan does not construct that field. In `field Root.Page { vicePresidents { name }, refresh: fn() => vicePresidents { name } }`, the plan of `refresh` has no step. A call of `refresh` returns the captured value, sends no request and does not fetch again.
+- A nested `fn` captures the value of a field that the enclosing selection set selects with equal arguments and an equal selection set, so its plan does not construct that field. In `field Root.Page => { vicePresidents { name }, refresh: fn() => vicePresidents { name } }`, the plan of `refresh` has no step. A call of `refresh` returns the captured value, sends no request and does not fetch again.
 
 ### A nested `fn` on an object
 
@@ -153,7 +153,7 @@ type VicePresident implements Node { id: ID!  name: String!  homeState: String! 
 
 ```tsx
 export const RevealHomeState = iso(`
-  field VicePresident.RevealHomeState {
+  field VicePresident.RevealHomeState => {
     name
     loadHomeState: fn() => { name, homeState }
   }
@@ -202,7 +202,7 @@ A page waits forever for a field of the schema that no request contains. The com
 
 These parts do not exist either:
 
-- An end for objects that lead back to themselves through a field that is not from the plugin. In `field Person.Tree { name, neighbor { Tree } }`, if the function of `neighbor` returns the same person, the runtime constructs `Tree` again and again, until the call of the `fn` throws a `RangeError`.
+- An end for objects that lead back to themselves through a field that is not from the plugin. In `field Person.Tree => { name, neighbor { Tree } }`, if the function of `neighbor` returns the same person, the runtime constructs `Tree` again and again, until the call of the `fn` throws a `RangeError`.
 - Fields whose type is an object without an ID, a union, an interface, an enum, a custom scalar, or a list of objects that can be `null` or contain `null`.
 - Garbage collection of the store.
 - Mutations and subscriptions.

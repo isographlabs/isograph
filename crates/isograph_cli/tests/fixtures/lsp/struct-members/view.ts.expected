@@ -8,7 +8,7 @@ export const terms = iso(`
   field Root.terms to Edge<Term>
 `)(read);
 export const card = iso(`
-  field Root.Card {
+  field Root.Card => {
     terms {
       node {
         number
@@ -26,7 +26,7 @@ export const show = iso(`
   field Root.show(who: President)
 `)(print);
 export const page = iso(`
-  field Root.Page {
+  field Root.Page => {
     show(President { name: "Ulysses" })
   }
 `)(render);

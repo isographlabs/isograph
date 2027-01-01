@@ -45,7 +45,7 @@ fn a_mistake_in_a_declaration_is_reported_only_where_it_is_written() {
             "iso(`{declaration}`) iso(`struct Term {{ end: TermEnd }}`) \
              iso(`field TermEnd.label`) iso(`field Root.term to Term`) \
              iso(`field Root.end(end: TermEnd) to TermEnd`) \
-             iso(`field Root.page {{ term, end(TermEnd.Elected) {{ when Elected {{}} }} }}`) \
+             iso(`field Root.page => {{ term, end(TermEnd.Elected) {{ when Elected {{}} }} }}`) \
              iso(`fn() => page`)"
         );
         assert_eq!(mistakes(text.as_str()), [mistake], "{declaration}");
@@ -58,7 +58,7 @@ fn a_key_after_an_unclosed_bracket_is_not_reported_as_undeclared() {
         mistakes(
             "iso(`struct Range { from: Array<Number\n until: Number }`) \
              iso(`field Root.set(range: Range)`) \
-             iso(`field Root.page { set(Range { until: 1 }) }`)"
+             iso(`field Root.page => { set(Range { until: 1 }) }`)"
         ),
         ["<"]
     );
@@ -69,31 +69,31 @@ fn a_name_that_can_be_in_text_that_did_not_parse_is_not_reported_as_missing() {
     for (text, mistake) in [
         (
             "iso(`struct P { a: Number b: Number }`) iso(`field Root.set(p: P)`) \
-             iso(`field Root.page { set(P { a: 1, b: 2 }) }`)",
+             iso(`field Root.page => { set(P { a: 1, b: 2 }) }`)",
             "b",
         ),
         (
             "iso(`struct P { a: Number, b: Number }`) iso(`field Root.set(p: P)`) \
-             iso(`field Root.page { set(P { a: 1 b: 2 }) }`)",
+             iso(`field Root.page => { set(P { a: 1 b: 2 }) }`)",
             "b",
         ),
         (
             "iso(`enum E { A B }`) iso(`field Root.set(e: E)`) \
-             iso(`field Root.page { set(E.B) }`)",
+             iso(`field Root.page => { set(E.B) }`)",
             "B",
         ),
         (
             "iso(`enum E { A, B }`) iso(`field Root.e to E`) \
-             iso(`field Root.page { match e { A => {} B => {} } }`)",
+             iso(`field Root.page => { match e { A => {} B => {} } }`)",
             "B",
         ),
         (
-            "iso(`field Root.take(n: Number, m: Number)`) iso(`field Root.page { take(1 2) }`)",
+            "iso(`field Root.take(n: Number, m: Number)`) iso(`field Root.page => { take(1 2) }`)",
             "2",
         ),
         (
             "iso(`field Root.take(n: Number)`) \
-             iso(`field Root.page(n: Number m: Number) { take(n), other: take(m) }`)",
+             iso(`field Root.page(n: Number m: Number) => { take(n), other: take(m) }`)",
             "m",
         ),
     ] {
@@ -105,7 +105,7 @@ fn a_name_that_can_be_in_text_that_did_not_parse_is_not_reported_as_missing() {
 fn an_argument_for_a_parameter_that_did_not_parse_is_not_one_too_many() {
     assert_eq!(
         mistakes(
-            "iso(`field Root.take(n: Number m: Number)`) iso(`field Root.page { take(1, 2) }`)"
+            "iso(`field Root.take(n: Number m: Number)`) iso(`field Root.page => { take(1, 2) }`)"
         ),
         ["m"]
     );
@@ -116,7 +116,7 @@ fn the_number_of_arguments_in_an_unclosed_bracket_is_not_reported_as_wrong() {
     for arguments in ["(1", "(1\n 2\n 3"] {
         let text = format!(
             "iso(`field Root.take(n: Number, m: Number)`) \
-             iso(`field Root.page {{ take{arguments} }}`)"
+             iso(`field Root.page => {{ take{arguments} }}`)"
         );
         assert_eq!(mistakes(text.as_str()), ["("], "{arguments}");
     }
@@ -126,19 +126,19 @@ fn the_number_of_arguments_in_an_unclosed_bracket_is_not_reported_as_wrong() {
 fn a_parameter_that_did_not_parse_does_not_hide_the_others() {
     for (text, expected) in [
         (
-            "iso(`field Root.f(a: String, 5, c: String)`) iso(`field Root.page { f }`)",
+            "iso(`field Root.f(a: String, 5, c: String)`) iso(`field Root.page => { f }`)",
             ["5", "f"],
         ),
         (
-            "iso(`field Root.f(a: String, 5, c: String)`) iso(`field Root.page { f(1, 2, 3) }`)",
+            "iso(`field Root.f(a: String, 5, c: String)`) iso(`field Root.page => { f(1, 2, 3) }`)",
             ["5", "1"],
         ),
         (
-            "iso(`field Root.f(s: String)`) iso(`field Root.page(5, a: Number) { f(a) }`)",
+            "iso(`field Root.f(s: String)`) iso(`field Root.page(5, a: Number) => { f(a) }`)",
             ["5", "a"],
         ),
         (
-            "iso(`field Root.f(5)`) iso(`field Root.page { f(Missing { }) }`)",
+            "iso(`field Root.f(5)`) iso(`field Root.page => { f(Missing { }) }`)",
             ["5", "Missing"],
         ),
     ] {
@@ -151,7 +151,7 @@ fn an_argument_after_text_that_did_not_parse_is_not_compared_with_a_parameter() 
     assert_eq!(
         mistakes(
             "iso(`field Root.f(a: String, b: Number, c: String)`) \
-             iso(`field Root.page { f(\"a\" 1, \"x\") }`)"
+             iso(`field Root.page => { f(\"a\" 1, \"x\") }`)"
         ),
         ["1"]
     );
@@ -173,11 +173,11 @@ fn a_type_argument_that_can_be_in_text_that_did_not_parse_is_not_counted() {
             &["5", "Pair<String>"],
         ),
         (
-            "iso(`field Root.f<A 5>(a: A)`) iso(`field Root.p { f<String, Number>(\"a\") }`)",
+            "iso(`field Root.f<A 5>(a: A)`) iso(`field Root.p => { f<String, Number>(\"a\") }`)",
             &["5"],
         ),
         (
-            "iso(`field Root.f<A, B>(a: A, b: B)`) iso(`field Root.p { f<String 5>(\"a\", 1) }`)",
+            "iso(`field Root.f<A, B>(a: A, b: B)`) iso(`field Root.p => { f<String 5>(\"a\", 1) }`)",
             &["5"],
         ),
     ] {
@@ -210,7 +210,7 @@ fn a_parameter_or_an_argument_after_a_stray_comma_has_no_known_position() {
         ("(a: String, b: Number)", "(\"a\",, \"b\", 1)"),
     ] {
         let text =
-            format!("iso(`field Root.f{parameters}`) iso(`field Root.page {{ f{arguments} }}`)");
+            format!("iso(`field Root.f{parameters}`) iso(`field Root.page => {{ f{arguments} }}`)");
         assert_eq!(mistakes(text.as_str()), [","], "{parameters} {arguments}");
     }
 }
@@ -247,7 +247,7 @@ fn a_selection_is_not_checked_against_a_part_of_a_header_that_did_not_parse() {
         ("e(a: Number extra)", "e(\"x\")", "extra"),
     ] {
         let text =
-            format!("iso(`field String.{field}`) iso(`field String.page {{ {selection} }}`)");
+            format!("iso(`field String.{field}`) iso(`field String.page => {{ {selection} }}`)");
         assert_eq!(mistakes(text.as_str()), [mistake], "{field}");
     }
 }
@@ -275,7 +275,7 @@ fn a_mistake_in_a_header_does_not_hide_an_independent_mistake_in_a_selection() {
         ("e extra to String", "e { e }", &["extra", "{ e }"]),
     ] {
         let text =
-            format!("iso(`field String.{field}`) iso(`field String.page {{ {selection} }}`)");
+            format!("iso(`field String.{field}`) iso(`field String.page => {{ {selection} }}`)");
         assert_eq!(mistakes(text.as_str()), expected, "{field}");
     }
 }
@@ -318,7 +318,7 @@ fn type_parameter_names_must_start_with_an_uppercase_letter() {
         for declaration in [
             format!("entity A<{name}>"),
             format!("field<{name}> {name}.b"),
-            format!("field Root.b<{name}>(x: {name}) {{ a<{name}>(x) }}"),
+            format!("field Root.b<{name}>(x: {name}) => {{ a<{name}>(x) }}"),
             format!("fn<{name}>(x: {name}) => a<{name}>(x)"),
         ] {
             let db = db_with_fixture(
@@ -352,7 +352,7 @@ fn a_standalone_enum_reports_the_variant_name_even_with_a_malformed_sibling() {
 fn names_of_keys_fields_and_variables_may_start_with_a_lowercase_letter_or_an_underscore() {
     let db = db_with_fixture(
         "iso(`struct Box<T> { _value: T }`) iso(`field String._format(value: Number)`) \
-         iso(`field String.label(_n: Number) { _result: _format(_n) }`)",
+         iso(`field String.label(_n: Number) => { _result: _format(_n) }`)",
     );
     assert_eq!(
         crate::compiler_errors_in_file(db.reference(), CLIENT, fixture_path()),
@@ -499,7 +499,7 @@ fn an_unparsed_type_argument_list_still_leaves_the_name_to_check() {
         "iso(`struct Box(Missing<>)`)",
         "iso(`struct Box(Array<Missing<> extra, 5>)`)",
         "iso(`field String.x(a: Missing<> extra)`)",
-        "iso(`field String.use<T> to T`) iso(`field String.page { use<Missing<> extra, 5> }`)",
+        "iso(`field String.use<T> to T`) iso(`field String.page => { use<Missing<> extra, 5> }`)",
         "iso(`field String.x(a: Missing<>)`)",
         "iso(`field String.x<T>(a: T<>, b: Missing<5>)`)",
         "iso(`field Missing<>.x`)",
@@ -523,7 +523,7 @@ fn only_a_record_key_accepts_an_id() {
         ("iso(`enum Size @id {}`)", "`enum` declarations"),
         ("iso(`field Root.user @id`)", "`field` declarations"),
         (
-            "iso(`field Root.a`) iso(`field Root.b { a @id }`)",
+            "iso(`field Root.a`) iso(`field Root.b => { a @id }`)",
             "Selections",
         ),
         (

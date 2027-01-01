@@ -2,7 +2,7 @@ export const name = iso(`
   field String.name
 `)(read);
 export const card = iso(`
-  field Option<Missing>.card {
+  field Option<Missing>.card => {
     when Some {
       name
     }

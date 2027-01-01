@@ -2,7 +2,7 @@ export const User = iso(`
   entity User @readonly
 `)<string>();
 export const card = iso(`
-  field Page.card(size: Size<String>) {
+  field Page.card(size: Size<String>) => {
     title
   }
 `)(f);

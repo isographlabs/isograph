@@ -212,7 +212,7 @@ The app can now select `environment` as if it had declared the field itself:
 import { iso } from './__isograph/iso';
 
 export const banner = iso(`
-  field Root.banner {
+  field Root.banner => {
     environment
   }
 `)(({ data }) => {
@@ -372,7 +372,7 @@ Once you've built and restarted, the app can declare fields of its own on `Flags
 import { iso } from './__isograph/iso';
 
 export const checkoutUrl = iso(`
-  field Flags.checkoutUrl {
+  field Flags.checkoutUrl => {
     newCheckout
   }
 `)(({ data }) => {
@@ -459,7 +459,7 @@ Now `banner` can select the flags, including the `checkoutUrl` that the app decl
 import { iso } from './__isograph/iso';
 
 export const banner = iso(`
-  field Root.banner {
+  field Root.banner => {
     environment
     flags {
       checkoutUrl

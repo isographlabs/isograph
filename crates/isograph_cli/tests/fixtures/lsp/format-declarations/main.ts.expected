@@ -54,12 +54,12 @@ export const name = iso(`
   field Pet.name
 `)(read);
 export const photo = iso(`
-  field Pet.photo to Image {
+  field Pet.photo to Image => {
     name
   }
 `)(read);
 export const find = iso(`
-  field Pet.find(id: Cursor, size: Size) {
+  field Pet.find(id: Cursor, size: Size) => {
     name
   }
 `)(read);

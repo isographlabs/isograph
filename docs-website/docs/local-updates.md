@@ -38,7 +38,7 @@ import { iso } from '../__isograph/iso';
 import { createCell } from './createCell';
 
 export const taglineCell = iso(`
-  field Pet.taglineCell {
+  field Pet.taglineCell => {
     tagline
   }
 `)(({ data }) => createCell(data.getUnsafe().tagline));
@@ -51,7 +51,7 @@ import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const TaglineText = iso(`
-  field Pet.TaglineText {
+  field Pet.TaglineText => {
     taglineCell
   }
 `)(({ data }) => {
@@ -62,7 +62,7 @@ export const TaglineText = iso(`
 });
 
 export const TaglineInput = iso(`
-  field Pet.TaglineInput {
+  field Pet.TaglineInput => {
     taglineCell
   }
 `)(({ data }) => {
@@ -114,7 +114,7 @@ export const isFavorite = iso(`
 `)(({ self }) => createStoredCell(`favorite:${self}`, 'false'));
 
 export const FavoriteButton = iso(`
-  field Pet.FavoriteButton {
+  field Pet.FavoriteButton => {
     isFavorite
   }
 `)(({ data }) => {
@@ -144,7 +144,7 @@ A function that is not a component calls `cell.subscribe(onChange)`. The field t
 import { iso } from '../__isograph/iso';
 
 export const TaglineTitle = iso(`
-  field Pet.TaglineTitle @disposable {
+  field Pet.TaglineTitle @disposable => {
     taglineCell
   }
 `)(({ data }) => {

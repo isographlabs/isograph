@@ -214,7 +214,7 @@ mod tests {
     #[test]
     fn validation_errors_are_compiler_errors_with_the_same_spans() {
         let mut db = db_with(&[]);
-        db.insert_disk_file(path(), "iso(`field Root.x { nope }`)".to_owned());
+        db.insert_disk_file(path(), "iso(`field Root.x => { nope }`)".to_owned());
         let validation_errors =
             iso_literal_validation_errors_in_file(db.reference(), CLIENT, path())
                 .clone()
@@ -228,10 +228,10 @@ mod tests {
         for selection_set in ["{ first }", "{ }"] {
             let source = format!(
                 "iso(`field<T> T.first`) iso(`field<T> T.option to Option<String>`) \
-                 iso(`field Option<String>.x {{ {selection_set} }}`) \
-                 iso(`field Option<String>.reader {{ x }}`) \
-                 iso(`field Root.A {{ option {{ x }} }}`) iso(`fn() => A`) \
-                 iso(`field Root.B {{ option {{ reader }} }}`) iso(`fn() => B`)"
+                 iso(`field Option<String>.x => {{ {selection_set} }}`) \
+                 iso(`field Option<String>.reader => {{ x }}`) \
+                 iso(`field Root.A => {{ option {{ x }} }}`) iso(`fn() => A`) \
+                 iso(`field Root.B => {{ option {{ reader }} }}`) iso(`fn() => B`)"
             );
             let mut db = db_with(&[]);
             db.insert_disk_file(path(), source.clone());
@@ -256,7 +256,7 @@ mod tests {
 
     fn messages_of_page(page: &str) -> Vec<String> {
         let mut db = db_with(&[]);
-        let source = format!("iso(`field String.first`) iso(`field String.page {{ {page} }}`)");
+        let source = format!("iso(`field String.first`) iso(`field String.page => {{ {page} }}`)");
         db.insert_disk_file(path(), source);
         errors(db.reference())
             .expect("the file has text")
@@ -310,19 +310,19 @@ mod tests {
     fn a_top_level_fn_has_the_errors_of_the_fields_that_it_reaches() {
         for (name, expected) in [
             // `Pet.Card` reaches itself on another record.
-            ("iso(`field Pet.name { friend { Card } }`)", false),
-            ("iso(`field Pet.name { Card }`)", true),
-            ("iso(`field Pet.name { missing }`)", true),
-            ("iso(`field Pet.name { ( }`)", true),
+            ("iso(`field Pet.name => { friend { Card } }`)", false),
+            ("iso(`field Pet.name => { Card }`)", true),
+            ("iso(`field Pet.name => { missing }`)", true),
+            ("iso(`field Pet.name => { ( }`)", true),
             (
-                "iso(`field Pet.name`) iso(`field Pet.unused { missing }`)",
+                "iso(`field Pet.name`) iso(`field Pet.unused => { missing }`)",
                 false,
             ),
         ] {
             let mut db = db_with(&[]);
             let source = format!(
                 "iso(`entity Pet`) iso(`field Root.pet to Pet`) iso(`field Pet.friend to Pet`) \
-                 iso(`field Pet.Card {{ name }}`) iso(`fn() => pet {{ Card }}`) {name}"
+                 iso(`field Pet.Card => {{ name }}`) iso(`fn() => pet {{ Card }}`) {name}"
             );
             db.insert_disk_file(path(), source);
             assert_eq!(
@@ -342,7 +342,7 @@ mod tests {
         let mut db = db_with(&[]);
         db.insert_disk_file(
             path(),
-            "iso(`field Root.x { y }`) iso(`field Root.y`)".to_owned(),
+            "iso(`field Root.x => { y }`) iso(`field Root.y`)".to_owned(),
         );
         assert_eq!(errors(db.reference()), Vec::new().wrap_some());
     }

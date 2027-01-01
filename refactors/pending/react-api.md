@@ -1264,7 +1264,7 @@ import type { SelectProps } from '../component';
 // The line sends its own requests, and it is destroyed when this component
 // unmounts.
 export const LineageButton = iso(`
-  field President.LineageButton {
+  field President.LineageButton => {
     lineage: fn() => Lineage
   }
 `)(({ data }) => {

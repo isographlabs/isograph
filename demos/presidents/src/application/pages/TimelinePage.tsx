@@ -12,7 +12,7 @@ import type { SelectProps } from '../component';
 export const TimelinePage = iso(`
   field Root.TimelinePage(pageSize: Number) @description(
     "Cleveland appears twice, as the 22nd and the 24th president."
-  ) {
+  ) => {
     firstPage: match presidentsConnection(pageSize, Option.None) {
       Pending => {}
       Ready => match {

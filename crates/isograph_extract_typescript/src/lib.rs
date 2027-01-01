@@ -249,8 +249,8 @@ mod tests {
 
     #[test]
     fn exported_field_with_associated_function() {
-        let source = "export const fullName = iso(`field Pet.fullName { id }`)(read);";
-        let text = "field Pet.fullName { id }";
+        let source = "export const fullName = iso(`field Pet.fullName => { id }`)(read);";
+        let text = "field Pet.fullName => { id }";
         let start = source
             .find(text)
             .expect("the fixture contains the literal text");
@@ -481,28 +481,28 @@ mod tests {
 
     #[test]
     fn commented_literal_is_skipped() {
-        let source = "// export const Foo = iso(`field Pet.fullName { id }`)(read);";
+        let source = "// export const Foo = iso(`field Pet.fullName => { id }`)(read);";
         assert_eq!(extract(source), vec![]);
     }
 
     #[test]
     fn commented_literal_does_not_hide_a_later_one() {
         let source = "\
-// export const Foo = iso(`field Pet.fullName { id }`)(read);
-export const Bar = iso(`field Pet.bar { id }`)(read);";
+// export const Foo = iso(`field Pet.fullName => { id }`)(read);
+export const Bar = iso(`field Pet.bar => { id }`)(read);";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 1);
         assert_eq!(super::context(&extracted[0]), interned_export("Bar"));
         assert_eq!(
             extracted[0].literal.iso_literal_text,
-            "field Pet.bar { id }"
+            "field Pet.bar => { id }"
         );
     }
 
     #[test]
     fn two_literals_in_one_file() {
         let source = "\
-export const fullName = iso(`field Pet.fullName { id }`)(read);
+export const fullName = iso(`field Pet.fullName => { id }`)(read);
 iso(`fn() => HomeRoute`)";
         let extracted = extract(source);
         assert_eq!(extracted.len(), 2);
@@ -518,7 +518,7 @@ iso(`fn() => HomeRoute`)";
     fn nested_iso_inside_resolver() {
         let source = "\
 export const HomeRoute = iso(`
-  field Query.HomeRoute {
+  field Query.HomeRoute => {
     pets {
       id
     }
@@ -753,8 +753,8 @@ mod memo_tests {
     fn one_exported_field() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
-        let source = "export const fullName = iso(`field Pet.fullName { id }`)(read);";
-        let text = "field Pet.fullName { id }";
+        let source = "export const fullName = iso(`field Pet.fullName => { id }`)(read);";
+        let text = "field Pet.fullName => { id }";
         let start = source
             .find(text)
             .expect("the fixture contains the literal text");
@@ -779,9 +779,9 @@ mod memo_tests {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/a.ts");
         let source = "\
-export const fullName = iso(`field Pet.fullName { id }`)(read);
+export const fullName = iso(`field Pet.fullName => { id }`)(read);
 iso(`fn() => HomeRoute`)";
-        let texts = ["field Pet.fullName { id }", "fn() => HomeRoute"];
+        let texts = ["field Pet.fullName => { id }", "fn() => HomeRoute"];
         intern_file(&mut db, path, source);
         assert_eq!(
             iso_literals_in_file(&db, client(), path)
@@ -809,7 +809,7 @@ iso(`fn() => HomeRoute`)";
         intern_file(
             &mut db,
             path,
-            "export const fullName = iso(`field Pet.fullName { id }`)(",
+            "export const fullName = iso(`field Pet.fullName => { id }`)(",
         );
         iso_literals_in_file(&db, client(), path);
         intern_file(&mut db, path, "iso(`fn() => HomeRoute`)");
@@ -860,7 +860,8 @@ iso(`fn() => HomeRoute`)";
 
     #[test]
     fn field_without_export_is_missing_export() {
-        let (_db, _path, literal, parsed) = one_literal("iso(`field Pet.fullName { id }`)(read)");
+        let (_db, _path, literal, parsed) =
+            one_literal("iso(`field Pet.fullName => { id }`)(read)");
         assert_eq!(
             TypeScriptHostLanguage::literal_errors(&literal, &parsed),
             Diagnostic::new(MISSING_FULL_NAME_EXPORT, name_span(&literal, "fullName")).wrap_vec()
@@ -870,8 +871,8 @@ iso(`fn() => HomeRoute`)";
     #[test]
     fn no_literal_can_use_proto_as_an_output_name() {
         for text in [
-            "field Option<Pet>.Page { when Some { 1, __proto__: id, safe: __proto__ } }",
-            "field Pet.Page { match item { Some => match { Ok => { __proto__: id } } } }",
+            "field Option<Pet>.Page => { when Some { 1, __proto__: id, safe: __proto__ } }",
+            "field Pet.Page => { match item { Some => match { Ok => { __proto__: id } } } }",
             "fn() => { __proto__: pet }",
             "fn() => pet { __proto__: owner }",
         ] {
@@ -889,7 +890,7 @@ iso(`fn() => HomeRoute`)";
     fn a_literal_in_an_iso_file_cannot_use_proto_as_an_output_name() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/model.iso");
-        intern_file(&mut db, path, "field Pet.card { __proto__: owner }");
+        intern_file(&mut db, path, "field Pet.card => { __proto__: owner }");
         let errors = iso_literal_host_errors_in_file(&db, client(), path)
             .clone()
             .expect("the test interned this path");
@@ -903,7 +904,7 @@ iso(`fn() => HomeRoute`)";
     fn a_literal_in_an_iso_file_cannot_use_then_as_an_output_name() {
         let mut db = IsographDb::<TestProfile>::default();
         let path = intern_path("src/model.iso");
-        intern_file(&mut db, path, "field Root.Page { me { then } }");
+        intern_file(&mut db, path, "field Root.Page => { me { then } }");
         let errors = iso_literal_host_errors_in_file(&db, client(), path)
             .clone()
             .expect("the test interned this path");
@@ -984,7 +985,7 @@ iso(`fn() => HomeRoute`)";
     #[test]
     fn exported_field_with_associated_function_is_valid() {
         let (_db, _path, literal, parsed) =
-            one_literal("export const fullName = iso(`field Pet.fullName { id }`)(");
+            one_literal("export const fullName = iso(`field Pet.fullName => { id }`)(");
         assert!(TypeScriptHostLanguage::literal_errors(&literal, &parsed).is_empty());
     }
 

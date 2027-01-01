@@ -17,7 +17,7 @@ export const c5 = iso(`
   field Root.k
 `)(f);
 export const c6 = iso(`
-  field Root.j {
+  field Root.j => {
     k
     k
   }

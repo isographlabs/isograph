@@ -259,7 +259,7 @@ mod tests {
     #[test]
     fn after_a_literal_is_inserted_above_the_errors_equal_those_of_a_new_database() {
         let path = source_path("src/a.ts");
-        let duplicates = "iso(`field Root.a`) iso(`field Root.a { missing }`)";
+        let duplicates = "iso(`field Root.a`) iso(`field Root.a => { missing }`)";
         let mut db = db_with(&[("src/a.ts", duplicates)]);
         compiler_errors_in_file(db.reference(), CLIENT, path);
         let text = format!("iso(`field Root.b`) {duplicates}");

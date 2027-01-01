@@ -116,25 +116,25 @@ src/page.ts:28:33 Pet
 src/page.ts:28:37 Twice
   field **Pet.Twice**
   defined at <project>/src/page.ts:28:37
-src/page.ts:28:45 copy
+src/page.ts:28:48 copy
   field **T.copy**: **Pet**
   
   `T` is `Pet`
   defined at <project>/a.ts:16:37
-src/page.ts:28:52 copy
+src/page.ts:28:55 copy
   field **T.copy**: **Pet**
   
   `T` is `Pet`
   defined at <project>/a.ts:16:37
-src/page.ts:28:59 name
+src/page.ts:28:62 name
   field **Pet.name**: **String**
   defined at <project>/a.ts:1:19
-src/page.ts:28:69 copies
+src/page.ts:28:72 copies
   field **T.copies**: **Array<Pet>**
   
   `T` is `Pet`
   defined at <project>/a.ts:17:39
-src/page.ts:28:78 copy
+src/page.ts:28:81 copy
   field **T.copy**: **Array<Pet>**
   
   `T` is `Array<Pet>`

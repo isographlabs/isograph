@@ -4,7 +4,7 @@ This proposal is deferred. The examples explore syntax and execution. No impleme
 
 ```text
 // from refactors/pending/language/field-arguments.md
-field Root.Page {
+field Root.Page => {
   president(.successor(1).id) {
     Card
   }
@@ -29,7 +29,7 @@ We should let an argument read a field on the current record. The argument gets 
 
 ```text
 // from refactors/pending/language/field-arguments.md
-field Root.Compare(number: Number) {
+field Root.Compare(number: Number) => {
   first: localPresident(number) {
     next: successor {
       id
@@ -56,7 +56,7 @@ A sibling reference is useful when both calls need the same intermediate result.
 
 ```text
 // from refactors/pending/language/field-arguments.md
-field Root.Search(query: String) {
+field Root.Search(query: String) => {
   results(query) {
     each {
       id

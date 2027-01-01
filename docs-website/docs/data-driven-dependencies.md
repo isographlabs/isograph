@@ -58,7 +58,7 @@ import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const FeedItemView = iso(`
-  field FeedItem.FeedItemView {
+  field FeedItem.FeedItemView => {
     match content {
       Text => {
         body
@@ -90,7 +90,7 @@ import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 const PollChart = lazy(() => import('./PollChart'));
 
 export const PollView = iso(`
-  field Poll.PollView {
+  field Poll.PollView => {
     question
     votes
   }
@@ -146,7 +146,7 @@ import { iso } from '../__isograph/iso';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const FeedPage = iso(`
-  field Root.FeedPage {
+  field Root.FeedPage => {
     feed {
       id
       FeedItemView

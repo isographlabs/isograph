@@ -1,7 +1,7 @@
 // Each selection has a mistake, and each has the error that it would have with
 // a literal.
 export const Page = iso(`
-  field Root.Page(text: String) {
+  field Root.Page(text: String) => {
     pet { missing, nam }
     a: pet("p1") { name }
     b: find { name }

@@ -1,2 +1,2 @@
-{"id":1,"jsonrpc":"2.0","result":[{"endCharacter":2,"endLine":12,"startCharacter":21,"startLine":3},{"endCharacter":4,"endLine":9,"startCharacter":9,"startLine":4},{"endCharacter":6,"endLine":8,"startCharacter":7,"startLine":5},{"endCharacter":4,"endLine":11,"startCharacter":7,"startLine":9}]}
+{"id":1,"jsonrpc":"2.0","result":[{"endCharacter":2,"endLine":12,"startCharacter":24,"startLine":3},{"endCharacter":4,"endLine":9,"startCharacter":9,"startLine":4},{"endCharacter":6,"endLine":8,"startCharacter":7,"startLine":5},{"endCharacter":4,"endLine":11,"startCharacter":7,"startLine":9}]}
 {"id":3,"jsonrpc":"2.0","result":[{"range":{"end":{"character":44,"line":0},"start":{"character":39,"line":0}},"uri":"file:///tmp/proj/src/main.ts"}]}

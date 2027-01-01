@@ -1,5 +1,5 @@
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     pet {
       match friend {
         Some => { name }
@@ -13,5 +13,5 @@ export const Page = iso(`
     }
   }
 `)(read);
-export const Card = iso(`field Pet.Card { name, friend { when Some { Card } } }`)(read);
+export const Card = iso(`field Pet.Card => { name, friend { when Some { Card } } }`)(read);
 iso(`fn() => Page`);

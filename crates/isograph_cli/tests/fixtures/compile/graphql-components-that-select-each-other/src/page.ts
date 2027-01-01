@@ -1,7 +1,7 @@
 // `OwnerCard` selects `PetCard` and `PetCard` selects `OwnerCard`, so no query
 // can contain all the fields that they need.
 export const PetCard = iso(`
-  field Pet.PetCard {
+  field Pet.PetCard => {
     name
     match owner {
       Pending => {}
@@ -16,7 +16,7 @@ export const PetCard = iso(`
 `)(({ data }): unknown => data);
 
 export const OwnerCard = iso(`
-  field Person.OwnerCard {
+  field Person.OwnerCard => {
     phone
     pets {
       PetCard
@@ -25,7 +25,7 @@ export const OwnerCard = iso(`
 `)(({ data }): unknown => data);
 
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     match pet {
       Pending => {}
       Ready => match {

@@ -1,10 +1,10 @@
 export const label = iso(`
-  field Root.label {
+  field Root.label => {
     preview
   }
 `)(read);
 export const preview = iso(`
-  field Root.preview {
+  field Root.preview => {
     label
   }
 `)(read);

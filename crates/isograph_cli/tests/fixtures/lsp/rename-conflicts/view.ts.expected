@@ -2,7 +2,7 @@ export const c0 = iso(`
   field Root.a(s: Size)
 `)(f);
 export const c1 = iso(`
-  field Root.b {
+  field Root.b => {
     a(Size.Huge)
   }
 `)(f);
@@ -10,7 +10,7 @@ export const c2 = iso(`
   field Root.c(u: User)
 `)(f);
 export const c3 = iso(`
-  field Root.d {
+  field Root.d => {
     c(User { name: "", nick: "", age: "" })
   }
 `)(f);

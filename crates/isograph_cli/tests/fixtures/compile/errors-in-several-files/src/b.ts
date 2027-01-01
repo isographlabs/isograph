@@ -1,1 +1,1 @@
-export const second = iso(`field Root.second { missingInB }`)(() => null);
+export const second = iso(`field Root.second => { missingInB }`)(() => null);

@@ -6,7 +6,7 @@ import { log } from '../../log';
 export const ZoomablePortrait = iso(`
   field President.ZoomablePortrait @description(
     "The controls magnify the portrait without enlarging its frame."
-  ) {
+  ) => {
     zoom
     Portrait
     ZoomControls
@@ -31,7 +31,7 @@ export const ZoomablePortrait = iso(`
 export const ZoomControls = iso(`
   field President.ZoomControls @description(
     "Zoom in half steps from 1× to 3× or return to the original size."
-  ) {
+  ) => {
     zoom
   }
 `)(({ data, self }) => {

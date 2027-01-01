@@ -1,6 +1,6 @@
 src/page.ts:5:11: Field `Pet.missing` is not defined.
 export const Page = iso(`
-  field Root.Page(text: String) {
+  field Root.Page(text: String) => {
     pet { missing, nam }
           ^^^^^^^
     a: pet("p1") { name }
@@ -8,14 +8,14 @@ export const Page = iso(`
 
 src/page.ts:5:20: Field `Pet.nam` is not defined.
 export const Page = iso(`
-  field Root.Page(text: String) {
+  field Root.Page(text: String) => {
     pet { missing, nam }
                    ^^^
     a: pet("p1") { name }
     b: find { name }
 
 src/page.ts:6:12: Too many arguments for `Root.pet`. Expected 0, got 1.
-  field Root.Page(text: String) {
+  field Root.Page(text: String) => {
     pet { missing, nam }
     a: pet("p1") { name }
            ^^^^
@@ -136,7 +136,7 @@ src/page.ts:20:5: `pet` is already selected here. Give one of them an alias, lik
 
 src/page.ts:5:5: The first selection.
 export const Page = iso(`
-  field Root.Page(text: String) {
+  field Root.Page(text: String) => {
     pet { missing, nam }
     ^^^
     a: pet("p1") { name }
@@ -152,7 +152,7 @@ src/page.ts:21:5: `pet` is already selected here. Give one of them an alias, lik
 
 src/page.ts:5:5: The first selection.
 export const Page = iso(`
-  field Root.Page(text: String) {
+  field Root.Page(text: String) => {
     pet { missing, nam }
     ^^^
     a: pet("p1") { name }

@@ -1,7 +1,7 @@
 // Each kind of a parameter gets a written value, and a parameter of the page
 // where that is possible.
 export const Page = iso(`
-  field Root.Page(id: PetId, filter: Filter, names: Array<String>, size: Size, unit: Unit) {
+  field Root.Page(id: PetId, filter: Filter, names: Array<String>, size: Size, unit: Unit) => {
     a: text("Mimi")
     b: number(3)
     c: number(-1.5)

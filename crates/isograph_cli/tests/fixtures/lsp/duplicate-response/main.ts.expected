@@ -5,7 +5,7 @@ export const id = iso(`
   field String.id
 `)(read);
 export const card = iso(`
-  field String.card {
+  field String.card => {
     name
     name: id
   }

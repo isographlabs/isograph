@@ -47,7 +47,7 @@ export const fetchPresident = iso(`
 `)(({ self }) => …);
 
 export const Card = iso(`
-  field Term.Card {
+  field Term.Card => {
     president {
       record: when Record { name }
       id: when Id { fetch { name } }
@@ -108,7 +108,7 @@ trait Fetch: Entity {
   field T.Id.fetch to T
 }
 
-field<T: Fetch> Ref<T>.load to T {
+field<T: Fetch> Ref<T>.load to T => {
   record: when Record
   id: when Id { fetch }
 }

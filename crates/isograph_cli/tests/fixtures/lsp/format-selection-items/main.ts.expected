@@ -14,7 +14,7 @@ export const search = iso(`
   field Root.search<T>(first: T, second: Number, third: Number) to Option<User>
 `)(read);
 export const aliases = iso(`
-  field Root.aliases {
+  field Root.aliases => {
     one: friend
     two: user(1) {
       userId: id
@@ -23,7 +23,7 @@ export const aliases = iso(`
   }
 `)(read);
 export const sets = iso(`
-  field Root.sets {
+  field Root.sets => {
     header: {
       friend
     }
@@ -36,7 +36,7 @@ export const sets = iso(`
   }
 `)(read);
 export const variants = iso(`
-  field Root.variants {
+  field Root.variants => {
     friend {
       when Some {
         name
@@ -47,7 +47,7 @@ export const variants = iso(`
   }
 `)(read);
 export const functions = iso(`
-  field Root.functions {
+  field Root.functions => {
     load: fn() => friend
     fn(id: Number) => user(id) {
       name
@@ -61,7 +61,7 @@ export const functions = iso(`
   }
 `)(read);
 export const functionsOfMatch = iso(`
-  field Root.functionsOfMatch {
+  field Root.functionsOfMatch => {
     open: fn() => match friend {
       Some => {
         name
@@ -71,7 +71,7 @@ export const functionsOfMatch = iso(`
   }
 `)(read);
 export const longFunction = iso(`
-  field Root.longFunction {
+  field Root.longFunction => {
     open: fn(
       firstParameterWithALongName: Number
       secondParameterWithALongName: Number
@@ -87,7 +87,7 @@ export const longFunction = iso(`
   }
 `)(read);
 export const matches = iso(`
-  field Root.matches {
+  field Root.matches => {
     match search<Number>(1, 2, 3) {
       Some => {
         name
@@ -106,7 +106,7 @@ export const matches = iso(`
   }
 `)(read);
 export const longMatch = iso(`
-  field Root.longMatch {
+  field Root.longMatch => {
     match search<Number>(
       100000000000000000000
       200000000000000000000
@@ -129,7 +129,7 @@ export const match = iso(`
   field Root.match
 `)(read);
 export const keywords = iso(`
-  field Root.keywords {
+  field Root.keywords => {
     fn
     when {
       name

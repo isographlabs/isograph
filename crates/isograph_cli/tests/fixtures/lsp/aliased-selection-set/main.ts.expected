@@ -13,7 +13,7 @@ export const portraitCredit = iso(`
   field President.portraitCredit to String
 `)(a);
 export const Card = iso(`
-  field President.Card {
+  field President.Card => {
     name
     details: {
       portraitUrl
@@ -22,7 +22,7 @@ export const Card = iso(`
   }
 `)(a);
 export const Bare = iso(`
-  field President.Bare {
+  field President.Bare => {
     portraitUrl
     {
       renamed: portraitCredit
@@ -41,7 +41,7 @@ export const wrap = iso(`
   field<T> Box<T>.wrap<U>(x: U) to String
 `)(a);
 export const Inner = iso(`
-  field<T> Box<T>.Inner(x: T) {
+  field<T> Box<T>.Inner(x: T) => {
     d: {
       wrap<T>(x)
     }

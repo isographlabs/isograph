@@ -1,6 +1,6 @@
 // The function receives the ID, the record, the variant, the value or nothing.
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     root
     identified { onIdentified, onEvery }
     record { onRecord, onEvery }

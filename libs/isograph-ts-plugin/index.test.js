@@ -35,7 +35,7 @@ test.each(imports)('rename leaves the %s literal intact', (source) => {
   const file = '/page.ts';
   const text = [
     `import { iso } from '${source}';`,
-    'iso(`field Root.Page { president }`);',
+    'iso(`field Root.Page => { president }`);',
     'const term = { president: 1 }; term.president;',
   ].join('\n');
   const files = new Map([

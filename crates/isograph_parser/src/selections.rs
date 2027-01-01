@@ -467,11 +467,11 @@ fn consume_fn_keyword(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<LoadableKe
         .map(|location| LoadableKeyword.with_span(location))
 }
 
-fn is_group(item: &ChunkContentItem, kind: BracketKind) -> bool {
+pub(crate) fn is_group(item: &ChunkContentItem, kind: BracketKind) -> bool {
     matches!(item, ChunkContentItem::Group(group) if group.opening.item.0 == kind)
 }
 
-fn token_of_kind(item: &ChunkContentItem, kind: NonBracketTokenKind) -> Option<()> {
+pub(crate) fn token_of_kind(item: &ChunkContentItem, kind: NonBracketTokenKind) -> Option<()> {
     matches!(item, ChunkContentItem::NonBracket(token) if token.0 == kind).to_option()
 }
 
@@ -564,7 +564,7 @@ mod tests {
     }
 
     fn first_item_and_error_count(set: &str) -> (SelectionItem, usize) {
-        let parsed = parse_iso_literal(format!("field A.b {set}").as_str());
+        let parsed = parse_iso_literal(format!("field A.b => {set}").as_str());
         let IsoLiteralItem::Selectable(field) =
             parsed.item.expect("the fixture parses").item.item.item
         else {
@@ -618,7 +618,8 @@ mod tests {
     #[test]
     fn without_an_arrow_fn_has_the_errors_of_any_other_field() {
         for rest in ["(id: FooId)", "(id: FooId) foo(id)", "() foo", " foo", "("] {
-            let errors = |name| parse_iso_literal(&format!("field A.b {{ {name}{rest} }}")).errors;
+            let errors =
+                |name| parse_iso_literal(&format!("field A.b => {{ {name}{rest} }}")).errors;
             assert_ne!(errors("fn"), vec![], "{rest}");
             assert_eq!(errors("fn"), errors("ab"), "{rest}");
         }
@@ -659,7 +660,7 @@ mod tests {
             let function = parsed.loadable().expect("the fixture is a function");
             assert_eq!(function.selection.is_ok(), has_selection, "{text}");
         }
-        let messages = error_messages("field A.b { fn => foo }");
+        let messages = error_messages("field A.b => { fn => foo }");
         assert!(
             matches!(messages.as_slice(), [found] if found.starts_with(PARAMETERS)),
             "{messages:?}"
@@ -670,7 +671,7 @@ mod tests {
     fn each_start_of_a_function_parses_without_a_panic() {
         for text in [
             "fn<T>(id: Option<T>) => fn() => foo<T>(id) { a }",
-            "field A.b { x: fn<T>(id: Option<T>) => fn() => foo<T>(id) { a } }",
+            "field A.b => { x: fn<T>(id: Option<T>) => fn() => foo<T>(id) { a } }",
         ] {
             (0..text.len()).for_each(|end| {
                 parse_iso_literal(&text[..end]);
@@ -687,7 +688,7 @@ mod tests {
             "fn => foo",
         ] {
             let in_field = first_item_and_error_count(format!("{{ {text} }}").as_str());
-            let indent = "field A.b { ".len();
+            let indent = "field A.b => { ".len();
             let parsed = parse_iso_literal(format!("{:indent$}{text}", "").as_str());
             let function = parsed
                 .loadable()
@@ -731,7 +732,7 @@ mod tests {
             "fn(id: FooId, 3) => foo(id)",
         ] {
             let in_field = first_item_and_error_count(format!("{{ {text} }}").as_str());
-            let indent = "field A.b { ".len();
+            let indent = "field A.b => { ".len();
             let parsed = parse_iso_literal(format!("{:indent$}{text}", "").as_str());
             let declaration = parsed
                 .loadable()
@@ -770,7 +771,7 @@ mod tests {
 
     #[test]
     fn a_missing_arrow_keeps_the_payload_selection() {
-        let text = "field Root.page { match result { Ok { name } } }";
+        let text = "field Root.page => { match result { Ok { name } } }";
         let parsed = crate::parse_iso_literal(text);
         assert_eq!(
             error_messages(text),
@@ -789,7 +790,7 @@ mod tests {
     #[test]
     fn a_missing_arm_body_can_be_a_match_or_a_selection_set() {
         assert_eq!(
-            error_messages("field Root.page { match result { Ok => } }"),
+            error_messages("field Root.page => { match result { Ok => } }"),
             [
                 "Expected the keyword `match` or a selection set, like '{ name }' or '{}', found nothing more."
             ]
@@ -799,7 +800,7 @@ mod tests {
     #[test]
     fn an_arm_without_an_arrow_and_without_a_body_has_one_error() {
         assert_eq!(
-            error_messages("field Root.page { match result { Ok foo } }"),
+            error_messages("field Root.page => { match result { Ok foo } }"),
             ["Expected arrow ('=>'), found identifier (e.g. 'x' or 'Foo')."]
         );
     }

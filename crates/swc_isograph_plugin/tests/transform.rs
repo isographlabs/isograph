@@ -195,7 +195,7 @@ fn a_called_field_literal_becomes_its_argument() {
         r#"
 import { iso } from "@iso";
 export const HomeRoute = iso(`
-  field Root.HomeRoute @component {
+  field Root.HomeRoute @component => {
     pets {
       id
     }
@@ -289,7 +289,7 @@ fn a_loadable_inside_a_field_function_is_transformed() {
         SourceType::Module,
         r#"
 export const HomeRoute = iso(`
-  field Root.HomeRoute @component {
+  field Root.HomeRoute @component => {
     pets {
       id
     }

@@ -50,7 +50,7 @@ The author writes only the page:
 
 ```tsx
 export const PetPage = iso(`
-  field Root.PetPage(petId: String) {
+  field Root.PetPage(petId: String) => {
     getPet(petId) {
       when Some {
         name
@@ -92,7 +92,7 @@ field Messages.help(messageStore: MessageStore @global)
 
 ```tsx
 export const PetCount = iso(`
-  field Root.PetCount {
+  field Root.PetCount => {
     messages {
       petCount
     }
@@ -137,7 +137,7 @@ field Person.phone
 
 ```tsx
 export const PetCard = iso(`
-  field Pet.PetCard {
+  field Pet.PetCard => {
     name
     owner {
       when Some {
@@ -148,7 +148,7 @@ export const PetCard = iso(`
 `)(({ data }) => …);
 
 export const PetPage = iso(`
-  field Root.PetPage(id: String) {
+  field Root.PetPage(id: String) => {
     pet(id) {
       when Some {
         PetCard
@@ -195,7 +195,7 @@ field Flags.searchLimit(flagStore: FlagStore @global)
 
 ```tsx
 export const CheckoutButton = iso(`
-  field Cart.CheckoutButton {
+  field Cart.CheckoutButton => {
     total
     flags {
       newCheckout
@@ -237,7 +237,7 @@ field Pet.photo
 
 ```tsx
 export const PetPage = iso(`
-  field Root.PetPage(id: String) {
+  field Root.PetPage(id: String) => {
     getPet(id) {
       name
       tagline
@@ -373,7 +373,7 @@ A link to a page should be hidden if the user is not allowed to see what is on t
 
 ```tsx
 export const HistoryPanel = iso(`
-  field Pet.HistoryPanel {
+  field Pet.HistoryPanel => {
     name
     loadHistory: fn() => history
   }
@@ -408,7 +408,7 @@ field Pet.isFavorite
 
 ```tsx
 export const FavoriteButton = iso(`
-  field Pet.FavoriteButton {
+  field Pet.FavoriteButton => {
     isFavorite
   }
 `)(({ data }) => {
@@ -456,7 +456,7 @@ field Article.html
 
 ```tsx
 export const ArticleList = iso(`
-  field Root.ArticleList {
+  field Root.ArticleList => {
     articles {
       slug
       title

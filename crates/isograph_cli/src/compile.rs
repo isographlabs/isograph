@@ -596,7 +596,7 @@ mod tests {
 
     const BROKEN: &str = "iso(`fn`)";
     const CLEAN: &str = "export const HomeRoute = iso(`field Root.HomeRoute`)(() => null)";
-    const UNDEFINED_FIELD: &str = "export const x = iso(`field Root.x { nope }`)(() => null)";
+    const UNDEFINED_FIELD: &str = "export const x = iso(`field Root.x => { nope }`)(() => null)";
 
     fn state_with(source_files: &[&str]) -> IsographState<TestProfile> {
         IsographState::for_test(Path::new("/tmp/proj"), source_files, ".")
@@ -1014,7 +1014,7 @@ mod generation_tests {
     use crate::timer::TimerPayload;
     use crate::write_artifacts::{PathError, WriteArtifactsError};
 
-    const HOME_ROUTE: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const HomeRoute = iso(`field Root.HomeRoute { id }`)(() => null);\niso(`fn() => HomeRoute`)\n";
+    const HOME_ROUTE: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const HomeRoute = iso(`field Root.HomeRoute => { id }`)(() => null);\niso(`fn() => HomeRoute`)\n";
     const BROKEN: &str = "iso(`fn`)";
 
     const ARTIFACT_FILES: [&str; 9] = [
@@ -1077,7 +1077,7 @@ mod generation_tests {
         present(
             &mut state,
             "/tmp/proj/src/README.md",
-            "```iso\nfield User.Avatar { name }\n```\n\n```ts\nexport const Docs = iso(`field Root.Docs { id }`)(() => null);\niso(`fn() => Docs`)\n```\n",
+            "```iso\nfield User.Avatar => { name }\n```\n\n```ts\nexport const Docs = iso(`field Root.Docs => { id }`)(() => null);\niso(`fn() => Docs`)\n```\n",
         );
         assert_eq!(paths(generated(&mut state).reference()), ARTIFACT_FILES);
     }
@@ -1172,7 +1172,7 @@ mod generation_tests {
         present(
             &mut state,
             "/tmp/proj/src/Other.ts",
-            "export const Other = iso(`field Root.Other { nope }`)(() => null);\n",
+            "export const Other = iso(`field Root.Other => { nope }`)(() => null);\n",
         );
         assert_writes_only_the_built_ins(fire(&mut state).as_slice());
         present(&mut state, "/tmp/proj/src/Other.ts", "");
@@ -1310,7 +1310,7 @@ mod generation_tests {
     #[test]
     fn a_graph_request_shows_a_file_that_the_watcher_did_not_report_yet() {
         let mut state = state();
-        let text = "iso(`field Root.a {}`); iso(`fn() => a`);";
+        let text = "iso(`field Root.a => {}`); iso(`fn() => a`);";
         let (effects, sender) = request_project(&mut state, "isograph/graph", "src", text);
         let response = response(effects, sender.reference());
         let diagram = response.result.expect("the request succeeds");
@@ -1515,7 +1515,7 @@ mod generation_tests {
         }
     }
 
-    const INLINED: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const Inner = iso(`field Root.Inner { id }`)(() => null);\nexport const Outer = iso(`field Root.Outer { Inner }`)(() => null);\niso(`fn() => Outer`)\n";
+    const INLINED: &str = "export const id = iso(`field Root.id`)(() => null);\nexport const Inner = iso(`field Root.Inner => { id }`)(() => null);\nexport const Outer = iso(`field Root.Outer => { Inner }`)(() => null);\niso(`fn() => Outer`)\n";
 
     #[test]
     fn editing_only_a_resolver_body_changes_no_artifact() {
@@ -1527,8 +1527,8 @@ mod generation_tests {
             "/tmp/proj/src/Root.ts",
             INLINED
                 .replace(
-                    "Root.Inner { id }`)(() => null)",
-                    "Root.Inner { id }`)(() => 1)",
+                    "Root.Inner => { id }`)(() => null)",
+                    "Root.Inner => { id }`)(() => 1)",
                 )
                 .as_str(),
         );

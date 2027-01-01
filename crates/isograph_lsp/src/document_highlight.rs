@@ -91,7 +91,7 @@ mod tests {
 
     #[test]
     fn a_comma_has_no_token() {
-        let text = "field Root.x { a, b }";
+        let text = "field Root.x => { a, b }";
         assert_eq!(token_at(text, span_of(text, ",").start as usize), None);
     }
 

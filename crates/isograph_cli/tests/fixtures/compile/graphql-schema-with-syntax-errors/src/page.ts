@@ -2,7 +2,7 @@
 // other definitions have, and a selection of a type with a mistake is an error
 // too.
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     count
     pet
   }

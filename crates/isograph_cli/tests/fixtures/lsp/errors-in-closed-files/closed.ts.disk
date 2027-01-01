@@ -1,1 +1,1 @@
-export const c0 = iso(`field Root.card { missing }`)(f);
+export const c0 = iso(`field Root.card => { missing }`)(f);

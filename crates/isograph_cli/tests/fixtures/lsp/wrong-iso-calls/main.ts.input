@@ -8,4 +8,4 @@ iso(``)(f);
 iso('field Root.b')(f);
 iso(`nothing`)(f);
 export const then = iso(`field Root.then`)(f);
-export const c = iso(`field Root.c { then }`)(f);
+export const c = iso(`field Root.c => { then }`)(f);

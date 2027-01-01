@@ -109,7 +109,9 @@ pub(crate) use matched_brackets::{
 };
 pub(crate) use non_bracket_token::{BracketToken, SplitToken};
 pub(crate) use parse_error::{DECLARATION_KEYWORD, Expectation, ExpectedFound, Found};
-pub(crate) use selections::{consume_selection_set, parse_selection_item, require_arrow};
+pub(crate) use selections::{
+    consume_selection_set, is_group, parse_selection_item, require_arrow, token_of_kind,
+};
 pub(crate) use standalone::{declaration_keyword, first_token};
 pub(crate) use token_kind::IsographLangTokenKind;
 pub(crate) use tokenize::{comments, tokenize};

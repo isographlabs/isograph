@@ -1,11 +1,11 @@
 export const term = iso(`field Root.term(id: Number, cache: String @global)`)(f);
-export const page = iso(`field Root.page { term(1) }`)(f);
+export const page = iso(`field Root.page => { term(1) }`)(f);
 export const argument = iso(`field Root.argument(cache: String @global(1))`)(f);
 export const repeated = iso(`field Root.repeated(cache: String @global @global)`)(f);
 export const unfinished = iso(`field Root.unfinished(cache: String @)`)(f);
 export const at = iso(`field<R> R.at<T>(value: T)`)(f);
 export const generic = iso(`field<T> T.generic<U>(own: U @global, parent: Array<T> @global)`)(f);
-export const inner = iso(`field<T> T.inner { load: fn<U>(own: U @global, parent: T @global) => { own: at<U>(own), parent: at<T>(parent) } }`)(f);
+export const inner = iso(`field<T> T.inner => { load: fn<U>(own: U @global, parent: T @global) => { own: at<U>(own), parent: at<T>(parent) } }`)(f);
 iso(`fn<T>(value: T @global) => at<T>(value)`);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":68}}}

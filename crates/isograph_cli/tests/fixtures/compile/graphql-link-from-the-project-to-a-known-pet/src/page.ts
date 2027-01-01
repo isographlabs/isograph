@@ -7,7 +7,7 @@ export const favoritePet = iso(`
 `)(() => applyDirectly({ id: '1' }));
 
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     favoritePet {
       name
     }

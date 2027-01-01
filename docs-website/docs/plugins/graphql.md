@@ -55,7 +55,7 @@ import { useCell } from '@isograph/react';
 import { iso } from './__isograph/iso';
 
 export const PetCard = iso(`
-  field Pet.PetCard {
+  field Pet.PetCard => {
     id
     name
     age
@@ -98,7 +98,7 @@ The literal also adds a field called `PetCard` to the type `Pet`. It exists only
 
 ```tsx title="demos/pets/src/HomePage.tsx"
 export const HomePage = iso(`
-  field Root.HomePage {
+  field Root.HomePage => {
     makayla: match pet("pet-1") {
       Pending => {}
       Ready => match {
@@ -166,7 +166,7 @@ The page for a single pet uses the field `pet(id: ID!): Pet` of the schema:
 
 ```tsx title="demos/pets/src/PetPage.tsx"
 export const PetPage = iso(`
-  field Root.PetPage(id: String) {
+  field Root.PetPage(id: String) => {
     match pet(id) {
       Pending => {}
       Ready => match {
@@ -218,7 +218,7 @@ The button on this page loads the pet's nicknames and favorite phrase. They're i
 
 ```tsx title="demos/pets/src/PetDetails.tsx"
 export const PetDetails = iso(`
-  field Pet.PetDetails {
+  field Pet.PetDetails => {
     nicknames
     favoritePhrase
   }

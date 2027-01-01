@@ -901,7 +901,7 @@ mod tests {
 
     #[test]
     fn a_field_with_an_empty_selection_set_has_an_empty_reader_selection_set() {
-        let sources = "iso(`field Root.Page {}`) iso(`fn() => Page`)";
+        let sources = "iso(`field Root.Page => {}`) iso(`fn() => Page`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Root", "Page")),
@@ -918,7 +918,7 @@ mod tests {
             "{ user { name { first, 42 } }, other }",
         ] {
             let sources = format!(
-                "iso(`field Root.user to Root`) iso(`field Root.name to Root`) iso(`field Root.first`) iso(`field Root.A {selection_set}`)"
+                "iso(`field Root.user to Root`) iso(`field Root.name to Root`) iso(`field Root.first`) iso(`field Root.A => {selection_set}`)"
             );
             let db = db_with(&[("src/a.ts", sources.as_str())]);
             assert_eq!(
@@ -935,7 +935,7 @@ mod tests {
 
     #[test]
     fn a_selection_set_on_a_field_without_a_target_is_an_error() {
-        let sources = "iso(`field Root.name`) iso(`field Root.A { name { first } }`)";
+        let sources = "iso(`field Root.name`) iso(`field Root.A => { name { first } }`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Root", "A")),
@@ -945,7 +945,7 @@ mod tests {
 
     #[test]
     fn a_selection_without_a_selection_set_has_the_type_of_its_record() {
-        let sources = "iso(`field Root.at<T> to T`) iso(`field Root.A { at<Number> }`)";
+        let sources = "iso(`field Root.at<T> to T`) iso(`field Root.A => { at<Number> }`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Root", "A")),
@@ -966,7 +966,7 @@ mod tests {
     #[test]
     fn an_argument_that_did_not_parse_fails_the_selection_set_and_leftover_keeps_the_selection() {
         let sources =
-            "iso(`field Root.user(id: Number)`) iso(`field Root.A { user(: 1), other extra }`)";
+            "iso(`field Root.user(id: Number)`) iso(`field Root.A => { user(: 1), other extra }`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Root", "A")),
@@ -976,7 +976,7 @@ mod tests {
             )
             .wrap_err()
         );
-        let sources = "iso(`field Root.user(id: Number)`) iso(`field Root.other`) iso(`field Root.A { user(1), other extra }`)";
+        let sources = "iso(`field Root.user(id: Number)`) iso(`field Root.other`) iso(`field Root.A => { user(1), other extra }`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Root", "A")),
@@ -1006,8 +1006,9 @@ mod tests {
     }
 
     fn aliases_and_names(selection_set: &str) -> Vec<(&'static str, &'static str)> {
-        let sources =
-            format!("iso(`field Root.a`) iso(`field Root.b`) iso(`field Root.A {selection_set}`)");
+        let sources = format!(
+            "iso(`field Root.a`) iso(`field Root.b`) iso(`field Root.A => {selection_set}`)"
+        );
         let db = db_with(&[("src/a.ts", sources.as_str())]);
         declaration_selection_set_of(db.reference(), key("Root", "A"))
             .expect("the fixture's selection set parses")
@@ -1033,7 +1034,7 @@ mod tests {
     fn selections_written_in_another_order_are_equal_reader_selection_sets() {
         let db = db_with(&[(
             "src/a.ts",
-            "iso(`field Root.a to Root`) iso(`field Root.b`) iso(`field Root.c`) iso(`field Root.d`) iso(`field Root.A { b, a { d, c } }`) iso(`field Root.B { a { c, d }, b }`)",
+            "iso(`field Root.a to Root`) iso(`field Root.b`) iso(`field Root.c`) iso(`field Root.d`) iso(`field Root.A => { b, a { d, c } }`) iso(`field Root.B => { a { c, d }, b }`)",
         )]);
         let a = declaration_selection_set_of(db.reference(), key("Root", "A"));
         assert_eq!(a.as_ref().map(Option::is_some), true.wrap_ok());
@@ -1063,7 +1064,7 @@ mod tests {
 
     fn reader_of_match(arms: &str) -> DiagnosticResult<Option<ReaderSelectionSet<VariableName>>> {
         let source = format!(
-            "iso(`field Root.next to Option<Root>`) iso(`field Root.a`) iso(`field Root.b`) iso(`field Root.A {{ match next {{ {arms} }} }}`)"
+            "iso(`field Root.next to Option<Root>`) iso(`field Root.a`) iso(`field Root.b`) iso(`field Root.A => {{ match next {{ {arms} }} }}`)"
         );
         let db = db_with(&[("src/a.ts", source.as_str())]);
         declaration_selection_set_of(db.reference(), key("Root", "A"))
@@ -1101,7 +1102,7 @@ mod tests {
 
     #[test]
     fn a_later_selection_of_an_alias_is_not_read() {
-        let sources = "iso(`field Root.a`) iso(`field Root.A { a, a { 42 } }`)";
+        let sources = "iso(`field Root.a`) iso(`field Root.A => { a, a { 42 } }`)";
         let db = db_with(&[("src/a.ts", sources)]);
         assert_eq!(
             declaration_selection_set_of(db.reference(), key("Root", "A")),

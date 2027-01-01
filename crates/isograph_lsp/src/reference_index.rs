@@ -279,7 +279,7 @@ mod tests {
 
     const CLIENT: ClientId = ClientId(1);
     const PET: &str = "iso(`entity Pet`)";
-    const OWNER: &str = "iso(`field Pet.owner to Pet { id }`)";
+    const OWNER: &str = "iso(`field Pet.owner to Pet => { id }`)";
 
     fn db(files: &[&str]) -> IsographDb<TestProfile> {
         let names = (0..files.len())
@@ -345,7 +345,7 @@ mod tests {
 
     #[test]
     fn the_uses_in_a_project_have_locations_in_their_files() {
-        let contents = "iso(`entity Pet`)\niso(`field Pet.x { id }`)";
+        let contents = "iso(`entity Pet`)\niso(`field Pet.x => { id }`)";
         let db = db_with(&[("src/x.ts", contents)]);
         let place = |text: &str, length: usize| {
             let start = contents.find(text).expect("the fixture contains the text");
@@ -366,7 +366,7 @@ mod tests {
 
     #[test]
     fn match_arguments_refer_to_the_enclosing_fields_variables() {
-        let text = "field Pet.page(n: Number) { match owner { Some => { pick(n) } } }";
+        let text = "field Pet.page(n: Number) => { match owner { Some => { pick(n) } } }";
         let db = db_with(&[("src/x.iso", text)]);
         let at = |pattern: &str| {
             let start = text.find(pattern).expect("the fixture contains `n` twice");
@@ -382,7 +382,7 @@ mod tests {
     fn references_follow_nested_match_arms_to_their_declared_payloads() {
         let schema = "iso(`enum Either<T, E> { Ok(T), Err(E) }`) iso(`field String.result to Option<Either<String, Number>>`) iso(`field String.size`)";
         let literal =
-            "field String.page { match result { Some => match { Ok => { size } }, _ => {} } }";
+            "field String.page => { match result { Some => match { Ok => { size } }, _ => {} } }";
         assert_eq!(
             selectables(&[schema], literal),
             ["String.result", "String.size"]
@@ -395,7 +395,7 @@ mod tests {
         assert_eq!(
             selectables(
                 &[PET, OWNER],
-                "field Pet.x { owner { n: fullName, bogus } }"
+                "field Pet.x => { owner { n: fullName, bogus } }"
             ),
             ["Pet.owner", "Pet.fullName", "Pet.bogus"]
         );
@@ -403,7 +403,7 @@ mod tests {
 
     #[test]
     fn parameters_still_resolve_under_an_unknown_field() {
-        let text = "field Pet.x<T>(arg: T) { unknown { name<T>(arg) } }";
+        let text = "field Pet.x<T>(arg: T) => { unknown { name<T>(arg) } }";
         let db = db_with(&[("src/x.iso", text)]);
         let spans = |name: &str| {
             text.match_indices(name)
@@ -431,25 +431,25 @@ mod tests {
     fn a_failed_lookup_stops_its_branch_and_not_its_siblings() {
         let files = [
             PET,
-            "iso(`field Pet.plain { id }`)",
-            "iso(`field Pet.lost to Gone { id }`)",
+            "iso(`field Pet.plain => { id }`)",
+            "iso(`field Pet.lost to Gone => { id }`)",
         ];
         assert_eq!(
             selectables(
                 &files,
-                "field Pet.x { plain { a }, lost { b }, missing { c }, id }"
+                "field Pet.x => { plain { a }, lost { b }, missing { c }, id }"
             ),
             ["Pet.plain", "Pet.lost", "Pet.missing", "Pet.id"]
         );
         assert_eq!(
-            selectables(&files, "field Gone.y { z }"),
+            selectables(&files, "field Gone.y => { z }"),
             Vec::<String>::new()
         );
     }
 
     #[test]
     fn variant_aliases_are_not_references_and_siblings_use_their_own_payloads() {
-        let literal = "field Either<String, Number>.page { left: when Ok { item }, right: when Err { item } }";
+        let literal = "field Either<String, Number>.page => { left: when Ok { item }, right: when Err { item } }";
         let either = "iso(`enum Either<T, E> { Ok(T), Err(E) }`)";
         assert_eq!(variants(&[either], literal), ["Either.Ok", "Either.Err"]);
         assert_eq!(
@@ -461,7 +461,7 @@ mod tests {
     #[test]
     fn a_key_in_a_value_and_a_selection_refer_to_the_same_member() {
         let edge = "iso(`struct Edge<T> { node: T }`)";
-        let literal = "field Edge<Pet>.page(pet: Pet) { node, page(Edge<Pet> { node: pet }) }";
+        let literal = "field Edge<Pet>.page(pet: Pet) => { node, page(Edge<Pet> { node: pet }) }";
         let db = db(&[PET, edge]);
         let node = "node".intern().to::<SelectableName>();
         let selectables = references(db.reference(), literal).selectables.values();
@@ -476,13 +476,16 @@ mod tests {
 
     #[test]
     fn a_duplicated_parent_entity_does_not_stop_the_selection_walk() {
-        assert_eq!(selectables(&[PET, PET], "field Pet.x { id }"), ["Pet.id"]);
+        assert_eq!(
+            selectables(&[PET, PET], "field Pet.x => { id }"),
+            ["Pet.id"]
+        );
     }
 
     #[test]
     fn a_literal_with_parse_errors_contributes_what_it_parsed() {
         assert_eq!(entities("field Pet.x to"), ["Pet"]);
-        assert_eq!(selectables(&[PET], "field Pet.x { a, ) }"), ["Pet.a"]);
+        assert_eq!(selectables(&[PET], "field Pet.x => { a, ) }"), ["Pet.a"]);
     }
 
     #[test]

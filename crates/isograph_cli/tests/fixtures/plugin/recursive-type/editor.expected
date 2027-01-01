@@ -64,16 +64,16 @@ src/page.ts:16:32 Pet
 src/page.ts:16:36 Card
   field **Pet.Card**
   defined at <project>/src/page.ts:16:36
-src/page.ts:16:43 name
+src/page.ts:16:46 name
   field **Pet.name**: **String**
   defined at <project>/a.ts:1:19
-src/page.ts:16:49 friend
+src/page.ts:16:52 friend
   field **Pet.friend**: **Option<Pet>**
   defined at <project>/a.ts:1:33
-src/page.ts:16:63 Some
+src/page.ts:16:66 Some
   variant **Some** of `Option<Pet>`, with a payload of type `Pet`
   defined at <project>/__isograph/sources/built_ins.iso:30:3
-src/page.ts:16:70 Card
+src/page.ts:16:73 Card
   field **Pet.Card**
   defined at <project>/src/page.ts:16:36
 src/page.ts:17:06 fn

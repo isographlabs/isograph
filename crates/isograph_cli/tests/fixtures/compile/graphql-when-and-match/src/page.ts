@@ -1,13 +1,13 @@
 // The page shows the fields that `when` and `match` select on a pet that the
 // server has and on one that it does not have.
 export const PetCard = iso(`
-  field Pet.PetCard {
+  field Pet.PetCard => {
     name
   }
 `)(({ data }) => data);
 
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     when: pet("1") {
       when Ready {
         when Ok {

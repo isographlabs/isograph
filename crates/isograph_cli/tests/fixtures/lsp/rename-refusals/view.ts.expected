@@ -2,7 +2,7 @@ export const c0 = iso(`
   field User.card to String
 `)(f);
 export const c1 = iso(`
-  field User.x {
+  field User.x => {
     nick
   }
 `)(f);
@@ -22,7 +22,7 @@ export const c6 = iso(`
   field Array<E>.all
 `)(f);
 export const c7 = iso(`
-  field Root.w {
+  field Root.w => {
     v(Missing.X)
   }
 `)(f);

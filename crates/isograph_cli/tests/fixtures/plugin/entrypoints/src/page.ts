@@ -1,10 +1,10 @@
 export const Page = iso(`
-  field Root.Page(id: PetId) {
+  field Root.Page(id: PetId) => {
     pet(id) { name, More }
   }
 `)(read);
 export const More = iso(`
-  field Pet.More {
+  field Pet.More => {
     more: fn(count: Number) => friends(count) {
       name
       deeper: fn() => { name, More }

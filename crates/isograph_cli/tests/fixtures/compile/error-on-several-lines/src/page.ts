@@ -3,7 +3,7 @@ export const size = iso(`
 `);
 export const box = iso(`field Root.box(width: Number)`)(() => null);
 export const page = iso(`
-	field Root.page {
+	field Root.page => {
 		box(Size {
 			width: 1,
 			height: 2,

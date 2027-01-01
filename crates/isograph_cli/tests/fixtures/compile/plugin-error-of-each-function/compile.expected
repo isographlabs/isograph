@@ -74,11 +74,11 @@ b.ts:1:24: The types are not known.
 // error without location field_names every_type: The fields of each type are not known.
 export const other = iso(`field Root.other to Missing`)(read);
 
-src/page.ts:11:52: Field `Root.missing` is not defined.
+src/page.ts:11:55: Field `Root.missing` is not defined.
 `)(read);
-export const Card = iso(`field Toy.Card { name, wrong }`)(read);
-export const Wrong = iso(`field Root.Wrong { fine, missing }`)(read);
-                                                   ^^^^^^^
+export const Card = iso(`field Toy.Card => { name, wrong }`)(read);
+export const Wrong = iso(`field Root.Wrong => { fine, missing }`)(read);
+                                                      ^^^^^^^
 iso(`fn() => fine`);
 
 11 errors

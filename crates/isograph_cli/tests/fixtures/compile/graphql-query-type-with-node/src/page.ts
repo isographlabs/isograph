@@ -1,7 +1,7 @@
 // The query type implements `Node`, so the nested `fn` on its record sends a
 // query with `node(id)`.
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     match query {
       Pending => {}
       Ready => match {

@@ -5,7 +5,7 @@ export const square = iso(`
   field Number.square
 `)(multiply);
 export const view = iso(`
-  field String.view {
+  field String.view => {
     echo<Number>(4) {
       square
     }
@@ -18,14 +18,14 @@ export const half = iso(`
   field Option<Number>.half
 `)(divide);
 export const known = iso(`
-  field String.known {
+  field String.known => {
     get<Missing, Number>(1) {
       half
     }
   }
 `)(read);
 export const unknown = iso(`
-  field String.unknown {
+  field String.unknown => {
     get<Number, Missing>(1) {
       half
     }
@@ -41,7 +41,7 @@ export const dup = iso(`
   field<T> T.dup to Pair<T, T>
 `)(duplicate);
 export const nested = iso(`
-  field String.nested {
+  field String.nested => {
     dup {
       dup {
         dup

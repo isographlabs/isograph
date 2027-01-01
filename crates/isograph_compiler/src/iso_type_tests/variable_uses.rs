@@ -47,7 +47,7 @@ fn an_undeclared_variable_is_an_error_where_the_selection_has_another_error() {
         ),
     ] {
         assert_eq!(
-            literal_errors(format!("field Root.page {{ {selection} }}").as_str()),
+            literal_errors(format!("field Root.page => {{ {selection} }}").as_str()),
             expected,
             "{selection}"
         );
@@ -57,7 +57,7 @@ fn an_undeclared_variable_is_an_error_where_the_selection_has_another_error() {
 #[test]
 fn an_undeclared_variable_is_an_error_where_the_parent_type_is_unknown() {
     assert_eq!(
-        literal_errors("field Missing.page { e(x) }"),
+        literal_errors("field Missing.page => { e(x) }"),
         [
             error("Missing", "Entity `Missing` is not defined."),
             error("x", "Undeclared variable `x` in `Missing.page`."),
@@ -68,7 +68,9 @@ fn an_undeclared_variable_is_an_error_where_the_parent_type_is_unknown() {
 #[test]
 fn a_variable_can_name_a_parameter_of_each_declaration_around_it() {
     assert_eq!(
-        literal_errors("field Root.page(a: Number) { missing { f: fn(b: Number) => e(a, b, c) } }"),
+        literal_errors(
+            "field Root.page(a: Number) => { missing { f: fn(b: Number) => e(a, b, c) } }"
+        ),
         [
             error("c", "Undeclared variable `c` in `Root.page`."),
             error("missing", "Field `Root.missing` is not defined."),
@@ -78,7 +80,7 @@ fn a_variable_can_name_a_parameter_of_each_declaration_around_it() {
 
 #[test]
 fn a_parameter_that_did_not_parse_can_have_the_name_of_any_variable() {
-    assert_eq!(literal_errors("field Root.page(a) { e(x) }"), []);
+    assert_eq!(literal_errors("field Root.page(a) => { e(x) }"), []);
 }
 
 #[test]

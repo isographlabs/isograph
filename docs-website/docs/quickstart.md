@@ -60,7 +60,7 @@ This change adds the initials of a president to each card. Create the file `demo
 import { iso } from '../../__isograph/iso';
 
 export const initials = iso(`
-  field President.initials {
+  field President.initials => {
     name
   }
 `)(({ data }) =>

@@ -190,23 +190,26 @@ mod tests {
     #[test]
     fn each_selection_of_a_cycle_on_one_record_is_an_error() {
         for literals in [
-            ["field Root.a { ^a^ }"].as_slice(),
-            &["field Root.a { x: ^a^, y: ^a^ }"],
-            &["field Root.a { ^b^ }", "field Root.b { ^a^ }"],
+            ["field Root.a => { ^a^ }"].as_slice(),
+            &["field Root.a => { x: ^a^, y: ^a^ }"],
+            &["field Root.a => { ^b^ }", "field Root.b => { ^a^ }"],
             &[
-                "field Root.a { ^b^, ^c^ }",
-                "field Root.b { ^a^ }",
-                "field Root.c { ^a^ }",
+                "field Root.a => { ^b^, ^c^ }",
+                "field Root.b => { ^a^ }",
+                "field Root.c => { ^a^ }",
             ],
-            &["field Root.a { x: { y: { ^a^ } } }"],
-            &["field Root.a(size: Number) { ^a^(1) }"],
-            &["field Root.a<T>(value: T) { ^a^<Array<T>>([value]) }"],
-            &[USER, "field User.friend to User { ^friend^ { friend {} } }"],
-            &["field Root.next to Option<Root> { ^next^ { when Some { next } } }"],
-            &["field<T> T.a { ^b^ }", "field<T> T.b { ^a^ }"],
+            &["field Root.a => { x: { y: { ^a^ } } }"],
+            &["field Root.a(size: Number) => { ^a^(1) }"],
+            &["field Root.a<T>(value: T) => { ^a^<Array<T>>([value]) }"],
             &[
-                "field<T> Option<T>.a { ^b^ }",
-                "field<T> Option<T>.b { ^a^ }",
+                USER,
+                "field User.friend to User => { ^friend^ { friend {} } }",
+            ],
+            &["field Root.next to Option<Root> => { ^next^ { when Some { next } } }"],
+            &["field<T> T.a => { ^b^ }", "field<T> T.b => { ^a^ }"],
+            &[
+                "field<T> Option<T>.a => { ^b^ }",
+                "field<T> Option<T>.b => { ^a^ }",
             ],
         ] {
             let (contents, expected) = unmarked(file(literals).as_str());
@@ -218,21 +221,24 @@ mod tests {
     #[test]
     fn a_field_can_select_itself_on_another_record_or_after_fn() {
         for literals in [
-            [USER, FRIEND, "field User.a { friend { a } }"].as_slice(),
-            &["field Root.root to Root", "field Root.a { root { a } }"],
-            &[NEXT, "field Root.a { next { when Some { a } } }"],
+            [USER, FRIEND, "field User.a => { friend { a } }"].as_slice(),
+            &["field Root.root to Root", "field Root.a => { root { a } }"],
+            &[NEXT, "field Root.a => { next { when Some { a } } }"],
             &[
                 NEXT,
-                "field Root.a { match next { Some => { a }, None => {} } }",
+                "field Root.a => { match next { Some => { a }, None => {} } }",
             ],
-            &["field Root.a { fn() => a }"],
-            &["field Root.a { b }", "field Root.b { x: fn() => { a } }"],
+            &["field Root.a => { fn() => a }"],
             &[
-                "field Root.a { b, c }",
-                "field Root.b { c }",
+                "field Root.a => { b }",
+                "field Root.b => { x: fn() => { a } }",
+            ],
+            &[
+                "field Root.a => { b, c }",
+                "field Root.b => { c }",
                 "field Root.c",
             ],
-            &["field<T> T.a { b }", "field<T> T.b"],
+            &["field<T> T.a => { b }", "field<T> T.b"],
         ] {
             let contents = file(literals);
             let db = db_with(&[("src/a.ts", contents.as_str())]);
@@ -246,8 +252,13 @@ mod tests {
 
     #[test]
     fn a_field_that_leads_to_a_cycle_has_no_error() {
-        let (contents, expected) =
-            unmarked(file(&["field Root.a { b, fn() => b }", "field Root.b { ^b^ }"]).as_str());
+        let (contents, expected) = unmarked(
+            file(&[
+                "field Root.a => { b, fn() => b }",
+                "field Root.b => { ^b^ }",
+            ])
+            .as_str(),
+        );
         let db = db_with(&[("src/a.ts", contents.as_str())]);
         assert_eq!(spans(db.reference(), "src/a.ts"), expected);
     }
@@ -255,18 +266,21 @@ mod tests {
     #[test]
     fn another_mistake_does_not_hide_a_cycle() {
         for literals in [
-            ["field Root.a { ^a^, missing }"].as_slice(),
-            &["field Root.a { ^a^(1) }"],
-            &["field Root.a { ^a^<Missing> }"],
-            &["field Root.a { ^a^ @ }"],
-            &["field Root.a { ^a^, 5 }"],
-            &["field Root.a { ^a^, fn(id: Number) => }"],
-            &["field Root.a { ^a^, x: fn(n: Number, n: Number) => a }"],
-            &["field Root.a { ^a^ { } }"],
-            &["field Root.a(size: Missing) { ^a^(size) }"],
-            &["field Root.a(5) { ^a^ }"],
-            &["field Root.a to Missing { ^a^ }"],
-            &["field Root.a<T> { ^b^ }", "field Root.b { ^a^ @unknown }"],
+            ["field Root.a => { ^a^, missing }"].as_slice(),
+            &["field Root.a => { ^a^(1) }"],
+            &["field Root.a => { ^a^<Missing> }"],
+            &["field Root.a => { ^a^ @ }"],
+            &["field Root.a => { ^a^, 5 }"],
+            &["field Root.a => { ^a^, fn(id: Number) => }"],
+            &["field Root.a => { ^a^, x: fn(n: Number, n: Number) => a }"],
+            &["field Root.a => { ^a^ { } }"],
+            &["field Root.a(size: Missing) => { ^a^(size) }"],
+            &["field Root.a(5) => { ^a^ }"],
+            &["field Root.a to Missing => { ^a^ }"],
+            &[
+                "field Root.a<T> => { ^b^ }",
+                "field Root.b => { ^a^ @unknown }",
+            ],
         ] {
             let (contents, expected) = unmarked(file(literals).as_str());
             let db = db_with(&[("src/a.ts", contents.as_str())]);
@@ -285,9 +299,9 @@ mod tests {
     #[test]
     fn each_file_shows_its_part_of_a_cycle_until_an_edit_of_one_file_ends_it() {
         let [a, b, c] = [
-            ["field Root.a { ^b^ }"],
-            ["field Root.b { ^c^ }"],
-            ["field Root.c { ^a^ }"],
+            ["field Root.a => { ^b^ }"],
+            ["field Root.b => { ^c^ }"],
+            ["field Root.c => { ^a^ }"],
         ]
         .map(|literals| unmarked(file(&literals).as_str()));
         let mut db = db_with(&[
@@ -326,7 +340,7 @@ mod tests {
     #[test]
     fn a_reader_of_the_selected_fields_runs_again_only_when_they_change() {
         let mut db = db_with(&[
-            ("src/a.ts", "iso(`field Root.a { b(1), c }`)"),
+            ("src/a.ts", "iso(`field Root.a => { b(1), c }`)"),
             (
                 "src/b.ts",
                 "iso(`field Root.b(n: Number) to Root`) iso(`field Root.c`)",
@@ -335,10 +349,10 @@ mod tests {
         let field = key("Root", "a");
         selected_count(db.reference(), CLIENT, field);
         for (contents, reads) in [
-            ("\niso(`field Root.a { b(1), c }`)", 1),
-            ("iso(`field Root.a { x: { c }, y: b(2) { a } }`)", 1),
-            ("iso(`field Root.a { b(1), c, fn() => a }`)", 1),
-            ("iso(`field Root.a { b(1) }`)", 2),
+            ("\niso(`field Root.a => { b(1), c }`)", 1),
+            ("iso(`field Root.a => { x: { c }, y: b(2) { a } }`)", 1),
+            ("iso(`field Root.a => { b(1), c, fn() => a }`)", 1),
+            ("iso(`field Root.a => { b(1) }`)", 2),
         ] {
             db.insert_disk_file(source_path("src/a.ts"), contents.to_owned());
             selected_count(db.reference(), CLIENT, field);

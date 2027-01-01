@@ -128,7 +128,7 @@ import { iso } from '../__isograph/iso';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const PetList = iso(`
-  field Root.PetList {
+  field Root.PetList => {
     pets {
       name
       PetCard
@@ -185,7 +185,7 @@ import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const PetLocation = iso(`
-  field Pet.PetLocation {
+  field Pet.PetLocation => {
     location
   }
 `)(({ data }) => {

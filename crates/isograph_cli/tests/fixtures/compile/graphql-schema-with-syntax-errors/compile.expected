@@ -13,7 +13,7 @@ enum Species {
      ^
 
 src/page.ts:7:5: `Root.pet` has the type `Pet!`, which the GraphQL plugin does not support yet.
-  field Root.Page {
+  field Root.Page => {
     count
     pet
     ^^^

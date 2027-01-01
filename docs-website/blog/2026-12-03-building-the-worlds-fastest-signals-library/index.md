@@ -32,7 +32,7 @@ Across 57 workloads comparing 15 signals libraries, Pico had the fastest median 
 
 ```ts
 export const fullName = iso(`
-  field User.fullName {
+  field User.fullName => {
     firstName
     lastName
   }
@@ -45,7 +45,7 @@ Client fields can depend on each other:
 
 ```ts
 export const address = iso(`
-  field User.formattedAddress {
+  field User.formattedAddress => {
     fullName
     streetAddress
   }

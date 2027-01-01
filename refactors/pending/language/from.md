@@ -2,7 +2,7 @@
 
 ```text
 // from src/application/pages/FactsPage.tsx
-field Root.FactsPage(id: PresidentId) {
+field Root.FactsPage(id: PresidentId) => {
   from President(id) { facts }
 }
 ```
@@ -15,7 +15,7 @@ A page often has only an ID, for example from the favorites in `localStorage`. `
 
 ```text
 // from src/application/pages/FactsPage.tsx, today
-field Root.FactsPage(ids: Array<PresidentId>) {
+field Root.FactsPage(ids: Array<PresidentId>) => {
   presidents(ids) { facts }
 }
 ```
@@ -63,7 +63,7 @@ There is one rule: `from` can stand wherever a selection can stand.
 ### When a page waits twice
 
 ```text
-field Root.GalleryPage(termNumber: TermNumber, id: PresidentId) {
+field Root.GalleryPage(termNumber: TermNumber, id: PresidentId) => {
   from President(id) { facts }
   term(termNumber) { when Some { again: from President(id) { facts } } }
 }
@@ -86,7 +86,7 @@ export const selectFrom = <R>({ parameters: { record } }: { readonly parameters:
 - In the compiler, `PlanStep` gets the variant `From`, next to `Variant` and `SelectionSet`, which also use existing kinds. Two `from` with the same type and variable in one plan are one step.
 - The component gets a plain object without a promise wrapper. Each field in it has its usual type.
 - In the design of [runtime-stores.md](../runtime/runtime-stores.md), which is not built, the step has `identity: null`, and the fields below it are found by the ID. With its get-or-create store, both `facts` above are one value and one request. Today the runtime has no store, and they are two.
-- A cycle through `from` never ends, because no missing record stops it. `field Root.A(r: Root) { from Root(r) { A(r) } }` is an error: the check for a field that selects itself on the same record also follows `from`. The same cycle through `at<Root>(r)` compiles today and overflows the stack.
+- A cycle through `from` never ends, because no missing record stops it. `field Root.A(r: Root) => { from Root(r) { A(r) } }` is an error: the check for a field that selects itself on the same record also follows `from`. The same cycle through `at<Root>(r)` compiles today and overflows the stack.
 
 ### GraphQL
 
@@ -101,7 +101,7 @@ export const selectFrom = <R>({ parameters: { record } }: { readonly parameters:
 ## Part 2, a direction: the value of a sibling
 
 ```text
-field Term.Lineage(rootObj: Root) {
+field Term.Lineage(rootObj: Root) => {
   Card
   let current = number
   from Root(rootObj) {

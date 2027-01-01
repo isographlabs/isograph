@@ -10,7 +10,7 @@ Today, the function of a component receives a cell and returns a component that 
 
 ```tsx
 export const PetCard = iso(`
-  field Pet.PetCard {
+  field Pet.PetCard => {
     name
   }
 `)(({ data }) => () => {
@@ -23,7 +23,7 @@ With `@component`, the author writes only the component, and it receives plain d
 
 ```tsx
 export const PetCard = iso(`
-  field Pet.PetCard @component {
+  field Pet.PetCard @component => {
     name
   }
 `)(({ data: pet }) => <strong>{pet.name}</strong>);

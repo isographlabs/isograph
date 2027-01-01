@@ -1,7 +1,7 @@
 // The server returns the JSON of each argument. The arguments are values in the
 // literal, with each type that the plugin supports.
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     string("Makayla")
     empty: string("")
     escaped: string("\"Kiki\"")

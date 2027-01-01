@@ -8,7 +8,7 @@ export const set = iso(`
   field String.set(mode: Mode)
 `)(apply);
 export const plan = iso(`
-  field String.plan {
+  field String.plan => {
     a: set(Mode.Off(1))
     b: set(Mode.Delay)
   }

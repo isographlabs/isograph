@@ -5,7 +5,7 @@ export const put = iso(`
   field String.put(k: Key, count: Number)
 `)(write);
 export const run = iso(`
-  field String.run(n: Number) {
+  field String.run(n: Number) => {
     put(Key("東京𐐀"), n)
   }
 `)(read);

@@ -149,7 +149,7 @@ import { iso } from '../__isograph/iso';
 import type { Cursor, Option } from '../__isograph/types';
 
 export const PetFeed = iso(`
-  field Root.PetFeed {
+  field Root.PetFeed => {
     firstPage: match petsConnection(10, Option.None) {
       Pending => {}
       Ready => match {
@@ -307,7 +307,7 @@ import { iso } from '../__isograph/iso';
 import type { Pet } from '../__isograph/types';
 
 export const PetTable = iso(`
-  field Root.PetTable {
+  field Root.PetTable => {
     firstPage: petsAfter(0, 20)
     loadMore: fn(skip: Number, limit: Number) => petsAfter(skip, limit)
   }

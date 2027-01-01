@@ -3,7 +3,7 @@ use prelude::Postfix;
 
 fn errors(declarations: &str, target: &str, arms: &str) -> Vec<(String, String)> {
     let db = db_with_fixture(format!(
-        "{declarations} iso(`field String.choice to {target}`) iso(`field String.page {{ match choice {{ {arms} }} }}`)"
+        "{declarations} iso(`field String.choice to {target}`) iso(`field String.page => {{ match choice {{ {arms} }} }}`)"
     ).as_str());
     fixture_errors(db.reference())
 }
@@ -189,7 +189,7 @@ fn wildcard_payloads_do_not_shadow_declared_parameters() {
     let db = db_with_fixture(
         "iso(`field<T> T.accept(value: T)`) \
          iso(`field<T> T.wrap to Option<T>`) \
-         iso(`field<T> T.page<T1>(first: T, second: T1) { \
+         iso(`field<T> T.page<T1>(first: T, second: T1) => { \
             match wrap { None => {}, _ => { \
               accept(first), match wrap { None => {}, _ => { accept(second) } } \
             } } \
@@ -226,7 +226,7 @@ fn a_field_that_is_not_an_enum_does_not_hide_a_mistake_in_the_arms() {
             error("_", "The wildcard must be the last arm of the match."),
         ),
     ] {
-        let page = format!("iso(`field Root.page {{ match pet {{ {arms} }} }}`)");
+        let page = format!("iso(`field Root.page => {{ match pet {{ {arms} }} }}`)");
         let db = db_with_fixture(
             format!("iso(`entity Pet`) iso(`field Root.pet to Pet`) {page}").as_str(),
         );
@@ -242,7 +242,8 @@ fn a_repeated_arm_is_an_error_below_each_field_that_is_defined() {
     let definitions = "iso(`field Root.n`) iso(`field Root.broken to Missing`) \
         iso(`field Root.g<T>(a: T) to Option<T>`)";
     for field in ["n", "broken", "g<Missing>(1)"] {
-        let page = format!("iso(`field Root.page {{ match {field} {{ A => {{}}, A => {{}} }} }}`)");
+        let page =
+            format!("iso(`field Root.page => {{ match {field} {{ A => {{}}, A => {{}} }} }}`)");
         let source = format!("{definitions} {page}");
         let db = db_with_fixture(source.as_str());
         let repeated = error("A", "This match already has an arm for `A`.");

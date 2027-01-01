@@ -56,7 +56,7 @@ The plugin replaces a `field` literal and its call with the function:
 
 ```ts
 export const pickupTime = iso(`
-  field Kennel.pickupTime to Moment {
+  field Kennel.pickupTime to Moment => {
     pickup
   }
 `)(({ data }) => applyDirectly(new Date(data.getUnsafe().pickup)));

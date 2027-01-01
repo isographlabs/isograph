@@ -2,7 +2,7 @@ export const keep = iso(`
   field String.keep @disposable(true)
 `)(subscribe);
 export const pick = iso(`
-  field String.pick(id: Number) {
+  field String.pick(id: Number) => {
     keep @unknown(id)
   }
 `)(read);

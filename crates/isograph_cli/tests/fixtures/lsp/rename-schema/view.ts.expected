@@ -8,7 +8,7 @@ export const Label = iso(`
   field Choice<String>.Label
 `)(label);
 export const view = iso(`
-  field Choice<String>.view {
+  field Choice<String>.view => {
     when Item {
       name
     }

@@ -42,7 +42,7 @@ export const zoom = iso(`
 export const yearsInOffice = iso(`
   field Term.yearsInOffice to String @description(
     "Washington’s term reads 1789–1797. Garfield’s reads 1881."
-  ) {
+  ) => {
     start
     end
   }
@@ -136,7 +136,7 @@ export const fetchPresidentWithId = iso(`
 export const fetchPresident = iso(`
   field PresidentRef.fetch to Async<Result<President>> @description(
     "Only an ID sends a request. A record is there at once."
-  ) {
+  ) => {
     when Id {
       fetch
     }
@@ -179,7 +179,7 @@ export const fetchTermWithId = iso(`
 export const fetchTerm = iso(`
   field TermRef.fetch to Async<Result<Term>> @description(
     "Only an ID sends a request. A record is there at once."
-  ) {
+  ) => {
     when Id {
       fetch
     }

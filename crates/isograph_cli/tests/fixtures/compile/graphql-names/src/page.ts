@@ -1,7 +1,7 @@
 // The names of these fields and arguments have a meaning in iso, in TypeScript
 // or in the code of the plugin.
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     fn
     match
     when

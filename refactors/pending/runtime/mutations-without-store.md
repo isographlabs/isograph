@@ -23,7 +23,7 @@ A page shows the 26th term and the terms of every president whose name contains 
 
 ```ts
 export const SearchPage = iso(`
-  field Root.SearchPage(termNumber: TermNumber, text: String) {
+  field Root.SearchPage(termNumber: TermNumber, text: String) => {
     term(termNumber) {
       number
       president { name, tabTitle, ZoomablePortrait, RenameForm }
@@ -138,7 +138,7 @@ type Status =
   | { readonly kind: 'Failed'; readonly error: unknown };
 
 export const RenameForm = iso(`
-  field President.RenameForm {
+  field President.RenameForm => {
     name
     rename
   }

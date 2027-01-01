@@ -801,7 +801,7 @@ mod tests {
 
     #[test]
     fn two_literals_on_one_line_are_index_zero_and_one() {
-        let contents = "iso(`field Pet.fullName { id }`) iso(`fn() => HomeRoute`)";
+        let contents = "iso(`field Pet.fullName => { id }`) iso(`fn() => HomeRoute`)";
         let (db, path) = db_with(contents);
         assert_eq!(
             literal_at(&db, path, at(0, column_of(contents, "field")))
@@ -910,7 +910,7 @@ mod tests {
 
     #[test]
     fn hover_range_on_a_numeric_argument_is_the_character_under_the_cursor() {
-        let contents = "iso(`field Pet.fullName @foo(123, qux) { id }`)";
+        let contents = "iso(`field Pet.fullName @foo(123, qux) => { id }`)";
         let (db, path) = db_with(contents);
         let character = column_of(contents, "2");
         assert_eq!(
@@ -921,7 +921,7 @@ mod tests {
 
     #[test]
     fn hover_range_on_a_multi_byte_char_in_a_string_literal_spans_its_utf16_units() {
-        let contents = "iso(`field Pet.fullName @foo(\"é😀\") { id }`)";
+        let contents = "iso(`field Pet.fullName @foo(\"é😀\") => { id }`)";
         let (db, path) = db_with(contents);
         let e_acute = column_of(contents, "é");
         let emoji = column_of(contents, "😀");
@@ -960,7 +960,7 @@ mod tests {
 
     #[test]
     fn a_top_level_fn_that_reaches_an_error_shows_no_global_of_a_step() {
-        let selects_itself = "iso(`field Root.x { x }`); iso(`fn() => x`);";
+        let selects_itself = "iso(`field Root.x => { x }`); iso(`fn() => x`);";
         let outside = "iso(`fn<T>(value: T @global) => at<T>(value)`);";
         for (path, contents) in [("src/x.ts", selects_itself), ("other/x.ts", outside)] {
             let at_contents = "iso(`field<T> T.at<U>(value: U)`);";

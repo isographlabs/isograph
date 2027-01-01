@@ -1,5 +1,5 @@
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     nothing
     text
     pet { name }
@@ -25,5 +25,5 @@ export const Page = iso(`
     whole: list
   }
 `)(read);
-export const Twice = iso(`field Pet.Twice { copy { copy { name } }, copies { copy } }`)(read);
+export const Twice = iso(`field Pet.Twice => { copy { copy { name } }, copies { copy } }`)(read);
 iso(`fn() => Page`);

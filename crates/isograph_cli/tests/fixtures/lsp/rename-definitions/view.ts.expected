@@ -2,7 +2,7 @@ export const c0 = iso(`
   field Root.page<T, T>(x: T)
 `)(f);
 export const c1 = iso(`
-  field Root.size {
+  field Root.size => {
     list
   }
 `)(f);
@@ -16,7 +16,7 @@ export const c4 = iso(`
   field Root.twice to User
 `)(f);
 export const c5 = iso(`
-  field Root.all {
+  field Root.all => {
     twice {
       card
     }

@@ -36,7 +36,7 @@ import { iso } from '../__isograph/iso';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const HistoryPanel = iso(`
-  field Pet.HistoryPanel {
+  field Pet.HistoryPanel => {
     loadHistory: fn() => history
   }
 `)(({ data }) => {
@@ -88,7 +88,7 @@ If a component selects a field both with and without `fn`, a call does not const
 
 ```ts
 export const HistoryPanel = iso(`
-  field Pet.HistoryPanel {
+  field Pet.HistoryPanel => {
     history
     loadHistory: fn() => history
   }
@@ -114,7 +114,7 @@ import { iso } from '../__isograph/iso';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const Checkup = iso(`
-  field Pet.Checkup {
+  field Pet.Checkup => {
     loadCheckup: fn(year: Number) => {
       name
       history

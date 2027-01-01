@@ -116,15 +116,15 @@ The author writes:
 
 ```ts
 export const Avatar = iso(`
-  field User.Avatar { name }
+  field User.Avatar => { name }
 `)(({ data }) => …);
 
 export const PageA = iso(`
-  field Root.PageA(id: String) { user(id) { when Some { name, Avatar } } }
+  field Root.PageA(id: String) => { user(id) { when Some { name, Avatar } } }
 `)(({ data }) => …);
 
 export const PageB = iso(`
-  field Root.PageB(id: String) { user(id) { when Some { name, email, Avatar } } }
+  field Root.PageB(id: String) => { user(id) { when Some { name, email, Avatar } } }
 `)(({ data }) => …);
 ```
 

@@ -39,7 +39,7 @@ import { iso } from '../__isograph/iso';
 type Status = 'Editing' | 'Saving' | 'Saved' | 'Failed';
 
 export const TaglineForm = iso(`
-  field Pet.TaglineForm {
+  field Pet.TaglineForm => {
     taglineCell
     loadSaveTagline: fn(text: String) => saveTagline(text)
   }
@@ -99,7 +99,7 @@ import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const PraiseButton = iso(`
-  field Pet.PraiseButton {
+  field Pet.PraiseButton => {
     taglineCell
     loadSaveTagline: fn(text: String) => saveTagline(text)
   }

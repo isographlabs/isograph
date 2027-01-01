@@ -116,10 +116,10 @@ src/page.ts:11:32 Pet
 src/page.ts:11:36 card
   field **Pet.card**
   defined at <project>/src/page.ts:11:36
-src/page.ts:11:43 name
+src/page.ts:11:46 name
   field **Pet.name**: **String**
   defined at <project>/a.ts:1:19
-src/page.ts:11:49 phone
+src/page.ts:11:52 phone
   field **Pet.phone**
   defined at <project>/a.ts:7:37
 src/page.ts:12:36 Kind

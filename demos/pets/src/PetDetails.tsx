@@ -2,7 +2,7 @@ import { useCell } from '@isograph/react';
 import { iso } from './__isograph/iso';
 
 export const PetDetails = iso(`
-  field Pet.PetDetails {
+  field Pet.PetDetails => {
     nicknames
     favoritePhrase
   }

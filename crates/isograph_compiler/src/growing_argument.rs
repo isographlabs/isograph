@@ -181,39 +181,39 @@ mod tests {
         for literals in [
             [
                 ROOT,
-                "field Root.a<T>(v: T) { root { a<Array<T>>([^v^]) } }",
+                "field Root.a<T>(v: T) => { root { a<Array<T>>([^v^]) } }",
             ]
             .as_slice(),
             &[
                 ROOT,
-                "field Root.a<T>(v: T) { root { a<Array<T>>([^v^]), x: a<Array<T>>([^v^]) } }",
+                "field Root.a<T>(v: T) => { root { a<Array<T>>([^v^]), x: a<Array<T>>([^v^]) } }",
             ],
             &[
                 ROOT,
-                "field Root.a<T>(v: T) { x: { root { y: { a<Array<T>>([^v^]) } } } }",
+                "field Root.a<T>(v: T) => { x: { root { y: { a<Array<T>>([^v^]) } } } }",
             ],
             &[
                 NEXT,
-                "field Root.a<T>(v: T) { next { x: when Some { a<Array<T>>([^v^]) } } }",
+                "field Root.a<T>(v: T) => { next { x: when Some { a<Array<T>>([^v^]) } } }",
             ],
             &[
                 "field<T> T.next to Option<T>",
-                "field<T> T.a<U>(v: U) { match next { None => {}, _ => { a<Array<U>>([^v^]) } } }",
+                "field<T> T.a<U>(v: U) => { match next { None => {}, _ => { a<Array<U>>([^v^]) } } }",
             ],
-            &["field Root.a<T>(v: T) { fn(next: T) => a<Array<T>>([next, ^v^]) }"],
+            &["field Root.a<T>(v: T) => { fn(next: T) => a<Array<T>>([next, ^v^]) }"],
             &[
                 ROOT,
-                "field Root.a<T>(v: T) { fn(next: T) => root { a<Array<T>>([next, ^v^]) } }",
+                "field Root.a<T>(v: T) => { fn(next: T) => root { a<Array<T>>([next, ^v^]) } }",
             ],
             &[
                 ROOT,
                 "struct Chain { next: Option<Chain> }",
-                "field Root.a(v: Chain) { root { b(v) } }",
-                "field Root.b(v: Chain) { root { a(Chain { next: Option<Chain>.Some(^v^) }) } }",
+                "field Root.a(v: Chain) => { root { b(v) } }",
+                "field Root.b(v: Chain) => { root { a(Chain { next: Option<Chain>.Some(^v^) }) } }",
             ],
             &[
                 "struct Node { next: Node }",
-                "field Node.a<T>(v: T) { next { a<Array<T>>([^v^]) } }",
+                "field Node.a<T>(v: T) => { next { a<Array<T>>([^v^]) } }",
             ],
         ] {
             let (contents, expected) = unmarked(file(literals).as_str());
@@ -229,20 +229,20 @@ mod tests {
     #[test]
     fn an_argument_can_contain_a_variable_that_does_not_come_back() {
         for literals in [
-            [ROOT, "field Root.a(v: Number) { root { a(v) } }"].as_slice(),
+            [ROOT, "field Root.a(v: Number) => { root { a(v) } }"].as_slice(),
             &[
                 ROOT,
-                "field Root.a(v: Number) { root { b([v]) } }",
+                "field Root.a(v: Number) => { root { b([v]) } }",
                 "field Root.b(v: Array<Number>)",
             ],
             &[
                 ROOT,
-                "field Root.a(all: Array<Number>, v: Number) { root { a([v], v) } }",
+                "field Root.a(all: Array<Number>, v: Number) => { root { a([v], v) } }",
             ],
-            &["field Root.a(v: Array<Number>) { fn(next: Number) => a([next]) }"],
+            &["field Root.a(v: Array<Number>) => { fn(next: Number) => a([next]) }"],
             &[
-                "field Root.a(v: Array<Number>, n: Number) { fn(next: Number) => b(next, n) }",
-                "field Root.b(v: Number, n: Number) { a([v], n) }",
+                "field Root.a(v: Array<Number>, n: Number) => { fn(next: Number) => b(next, n) }",
+                "field Root.b(v: Number, n: Number) => { a([v], n) }",
             ],
         ] {
             let contents = file(literals);
@@ -259,7 +259,7 @@ mod tests {
     fn another_mistake_does_not_hide_an_argument_that_grows() {
         for selection in ["missing", "5", "root @", "root(1)", "a", "x: a(missing)"] {
             let source = format!(
-                "field Root.a<T>(v: T) {{ root {{ a<Array<T>>([^v^]) }}, y: {{ {selection} }} }}"
+                "field Root.a<T>(v: T) => {{ root {{ a<Array<T>>([^v^]) }}, y: {{ {selection} }} }}"
             );
             let (contents, expected) = unmarked(file(&[ROOT, source.as_str()]).as_str());
             let db = db_with(&[("src/a.ts", contents.as_str())]);
@@ -273,9 +273,9 @@ mod tests {
 
     #[test]
     fn the_error_names_the_way_back_and_is_in_the_file_that_makes_the_argument_larger() {
-        let a = file(&[ROOT, "field Root.a<T>(v: T) { root { b<T>(v) } }"]);
+        let a = file(&[ROOT, "field Root.a<T>(v: T) => { root { b<T>(v) } }"]);
         let (b, spans) =
-            unmarked(file(&["field Root.b<T>(w: T) { root { a<Array<T>>([^w^]) } }"]).as_str());
+            unmarked(file(&["field Root.b<T>(w: T) => { root { a<Array<T>>([^w^]) } }"]).as_str());
         let db = db_with(&[("src/a.ts", a.as_str()), ("src/b.ts", b.as_str())]);
         assert_eq!(growing_arguments(db.reference(), "src/a.ts"), []);
         assert_eq!(
@@ -302,7 +302,7 @@ mod tests {
     #[test]
     fn a_reader_of_the_receivers_runs_again_only_when_they_change() {
         let mut db = db_with(&[
-            ("src/a.ts", "iso(`field Root.a(v: Number) { b(v) }`)"),
+            ("src/a.ts", "iso(`field Root.a(v: Number) => { b(v) }`)"),
             (
                 "src/b.ts",
                 "iso(`field Root.b(v: Number)`) iso(`field Root.c`)",
@@ -311,8 +311,8 @@ mod tests {
         let field = key("Root", "a");
         receiver_count(db.reference(), CLIENT, field);
         for (contents, reads) in [
-            ("\niso(`field Root.a(v: Number) { c, x: { b(v) } }`)", 1),
-            ("iso(`field Root.a(v: Number) { b(1) }`)", 2),
+            ("\niso(`field Root.a(v: Number) => { c, x: { b(v) } }`)", 1),
+            ("iso(`field Root.a(v: Number) => { b(1) }`)", 2),
         ] {
             db.insert_disk_file(source_path("src/a.ts"), contents.to_owned());
             receiver_count(db.reference(), CLIENT, field);

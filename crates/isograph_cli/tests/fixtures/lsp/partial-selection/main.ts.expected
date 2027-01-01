@@ -5,7 +5,7 @@ export const sum = iso(`
   field String.sum
 `)(add);
 export const stats = iso(`
-  field String.stats {
+  field String.stats => {
     length: size
     s
   }

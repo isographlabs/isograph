@@ -1,13 +1,13 @@
 // Each component selects another component and fields of its own. The query has
 // the fields of all of them, and `friend` once.
 export const PetName = iso(`
-  field Pet.PetName {
+  field Pet.PetName => {
     name
   }
 `)(({ data }) => data);
 
 export const PetCard = iso(`
-  field Pet.PetCard {
+  field Pet.PetCard => {
     PetName
     age
     match friend {
@@ -26,7 +26,7 @@ export const PetCard = iso(`
 `)(({ data }) => data);
 
 export const PetList = iso(`
-  field Root.PetList {
+  field Root.PetList => {
     pets {
       PetCard
       match friend {
@@ -46,7 +46,7 @@ export const PetList = iso(`
 `)(({ data }) => data);
 
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     PetList
     count
   }

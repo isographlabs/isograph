@@ -52,7 +52,7 @@ match pets {
 
 ## The PRs
 
-1. [field-declaration-arrow.md](./field-declaration-arrow.md) puts `=>` between the head of a field declaration and its selection set. It depends on no other PR. It changes the iso syntax, so the owner approves it.
+1. [field-declaration-arrow.md](../../past/async-enum/field-declaration-arrow.md) puts `=>` between the head of a field declaration and its selection set. It is built.
 2. [async-built-in-enum.md](../../past/async-enum/async-built-in-enum.md) declares `Async<T>`. It is built.
 3. [result-with-one-type-parameter.md](../../past/async-enum/result-with-one-type-parameter.md) changes `Result<T, E>` to `Result<T>`. It is built.
 4. [graphql-fields-as-async-result.md](../../past/async-enum/graphql-fields-as-async-result.md) changes the GraphQL plugin and the pets demo. It is built.

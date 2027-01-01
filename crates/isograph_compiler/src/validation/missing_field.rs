@@ -172,18 +172,21 @@ mod tests {
     #[test]
     fn a_fix_puts_the_selection_into_a_field_whose_target_has_the_selected_field() {
         for (page, expected) in [
-            ("field Root.x { id }", "field Root.x { president { id } }"),
             (
-                "field Root.x { x: id }",
-                "field Root.x { x: president { id } }",
+                "field Root.x => { id }",
+                "field Root.x => { president { id } }",
             ),
             (
-                "field Root.x { id 5 }",
-                "field Root.x { president { id } 5 }",
+                "field Root.x => { x: id }",
+                "field Root.x => { x: president { id } }",
             ),
             (
-                "field Root.x {\n  id(1) {\n    y\n  }\n  z: {}\n}",
-                "field Root.x {\n  president { id(1) {\n    y\n  } }\n  z: {}\n}",
+                "field Root.x => { id 5 }",
+                "field Root.x => { president { id } 5 }",
+            ),
+            (
+                "field Root.x => {\n  id(1) {\n    y\n  }\n  z: {}\n}",
+                "field Root.x => {\n  president { id(1) {\n    y\n  } }\n  z: {}\n}",
             ),
         ] {
             assert_eq!(pages_after_fixes(&[PRESIDENT], page), [expected]);
@@ -195,9 +198,9 @@ mod tests {
         assert_eq!(
             pages_after_fixes(
                 &["struct Term { president: President }"],
-                "field Term.x { id }"
+                "field Term.x => { id }"
             ),
-            ["field Term.x { president { id } }"]
+            ["field Term.x => { president { id } }"]
         );
     }
 
@@ -210,11 +213,11 @@ mod tests {
             "field Root.a to President",
         ];
         assert_eq!(
-            pages_after_fixes(&fields, "field Root.x { id }"),
+            pages_after_fixes(&fields, "field Root.x => { id }"),
             [
-                "field Root.x { a { id } }",
-                "field Root.x { b { id } }",
-                "field Root.x { c { id } }",
+                "field Root.x => { a { id } }",
+                "field Root.x => { b { id } }",
+                "field Root.x => { c { id } }",
             ]
         );
     }
@@ -226,7 +229,7 @@ mod tests {
             "field Root.president<T> to President",
         ] {
             assert!(
-                pages_after_fixes(&[field], "field Root.x { id }").is_empty(),
+                pages_after_fixes(&[field], "field Root.x => { id }").is_empty(),
                 "{field}"
             );
         }
@@ -235,10 +238,10 @@ mod tests {
     #[test]
     fn a_name_that_another_selection_returns_is_offered_only_after_an_alias() {
         for (page, expected) in [
-            ("field Root.x { id, president }", [].as_slice()),
+            ("field Root.x => { id, president }", [].as_slice()),
             (
-                "field Root.x { a: id, president }",
-                &["field Root.x { a: president { id }, president }"],
+                "field Root.x => { a: id, president }",
+                &["field Root.x => { a: president { id }, president }"],
             ),
         ] {
             assert_eq!(pages_after_fixes(&[PRESIDENT], page), expected);
@@ -248,10 +251,10 @@ mod tests {
     #[test]
     fn the_declared_field_is_offered_only_on_another_record() {
         for (page, expected) in [
-            ("field Root.president to President { id }", [].as_slice()),
+            ("field Root.president to President => { id }", [].as_slice()),
             (
-                "field Root.president to President { next { id } }",
-                &["field Root.president to President { next { president { id } } }"],
+                "field Root.president to President => { next { id } }",
+                &["field Root.president to President => { next { president { id } } }"],
             ),
         ] {
             assert_eq!(

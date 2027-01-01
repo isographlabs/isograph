@@ -103,7 +103,7 @@ field User.refetched to Option<User> @disposable
 ```
 
 ```text
-field User.BioButton {
+field User.BioButton => {
   fn() => refetched { when Some { bio } }
 }
 ```
@@ -113,7 +113,7 @@ field User.BioButton {
 A type without `Node` has a way too, if the schema has `Query.user(id)`. The author declares `field<T> T.root to Root` once, for all types, and passes the id at the call:
 
 ```text
-field User.BioButton {
+field User.BioButton => {
   id
   bioOf: fn(id: ID) => root { query { user(id) { bio } } }
 }

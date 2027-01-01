@@ -12,7 +12,7 @@ function showLastTitle(): void {
 export const tabTitle = iso(`
   field President.tabTitle @disposable @description(
     "Leaving the page restores the original browser tab title."
-  ) {
+  ) => {
     name
   }
 `)(({ data }) => {

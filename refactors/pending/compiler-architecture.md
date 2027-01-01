@@ -243,7 +243,7 @@ Each error belongs to the first group that has the facts to find it. A later gro
 Variables are checked in the whole literal. Nothing else is checked below a field that cannot be resolved:
 
 ```text
-field Root.page(id: String) {
+field Root.page(id: String) => {
   missing(id: $nope) { nada(id: $id) }
 }
 ```
@@ -291,7 +291,7 @@ The result is `Ok(None)` for a definition without a selection set, which include
 ## What the user sees
 
 - An undeclared variable is reported also when it is below an unknown field. When a field is known and one of its arguments is wrong, the mistakes in its selection set are reported too, because its record is known.
-- When the parent type of a field has an error, as in `field Missing.Page { a }`, the selections in it have no hover, completion or go to definition until the parent is fixed. Today the editor guesses from the name.
+- When the parent type of a field has an error, as in `field Missing.Page => { a }`, the selections in it have no hover, completion or go to definition until the parent is fixed. Today the editor guesses from the name.
 - The duplicate check compares each field with every earlier field of the same name that can be on the same record. Today it skips earlier fields that are themselves duplicates. With three definitions, where the second overlaps both others, the third is now also an error until the second is removed.
 
 ## Order

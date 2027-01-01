@@ -5,7 +5,7 @@ export const pick = iso(`
   field String.pick(ids: Array<Number>) to String
 `)(find);
 export const page = iso(`
-  field String.page {
+  field String.page => {
     pick([1, 2]) {
       count
     }

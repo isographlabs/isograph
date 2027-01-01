@@ -1,7 +1,7 @@
 // `Tree` selects itself on each friend, so no query can contain all the fields
 // that it needs.
 export const Tree = iso(`
-  field Pet.Tree {
+  field Pet.Tree => {
     name
     match friend {
       Pending => {}
@@ -19,7 +19,7 @@ export const Tree = iso(`
 `)(({ data }) => data);
 
 export const Page = iso(`
-  field Root.Page(id: String) {
+  field Root.Page(id: String) => {
     match pet(id) {
       Pending => {}
       Ready => match {

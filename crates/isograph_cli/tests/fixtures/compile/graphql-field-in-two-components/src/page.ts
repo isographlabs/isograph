@@ -2,7 +2,7 @@
 // equal and with different arguments. `None` is sent as `null`, so the server
 // does not use the default value.
 export const PetCard = iso(`
-  field Pet.PetCard {
+  field Pet.PetCard => {
     name
     checkIns(Option.Some(1), 0) {
       location
@@ -12,7 +12,7 @@ export const PetCard = iso(`
 `)(({ data }) => data);
 
 export const PetRow = iso(`
-  field Pet.PetRow {
+  field Pet.PetRow => {
     name
     latest: checkIns(Option.Some(1), 0) {
       day
@@ -25,7 +25,7 @@ export const PetRow = iso(`
 `)(({ data }) => data);
 
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     match pet {
       Pending => {}
       Ready => match {

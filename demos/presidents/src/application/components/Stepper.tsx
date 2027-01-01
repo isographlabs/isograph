@@ -7,7 +7,7 @@ import type { SelectProps } from '../component';
 export const Stepper = iso(`
   field Root.Stepper(termId: TermId) @description(
     "The left and right arrow keys do the same thing as Previous and Next."
-  ) {
+  ) => {
     previous: match neighbor(termId, Neighbor.Predecessor) {
       Pending => {}
       Ready => match {

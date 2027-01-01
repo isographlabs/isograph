@@ -2,7 +2,7 @@ export const length = iso(`
   field String.length
 `)(count);
 export const view = iso(`
-  field Mode<String>.view {
+  field Mode<String>.view => {
     active: when On {
       length
     }
@@ -13,7 +13,7 @@ export const set = iso(`
   field String.set(mode: Mode<String>)
 `)(save);
 export const enable = iso(`
-  field String.enable {
+  field String.enable => {
     set(Mode.On("ok"))
   }
 `)(start);

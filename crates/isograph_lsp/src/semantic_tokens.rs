@@ -470,7 +470,7 @@ mod tests {
     #[test]
     fn extraction_offset_shifts_the_first_delta_start() {
         let prefix = "const x = iso(`";
-        let literal = "field Pet.fullName { id }";
+        let literal = "field Pet.fullName => { id }";
         let source = format!("{prefix}{literal}`)");
         let parsed = parse_iso_literal(literal);
         let lsp = lsp_semantic_tokens(
@@ -490,7 +490,7 @@ mod tests {
     #[test]
     fn extraction_offset_after_a_newline_sets_delta_line() {
         let prefix = "const x = iso(`\n  ";
-        let literal = "field Pet.fullName { id }";
+        let literal = "field Pet.fullName => { id }";
         let source = format!("{prefix}{literal}`)");
         let parsed = parse_iso_literal(literal);
         let lsp = lsp_semantic_tokens(
@@ -509,7 +509,7 @@ mod tests {
     #[test]
     fn extraction_offset_counts_utf16_in_the_prefix() {
         let prefix = "const é = iso(`";
-        let literal = "field Pet.fullName { id }";
+        let literal = "field Pet.fullName => { id }";
         let source = format!("{prefix}{literal}`)");
         let parsed = parse_iso_literal(literal);
         let lsp = lsp_semantic_tokens(
@@ -648,32 +648,32 @@ mod tests {
 
     #[test]
     fn tokens_on_successive_lines_set_delta_line() {
-        let lsp = encoded("field Query.Foo {\n  bar\n}");
-        assert_eq!(lsp.len(), 7);
-        assert_eq!(lsp[4].token_type, LspTokenType::Operator as u32);
-        assert_eq!(lsp[4].length, 1);
-        assert_eq!(lsp[5].delta_line, 1);
-        assert_eq!(lsp[5].delta_start, 2);
-        assert_eq!(lsp[5].length, 3);
-        assert_eq!(lsp[5].token_type, LspTokenType::Property as u32);
+        let lsp = encoded("field Query.Foo => {\n  bar\n}");
+        assert_eq!(lsp.len(), 8);
+        assert_eq!(lsp[5].token_type, LspTokenType::Operator as u32);
+        assert_eq!(lsp[5].length, 1);
         assert_eq!(lsp[6].delta_line, 1);
-        assert_eq!(lsp[6].delta_start, 0);
-        assert_eq!(lsp[6].length, 1);
-        assert_eq!(lsp[6].token_type, LspTokenType::Operator as u32);
+        assert_eq!(lsp[6].delta_start, 2);
+        assert_eq!(lsp[6].length, 3);
+        assert_eq!(lsp[6].token_type, LspTokenType::Property as u32);
+        assert_eq!(lsp[7].delta_line, 1);
+        assert_eq!(lsp[7].delta_start, 0);
+        assert_eq!(lsp[7].length, 1);
+        assert_eq!(lsp[7].token_type, LspTokenType::Operator as u32);
     }
 
     #[test]
     fn a_blank_line_between_parser_tokens_increments_delta_line() {
-        let lsp = encoded("field Query.Foo {\n\n  bar\n}");
-        assert_eq!(lsp.len(), 7);
-        assert_eq!(lsp[5].delta_line, 2);
-        assert_eq!(lsp[5].delta_start, 2);
-        assert_eq!(lsp[5].token_type, LspTokenType::Property as u32);
+        let lsp = encoded("field Query.Foo => {\n\n  bar\n}");
+        assert_eq!(lsp.len(), 8);
+        assert_eq!(lsp[6].delta_line, 2);
+        assert_eq!(lsp[6].delta_start, 2);
+        assert_eq!(lsp[6].token_type, LspTokenType::Property as u32);
     }
 
     #[test]
     fn a_quoted_string_is_one_lsp_token() {
-        let source = "field Query.Foo @description(\"the home route\") { bar }";
+        let source = "field Query.Foo @description(\"the home route\") => { bar }";
         let parsed = parse_iso_literal(source);
         assert_eq!(
             parsed
@@ -696,7 +696,7 @@ mod tests {
 
     #[test]
     fn a_quoted_string_with_an_escaped_newline_is_one_lsp_token() {
-        let source = "field Query.Foo @description(\"hi\\n\") { bar }";
+        let source = "field Query.Foo @description(\"hi\\n\") => { bar }";
         let parsed = parse_iso_literal(source);
         assert_eq!(
             parsed
@@ -715,7 +715,7 @@ mod tests {
     #[test]
     fn an_empty_quoted_string_is_one_lsp_token() {
         let strings = of_type(
-            &encoded("field Query.Foo @description(\"\") { bar }"),
+            &encoded("field Query.Foo @description(\"\") => { bar }"),
             LspTokenType::String as u32,
         );
         assert_eq!(strings.len(), 1);

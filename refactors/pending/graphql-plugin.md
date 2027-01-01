@@ -105,10 +105,10 @@ The way back uses the same map, read from its values to its keys. It depends onl
 
 ```tsx
 export const PetCard = iso(`
-  field Pet.PetCard { name, nicknames, species, weightHistory }
+  field Pet.PetCard => { name, nicknames, species, weightHistory }
 `)(({ data }) => () => { /* … */ });
 export const HomePage = iso(`
-  field Root.HomePage(id: String) {
+  field Root.HomePage(id: String) => {
     match pet(id) {
       Pending => {}
       Ready => match {

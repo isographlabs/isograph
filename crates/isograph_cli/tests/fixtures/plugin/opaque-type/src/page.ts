@@ -1,5 +1,5 @@
 export const Page = iso(`
-  field Root.Page(voice: Voice) {
+  field Root.Page(voice: Voice) => {
     voice { play }
     hear(voice)
     boxed { get }

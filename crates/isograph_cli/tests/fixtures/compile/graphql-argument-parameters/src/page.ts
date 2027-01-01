@@ -9,7 +9,7 @@ export const Page = iso(`
     noNumber: Option<Number>
     strings: Array<String>
     someList: Option<Array<Option<Number>>>
-  ) {
+  ) => {
     string(string)
     anId(string)
     int(number)

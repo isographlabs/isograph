@@ -1,7 +1,7 @@
 // `node` needs a second argument, so the plugin cannot use it, and no query asks
 // for the `age`.
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     match pet {
       Pending => {}
       Ready => match {

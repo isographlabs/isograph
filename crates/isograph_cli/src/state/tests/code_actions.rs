@@ -89,7 +89,7 @@ fn after_quick_fix(buffer: &str, problem: &str) -> String {
 #[test]
 fn one_fix_removes_all_surplus_arguments_after_a_utf16_surrogate_pair() {
     let buffer = "export const take = iso(`field String.take(n: Number)`)(read);\n\
-                  const clef = '𝄞'; export const page = iso(`field String.page { take(1, [2, 3], 4), next: take(5) }`)(view);";
+                  const clef = '𝄞'; export const page = iso(`field String.page => { take(1, [2, 3], 4), next: take(5) }`)(view);";
     assert_eq!(
         after_quick_fix(buffer, "Too many arguments"),
         buffer.replace("take(1, [2, 3], 4)", "take(1)")
@@ -99,7 +99,7 @@ fn one_fix_removes_all_surplus_arguments_after_a_utf16_surrogate_pair() {
 #[test]
 fn removing_an_argument_inside_a_variant_preserves_both_branches() {
     let buffer = "export const name = iso(`field String.name`)(read);\n\
-                  export const page = iso(`field Option<String>.page { when Some { name(1) }, when None {} }`)(view);";
+                  export const page = iso(`field Option<String>.page => { when Some { name(1) }, when None {} }`)(view);";
     assert_eq!(
         after_quick_fix(buffer, "Too many arguments"),
         buffer.replace("name(1)", "name")
@@ -107,7 +107,7 @@ fn removing_an_argument_inside_a_variant_preserves_both_branches() {
 }
 
 const SURPLUS: &str = "export const name = iso(`field String.name`)(read);\n\
-                        export const page = iso(`field String.page { first: name(1) }`)(view);";
+                        export const page = iso(`field String.page => { first: name(1) }`)(view);";
 
 #[test]
 fn a_field_without_parameters_loses_the_entire_argument_list() {
@@ -197,28 +197,28 @@ fn a_quick_fix_after_a_blank_line_is_added_above_edits_the_same_text() {
 fn duplicate_field_declarations_suppress_argument_removal() {
     let buffer = "export const one = iso(`field String.take(n: Number)`)(read);\n\
                   export const two = iso(`field String.take(n: Number, m: Number)`)(read);\n\
-                  export const page = iso(`field String.page { take(1, 2) }`)(view);";
+                  export const page = iso(`field String.page => { take(1, 2) }`)(view);";
     assert!(quick_fixes(buffer, "Too many arguments").is_empty());
 }
 
 #[test]
 fn a_missing_argument_has_no_fix_even_with_a_matching_variable_in_scope() {
     let buffer = "export const take = iso(`field String.take(n: Number)`)(read);\n\
-                  export const page = iso(`field String.page(n: Number) { take }`)(view);";
+                  export const page = iso(`field String.page(n: Number) => { take }`)(view);";
     assert!(quick_fixes(buffer, "Missing argument").is_empty());
 }
 
 #[test]
 fn a_broken_argument_list_cannot_be_edited() {
     let buffer = "export const take = iso(`field String.take(n: Number)`)(read);\n\
-                  export const page = iso(`field String.page { take(1, 2 extra) }`)(view);";
+                  export const page = iso(`field String.page => { take(1, 2 extra) }`)(view);";
     assert!(quick_fixes(buffer, "Too many arguments").is_empty());
 }
 
 #[test]
 fn invalid_typescript_prevents_edits_to_a_guessed_literal() {
     let buffer = "export const name = iso(`field String.name`)(read);\n\
-                  export const page = iso(`field String.page { name(1) }`)(view);\nconst broken = ;";
+                  export const page = iso(`field String.page => { name(1) }`)(view);\nconst broken = ;";
     assert!(quick_fixes(buffer, "Too many arguments").is_empty());
 }
 
@@ -227,7 +227,7 @@ fn invalid_typescript_in_the_file_of_the_declaration_keeps_the_edit() {
     let mut state = with_config();
     let (client, sender) = diagnostics_client(&mut state);
     let declaration = "export const name = iso(`field String.name`)(read); const broken = ;";
-    let page = "export const page = iso(`field String.page { name(1) }`)(view);";
+    let page = "export const page = iso(`field String.page => { name(1) }`)(view);";
     handle(&mut state, did_open(client, Y_URI, declaration));
     let armed = handle(&mut state, did_open(client, X_URI, page));
     let diagnostics = published(fire(&mut state, armed).as_slice(), sender.reference());
@@ -251,7 +251,7 @@ fn invalid_typescript_in_the_file_of_the_declaration_keeps_the_edit() {
 #[test]
 fn removing_an_opaque_selection_set_preserves_the_directive_and_sibling() {
     let buffer = "export const take = iso(`field String.take(n: Number)`)(read);\n\
-                  const clef = '𝄞'; export const page = iso(`field String.page { first: take(1) @loadable {\n\
+                  const clef = '𝄞'; export const page = iso(`field String.page => { first: take(1) @loadable {\n\
                   nested { name }\n\
                   }, second: take(2) }`)(view);";
     assert_eq!(
@@ -263,7 +263,7 @@ fn removing_an_opaque_selection_set_preserves_the_directive_and_sibling() {
 #[test]
 fn a_selection_set_with_a_parse_error_can_be_removed() {
     let buffer = "export const name = iso(`field String.name`)(read);\n\
-                  export const page = iso(`field String.page { name { first last } }`)(view);";
+                  export const page = iso(`field String.page => { name { first last } }`)(view);";
     assert_eq!(
         after_quick_fix(buffer, "has no target"),
         buffer.replace("name { first last }", "name")
@@ -273,14 +273,14 @@ fn a_selection_set_with_a_parse_error_can_be_removed() {
 #[test]
 fn a_selection_set_without_a_closing_brace_cannot_be_removed() {
     let buffer = "export const name = iso(`field String.name`)(read);\n\
-                  export const page = iso(`field String.page { name { \"first } , last }`)(view);";
+                  export const page = iso(`field String.page => { name { \"first } , last }`)(view);";
     assert!(quick_fixes(buffer, "has no target").is_empty());
 }
 
 #[test]
 fn a_selection_set_in_an_unclosed_set_or_match_cannot_be_removed() {
     for literal in [
-        "field String.page {\n  name { \"first }\n  other\n}",
+        "field String.page => {\n  name { \"first }\n  other\n}",
         "fn() => match text {\n  Some => {\n    name { \"first }\n    other\n  }\n}",
     ] {
         let buffer = format!(
@@ -296,7 +296,7 @@ fn a_selection_set_in_an_unclosed_set_or_match_cannot_be_removed() {
 #[test]
 fn text_that_did_not_parse_after_a_declaration_prevents_an_edit_of_its_selections() {
     let buffer = "export const next = iso(`field String.next too String`)(read);\n\
-                  export const page = iso(`field String.page { next { name } }`)(view);";
+                  export const page = iso(`field String.page => { next { name } }`)(view);";
     assert!(quick_fixes(buffer, "has no target").is_empty());
 }
 
@@ -328,7 +328,7 @@ const NICKNAME: &str = "export const President__nickname = iso(`
 #[test]
 fn a_field_that_is_not_defined_is_created_after_one_blank_line_at_the_end_of_the_file() {
     let file = "export const President = iso(`entity President`)<string>();
-export const Portrait = iso(`field President.Portrait { nickname }`)(view);";
+export const Portrait = iso(`field President.Portrait => { nickname }`)(view);";
     for end in [
         "",
         "\n",
@@ -359,22 +359,22 @@ export const Portrait = iso(`field President.Portrait { nickname }`)(view);";
 fn a_created_field_is_on_every_record_of_its_entity_and_leaves_no_error() {
     for (page, title, header) in [
         (
-            "field Root.page { x }",
+            "field Root.page => { x }",
             "Create field `Root.x`",
             "field Root.x",
         ),
         (
-            "field Option<String>.page { x }",
+            "field Option<String>.page => { x }",
             "Create field `Option<T>.x`",
             "field<T> Option<T>.x",
         ),
         (
-            "field Pair<String, Number>.page { alias: x }",
+            "field Pair<String, Number>.page => { alias: x }",
             "Create field `Pair<A, B>.x`",
             "field<A, B> Pair<A, B>.x",
         ),
         (
-            "field Color.page { x }",
+            "field Color.page => { x }",
             "Create field `Color.x`",
             "field Color.x",
         ),
@@ -403,8 +403,8 @@ export const page = iso(`{page}`)(view);"
 
 #[test]
 fn a_field_that_several_selections_miss_is_created_once() {
-    let buffer = "export const one = iso(`field Root.one { x }`)(view);
-export const two = iso(`field Root.two { x }`)(view);";
+    let buffer = "export const one = iso(`field Root.one => { x }`)(view);
+export const two = iso(`field Root.two => { x }`)(view);";
     assert_eq!(created_fields(buffer).len(), 1);
 }
 
@@ -419,7 +419,8 @@ fn a_field_that_needs_more_than_its_name_is_not_created() {
         "x<String>",
         "x 5",
     ] {
-        let buffer = format!("export const page = iso(`field Root.page {{ {selection} }}`)(view);");
+        let buffer =
+            format!("export const page = iso(`field Root.page => {{ {selection} }}`)(view);");
         assert!(created_fields(buffer.as_str()).is_empty(), "{selection}");
     }
 }
@@ -427,7 +428,7 @@ fn a_field_that_needs_more_than_its_name_is_not_created() {
 #[test]
 fn a_field_of_an_unknown_record_is_not_created() {
     let buffer = "export const option = iso(`field Root.option to Option<String>`)(read);
-export const page = iso(`field Root.page { match option { _ => { x } } }`)(view);";
+export const page = iso(`field Root.page => { match option { _ => { x } } }`)(view);";
     assert!(created_fields(buffer).is_empty());
 }
 
@@ -436,7 +437,7 @@ fn a_field_that_would_conflict_with_another_one_is_not_created() {
     for other in ["field Option<Number>.name", "field<T> Option<T>.Name"] {
         let buffer = format!(
             "export const other = iso(`{other}`)(read);
-export const page = iso(`field Option<String>.page {{ name }}`)(view);"
+export const page = iso(`field Option<String>.page => {{ name }}`)(view);"
         );
         assert!(created_fields(buffer.as_str()).is_empty(), "{other}");
     }
@@ -445,7 +446,7 @@ export const page = iso(`field Option<String>.page {{ name }}`)(view);"
 #[test]
 fn a_field_is_not_created_after_text_that_did_not_parse() {
     for end in ["\nfunction open() {", "\nconst text = `open"] {
-        let buffer = format!("export const page = iso(`field Root.page {{ x }}`)(view);{end}");
+        let buffer = format!("export const page = iso(`field Root.page => {{ x }}`)(view);{end}");
         assert!(created_fields(buffer.as_str()).is_empty(), "{end}");
     }
 }

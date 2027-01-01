@@ -2,7 +2,7 @@ export const add = iso(`
   field Number.add(xs: Array<Array<Number>>)
 `)(sum);
 export const grid = iso(`
-  field Number.grid(n: Number) {
+  field Number.grid(n: Number) => {
     add([[n, 0], [], [-2, 3]])
   }
 `)(read);

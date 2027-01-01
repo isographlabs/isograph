@@ -39,7 +39,7 @@ iso(`
   }
 `);
 export const page = iso(`
-  field Root.page {
+  field Root.page => {
     load: fn(n: Option<Number>) => find(n)
     fn() => fn() => name
   }

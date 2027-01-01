@@ -1,6 +1,6 @@
 export const add = iso(`field Number.add(xs: Array<Array<Number>>)`)(sum);
-export const grid = iso(`field Number.grid(n: Number) { add([[n, 0], [], [-2, 3]]) }`)(read);
+export const grid = iso(`field Number.grid(n: Number) => { add([[n, 0], [], [-2, 3]]) }`)(read);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":0,"character":51}}}
-{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":62}}}
+{"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":65}}}
 {"jsonrpc":"2.0","id":3,"method":"textDocument/semanticTokens/full","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"}}}

@@ -470,7 +470,7 @@ mod tests {
         let pet_x = selectable_kind_error(db.reference(), "Pet", "x");
         assert!(pet_x.is_some());
         assert_eq!(
-            declaration_name_at(db.reference(), "field Pet.x { id }", "x {").err(),
+            declaration_name_at(db.reference(), "field Pet.x => { id }", "x =>").err(),
             pet_x
         );
     }
@@ -492,7 +492,7 @@ mod tests {
         let id = selectable_kind_error(db.reference(), "Pet", "id");
         assert!(id.is_some());
         assert_eq!(
-            walk_at(db.reference(), "field Pet.fullName { id }", "id", 0).err(),
+            walk_at(db.reference(), "field Pet.fullName => { id }", "id", 0).err(),
             id
         );
     }
@@ -500,7 +500,7 @@ mod tests {
     #[test]
     fn a_nested_selection_looks_up_its_parent_selection_first() {
         let db = db_with(&[("src/pet.ts", "iso(`entity Pet`)")]);
-        let text = "field Pet.fullName { owner { name } }";
+        let text = "field Pet.fullName => { owner { name } }";
         let owner = selectable_kind_error(db.reference(), "Pet", "owner");
         assert_eq!(walk_at(db.reference(), text, "name", 0).err(), owner);
         assert_eq!(walk_at(db.reference(), text, "owner", 0).err(), owner);
@@ -509,7 +509,7 @@ mod tests {
     #[test]
     fn an_aliased_selection_looks_up_the_declarations_parent_type() {
         let db = db_with(&[("src/pet.ts", "iso(`entity Pet`)")]);
-        let text = "field Pet.fullName { b: bar }";
+        let text = "field Pet.fullName => { b: bar }";
         let bar = selectable_kind_error(db.reference(), "Pet", "bar");
         assert_eq!(walk_at(db.reference(), text, "bar", 0).err(), bar);
     }

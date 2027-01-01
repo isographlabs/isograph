@@ -80,7 +80,7 @@ describe('the swc_isograph_plugin wasm under @swc/core', () => {
 
   test('a called field literal becomes its argument', async () => {
     const { code } = await transformWithPlugin(
-      'export const HomeRoute = iso(`field Root.HomeRoute { id }`)(f);',
+      'export const HomeRoute = iso(`field Root.HomeRoute => { id }`)(f);',
       { root_dir: rootDir, config: { ...config, output_directory: 'src' } },
     );
 

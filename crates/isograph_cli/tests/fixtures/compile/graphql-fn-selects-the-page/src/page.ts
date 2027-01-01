@@ -1,6 +1,6 @@
 // The top-level `fn` selects fields itself, and not one component.
 export const PetCard = iso(`
-  field Pet.PetCard {
+  field Pet.PetCard => {
     name
   }
 `)(({ data }) => data);

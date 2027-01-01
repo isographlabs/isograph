@@ -11,7 +11,7 @@ The [Stepper artifact](../../../demos/presidents/src/__isograph/entities/Root/fi
 iso(`struct Pair<A, B> { a: A, b: B }`)
 iso(`field<T> T.dup to Pair<T, T>`)
 iso(`entity Query`)
-iso(`field Query.x { dup { dup { dup } } }`)
+iso(`field Query.x => { dup { dup { dup } } }`)
 ```
 
 The first `dup` binds `T` to `Query`. The second binds it to `Pair<Query, Query>` and returns `Pair<Pair<Query, Query>, Pair<Query, Query>>`. Each [nested selection](../../../crates/isograph_compiler/src/validation.rs#L1144-L1205) repeats the operation.

@@ -288,10 +288,10 @@ mod tests {
     #[test]
     fn a_stray_closer_inside_a_selection_set_names_the_closer() {
         for close in [')', ']', '>'] {
-            let text = format!("field Pet.x {{ id {close} }}");
+            let text = format!("field Pet.x => {{ id {close} }}");
             assert_eq!(
                 bracket_diagnostics(&text),
-                unexpected(close, at(17)).wrap_vec(),
+                unexpected(close, at(20)).wrap_vec(),
                 "for literal {text:?}"
             );
         }
@@ -300,10 +300,10 @@ mod tests {
     #[test]
     fn a_stray_closer_at_the_top_level_names_the_closer() {
         for close in CLOSERS {
-            let text = format!("field Pet.x {{ id }} {close}");
+            let text = format!("field Pet.x => {{ id }} {close}");
             assert_eq!(
                 bracket_diagnostics(&text),
-                unexpected(close, at(19)).wrap_vec(),
+                unexpected(close, at(22)).wrap_vec(),
                 "for literal {text:?}"
             );
         }
@@ -348,11 +348,11 @@ mod tests {
     #[test]
     fn several_stray_closers_each_name_their_own_closer_in_order() {
         assert_eq!(
-            bracket_diagnostics("field Pet.x { id } ) ] }"),
+            bracket_diagnostics("field Pet.x => { id } ) ] }"),
             vec![
-                unexpected(')', at(19)),
-                unexpected(']', at(21)),
-                unexpected('}', at(23)),
+                unexpected(')', at(22)),
+                unexpected(']', at(24)),
+                unexpected('}', at(26)),
             ]
         );
         assert_eq!(
@@ -364,7 +364,7 @@ mod tests {
     #[test]
     fn a_stray_closer_at_the_very_start_names_the_closer() {
         for close in CLOSERS {
-            let text = format!("{close}field Pet.x {{ id }}");
+            let text = format!("{close}field Pet.x => {{ id }}");
             assert_eq!(
                 bracket_diagnostics(&text),
                 unexpected(close, at(0)).wrap_vec(),
@@ -376,10 +376,10 @@ mod tests {
     #[test]
     fn a_stray_closer_at_the_very_end_names_the_closer() {
         for close in CLOSERS {
-            let text = format!("field Pet.x {{ id }}{close}");
+            let text = format!("field Pet.x => {{ id }}{close}");
             assert_eq!(
                 bracket_diagnostics(&text),
-                unexpected(close, at(18)).wrap_vec(),
+                unexpected(close, at(21)).wrap_vec(),
                 "for literal {text:?}"
             );
         }
@@ -442,8 +442,8 @@ mod tests {
             vec![unclosed('(', at(6)), unexpected(')', at(10))]
         );
         assert_eq!(
-            bracket_diagnostics("field Pet.x { a[ } ]"),
-            vec![unclosed('[', at(15)), unexpected(']', at(19))]
+            bracket_diagnostics("field Pet.x => { a[ } ]"),
+            vec![unclosed('[', at(18)), unexpected(']', at(22))]
         );
     }
 
@@ -458,9 +458,9 @@ mod tests {
 
     #[test]
     fn balanced_input_nests_as_typed() {
-        let text = "field Query.Foo { bar(arg: [1, 2]) { id } }";
+        let text = "field Query.Foo => { bar(arg: [1, 2]) { id } }";
         let tree = well_formed(text);
-        let brace = group(tree.item.0.reference(), 4);
+        let brace = group(tree.item.0.reference(), 5);
         assert_eq!(brace.opening.item.0, Brace);
         let brace_anchor = span_of(text, "{ bar");
         assert_eq!(

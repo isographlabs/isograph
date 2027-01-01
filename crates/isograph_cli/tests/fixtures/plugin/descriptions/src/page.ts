@@ -1,6 +1,6 @@
 // Each kind of a definition has a description here, and `Plain` has none.
 export const Page = iso(`
-  field Root.Page(name: String) {
+  field Root.Page(name: String) => {
     pet(name, 3) {
       id
       name

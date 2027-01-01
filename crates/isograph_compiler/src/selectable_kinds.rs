@@ -67,7 +67,7 @@ mod tests {
     #[test]
     fn a_declaration_lists_its_own_kind_then_each_selection_that_resolves() {
         assert_eq!(
-            kinds("field Root.Page to President { featuredPresident { name missing } missing }"),
+            kinds("field Root.Page to President => { featuredPresident { name missing } missing }"),
             vec![
                 (to("President"), "Page"),
                 (to("President"), "featuredPresident"),
@@ -82,7 +82,7 @@ mod tests {
             "src/p.ts",
             "iso(`field Number.pick to Option<String>`) iso(`field String.length`)",
         )]);
-        let literal = "field Number.page { match pick { Some => { length } } }";
+        let literal = "field Number.page => { match pick { Some => { length } } }";
         let found = selectable_kinds_in_literal(db.reference(), CLIENT, literal.to_owned());
         let last = found.last().expect("the declaration has a name");
         assert_eq!(&literal[last.location.as_usize_range()], "length");
@@ -101,7 +101,7 @@ mod tests {
     #[test]
     fn a_selection_set_on_an_entity_that_is_not_defined_lists_only_the_declaration() {
         assert_eq!(
-            kinds("field Missing.x { featuredPresident }"),
+            kinds("field Missing.x => { featuredPresident }"),
             (SelectableKind::Opaque, "x").wrap_vec()
         );
     }
@@ -109,7 +109,7 @@ mod tests {
     #[test]
     fn a_selection_that_does_not_parse_leaves_the_selections_that_parse() {
         assert_eq!(
-            kinds("field Root.x { 1, featuredPresident }"),
+            kinds("field Root.x => { 1, featuredPresident }"),
             vec![
                 (SelectableKind::Opaque, "x"),
                 (to("President"), "featuredPresident"),
@@ -121,7 +121,7 @@ mod tests {
     fn a_payload_keeps_its_parent_after_a_broken_nested_selection() {
         assert_eq!(
             kinds(
-                "field Option<President>.card { when Some { name { 1, text: asString }, number }, when None {} }"
+                "field Option<President>.card => { when Some { name { 1, text: asString }, number }, when None {} }"
             ),
             vec![
                 (SelectableKind::Opaque, "card"),

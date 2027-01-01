@@ -197,7 +197,7 @@ mod tests {
         tracing::subscriber::set_global_default(CountNewResults)
             .expect("no other test sets the subscriber of the process");
         tracing::callsite::rebuild_interest_cache();
-        let new_results_after_a_collection = [" { shared }", " { undefined }"].map(|selections| {
+        let new_results_after_a_collection = ["{ shared }", "{ undefined }"].map(|selections| {
             let mut state = IsographState::for_test(Path::new("/tmp/proj"), &["src/**"], "src");
             state
                 .db
@@ -206,7 +206,7 @@ mod tests {
                 state.db.insert_disk_file(
                     source_path(format!("src/{name}.ts").as_str()),
                     format!(
-                        "export const {name} = iso(`field Root.{name}{selections}`)(() => null)"
+                        "export const {name} = iso(`field Root.{name} => {selections}`)(() => null)"
                     ),
                 );
             }

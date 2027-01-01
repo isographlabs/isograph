@@ -284,9 +284,9 @@ pub(crate) mod tests {
 
     pub(crate) const EACH_KIND: &str = "\
         iso(`struct User { id: String }`);
-        iso(`field<T> Option<T>.isSome to Boolean {}`);
+        iso(`field<T> Option<T>.isSome to Boolean => {}`);
         iso(`field Root.user to Option<User>`);
-        iso(`field Root.Page { user { isSome, when Some { id } }, load: fn() => Page,
+        iso(`field Root.Page => { user { isSome, when Some { id } }, load: fn() => Page,
             details: { user } }`);
         iso(`fn(id: String) => Page(id)`); iso(`fn() => { user }`);";
 
@@ -306,7 +306,7 @@ pub(crate) mod tests {
     #[test]
     fn a_project_without_a_fn_has_no_nodes() {
         assert_eq!(
-            diagram_of("iso(`field Root.a {}`);"),
+            diagram_of("iso(`field Root.a => {}`);"),
             Diagram {
                 functions: Vec::new(),
                 boxes: Vec::new(),
@@ -316,7 +316,7 @@ pub(crate) mod tests {
 
     #[test]
     fn two_fns_with_the_same_text_are_one_node() {
-        let diagram = diagram_of("iso(`field Root.a {}`); iso(`fn() => a`); iso(`fn() => a`);");
+        let diagram = diagram_of("iso(`field Root.a => {}`); iso(`fn() => a`); iso(`fn() => a`);");
         assert_eq!(diagram.functions.len(), 1);
     }
 
@@ -330,7 +330,7 @@ pub(crate) mod tests {
     fn a_field_on_a_specific_type_has_a_box_of_its_own() {
         assert_eq!(
             box_ids(
-                "iso(`field Option<String>.x {}`); iso(`field Root.a to Option<String> {}`);
+                "iso(`field Option<String>.x => {}`); iso(`field Root.a to Option<String> => {}`);
                  iso(`fn() => a { x }`);",
             ),
             ["fn$0", "Option$String.x", "Root.a"]
@@ -340,7 +340,7 @@ pub(crate) mod tests {
     #[test]
     fn a_field_on_every_type_has_a_box() {
         assert_eq!(
-            box_ids("iso(`field<T> T.x {}`); iso(`fn() => x`);"),
+            box_ids("iso(`field<T> T.x => {}`); iso(`fn() => x`);"),
             ["$every_type.x"]
         );
     }

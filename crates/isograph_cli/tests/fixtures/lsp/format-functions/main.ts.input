@@ -11,7 +11,7 @@ iso(`fn ( n:Option<Number> )=>find ( n ) { id, name }`);
 iso(`fn()=>{ name }`);
 iso(`fn()=>{}`);
 iso(`fn < T >( n:T )=>get < T >( n ) { name }`);
-export const page = iso(`field Root.page { load:fn ( n:Option<Number> )=>find ( n ), fn()=>fn()=>name }`)(read);
+export const page = iso(`field Root.page => { load:fn ( n:Option<Number> )=>find ( n ), fn()=>fn()=>name }`)(read);
 
 iso(`/* é */fn()=>name`);
 iso(`// don't {  

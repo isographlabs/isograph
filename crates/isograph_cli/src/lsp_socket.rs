@@ -1155,7 +1155,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn formatting_of_an_interned_iso_literal_edits_the_interior() {
         let (port, _event_rx) =
-            listen_and_reply_with_files(&[("src/x.ts", "iso(`field Root.x{id}`)")]).await;
+            listen_and_reply_with_files(&[("src/x.ts", "iso(`field Root.x=>{id}`)")]).await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
         initialize(&mut writer, &mut reader);
@@ -1170,14 +1170,14 @@ mod tests {
             serde_json::from_value::<Vec<lsp_types::TextEdit>>(response.result.expect("edits"))
                 .expect("Vec<TextEdit>");
         assert_eq!(edits.len(), 1);
-        assert_eq!(edits[0].new_text, "\n  field Root.x {\n    id\n  }\n");
+        assert_eq!(edits[0].new_text, "\n  field Root.x => {\n    id\n  }\n");
     }
 
     #[tokio::test(flavor = "multi_thread")]
     async fn formatting_skips_a_failed_literal_and_edits_the_good_one() {
         let (port, _event_rx) = listen_and_reply_with_files(&[(
             "src/x.ts",
-            "iso(`field Root.x{id}`); iso(`not a declaration`)",
+            "iso(`field Root.x=>{id}`); iso(`not a declaration`)",
         )])
         .await;
         let stream = connect(port);
@@ -1194,7 +1194,7 @@ mod tests {
             serde_json::from_value::<Vec<lsp_types::TextEdit>>(response.result.expect("edits"))
                 .expect("Vec<TextEdit>");
         assert_eq!(edits.len(), 1);
-        assert_eq!(edits[0].new_text, "\n  field Root.x {\n    id\n  }\n");
+        assert_eq!(edits[0].new_text, "\n  field Root.x => {\n    id\n  }\n");
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1220,7 +1220,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn will_save_wait_until_matches_formatting() {
         let (port, _event_rx) =
-            listen_and_reply_with_files(&[("src/x.ts", "iso(`field Root.x{id}`)")]).await;
+            listen_and_reply_with_files(&[("src/x.ts", "iso(`field Root.x=>{id}`)")]).await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
         initialize(&mut writer, &mut reader);
@@ -1242,7 +1242,7 @@ mod tests {
     #[tokio::test(flavor = "multi_thread")]
     async fn semantic_tokens_of_an_interned_field_literal_encodes_field_as_keyword() {
         let (port, _event_rx) =
-            listen_and_reply_with_files(&[("src/x.ts", "iso(`field Root.x{id}`)")]).await;
+            listen_and_reply_with_files(&[("src/x.ts", "iso(`field Root.x=>{id}`)")]).await;
         let stream = connect(port);
         let (mut writer, mut reader) = split(stream);
         initialize(&mut writer, &mut reader);
@@ -1289,7 +1289,7 @@ mod tests {
                         "uri": uri,
                         "languageId": "typescript",
                         "version": 1,
-                        "text": "iso(`field Root.x{id}`)"
+                        "text": "iso(`field Root.x=>{id}`)"
                     }
                 }),
             }),

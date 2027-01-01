@@ -102,7 +102,7 @@ struct Category {
 import { iso } from '../__isograph/iso';
 
 export const allNames = iso(`
-  field Category.allNames {
+  field Category.allNames => {
     name
     children {
       allNames

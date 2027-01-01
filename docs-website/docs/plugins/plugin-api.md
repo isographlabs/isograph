@@ -352,7 +352,7 @@ A project turns the plugin on in its config and then selects the fields without 
 import { iso } from './__isograph/iso';
 
 export const banner = iso(`
-  field Root.banner {
+  field Root.banner => {
     environment
     flags {
       newCheckout

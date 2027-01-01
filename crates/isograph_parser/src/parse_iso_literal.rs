@@ -9,17 +9,17 @@ use crate::DeclarationKeyword;
 use crate::chunk_stream::{ChunkStream, ItemCursor};
 use crate::layout::{Group, Layout};
 use crate::{
-    BracketError, ChunkedRoot, Comment, DECLARATION_KEYWORD, DeclarationOrReference, Expectation,
-    ExpectedFound, Found, IsographFieldDirectiveList, IsographResolutionNode,
+    BracketError, BracketKind, ChunkedRoot, Comment, DECLARATION_KEYWORD, DeclarationOrReference,
+    Expectation, ExpectedFound, Found, IsographFieldDirectiveList, IsographResolutionNode,
     IsographSemanticToken, NonBracketTokenKind, RecordDeclaration, RecordedToken, Selection,
     SelectionItem, SelectionItemParent, SelectionSet, Slot, Spacing, TypeAnnotation,
     TypeAnnotationPath, TypeParameterList, UNCLOSED_COMMENT, UnparsedChunkItems,
     UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList, VariantList,
     VariantSelection, WrappedType, chunk, comments, consume_directives, consume_record_declaration,
     consume_selection_set, consume_type_parameter_list, consume_variable_declaration_list,
-    consume_variant_list, consume_wrapped_type, declaration_keyword, first_token,
+    consume_variant_list, consume_wrapped_type, declaration_keyword, first_token, is_group,
     items_that_parsed, match_brackets, parse_selection_item, parse_stream, parse_type_annotation,
-    require_arrow, require_interned_identifier, tokenize,
+    require_arrow, require_interned_identifier, token_of_kind, tokenize,
 };
 
 pub type IsoLiteralParse = Slot<IsoLiteralItem, UnparsedChunkItems>;
@@ -582,7 +582,7 @@ fn parse_selectable_declaration(
     let variable_definitions = consume_variable_declaration_list(cursor);
     let target_type = consume_to_target(cursor);
     let directive_set = consume_directives_of_declaration(cursor);
-    let selection_set = consume_selection_set(cursor);
+    let selection_set = consume_arrow_and_selection_set(cursor);
     cursor.consume_line_breaks();
     SelectableDeclaration {
         parent_type_parameters,
@@ -595,6 +595,19 @@ fn parse_selectable_declaration(
         selection_set,
     }
     .wrap_ok()
+}
+
+/// Without the `=>`, a selection set is read for the editor.
+fn consume_arrow_and_selection_set(cursor: &mut ItemCursor<'_>) -> Option<WithSpan<SelectionSet>> {
+    let next = cursor.peek()?.view().item.reference();
+    (token_of_kind(next, NonBracketTokenKind::Arrow).is_some()
+        || is_group(next, BracketKind::Brace))
+    .to_option()?;
+    let _ = require_arrow(cursor);
+    consume_selection_set(cursor)
+        .ok_or_else(|| cursor.expected(Expectation::SelectionSet))
+        .map_err(|error| cursor.report_error(error))
+        .ok()
 }
 
 fn consume_field_type_parameter_list(
@@ -627,11 +640,11 @@ mod tests {
 
     use super::*;
     use crate::{
-        AliasedSelection, BracketKind, ChunkContentItemParent, DECLARATION_KEYWORD, Expectation,
-        Found, IsographDirectiveNameWrapper, IsographFieldDirectiveListParent,
-        IsographResolutionNode, NonBracketTokenKind, OpenBracket, SelectionBody,
-        SelectionNameWrapper, SelectionNameWrapperParent, SelectionSet, SelectionSetParent, Slot,
-        UnparsedChunkItems, UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList,
+        AliasedSelection, ChunkContentItemParent, DECLARATION_KEYWORD, Expectation, Found,
+        IsographDirectiveNameWrapper, IsographFieldDirectiveListParent, IsographResolutionNode,
+        NonBracketTokenKind, OpenBracket, SelectionBody, SelectionNameWrapper,
+        SelectionNameWrapperParent, SelectionSet, SelectionSetParent, Slot, UnparsedChunkItems,
+        UnparsedChunkItemsParent, VariableDeclaration, VariableDeclarationList,
         VariableNameWrapper, VariableNameWrapperParent,
         assert_semantic_tokens::assert_semantic_tokens,
         chunk, match_brackets,
@@ -916,7 +929,7 @@ mod tests {
 
     #[test]
     fn a_stray_close_is_a_parse_error_and_the_declaration_parses() {
-        let text = "field Query.foo { a ), b }";
+        let text = "field Query.foo => { a ), b }";
         let parsed = parsed_with_errors(
             text,
             &[
@@ -930,6 +943,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -1420,7 +1434,7 @@ mod tests {
 
     #[test]
     fn a_field_directive_follows_the_target() {
-        let text = "field Pet.BestFriend to Owner @updatable { id }";
+        let text = "field Pet.BestFriend to Owner @updatable => { id }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -1441,6 +1455,7 @@ mod tests {
                 ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "updatable"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -1464,7 +1479,7 @@ mod tests {
 
     #[test]
     fn two_directives_on_one_selection_stay_in_one_list() {
-        let text = "field Query.Foo { bar @loadable @updatable }";
+        let text = "field Query.Foo => { bar @loadable @updatable }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -1478,6 +1493,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -1505,7 +1521,7 @@ mod tests {
 
     #[test]
     fn a_directive_on_the_next_line_is_its_own_failed_selection() {
-        let text = "field Query.Foo { bar\n@loadable }";
+        let text = "field Query.Foo => { bar\n@loadable }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -1519,6 +1535,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -1581,7 +1598,7 @@ mod tests {
 
     #[test]
     fn a_field_directive_follows_the_parameters() {
-        let text = "field Query.Foo(id: ID) @component { bar }";
+        let text = "field Query.Foo(id: ID) @component => { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -1608,6 +1625,7 @@ mod tests {
                 (IsographSemanticToken::Parenthesis, ")"),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "component"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -1625,7 +1643,7 @@ mod tests {
 
     #[test]
     fn a_loadable_selection_with_arguments_parses() {
-        let text = "field Query.Foo { bar @loadable(true), baz }";
+        let text = "field Query.Foo => { bar @loadable(true), baz }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -1639,6 +1657,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -1667,7 +1686,7 @@ mod tests {
 
     #[test]
     fn several_directives_parse() {
-        let text = "field Query.Foo @a @b(1) { bar @c @d }";
+        let text = "field Query.Foo @a @b(1) => { bar @c @d }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -1688,6 +1707,7 @@ mod tests {
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Number, "1"),
                 (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -1716,7 +1736,7 @@ mod tests {
 
     #[test]
     fn a_directive_with_an_argument_error_reports_the_argument_error() {
-        let text = "field Query.Foo { bar @loadable(x zz) }";
+        let text = "field Query.Foo => { bar @loadable(x zz) }";
         let (_, errors) = parsed(
             text,
             &[
@@ -1730,6 +1750,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -1791,7 +1812,7 @@ mod tests {
 
     #[test]
     fn directive_names_resolve_through_the_host() {
-        let text = "field Query.Foo { bar @loadable }";
+        let text = "field Query.Foo => { bar @loadable }";
         let (parse, _) = parsed(
             text,
             &[
@@ -1805,6 +1826,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -1950,7 +1972,7 @@ mod tests {
 
     #[test]
     fn a_selectable_declaration_parses_with_selections() {
-        let text = "field Query.Foo {\n  bar,\n  baz\n}";
+        let text = "field Query.Foo => {\n  bar,\n  baz\n}";
         let (parse, errors) = parsed(
             text,
             &[
@@ -1964,6 +1986,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -2010,11 +2033,41 @@ mod tests {
     }
 
     #[test]
+    fn a_missing_arrow_keeps_the_selection_set_of_a_field() {
+        let text = "field Pet.Card { name }";
+        let parsed = parse_iso_literal(text);
+        assert_eq!(
+            error_texts(parsed.errors.reference()),
+            expected(
+                token(NonBracketTokenKind::Arrow),
+                Found::Group(OpenBracket(BracketKind::Brace))
+            )
+            .with_span(span_of(text, "{ name }"))
+            .wrap_vec()
+        );
+        assert!(matches!(
+            resolved(parsed.reference(), span_of(text, "name")),
+            IsographResolutionNode::SelectionNameWrapper(_)
+        ));
+    }
+
+    #[test]
+    fn an_arrow_without_a_selection_set_is_an_error() {
+        let text = "field Pet.Card =>";
+        assert_eq!(
+            error_texts(parse_iso_literal(text).errors.reference()),
+            expected(Expectation::SelectionSet, Found::EndOfChunk)
+                .with_span(Span::from_usize(text.len(), text.len()))
+                .wrap_vec()
+        );
+    }
+
+    #[test]
     fn empty_selection_sets_hold_zero_selections() {
         for text in [
-            "field Query.Foo {}",
-            "field Query.Foo { }",
-            "field Query.Foo {\n}",
+            "field Query.Foo => {}",
+            "field Query.Foo => { }",
+            "field Query.Foo => {\n}",
         ] {
             let (parse, errors) = parsed(
                 text,
@@ -2029,6 +2082,7 @@ mod tests {
                         IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                         "Foo",
                     ),
+                    (IsographSemanticToken::Arrow, "=>"),
                     (IsographSemanticToken::Brace, "{"),
                     (IsographSemanticToken::Brace, "}"),
                 ],
@@ -2066,7 +2120,7 @@ mod tests {
 
     #[test]
     fn to_on_the_next_line_does_not_attach() {
-        let text = "field Query.Foo\nto User { bar }";
+        let text = "field Query.Foo\nto User => { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2082,6 +2136,7 @@ mod tests {
                 ),
                 (IsographSemanticToken::Content, "to"),
                 (IsographSemanticToken::Content, "User"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Bracket, "{"),
                 (IsographSemanticToken::Content, "bar"),
                 (IsographSemanticToken::Bracket, "}"),
@@ -2097,7 +2152,7 @@ mod tests {
 
     #[test]
     fn a_directive_on_the_next_line_does_not_attach() {
-        let text = "field Query.Foo\n@loadable { bar }";
+        let text = "field Query.Foo\n@loadable => { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2113,6 +2168,7 @@ mod tests {
                 ),
                 (IsographSemanticToken::Content, "@"),
                 (IsographSemanticToken::Content, "loadable"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Bracket, "{"),
                 (IsographSemanticToken::Content, "bar"),
                 (IsographSemanticToken::Bracket, "}"),
@@ -2130,7 +2186,7 @@ mod tests {
 
     #[test]
     fn variables_on_the_next_line_do_not_attach() {
-        let text = "field Query.Foo\n(id: ID) { bar }";
+        let text = "field Query.Foo\n(id: ID) => { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2149,6 +2205,7 @@ mod tests {
                 (IsographSemanticToken::Content, ":"),
                 (IsographSemanticToken::Content, "ID"),
                 (IsographSemanticToken::Bracket, ")"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Bracket, "{"),
                 (IsographSemanticToken::Content, "bar"),
                 (IsographSemanticToken::Bracket, "}"),
@@ -2169,7 +2226,7 @@ mod tests {
 
     #[test]
     fn a_comma_between_the_name_and_the_selection_set_does_not_attach() {
-        let text = "field Query.Foo,\n{ bar }";
+        let text = "field Query.Foo,\n=> { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2184,6 +2241,7 @@ mod tests {
                     "Foo",
                 ),
                 (IsographSemanticToken::Content, ","),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Bracket, "{"),
                 (IsographSemanticToken::Content, "bar"),
                 (IsographSemanticToken::Bracket, "}"),
@@ -2238,7 +2296,7 @@ mod tests {
 
     #[test]
     fn a_final_comma_after_the_selectable_declaration_is_an_error() {
-        let text = "field Query.Foo { bar },";
+        let text = "field Query.Foo => { bar },";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2252,6 +2310,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -2272,7 +2331,7 @@ mod tests {
 
     #[test]
     fn tokens_after_the_selection_set_are_leftover() {
-        let text = "field Query.Foo { bar } junk";
+        let text = "field Query.Foo => { bar } junk";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2286,6 +2345,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -2307,7 +2367,7 @@ mod tests {
 
     #[test]
     fn a_string_after_the_selection_set_is_leftover() {
-        let text = "field Query.Foo { bar } \"too late\"";
+        let text = "field Query.Foo => { bar } \"too late\"";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2321,6 +2381,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -2374,7 +2435,7 @@ mod tests {
 
     #[test]
     fn a_field_without_to_has_no_target_type() {
-        let text = "field Query.Foo { bar }";
+        let text = "field Query.Foo => { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2388,6 +2449,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -2402,7 +2464,7 @@ mod tests {
 
     #[test]
     fn a_field_with_to_parses_the_target_type() {
-        let text = "field Pet.BestFriend to Owner { id }";
+        let text = "field Pet.BestFriend to Owner => { id }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2421,6 +2483,7 @@ mod tests {
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
                     "Owner",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -2452,7 +2515,7 @@ mod tests {
 
     #[test]
     fn a_full_field_parses_in_order() {
-        let text = "field Pet.Owner(limit: Int) to Person { name }";
+        let text = "field Pet.Owner(limit: Int) to Person => { name }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2482,6 +2545,7 @@ mod tests {
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
                     "Person",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -2507,7 +2571,7 @@ mod tests {
 
     #[test]
     fn a_non_to_identifier_is_not_consumed_as_to() {
-        let text = "field Query.Foo Owner { id }";
+        let text = "field Query.Foo Owner => { id }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2522,6 +2586,7 @@ mod tests {
                     "Foo",
                 ),
                 (IsographSemanticToken::Content, "Owner"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Bracket, "{"),
                 (IsographSemanticToken::Content, "id"),
                 (IsographSemanticToken::Bracket, "}"),
@@ -2539,7 +2604,7 @@ mod tests {
 
     #[test]
     fn a_missing_target_type_reports_after_to() {
-        let text = "field Pet.BestFriend to { id }";
+        let text = "field Pet.BestFriend to => { id }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2554,6 +2619,7 @@ mod tests {
                     "BestFriend",
                 ),
                 (IsographSemanticToken::Keyword, "to"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -2566,9 +2632,9 @@ mod tests {
             errors,
             expected(
                 Expectation::TypeAnnotation,
-                Found::Group(OpenBracket(BracketKind::Brace))
+                Found::Token(NonBracketTokenKind::Arrow)
             )
-            .with_span(span_of(text, "{ id }"))
+            .with_span(span_of(text, "=>"))
             .wrap_vec()
         );
         let field = as_selectable(parse.reference());
@@ -2608,7 +2674,7 @@ mod tests {
 
     #[test]
     fn a_final_comma_after_a_field_with_to_is_an_error() {
-        let text = "field Pet.BestFriend to Owner { id },";
+        let text = "field Pet.BestFriend to Owner => { id },";
         let (parse, errors) = parsed(
             text,
             &[
@@ -2627,6 +2693,7 @@ mod tests {
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
                     "Owner",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -2647,7 +2714,7 @@ mod tests {
 
     #[test]
     fn to_and_the_target_resolve_with_their_ancestry() {
-        let text = "field Pet.BestFriend to Owner { id }";
+        let text = "field Pet.BestFriend to Owner => { id }";
         let (parse, _) = parsed(
             text,
             &[
@@ -2666,6 +2733,7 @@ mod tests {
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
                     "Owner",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -2720,7 +2788,7 @@ mod tests {
 
     #[test]
     fn selection_names_resolve_with_their_ancestry() {
-        let text = "field Query.Foo { pet { name } }";
+        let text = "field Query.Foo => { pet { name } }";
         let (parse, _) = parsed(
             text,
             &[
@@ -2734,6 +2802,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -2777,7 +2846,7 @@ mod tests {
 
     #[test]
     fn leftover_positions_resolve_to_the_leftover_token() {
-        let text = "field Query.Foo { bar baz }";
+        let text = "field Query.Foo => { bar baz }";
         let (parse, _) = parsed(
             text,
             &[
@@ -2791,6 +2860,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -2812,7 +2882,7 @@ mod tests {
 
     #[test]
     fn positions_inside_a_failed_selection_resolve_through_unparsed_items() {
-        let text = "field Query.Foo { 42 }";
+        let text = "field Query.Foo => { 42 }";
         let (parse, _) = parsed(
             text,
             &[
@@ -2826,6 +2896,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (IsographSemanticToken::Number, "42"),
                 (IsographSemanticToken::Brace, "}"),
@@ -2845,7 +2916,7 @@ mod tests {
 
     #[test]
     fn whitespace_and_separators_inside_a_selection_set_resolve_to_the_set() {
-        let text = "field Query.Foo { bar, baz }";
+        let text = "field Query.Foo => { bar, baz }";
         let (parse, _) = parsed(
             text,
             &[
@@ -2859,6 +2930,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -2879,7 +2951,7 @@ mod tests {
 
     #[test]
     fn a_variable_resolves_to_its_name_with_a_usage_parent() {
-        let text = "field Query.Foo { bar(x) }";
+        let text = "field Query.Foo => { bar(x) }";
         let (parse, _) = parsed(
             text,
             &[
@@ -2893,6 +2965,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -2921,7 +2994,7 @@ mod tests {
 
     #[test]
     fn a_definition_name_resolves_to_its_name_with_a_declaration_parent() {
-        let text = "field Query.Foo(id: ID) { bar }";
+        let text = "field Query.Foo(id: ID) => { bar }";
         let (parse, _) = parsed(
             text,
             &[
@@ -2946,6 +3019,7 @@ mod tests {
                     "ID",
                 ),
                 (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -2967,7 +3041,7 @@ mod tests {
 
     #[test]
     fn an_invalid_string_in_a_directive_leaves_the_selection_set_available() {
-        let text = r#"field Query.page @a("\uDD1E") { id }"#;
+        let text = r#"field Query.page @a("\uDD1E") => { id }"#;
         let parsed = parse_iso_literal(text);
         assert_eq!(
             error_texts(parsed.errors.reference()),
@@ -2983,7 +3057,7 @@ mod tests {
 
     #[test]
     fn a_multi_line_variable_list_parses_in_the_demo_style() {
-        let text = "field Query.PetCheckinListRoute(\n  id: ID\n) {\n  pets\n}";
+        let text = "field Query.PetCheckinListRoute(\n  id: ID\n) => {\n  pets\n}";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3008,6 +3082,7 @@ mod tests {
                     "ID",
                 ),
                 (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -3031,7 +3106,7 @@ mod tests {
 
     #[test]
     fn each_malformed_variable_declaration_degrades_alone() {
-        let text = "field Query.Foo(a Int, b: , 42: ID, c: Float) { bar }";
+        let text = "field Query.Foo(a Int, b: , 42: ID, c: Float) => { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3069,6 +3144,7 @@ mod tests {
                     "Float",
                 ),
                 (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -3094,7 +3170,7 @@ mod tests {
 
     #[test]
     fn type_names_resolve_through_their_annotation_ancestry() {
-        let text = "field Query.Foo(pets: Pet) { bar }";
+        let text = "field Query.Foo(pets: Pet) => { bar }";
         let (parse, _) = parsed(
             text,
             &[
@@ -3119,6 +3195,7 @@ mod tests {
                     "Pet",
                 ),
                 (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -3156,7 +3233,7 @@ mod tests {
 
     #[test]
     fn a_non_null_or_list_type_is_a_parse_error() {
-        let text = "field Query.Foo(a: Int!, b: [Int]) { bar }";
+        let text = "field Query.Foo(a: Int!, b: [Int]) => { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3190,6 +3267,7 @@ mod tests {
                 (IsographSemanticToken::Content, "Int"),
                 (IsographSemanticToken::Bracket, "]"),
                 (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -3219,7 +3297,7 @@ mod tests {
 
     #[test]
     fn an_empty_variable_list_is_some_and_empty() {
-        let text = "field Query.Foo() { bar }";
+        let text = "field Query.Foo() => { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3235,6 +3313,7 @@ mod tests {
                 ),
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -3292,7 +3371,7 @@ mod tests {
 
     #[test]
     fn a_directive_without_vars_or_to_parses() {
-        let text = "field Query.Foo @component { bar }";
+        let text = "field Query.Foo @component => { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3308,6 +3387,7 @@ mod tests {
                 ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "component"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -3332,7 +3412,7 @@ mod tests {
 
     #[test]
     fn a_full_header_includes_directives() {
-        let text = "field Pet.Owner(limit: Int) to Person @updatable { name }";
+        let text = "field Pet.Owner(limit: Int) to Person @updatable => { name }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3364,6 +3444,7 @@ mod tests {
                 ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "updatable"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -3382,7 +3463,7 @@ mod tests {
 
     #[test]
     fn two_directives_on_a_field_stay_in_one_list() {
-        let text = "field Query.Foo @a @b { bar }";
+        let text = "field Query.Foo @a @b => { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3400,6 +3481,7 @@ mod tests {
                 (IsographSemanticToken::DirectiveName, "a"),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "b"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -3447,7 +3529,7 @@ mod tests {
 
     #[test]
     fn a_to_after_a_directive_is_leftover() {
-        let text = "field Query.Foo @component to Pet { id }";
+        let text = "field Query.Foo @component to Pet => { id }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3465,6 +3547,7 @@ mod tests {
                 (IsographSemanticToken::DirectiveName, "component"),
                 (IsographSemanticToken::Content, "to"),
                 (IsographSemanticToken::Content, "Pet"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Bracket, "{"),
                 (IsographSemanticToken::Content, "id"),
                 (IsographSemanticToken::Bracket, "}"),
@@ -3481,7 +3564,7 @@ mod tests {
 
     #[test]
     fn a_dollar_in_a_definition_is_an_error_at_the_dollar() {
-        let text = "field Query.Foo($a: Int) { bar }";
+        let text = "field Query.Foo($a: Int) => { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3501,6 +3584,7 @@ mod tests {
                 (IsographSemanticToken::Content, ":"),
                 (IsographSemanticToken::Content, "Int"),
                 (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -3526,7 +3610,7 @@ mod tests {
 
     #[test]
     fn a_definition_named_true_parses() {
-        let text = "field Query.Foo(true: Int) { bar }";
+        let text = "field Query.Foo(true: Int) => { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3551,6 +3635,7 @@ mod tests {
                     "Int",
                 ),
                 (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -3570,7 +3655,8 @@ mod tests {
 
     #[test]
     fn an_equals_after_a_type_is_the_leftover_of_that_variable_alone() {
-        let text = "field Query.Foo(a: Int = 1, b: Int) { bar }";
+        let text = "field Query.Foo(a: Int = 1, b: Int) => { bar }";
+        let equals = span_of(text, "= 1").start;
         let (parse, errors) = parsed(
             text,
             &[
@@ -3606,6 +3692,7 @@ mod tests {
                     "Int",
                 ),
                 (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -3621,7 +3708,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             (
                 "Expected a comma, a line break, or ')', found unsupported character.".to_owned(),
-                span_of(text, "=")
+                Span::new(equals, equals + 1)
             )
                 .wrap_vec()
         );
@@ -3646,7 +3733,7 @@ mod tests {
 
     #[test]
     fn an_alias_without_a_name_fails_that_selection() {
-        let text = "field Query.Foo { b: }";
+        let text = "field Query.Foo => { b: }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3660,6 +3747,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
@@ -3680,7 +3768,7 @@ mod tests {
 
     #[test]
     fn to_as_a_selectable_name_is_the_name() {
-        let text = "field Query.to { bar }";
+        let text = "field Query.to => { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3694,6 +3782,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "to",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -3712,7 +3801,7 @@ mod tests {
 
     #[test]
     fn to_as_a_target_type_name_parses() {
-        let text = "field Query.Foo to to { bar }";
+        let text = "field Query.Foo to to => { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3731,6 +3820,7 @@ mod tests {
                     IsographSemanticToken::Type(DeclarationOrReference::Reference),
                     "to",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -3756,7 +3846,7 @@ mod tests {
 
     #[test]
     fn uppercase_to_is_not_the_keyword() {
-        let text = "field Query.Foo TO Pet { bar }";
+        let text = "field Query.Foo TO Pet => { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3772,6 +3862,7 @@ mod tests {
                 ),
                 (IsographSemanticToken::Content, "TO"),
                 (IsographSemanticToken::Content, "Pet"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Bracket, "{"),
                 (IsographSemanticToken::Content, "bar"),
                 (IsographSemanticToken::Bracket, "}"),
@@ -3790,7 +3881,7 @@ mod tests {
     #[test]
     fn true_and_false_as_selection_names_are_selections() {
         for name in ["true", "false"] {
-            let text = format!("field Query.Foo {{ {name} }}");
+            let text = format!("field Query.Foo => {{ {name} }}");
             let (parse, errors) = parsed(
                 text.reference(),
                 &[
@@ -3804,6 +3895,7 @@ mod tests {
                         IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                         "Foo",
                     ),
+                    (IsographSemanticToken::Arrow, "=>"),
                     (IsographSemanticToken::Brace, "{"),
                     (
                         IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -3829,7 +3921,7 @@ mod tests {
 
     #[test]
     fn a_directive_with_empty_arguments_parses() {
-        let text = "field Query.Foo { bar @loadable() }";
+        let text = "field Query.Foo => { bar @loadable() }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3843,6 +3935,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -3878,7 +3971,7 @@ mod tests {
 
     #[test]
     fn a_selection_with_alias_arguments_directives_and_a_nested_set_parses() {
-        let text = "field Query.Foo { a: bar(id) @loadable { baz } }";
+        let text = "field Query.Foo => { a: bar(id) @loadable { baz } }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -3892,6 +3985,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
@@ -3932,7 +4026,7 @@ mod tests {
 
     #[test]
     fn field_directive_names_resolve_through_the_declaration() {
-        let text = "field Query.Foo @component { bar }";
+        let text = "field Query.Foo @component => { bar }";
         let (parse, _) = parsed(
             text,
             &[
@@ -3948,6 +4042,7 @@ mod tests {
                 ),
                 (IsographSemanticToken::At, "@"),
                 (IsographSemanticToken::DirectiveName, "component"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -4004,7 +4099,7 @@ mod tests {
 
     #[test]
     fn to_as_a_parent_type_name_is_the_parent() {
-        let text = "field to.Foo { bar }";
+        let text = "field to.Foo => { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -4018,6 +4113,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -4059,7 +4155,7 @@ mod tests {
 
     #[test]
     fn at_without_a_name_keeps_the_selection() {
-        let text = "field Query.Foo { bar @ }";
+        let text = "field Query.Foo => { bar @ }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -4073,6 +4169,7 @@ mod tests {
                     IsographSemanticToken::FieldName(DeclarationOrReference::Declaration),
                     "Foo",
                 ),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -4137,7 +4234,7 @@ mod tests {
 
     #[test]
     fn a_field_directive_with_arguments_parses() {
-        let text = "field Query.Foo @component(1) { bar }";
+        let text = "field Query.Foo @component(1) => { bar }";
         let (parse, errors) = parsed(
             text,
             &[
@@ -4156,6 +4253,7 @@ mod tests {
                 (IsographSemanticToken::Parenthesis, "("),
                 (IsographSemanticToken::Number, "1"),
                 (IsographSemanticToken::Parenthesis, ")"),
+                (IsographSemanticToken::Arrow, "=>"),
                 (IsographSemanticToken::Brace, "{"),
                 (
                     IsographSemanticToken::FieldName(DeclarationOrReference::Reference),
@@ -4188,7 +4286,7 @@ mod tests {
 
     #[test]
     fn a_walk_starts_at_the_root_and_keeps_nodes_with_equal_spans() {
-        let text = "field Root.page { user { name } }";
+        let text = "field Root.page => { user { name } }";
         let mut names = Vec::new();
         let mut root = None;
         parse_iso_literal(text).for_each_path(|path| {
@@ -4213,7 +4311,7 @@ mod tests {
     fn a_nested_walk_borrows_its_parent_and_returns_to_the_outer_set() {
         use resolve_position::PathLink;
 
-        let text = "field Root.page { user { name }, second }";
+        let text = "field Root.page => { user { name }, second }";
         let mut names = Vec::new();
         parse_iso_literal(text).for_each_path(|path| {
             if let IsographResolutionNode::SelectionNameWrapper(name) = path.item
@@ -4242,7 +4340,7 @@ mod tests {
 
     #[test]
     fn a_walk_keeps_unparsed_input_and_continues_into_later_siblings() {
-        let text = "field Root.page { a extra, 1, b }";
+        let text = "field Root.page => { a extra, 1, b }";
         let mut items = Vec::new();
         parse_iso_literal(text).for_each_path(|path| {
             if matches!(
@@ -4279,7 +4377,7 @@ mod tests {
 
     #[test]
     fn resolve_offset_of_a_selection_name() {
-        let text = "field Query.x{id}";
+        let text = "field Query.x=>{id}";
         assert_eq!(
             resolved_name(text, span_of(text, "id")),
             "SelectionNameWrapper".to_owned().wrap_some()

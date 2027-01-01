@@ -1230,7 +1230,7 @@ mod tests {
     #[test]
     fn an_as_selection_and_a_match_share_the_active_variant_slot() {
         let db = page_db(
-            "iso(`enum Choice { Item(String) }`) iso(`field Choice.page { card: when Item {} }`)",
+            "iso(`enum Choice { Item(String) }`) iso(`field Choice.page => { card: when Item {} }`)",
         );
         let fields = declaration_selection_set_of(db.reference(), key("Choice", "page"));
         let entity = "Choice".intern().to();
@@ -1410,8 +1410,8 @@ mod tests {
         let db = page_db(
             "iso(`field Root.choice to Option<String>`) \
              iso(`field String.at(i: Number)`) iso(`field String.size`) \
-             iso(`field Option<String>.Badge(i: Number) { when Some { at(i) } }`) \
-             iso(`field Root.Page(i: Number) { choice { Badge(i), when Some { at(i) }, card: when Some { at(i), size } } }`) \
+             iso(`field Option<String>.Badge(i: Number) => { when Some { at(i) } }`) \
+             iso(`field Root.Page(i: Number) => { choice { Badge(i), when Some { at(i) }, card: when Some { at(i), size } } }`) \
              iso(`fn(i: Number) => Page(i)`)",
         );
         let page = plan_of(db.reference(), "fn(i: Number) => Page(i)")
@@ -1459,7 +1459,7 @@ mod tests {
         let db = page_db(
             "iso(`field Root.choice to Option<String>`) \
              iso(`field String.at(i: Number)`) \
-             iso(`field Root.Page(i: Number) { \
+             iso(`field Root.Page(i: Number) => { \
                 a: match choice { None => {}, Some => { x: at(i) } }, \
                 b: match choice { Some => { y: at(i) }, None => {} } \
              }`) \
@@ -1508,7 +1508,7 @@ mod tests {
     fn a_generic_payload_and_a_concrete_payload_share_one_parent_reader() {
         let db = page_db(
             "iso(`field Root.choice<T> to Option<T>`) \
-             iso(`field Root.Page<U>(x: U) { a: choice<U> { when Some {} }, b: choice<Number> { when Some {} } }`) \
+             iso(`field Root.Page<U>(x: U) => { a: choice<U> { when Some {} }, b: choice<Number> { when Some {} } }`) \
              iso(`fn() => Page<String>(\"x\")`)",
         );
         let page = plan_of(db.reference(), r#"fn() => Page<String>("x")"#)
@@ -1526,7 +1526,7 @@ mod tests {
         let db = page_db(
             "iso(`field Root.parent to String`) \
              iso(`field String.source<T> to T`) \
-             iso(`field Root.Page { a: parent { source<Number> {} }, b: parent { source<String> {} } }`)",
+             iso(`field Root.Page => { a: parent { source<Number> {} }, b: parent { source<String> {} } }`)",
         );
         let plan = page_plan_in(db.reference());
         assert_eq!(
@@ -1548,7 +1548,7 @@ mod tests {
         let db = page_db(
             "iso(`field Root.parent to String`) \
              iso(`field String.source<T> to T`) iso(`field String.title`) iso(`field String.year`) \
-             iso(`field Root.Page { a: parent { source<Number> {}, year }, b: parent { source<String> {}, title } }`)",
+             iso(`field Root.Page => { a: parent { source<Number> {}, year }, b: parent { source<String> {}, title } }`)",
         );
         let plan = page_plan_in(db.reference());
         assert_eq!(
@@ -1571,7 +1571,7 @@ mod tests {
 
     #[test]
     fn a_field_with_an_empty_declaration_selection_set_has_an_empty_plan_selection_set() {
-        let plan = page_plan("iso(`field Root.Page {}`)").expect("the fixture's plan derives");
+        let plan = page_plan("iso(`field Root.Page => {}`)").expect("the fixture's plan derives");
         assert_eq!(
             step(plan.reference(), key("Root", "Page")).data,
             selections(vec![]).wrap_some()
@@ -1581,7 +1581,7 @@ mod tests {
     #[test]
     fn a_field_with_to_selected_only_without_a_selection_set_fills_one_position() {
         let plan = page_plan(
-            "iso(`entity User`) iso(`field Root.user to User`) iso(`field Root.other`) iso(`field Root.Page { user, other }`)",
+            "iso(`entity User`) iso(`field Root.user to User`) iso(`field Root.other`) iso(`field Root.Page => { user, other }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
@@ -1607,7 +1607,7 @@ mod tests {
 
     #[test]
     fn a_field_selected_with_and_without_a_selection_set_fills_the_position_without_one_first() {
-        let db = db_with_user("iso(`field Root.Page { me: user { name }, user }`)");
+        let db = db_with_user("iso(`field Root.Page => { me: user { name }, user }`)");
         let plan = page_plan_in(db.reference());
         let user = step(plan.reference(), key("Root", "user"));
         assert_eq!(
@@ -1623,7 +1623,7 @@ mod tests {
         );
     }
 
-    const USER_WITH_CARD_AND_BEST_FRIEND: &str = "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.name`) iso(`field User.email`) iso(`field User.bestFriend to User`) iso(`field User.Card { bestFriend { email } }`)";
+    const USER_WITH_CARD_AND_BEST_FRIEND: &str = "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.name`) iso(`field User.email`) iso(`field User.bestFriend to User`) iso(`field User.Card => { bestFriend { email } }`)";
 
     fn declaration_selection_set_of(
         db: &IsographDb<TestProfile>,
@@ -1667,7 +1667,7 @@ mod tests {
     fn the_selection_sets_under_one_field_are_sorted_when_the_walk_meets_them_in_another_order() {
         assert_eq!(
             selection_sets_under_best_friend(
-                "iso(`field User.Reader { A: bestFriend { name }, Card }`)"
+                "iso(`field User.Reader => { A: bestFriend { name }, Card }`)"
             ),
             vec![
                 field_reader(vec![select("email", 0)]),
@@ -1682,7 +1682,7 @@ mod tests {
             "src/a.ts",
             [
                 USER_WITH_CARD_AND_BEST_FRIEND,
-                "iso(`field User.First { name, email }`) iso(`field User.Second { email }`)",
+                "iso(`field User.First => { name, email }`) iso(`field User.Second => { email }`)",
             ]
             .join(" ")
             .as_str(),
@@ -1728,7 +1728,7 @@ mod tests {
     #[test]
     fn two_readers_with_the_same_selections_in_another_order_share_one_selection_set() {
         let db = db_with_readers(
-            "iso(`field Root.A { user { name, email } }`) iso(`field Root.B { user { email, name } }`) iso(`field Root.Page { A, B }`)",
+            "iso(`field Root.A => { user { name, email } }`) iso(`field Root.B => { user { email, name } }`) iso(`field Root.Page => { A, B }`)",
         );
         let plan = page_plan_in(db.reference());
         assert_eq!(
@@ -1748,7 +1748,7 @@ mod tests {
 
     #[test]
     fn a_selection_with_an_alias_reads_under_the_alias() {
-        let db = db_with_readers("iso(`field Root.Page { me: user { fullName: name } }`)");
+        let db = db_with_readers("iso(`field Root.Page => { me: user { fullName: name } }`)");
         let plan = page_plan_in(db.reference());
         assert_eq!(
             selection_sets_under_user(db.reference(), plan.reference()),
@@ -1765,7 +1765,7 @@ mod tests {
     #[test]
     fn a_selection_set_on_the_same_record_adds_one_step_after_the_fields_it_reads() {
         let plan = page_plan(
-            "iso(`field Root.user`) iso(`field Root.Page { user, a: { user }, b: { me: user, inner: { user } }, c: { user }, empty: {} }`)",
+            "iso(`field Root.user`) iso(`field Root.Page => { user, a: { user }, b: { me: user, inner: { user } }, c: { user }, empty: {} }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
@@ -1804,7 +1804,7 @@ mod tests {
     #[test]
     fn two_loadables_that_differ_in_the_names_of_their_parameters_share_a_step() {
         let plan = page_plan(
-            "iso(`field Root.user(id: Number)`) iso(`field Root.Page { a: fn(x: Number) => user(x), b: fn(y: Number) => user(y) }`)",
+            "iso(`field Root.user(id: Number)`) iso(`field Root.Page => { a: fn(x: Number) => user(x), b: fn(y: Number) => user(y) }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(plan.0.len(), 2);
@@ -1816,8 +1816,9 @@ mod tests {
 
     #[test]
     fn a_field_and_a_loadable_of_the_field_have_a_step_each() {
-        let db =
-            page_db("iso(`field Root.user`) iso(`field Root.Page { user, later: fn() => user }`)");
+        let db = page_db(
+            "iso(`field Root.user`) iso(`field Root.Page => { user, later: fn() => user }`)",
+        );
         let plan = page_plan_in(db.reference());
         assert_eq!(
             fields(plan.reference()).collect::<Vec<_>>(),
@@ -1852,8 +1853,8 @@ mod tests {
             let db = page_db(
                 format!(
                     "iso(`field Root.termsAfter(after: Number, count: Number)`) \
-                     iso(`field Root.Page(other: Number, pageSize: Number) {{ firstPage: fn(after: Number) => termsAfter(after, pageSize) }}`) \
-                     iso(`field Root.Constant {{ Page(1, 20) }}`) iso(`{page}`)"
+                     iso(`field Root.Page(other: Number, pageSize: Number) => {{ firstPage: fn(after: Number) => termsAfter(after, pageSize) }}`) \
+                     iso(`field Root.Constant => {{ Page(1, 20) }}`) iso(`{page}`)"
                 )
                 .as_str(),
             );
@@ -1883,7 +1884,7 @@ mod tests {
         let db = page_db(
             format!(
                 "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.posts(after: Number, size: Number)`) \
-                 iso(`field Root.Page(size: Number) {{ later: fn(after: Number) => user {{ posts(after, size), more: fn(next: Number) => posts(next, size) }} }}`) \
+                 iso(`field Root.Page(size: Number) => {{ later: fn(after: Number) => user {{ posts(after, size), more: fn(next: Number) => posts(next, size) }} }}`) \
                  iso(`{literal}`)"
             )
             .as_str(),
@@ -1920,7 +1921,7 @@ mod tests {
         let db = page_db(
             format!(
                 "iso(`entity User`) iso(`field Root.user to Option<User>`) iso(`field User.posts(size: Number)`) \
-                 iso(`field Root.Page(size: Number) {{ fn() => match user {{ Some => {{ posts(size) }}, None => {{}} }} }}`) \
+                 iso(`field Root.Page(size: Number) => {{ fn() => match user {{ Some => {{ posts(size) }}, None => {{}} }} }}`) \
                  iso(`{literal}`)"
             )
             .as_str(),
@@ -1938,7 +1939,7 @@ mod tests {
         let db = page_db(
             format!(
                 "iso(`field Root.terms(after: Number, size: Number)`) \
-                 iso(`field Root.Page(size: Number) {{ later: fn(after: Number) => {{ terms(after, size) }} }}`) \
+                 iso(`field Root.Page(size: Number) => {{ later: fn(after: Number) => {{ terms(after, size) }} }}`) \
                  iso(`{literal}`)"
             )
             .as_str(),
@@ -1973,7 +1974,7 @@ mod tests {
     fn a_fn_captures_the_value_of_a_field_and_constructs_the_others() {
         let db = page_db(
             "iso(`field Root.name`) iso(`field Root.funFact`) \
-             iso(`field Root.Page { load: fn() => { name, funFact }, name }`)",
+             iso(`field Root.Page => { load: fn() => { name, funFact }, name }`)",
         );
         let plan = page_plan_in(db.reference());
         let load = loadable_step(plan.reference());
@@ -1995,7 +1996,7 @@ mod tests {
     fn the_step_of_a_fn_that_captures_nothing_does_not_move() {
         let plan = page_plan(
             "iso(`field Root.name`) iso(`field Root.funFact`) \
-             iso(`field Root.Page { load: fn() => funFact, name }`)",
+             iso(`field Root.Page => { load: fn() => funFact, name }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
@@ -2010,7 +2011,7 @@ mod tests {
         let db = page_db(
             format!(
                 "iso(`field Root.at(i: Number)`) \
-                 iso(`field Root.Page(a: Number, b: Number) {{ \
+                 iso(`field Root.Page(a: Number, b: Number) => {{ \
                     a: at(a), b: at(b), one: at(1), \
                     load: fn(p: Number) => {{ b: at(b), one: at(1), p: at(p), two: at(2) }} \
                  }}`) iso(`{literal}`)"
@@ -2040,7 +2041,7 @@ mod tests {
         let db = page_db(
             format!(
                 "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.at(i: Number)`) \
-                 iso(`field Root.Page(a: Number, b: Number) {{ \
+                 iso(`field Root.Page(a: Number, b: Number) => {{ \
                     a: user {{ at(a) }}, b: user {{ at(b) }}, \
                     load: fn(p: Number) => {{ b: user {{ at(b) }}, p: user {{ at(p) }}, user }} \
                  }}`) iso(`{literal}`)"
@@ -2072,7 +2073,7 @@ mod tests {
     fn a_fn_in_a_fn_captures_only_what_the_outer_one_captured_or_constructed() {
         let db = page_db(
             "iso(`field Root.name`) iso(`field Root.email`) iso(`field Root.funFact`) \
-             iso(`field Root.Page { funFact, name, \
+             iso(`field Root.Page => { funFact, name, \
                 outer: fn() => { email, inner: fn() => { email, name, funFact }, name } }`)",
         );
         let plan = page_plan_in(db.reference());
@@ -2092,21 +2093,22 @@ mod tests {
     fn a_fn_does_not_capture_a_field_that_reads_it() {
         for (card, constructed) in [
             (
-                "iso(`field Root.Card { load: fn() => { Card, name }, name }`)",
+                "iso(`field Root.Card => { load: fn() => { Card, name }, name }`)",
                 ["Card"].as_slice(),
             ),
             (
-                "iso(`field Root.Card { inner: { load: fn() => { Card, name } }, name }`)",
+                "iso(`field Root.Card => { inner: { load: fn() => { Card, name } }, name }`)",
                 &["Card"],
             ),
             (
-                "iso(`field Root.Card { Inner, name }`) \
-                 iso(`field Root.Inner { load: fn() => { Card, name } }`)",
+                "iso(`field Root.Card => { Inner, name }`) \
+                 iso(`field Root.Inner => { load: fn() => { Card, name } }`)",
                 &["Inner", "Card"],
             ),
         ] {
             let db = page_db(
-                format!("iso(`field Root.name`) {card} iso(`field Root.Page {{ Card }}`)").as_str(),
+                format!("iso(`field Root.name`) {card} iso(`field Root.Page => {{ Card }}`)")
+                    .as_str(),
             );
             let plan = page_plan_in(db.reference());
             let load = loadable_step(plan.reference());
@@ -2131,8 +2133,8 @@ mod tests {
     #[test]
     fn only_the_first_of_two_fns_captures_the_field_that_reads_the_other_one() {
         let db = page_db(
-            "iso(`field Root.A { f: fn() => { B } }`) iso(`field Root.B { g: fn() => { A } }`) \
-             iso(`field Root.Page { A, B }`)",
+            "iso(`field Root.A => { f: fn() => { B } }`) iso(`field Root.B => { g: fn() => { A } }`) \
+             iso(`field Root.Page => { A, B }`)",
         );
         let plan = page_plan_in(db.reference());
         let [
@@ -2155,7 +2157,7 @@ mod tests {
         let db = page_db(
             "iso(`entity User`) iso(`field User.email`) iso(`field User.name`) iso(`field User.zip`) \
              iso(`field Root.a to User`) iso(`field Root.b to User`) iso(`field Root.c to User`) \
-             iso(`field Root.Page { \
+             iso(`field Root.Page => { \
                 a { name, x: fn() => { name, zip } }, \
                 b { email, name, x: fn() => { name, zip } }, \
                 c { x: fn() => { name, zip } } \
@@ -2180,7 +2182,7 @@ mod tests {
     #[test]
     fn a_selection_set_compares_the_arguments_that_the_enclosing_field_received() {
         let plan = page_plan(
-            "iso(`field Root.user(id: Number)`) iso(`field Root.Card(id: Number) { a: { user(id) }, b: { user(1) } }`) iso(`field Root.Page { one: Card(1), two: Card(2) }`)",
+            "iso(`field Root.user(id: Number)`) iso(`field Root.Card(id: Number) => { a: { user(id) }, b: { user(1) } }`) iso(`field Root.Page => { one: Card(1), two: Card(2) }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
@@ -2195,7 +2197,7 @@ mod tests {
     #[test]
     fn two_readers_of_a_record_share_the_step_of_an_equal_selection_set() {
         let db = page_db(
-            "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.name`) iso(`field Root.Page { x: user { a: { name } }, y: user { b: { name } } }`)",
+            "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.name`) iso(`field Root.Page => { x: user { a: { name } }, y: user { b: { name } } }`)",
         );
         let plan = page_plan_in(db.reference());
         let record_plan = nested_under(db.reference(), step(plan.reference(), key("Root", "user")));
@@ -2218,7 +2220,7 @@ mod tests {
     #[test]
     fn the_record_plan_of_a_field_that_selects_itself_through_a_field_with_to_holds_its_own_key() {
         let db = page_db(
-            "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.bestFriend to User`) iso(`field User.Card { bestFriend { Card } }`) iso(`field Root.Page { user { Card } }`)",
+            "iso(`entity User`) iso(`field Root.user to User`) iso(`field User.bestFriend to User`) iso(`field User.Card => { bestFriend { Card } }`) iso(`field Root.Page => { user { Card } }`)",
         );
         let plan = page_plan_in(db.reference());
         let user = step(plan.reference(), key("Root", "user"));
@@ -2242,7 +2244,7 @@ mod tests {
     #[test]
     fn selections_of_one_field_are_one_step_for_each_distinct_list_of_arguments() {
         let plan = page_plan(
-            "iso(`entity User`) iso(`field Root.user(id: Number) to User`) iso(`field Root.Page { a: user(1), b: user(1), c: user(2) }`)",
+            "iso(`entity User`) iso(`field Root.user(id: Number) to User`) iso(`field Root.Page => { a: user(1), b: user(1), c: user(2) }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
@@ -2262,7 +2264,7 @@ mod tests {
     #[test]
     fn an_argument_that_is_a_variable_is_the_value_that_the_enclosing_field_received() {
         let plan = page_plan(
-            "iso(`field Root.leaf(c: Number)`) iso(`field Root.Inner(b: Number) { leaf(b) }`) iso(`field Root.Outer(a: Number) { Inner(a) }`) iso(`field Root.Page { Outer(7) }`)",
+            "iso(`field Root.leaf(c: Number)`) iso(`field Root.Inner(b: Number) => { leaf(b) }`) iso(`field Root.Outer(a: Number) => { Inner(a) }`) iso(`field Root.Page => { Outer(7) }`)",
         )
         .expect("the fixture's plan derives");
         assert_eq!(
@@ -2353,7 +2355,7 @@ mod tests {
     fn a_variable_that_the_field_does_not_declare_is_an_error() {
         assert_eq!(
             page_plan(
-                "iso(`entity User`) iso(`field Root.user(id: Number) to User`) iso(`field Root.Page { user(missing) }`)",
+                "iso(`entity User`) iso(`field Root.user(id: Number) to User`) iso(`field Root.Page => { user(missing) }`)",
             ),
             message(
                 "A selection in the declaration of `Root.Page` passes arguments that have an error."
@@ -2366,7 +2368,7 @@ mod tests {
     fn an_argument_definition_that_did_not_parse_is_an_error_of_a_selection_of_the_field() {
         assert_eq!(
             page_plan(
-                "iso(`entity User`) iso(`field Root.user(42: Number) to User`) iso(`field Root.Page { user(1) }`)",
+                "iso(`entity User`) iso(`field Root.user(42: Number) to User`) iso(`field Root.Page => { user(1) }`)",
             ),
             message(
                 "A selection in the declaration of `Root.Page` passes arguments that have an error."
@@ -2379,7 +2381,7 @@ mod tests {
     fn a_broken_field_the_loadable_does_not_reach_does_not_fail_the_plan() {
         let unreached = [
             "iso(`field Root.Other @updatable`)",
-            "iso(`field Root.Other { nope }`)",
+            "iso(`field Root.Other => { nope }`)",
         ];
         for other in unreached {
             assert_eq!(
@@ -2395,7 +2397,7 @@ mod tests {
     fn a_later_reader_can_shift_the_positions_of_earlier_selections() {
         let db = db_with_readers(
             "iso(`field Root.other`) \
-             iso(`field Root.Page { a: user { name }, b: other, c: user { email } }`)",
+             iso(`field Root.Page => { a: user { name }, b: other, c: user { email } }`)",
         );
         let plan = page_plan_in(db.reference());
         assert_eq!(
@@ -2409,8 +2411,8 @@ mod tests {
             ("src/user.ts", before),
             (
                 "src/page.ts",
-                "iso(`entity User`) iso(`field User.Card { name }`) \
-                iso(`field Root.user to User`) iso(`field Root.Page { user { name, Card } }`)",
+                "iso(`entity User`) iso(`field User.Card => { name }`) \
+                iso(`field Root.user to User`) iso(`field Root.Page => { user { name, Card } }`)",
             ),
         ]);
         let plan = page_plan_in(db.reference());
@@ -2467,8 +2469,8 @@ mod tests {
             ("src/user.ts", "iso(`field User.name to String`)"),
             (
                 "src/page.ts",
-                "iso(`entity User`) iso(`field User.Card { name }`) \
-                iso(`field Root.user to User`) iso(`field Root.Page { user { name {}, Card } }`)",
+                "iso(`entity User`) iso(`field User.Card => { name }`) \
+                iso(`field Root.user to User`) iso(`field Root.Page => { user { name {}, Card } }`)",
             ),
         ]);
         let plan = page_plan_in(db.reference());
@@ -2528,7 +2530,7 @@ mod tests {
         let literal = "fn() => List";
         let db = db_with(&[(
             "src/a.ts",
-            "iso(`field Root.friend to Root`) iso(`field Root.List { friend { value: List } }`) iso(`fn() => List`)",
+            "iso(`field Root.friend to Root`) iso(`field Root.List => { friend { value: List } }`) iso(`fn() => List`)",
         )]);
         let nested = loadable_record_plan_key(db.reference(), CLIENT, loadable_text(literal))
             .clone()

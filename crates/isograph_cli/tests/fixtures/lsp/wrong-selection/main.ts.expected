@@ -2,7 +2,7 @@ export const count = iso(`
   field String.count
 `)(size);
 export const page = iso(`
-  field String.page {
+  field String.page => {
     count
   }
 `)(read);

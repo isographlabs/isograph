@@ -373,8 +373,8 @@ This test goes in `crates/ts_graphql_react_isograph_cli/tests/cli.rs`. It uses `
 
 ```rust
 // from crates/ts_graphql_react_isograph_cli/tests/cli.rs
-const HOME_ROUTE: &str = "export const Query = iso(`entity Query`);\nexport const id = iso(`field Query.id`)(() => null);\nexport const HomeRoute = iso(`field Query.HomeRoute { id }`)(() => null);\niso(`entrypoint Query.HomeRoute`)\n";
-const SELECTS_NOPE: &str = "export const Other = iso(`field Query.Other { nope }`)(() => null);\n";
+const HOME_ROUTE: &str = "export const Query = iso(`entity Query`);\nexport const id = iso(`field Query.id`)(() => null);\nexport const HomeRoute = iso(`field Query.HomeRoute => { id }`)(() => null);\niso(`entrypoint Query.HomeRoute`)\n";
+const SELECTS_NOPE: &str = "export const Other = iso(`field Query.Other => { nope }`)(() => null);\n";
 
 #[test]
 fn watch_writes_the_artifact_folder_and_recompiles_after_each_change() {

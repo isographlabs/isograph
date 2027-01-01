@@ -256,8 +256,8 @@ fn a_string_after_an_item_is_an_error() {
     let in_braces = Expectation::Separator(BracketKind::Brace);
     let in_parentheses = Expectation::Separator(BracketKind::Parenthesis);
     for (literal, expectation) in [
-        ("field A.b \"d\" {}", Expectation::EndOfDeclaration),
-        ("field A.b\n\"d\"\n{}", Expectation::EndOfDeclaration),
+        ("field A.b \"d\" => {}", Expectation::EndOfDeclaration),
+        ("field A.b\n\"d\"\n=> {}", Expectation::EndOfDeclaration),
         ("entity A \"d\"", Expectation::EndOfDeclaration),
         ("struct A(String) \"d\"", Expectation::EndOfDeclaration),
         ("struct A \"d\" {}", Expectation::StructPayload),
@@ -713,7 +713,7 @@ fn an_enum_declaration_parses() {
 #[test]
 fn a_comment_in_a_field_is_an_error_and_the_rest_parses_without_it() {
     let comment = "// don't { é";
-    let literal = format!("field User.Card {{\n  name {comment}\n  age\n}}");
+    let literal = format!("field User.Card => {{\n  name {comment}\n  age\n}}");
     let parsed = parse_iso_literal(literal.as_str());
     assert_eq!(
         error_texts(parsed.errors.as_slice()),

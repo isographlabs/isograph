@@ -57,7 +57,7 @@ mod tests {
     fn no_edit_is_offered_that_would_leave_invalid_syntax() {
         for selection in ["match label { _ => {} }", "label { nested } 5"] {
             let page =
-                format!("iso(`field String.label`) iso(`field String.page {{ {selection} }}`)");
+                format!("iso(`field String.label`) iso(`field String.page => {{ {selection} }}`)");
             let db = db_with(&[("src/page.ts", page.as_str())]);
             let literal = LiteralId {
                 client: CLIENT,
@@ -74,9 +74,9 @@ mod tests {
 
     #[test]
     fn a_selection_set_diagnostic_carries_the_edit_that_preserves_the_argument_list() {
-        let page = "iso(`field String.page { first: take(1) { nested } }`)";
+        let page = "iso(`field String.page => { first: take(1) { nested } }`)";
         let db = db_with(&[
-            ("src/take.ts", "iso(`field String.take(n: Number)`)"),
+            ("src/take.ts", "iso(`field String.take(n: Number) => {}`)"),
             ("src/page.ts", page),
         ]);
         let literal = LiteralId {

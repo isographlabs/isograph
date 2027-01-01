@@ -1,7 +1,7 @@
 // A call of `loadMore` needs the `age` of the pet. `Pet` does not implement
 // `Node`, so no query can ask for it with `node(id)`.
 export const PetCard = iso(`
-  field Pet.PetCard {
+  field Pet.PetCard => {
     name
     loadMore: fn() => {
       name
@@ -11,7 +11,7 @@ export const PetCard = iso(`
 `)(({ data }) => data);
 
 export const Page = iso(`
-  field Root.Page(id: String) {
+  field Root.Page(id: String) => {
     match pet(id) {
       Pending => {}
       Ready => match {

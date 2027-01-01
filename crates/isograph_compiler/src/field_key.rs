@@ -137,11 +137,11 @@ mod tests {
 
     #[test]
     fn only_an_edit_of_the_name_looks_it_up_again() {
-        let mut db = db_with(&[("src/a.ts", "iso(`field Root.a { }`)")]);
+        let mut db = db_with(&[("src/a.ts", "iso(`field Root.a => { }`)")]);
         let field = key("Root", "a");
         assert_eq!(name_text(db.reference(), CLIENT, field), "Root.a");
         for (path, contents) in [
-            ("src/a.ts", "iso(`field Root.a { b }`)"),
+            ("src/a.ts", "iso(`field Root.a => { b }`)"),
             ("src/b.ts", "iso(`field String.a`)"),
         ] {
             db.insert_disk_file(source_path(path), contents.to_owned());

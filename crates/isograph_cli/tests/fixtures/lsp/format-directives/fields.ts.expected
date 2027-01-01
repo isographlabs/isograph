@@ -15,7 +15,7 @@ export const long = iso(`
 export const body = iso(`
   field Root.body @description(
     "A text that is too long for the line of the header."
-  ) {
+  ) => {
     short(1)
   }
 `)(read);
@@ -25,7 +25,7 @@ export const everything = iso(`
       "A text that is too long for a line with another parameter."
     )
     second: Number
-  ) to Number @disposable @description("Short.") {
+  ) to Number @disposable @description("Short.") => {
     short(1)
   }
 `)(read);

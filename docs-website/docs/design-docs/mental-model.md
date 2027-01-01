@@ -125,7 +125,7 @@ This section records a direction. Only the first subsection, the steps that a pl
 
 ### The default: a field fetches for itself
 
-Executing `fn() => HomePage` for `field Root.HomePage { currentUser { name } otherField }`:
+Executing `fn() => HomePage` for `field Root.HomePage => { currentUser { name } otherField }`:
 
 1. Tick 0: the runtime calls the function of `currentUser`. The function does whatever it wants; here it starts a request for the current user. It returns its `ConstructedField`.
 2. Tick 0: the runtime calls `mergedSelectionSet(constructRecord)` on that `ConstructedField`. `constructRecord` constructs, on one user record, the selections that every reader of `currentUser` in this plan wrote under it; here that is `name`. The field keeps `constructRecord` until it has a record.
@@ -134,7 +134,7 @@ Executing `fn() => HomePage` for `field Root.HomePage { currentUser { name } oth
 
 The runtime never waits. A field whose record exists already calls `constructRecord` during step 2, and its reader gets `{ name }` without a wrapper. The plan is the same in both cases.
 
-A reader without a selection set, such as `field Root.Header { currentUser }`, also gets its value from `readerSelectionSet`. That value has the same structure, with the user record itself in place of `{ name }`.
+A reader without a selection set, such as `field Root.Header => { currentUser }`, also gets its value from `readerSelectionSet`. That value has the same structure, with the user record itself in place of `{ name }`.
 
 ### Hoisting
 
@@ -335,7 +335,7 @@ A member of a struct is a selectable. `struct Term { number: Number, president: 
 
 ```ts
 export const Card = iso(`
-  field Term.Card {
+  field Term.Card => {
     number
     president { name }
   }
@@ -387,7 +387,7 @@ An iso selectable declaration with no `to`:
 
 ```ts
 export const Avatar = iso(`
-  field User.Avatar {
+  field User.Avatar => {
     name
     avatarUrl
   }
@@ -400,7 +400,7 @@ An iso selectable declaration with `to`:
 
 ```ts
 export const bestFriend = iso(`
-  field User.bestFriend to User {
+  field User.bestFriend to User => {
     friends {
       id
     }
@@ -491,7 +491,7 @@ For an `Option<User>` record, the reader can select a field on the option and fi
 
 ```ts
 export const Profile = iso(`
-  field Option<User>.Profile {
+  field Option<User>.Profile => {
     displayName
     when Some { name }
     missing: when None {}
@@ -511,7 +511,7 @@ export const EmptyState = iso(`
 
 ```ts
 export const Card = iso(`
-  field Option<User>.Card {
+  field Option<User>.Card => {
     when Some { name }
     when None { EmptyState }
   }
@@ -603,7 +603,7 @@ A `fn` literal is not a selectable, because no selection can name it.
 `fn` also stands inside a field, in front of a selected field or a set:
 
 ```text
-field Root.Page {
+field Root.Page => {
   fn(id: UserId) => user(id)
 }
 ```
@@ -614,7 +614,7 @@ The function captures the variables of the field that the selection uses. It als
 
 ```ts
 export const FunFact = iso(`
-  field President.FunFact {
+  field President.FunFact => {
     name
     loadFunFact: fn() => {
       name
@@ -628,7 +628,7 @@ A call of `loadFunFact` constructs only `funFact`. The cleanup that the call ret
 
 A call does not construct a field again that the `fn` selects itself and that is already constructed with equal arguments and an equal selection set, also if its request failed. A field whose request can be sent again therefore returns a function that sends it, next to a cell that holds the latest request.
 
-A field that only another field in the `fn` selects is not captured, so each call constructs it. If the `fn` reads a field with another selection set than the enclosing one, each call constructs the field again. A field with an argument that uses a parameter of the `fn` is not captured. The fields under `when` are not captured. A value that only a `fn` inside the `fn` needs is not captured either, so each call of the inner `fn` constructs it. A field that reads the `fn` is not captured. In `field President.Card { load: fn() => { Card } }`, each call of `load` constructs a new `Card`. If `A` selects a `fn` that selects `B` and `B` selects a `fn` that selects `A`, only the `fn` captures that is reached first when each selection set is read in the order of its aliases, not in the order of the source.
+A field that only another field in the `fn` selects is not captured, so each call constructs it. If the `fn` reads a field with another selection set than the enclosing one, each call constructs the field again. A field with an argument that uses a parameter of the `fn` is not captured. The fields under `when` are not captured. A value that only a `fn` inside the `fn` needs is not captured either, so each call of the inner `fn` constructs it. A field that reads the `fn` is not captured. In `field President.Card => { load: fn() => { Card } }`, each call of `load` constructs a new `Card`. If `A` selects a `fn` that selects `B` and `B` selects a `fn` that selects `A`, only the `fn` captures that is reached first when each selection set is read in the order of its aliases, not in the order of the source.
 
 A plugin of the compiler can add steps to the plan of a `fn` and to every plan below it: the plans of the records of each selected field with `to`, of each selected member of a struct and of each variant. The compiler asks each plugin in the config once about each distinct plan of a `fn`. A `fn` in a selection set is not below the `fn` around it. The compiler asks about it separately. The plugin can read the plan and the plans below it. These plans do not contain the steps that plugins add. A plan can be below itself.
 
@@ -658,7 +658,7 @@ export const name = iso(`
 
 ```ts
 export const Avatar = iso(`
-  field User.Avatar {
+  field User.Avatar => {
     name
   }
 `)(({ data }) => …);
@@ -666,7 +666,7 @@ export const Avatar = iso(`
 
 ```ts
 export const HomePage = iso(`
-  field Root.HomePage {
+  field Root.HomePage => {
     viewer {
       Avatar
     }
@@ -719,7 +719,7 @@ In-project iso:
 
 ```ts
 export const Avatar = iso(`
-  field User.Avatar {
+  field User.Avatar => {
     name
   }
 `)(({ data }) => …);
@@ -727,7 +727,7 @@ export const Avatar = iso(`
 
 ```ts
 export const HomePage = iso(`
-  field Root.HomePage(id: String) {
+  field Root.HomePage(id: String) => {
     user(id) {
       when Some {
         Avatar

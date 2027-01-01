@@ -556,7 +556,7 @@ mod tests {
             ("Broken", "Broken.|", vec![("Off", ""), ("On", "On($1)")]),
         ] {
             let marked = format!(
-                "iso(`struct Range {{ until: Number, from: Number }}`) iso(`struct Meters(Number)`) iso(`struct Empty {{}}`) iso(`enum Broken {{ Off, On(5) }}`) iso(`field Pet.set(value: {type_})`) iso(`field Pet.card {{ set({value}) }}`)"
+                "iso(`struct Range {{ until: Number, from: Number }}`) iso(`struct Meters(Number)`) iso(`struct Empty {{}}`) iso(`enum Broken {{ Off, On(5) }}`) iso(`field Pet.set(value: {type_})`) iso(`field Pet.card => {{ set({value}) }}`)"
             );
             let items = |snippet: fn(&str) -> Option<String>| {
                 expected
@@ -609,7 +609,7 @@ mod tests {
     fn a_malformed_arm_leaves_completion_on_another_arms_payload_available() {
         assert_eq!(
             labels_at(
-                "iso(`enum Either<T, E> { Ok(T), Err(E) }`) iso(`field String.result to Option<Either<Pet, Number>>`) iso(`field String.card { match result { Some => match { Err, Ok => { | } } } }`)"
+                "iso(`enum Either<T, E> { Ok(T), Err(E) }`) iso(`field String.result to Option<Either<Pet, Number>>`) iso(`field String.card => { match result { Some => match { Err, Ok => { | } } } }`)"
             ),
             labels(&["name", "owner", "plain"]),
         );
@@ -619,7 +619,7 @@ mod tests {
     fn match_completion_excludes_other_named_arms() {
         for arm in [", |", ", So|me => {}"] {
             let source = format!(
-                "iso(`field Pet.result to Option<Pet>`) iso(`field Pet.card {{ match result {{ None => {{}}{arm} }} }}`)"
+                "iso(`field Pet.result to Option<Pet>`) iso(`field Pet.card => {{ match result {{ None => {{}}{arm} }} }}`)"
             );
             assert_eq!(labels_at(source.as_str()), labels(&["Some"]));
         }
@@ -629,7 +629,7 @@ mod tests {
     fn match_completion_stops_after_a_wildcard() {
         assert_eq!(
             labels_at(
-                "iso(`field Pet.result to Option<Pet>`) iso(`field Pet.card { match result { _ => {}, | } }`)"
+                "iso(`field Pet.result to Option<Pet>`) iso(`field Pet.card => { match result { _ => {}, | } }`)"
             ),
             labels(&[]),
         );
@@ -639,7 +639,7 @@ mod tests {
     fn a_broken_enum_leaves_completion_in_a_wildcard_available() {
         assert_eq!(
             labels_at(
-                "iso(`enum Bad { A, 5 }`) iso(`field<T> T.describe`) iso(`field Pet.bad to Bad`) iso(`field Pet.card { match bad { _ => { | } } }`)"
+                "iso(`enum Bad { A, 5 }`) iso(`field<T> T.describe`) iso(`field Pet.bad to Bad`) iso(`field Pet.card => { match bad { _ => { | } } }`)"
             ),
             labels(&["describe"]),
         );
@@ -647,7 +647,10 @@ mod tests {
 
     #[test]
     fn an_empty_selection_set_offers_every_field_of_its_entity() {
-        for marked in ["iso(`field Pet.card { | }`)", "iso(`field Pet.card {|}`)"] {
+        for marked in [
+            "iso(`field Pet.card => { | }`)",
+            "iso(`field Pet.card => {|}`)",
+        ] {
             assert_eq!(
                 labels_at(marked),
                 labels(&["card", "name", "owner", "plain"]),
@@ -672,7 +675,7 @@ mod tests {
 
     #[test]
     fn an_item_names_its_target_and_description() {
-        let items = items_at("iso(`field Pet.card { | }`)").expect("the caret is in a literal");
+        let items = items_at("iso(`field Pet.card => { | }`)").expect("the caret is in a literal");
         let owner = item(&items, "owner");
         assert_eq!(owner.kind, lsp_types::CompletionItemKind::FIELD.wrap_some());
         assert_eq!(owner.detail, "Pet".to_owned().wrap_some());
@@ -686,11 +689,11 @@ mod tests {
     #[test]
     fn a_variant_needs_a_free_response_name_unless_aliased() {
         assert_eq!(
-            labels_at("iso(`field Option<Pet>.card { when Some {}, when | }`)"),
+            labels_at("iso(`field Option<Pet>.card => { when Some {}, when | }`)"),
             labels(&["None"])
         );
         assert_eq!(
-            labels_at("iso(`field Option<Pet>.card { when Some {}, other: when | }`)"),
+            labels_at("iso(`field Option<Pet>.card => { when Some {}, other: when | }`)"),
             labels(&["None", "Some"])
         );
     }
@@ -704,7 +707,8 @@ mod tests {
             "fn() => when So|me {}",
             "fn(n: Number) => when |",
         ] {
-            let marked = format!("iso(`field Option<Pet>.card {{ when None {{}}, {selection} }}`)");
+            let marked =
+                format!("iso(`field Option<Pet>.card => {{ when None {{}}, {selection} }}`)");
             assert_eq!(labels_at(marked.as_str()), labels(&["Some"]), "{marked}");
         }
     }
@@ -712,7 +716,7 @@ mod tests {
     #[test]
     fn editing_a_variant_name_offers_its_payload_and_description() {
         let items = items_at(
-            r#"iso(`enum Mode { Off, On(String) @description("Lit.") }`) iso(`field Mode.card { when O| }`)"#,
+            r#"iso(`enum Mode { Off, On(String) @description("Lit.") }`) iso(`field Mode.card => { when O| }`)"#,
         )
         .expect("the caret is in a literal");
         let on = item(&items, "On");
@@ -727,7 +731,7 @@ mod tests {
     #[test]
     fn a_variant_selection_offers_fields_of_its_substituted_payload() {
         assert_eq!(
-            labels_at("iso(`field Option<Pet>.card { when Missing {}, when Some { | } }`)"),
+            labels_at("iso(`field Option<Pet>.card => { when Missing {}, when Some { | } }`)"),
             labels(&["name", "owner", "plain"])
         );
     }
@@ -736,7 +740,7 @@ mod tests {
     fn a_variant_without_a_payload_offers_the_fields_of_unit() {
         assert_eq!(
             labels_at(
-                "iso(`field Unit.EmptyState`) iso(`field<T> T.describe`) iso(`field Option<Pet>.card { when None { | } }`)"
+                "iso(`field Unit.EmptyState`) iso(`field<T> T.describe`) iso(`field Option<Pet>.card => { when None { | } }`)"
             ),
             labels(&["EmptyState", "describe"])
         );
@@ -745,11 +749,11 @@ mod tests {
     #[test]
     fn a_partially_typed_name_offers_every_field_including_itself() {
         assert_eq!(
-            labels_at("iso(`field Pet.card { na| }`)"),
+            labels_at("iso(`field Pet.card => { na| }`)"),
             labels(&["card", "name", "owner", "plain"])
         );
         assert_eq!(
-            labels_at("iso(`field Pet.card { name, na| }`)"),
+            labels_at("iso(`field Pet.card => { name, na| }`)"),
             labels(&["card", "owner", "plain"])
         );
     }
@@ -757,7 +761,7 @@ mod tests {
     #[test]
     fn a_nested_set_offers_the_fields_of_the_target() {
         assert_eq!(
-            labels_at("iso(`field Pet.card { owner { | } }`)"),
+            labels_at("iso(`field Pet.card => { owner { | } }`)"),
             labels(&["card", "name", "owner", "plain"])
         );
     }
@@ -769,7 +773,7 @@ mod tests {
             "iso(`field Page<Pet>.count`) ",
             "iso(`field Page<Number>.sum`) ",
             "iso(`field Pet.friends to Page<Pet>`) ",
-            "iso(`field Pet.card { friends<Pet> { | } }`)",
+            "iso(`field Pet.card => { friends<Pet> { | } }`)",
         );
         assert_eq!(labels_at(marked), labels(&["count"]));
     }
@@ -780,7 +784,7 @@ mod tests {
             "iso(`field Option<Number>.negative`) ",
             "iso(`field Option<String>.empty`) ",
             "iso(`field Pet.pick<T> to Option<T>`) ",
-            "iso(`field Pet.card { pick<String> { | } }`)",
+            "iso(`field Pet.card => { pick<String> { | } }`)",
         );
         assert_eq!(labels_at(marked), labels(&["empty"]));
     }
@@ -788,15 +792,15 @@ mod tests {
     #[test]
     fn a_name_that_another_selection_has_is_not_offered() {
         assert_eq!(
-            labels_at("iso(`field Pet.card { name, | }`)"),
+            labels_at("iso(`field Pet.card => { name, | }`)"),
             labels(&["card", "owner", "plain"])
         );
         assert_eq!(
-            labels_at("iso(`field Pet.card { plain: name, | }`)"),
+            labels_at("iso(`field Pet.card => { plain: name, | }`)"),
             labels(&["card", "name", "owner"])
         );
         assert_eq!(
-            labels_at("iso(`field Pet.card { owner { name }, | }`)"),
+            labels_at("iso(`field Pet.card => { owner { name }, | }`)"),
             labels(&["card", "name", "plain"])
         );
     }
@@ -810,7 +814,7 @@ mod tests {
             "match owner { Some => {}| }",
             "a |: owner",
         ] {
-            let marked = format!("iso(`field Pet.card {{ {selections} }}`)");
+            let marked = format!("iso(`field Pet.card => {{ {selections} }}`)");
             assert_eq!(labels_at(marked.as_str()), labels(&[]), "{marked}");
         }
     }
@@ -818,7 +822,7 @@ mod tests {
     #[test]
     fn an_alias_is_a_new_name() {
         assert_eq!(
-            labels_at("iso(`field Pet.card { nam|: owner }`)"),
+            labels_at("iso(`field Pet.card => { nam|: owner }`)"),
             labels(&[])
         );
     }
@@ -826,7 +830,7 @@ mod tests {
     #[test]
     fn a_name_in_front_of_a_selection_offers_every_field() {
         assert_eq!(
-            labels_at("iso(`field Pet.card { | owner }`)"),
+            labels_at("iso(`field Pet.card => { | owner }`)"),
             labels(&["card", "name", "owner", "plain"])
         );
     }
@@ -834,7 +838,7 @@ mod tests {
     #[test]
     fn every_field_can_follow_an_alias() {
         for alias in ["a:|", "a: |", "a: fn() => |"] {
-            let marked = format!("iso(`field Pet.card {{ name, {alias} }}`)");
+            let marked = format!("iso(`field Pet.card => {{ name, {alias} }}`)");
             assert_eq!(
                 labels_at(marked.as_str()),
                 labels(&["card", "name", "owner", "plain"]),
@@ -844,12 +848,12 @@ mod tests {
     }
 
     fn labels_in_arguments(parameters: &str, arguments: &str) -> Option<Vec<String>> {
-        let marked = format!("iso(`field Pet.card{parameters} {{ set{arguments} }}`)");
+        let marked = format!("iso(`field Pet.card{parameters} => {{ set{arguments} }}`)");
         labels_at(marked.as_str())
     }
 
     fn values(names: &[&str]) -> Option<Vec<String>> {
-        let constants = labels_at("iso(`field Pet.card { set(|) }`)")?;
+        let constants = labels_at("iso(`field Pet.card => { set(|) }`)")?;
         let names = names.iter().map(|name| name.dereference().to_owned());
         sorted(constants.into_iter().chain(names)).wrap_some()
     }
@@ -902,7 +906,7 @@ mod tests {
                 "iso(`field Pet.broken(value: Missing, other: Number)`)",
                 "iso(`field Pet.maybe to Option<Pet>`)",
                 "iso(`field<A> Option<A>.or(other: A)`)",
-                format!("iso(`field Pet.card<T>(n: Number, o: Option<Number>, s: String, t: T, u: Missing) {{ {selections} }}`)").as_str(),
+                format!("iso(`field Pet.card<T>(n: Number, o: Option<Number>, s: String, t: T, u: Missing) => {{ {selections} }}`)").as_str(),
             ]
             .join(" ")
             .as_str(),
@@ -992,7 +996,7 @@ mod tests {
 
     #[test]
     fn a_payload_of_type_unit_offers_only_a_unit() {
-        let marked = "iso(`enum Mode { Off, On(Unit) }`) iso(`field Pet.mode(value: Mode)`) iso(`field Pet.card(n: Number, u: Unit) { mode(Mode.On(|)) }`)";
+        let marked = "iso(`enum Mode { Off, On(Unit) }`) iso(`field Pet.mode(value: Mode)`) iso(`field Pet.card(n: Number, u: Unit) => { mode(Mode.On(|)) }`)";
         assert_eq!(labels_at(marked), labels(&["u"]));
     }
 
@@ -1018,13 +1022,13 @@ mod tests {
 
     #[test]
     fn a_parameter_that_did_not_parse_leaves_the_types_of_the_others_known() {
-        let marked = "iso(`field Pet.number(value: Number)`) iso(`field Pet.card(5, n: Number, s: String) { number(|) }`)";
+        let marked = "iso(`field Pet.number(value: Number)`) iso(`field Pet.card(5, n: Number, s: String) => { number(|) }`)";
         assert_eq!(labels_at(marked), labels(&["n"]));
     }
 
     #[test]
     fn a_constructor_is_offered_with_the_type_that_is_needed() {
-        let items = items_at("iso(`struct Pair<A> @description(\"Two of a kind.\") { item: A }`) iso(`field Pet.pair(value: Pair<String>)`) iso(`field Pet.card { pair(|) }`)")
+        let items = items_at("iso(`struct Pair<A> @description(\"Two of a kind.\") { item: A }`) iso(`field Pet.pair(value: Pair<String>)`) iso(`field Pet.card => { pair(|) }`)")
             .expect("the caret is in a literal");
         let [pair] = items.as_slice() else {
             panic!("only the constructor fits");
@@ -1036,7 +1040,7 @@ mod tests {
 
     #[test]
     fn an_editor_shows_the_parameters_before_the_other_values() {
-        let items = items_at("iso(`field Pet.card(zone: Number) { set(|) }`)")
+        let items = items_at("iso(`field Pet.card(zone: Number) => { set(|) }`)")
             .expect("the caret is in a literal");
         let first = items
             .iter()
@@ -1055,8 +1059,9 @@ mod tests {
             "set(|\n later: fn() => set(first)",
         ] {
             for end in [" }", ""] {
-                let marked =
-                    format!("iso(`field Pet.card(first: Number) {{ owner {{ {selections}{end}`)");
+                let marked = format!(
+                    "iso(`field Pet.card(first: Number) => {{ owner {{ {selections}{end}`)"
+                );
                 assert_eq!(labels_at(marked.as_str()), values(&["first"]), "{marked}");
             }
         }
@@ -1096,7 +1101,7 @@ mod tests {
 
     #[test]
     fn a_function_adds_its_own_parameters() {
-        let marked = "iso(`field Pet.card(outer: Number) { set(outer), later: fn(inner: String) => fn(last: Pet) => set(|) }`)";
+        let marked = "iso(`field Pet.card(outer: Number) => { set(outer), later: fn(inner: String) => fn(last: Pet) => set(|) }`)";
         assert_eq!(labels_at(marked), values(&["inner", "last", "outer"]));
         assert_eq!(
             labels_at("iso(`fn(id: Number) => set(|)`)"),
@@ -1104,7 +1109,7 @@ mod tests {
         );
         assert_eq!(
             labels_at(
-                "iso(`field Pet.card(outer: Number) { set(|), later: fn(inner: String) => set(inner) }`)"
+                "iso(`field Pet.card(outer: Number) => { set(|), later: fn(inner: String) => set(inner) }`)"
             ),
             values(&["outer"])
         );
@@ -1113,7 +1118,7 @@ mod tests {
     #[test]
     fn a_parameter_is_offered_with_its_type_and_its_description() {
         let items = items_at(
-            r#"iso(`field Pet.card(id: Number, all: Array<Pet> @description("In order.")) { later: fn(id: String) => set(|) }`)"#,
+            r#"iso(`field Pet.card(id: Number, all: Array<Pet> @description("In order.")) => { later: fn(id: String) => set(|) }`)"#,
         )
         .expect("the caret is in a literal");
         let ids = items.iter().filter(|item| item.label == "id");
@@ -1131,10 +1136,10 @@ mod tests {
     #[test]
     fn a_mistake_elsewhere_leaves_the_parameters_available() {
         for marked in [
-            "iso(`field Pet.card(first: Missing) { set(|) }`)",
-            "iso(`field Pet.card(first: Pet<Pet>) { set(|) }`)",
-            "iso(`field Pet.card(5, first: Number) { set(|) }`)",
-            "iso(`field Missing.card(first: Number) to Nope { missing { set(|) } }`)",
+            "iso(`field Pet.card(first: Missing) => { set(|) }`)",
+            "iso(`field Pet.card(first: Pet<Pet>) => { set(|) }`)",
+            "iso(`field Pet.card(5, first: Number) => { set(|) }`)",
+            "iso(`field Missing.card(first: Number) to Nope => { missing { set(|) } }`)",
         ] {
             assert_eq!(labels_at(marked), values(&["first"]), "{marked}");
         }
@@ -1161,7 +1166,7 @@ mod tests {
     #[test]
     fn a_value_offers_the_variants_of_a_declared_enum() {
         let items = items_at(
-            r#"iso(`enum Size { Compact @description("Fits in a list."), Custom(Number) }`) iso(`field Pet.card { set(|) }`)"#,
+            r#"iso(`enum Size { Compact @description("Fits in a list."), Custom(Number) }`) iso(`field Pet.card => { set(|) }`)"#,
         )
         .expect("the caret is in a literal");
         let compact = item(&items, "Size.Compact");
@@ -1229,12 +1234,12 @@ mod tests {
             "iso(`field Pet.card(first: |, second: Pet)`)",
             "iso(`field Pet.card(first: Array<|>)`)",
             "iso(`field Pet.card to |`)",
-            "iso(`field Pet.card to | @disposable { name }`)",
+            "iso(`field Pet.card to | @disposable => { name }`)",
             "iso(`field Pet.card to Option<|>`)",
             "iso(`field |.card`)",
             "iso(`field Option<|>.card`)",
-            "iso(`field Pet.card { get<|> }`)",
-            "iso(`field Pet.card { later: fn(first: |) => name }`)",
+            "iso(`field Pet.card => { get<|> }`)",
+            "iso(`field Pet.card => { later: fn(first: |) => name }`)",
             "iso(`fn(first: |) => name`)",
         ] {
             assert_eq!(labels_at(marked), types(&["Pet"]), "{marked}");
@@ -1257,7 +1262,7 @@ mod tests {
     fn an_unclosed_list_of_parameters_offers_the_entities() {
         for marked in [
             "iso(`field Pet.card(first: |`)",
-            "iso(`field Pet.card(first: | { name }`)",
+            "iso(`field Pet.card(first: | => { name }`)",
             "iso(`field Pet.card(first: Array<|>`)",
         ] {
             assert_eq!(labels_at(marked), types(&["Pet"]), "{marked}");
@@ -1277,7 +1282,7 @@ mod tests {
             ),
             ("iso(`field<A> Option<|>.card<B>`)", vec!["A", "Pet"]),
             (
-                "iso(`field<A> Option<A>.card { later: fn<B>(first: |) => get }`)",
+                "iso(`field<A> Option<A>.card => { later: fn<B>(first: |) => get }`)",
                 vec!["A", "B", "Pet"],
             ),
             ("iso(`fn<B>() => get<|>`)", vec!["B", "Pet"]),
@@ -1338,7 +1343,7 @@ mod tests {
         let of_variant = ["description", "source"].as_slice();
         for (marked, names) in [
             ("iso(`field Pet.card @|`)", of_field),
-            ("iso(`field Pet.card to Pet @dis| { name }`)", of_field),
+            ("iso(`field Pet.card to Pet @dis| => { name }`)", of_field),
             ("iso(`field Pet.card @dis|posable`)", of_field),
             ("iso(`field Pet.card @other @|`)", of_field),
             ("iso(`struct Item { key: Number @| }`)", of_key),
@@ -1360,8 +1365,8 @@ mod tests {
     fn a_directive_that_the_place_does_not_accept_or_has_already_is_not_offered() {
         for marked in [
             "iso(`entity Item @description(\"a\") @readonly @source(\"a\", Option.None) @|`)",
-            "iso(`field Pet.card { name @| }`)",
-            "iso(`field Option<Pet>.card { when Some @| {} }`)",
+            "iso(`field Pet.card => { name @| }`)",
+            "iso(`field Option<Pet>.card => { when Some @| {} }`)",
             "iso(`fn() => name @|`)",
         ] {
             assert_eq!(labels_at(marked), labels(&[]), "{marked}");
@@ -1384,7 +1389,7 @@ mod tests {
             ("Option { | }", [].as_slice()),
         ] {
             let marked = format!(
-                "iso(`struct Range {{ from: Number, until: Number }}`) iso(`field Pet.card {{ set({value}) }}`)"
+                "iso(`struct Range {{ from: Number, until: Number }}`) iso(`field Pet.card => {{ set({value}) }}`)"
             );
             assert_eq!(labels_at(marked.as_str()), labels(names), "{value}");
         }
@@ -1409,8 +1414,11 @@ mod tests {
 
     #[test]
     fn outside_every_literal_is_none() {
-        assert_eq!(labels_at("const a = 1;| iso(`field Pet.card { }`)"), None);
-        assert_eq!(labels_at("iso(`field Pet.card { }`) |"), None);
+        assert_eq!(
+            labels_at("const a = 1;| iso(`field Pet.card => { }`)"),
+            None
+        );
+        assert_eq!(labels_at("iso(`field Pet.card => { }`) |"), None);
     }
 
     #[test]
@@ -1426,7 +1434,7 @@ mod tests {
         ] {
             let marked = format!("iso(`field Root.page`) iso(`{function}`)");
             assert_eq!(labels_at(marked.as_str()), labels(&["page"]), "{marked}");
-            let marked = format!("iso(`field Pet.card {{ later: {function} }}`)");
+            let marked = format!("iso(`field Pet.card => {{ later: {function} }}`)");
             assert_eq!(
                 labels_at(marked.as_str()),
                 labels(&["card", "name", "owner", "plain"]),
@@ -1450,11 +1458,11 @@ mod tests {
             "iso(`field Root.page`) iso(`fn(|) =>`)",
             "iso(`field Root.page`) iso(`fn|`)",
             "iso(`field Root.page`) iso(`fn(|)`)",
-            "iso(`fi|eld Pet.card { }`)",
-            "iso(`field Pet.card { name(1|) }`)",
-            "iso(`|field Pet.card { }`)",
+            "iso(`fi|eld Pet.card => { }`)",
+            "iso(`field Pet.card => { name(1|) }`)",
+            "iso(`|field Pet.card => { }`)",
             "iso(`field Pet.card|`)",
-            "iso(`field Pet.card { name }|`)",
+            "iso(`field Pet.card => { name }|`)",
             "iso(`field Root.pet to Pet`) iso(`fn() => pet { name }|`)",
         ] {
             assert_eq!(labels_at(marked), labels(&[]), "{marked:?}");
@@ -1464,9 +1472,9 @@ mod tests {
     #[test]
     fn a_record_whose_type_does_not_resolve_has_no_fields() {
         for marked in [
-            "iso(`field Nope.next`) iso(`field Nope.card { | }`)",
-            "iso(`field Option<Pet>.next`) iso(`field Option<Nope>.card { | }`)",
-            "iso(`field Pet.card { plain { | } }`)",
+            "iso(`field Nope.next`) iso(`field Nope.card => { | }`)",
+            "iso(`field Option<Pet>.next`) iso(`field Option<Nope>.card => { | }`)",
+            "iso(`field Pet.card => { plain { | } }`)",
         ] {
             assert_eq!(labels_at(marked), labels(&[]), "{marked}");
         }
@@ -1475,7 +1483,7 @@ mod tests {
     #[test]
     fn a_record_whose_type_does_not_resolve_has_no_variants() {
         assert_eq!(
-            labels_at("iso(`field Option<Nope>.card { when Some| {} }`)"),
+            labels_at("iso(`field Option<Nope>.card => { when Some| {} }`)"),
             labels(&[])
         );
     }
@@ -1487,7 +1495,7 @@ mod tests {
             source_path("src/Pet.ts"),
             "iso(`entity Pet`) iso(`field Pet.a to Pet @description(\"Once.\")`) iso(`field Pet.b to Pet @description(\"First.\")`) iso(`field Pet.b @description(\"Second.\")`)".to_owned(),
         );
-        let marked = "iso(`field Pet.card { | }`)";
+        let marked = "iso(`field Pet.card => { | }`)";
         db.insert_disk_file(source_path("src/x.ts"), marked.replacen('|', "", 1));
         let caret = marked.find('|').expect("the fixture marks the caret") as u32;
         let items = completion_at_lsp_position(
@@ -1515,7 +1523,7 @@ mod tests {
         let items = items_at(concat!(
             "iso(`entity Dog`) iso(`field Option<Dog>.name`) ",
             "iso(`field Root.get<A, B> to Option<B>`) ",
-            "iso(`field Root.page { get<Missing, Dog> { | } }`)",
+            "iso(`field Root.page => { get<Missing, Dog> { | } }`)",
         ))
         .expect("the caret is in a literal");
         assert_eq!(
@@ -1530,7 +1538,7 @@ mod tests {
     #[test]
     fn a_member_is_offered_with_its_type_and_its_description() {
         let items = items_at(
-            r#"iso(`struct Edge<T> { all: Array<T> @description("In order."), node: T }`) iso(`field Edge<Pet>.card { node, | }`)"#,
+            r#"iso(`struct Edge<T> { all: Array<T> @description("In order."), node: T }`) iso(`field Edge<Pet>.card => { node, | }`)"#,
         )
         .expect("the caret is in a literal");
         let [all, card] = items.as_slice() else {

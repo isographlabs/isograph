@@ -66,7 +66,7 @@ The page selects what it needs of each row, once:
 ```tsx
 // from demos/presidents/src/application/pages/TimelinePage.tsx, after
 export const TimelinePage = iso(`
-  field Root.TimelinePage(pageSize: Number) {
+  field Root.TimelinePage(pageSize: Number) => {
     useAllTerms(pageSize) {
       number
       Card
@@ -91,7 +91,7 @@ import { paginated } from './paginated';
 const start = brand<Option<Cursor>>({ kind: 'Option.None', value: null });
 
 export const useAllTerms = iso(`
-  field Root.useAllTerms(pageSize: Number) to Term {
+  field Root.useAllTerms(pageSize: Number) to Term => {
     loadPage: fn(first: Number, after: Option<Cursor>) => presidentsConnection(first, after) {
       edges {
         node
@@ -201,7 +201,7 @@ The cost is one field for each list.
 `usePages<T>(load: LoadPage<T>, pageSize: Number) to T` receives the function as an argument. This ran too, in its form before `fn`. An iso literal cannot write a function as an argument, so the page has to select both parts, connect them in TypeScript and own the cleanup:
 
 ```tsx
-field Root.TimelinePage(pageSize: Number) @disposable {
+field Root.TimelinePage(pageSize: Number) @disposable => {
   loadTerms: fn(first: Number, after: Option<Cursor>) => presidentsConnection(first, after) {
     edges { node }
     pageInfo { hasNextPage, endCursor }
@@ -223,7 +223,7 @@ If a `fn` could be an argument, the last two lines would go away, but every page
 `paginated` constructs the rows by hand, because the field cannot say in its literal where the caller's selections belong. With a placeholder for them, it could. Here `...` stands for the selection set that the caller wrote:
 
 ```text
-field Root.useAllTerms(pageSize: Number) to Term {
+field Root.useAllTerms(pageSize: Number) to Term => {
   firstPage: presidentsConnection(pageSize, Option.None) {
     edges { node { ... } }
     pageInfo { hasNextPage, endCursor }

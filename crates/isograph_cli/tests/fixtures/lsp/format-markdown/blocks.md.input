@@ -1,7 +1,7 @@
 ```iso
 
 
-field   User.Card(size: Number, title: String) @description("A card.") {
+field   User.Card(size: Number, title: String) @description("A card.") => {
   name,
 
 

@@ -83,7 +83,7 @@ mod tests {
     #[test]
     fn line_only_folding_keeps_the_outer_range_and_leaves_its_closing_line_visible() {
         let path = "src/page.ts";
-        let db = db_with(&[(path, "iso(`field Root.Page { pet {\n  name\n}\n}`)")]);
+        let db = db_with(&[(path, "iso(`field Root.Page => { pet {\n  name\n}\n}`)")]);
         let capabilities = FoldingRangeClientCapabilities {
             line_folding_only: true.wrap_some(),
             ..Default::default()
@@ -104,7 +104,7 @@ mod tests {
     #[test]
     fn a_range_limit_of_one_keeps_the_first_unrestricted_fold() {
         let path = "src/page.ts";
-        let db = db_with(&[(path, "iso(`field Root.Page { pet {\n  name\n}\n}`)")]);
+        let db = db_with(&[(path, "iso(`field Root.Page => { pet {\n  name\n}\n}`)")]);
         let ranges = |capabilities| {
             folding_ranges(db.reference(), ClientId(1), source_path(path), capabilities)
                 .expect("the fixture provides the source file")

@@ -15,7 +15,7 @@ The rest is a proposal. Nothing is implemented.
 
 ```tsx
 export const PetCard = iso(`
-  field Pet.PetCard {
+  field Pet.PetCard => {
     name
     potentialBestFriends {
       name
@@ -37,7 +37,7 @@ export const PetCard = iso(`
 ## Where there is a cell
 
 ```text
-field Root.HomePage {
+field Root.HomePage => {
   pet("1") {
     name
     PetCard
@@ -78,7 +78,7 @@ The function of every field receives the cell of its `data`, as today. Reading a
 
 ```ts
 export const older = iso(`
-  field Pet.older to Pet {
+  field Pet.older to Pet => {
     age
   }
 `)(({ data }) => applyDirectly({ id: data.getUnsafe().age === 7 ? '1' : '2' }));

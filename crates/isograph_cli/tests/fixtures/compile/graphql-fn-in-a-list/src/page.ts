@@ -1,12 +1,12 @@
 // The nested `fn` of each pet in the list sends a query of its own.
 export const PetCard = iso(`
-  field Pet.PetCard {
+  field Pet.PetCard => {
     name
   }
 `)(({ data }) => data);
 
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     pets {
       loadCard: fn() => PetCard
     }

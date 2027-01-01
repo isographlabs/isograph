@@ -2,13 +2,13 @@
 // pet. The page of a pet shares the `name` with the first one. The tests in
 // `demos/pets/test/graphqlPages.test.ts` open several pages with one store.
 export const PetCard = iso(`
-  field Pet.PetCard {
+  field Pet.PetCard => {
     name
   }
 `)(({ data }) => data);
 
 export const HomePage = iso(`
-  field Root.HomePage {
+  field Root.HomePage => {
     pets {
       id
       PetCard
@@ -17,7 +17,7 @@ export const HomePage = iso(`
 `)(({ data }) => data);
 
 export const AgePage = iso(`
-  field Root.AgePage {
+  field Root.AgePage => {
     pets {
       id
       age
@@ -26,7 +26,7 @@ export const AgePage = iso(`
 `)(({ data }) => data);
 
 export const PetPage = iso(`
-  field Root.PetPage(id: String) {
+  field Root.PetPage(id: String) => {
     match pet(id) {
       Pending => {}
       Ready => match {

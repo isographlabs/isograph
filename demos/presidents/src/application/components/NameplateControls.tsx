@@ -5,7 +5,7 @@ import { log } from '../../log';
 export const NameplateControls = iso(`
   field President.NameplateControls @description(
     "Add or remove the medal on this president’s portraits."
-  ) {
+  ) => {
     isFavorite
   }
 `)(({ data, self }) => {

@@ -21,7 +21,7 @@ export const croppedPhotoUrl = iso(`
   field Pet.croppedPhotoUrl(
     crop: Crop @description("The size in pixels.")
     format: PhotoFormat
-  ) {
+  ) => {
     photoUrl
   }
 `)(({ data, parameters: { crop, format } }) => {
@@ -48,7 +48,7 @@ import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const Banner = iso(`
-  field Pet.Banner(width: Number) {
+  field Pet.Banner(width: Number) => {
     name
     small: croppedPhotoUrl(Crop { width: 320, height: 90 }, PhotoFormat.WebP)
     large: croppedPhotoUrl(Crop { width: width, height: 270 }, PhotoFormat.WebP)

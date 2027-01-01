@@ -788,7 +788,7 @@ export const Root$version = readField('Query', 'version', (value) => value as st
             "scalar Time type Query { now: Time! pets(after: Time): Int unused: Time }",
         );
         write(&mut db, "extension.graphql", "");
-        write(&mut db, "src/a.iso", "field Root.Page { now, pets }");
+        write(&mut db, "src/a.iso", "field Root.Page => { now, pets }");
         let page = path(db.reference(), "src/a.iso");
         let errors = compiler_errors_in_file(db.reference(), CLIENT, page);
         let errors = errors.iter().flatten().flatten();

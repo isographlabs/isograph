@@ -11,7 +11,7 @@ export const facts = iso(`
   field President.facts(foo: Number)
 `)(list);
 export const TimelineRow = iso(`
-  field Term.TimelineRow(foo: Number) {
+  field Term.TimelineRow(foo: Number) => {
     president {
       facts(foo)
       loadFacts: fn(bar: Missing) => facts(b)

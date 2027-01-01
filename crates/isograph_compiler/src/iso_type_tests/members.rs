@@ -24,15 +24,15 @@ fn errors_with(literals: &[&str]) -> Vec<(String, String)> {
 #[test]
 fn a_member_is_selected_wherever_a_field_with_the_same_target_is() {
     for literal in [
-        "field Term.Card { number, president, label: number }",
-        "field Term.Card { president { name, portrait } }",
-        "field Term.Card { details: { president { name } } }",
-        "field Term.Card { fn() => president { name } }",
-        "field Term.Card { next { when Some { number }, when None {} } }",
-        "field Term.Card { match next { Some => { number }, None => {} } }",
-        "field Option<Term>.Card { when Some { president { name } } }",
-        "field<T> Edge<T>.Card { node }",
-        "field Edge<Term>.Card { node { number } }",
+        "field Term.Card => { number, president, label: number }",
+        "field Term.Card => { president { name, portrait } }",
+        "field Term.Card => { details: { president { name } } }",
+        "field Term.Card => { fn() => president { name } }",
+        "field Term.Card => { next { when Some { number }, when None {} } }",
+        "field Term.Card => { match next { Some => { number }, None => {} } }",
+        "field Option<Term>.Card => { when Some { president { name } } }",
+        "field<T> Edge<T>.Card => { node }",
+        "field Edge<Term>.Card => { node { number } }",
         "fn() => terms { edges { node { president { name } } } }",
         "fn() => terms { page { when Some {} } }",
     ] {
@@ -61,7 +61,7 @@ fn one_level_of_a_list_member_is_unwrapped() {
 #[test]
 fn a_member_whose_type_is_a_parameter_is_not_unwrapped() {
     assert_eq!(
-        errors_with(&["field Edge<Array<Term>>.Card { node { number } }"]),
+        errors_with(&["field Edge<Array<Term>>.Card => { node { number } }"]),
         [error(
             "number",
             "Field `Array<Term>.number` is not defined."
@@ -73,36 +73,36 @@ fn a_member_whose_type_is_a_parameter_is_not_unwrapped() {
 fn a_selection_that_a_field_could_not_have_is_the_same_error_on_a_member() {
     for (literal, expected) in [
         (
-            "field Term.Card { number(1) }",
+            "field Term.Card => { number(1) }",
             error(
                 "1",
                 "Too many arguments for `Term.number`. Expected 0, got 1.",
             ),
         ),
         (
-            "field Term.Card { number<String> }",
+            "field Term.Card => { number<String> }",
             error(
                 "number",
                 "Wrong number of type arguments: `number` takes 0, and this selection passes 1.",
             ),
         ),
         (
-            "field Term.Card { president { age } }",
+            "field Term.Card => { president { age } }",
             error("age", "Field `President.age` is not defined."),
         ),
         (
-            "field Term.Card { president { when Some {} } }",
+            "field Term.Card => { president { when Some {} } }",
             error(
                 "Some",
                 "`president` has type `President`, and `President` is a struct, so it has no variant `Some`.",
             ),
         ),
         (
-            "field Blank.Card { value }",
+            "field Blank.Card => { value }",
             error("value", "Field `Blank.value` is not defined."),
         ),
         (
-            "field Name.Card { value }",
+            "field Name.Card => { value }",
             error("value", "Field `Name.value` is not defined."),
         ),
     ] {
@@ -114,7 +114,7 @@ fn a_selection_that_a_field_could_not_have_is_the_same_error_on_a_member() {
 fn a_member_that_did_not_parse_can_have_any_name() {
     for declaration in ["struct Broken { a: Number, 5 }", "struct Broken { 5 }"] {
         assert_eq!(
-            errors_with(&[declaration, "field Broken.Card { b }"]),
+            errors_with(&[declaration, "field Broken.Card => { b }"]),
             [],
             "{declaration}"
         );
@@ -126,7 +126,7 @@ fn a_member_whose_type_has_an_error_is_still_defined() {
     let db = db_with_fixture(
         file(&[
             "struct Broken { a: Missing }",
-            "field Broken.Card { a { b } }",
+            "field Broken.Card => { a { b } }",
         ])
         .as_str(),
     );
@@ -203,7 +203,7 @@ fn a_member_after_a_field_on_one_of_its_records_is_defined_twice() {
 #[test]
 fn a_struct_with_a_broken_parameter_of_its_own_name_defines_no_field_of_other_records() {
     assert_eq!(
-        errors_with(&["struct T<T, 5> { id: T }", "field Number.y { id }"]).last(),
+        errors_with(&["struct T<T, 5> { id: T }", "field Number.y => { id }"]).last(),
         error("id", "Field `Number.id` is not defined.")
             .wrap_some()
             .as_ref()
@@ -214,7 +214,7 @@ fn a_struct_with_a_broken_parameter_of_its_own_name_defines_no_field_of_other_re
 fn a_selection_reads_the_first_of_a_field_and_a_member() {
     let field = "field Counter.total(size: Number)";
     let member = "struct Counter { total: Number }";
-    let selection = "field Counter.Card { total(1) }";
+    let selection = "field Counter.Card => { total(1) }";
     let twice = error("total", "Field `Counter.total` is defined more than once.");
     assert_eq!(
         errors_with(&[member, field, selection]),
@@ -249,7 +249,7 @@ fn a_struct_that_is_defined_again_adds_no_member() {
         errors_with(&[
             "struct Term { year: Number }",
             "struct Number { value: Number }",
-            "field Term.Card { year, number { value } }",
+            "field Term.Card => { year, number { value } }",
         ]),
         [
             error("Term", "Entity `Term` is defined more than once."),
@@ -264,7 +264,7 @@ fn a_struct_that_is_defined_again_adds_no_member() {
 fn a_field_can_select_itself_through_a_member() {
     assert_eq!(
         errors_with(&[
-            "field Edge<Term>.Card { node { edge { Card } } }",
+            "field Edge<Term>.Card => { node { edge { Card } } }",
             "field Term.edge to Edge<Term>"
         ]),
         []
@@ -272,7 +272,7 @@ fn a_field_can_select_itself_through_a_member() {
     assert_eq!(
         errors_with(&[
             "struct Node { next: Node }",
-            "field Node.Card { next { Card }, Card }"
+            "field Node.Card => { next { Card }, Card }"
         ]),
         [error(
             "Card",

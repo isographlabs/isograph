@@ -190,7 +190,7 @@ const FOUR_KINDS: &str = "
     export const b = iso(`field Root.b @disposable`)(() => null);
     export const c = iso(`field Root.c to Array<User>`)(() => null);
     export const d = iso(`field Root.d to User @disposable`)(() => null);
-    export const Page = iso(`field Root.Page { a, b, c, d }`)(() => null);
+    export const Page = iso(`field Root.Page => { a, b, c, d }`)(() => null);
     iso(`fn() => Page`);
 ";
 
@@ -368,7 +368,7 @@ fn shared_types_name_the_entity_inside_generic_and_reader_wrappers() {
             export const b = iso(`field String.b to Option<Book__Record> @disposable`)(get);
             export const value = iso(`field Option<Book__Record>.value to Book__Record`)(read);
             export const title = iso(`field Book__Record.title to String`)(read);
-            export const page = iso(`field String.page { a { value { title } }, b { value { title } } }`)(render);
+            export const page = iso(`field String.page => { a { value { title } }, b { value { title } } }`)(render);
         ",
     )]);
     for path in ["iso.ts", "entities/String/fields/page/param_type.ts"] {
@@ -534,9 +534,9 @@ fn a_selection_without_a_selection_set_reads_the_record_that_its_field_points_to
             export const root = iso(`field Term.root to Root`)(f);
             export const usePagination = iso(`field<T> Connection<T>.usePagination to T`)(f);
             export const convert = iso(`field<T> Connection<T>.convert<U>(to: U) to Connection<U>`)(f);
-            export const Card = iso(`field Term.Card { number, root }`)(f);
-            export const Page = iso(`field Connection<Term>.Page(id: String) { usePagination, convert<String>(id) }`)(f);
-            export const List = iso(`field<Node> Connection<Node>.List { usePagination }`)(f);
+            export const Card = iso(`field Term.Card => { number, root }`)(f);
+            export const Page = iso(`field Connection<Term>.Page(id: String) => { usePagination, convert<String>(id) }`)(f);
+            export const List = iso(`field<Node> Connection<Node>.List => { usePagination }`)(f);
         ",
     )]);
     for (path, selected) in [
@@ -651,7 +651,7 @@ fn data_is_null_without_a_selection_set_and_a_cell_of_an_empty_record_with_an_em
         HOME_PAGE,
         "
             export const a = iso(`field Root.a`)(() => null);
-            export const b = iso(`field Root.b {}`)(() => null);
+            export const b = iso(`field Root.b => {}`)(() => null);
         ",
     )]);
     assert!(
@@ -686,8 +686,8 @@ fn a_step_of_a_field_with_to_says_how_the_field_is_selected() {
             export const User = iso(`entity User`)<null>();
             export const user = iso(`field Root.user to User`)(() => null);
             export const name = iso(`field User.name`)(() => null);
-            export const Page = iso(`field Root.Page { user, name: user { name } }`)(() => null);
-            export const Nested = iso(`field Root.Nested { user { name } }`)(() => null);
+            export const Page = iso(`field Root.Page => { user, name: user { name } }`)(() => null);
+            export const Nested = iso(`field Root.Nested => { user { name } }`)(() => null);
             iso(`fn() => Page`);
             iso(`fn() => Nested`);
         ",
@@ -711,7 +711,7 @@ fn the_step_of_a_loadable_in_a_field_holds_the_plan_of_the_field_under_it() {
         "
         export const termsAfter = iso(`field Root.termsAfter(after: Number, count: Number)`)(get);
         export const Page = iso(`
-            field Root.Page(pageSize: Number) {{
+            field Root.Page(pageSize: Number) => {{
                 firstPage: fn(after: Number) => termsAfter(after, pageSize)
             }}
         `)(read);
@@ -736,7 +736,7 @@ fn the_step_of_a_fn_lists_the_positions_of_what_it_captures() {
         "
             export const id = iso(`field Root.id`)(get);
             export const name = iso(`field Root.name`)(get);
-            export const Page = iso(`field Root.Page { id, name, load: fn() => name }`)(read);
+            export const Page = iso(`field Root.Page => { id, name, load: fn() => name }`)(read);
             iso(`fn() => Page`);
         ",
     )]);
@@ -754,7 +754,7 @@ fn a_fn_captures_the_variables_inside_a_record_a_wrapper_and_a_variant() {
             iso(`enum Size { Compact, Custom(Number) }`);
             export const f = iso(`field Root.f(range: Range, id: Id, size: Size)`)(get);
             export const Page = iso(`
-                field Root.Page(x: Number, y: Number, z: Number) {
+                field Root.Page(x: Number, y: Number, z: Number) => {
                     load: fn(u: Number) => f(Range { from: x, until: u }, Id(y), Size.Custom(z))
                 }
             `)(read);
@@ -793,7 +793,7 @@ fn nested_fns_with_equal_selections_have_different_plans_if_they_capture_differe
         export const a = iso(`field Root.a to User`)(get);
         export const b = iso(`field Root.b to User`)(get);
         export const Page = iso(`
-            field Root.Page {
+            field Root.Page => {
                 a { load: fn() => { x: friend { name }, y: friend {} }, friend { name } },
                 b { load: fn() => { x: friend { name }, y: friend {} }, friend {} }
             }
@@ -831,16 +831,16 @@ fn a_rename_of_a_type_parameter_does_not_change_a_plan() {
 fn the_order_of_declarations_and_selections_does_not_change_what_a_fn_captures() {
     let declarations = [
         "export const name = iso(`field Root.name`)(get);",
-        "export const A = iso(`field Root.A { name, f: fn() => { B, name } }`)(read);",
-        "export const B = iso(`field Root.B { name, g: fn() => { A, name } }`)(read);",
-        "export const Page = iso(`field Root.Page { A, B }`)(read);",
+        "export const A = iso(`field Root.A => { name, f: fn() => { B, name } }`)(read);",
+        "export const B = iso(`field Root.B => { name, g: fn() => { A, name } }`)(read);",
+        "export const Page = iso(`field Root.Page => { A, B }`)(read);",
         "iso(`fn() => Page`);",
     ];
     let reordered = [
         "iso(`fn() => Page`);",
-        "export const Page = iso(`field Root.Page { B, A }`)(read);",
-        "export const B = iso(`field Root.B { g: fn() => { name, A }, name }`)(read);",
-        "export const A = iso(`field Root.A { f: fn() => { name, B }, name }`)(read);",
+        "export const Page = iso(`field Root.Page => { B, A }`)(read);",
+        "export const B = iso(`field Root.B => { g: fn() => { name, A }, name }`)(read);",
+        "export const A = iso(`field Root.A => { f: fn() => { name, B }, name }`)(read);",
         "export const name = iso(`field Root.name`)(get);",
     ];
     let plans = |declarations: &[&str]| {
@@ -861,8 +861,8 @@ fn an_edit_of_the_target_of_a_field_gives_the_files_of_a_new_compilation() {
         format!(
             "export const User = iso(`entity User`)<null>();
             export const user = iso(`field Root.user to User`)(get);
-            export const Card = iso(`field User.Card {{ name }}`)(read);
-            export const Page = iso(`field Root.Page {{
+            export const Card = iso(`field User.Card => {{ name }}`)(read);
+            export const Page = iso(`field Root.Page => {{
                 user {{ {name}, Card, load: fn() => {name} }}
             }}`)(read);
             iso(`fn() => Page`);"
@@ -899,7 +899,7 @@ fn a_unit_variant_dispatches_by_qualified_tag_and_has_a_nullable_empty_reader() 
         "
         iso(`enum Mode { Off }`);
         export const mode = iso(`field Root.mode to Mode`)(get);
-        export const page = iso(`field Root.page { mode { hidden: when Off {} } }`)(read);
+        export const page = iso(`field Root.page => { mode { hidden: when Off {} } }`)(read);
         iso(`fn() => page`);
     ",
     )]);
@@ -927,7 +927,7 @@ fn a_match_reads_the_fields_of_an_arm_without_a_payload() {
         "
         export const EmptyState = iso(`field Unit.EmptyState`)(read);
         export const choice = iso(`field Root.choice to Option<String>`)(get);
-        export const page = iso(`field Root.page {
+        export const page = iso(`field Root.page => {
           match choice { None => { EmptyState }, Some => {} }
         }`)(read);
         ",
@@ -952,7 +952,7 @@ fn an_aliased_variant_has_a_required_nullable_payload_reader() {
         "
         iso(`enum Mode { On(String) }`);
         export const label = iso(`field String.label`)(read);
-        export const page = iso(`field Mode.page { active: when On { label } }`)(read);
+        export const page = iso(`field Mode.page => { active: when On { label } }`)(read);
         ",
     )]);
     let params = without_whitespace(text_at(
@@ -992,8 +992,8 @@ fn the_plan_of_a_field_that_selects_itself_points_to_itself() {
             export const User = iso(`entity User`)<null>();
             export const user = iso(`field Root.user to User`)(() => null);
             export const bestFriend = iso(`field User.bestFriend to User`)(() => null);
-            export const Card = iso(`field User.Card { bestFriend { Card } }`)(() => null);
-            export const Page = iso(`field Root.Page { user { Card } }`)(() => null);
+            export const Card = iso(`field User.Card => { bestFriend { Card } }`)(() => null);
+            export const Page = iso(`field Root.Page => { user { Card } }`)(() => null);
             iso(`fn() => Page`);
         ",
     )]);
@@ -1018,7 +1018,7 @@ fn a_nested_fn_can_point_to_the_plan_of_the_top_level_fn() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-            export const Page = iso(`field Root.Page { next: fn() => Page }`)(read);
+            export const Page = iso(`field Root.Page => { next: fn() => Page }`)(read);
             iso(`fn() => Page`);
         ",
     )]);
@@ -1035,28 +1035,28 @@ fn a_field_that_selects_itself_has_a_finite_number_of_plans() {
         (
             "
                 export const next = iso(`field<T> Box<T>.next to Box<Option<T>>`)(read);
-                export const List = iso(`field<T> Box<T>.List { next { List } }`)(read);
+                export const List = iso(`field<T> Box<T>.List => { next { List } }`)(read);
             ",
             "fn() => box { List }",
             2,
         ),
         (
-            "export const Tree = iso(`field Node.Tree(paths: Array<Number>, path: Number) { children { Tree(paths, path) } }`)(read);",
+            "export const Tree = iso(`field Node.Tree(paths: Array<Number>, path: Number) => { children { Tree(paths, path) } }`)(read);",
             "fn() => root { Tree([], 1) }",
             2,
         ),
         (
-            "export const Tree = iso(`field Node.Tree(paths: Array<Number>, path: Number) { children { Tree([path], path) } }`)(read);",
+            "export const Tree = iso(`field Node.Tree(paths: Array<Number>, path: Number) => { children { Tree([path], path) } }`)(read);",
             "fn() => root { Tree([], 1) }",
             3,
         ),
         (
-            "export const Results = iso(`field Root.Results(after: Number) { nextPage: fn(next: Number) => Results(next) }`)(read);",
+            "export const Results = iso(`field Root.Results(after: Number) => { nextPage: fn(next: Number) => Results(next) }`)(read);",
             "fn(after: Number) => Results(after)",
             1,
         ),
         (
-            "export const Results = iso(`field Root.Results(all: Array<Number>, after: Number) { nextPage: fn(next: Number) => Results([next], after) }`)(read);",
+            "export const Results = iso(`field Root.Results(all: Array<Number>, after: Number) => { nextPage: fn(next: Number) => Results([next], after) }`)(read);",
             "fn(after: Number) => Results([], after)",
             2,
         ),
@@ -1094,7 +1094,7 @@ fn specifiers_keep_byte_order_by_local_name() {
         "
             export const bestFriend = iso(`field Root.bestFriend`)(() => null);
             export const bestFriendId = iso(`field Root.bestFriendId`)(() => null);
-            export const Page = iso(`field Root.Page { bestFriend, bestFriendId }`)(() => null);
+            export const Page = iso(`field Root.Page => { bestFriend, bestFriendId }`)(() => null);
             iso(`fn() => Page`);
         ",
     )]);
@@ -1147,7 +1147,7 @@ fn the_members_of_an_object_type_are_in_byte_order_of_their_names() {
         "
             export const a = iso(`field Root.a`)(() => null);
             export const B = iso(`field Root.B`)(() => null);
-            export const Page = iso(`field Root.Page { a, B }`)(() => null);
+            export const Page = iso(`field Root.Page => { a, B }`)(() => null);
         ",
     )]);
     let param_type = text_at(
@@ -1171,7 +1171,7 @@ fn a_key_has_the_description_of_the_field_the_parameter_or_the_record_key() {
             export const user = iso(`
                 field Root.user(id: Number @description("An ID.")) to User @description("A user.")
             `)(() => null);
-            export const Page = iso(`field Root.Page { friend: user(1) { name } }`)(() => null);
+            export const Page = iso(`field Root.Page => { friend: user(1) { name } }`)(() => null);
             iso(`fn() => { user(1) }`);
         "#,
     )]);
@@ -1212,7 +1212,7 @@ fn a_selection_set_with_one_selection_is_a_cell_of_an_object_type_with_one_membe
         HOME_PAGE,
         "
             export const a = iso(`field Root.a`)(() => null);
-            export const Page = iso(`field Root.Page { a }`)(() => null);
+            export const Page = iso(`field Root.Page => { a }`)(() => null);
         ",
     )]);
     let param_type = text_at(
@@ -1317,7 +1317,7 @@ fn plan_of_page(parameters: &str, page: &str, loadable: &str) -> String {
 fn a_step_prints_literal_list_and_variable_argument_values() {
     let plan = plan_of_page(
         "b: Boolean, f: Boolean, i: Number, l: Array<Number>, s: String",
-        "field Root.Page(x: Number) { a(true, false, 1, [x], \"text\") }",
+        "field Root.Page(x: Number) => { a(true, false, 1, [x], \"text\") }",
         "fn(x: Number) => Page(x)",
     );
     for expected in [
@@ -1333,7 +1333,11 @@ fn a_step_prints_literal_list_and_variable_argument_values() {
 
 #[test]
 fn a_negative_integer_argument_is_printed_with_its_sign() {
-    let plan = plan_of_page("value: Number", "field Root.Page { a(-7) }", "fn() => Page");
+    let plan = plan_of_page(
+        "value: Number",
+        "field Root.Page => { a(-7) }",
+        "fn() => Page",
+    );
     assert!(
         plan.contains("args:[{name:'value'asArgumentName,value:{kind:'Literal',value:-7"),
         "{plan}"
@@ -1344,7 +1348,7 @@ fn a_negative_integer_argument_is_printed_with_its_sign() {
 fn two_spellings_of_one_number_are_one_argument() {
     let plan = plan_of_page(
         "value: Number",
-        "field Root.Page { a(1), other: a(1.0) }",
+        "field Root.Page => { a(1), other: a(1.0) }",
         "fn() => Page",
     );
     assert_eq!(plan.matches("kind:'Literal'").count(), 1, "{plan}");
@@ -1352,7 +1356,11 @@ fn two_spellings_of_one_number_are_one_argument() {
 
 #[test]
 fn negative_zero_is_printed_as_negative_zero() {
-    let plan = plan_of_page("value: Number", "field Root.Page { a(-0) }", "fn() => Page");
+    let plan = plan_of_page(
+        "value: Number",
+        "field Root.Page => { a(-0) }",
+        "fn() => Page",
+    );
     assert!(
         plan.contains("args:[{name:'value'asArgumentName,value:{kind:'Literal',value:-0"),
         "{plan}"
@@ -1369,7 +1377,7 @@ fn the_first_argument_of_a_loadable_has_the_globals_of_its_page() {
             export const Int = iso(`entity Int`)<number>();
             export const keep = iso(`field Root.keep(value: Array<Int>)`)(() => null);
             export const a = iso(`field Root.a(cache: Number @global)`)(() => null);
-            export const b = iso(`field Root.b {{ a }}`)(() => null);
+            export const b = iso(`field Root.b => {{ a }}`)(() => null);
             iso(`{literal}`);
         "
         )
@@ -1393,7 +1401,7 @@ fn the_argument_for_a_global_names_a_property_of_the_globals() {
             export const term = iso(`field Root.term(cache: String @global, id: Number)`)(get);
             export const keep = iso(`field Root.keep(texts: Array<String>)`)(get);
             export const Page = iso(`
-                field Root.Page(id: Number, name: String @global) {
+                field Root.Page(id: Number, name: String @global) => {
                     term(id)
                     keep([name])
                     load: fn(own: String @global, id: Number) => { term(id), keep([own, name]) }
@@ -1742,7 +1750,7 @@ fn a_field_that_selects_a_field_that_is_not_defined_is_an_error() {
     let db = project(&[(
         HOME_PAGE,
         "
-            export const Page = iso(`field Root.Page { nope }`)(() => null);
+            export const Page = iso(`field Root.Page => { nope }`)(() => null);
             iso(`fn() => Page`);
         ",
     )]);
@@ -1761,7 +1769,7 @@ fn an_error_of_a_plan_two_levels_below_a_loadable_is_an_error() {
             export const user = iso(`field Root.user to User`)(() => null);
             export const bestFriend = iso(`field User.bestFriend to User`)(() => null);
             export const name = iso(`field User.name`)(() => null);
-            export const Page = iso(`field Root.Page { user { bestFriend { name(1) } } }`)(() => null);
+            export const Page = iso(`field Root.Page => { user { bestFriend { name(1) } } }`)(() => null);
             iso(`fn() => Page`);
         ",
     )]);
@@ -1823,7 +1831,7 @@ fn a_nested_match_wraps_the_selected_tagged_union_once() {
         "
         export const lookup = iso(`field Root.lookup to Option<Result<String>>`)(fetch);
         export const label = iso(`field String.label`)(read);
-        export const page = iso(`field Root.page {
+        export const page = iso(`field Root.page => {
             owner: match lookup {
                 Some => match { Ok => { label }, Err => {} }
                 None => {}
@@ -1871,7 +1879,7 @@ fn wildcard_arms_use_concrete_tags_and_generic_fields() {
         iso(`enum Event { Closed, Moved(Number), Assigned(String) }`);
         export const event = iso(`field Root.event to Event`)(fetch);
         export const describe = iso(`field<T> T.describe`)(read);
-        export const page = iso(`field Root.page {
+        export const page = iso(`field Root.page => {
             match event { Closed => {}, _ => { describe } }
         }`)(render);
         iso(`fn() => page`);
@@ -1901,7 +1909,7 @@ fn a_match_on_an_empty_enum_returns_never_inside_the_reader() {
         HOME_PAGE,
         "
         export const impossible = iso(`field String.impossible to Never`)(fetch);
-        export const page = iso(`field String.page { match impossible {} }`)(render);
+        export const page = iso(`field String.page => { match impossible {} }`)(render);
         ",
     )]);
     let params = without_whitespace(text_at(
@@ -1922,7 +1930,7 @@ fn arm_order_does_not_change_a_plan() {
             format!(
                 "
             export const lookup = iso(`field Root.lookup to Option<String>`)(fetch);
-            export const page = iso(`field Root.page {{ match lookup {{ {arms} }} }}`)(read);
+            export const page = iso(`field Root.page => {{ match lookup {{ {arms} }} }}`)(read);
             iso(`fn() => page`);
         "
             )
@@ -1946,7 +1954,8 @@ const PEOPLE: &str = "
 
 #[test]
 fn a_selection_set_on_the_same_record_is_an_object_in_the_parameter_type() {
-    let page = "export const Page = iso(`field User.Page { details: { name }, empty: {} }`)(read);";
+    let page =
+        "export const Page = iso(`field User.Page => { details: { name }, empty: {} }`)(read);";
     let artifacts = generated(&[(HOME_PAGE, [PEOPLE, page].concat().as_str())]);
     let text = without_whitespace(text_at(
         artifacts.as_slice(),
@@ -1964,7 +1973,7 @@ fn a_selection_set_on_the_same_record_is_an_object_in_the_parameter_type() {
 fn the_step_of_a_selection_set_returns_its_data() {
     let page = "
         export const title = iso(`field Root.title`)(read);
-        export const Page = iso(`field Root.Page { details: { title } }`)(read);
+        export const Page = iso(`field Root.Page => { details: { title } }`)(read);
         iso(`fn() => Page`);
     ";
     let artifacts = generated(&[(HOME_PAGE, page)]);
@@ -1988,7 +1997,7 @@ fn a_selection_set_under_a_field_or_a_variant_has_the_same_type() {
         "spouse { when Some { details: { name } } }",
         "match spouse { Some => { details: { name } }, None => {} }",
     ] {
-        let page = format!("export const Page = iso(`field User.Page {{ {page} }}`)(read);");
+        let page = format!("export const Page = iso(`field User.Page => {{ {page} }}`)(read);");
         let artifacts = generated(&[(HOME_PAGE, [PEOPLE, page.as_str()].concat().as_str())]);
         let text = without_whitespace(text_at(
             artifacts.as_slice(),
@@ -2007,8 +2016,8 @@ const MEMBERS: &str = "
     iso(`struct Edge<T> { node: T }`);
     iso(`struct Connection<T> { edges: Array<Edge<T>>, cursor: Option<Name> }`);
     export const all = iso(`field Root.all to Connection<President>`)(() => null);
-    export const Page = iso(`field Root.Page { all { edges { node { name } }, raw: edges, cursor } }`)(() => null);
-    export const Generic = iso(`field<T> Edge<T>.Generic { node }`)(() => null);
+    export const Page = iso(`field Root.Page => { all { edges { node { name } }, raw: edges, cursor } }`)(() => null);
+    export const Generic = iso(`field<T> Edge<T>.Generic => { node }`)(() => null);
     iso(`fn() => Page`);
 ";
 
@@ -2055,7 +2064,7 @@ fn a_loadable_in_a_field_is_a_function_in_the_parameter_type() {
     let page = "
         export const photo = iso(`field User.photo(size: Number)`)(read);
         export const Page = iso(`
-            field User.Page {
+            field User.Page => {
                 fn() => name
                 later: fn() => friend
                 fn(size: Number) => photo(size)
@@ -2070,16 +2079,16 @@ fn a_loadable_in_a_field_is_a_function_in_the_parameter_type() {
         export const Box = iso(`struct Box<T> { value: T }`);
         export const both = iso(`field<T> Box<T>.both<U>(left: T, right: U)`)(read);
         export const Pair = iso(`
-            field<T> Box<T>.Pair(left: T) { fn(right: T) => both<T>(left, right) }
+            field<T> Box<T>.Pair(left: T) => { fn(right: T) => both<T>(left, right) }
         `)(read);
         export const Generic = iso(`
-            field<T> Box<T>.Generic(left: T) {
+            field<T> Box<T>.Generic(left: T) => {
                 fn<U>(right: U) => fn() => both<U>(left, right)
             }
         `)(read);
         export const find = iso(`field User.find<K>(key: K) to Option<K>`)(read);
         export const Plain = iso(`
-            field User.Plain { fn<U>(key: U) => find<U>(key) }
+            field User.Plain => { fn<U>(key: U) => find<U>(key) }
         `)(read);
     ";
     let artifacts = generated(&[(HOME_PAGE, [PEOPLE, page].concat().as_str())]);
@@ -2114,12 +2123,12 @@ const WITH_IDS: &str = "
     export const user = iso(`field Root.user to User`)(() => null);
     export const row = iso(`field Root.row to Row<Number>`)(() => null);
     export const blank = iso(`field Root.blank to Blank`)(() => null);
-    export const Card = iso(`field User.Card { name }`)(() => null);
+    export const Card = iso(`field User.Card => { name }`)(() => null);
     export const OfNumber = iso(`field Row<Number>.OfNumber`)(() => null);
     export const OfAny = iso(`field<T> Row<T>.OfAny`)(() => null);
     export const Text = iso(`field Blank.Text`)(() => null);
     export const Every = iso(`field<T> T.Every`)(() => null);
-    export const Page = iso(`field Root.Page {
+    export const Page = iso(`field Root.Page => {
         user { Card, Every, loadCard: fn() => Card }
         row { OfNumber, OfAny }
         blank { Text }
@@ -2243,7 +2252,7 @@ fn an_opaque_entity_of_a_plugin_passes_its_type_parameters_to_the_type() {
 fn a_field_that_selects_a_field_of_a_plugin_imports_a_generated_output_type() {
     let db = project_with_plugin(
         r#"{ "Root.silly": ["silly", ""] }"#,
-        "export const Page = iso(`field Root.Page { silly }`)(() => null);",
+        "export const Page = iso(`field Root.Page => { silly }`)(() => null);",
     );
     let artifacts = artifacts_of(db.reference());
     position(

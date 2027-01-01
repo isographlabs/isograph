@@ -32,7 +32,7 @@ fn readonly_error(entity: &str) -> LSPRuntimeError {
 
 #[test]
 fn a_type_parameter_rename_stays_inside_its_function() {
-    let text = "iso(`field Root.page<T>(arg: T) { a: fn<U>(key: U) => get<U>(key), b: fn<U>(key: U) => get<U>(key) }`)";
+    let text = "iso(`field Root.page<T>(arg: T) => { a: fn<U>(key: U) => get<U>(key), b: fn<U>(key: U) => get<U>(key) }`)";
     let db = db_with(&[(FIELD, text)]);
     let at = |index| occurrence(text, "U", index);
     let rename_to = |range: Range, name| {
@@ -85,7 +85,7 @@ fn a_parameter_requires_an_editable_literal() {
 
 #[test]
 fn renaming_a_parameter_cannot_capture_a_name_or_change_its_token_kind() {
-    let text = "iso(`field String.page<T>(arg: T) { use(arg, missing) }`)";
+    let text = "iso(`field String.page<T>(arg: T) => { use(arg, missing) }`)";
     let db = db_with(&[(FIELD, text)]);
     for (name, replacement) in [
         ("T", "Number"),
@@ -145,7 +145,7 @@ fn standalone_types_and_members_rename_their_uses_in_constructors() {
         ),
         ("enum Choice { Small }", "Small", "Choice.Small", "Tiny"),
     ] {
-        let page = format!("iso(`field String.page {{ use({value}) }}`)");
+        let page = format!("iso(`field String.page => {{ use({value}) }}`)");
         let db = db_with(&[(model, declaration), (FIELD, page.as_str())]);
         let usage = occurrence(page.as_str(), name, 0);
         let edits = rename(
@@ -172,8 +172,7 @@ fn standalone_types_and_members_rename_their_uses_in_constructors() {
 #[test]
 fn a_variant_rename_edits_the_constructor_and_selection_but_keeps_the_alias() {
     let model = "enum Choice { Small, Large }";
-    let page =
-        "iso(`field Choice.page { size: when Small {}, Taken: when Large {}, use(Choice.Small) }`)";
+    let page = "iso(`field Choice.page => { size: when Small {}, Taken: when Large {}, use(Choice.Small) }`)";
     let db = db_with(&[("src/model.iso", model), (FIELD, page)]);
     let selection = occurrence(page, "Small", 0);
     assert_eq!(
@@ -205,7 +204,7 @@ fn a_variant_rename_edits_the_constructor_and_selection_but_keeps_the_alias() {
 
 #[test]
 fn fields_and_variants_share_response_names() {
-    let page = "iso(`field Choice.Label`); iso(`field Choice.page { when Small {}, Label }`)";
+    let page = "iso(`field Choice.Label`); iso(`field Choice.page => { when Small {}, Label }`)";
     let db = db_with(&[("src/model.iso", "enum Choice { Small }"), (FIELD, page)]);
     for (name, replacement) in [("Small", "Label"), ("Label", "Small")] {
         let cursor = occurrence(page, name, 0).start;
@@ -228,7 +227,7 @@ fn fields_and_variants_share_response_names() {
 #[test]
 fn a_field_rename_below_a_builtin_variant_uses_the_instantiated_payload() {
     let fields = "iso(`field String.name`); iso(`field Number.name`)";
-    let page = "iso(`field Option<String>.page { when Some { name } }`)";
+    let page = "iso(`field Option<String>.page => { when Some { name } }`)";
     let db = db_with(&[("src/fields.ts", fields), (FIELD, page)]);
     let usage = occurrence(page, "name", 0);
     let edits = rename(
@@ -253,7 +252,7 @@ fn a_field_rename_below_a_builtin_variant_uses_the_instantiated_payload() {
 
 #[test]
 fn an_ambiguous_variant_cannot_determine_the_field_to_rename() {
-    let page = "iso(`field Choice.page { when Item { name } }`)";
+    let page = "iso(`field Choice.page => { when Item { name } }`)";
     let db = db_with(&[
         (
             "src/model.iso",
@@ -279,7 +278,7 @@ fn a_rename_leaves_a_use_under_a_parent_that_does_not_resolve() {
         ("src/pet.ts", "iso(`entity Pet`)"),
         ("src/name.ts", name),
         ("src/owner.ts", "iso(`field Missing.owner to Pet`)"),
-        (FIELD, "iso(`field Missing.card { owner { name } }`)"),
+        (FIELD, "iso(`field Missing.card => { owner { name } }`)"),
     ]);
     let declaration = occurrence(name, "name", 0);
     assert_eq!(
@@ -296,7 +295,7 @@ fn a_rename_leaves_a_use_under_a_parent_that_does_not_resolve() {
 
 #[test]
 fn an_enum_that_is_defined_twice_blocks_a_rename_under_its_variant() {
-    let page = "iso(`field Choice.page { when Item { name } }`)";
+    let page = "iso(`field Choice.page => { when Item { name } }`)";
     let db = db_with(&[
         ("src/model.iso", "enum Choice { Item(String) }"),
         ("src/other.iso", "enum Choice { Other }"),
@@ -312,7 +311,7 @@ fn an_enum_that_is_defined_twice_blocks_a_rename_under_its_variant() {
 
 #[test]
 fn a_variant_rename_requires_a_verified_parent_field() {
-    let page = "iso(`field String.page { next { when Item {} } }`)";
+    let page = "iso(`field String.page => { next { when Item {} } }`)";
     let db = db_with(&[
         ("src/model.iso", "enum Choice { Item }"),
         ("src/other.ts", "iso(`field String.next to Choice`); const"),
@@ -351,11 +350,11 @@ fn an_entity_without_its_host_type_is_a_definition_of_its_name() {
 fn aliases_have_no_rename_target() {
     for (text, name) in [
         (
-            "iso(`field String.name`); iso(`field String.page { label: name }`)",
+            "iso(`field String.name`); iso(`field String.page => { label: name }`)",
             "label",
         ),
         (
-            "iso(`enum Choice { Small }`); iso(`field Choice.page { label: when Small {} }`)",
+            "iso(`enum Choice { Small }`); iso(`field Choice.page => { label: when Small {} }`)",
             "label",
         ),
     ] {
@@ -390,7 +389,7 @@ fn rename_refuses_the_names_in_a_declaration_with_the_readonly_directive() {
         ),
         ("iso(`field String.page`)", "String", "String"),
         (
-            "iso(`field Option<String>.page { when Some {} }`)",
+            "iso(`field Option<String>.page => { when Some {} }`)",
             "Some",
             "Option",
         ),
@@ -434,7 +433,7 @@ fn an_entity_can_get_the_name_of_a_type_parameter_of_a_built_in_entity() {
 
 #[test]
 fn an_unaliased_field_rename_cannot_create_an_invalid_response_key() {
-    let text = "iso(`field String.name`); iso(`field String.page { label: name, name }`)";
+    let text = "iso(`field String.name`); iso(`field String.page => { label: name, name }`)";
     let db = db_with(&[(FIELD, text)]);
     let cursor = occurrence(text, "name", 0).start;
     assert!(matches!(
@@ -445,7 +444,7 @@ fn an_unaliased_field_rename_cannot_create_an_invalid_response_key() {
 
 #[test]
 fn a_field_rename_cannot_overlap_a_generic_field_or_capture_an_unknown_selection() {
-    let text = "iso(`field Option<String>.name`); iso(`field<T> Option<T>.label`); iso(`field Option<String>.page { missing }`)";
+    let text = "iso(`field Option<String>.name`); iso(`field<T> Option<T>.label`); iso(`field Option<String>.page => { missing }`)";
     let db = db_with(&[(FIELD, text)]);
     let cursor = occurrence(text, "name", 0).start;
     for replacement in ["label", "missing"] {
@@ -519,7 +518,7 @@ fn a_rename_ignores_an_undefined_selection_on_a_type_where_the_old_name_is_ambig
             "src/array.ts",
             "iso(`field Array<String>.sum`); iso(`field<T> Array<T>.sum`)",
         ),
-        ("src/card.ts", "iso(`field<T> Array<T>.Card { title }`)"),
+        ("src/card.ts", "iso(`field<T> Array<T>.Card => { title }`)"),
     ]);
     let start = occurrence(user, "sum", 0).start;
     assert!(rename(&db, CLIENT, source_path("src/user.ts"), start, "title").is_ok());
@@ -527,7 +526,7 @@ fn a_rename_ignores_an_undefined_selection_on_a_type_where_the_old_name_is_ambig
 
 #[test]
 fn a_nested_selection_requires_a_unique_parent_field() {
-    let page = "iso(`field String.page { next { name } }`)";
+    let page = "iso(`field String.page => { next { name } }`)";
     let cursor = occurrence(page, "name", 0).start;
     for (first, second) in [("String", "Number"), ("Number", "String")] {
         let parents =
@@ -549,15 +548,14 @@ fn a_nested_selection_requires_a_unique_parent_field() {
 
 #[test]
 fn a_nested_selection_cannot_be_renamed_through_an_unverified_parent() {
-    let direct = "iso(`field String.page { next { name } }`)";
-    let indirect =
-        "iso(`field String.page { next { friend { name } } }`); iso(`field User.friend to User`)";
+    let direct = "iso(`field String.page => { next { name } }`)";
+    let indirect = "iso(`field String.page => { next { friend { name } } }`); iso(`field User.friend to User`)";
     let broken = "iso(`field String.next to User`); const";
     for (page, untrusted) in [
         (direct, broken),
         (indirect, broken),
         (
-            "iso(`field String.page { next { when Some { name } } }`)",
+            "iso(`field String.page => { next { when Some { name } } }`)",
             "iso(`field String.next to Option<User>`); const",
         ),
     ] {
@@ -611,7 +609,7 @@ fn a_conflicting_root_does_not_block_a_rename_in_a_set_of_a_function() {
 #[test]
 fn a_place_that_cannot_be_edited_is_reported_before_an_invalid_name() {
     let text = "iso(`field String.name`)";
-    let broken = "iso(`field String.page { name }`); const";
+    let broken = "iso(`field String.page => { name }`); const";
     let db = db_with(&[(FIELD, text), ("src/other.ts", broken)]);
     let cursor = occurrence(text, "name", 0).start;
     assert!(matches!(
@@ -669,7 +667,7 @@ fn an_incomplete_host_file_cannot_produce_a_partial_schema_rename() {
     let text = "iso(`field String.name`)";
     let db = db_with(&[
         (FIELD, text),
-        ("src/other.ts", "iso(`field String.page { name }`"),
+        ("src/other.ts", "iso(`field String.page => { name }`"),
     ]);
     let cursor = occurrence(text, "name", 0).start;
     assert!(matches!(
@@ -680,7 +678,7 @@ fn an_incomplete_host_file_cannot_produce_a_partial_schema_rename() {
 
 #[test]
 fn the_undefined_head_of_a_value_does_not_block_a_type_parameter_rename() {
-    let text = "iso(`field String.page<T>(arg: T) { use(Item(1)) }`)";
+    let text = "iso(`field String.page<T>(arg: T) => { use(Item(1)) }`)";
     let db = db_with(&[(FIELD, text)]);
     let parameter = occurrence(text, "T", 0);
     assert!(
@@ -701,7 +699,7 @@ const MODEL: &str = "src/model.ts";
 
 #[test]
 fn a_member_is_renamed_at_its_key_in_each_value_and_at_each_selection() {
-    let page = r#"iso(`field Term.Card(a: President) { president { name } }`); iso(`field Term.page { Card(President { name: "" }) }`)"#;
+    let page = r#"iso(`field Term.Card(a: President) => { president { name } }`); iso(`field Term.page => { Card(President { name: "" }) }`)"#;
     let db = db_with(&[(MODEL, TERM), (FIELD, page)]);
     let key = occurrence(TERM, "name", 0);
     let selection = occurrence(page, "name", 0);
@@ -726,7 +724,7 @@ fn a_member_is_renamed_at_its_key_in_each_value_and_at_each_selection() {
 
 #[test]
 fn a_member_and_a_field_of_one_record_cannot_get_the_same_name() {
-    let page = "iso(`field Term.Card(a: Term, b: President)`); iso(`field<T> T.every`); iso(`field Term.page { missing, Card(Term { undefined: 1 }, President { other: 1 }) }`)";
+    let page = "iso(`field Term.Card(a: Term, b: President)`); iso(`field<T> T.every`); iso(`field Term.page => { missing, Card(Term { undefined: 1 }, President { other: 1 }) }`)";
     let db = db_with(&[(MODEL, TERM), (FIELD, page)]);
     let member = (MODEL, occurrence(TERM, "president", 0));
     let card = (FIELD, occurrence(page, "Card", 0));
@@ -761,7 +759,7 @@ fn a_member_and_a_field_of_one_record_cannot_get_the_same_name() {
 
 #[test]
 fn a_selection_under_a_member_requires_an_editable_key() {
-    let page = "iso(`field Term.Card { president { name } }`)";
+    let page = "iso(`field Term.Card => { president { name } }`)";
     let broken = "iso(`struct Term { president: President }`); const";
     let db = db_with(&[
         (MODEL, "iso(`struct President { name: String }`)"),
@@ -782,7 +780,8 @@ fn a_selection_under_a_member_requires_an_editable_key() {
 
 #[test]
 fn a_name_that_a_plugin_defines_cannot_be_renamed() {
-    let text = "iso(`field Root.page { silly }`); iso(`field SillyMood.page { when Hungry {} }`)";
+    let text =
+        "iso(`field Root.page => { silly }`); iso(`field SillyMood.page => { when Hungry {} }`)";
     let db = db_with_silly_plugin(&[(FIELD, text)]);
     for (name, defined) in [
         ("silly", "Root.silly"),
@@ -803,10 +802,10 @@ fn a_name_that_a_plugin_defines_cannot_be_renamed() {
 #[test]
 fn a_field_that_is_selected_through_a_plugin_can_be_renamed() {
     for text in [
-        "iso(`field SillyPet.nick`); iso(`field SillyPet.page { nick }`)",
-        "iso(`field String.nick`); iso(`field SillyPet.page { name { nick } }`)",
-        "iso(`field String.nick`); iso(`field SillyMood.page { when Hungry { nick } }`)",
-        "iso(`field String.nick`); iso(`field Root.page { silly(\"a\") { nick } }`)",
+        "iso(`field SillyPet.nick`); iso(`field SillyPet.page => { nick }`)",
+        "iso(`field String.nick`); iso(`field SillyPet.page => { name { nick } }`)",
+        "iso(`field String.nick`); iso(`field SillyMood.page => { when Hungry { nick } }`)",
+        "iso(`field String.nick`); iso(`field Root.page => { silly(\"a\") { nick } }`)",
     ] {
         let db = db_with_silly_plugin(&[(FIELD, text)]);
         let definition = occurrence(text, "nick", 0);

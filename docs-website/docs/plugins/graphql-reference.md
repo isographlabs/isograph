@@ -348,7 +348,7 @@ If your pet was a superhero
 
 The plugin checks the queries of a top-level `fn` only if the `fn` and the fields that it reaches have no other error.
 
-- ``A query is infinitely large, because the selection set of `Pet.potentialBestFriends` contains itself.`` A component on a pet selects itself on the friends of this pet, as in `field Pet.PetCard { name, potentialBestFriends { PetCard } }`. The error is at the name `potentialBestFriends` in the schema, and it does not say which component selects itself. If the cycle has several links, the message contains the first one that the query would contain inside itself. It is also an error if the data ends, for example because the pet has no friends. Put a nested `fn` around the inner selection, as in `potentialBestFriends { id, loadCard: fn() => PetCard }`. Each call then loads one more level.
+- ``A query is infinitely large, because the selection set of `Pet.potentialBestFriends` contains itself.`` A component on a pet selects itself on the friends of this pet, as in `field Pet.PetCard => { name, potentialBestFriends { PetCard } }`. The error is at the name `potentialBestFriends` in the schema, and it does not say which component selects itself. If the cycle has several links, the message contains the first one that the query would contain inside itself. It is also an error if the data ends, for example because the pet has no friends. Put a nested `fn` around the inner selection, as in `potentialBestFriends { id, loadCard: fn() => PetCard }`. Each call then loads one more level.
 
 ## What does not work yet
 

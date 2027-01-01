@@ -105,7 +105,7 @@ import { applyDirectly } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 
 export const pickupTime = iso(`
-  field Kennel.pickupTime to Moment {
+  field Kennel.pickupTime to Moment => {
     pickup
   }
 `)(({ data }) => applyDirectly(new Date(data.getUnsafe().pickup)));
@@ -153,7 +153,7 @@ A field without `to` returns any value. The function can return the value direct
 import { iso } from '../__isograph/iso';
 
 export const greeting = iso(`
-  field Pet.greeting {
+  field Pet.greeting => {
     name
     owner {
       when Some {
@@ -179,7 +179,7 @@ Some values have to be cleaned up: a request, a timer, a subscription. Such a fi
 import { iso } from '../__isograph/iso';
 
 export const tabTitle = iso(`
-  field Pet.tabTitle @disposable {
+  field Pet.tabTitle @disposable => {
     name
   }
 `)(({ data }) => {
@@ -217,7 +217,7 @@ struct Page<T> {
 import { iso } from '../__isograph/iso';
 
 export const isComplete = iso(`
-  field<T> Page<T>.isComplete {
+  field<T> Page<T>.isComplete => {
     items
     total
   }
@@ -227,7 +227,7 @@ export const isComplete = iso(`
 });
 
 export const names = iso(`
-  field Page<Pet>.names {
+  field Page<Pet>.names => {
     items {
       name
     }

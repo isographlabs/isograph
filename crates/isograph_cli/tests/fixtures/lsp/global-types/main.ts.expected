@@ -11,7 +11,7 @@ export const text = iso(`
   field Root.text(cache: String @global)
 `)(f);
 export const both = iso(`
-  field Root.both {
+  field Root.both => {
     count
     load: fn() => next {
       text
@@ -20,7 +20,7 @@ export const both = iso(`
   }
 `)(f);
 export const first = iso(`
-  field Root.first {
+  field Root.first => {
     count
     next {
       second
@@ -28,7 +28,7 @@ export const first = iso(`
   }
 `)(f);
 export const second = iso(`
-  field Root.second {
+  field Root.second => {
     text
     next {
       first
@@ -36,7 +36,7 @@ export const second = iso(`
   }
 `)(f);
 export const own = iso(`
-  field Root.own {
+  field Root.own => {
     load: fn(size: Number @global) => show(size)
   }
 `)(f);

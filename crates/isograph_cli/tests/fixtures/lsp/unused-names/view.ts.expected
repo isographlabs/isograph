@@ -10,12 +10,12 @@ export const c4 = iso(`
   field Root.b<T>
 `)(f);
 export const c5 = iso(`
-  field Root.c {
+  field Root.c => {
     load: fn(n: Number) => page
   }
 `)(f);
 export const c6 = iso(`
-  field Root.d {
+  field Root.d => {
     load: fn<T>() => page
   }
 `)(f);

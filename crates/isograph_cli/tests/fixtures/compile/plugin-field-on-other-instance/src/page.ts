@@ -2,7 +2,7 @@
 iso(`struct Edge<T> { node: T }`);
 export const label = iso(`field Edge<String>.label`)(read);
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     pets { label }
     names { label }
   }

@@ -30,7 +30,7 @@ import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const Avatar = iso(`
-  field Pet.Avatar {
+  field Pet.Avatar => {
     name
     photoUrl
   }
@@ -42,7 +42,7 @@ export const Avatar = iso(`
 });
 ```
 
-The literal declares a field named `Avatar` on the type `Pet`. The braces after the name are its selection set. They say that `Avatar` needs `name` and `photoUrl` of the same pet. [Types and fields](./fields.md) declares the type `Pet` with these two members.
+The literal declares a field named `Avatar` on the type `Pet`. The braces after the `=>` are its selection set. They say that `Avatar` needs `name` and `photoUrl` of the same pet. [Types and fields](./fields.md) declares the type `Pet` with these two members.
 
 The function after the literal constructs the value of the field. Isograph calls it once for each pet that needs an `Avatar`. Here the value is a React component. It can be anything: a string, a function, an object or a promise.
 
@@ -55,7 +55,7 @@ import { useCell } from '@isograph/react';
 import { iso } from '../__isograph/iso';
 
 export const PetCard = iso(`
-  field Pet.PetCard {
+  field Pet.PetCard => {
     Avatar
     name
   }
@@ -92,7 +92,7 @@ import { iso } from '../__isograph/iso';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const PetPage = iso(`
-  field Root.PetPage(id: PetId) {
+  field Root.PetPage(id: PetId) => {
     pet(id) {
       PetCard
     }

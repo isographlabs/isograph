@@ -8,7 +8,7 @@ export const length = iso(`
   field String.length
 `)(size);
 export const label = iso(`
-  field Number.label {
+  field Number.label => {
     match lookup {
       None => {}
       _ => {

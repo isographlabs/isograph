@@ -36,7 +36,7 @@ struct Pet {
 - `struct PetId(String)` is a string with its own type. In TypeScript, `brand<PetId>('p1')` creates one. An object literal for a struct or for an enum with type parameters also needs `brand`, such as `brand<Option<Owner>>({ kind: 'Option.None', value: null })`.
 - A value of an enum is `{ kind: 'Stay.Boarding', value }` in TypeScript. A variant without a payload has `value: null`.
 - `@id` marks the member that identifies a record. A struct has at most one.
-- A description is the directive `@description("...")`. It goes at the end of a member, a variant or a parameter. In a declaration, it goes at the end too, but before the opening brace if the declaration has one.
+- A description is the directive `@description("...")`. It goes at the end of a member, a variant or a parameter. In a declaration, it goes at the end too, but before the `=>` of a `field` and before the opening brace of a `struct` or an `enum`.
 - `//` and `/* */` are comments. In a `.iso` file they can stand before, between and after the declarations. In an `iso` literal they can stand only in front of a top-level `fn`.
 
 [Types and fields](./fields.md) explains the declarations.
@@ -45,7 +45,7 @@ struct Pet {
 
 ```ts
 export const pickupTime = iso(`
-  field Kennel.pickupTime to Moment {
+  field Kennel.pickupTime to Moment => {
     pickup
   }
 `)(({ data }) => applyDirectly(new Date(data.getUnsafe().pickup)));
@@ -88,7 +88,7 @@ The function is not a component. Do not call hooks in it.
 
 ```tsx
 export const Avatar = iso(`
-  field Pet.Avatar {
+  field Pet.Avatar => {
     name
     photoUrl
   }
@@ -109,7 +109,7 @@ export const Avatar = iso(`
 
 ```tsx
 export const Banner = iso(`
-  field Pet.Banner(width: Number) {
+  field Pet.Banner(width: Number) => {
     name
     small: croppedPhotoUrl(Crop { width: 320, height: 90 }, PhotoFormat.WebP)
     large: croppedPhotoUrl(Crop { width: width, height: 270 }, PhotoFormat.WebP)
@@ -161,7 +161,7 @@ const loadPetPage = iso(`fn(id: PetId) => PetPage(id)`);
 - A `fn` literal is the only way for the app to construct a field.
 - The first argument of the call is an object with one property for each global of the page. It is `{}` if there is none. The parameters without `@global` follow: `loadPetPage({}, id)`.
 - `cache: ResponseCache @global` declares a [global](./parameters.md#globals). The app passes it where it starts the page: `loadPetPage({ cache }, id)`. The function of the field reads it from `parameters`. No selection passes it, and the function of a `fn` in a selection set does not take it.
-- In the literal that declares it, a global is a parameter like the others: a selection of that literal can pass it as an argument, as in `field Pet.Wide(width: Number @global) { Banner(width) }`.
+- In the literal that declares it, a global is a parameter like the others: a selection of that literal can pass it as an argument, as in `field Pet.Wide(width: Number @global) => { Banner(width) }`.
 - All globals with one name that a page reaches must have the same type.
 - The call returns `[value, cleanup]`. Call the cleanup exactly once, when the value is no longer used.
 - Make the call outside of rendering, for example when the route changes.

@@ -32,7 +32,7 @@ import { ErrorBoundary } from '../ErrorBoundary';
 import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const WeightRow = iso(`
-  field Pet.WeightRow {
+  field Pet.WeightRow => {
     weight
   }
 `)(({ data }) => {

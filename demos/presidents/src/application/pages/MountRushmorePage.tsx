@@ -7,7 +7,7 @@ import { ReadCell } from '../ReadCell';
 export const MountRushmorePage = iso(`
   field Root.MountRushmorePage @description(
     "Each of the four portraits appears as soon as its request finishes."
-  ) {
+  ) => {
     washington: match term(TermId(1)) {
       Pending => {}
       Ready => match {

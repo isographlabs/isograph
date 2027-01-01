@@ -197,10 +197,10 @@ fn files(folder: &Path) -> BTreeMap<PathBuf, String> {
 
 const USER: &str = "struct User { name: String }";
 const PAGE: &str = "export const user = iso(`field Root.user to User`)(() => null);
-export const page = iso(`field Root.page { user { name } }`)(() => null);
+export const page = iso(`field Root.page => { user { name } }`)(() => null);
 iso(`fn() => page`);";
 const SELECTS_MISSING: &str =
-    "export const broken = iso(`field Root.broken { missing }`)(() => null);";
+    "export const broken = iso(`field Root.broken => { missing }`)(() => null);";
 
 const NO_ERRORS: [&str; 0] = [];
 const NO_NAME: [&str; 1] = ["Field `User.name` is not defined."];
@@ -322,7 +322,7 @@ fn an_error_of_a_field_of_a_plugin_is_at_its_location_once() {
         ("a.txt", "a?"),
         (
             "src/page.ts",
-            r#"export const page = iso(`field Root.page { silly, sillyPet, log("a") }`)(() => null);"#,
+            r#"export const page = iso(`field Root.page => { silly, sillyPet, log("a") }`)(() => null);"#,
         ),
     ]);
     project.write(

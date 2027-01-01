@@ -123,7 +123,7 @@ describe('Babel plugin Isograph', () => {
     const code = `
       import { iso } from '@iso';
       export const HomeRoute = iso(\`
-          field Root.HomeRoute @component {
+          field Root.HomeRoute @component => {
             pets {
               id
             }

@@ -139,13 +139,13 @@ field Root.neighbor(
 ) to Option<Term> disposable
 ```
 
-The keyword stands where the directive stands today. Only `@`, `{`, a separator, a closing bracket or the end can follow there, so no name becomes reserved. A key can still be called `global`. A keyword has one place, so it cannot be written twice.
+The keyword stands where the directive stands today. Only `@`, `=>`, a separator, a closing bracket or the end can follow there, so no name becomes reserved. A key can still be called `global`. A keyword has one place, so it cannot be written twice.
 
 A keyword in front, as in `disposable field Root.term`, is seen first. It costs more, because the Babel and SWC plugins, the splitting of a `.iso` file and the overloads in `iso.ts` read the first word. In front of a parameter, `global cache: ResponseCache` costs nothing extra, because `global` is the keyword only if a name follows.
 
 The costs:
 
-- Typing mistakes. I ran both forms. `@disposible { … }` gives "`field` declarations do not accept the directive `@disposible`", and the selections are still checked. `disposible { … }` gives "Expected the end of the declaration, found identifier", and they are not. The parser has to report an unknown word in this place, skip it and go on.
+- Typing mistakes. I ran both forms. `@disposible => { … }` gives "`field` declarations do not accept the directive `@disposible`", and the selections are still checked. `disposible => { … }` gives "Expected the end of the declaration, found identifier", and they are not. The parser has to report an unknown word in this place, skip it and go on.
 - Completion offers directives after `@` and offers no keyword anywhere. It has to offer `disposable` and `global`. Hover needs a node for each, as `LoadableKeyword` is for `fn`.
 
 `@id` does not decide anything here. [global-variables.md](../../past/runtime/global-variables.md) proposes to delete it. If it stays, it becomes a keyword by the same rule.
@@ -156,7 +156,7 @@ The costs:
 - Names with `@`: `@component` and every other transform of an author or a plugin.
 
 ```text
-field Pet.PetCard disposable @component @logged {
+field Pet.PetCard disposable @component @logged => {
   name
 }
 ```

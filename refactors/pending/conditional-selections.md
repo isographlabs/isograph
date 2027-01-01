@@ -27,7 +27,7 @@ export const isByName = iso(`
 `)((by): by is ByName => by.kind === 'Name');
 
 export const Contact = iso(`
-  field User.Contact(by: ContactBy!) {
+  field User.Contact(by: ContactBy!) => {
     if isByName(by) {
       name
     } else {
@@ -37,7 +37,7 @@ export const Contact = iso(`
 `)(({ data }) => ('name' in data ? data.name : data.email));
 
 export const Page = iso(`
-  field Root.Page(by: ContactBy!) {
+  field Root.Page(by: ContactBy!) => {
     viewer {
       Contact(by)
     }
@@ -55,7 +55,7 @@ The second example nests. Its first selection of `Contact` is inside a condition
 ```tsx
 // from demos/presidents/src/HomePage.tsx, an example; the demo is not changed by this doc
 export const FriendsPage = iso(`
-  field Root.FriendsPage(by: ContactBy!) {
+  field Root.FriendsPage(by: ContactBy!) => {
     viewer {
       friends {
         if isByName(by) {
@@ -364,7 +364,7 @@ A selection that has a nested selection set can stand inside a condition, and a 
 
 ## 7. A field that selects itself, and `@disposable`
 
-A field can select itself under a condition through a field with `to`, as `field User.Tree(mode: Mode!) { name, if isExpanded(mode) { friends { Tree(mode) } } }`. The record plan key of `friends` reaches itself, as in [../past/recursive-record-plans.md](../past/recursive-record-plans.md), and the plan is finite. The condition has the same arguments on every record, so it holds on all of them or on none. The recursion still ends by data. A recursion that ends by a condition on a parameter needs an argument that changes at each level, and an argument is a variable or a literal. The one form that changes is a literal that wraps the variable, which is open question 5 of [positional-arguments.md](../past/positional-arguments.md) and has no finite set of record plan keys.
+A field can select itself under a condition through a field with `to`, as `field User.Tree(mode: Mode!) => { name, if isExpanded(mode) { friends { Tree(mode) } } }`. The record plan key of `friends` reaches itself, as in [../past/recursive-record-plans.md](../past/recursive-record-plans.md), and the plan is finite. The condition has the same arguments on every record, so it holds on all of them or on none. The recursion still ends by data. A recursion that ends by a condition on a parameter needs an argument that changes at each level, and an argument is a variable or a literal. The one form that changes is a literal that wraps the variable, which is open question 5 of [positional-arguments.md](../past/positional-arguments.md) and has no finite set of record plan keys.
 
 A field that selects itself on the same record stays an error when the selection is under a condition. The walk does not know the result of a predicate, and the steps of one record need one order.
 

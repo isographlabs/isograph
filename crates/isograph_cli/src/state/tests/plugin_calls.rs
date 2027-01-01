@@ -28,12 +28,12 @@ iso(`struct Toy { name: String }`);
 export const color = iso(`field Toy.color`)(read);
 ";
 const PAGE: &str = "
-export const Page = iso(`field Root.Page { pet { name } }`)(read);
+export const Page = iso(`field Root.Page => { pet { name } }`)(read);
 export const Card = iso(`field Toy.Card`)(read);
 iso(`fn() => Page`);
 ";
 const OTHER: &str = "
-export const Other = iso(`field Root.Other { pet { sound } }`)(read);
+export const Other = iso(`field Root.Other => { pet { sound } }`)(read);
 ";
 const PETS_URI: &str = "file:///tmp/proj/a.ts";
 const PAGE_URI: &str = "file:///tmp/proj/src/page.ts";

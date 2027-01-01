@@ -120,12 +120,12 @@ pub(crate) const DEMO: &str = "
     iso(`field String.uppercase to String`)
     iso(`field President.yearsInOffice to String`)
     iso(`field President.number to Int`)
-    iso(`field President.predecessor to President @disposable { number }`)
+    iso(`field President.predecessor to President @disposable => { number }`)
     iso(`field President.othersOnMountRushmore to President @disposable`)
-    iso(`field Root.Header @disposable {
+    iso(`field Root.Header @disposable => {
         featuredPresident { name { asString { uppercase } }, yearsInOffice }
     }`)
-    iso(`field Root.HomePage {
+    iso(`field Root.HomePage => {
         Header,
         featuredPresident { name, predecessor { name }, othersOnMountRushmore { name } }
     }`)

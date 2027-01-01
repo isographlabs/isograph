@@ -1,6 +1,6 @@
 export const length = iso(`field String.length`)(count);
 export const view = iso(`
-  field Mode<String>.view {
+  field Mode<String>.view => {
     active: when On {
       length
     }
@@ -8,7 +8,7 @@ export const view = iso(`
   }
 `)(show);
 export const set = iso(`field String.set(mode: Mode<String>)`)(save);
-export const enable = iso(`field String.enable { set(Mode.On("ok")) }`)(start);
+export const enable = iso(`field String.enable => { set(Mode.On("ok")) }`)(start);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":3,"character":17}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":3,"character":4}}}

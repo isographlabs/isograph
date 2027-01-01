@@ -5,7 +5,7 @@ export const size = iso(`
   field String.size
 `)(measure);
 export const count = iso(`
-  field String.count {
+  field String.count => {
     copy {
       size
     }

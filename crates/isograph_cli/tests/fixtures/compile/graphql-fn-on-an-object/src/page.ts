@@ -3,13 +3,13 @@
 // `loadName` and `loadId` send nothing, because the page has the `name`, and
 // every record has the `id`.
 export const PetCard = iso(`
-  field Pet.PetCard {
+  field Pet.PetCard => {
     name
   }
 `)(({ data }) => data);
 
 export const Page = iso(`
-  field Root.Page(id: String) {
+  field Root.Page(id: String) => {
     match pet(id) {
       Pending => {}
       Ready => match {

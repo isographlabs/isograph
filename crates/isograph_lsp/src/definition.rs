@@ -194,7 +194,7 @@ mod tests {
     use crate::{ReferencesUnderCursor, references_at_lsp_position};
 
     const PET: &str = "iso(`entity Pet`)";
-    const FULL_NAME: &str = "iso(`field Pet.fullName { id }`)";
+    const FULL_NAME: &str = "iso(`field Pet.fullName => { id }`)";
 
     fn position_of(contents: &str, needle: &str) -> Position {
         Position::new(
@@ -230,7 +230,7 @@ mod tests {
     fn a_name_of_a_member_and_a_field_leads_to_every_definition() {
         let field = "iso(`field Term.number`)";
         let model = "iso(`struct Term { number: Number, number: String }`)";
-        let page = "iso(`field Term.page { number }`)";
+        let page = "iso(`field Term.page => { number }`)";
         let db = db_with(&[
             ("src/field.ts", field),
             ("src/model.ts", model),
@@ -273,7 +273,7 @@ mod tests {
     fn a_nested_arm_resolves_on_the_outer_variants_payload() {
         let schema = "iso(`enum Mode { Off, On }`) iso(`field String.mode to Option<Mode>`)";
         let usage =
-            "iso(`field String.page { match mode { Some => match { Off => {}, _ => {} } } }`)";
+            "iso(`field String.page => { match mode { Some => match { Off => {}, _ => {} } } }`)";
         let db = db_with(&[("src/m.ts", schema), ("src/p.ts", usage)]);
         let position = position_of(usage, "Off");
         assert_eq!(
@@ -293,7 +293,7 @@ mod tests {
     #[test]
     fn a_variant_alias_and_name_lead_to_the_same_member() {
         let declaration = "iso(`enum Mode { Off, On }`)";
-        let usage = "iso(`field Mode.page { hidden: when Off {} }`)";
+        let usage = "iso(`field Mode.page => { hidden: when Off {} }`)";
         let db = db_with(&[("src/m.ts", declaration), ("src/p.ts", usage)]);
         for name in ["hidden", "Off"] {
             assert_eq!(
@@ -321,7 +321,7 @@ mod tests {
     #[test]
     fn a_variant_without_braces_still_goes_to_its_definition() {
         let declaration = "iso(`enum Mode { Off }`)";
-        let usage = "iso(`field Mode.page { when Off }`)";
+        let usage = "iso(`field Mode.page => { when Off }`)";
         let db = db_with(&[("src/m.ts", declaration), ("src/p.ts", usage)]);
         assert_eq!(
             definition(db.reference(), "src/p.ts", position_of(usage, "Off")),
@@ -331,7 +331,7 @@ mod tests {
 
     #[test]
     fn a_selection_resolves_to_a_field_declared_in_another_file() {
-        let selecting = "iso(`field Pet.x { fullName }`)";
+        let selecting = "iso(`field Pet.x => { fullName }`)";
         let db = db_with(&[
             ("src/Pet.ts", PET),
             ("src/fullName.ts", FULL_NAME),
@@ -359,7 +359,7 @@ mod tests {
 
     #[test]
     fn a_field_of_a_plugin_has_a_hover_text_and_a_definition() {
-        let selecting = "iso(`field Root.x { silly(\"loud\") }`)";
+        let selecting = "iso(`field Root.x => { silly(\"loud\") }`)";
         let db = db_with_silly_plugin(&[("src/x.ts", selecting)]);
         let at = position_of(selecting, "silly");
         assert_eq!(
@@ -379,7 +379,7 @@ mod tests {
 
     #[test]
     fn an_entity_of_a_plugin_has_a_hover_text_and_a_definition() {
-        let text = "iso(`field SillyPet.x { name }`)";
+        let text = "iso(`field SillyPet.x => { name }`)";
         let db = db_with_silly_plugin(&[("src/x.ts", text)]);
         for (name, expected) in [
             ("SillyPet", "struct **SillyPet**\n\nA pet of the plugin."),
@@ -402,7 +402,7 @@ mod tests {
 
     #[test]
     fn a_variant_of_a_plugin_has_a_hover_text() {
-        let text = "iso(`field SillyMood.x { when Hungry {} }`)";
+        let text = "iso(`field SillyMood.x => { when Hungry {} }`)";
         let db = db_with_silly_plugin(&[("src/x.ts", text)]);
         assert_eq!(
             hover_text(&db, "src/x.ts", position_of(text, "Hungry")).as_deref(),
@@ -430,7 +430,7 @@ mod tests {
     fn a_nested_selection_selects_on_the_target_of_its_parent() {
         let owner = "iso(`field Pet.owner to User @description(\"The owner\")`)";
         let name = "iso(`field User.name`)";
-        let usage = "iso(`field Pet.x { owner { name } }`)";
+        let usage = "iso(`field Pet.x => { owner { name } }`)";
         let db = db_with(&[
             ("src/types.ts", "iso(`entity Pet`) iso(`entity User`)"),
             ("src/owner.ts", owner),
@@ -450,7 +450,7 @@ mod tests {
     #[test]
     fn a_selection_set_under_a_field_without_a_target_resolves_nothing() {
         let plain = "iso(`field Pet.plain @description(\"No target\")`)";
-        let selecting = "iso(`field Pet.x { plain { id } }`)";
+        let selecting = "iso(`field Pet.x => { plain { id } }`)";
         let db = db_with(&[
             ("src/Pet.ts", PET),
             ("src/id.ts", "iso(`field Pet.id`)"),
@@ -468,7 +468,7 @@ mod tests {
 
     #[test]
     fn a_duplicated_entity_has_every_definition_in_source_order() {
-        let selecting = "iso(`field Pet.x { id }`)";
+        let selecting = "iso(`field Pet.x => { id }`)";
         let twice = "iso(`entity Pet`) iso(`entity Pet`)";
         let second_in_twice = DefinitionLocation {
             path: source_path("src/Pet.ts"),
@@ -550,7 +550,7 @@ mod tests {
     fn a_member_of_a_later_definition_is_found_only_from_its_declaration() {
         let first = "iso(`struct A { x: Number }`) iso(`enum E { P }`)";
         let later = "iso(`struct A { x: String, y: Number }`) iso(`enum E { P, Q }`)";
-        let usage = "iso(`field Root.g { f(A { x: 1, y: 1 }, E.P, E.Q) }`)";
+        let usage = "iso(`field Root.g => { f(A { x: 1, y: 1 }, E.P, E.Q) }`)";
         let db = db_with(&[
             ("src/a.ts", first),
             ("src/b.ts", later),
@@ -593,7 +593,7 @@ mod tests {
 
     #[test]
     fn a_broken_literal_elsewhere_does_not_change_a_lookup() {
-        let selecting = "iso(`field Pet.x { fullName }`)";
+        let selecting = "iso(`field Pet.x => { fullName }`)";
         let files = [
             ("src/Pet.ts", PET),
             ("src/fullName.ts", FULL_NAME),
@@ -603,7 +603,7 @@ mod tests {
         let broken = db_with(
             &[
                 files.as_slice(),
-                &[("src/broken.ts", "iso(`field Pet.y { ) }`)")],
+                &[("src/broken.ts", "iso(`field Pet.y => { ) }`)")],
             ]
             .concat(),
         );
@@ -623,7 +623,7 @@ mod tests {
 
     #[test]
     fn a_literal_with_parse_errors_contributes_what_it_parsed() {
-        let broken = "iso(`field Root.fullName { ) }`)";
+        let broken = "iso(`field Root.fullName => { ) }`)";
         let usage = "iso(`fn() => fullName`)";
         let db = db_with(&[("src/fullName.ts", broken), ("src/use.ts", usage)]);
         assert_eq!(
@@ -724,7 +724,7 @@ mod tests {
         let text = "iso(`field Option<String>.item`)";
         let usage = concat!(
             "iso(`field<T> Array<T>.wrap to Option<T>`) ",
-            "iso(`field Array<String>.page { wrap { item } }`)",
+            "iso(`field Array<String>.page => { wrap { item } }`)",
         );
         let db = db_with(&[
             ("src/a.ts", number),
@@ -740,7 +740,7 @@ mod tests {
     #[test]
     fn a_selection_hover_substitutes_both_parent_and_field_parameters() {
         let field = "iso(`field<T> Option<T>.pair<U> to Either<T, U>`) iso(`enum Either<T, E> { Ok(T), Err(E) }`)";
-        let usage = "iso(`field Option<Number>.page { pair<String> }`)";
+        let usage = "iso(`field Option<Number>.page => { pair<String> }`)";
         let db = db_with(&[("src/a.ts", field), ("src/x.ts", usage)]);
         assert_eq!(
             hover_text(db.reference(), "src/x.ts", position_of(usage, "pair")).as_deref(),
@@ -751,7 +751,7 @@ mod tests {
     #[test]
     fn a_type_parameter_of_a_function_resolves_inside_the_function() {
         let field = "iso(`field Root.get<K>(key: K) to Option<K>`)";
-        let usage = "iso(`field Root.page { load: fn<U>(key: U) => fn() => get<U>(key) }`)";
+        let usage = "iso(`field Root.page => { load: fn<U>(key: U) => fn() => get<U>(key) }`)";
         let db = db_with(&[("src/a.ts", field), ("src/x.ts", usage)]);
         for needle in ["U) =>", "U>(key)"] {
             let at = position_of(usage, needle);
@@ -777,7 +777,7 @@ mod tests {
 
     #[test]
     fn an_invalid_application_does_not_navigate_to_a_bare_field() {
-        let usage = "iso(`field Root<Number>.page { name }`)";
+        let usage = "iso(`field Root<Number>.page => { name }`)";
         let db = db_with(&[("src/a.ts", "iso(`field Root.name`)"), ("src/x.ts", usage)]);
         assert!(definition(db.reference(), "src/x.ts", position_of(usage, "name")).is_empty());
     }
@@ -786,7 +786,7 @@ mod tests {
     fn a_matched_selection_lists_every_overlapping_definition() {
         let first = "iso(`field Option<Number>.item`)";
         let later = "iso(`field<T> Option<T>.item`)";
-        let usage = "iso(`field Option<Number>.page { item }`)";
+        let usage = "iso(`field Option<Number>.page => { item }`)";
         let db = db_with(&[
             ("src/a.ts", first),
             ("src/b.ts", later),
@@ -804,7 +804,7 @@ mod tests {
     #[test]
     fn a_selection_cannot_navigate_to_a_field_rejected_for_overlap() {
         let fields = "iso(`field Option<Number>.item`) iso(`field<T> Option<T>.item`)";
-        let usage = "iso(`field<U> Option<U>.page { item }`)";
+        let usage = "iso(`field<U> Option<U>.page => { item }`)";
         let db = db_with(&[("src/a.ts", fields), ("src/x.ts", usage)]);
         assert!(definition(db.reference(), "src/x.ts", position_of(usage, "item")).is_empty());
     }
@@ -827,8 +827,8 @@ mod tests {
     #[test]
     fn a_nested_argument_refers_only_to_its_enclosing_fields_parameter() {
         let file = "src/page.ts";
-        let source = "iso(`field Root.Page(number: Number) { show([number]) }`) \
-                      iso(`field Root.Card(number: Number) { show([number]) }`)";
+        let source = "iso(`field Root.Page(number: Number) => { show([number]) }`) \
+                      iso(`field Root.Card(number: Number) => { show([number]) }`)";
         let db = db_with(&[(file, source)]);
         let declaration = located(file, source, "number");
         let usage = lsp_types::Range::new(position_of(source, "number]"), position_of(source, "]"));
@@ -893,7 +893,7 @@ mod tests {
         let place = |name| located("silly.txt", SILLY_TEXT, name).wrap_vec();
         for (text, name, after, declarations) in [
             (
-                "iso(`field Root.x { silly }`)",
+                "iso(`field Root.x => { silly }`)",
                 "silly",
                 " }`",
                 place("silly"),
@@ -905,7 +905,7 @@ mod tests {
                 place("SillyMood"),
             ),
             (
-                "iso(`field SillyMood.x { when Hungry {} }`)",
+                "iso(`field SillyMood.x => { when Hungry {} }`)",
                 "Hungry",
                 " {}",
                 Vec::new(),
@@ -931,8 +931,8 @@ mod tests {
     #[test]
     fn references_exclude_uses_of_the_same_name_on_a_different_parent() {
         let fields = "iso(`field Option<Number>.item`) iso(`field Option<String>.item`)";
-        let number = "iso(`field Option<Number>.page { item }`)";
-        let text = "iso(`field Option<String>.page { item }`)";
+        let number = "iso(`field Option<Number>.page => { item }`)";
+        let text = "iso(`field Option<String>.page => { item }`)";
         let db = db_with(&[
             ("src/a.ts", fields),
             ("src/b.ts", number),
@@ -1023,7 +1023,7 @@ mod tests {
     #[test]
     fn hover_on_a_key_survives_a_mistake_in_its_type() {
         let declaration = "iso(`struct Bad { a: Array<,> }`)";
-        let value = "iso(`field Root.page { show(Bad { a: 1 }) }`)";
+        let value = "iso(`field Root.page => { show(Bad { a: 1 }) }`)";
         let db = db_with(&[("src/a.ts", declaration), ("src/x.ts", value)]);
         for (file, contents, expected) in [
             (
@@ -1043,7 +1043,7 @@ mod tests {
     #[test]
     fn hover_on_a_key_survives_a_mistake_in_the_type_parameters() {
         let declaration = "iso(`struct Pair<T, 5> { a: Array<T> }`)";
-        let value = "iso(`field Root.page { show(Pair { a: 1 }) }`)";
+        let value = "iso(`field Root.page => { show(Pair { a: 1 }) }`)";
         let db = db_with(&[("src/a.ts", declaration), ("src/x.ts", value)]);
         assert_eq!(
             hover_text(db.reference(), "src/x.ts", position_of(value, "a:")).as_deref(),
@@ -1065,7 +1065,7 @@ mod tests {
     #[test]
     fn hover_names_the_parameter_of_an_argument_only_before_text_that_did_not_parse() {
         let avatar = "iso(`field User.avatar(size: Number, shape: Shape)`)";
-        let usage = "iso(`field User.page(x: Shape) { avatar(1 2, x) }`)";
+        let usage = "iso(`field User.page(x: Shape) => { avatar(1 2, x) }`)";
         let db = db_with(&[
             ("src/User.ts", "iso(`entity User`)"),
             ("src/a.ts", avatar),
@@ -1082,7 +1082,7 @@ mod tests {
     #[test]
     fn hover_on_an_argument_writes_the_parent_of_the_field_as_its_declaration_does() {
         let pick = "iso(`field<T> Option<T>.pick<U>(first: T, second: U)`)";
-        let usage = "iso(`field Option<Number>.page { pick<String>(1, \"a\") }`)";
+        let usage = "iso(`field Option<Number>.page => { pick<String>(1, \"a\") }`)";
         let db = db_with(&[("src/a.ts", pick), ("src/x.ts", usage)]);
         assert_eq!(
             hover_text(db.reference(), "src/x.ts", position_of(usage, "1")).as_deref(),
@@ -1093,7 +1093,7 @@ mod tests {
     #[test]
     fn hover_does_not_confuse_a_duplicate_field_parameter_with_the_parent_parameter() {
         let field = "iso(`field<T> Option<T>.pick<T> to T`)";
-        let usage = "iso(`field Option<Number>.page { pick<String> }`)";
+        let usage = "iso(`field Option<Number>.page => { pick<String> }`)";
         let db = db_with(&[("src/a.ts", field), ("src/x.ts", usage)]);
         assert_eq!(
             hover_text(db.reference(), "src/x.ts", position_of(usage, "pick")).as_deref(),

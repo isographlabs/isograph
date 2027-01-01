@@ -10,7 +10,7 @@ export const size = iso(`field Array<Pet>.size`)(read);
 export const color = iso(`field Pet.color`)(read);
 export const Sound = iso(`field Pet.Sound`)(read);
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     pet { name, onEvery, ofBoth, color }
     twice
     toy

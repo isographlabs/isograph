@@ -8,7 +8,7 @@ import { log } from '../../log';
 export const Portrait = iso(`
   field President.Portrait @description(
     "The image stays hidden until it has finished loading."
-  ) {
+  ) => {
     name
     portrait: {
       url: portraitUrl

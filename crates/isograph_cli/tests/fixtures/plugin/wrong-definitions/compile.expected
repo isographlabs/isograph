@@ -84,7 +84,7 @@ isograph.config.json:1:43: The plugin `a` gives the field `T.global` the paramet
 
 src/page.ts:5:17: Field `Pet.missing` is not defined.
 export const Page = iso(`
-  field Root.Page {
+  field Root.Page => {
     pet { name, missing }
                 ^^^^^^^
     list { node }
