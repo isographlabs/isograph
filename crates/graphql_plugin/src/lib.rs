@@ -28,7 +28,7 @@ use crate::graphql_schema::{
     object_field_description, object_field_location, object_fields, object_location, object_names,
     parsed_schema, query_type,
 };
-use crate::request::{Request, RequestRoot, request};
+use crate::request::{Request, requests};
 
 const STORE: &str = "GraphQLStore";
 
@@ -298,11 +298,7 @@ export const {export} = {read}('{object}', '{name}', {convert});
         config: &GraphQLConfig,
         root: &LoadablePlanKey,
     ) -> DiagnosticResult<WithFiles<Vec<Addition>, TypeScriptHostLanguage>> {
-        let requests = [RequestRoot::Query, RequestRoot::Node]
-            .into_iter()
-            .filter_map(|request_root| request(db, client, config, root, request_root).transpose())
-            .collect::<DiagnosticResult<Vec<_>>>()?;
-        let (additions, files) = requests
+        let (additions, files) = requests(db, client, config, root)?
             .into_iter()
             .map(|request| {
                 let file = request.file();
