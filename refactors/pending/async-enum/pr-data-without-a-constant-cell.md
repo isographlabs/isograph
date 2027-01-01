@@ -134,7 +134,7 @@ pnpm --filter @isograph/babel-plugin build && pnpm --dir docs-website build
 
 ## Depends on
 
-No PR that is not on `i2`. It does not depend on [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md) or on [pr-cell-functions-in-runtime.md](./pr-cell-functions-in-runtime.md), and it lands before or after each of them. Items 2 and 4 say what differs with the order.
+No PR that is not on `i2`. It does not depend on [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md), and it lands before or after it. Items 2 and 4 say what differs with the order.
 
 ## Approval
 

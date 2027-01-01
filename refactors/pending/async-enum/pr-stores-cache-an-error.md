@@ -75,7 +75,6 @@ After these commands and the ones of change 7, `git status` shows no file that t
 ## Depends on
 
 - PR 4 of [async-enum-prs.md](./async-enum-prs.md), "Each GraphQL field is an `Async<Result<…>>`". It is on `i2` as commit 11962750b3, and `store.ts` has `Async<Result<unknown>>` since then.
-- Not on [pr-cell-functions-in-runtime.md](./pr-cell-functions-in-runtime.md). That PR changes lines 1, 3 and 38 of `store.ts`, and this one changes lines 7 to 16 and 42 to 63, so the two PRs land in either order.
 - The work of cell-in-front-of-a-selection-set.md does not need this PR. Only `fetch.ts` calls `write`, `writeError` and `clearError` (lines 86, 96, 125 and 153). `readField.ts` and `readLinks.ts` call `getUnsafe` and `subscribe` of the cell and nothing else.
 
 ## Approval

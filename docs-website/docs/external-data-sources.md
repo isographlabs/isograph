@@ -165,9 +165,8 @@ Two selections of one field share a request only if they are on the same record 
 A field can return a cell and change its value later. A component that reads the cell with `useCell` renders again after each change. This field listens to the location of a pet:
 
 ```ts title="src/data/location.ts"
-import type { ReadonlyCell } from '@isograph/runtime';
+import { createCell, type ReadonlyCell } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
-import { createCell } from './createCell';
 
 export const location = iso(`
   field Pet.location @disposable
@@ -196,4 +195,4 @@ export const PetLocation = iso(`
 });
 ```
 
-`self` is the ID of the pet, as [Types and fields](./fields.md#what-the-function-receives) explains. [Local updates](./local-updates.md) contains `createCell`.
+`self` is the ID of the pet, as [Types and fields](./fields.md#what-the-function-receives) explains.

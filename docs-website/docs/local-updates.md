@@ -4,28 +4,7 @@ A value that changes in the browser, such as a text that the user edits, belongs
 
 ## A cell in memory
 
-`@isograph/runtime` exports the type `Cell`, but no function that creates a cell in memory. This is such a function:
-
-```ts title="src/data/createCell.ts"
-import type { Cell } from '@isograph/runtime';
-
-export function createCell<T>(initial: T): Cell<T> {
-  let current = initial;
-  const listeners = new Set<(value: T) => void>();
-
-  return {
-    getUnsafe: () => current,
-    set(next) {
-      current = next;
-      listeners.forEach((onChange) => onChange(next));
-    },
-    subscribe(onChange) {
-      listeners.add(onChange);
-      return [current, () => listeners.delete(onChange)];
-    },
-  };
-}
-```
+`createCell` from `@isograph/runtime` creates a cell in memory. Its argument is the first value, and the cell has three functions:
 
 - `getUnsafe` returns the current value. The caller does not learn about later values.
 - `set` replaces the value and tells every subscriber.
@@ -34,8 +13,8 @@ export function createCell<T>(initial: T): Cell<T> {
 This field creates a cell that starts with the tagline of a pet. It has no `to`, so its function returns the cell itself. Its name is `taglineCell`, because `Pet` already has the member `tagline`:
 
 ```ts title="src/data/taglineCell.ts"
+import { createCell } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
-import { createCell } from './createCell';
 
 export const taglineCell = iso(`
   field Pet.taglineCell => {

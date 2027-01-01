@@ -67,11 +67,11 @@ The value of this field is a cell, which holds `Async.Pending` until the request
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   brand,
+  createCell,
   type PromiseWrapper,
   type ReadonlyCell,
 } from '@isograph/runtime';
 import type { Async, Result } from '../__isograph/types';
-import { createCell } from './createCell';
 
 export function loaded<R>(
   wrapper: PromiseWrapper<R>,
@@ -133,8 +133,6 @@ export function latestRecord<R>(cell: ReadonlyCell<R>) {
 
 - `loaded` turns a `PromiseWrapper` into a cell of an `Async<Result<R>>`.
 - `latestRecord` constructs the selected fields on the value of a cell, and again on each later value. The component receives a cell of what it selected.
-
-[Local updates](./local-updates.md) contains `createCell`.
 
 ### The component
 

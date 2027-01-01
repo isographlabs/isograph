@@ -1,6 +1,6 @@
 # The cell functions of the runtime, and `data` without a cell around it
 
-These three PRs put the functions that create and derive a cell into `@isograph/runtime`, make the stores cache an error as a value, and remove the constant cell that the executor puts around `data`. They are the run-time parts below [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md), which has the rule for the cells that a reader gets, the function that builds the cell of a block, and the differences from upstream. This doc has no example with an `Array`, and it states no rule for a type that has a `Cell` and an `Array`. Nothing in this doc is built, and nothing has run.
+These three PRs put the functions that create and derive a cell into `@isograph/runtime`, make the stores cache an error as a value, and remove the constant cell that the executor puts around `data`. They are the run-time parts below [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md), which has the rule for the cells that a reader gets, the function that builds the cell of a block, and the differences from upstream. This doc has no example with an `Array`, and it states no rule for a type that has a `Cell` and an `Array`. Of this doc, only PR 1 is built.
 
 ## The example
 
@@ -40,9 +40,9 @@ export function constructLatest<T, C>(
 ): ItemCleanupPair<ReadonlyCell<C>>;
 ```
 
-- `createCell(initial)` returns a cell that holds `initial`. `set` stores the next value and then calls each listener that was subscribed when `set` began and is still subscribed at its turn. It exists as `createWritableCell` in the GraphQL plugin ([createWritableCell.ts](../../../crates/graphql_plugin/src/createWritableCell.ts#L3-L21)) and as `createCell` in the presidents demo. PR 1 moves it.
+- `createCell(initial)` returns a cell that holds `initial`. `set` stores the next value and then calls each listener that was subscribed when `set` began and is still subscribed at its turn. It exists in the runtime ([cell.ts](../../../libs/isograph-runtime/src/cell.ts#L21-L39)).
 - `createConstantCell(value)` returns a cell that always holds `value`, and whose `subscribe` never calls its listener. It exists in the runtime ([cell.ts](../../../libs/isograph-runtime/src/cell.ts#L14-L19)), and `removeLayers` calls it for a block that collects no cell.
-- `mapCell(cell, f)` returns a cell that holds `f` of the value of `cell`. It subscribes to `cell` only while a caller is subscribed to it, and `f` runs once for each value of `cell`. It exists in the GraphQL plugin ([mapCell.ts](../../../crates/graphql_plugin/src/mapCell.ts#L6-L24)). PR 1 moves it.
+- `mapCell(cell, f)` returns a cell that holds `f` of the value of `cell`. It subscribes to `cell` only while a caller is subscribed to it, and `f` runs once for each value of `cell`. It exists in the runtime ([cell.ts](../../../libs/isograph-runtime/src/cell.ts#L44-L62)).
 - `flatMapCell(cell, f)` returns a cell that holds what the cell `f(value)` holds, for the current value of `cell`. It subscribes to `cell` and to that inner cell only while a caller is subscribed to it. When `cell` holds a new value, it calls `f` once, subscribes to the new inner cell, ends the subscription to the previous one, and then calls each listener. It is new.
 - `collectCells(cells)` returns a cell that holds the array of what the cells hold, in their order. It subscribes to the cells only while a caller is subscribed to it. Each `set` of one cell gives a new array and one call of each listener. It is new.
 - `getUnsafe` of each derived cell returns the same value until a cell that it reads holds another value, because `useCell` passes `getUnsafe` to `useSyncExternalStore` ([index.ts](../../../libs/isograph-react/src/index.ts#L12-L26)).
@@ -104,7 +104,7 @@ A store caches an error like any other value and knows nothing about results. Th
 
 No PR changes a core library, and the three land in any order.
 
-1. `createCell` and `mapCell` are in `@isograph/runtime`. [pr-cell-functions-in-runtime.md](./pr-cell-functions-in-runtime.md) has its description. It is a behavior-preserving addition.
+1. `createCell` and `mapCell` are in `@isograph/runtime`. [pr-cell-functions-in-runtime.md](../../past/async-enum/pr-cell-functions-in-runtime.md) has its description. It is built.
 2. The stores cache an error as a value. [pr-stores-cache-an-error.md](./pr-stores-cache-an-error.md) has its description. It depends on PR 4 of [async-enum-prs.md](./async-enum-prs.md).
 3. `data` has no cell around it. [pr-data-without-a-constant-cell.md](./pr-data-without-a-constant-cell.md) has its description and the list of its files. It changes the type of `data` for every author, so the owner approves it.
 

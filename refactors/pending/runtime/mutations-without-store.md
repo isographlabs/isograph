@@ -226,7 +226,7 @@ export const name = iso(`
 
 ## The map
 
-This is the whole of option 2 outside the application. The names are provisional. `ReadonlyCell` is a `Cell` without `set`, and `mapCell` returns the same object until its source changes. `ReadonlyCell` is in `@isograph/runtime`, and `mapCell` is not on i2 yet.
+This is the whole of option 2 outside the application. The names are provisional. `ReadonlyCell` is a `Cell` without `set`, and `mapCell` returns the same object until its source changes. `ReadonlyCell` and `mapCell` are in `@isograph/runtime`.
 
 ```ts
 // a sketch, tested but not in the repository

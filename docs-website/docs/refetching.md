@@ -3,8 +3,8 @@
 To request the data of a field again, let the field return a function that sends the request again. The field keeps the latest request in a cell, so every component that reads the cell shows the new value.
 
 ```ts title="src/data/weight.ts"
+import { createCell } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
-import { createCell } from './createCell';
 import { request } from './request';
 
 export const weight = iso(`
@@ -22,7 +22,7 @@ export const weight = iso(`
 });
 ```
 
-The value of the field is an object with the cell `latest` and the function `refetch`. The cleanup cancels the latest request. [Fetching data](./external-data-sources.md) contains `request`, and [Local updates](./local-updates.md) contains `createCell`.
+The value of the field is an object with the cell `latest` and the function `refetch`. The cleanup cancels the latest request. [Fetching data](./external-data-sources.md) contains `request`.
 
 ```tsx title="src/pets/WeightRow.tsx"
 import { useCell } from '@isograph/react';

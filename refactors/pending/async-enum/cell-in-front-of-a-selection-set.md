@@ -157,7 +157,7 @@ Every field of the GraphQL plugin that is not a list of objects declares `Cell<A
 7. [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md) adds `'Cell'` to `Block.enums` and steps 1 to 4 of "Run time" to `valueOfBlock`. `flatMapCell` and `collectCells` land in it, with `removeLayers` as their first caller.
 8. [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) grows the generated plan by the entry `'Cell'`, and the owner approves it. `block_type` writes `ReadonlyCell<…>` at a `Cell`, and `layered_type` writes it for a `Cell` layer that stays. From this PR on, a `Cell` in front of a selection set changes what the reader gets.
 
-[pr-cell-functions-in-runtime.md](./pr-cell-functions-in-runtime.md) lands without `flatMapCell`, and [pr-stores-cache-an-error.md](./pr-stores-cache-an-error.md) does not change.
+[pr-cell-functions-in-runtime.md](../../past/async-enum/pr-cell-functions-in-runtime.md) is built without `flatMapCell`, and [pr-stores-cache-an-error.md](./pr-stores-cache-an-error.md) does not change.
 
 ## After the minimum
 
