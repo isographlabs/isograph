@@ -1,4 +1,5 @@
 import { useCell } from '@isograph/react';
+import { readAsync } from '@isograph/runtime';
 import { iso } from './__isograph/iso';
 
 export const PetDetails = iso(`
@@ -23,27 +24,19 @@ export const PetDetails = iso(`
     if (details.kind === 'Result.Err') {
       return <p>The request failed.</p>;
     }
+    const { nicknames, favoritePhrase, root } = readAsync(details.value);
+    const loadedCheckIns = readAsync(checkIns);
+    const loadedOwners = readAsync(owners);
     if (
-      details.value.kind === 'Async.Pending' ||
-      checkIns.kind === 'Async.Pending' ||
-      owners.kind === 'Async.Pending'
-    ) {
-      return <p>Loading…</p>;
-    }
-    if (
-      checkIns.value.kind === 'Result.Err' ||
-      owners.value.kind === 'Result.Err'
+      loadedCheckIns.kind === 'Result.Err' ||
+      loadedOwners.kind === 'Result.Err'
     ) {
       return <p>The request failed.</p>;
-    }
-    const { nicknames, favoritePhrase, root } = details.value.value;
-    if (favoritePhrase.kind === 'Async.Pending') {
-      return <p>Loading…</p>;
     }
     return (
       <>
         <p>
-          {owners.value.value.some(({ id }) => id === root.viewer.id)
+          {loadedOwners.value.some(({ id }) => id === root.viewer.id)
             ? 'You own this pet.'
             : 'You do not own this pet.'}
         </p>
@@ -54,11 +47,15 @@ export const PetDetails = iso(`
           </div>
           <div>
             <h2>Favorite phrase</h2>
-            <p>{favoritePhrase.value.value ?? 'None'}</p>
+            <p>
+              {favoritePhrase.kind === 'Async.Pending'
+                ? 'Loading…'
+                : (favoritePhrase.value.value ?? 'None')}
+            </p>
           </div>
           <div>
             <h2>Check-ins</h2>
-            <p>{checkIns.value.value.length}</p>
+            <p>{loadedCheckIns.value.length}</p>
           </div>
         </div>
       </>

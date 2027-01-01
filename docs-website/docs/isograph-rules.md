@@ -7,7 +7,7 @@ This page is a list of exact rules for writing Isograph code. It is written for 
 - Do not write GraphQL queries, fragments, `...` spreads, `$variables` or `!`. The plugin `graphql` makes the queries from the selections.
 - These names do not exist: `entrypoint`, `@component`, `@loadable`, `@exposeField`, `useLazyReference`, `useResult`, `FragmentRenderer`, `IsographEnvironmentProvider`, `Environment`, `createNoopStore`.
 - Import `iso` from the generated file `__isograph/iso`, under the name `iso`. Import the types of the entities from `__isograph/types`.
-- Import `useCell` from `@isograph/react`. Import `applyDirectly`, `brand`, `wrapPromise` and `readPromise` from `@isograph/runtime`.
+- Import `useCell` from `@isograph/react`. Import `applyDirectly`, `brand`, `wrapPromise` and `readAsync` from `@isograph/runtime`.
 - Never edit a file in `__isograph`.
 - Never import a field or a component that an `iso` literal declares. Select it by name in the selection set.
 - Run `isograph compile` after a change, and then `tsc`. `isograph compile` ends after it has written the generated files. `isograph errors` does not wait for them, so `tsc` could read old files. The compiler does not check TypeScript types.
@@ -201,8 +201,9 @@ const loadPetPage = iso(`fn(id: PetId) => PetPage(id)`);
 
 ## Promises
 
-- Wrap a promise with `wrapPromise(promise)`. Return the wrapper as the value of the field.
-- Read the wrapper with `readPromise(wrapper)` in a component inside a `<Suspense>`. It suspends while the promise is pending and throws the error if the promise rejected.
+- Give a field that loads a value the type `Cell<Async<Result<T>>>`. Its function returns `applyDirectly(loaded(wrapPromise(promise)))`. Copy `loaded` from [Pagination](./pagination.md#the-field). If the promise rejects, the value is `Result.Err`.
+- Read an `Async` with `readAsync(value)` in a component inside a `<Suspense>`. It returns the payload of `Async.Ready`, and it throws the promise of `Async.Pending`, which suspends the component until the cell changes. It is not a hook. It does not accept the value of an arm `Pending => {}`, which has no promise.
+- Call `readAsync` on the content of the cell of a field or of an unwrap such as `Cell* Result* Async*`. Do not call it on an `Async` that stays inside an unwrapped `Cell`, such as the one that `*_` keeps, because its promise does not resolve if the cell changes for another reason.
 
 ## The literal itself
 

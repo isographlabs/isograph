@@ -193,7 +193,54 @@ export const PetDetails = iso(`
     }
   }
 `)(({ data }) => {
+  return function PetDetailsComponent() {
+    const details = useCell(data.details);
+    const checkIns = useCell(data.checkIns);
+    const owners = useCell(data.owners);
+    if (details.kind === 'Result.Err') {
+      return <p>The request failed.</p>;
+    }
+    const { nicknames, favoritePhrase, root } = readAsync(details.value);
+    const loadedCheckIns = readAsync(checkIns);
+    const loadedOwners = readAsync(owners);
+    if (
+      loadedCheckIns.kind === 'Result.Err' ||
+      loadedOwners.kind === 'Result.Err'
+    ) {
+      return <p>The request failed.</p>;
+    }
+    return (
+      <>
+        <p>
+          {loadedOwners.value.some(({ id }) => id === root.viewer.id)
+            ? 'You own this pet.'
+            : 'You do not own this pet.'}
+        </p>
+        <div className="facts">
+          <div>
+            <h2>Nicknames</h2>
+            <p>{nicknames.length === 0 ? 'None' : nicknames.join(', ')}</p>
+          </div>
+          <div>
+            <h2>Favorite phrase</h2>
+            <p>
+              {favoritePhrase.kind === 'Async.Pending'
+                ? 'Loading…'
+                : (favoritePhrase.value.value ?? 'None')}
+            </p>
+          </div>
+          <div>
+            <h2>Check-ins</h2>
+            <p>{loadedCheckIns.value.length}</p>
+          </div>
+        </div>
+      </>
+    );
+  };
+});
 ```
+
+`readAsync` from `@isograph/runtime` returns the value of an `Async.Ready`. For an `Async.Pending`, React shows the fallback of the nearest `Suspense` until the cell changes. The component waits in this way for everything except the favorite phrase. `*_` keeps the `Async` of this phrase, so its paragraph shows `Loading…` by itself if only the phrase is missing.
 
 The [`Pet.root` field](https://github.com/isographlabs/isograph/blob/i2/demos/pets/src/petRoot.ts) returns the app’s `Root`, so `PetDetails` can select `viewer` alongside fields on the pet. The nested `fn` in `loadDetails: fn() => PetDetails` defers both selections until the click. `ShowMore` keeps the resulting component and runs its cleanup when it unmounts.
 
@@ -210,7 +257,9 @@ export function ShowMore({
       Show more
     </button>
   ) : (
-    <Details />
+    <Suspense fallback={<p>Loading…</p>}>
+      <Details />
+    </Suspense>
   );
 }
 ```
@@ -242,7 +291,7 @@ The plugin uses `node(id: $id)` to find the pet again. This lookup requires [a c
 
 ## Loading and errors
 
-`PetPage` shows `Loading…` until the store has a value for `pet(id)`. If the server returns `null`, the page shows “There is no pet with this ID.” If the request fails, its request record holds the failure and the missing field stays `Async.Pending`. [The reference](./graphql-reference.md#a-failure) lists the conditions that fail a request.
+`PetPage` shows `Loading…` until the store has a value for `pet(id)`. If the server returns `null`, the page shows “There is no pet with this ID.” For the details, the `Suspense` in `ShowMore` shows `Loading…`. If a request fails, its request record holds the failure and the missing field stays `Async.Pending`, so the page still shows `Loading…`. [The reference](./graphql-reference.md#a-failure) lists the conditions that fail a request.
 
 The demo server waits 300 milliseconds before it answers. If you reopen the home page while the store still has the pets, their cards appear immediately. A successful response can update them. If the server is offline, the existing cards stay visible. You can log a transport error in your `graphqlFetch`.
 

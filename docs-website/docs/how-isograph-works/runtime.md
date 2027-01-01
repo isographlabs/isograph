@@ -32,13 +32,13 @@ The runtime keeps nothing between two calls of the function of a `fn` literal. T
 
 ## Errors during construction
 
-If the function of a field throws while the app calls the function of a `fn` literal, the exception reaches the app. The app receives no cleanup then, so the cleanups of the fields that were already constructed do not run. A field that can fail should put the failure into its value, for example into a promise that rejects.
+If the function of a field throws while the app calls the function of a `fn` literal, the exception reaches the app. The app receives no cleanup then, so the cleanups of the fields that were already constructed do not run. A field that can fail should put the failure into its value, for example as a `Result.Err`.
 
 If a cleanup throws, the cleanups that would run after it do not run.
 
 ## Packages
 
-- `@isograph/runtime` has `applyDirectly`, `brand`, `createCell`, `createLocalStorage`, `mapCell`, the functions for `PromiseWrapper`, the types of cells and the type `InfalliblePromise`. It does not depend on React.
+- `@isograph/runtime` has `applyDirectly`, `brand`, `createCell`, `createLocalStorage`, `mapCell`, `readAsync`, the functions for `PromiseWrapper`, the types of cells and the type `InfalliblePromise`. It does not depend on React.
 - `@isograph/react` has `useCell`, `useConnectionSpecPagination`, `useSkipLimitPagination` and `useOneRequestInFlight`.
 - `@isograph/disposable-types` has `ItemCleanupPair` and `joinCleanups`.
 - `@isograph/react-disposable-state` has the hooks that keep a value with a cleanup in React state.

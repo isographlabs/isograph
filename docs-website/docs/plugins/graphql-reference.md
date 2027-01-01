@@ -142,6 +142,7 @@ return <p>Loading…</p>;
 
 - A present nullable field is ready even when it holds `null`. Its generated reader returns `Result.Ok` with `Option.None` at the nullable position.
 - A missing field stays `Async.Pending` even if a request for it failed. TypeScript includes `Result.Err` in the declared union. The adapter records [request failures](#a-failure) on individual requests.
+- `useCell` does not suspend. A component suspends on an `Async.Pending` if it passes the value to `readAsync` from `@isograph/runtime`. The `Suspense` has to be around the component that calls it.
 - A component calls `useCell` for all its fields before its first `return`, because `useCell` is a hook. A field inside an arm of a `match` exists only after the checks, so a component of its own reads it, such as the `PetCard` in `Some => { PetCard }`.
 
 Outside a component, `data.name.getUnsafe()` returns the current `Async`.

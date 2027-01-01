@@ -49,6 +49,7 @@ export {
   type ReadonlyCell,
 } from './cell';
 export type { InfalliblePromise } from './InfalliblePromise';
+export { type Async, readAsync } from './readAsync';
 export {
   cellFunctions,
   enumFunctions,
