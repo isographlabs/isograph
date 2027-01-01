@@ -72,7 +72,6 @@ struct InitializedServer {
 pub(crate) enum ProxyEffect {
     WriteEditor(Outgoing),
     WriteDaemon(Outgoing),
-    FinishDaemon(Vec<u8>),
     Reconnect,
     CapabilitiesChanged(ConfigPath),
     Report(ProxyError),

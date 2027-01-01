@@ -10,7 +10,7 @@ A JavaScript config can take time to run. The thread that handles editor message
 
 ## The connection
 
-In [lsp_stdio.rs](../../../crates/isograph_cli/src/lsp_stdio.rs), `run` reads the executable path once. `spawn_connect` returns the sender of an unbounded channel immediately. The worker takes the receiver and calls [connect](../../../crates/isograph_cli/src/lsp_client.rs#L157) with the executable and the optional config flag.
+In [lsp_stdio.rs](../../../crates/isograph_cli/src/lsp_stdio.rs), `run` reads the executable path once. `spawn_connect` returns the sender of an unbounded channel and the worker's thread handle immediately. The worker takes the receiver and calls [connect](../../../crates/isograph_cli/src/lsp_client.rs#L157) with the executable and the optional config flag.
 
 ```rust
 struct ProxyIo<'a> {
@@ -18,14 +18,23 @@ struct ProxyIo<'a> {
     executable: PathBuf,
     events: Sender<ProxyEvent>,
     stdout: io::Stdout,
-    daemon: Sender<Outgoing>,
+    daemon: DaemonWriter,
+}
+
+struct DaemonWriter {
+    sender: Sender<Outgoing>,
+    worker: thread::JoinHandle<()>,
+}
+
+impl ProxyIo<'_> {
+    fn finish(self, state: &ProxyState, code: ExitCode) -> ExitCode;
 }
 
 fn spawn_connect(
     executable: PathBuf,
     config: Option<PathBuf>,
     events: Sender<ProxyEvent>,
-) -> Sender<Outgoing>;
+) -> DaemonWriter;
 
 fn write_daemon(writer: TcpStream, outgoing: Receiver<Outgoing>) -> io::Result<()>;
 ```
@@ -42,43 +51,27 @@ pub(crate) enum ProxyEvent {
     ReconnectFailed(ReconnectFailedEvent),
 }
 
-pub(crate) enum ProxyEffect {
-    WriteEditor(Outgoing),
-    WriteDaemon(Outgoing),
-    FinishDaemon(Vec<u8>),
-    Reconnect,
-    Report(ProxyError),
-    Exit(ExitCode),
-}
-
-pub(crate) enum Outgoing {
-    Forwarded(Vec<u8>),
-    Composed(Message),
-    Exit(ExitFrame),
-}
-
-pub(crate) struct ExitFrame {
-    pub bytes: Vec<u8>,
-    pub finished: Sender<()>,
+impl ProxyState {
+    pub(crate) fn is_connected(&self) -> bool;
 }
 ```
 
-- On success the worker sends `Connected` before it starts `spawn_daemon_reader`. The worker writes each `Outgoing` to `to_daemon` in channel order with `write`. The reader alone reports `DaemonClosed`, including after a failed write.
+- On success the worker sends `Connected` before it starts `spawn_daemon_reader`. It calls `write_daemon`, which writes each `Outgoing` to `to_daemon` in channel order with `write` until the channel closes or a write fails. The reader alone reports `DaemonClosed`, including after a failed write.
 - On failure the worker sends `ReconnectFailed` with the error and the time of failure. The worker then drops the receiver. Each attempt has its own channel, so the next attempt receives only the messages that the proxy sends to it.
 - At startup, `run` waits for the first result before it starts reading standard input. Only the worker can send an event at this point. On success `run` starts the editor reader and the event loop. On failure `run` keeps the existing `serve_without_daemon` path, which needs standard input itself. Even with empty input, a valid config starts a daemon and an invalid one gives the command a failing exit code.
-- On `Reconnect`, `perform` replaces `io.daemon` with the sender from `spawn_connect` and returns immediately. `WriteDaemon` sends to that channel. A failed send needs no second report because the worker or the reader reports the failure. `handle` returns no effects for `Connected` during a reconnect. The existing retry limit, shutdown handling and `Connection::Replaying` queue stay in [lsp_proxy.rs](../../../crates/isograph_cli/src/lsp_proxy.rs).
+- On `Reconnect`, `perform` replaces `io.daemon` with the writer from `spawn_connect` and returns immediately. `WriteDaemon` sends to `io.daemon.sender`. A failed send needs no second report because the worker or the reader reports the failure. `handle` returns no effects for `Connected` during a reconnect. The existing retry limit, shutdown handling and `Connection::Replaying` queue stay in [lsp_proxy.rs](../../../crates/isograph_cli/src/lsp_proxy.rs).
 
 ## Exit
 
-When the editor sends `exit` on an open connection after the answer to `initialize`, `from_editor` returns `FinishDaemon(frame.bytes)`. In `perform`, a one-shot channel connects this effect to the worker. The effect sends `Outgoing::Exit` with the bytes and the channel's sender. The worker runs `write_daemon` on the socket. It writes the earlier frames, writes and flushes the final bytes, signals `finished` and returns. The effect waits for the signal or a closed channel before returning `ControlFlow::Break(ExitCode::SUCCESS)`. A failed send or write drops the sender, so the effect still ends.
+When the editor sends `exit` on an open connection, `from_editor` returns `WriteDaemon` followed by `Exit(ExitCode::SUCCESS)`. After iteration ends, `run_event_loop` passes the state and the exit code from `perform` to `io.finish`. That method drops the sender and joins the writer only if `state.is_connected()` holds, then returns the same code. The worker can then flush all queued frames, including `exit`, before the proxy ends. The reader runs on its own thread and the proxy never joins it.
 
-During connection or replay, before the editor has an initialization answer, or after losing the daemon, `exit` returns `Exit(ExitCode::SUCCESS)` immediately. Editor EOF also ends the proxy without waiting. Neither case waits for a worker that may still be running a config script.
+`is_connected` requires `Connection::Open` and either `Handshake::Answered` or `Handshake::Initialized`. A worker can still be running a config script during a reconnect, even with `Connection::Open` if the editor has no initialization answer yet. The proxy exits without waiting for that worker.
 
 ## Example and checks
 
 The editor has initialized the connection and opened version 1 of `Home.ts`. The daemon stops. `daemon_closed` returns `Reconnect` and a private `initialize` request. The worker receives that request on its channel. While the worker connects, the editor sends version 2 and a hover request. Both frames wait in `Connection::Replaying`. When the daemon answers `initialize`, `finish_replay` sends `initialized`, `didOpen` with version 1, `didChange` with version 2 and the hover request in that order.
 
-A test of `handle` supplies those events in order and checks the outgoing frames. A test in `lsp_stdio.rs` runs `write_daemon` on one end of a loopback TCP connection and sends `initialized` and `exit` through the channel. The peer reads both frames in order and sees EOF after the completion signal. The [CLI tests](../../../crates/ts_graphql_react_isograph_cli/tests/cli.rs) exercise the worker with a real start, failure, empty input and restart. Neither demo changes because the editor protocol stays the same.
+A test of `handle` supplies those events in order and checks the outgoing frames. A test in `lsp_stdio.rs` runs `write_daemon` on one end of a loopback TCP connection, sends `initialized` and `exit` through the channel and calls `finish` with an initialized connection. The peer reads both frames in order and then EOF. The [CLI tests](../../../crates/ts_graphql_react_isograph_cli/tests/cli.rs) exercise the worker with a real start, failure, empty input and restart. Neither demo changes because the editor protocol stays the same.
 
 ```sh
 cargo test -p isograph_cli --lib lsp_
