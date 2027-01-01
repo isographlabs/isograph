@@ -30,7 +30,7 @@ The plugin reads `schema.graphql`. For each type in it, such as `Pet`, it define
 
 ```tsx title="demos/pets/src/PetCard.tsx"
 export const PetCard = iso(`
-  field Pet.PetCard => {
+  field Pet.PetCard => Cell* Async* Result* {
     id
     name
     age
@@ -43,29 +43,15 @@ The home page selects a `PetCard` for each pet. This is its literal, shortened t
 
 ```tsx title="demos/pets/src/HomePage.tsx"
 export const HomePage = iso(`
-  field Root.HomePage => Cell* {
-    makayla: match pet("pet-1") {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            PetCard
-          }
-        }
+  field Root.HomePage => {
+    makayla: Cell* Async* Result* Option* {
+      pet("pet-1") {
+        PetCard
       }
     }
-    mimi: match pet("pet-2") {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            PetCard
-          }
-        }
+    mimi: Cell* Async* Result* Option* {
+      pet("pet-2") {
+        PetCard
       }
     }
   }

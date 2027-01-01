@@ -9,18 +9,9 @@ digraph {
   subgraph "cluster fn$1" {
     graph [label=<fn(ids: Array&lt;PresidentId&gt;)> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#eeb0b0" fillcolor="#fef6f6"]
     "fn$1$0" [label=<<B>Root.presidents</B> to <B>Cell&lt;Async&lt;Result&lt;PresidentList&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "fn$1$0$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "fn$1$0$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "fn$1$0$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "fn$1$0$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "fn$1$0$1$1$0" [label=<<B>PresidentList.presidents</B> to <B>Array&lt;President&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "fn$1$0$1$1$0$0" [label=<<B>President.terms</B> to <B>Array&lt;TermRef&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "fn$1$0$1$1$0$0$0" [label=<<B>TermRef.fetch</B> to <B>Cell&lt;Async&lt;Result&lt;Term&gt;&gt;&gt;</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "fn$1$0$1$1$0$0$0$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "fn$1$0$1$1$0$0$0$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "fn$1$0$1$1$0$0$0$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "fn$1$0$1$1$0$0$0$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "fn$1$0$1$1$0$0$0$1$1$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "fn$1$0$0" [label=<<B>PresidentList.presidents</B> to <B>Array&lt;President&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "fn$1$0$0$0" [label=<<B>President.terms</B> to <B>Array&lt;TermRef&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "fn$1$0$0$0$0" [label=<<B>TermRef.FavoriteCard</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     {rank=same; "fn$1$0"}
   }
   subgraph "cluster President.BiographySection" {
@@ -76,59 +67,31 @@ digraph {
   subgraph "cluster Root.GalleryPage" {
     graph [label=<field <B>Root.GalleryPage</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
     "Root.GalleryPage$0" [label=<<B>Root.Stepper</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.GalleryPage$1" [label=<<B>Root.neighbor</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.GalleryPage$1$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$1$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$1$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$1$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$1$1$1$0" [label=<when <B>None</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$1$1$1$1" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$1$1$1$1$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.GalleryPage$2" [label=<<B>Root.neighbor</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.GalleryPage$2$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$2$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$2$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$2$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$2$1$1$0" [label=<when <B>None</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$2$1$1$1" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$2$1$1$1$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.GalleryPage$3" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.GalleryPage$3$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$3$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$3$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$3$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$3$1$1$0" [label=<when <B>None</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$3$1$1$1" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$3$1$1$1$0" [label=<<B>Term.Nameplate</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.GalleryPage$3$1$1$1$1" [label=<<B>Term.president</B> to <B>PresidentRef</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.GalleryPage$3$1$1$1$1$0" [label=<<B>PresidentRef.fetch</B> to <B>Cell&lt;Async&lt;Result&lt;President&gt;&gt;&gt;</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.GalleryPage$3$1$1$1$1$0$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$3$1$1$1$1$0$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$3$1$1$1$1$0$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$3$1$1$1$1$0$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.GalleryPage$3$1$1$1$1$0$1$1$0" [label=<<B>President.BiographySection</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.GalleryPage$3$1$1$1$1$0$1$1$1" [label=<<B>President.RevealFunFact</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.GalleryPage$3$1$1$1$1$0$1$1$2" [label=<<B>President.ZoomablePortrait</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.GalleryPage$3$1$1$1$1$0$1$1$3" [label=<<B>President.tabTitle</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.GalleryPage$1" [label=<hero> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.GalleryPage$1$0" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.GalleryPage$1$0$0" [label=<<B>Term.Nameplate</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.GalleryPage$1$0$1" [label=<<B>Term.president</B> to <B>PresidentRef</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.GalleryPage$1$0$1$0" [label=<<B>PresidentRef.fetch</B> to <B>Cell&lt;Async&lt;Result&lt;President&gt;&gt;&gt;</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.GalleryPage$1$0$1$0$0" [label=<<B>President.BiographySection</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.GalleryPage$1$0$1$0$1" [label=<<B>President.RevealFunFact</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.GalleryPage$1$0$1$0$2" [label=<<B>President.ZoomablePortrait</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.GalleryPage$1$0$1$0$3" [label=<<B>President.tabTitle</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.GalleryPage$2" [label=<predecessor> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.GalleryPage$2$0" [label=<<B>Root.neighbor</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.GalleryPage$2$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.GalleryPage$3" [label=<successor> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.GalleryPage$3$0" [label=<<B>Root.neighbor</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.GalleryPage$3$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     {rank=same; "Root.GalleryPage$0"; "Root.GalleryPage$1"; "Root.GalleryPage$2"; "Root.GalleryPage$3"}
   }
   subgraph "cluster Root.LineagePage" {
     graph [label=<field <B>Root.LineagePage</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
     "Root.LineagePage$0" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.LineagePage$0$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.LineagePage$0$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.LineagePage$0$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.LineagePage$0$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.LineagePage$0$1$1$0" [label=<when <B>None</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.LineagePage$0$1$1$1" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.LineagePage$0$1$1$1$0" [label=<<B>Term.Lineage</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.LineagePage$0$1$1$1$1" [label=<<B>Term.president</B> to <B>PresidentRef</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.LineagePage$0$1$1$1$1$0" [label=<<B>PresidentRef.fetch</B> to <B>Cell&lt;Async&lt;Result&lt;President&gt;&gt;&gt;</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.LineagePage$0$1$1$1$1$0$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.LineagePage$0$1$1$1$1$0$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.LineagePage$0$1$1$1$1$0$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.LineagePage$0$1$1$1$1$0$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.LineagePage$0$1$1$1$1$0$1$1$0" [label=<<B>President.tabTitle</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.LineagePage$0$0" [label=<<B>Term.Lineage</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.LineagePage$0$1" [label=<title> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.LineagePage$0$1$0" [label=<<B>Term.president</B> to <B>PresidentRef</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.LineagePage$0$1$0$0" [label=<<B>PresidentRef.fetch</B> to <B>Cell&lt;Async&lt;Result&lt;President&gt;&gt;&gt;</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.LineagePage$0$1$0$0$0" [label=<<B>President.tabTitle</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     {rank=same; "Root.LineagePage$0"}
   }
   subgraph "cluster Root.MountRushmorePage" {
@@ -147,88 +110,55 @@ digraph {
     "Root.MountRushmorePage$1$6" [label=<<B>SillyPet.toys</B> to <B>SillyPair&lt;String&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.MountRushmorePage$1$6$0" [label=<<B>SillyPair&lt;T&gt;.first</B> to <B>T</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.MountRushmorePage$1$6$1" [label=<<B>SillyPair&lt;T&gt;.second</B> to <B>T</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$2" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$2$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$2$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$2$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$2$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$2$1$1$0" [label=<when <B>None</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$2$1$1$1" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$2$1$1$1$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.MountRushmorePage$3" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$3$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$3$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$3$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$3$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$3$1$1$0" [label=<when <B>None</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$3$1$1$1" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$3$1$1$1$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.MountRushmorePage$4" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$4$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$4$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$4$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$4$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$4$1$1$0" [label=<when <B>None</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$4$1$1$1" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$4$1$1$1$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.MountRushmorePage$5" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.MountRushmorePage$5$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$5$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$5$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$5$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$5$1$1$0" [label=<when <B>None</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$5$1$1$1" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.MountRushmorePage$5$1$1$1$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.MountRushmorePage$6" [label=<<B>T.log</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.MountRushmorePage$2" [label=<<B>T.log</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.MountRushmorePage$3" [label=<jefferson> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.MountRushmorePage$3$0" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.MountRushmorePage$3$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.MountRushmorePage$4" [label=<lincoln> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.MountRushmorePage$4$0" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.MountRushmorePage$4$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.MountRushmorePage$5" [label=<roosevelt> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.MountRushmorePage$5$0" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.MountRushmorePage$5$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.MountRushmorePage$6" [label=<washington> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.MountRushmorePage$6$0" [label=<<B>Root.term</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.MountRushmorePage$6$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     {rank=same; "Root.MountRushmorePage$0"; "Root.MountRushmorePage$1"; "Root.MountRushmorePage$2"; "Root.MountRushmorePage$3"; "Root.MountRushmorePage$4"; "Root.MountRushmorePage$5"; "Root.MountRushmorePage$6"}
   }
   subgraph "cluster Root.Stepper" {
     graph [label=<field <B>Root.Stepper</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
-    "Root.Stepper$0" [label=<<B>Root.neighbor</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.Stepper$0$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.Stepper$0$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.Stepper$0$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.Stepper$0$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.Stepper$0$1$1$0" [label=<when <B>None</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.Stepper$0$1$1$1" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.Stepper$0$1$1$1$0" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.Stepper$1" [label=<<B>Root.neighbor</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.Stepper$1$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.Stepper$1$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.Stepper$1$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.Stepper$1$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.Stepper$1$1$1$0" [label=<when <B>None</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.Stepper$1$1$1$1" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.Stepper$1$1$1$1$0" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.Stepper$0" [label=<next> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.Stepper$0$0" [label=<<B>Root.neighbor</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.Stepper$0$0$0" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.Stepper$1" [label=<previous> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.Stepper$1$0" [label=<<B>Root.neighbor</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.Stepper$1$0$0" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "Root.Stepper$0"; "Root.Stepper$1"}
   }
   subgraph "cluster Root.TimelinePage" {
     graph [label=<field <B>Root.TimelinePage</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
-    "Root.TimelinePage$0" [label=<<B>Root.presidentsConnection</B> to <B>Cell&lt;Async&lt;Result&lt;Connection&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$0$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.TimelinePage$0$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.TimelinePage$0$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.TimelinePage$0$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.TimelinePage$0$1$1$0" [label=<<B>Connection&lt;T&gt;.edges</B> to <B>Array&lt;Edge&lt;T&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$0$1$1$0$0" [label=<<B>Edge&lt;T&gt;.node</B> to <B>T</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$0$1$1$0$0$0" [label=<<B>Term.TimelineRow</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.TimelinePage$0$1$1$0$0$1" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$0$1$1$1" [label=<<B>Connection&lt;T&gt;.pageInfo</B> to <B>PageInfo</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$0$1$1$1$0" [label=<<B>PageInfo.endCursor</B> to <B>Option&lt;Cursor&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$0$1$1$1$1" [label=<<B>PageInfo.hasNextPage</B> to <B>Boolean</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$1" [label=<fn loadMoreTerms> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.TimelinePage$0" [label=<fn loadMoreTerms> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Root.TimelinePage$0$0" [label=<<B>Root.presidentsConnection</B> to <B>Cell&lt;Async&lt;Result&lt;Connection&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$0$0$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "Root.TimelinePage$0$0$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "Root.TimelinePage$0$0$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "Root.TimelinePage$0$0$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "Root.TimelinePage$0$0$1$1$0" [label=<<B>Connection&lt;T&gt;.edges</B> to <B>Array&lt;Edge&lt;T&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$0$0$1$1$0$0" [label=<<B>Edge&lt;T&gt;.node</B> to <B>T</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$0$0$1$1$0$0$0" [label=<<B>Term.TimelineRow</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.TimelinePage$0$0$1$1$0$0$1" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$0$0$1$1$1" [label=<<B>Connection&lt;T&gt;.pageInfo</B> to <B>PageInfo</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$0$0$1$1$1$0" [label=<<B>PageInfo.endCursor</B> to <B>Option&lt;Cursor&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$0$0$1$1$1$1" [label=<<B>PageInfo.hasNextPage</B> to <B>Boolean</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$1" [label=<firstPage> color="#c9b3ec" fillcolor="#f1eafc"]
     "Root.TimelinePage$1$0" [label=<<B>Root.presidentsConnection</B> to <B>Cell&lt;Async&lt;Result&lt;Connection&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$1$0$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.TimelinePage$1$0$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.TimelinePage$1$0$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.TimelinePage$1$0$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Root.TimelinePage$1$0$1$1$0" [label=<<B>Connection&lt;T&gt;.edges</B> to <B>Array&lt;Edge&lt;T&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$1$0$1$1$0$0" [label=<<B>Edge&lt;T&gt;.node</B> to <B>T</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$1$0$1$1$0$0$0" [label=<<B>Term.TimelineRow</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.TimelinePage$1$0$1$1$0$0$1" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$1$0$1$1$1" [label=<<B>Connection&lt;T&gt;.pageInfo</B> to <B>PageInfo</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$1$0$1$1$1$0" [label=<<B>PageInfo.endCursor</B> to <B>Option&lt;Cursor&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$1$0$1$1$1$1" [label=<<B>PageInfo.hasNextPage</B> to <B>Boolean</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$1$0$0" [label=<<B>Connection&lt;T&gt;.edges</B> to <B>Array&lt;Edge&lt;T&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$1$0$0$0" [label=<<B>Edge&lt;T&gt;.node</B> to <B>T</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$1$0$0$0$0" [label=<<B>Term.TimelineRow</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.TimelinePage$1$0$0$0$1" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$1$0$1" [label=<<B>Connection&lt;T&gt;.pageInfo</B> to <B>PageInfo</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$1$0$1$0" [label=<<B>PageInfo.endCursor</B> to <B>Option&lt;Cursor&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$1$0$1$1" [label=<<B>PageInfo.hasNextPage</B> to <B>Boolean</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "Root.TimelinePage$0"; "Root.TimelinePage$1"}
   }
   subgraph "cluster Term.Card" {
@@ -236,13 +166,9 @@ digraph {
     "Term.Card$0" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Term.Card$1" [label=<<B>Term.president</B> to <B>PresidentRef</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Term.Card$1$0" [label=<<B>PresidentRef.fetch</B> to <B>Cell&lt;Async&lt;Result&lt;President&gt;&gt;&gt;</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Term.Card$1$0$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.Card$1$0$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.Card$1$0$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.Card$1$0$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.Card$1$0$1$1$0" [label=<<B>President.Portrait</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Term.Card$1$0$1$1$1" [label=<<B>President.name</B> to <B>Name</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.Card$1$0$1$1$2" [label=<<B>T.luckyNumber</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Card$1$0$0" [label=<<B>President.Portrait</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Term.Card$1$0$1" [label=<<B>President.name</B> to <B>Name</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Card$1$0$2" [label=<<B>T.luckyNumber</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Term.Card$2" [label=<<B>Term.yearsInOffice</B> to <B>String</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     "Term.Card$3" [label=<<B>T.luckyNumber</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "Term.Card$0"; "Term.Card$1"; "Term.Card$2"; "Term.Card$3"}
@@ -250,14 +176,9 @@ digraph {
   subgraph "cluster Term.Lineage" {
     graph [label=<field <B>Term.Lineage</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
     "Term.Lineage$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Term.Lineage$1" [label=<<B>Term.predecessor</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.Lineage$1$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.Lineage$1$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.Lineage$1$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.Lineage$1$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.Lineage$1$1$1$0" [label=<when <B>None</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.Lineage$1$1$1$1" [label=<when <B>Some</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.Lineage$1$1$1$1$0" [label=<<B>Term.Lineage</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Term.Lineage$1" [label=<earlier> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Term.Lineage$1$0" [label=<<B>Term.predecessor</B> to <B>Cell&lt;Async&lt;Result&lt;Option&lt;Term&gt;&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Lineage$1$0$0" [label=<<B>Term.Lineage</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     {rank=same; "Term.Lineage$0"; "Term.Lineage$1"}
   }
   subgraph "cluster Term.Nameplate" {
@@ -265,15 +186,11 @@ digraph {
     "Term.Nameplate$0" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Term.Nameplate$1" [label=<<B>Term.president</B> to <B>PresidentRef</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Term.Nameplate$1$0" [label=<<B>PresidentRef.fetch</B> to <B>Cell&lt;Async&lt;Result&lt;President&gt;&gt;&gt;</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Term.Nameplate$1$0$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.Nameplate$1$0$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.Nameplate$1$0$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.Nameplate$1$0$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.Nameplate$1$0$1$1$0" [label=<<B>President.NameplateControls</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Term.Nameplate$1$0$1$1$1" [label=<<B>President.name</B> to <B>Name</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.Nameplate$1$0$1$1$1$0" [label=<<B>Name.asString</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.Nameplate$1$0$1$1$1$0$0" [label=<<B>String.uppercase</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.Nameplate$1$0$1$1$2" [label=<<B>President.portraitCredit</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Nameplate$1$0$0" [label=<<B>President.NameplateControls</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Term.Nameplate$1$0$1" [label=<<B>President.name</B> to <B>Name</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Nameplate$1$0$1$0" [label=<<B>Name.asString</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Nameplate$1$0$1$0$0" [label=<<B>String.uppercase</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.Nameplate$1$0$2" [label=<<B>President.portraitCredit</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Term.Nameplate$2" [label=<<B>Term.termEnd</B> to <B>TermEnd</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Term.Nameplate$2$0" [label=<when <B>Completed</B>> color="#f0cf8e" fillcolor="#fff7e6"]
     "Term.Nameplate$2$1" [label=<when <B>DiedInOffice</B>> color="#f0cf8e" fillcolor="#fff7e6"]
@@ -295,17 +212,10 @@ digraph {
     "Term.TimelineRow$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
     "Term.TimelineRow$1" [label=<<B>Term.president</B> to <B>PresidentRef</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Term.TimelineRow$1$0" [label=<<B>PresidentRef.fetch</B> to <B>Cell&lt;Async&lt;Result&lt;President&gt;&gt;&gt;</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Term.TimelineRow$1$0$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.TimelineRow$1$0$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.TimelineRow$1$0$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.TimelineRow$1$0$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.TimelineRow$1$0$1$1$0" [label=<<B>President.facts</B> to <B>Cell&lt;Async&lt;Result&lt;Facts&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.TimelineRow$1$0$1$1$0$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.TimelineRow$1$0$1$1$0$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.TimelineRow$1$0$1$1$0$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.TimelineRow$1$0$1$1$0$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
-    "Term.TimelineRow$1$0$1$1$0$1$1$0" [label=<<B>Facts.birthplace</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Term.TimelineRow$1$0$1$1$0$1$1$1" [label=<<B>Facts.funFact</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.TimelineRow$1$0$0" [label=<facts> color="#c9b3ec" fillcolor="#f1eafc"]
+    "Term.TimelineRow$1$0$0$0" [label=<<B>President.facts</B> to <B>Cell&lt;Async&lt;Result&lt;Facts&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.TimelineRow$1$0$0$0$0" [label=<<B>Facts.birthplace</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Term.TimelineRow$1$0$0$0$1" [label=<<B>Facts.funFact</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "Term.TimelineRow$0"; "Term.TimelineRow$1"}
   }
   subgraph "cluster Term.yearsInOffice" {
@@ -314,6 +224,12 @@ digraph {
     "Term.yearsInOffice$1" [label=<<B>Term.start</B> to <B>Year</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "Term.yearsInOffice$0"; "Term.yearsInOffice$1"}
   }
+  subgraph "cluster TermRef.FavoriteCard" {
+    graph [label=<field <B>TermRef.FavoriteCard</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
+    "TermRef.FavoriteCard$0" [label=<<B>TermRef.fetch</B> to <B>Cell&lt;Async&lt;Result&lt;Term&gt;&gt;&gt;</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "TermRef.FavoriteCard$0$0" [label=<<B>Term.Card</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    {rank=same; "TermRef.FavoriteCard$0"}
+  }
   subgraph "cluster TermRef.fetch" {
     graph [label=<field <B>TermRef.fetch</B> to <B>Cell&lt;Async&lt;Result&lt;Term&gt;&gt;&gt;</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
     "TermRef.fetch$0" [label=<when <B>Id</B>> color="#f0cf8e" fillcolor="#fff7e6"]
@@ -321,17 +237,8 @@ digraph {
     {rank=same; "TermRef.fetch$0"}
   }
   "fn$1$0" -> "fn$1$0$0"
-  "fn$1$0" -> "fn$1$0$1"
-  "fn$1$0$1" -> "fn$1$0$1$0"
-  "fn$1$0$1" -> "fn$1$0$1$1"
-  "fn$1$0$1$1" -> "fn$1$0$1$1$0"
-  "fn$1$0$1$1$0" -> "fn$1$0$1$1$0$0"
-  "fn$1$0$1$1$0$0" -> "fn$1$0$1$1$0$0$0"
-  "fn$1$0$1$1$0$0$0" -> "fn$1$0$1$1$0$0$0$0"
-  "fn$1$0$1$1$0$0$0" -> "fn$1$0$1$1$0$0$0$1"
-  "fn$1$0$1$1$0$0$0$1" -> "fn$1$0$1$1$0$0$0$1$0"
-  "fn$1$0$1$1$0$0$0$1" -> "fn$1$0$1$1$0$0$0$1$1"
-  "fn$1$0$1$1$0$0$0$1$1" -> "fn$1$0$1$1$0$0$0$1$1$0"
+  "fn$1$0$0" -> "fn$1$0$0$0"
+  "fn$1$0$0$0" -> "fn$1$0$0$0$0"
   "President.Portrait$2" -> "President.Portrait$2$0"
   "President.Portrait$2" -> "President.Portrait$2$1"
   "President.RevealFunFact$0" -> "President.RevealFunFact$0$0"
@@ -339,50 +246,22 @@ digraph {
   "President.RevealFunFact$0" -> "President.RevealFunFact$0$2"
   "PresidentRef.fetch$0" -> "PresidentRef.fetch$0$0"
   "Root.GalleryPage$1" -> "Root.GalleryPage$1$0"
-  "Root.GalleryPage$1" -> "Root.GalleryPage$1$1"
-  "Root.GalleryPage$1$1" -> "Root.GalleryPage$1$1$0"
-  "Root.GalleryPage$1$1" -> "Root.GalleryPage$1$1$1"
-  "Root.GalleryPage$1$1$1" -> "Root.GalleryPage$1$1$1$0"
-  "Root.GalleryPage$1$1$1" -> "Root.GalleryPage$1$1$1$1"
-  "Root.GalleryPage$1$1$1$1" -> "Root.GalleryPage$1$1$1$1$0"
+  "Root.GalleryPage$1$0" -> "Root.GalleryPage$1$0$0"
+  "Root.GalleryPage$1$0" -> "Root.GalleryPage$1$0$1"
+  "Root.GalleryPage$1$0$1" -> "Root.GalleryPage$1$0$1$0"
+  "Root.GalleryPage$1$0$1$0" -> "Root.GalleryPage$1$0$1$0$0"
+  "Root.GalleryPage$1$0$1$0" -> "Root.GalleryPage$1$0$1$0$1"
+  "Root.GalleryPage$1$0$1$0" -> "Root.GalleryPage$1$0$1$0$2"
+  "Root.GalleryPage$1$0$1$0" -> "Root.GalleryPage$1$0$1$0$3"
   "Root.GalleryPage$2" -> "Root.GalleryPage$2$0"
-  "Root.GalleryPage$2" -> "Root.GalleryPage$2$1"
-  "Root.GalleryPage$2$1" -> "Root.GalleryPage$2$1$0"
-  "Root.GalleryPage$2$1" -> "Root.GalleryPage$2$1$1"
-  "Root.GalleryPage$2$1$1" -> "Root.GalleryPage$2$1$1$0"
-  "Root.GalleryPage$2$1$1" -> "Root.GalleryPage$2$1$1$1"
-  "Root.GalleryPage$2$1$1$1" -> "Root.GalleryPage$2$1$1$1$0"
+  "Root.GalleryPage$2$0" -> "Root.GalleryPage$2$0$0"
   "Root.GalleryPage$3" -> "Root.GalleryPage$3$0"
-  "Root.GalleryPage$3" -> "Root.GalleryPage$3$1"
-  "Root.GalleryPage$3$1" -> "Root.GalleryPage$3$1$0"
-  "Root.GalleryPage$3$1" -> "Root.GalleryPage$3$1$1"
-  "Root.GalleryPage$3$1$1" -> "Root.GalleryPage$3$1$1$0"
-  "Root.GalleryPage$3$1$1" -> "Root.GalleryPage$3$1$1$1"
-  "Root.GalleryPage$3$1$1$1" -> "Root.GalleryPage$3$1$1$1$0"
-  "Root.GalleryPage$3$1$1$1" -> "Root.GalleryPage$3$1$1$1$1"
-  "Root.GalleryPage$3$1$1$1$1" -> "Root.GalleryPage$3$1$1$1$1$0"
-  "Root.GalleryPage$3$1$1$1$1$0" -> "Root.GalleryPage$3$1$1$1$1$0$0"
-  "Root.GalleryPage$3$1$1$1$1$0" -> "Root.GalleryPage$3$1$1$1$1$0$1"
-  "Root.GalleryPage$3$1$1$1$1$0$1" -> "Root.GalleryPage$3$1$1$1$1$0$1$0"
-  "Root.GalleryPage$3$1$1$1$1$0$1" -> "Root.GalleryPage$3$1$1$1$1$0$1$1"
-  "Root.GalleryPage$3$1$1$1$1$0$1$1" -> "Root.GalleryPage$3$1$1$1$1$0$1$1$0"
-  "Root.GalleryPage$3$1$1$1$1$0$1$1" -> "Root.GalleryPage$3$1$1$1$1$0$1$1$1"
-  "Root.GalleryPage$3$1$1$1$1$0$1$1" -> "Root.GalleryPage$3$1$1$1$1$0$1$1$2"
-  "Root.GalleryPage$3$1$1$1$1$0$1$1" -> "Root.GalleryPage$3$1$1$1$1$0$1$1$3"
+  "Root.GalleryPage$3$0" -> "Root.GalleryPage$3$0$0"
   "Root.LineagePage$0" -> "Root.LineagePage$0$0"
   "Root.LineagePage$0" -> "Root.LineagePage$0$1"
   "Root.LineagePage$0$1" -> "Root.LineagePage$0$1$0"
-  "Root.LineagePage$0$1" -> "Root.LineagePage$0$1$1"
-  "Root.LineagePage$0$1$1" -> "Root.LineagePage$0$1$1$0"
-  "Root.LineagePage$0$1$1" -> "Root.LineagePage$0$1$1$1"
-  "Root.LineagePage$0$1$1$1" -> "Root.LineagePage$0$1$1$1$0"
-  "Root.LineagePage$0$1$1$1" -> "Root.LineagePage$0$1$1$1$1"
-  "Root.LineagePage$0$1$1$1$1" -> "Root.LineagePage$0$1$1$1$1$0"
-  "Root.LineagePage$0$1$1$1$1$0" -> "Root.LineagePage$0$1$1$1$1$0$0"
-  "Root.LineagePage$0$1$1$1$1$0" -> "Root.LineagePage$0$1$1$1$1$0$1"
-  "Root.LineagePage$0$1$1$1$1$0$1" -> "Root.LineagePage$0$1$1$1$1$0$1$0"
-  "Root.LineagePage$0$1$1$1$1$0$1" -> "Root.LineagePage$0$1$1$1$1$0$1$1"
-  "Root.LineagePage$0$1$1$1$1$0$1$1" -> "Root.LineagePage$0$1$1$1$1$0$1$1$0"
+  "Root.LineagePage$0$1$0" -> "Root.LineagePage$0$1$0$0"
+  "Root.LineagePage$0$1$0$0" -> "Root.LineagePage$0$1$0$0$0"
   "Root.MountRushmorePage$0" -> "Root.MountRushmorePage$0$0"
   "Root.MountRushmorePage$1" -> "Root.MountRushmorePage$1$0"
   "Root.MountRushmorePage$1" -> "Root.MountRushmorePage$1$1"
@@ -395,96 +274,50 @@ digraph {
   "Root.MountRushmorePage$1" -> "Root.MountRushmorePage$1$6"
   "Root.MountRushmorePage$1$6" -> "Root.MountRushmorePage$1$6$0"
   "Root.MountRushmorePage$1$6" -> "Root.MountRushmorePage$1$6$1"
-  "Root.MountRushmorePage$2" -> "Root.MountRushmorePage$2$0"
-  "Root.MountRushmorePage$2" -> "Root.MountRushmorePage$2$1"
-  "Root.MountRushmorePage$2$1" -> "Root.MountRushmorePage$2$1$0"
-  "Root.MountRushmorePage$2$1" -> "Root.MountRushmorePage$2$1$1"
-  "Root.MountRushmorePage$2$1$1" -> "Root.MountRushmorePage$2$1$1$0"
-  "Root.MountRushmorePage$2$1$1" -> "Root.MountRushmorePage$2$1$1$1"
-  "Root.MountRushmorePage$2$1$1$1" -> "Root.MountRushmorePage$2$1$1$1$0"
   "Root.MountRushmorePage$3" -> "Root.MountRushmorePage$3$0"
-  "Root.MountRushmorePage$3" -> "Root.MountRushmorePage$3$1"
-  "Root.MountRushmorePage$3$1" -> "Root.MountRushmorePage$3$1$0"
-  "Root.MountRushmorePage$3$1" -> "Root.MountRushmorePage$3$1$1"
-  "Root.MountRushmorePage$3$1$1" -> "Root.MountRushmorePage$3$1$1$0"
-  "Root.MountRushmorePage$3$1$1" -> "Root.MountRushmorePage$3$1$1$1"
-  "Root.MountRushmorePage$3$1$1$1" -> "Root.MountRushmorePage$3$1$1$1$0"
+  "Root.MountRushmorePage$3$0" -> "Root.MountRushmorePage$3$0$0"
   "Root.MountRushmorePage$4" -> "Root.MountRushmorePage$4$0"
-  "Root.MountRushmorePage$4" -> "Root.MountRushmorePage$4$1"
-  "Root.MountRushmorePage$4$1" -> "Root.MountRushmorePage$4$1$0"
-  "Root.MountRushmorePage$4$1" -> "Root.MountRushmorePage$4$1$1"
-  "Root.MountRushmorePage$4$1$1" -> "Root.MountRushmorePage$4$1$1$0"
-  "Root.MountRushmorePage$4$1$1" -> "Root.MountRushmorePage$4$1$1$1"
-  "Root.MountRushmorePage$4$1$1$1" -> "Root.MountRushmorePage$4$1$1$1$0"
+  "Root.MountRushmorePage$4$0" -> "Root.MountRushmorePage$4$0$0"
   "Root.MountRushmorePage$5" -> "Root.MountRushmorePage$5$0"
-  "Root.MountRushmorePage$5" -> "Root.MountRushmorePage$5$1"
-  "Root.MountRushmorePage$5$1" -> "Root.MountRushmorePage$5$1$0"
-  "Root.MountRushmorePage$5$1" -> "Root.MountRushmorePage$5$1$1"
-  "Root.MountRushmorePage$5$1$1" -> "Root.MountRushmorePage$5$1$1$0"
-  "Root.MountRushmorePage$5$1$1" -> "Root.MountRushmorePage$5$1$1$1"
-  "Root.MountRushmorePage$5$1$1$1" -> "Root.MountRushmorePage$5$1$1$1$0"
+  "Root.MountRushmorePage$5$0" -> "Root.MountRushmorePage$5$0$0"
+  "Root.MountRushmorePage$6" -> "Root.MountRushmorePage$6$0"
+  "Root.MountRushmorePage$6$0" -> "Root.MountRushmorePage$6$0$0"
   "Root.Stepper$0" -> "Root.Stepper$0$0"
-  "Root.Stepper$0" -> "Root.Stepper$0$1"
-  "Root.Stepper$0$1" -> "Root.Stepper$0$1$0"
-  "Root.Stepper$0$1" -> "Root.Stepper$0$1$1"
-  "Root.Stepper$0$1$1" -> "Root.Stepper$0$1$1$0"
-  "Root.Stepper$0$1$1" -> "Root.Stepper$0$1$1$1"
-  "Root.Stepper$0$1$1$1" -> "Root.Stepper$0$1$1$1$0"
+  "Root.Stepper$0$0" -> "Root.Stepper$0$0$0"
   "Root.Stepper$1" -> "Root.Stepper$1$0"
-  "Root.Stepper$1" -> "Root.Stepper$1$1"
-  "Root.Stepper$1$1" -> "Root.Stepper$1$1$0"
-  "Root.Stepper$1$1" -> "Root.Stepper$1$1$1"
-  "Root.Stepper$1$1$1" -> "Root.Stepper$1$1$1$0"
-  "Root.Stepper$1$1$1" -> "Root.Stepper$1$1$1$1"
-  "Root.Stepper$1$1$1$1" -> "Root.Stepper$1$1$1$1$0"
+  "Root.Stepper$1$0" -> "Root.Stepper$1$0$0"
   "Root.TimelinePage$0" -> "Root.TimelinePage$0$0"
-  "Root.TimelinePage$0" -> "Root.TimelinePage$0$1"
-  "Root.TimelinePage$0$1" -> "Root.TimelinePage$0$1$0"
-  "Root.TimelinePage$0$1" -> "Root.TimelinePage$0$1$1"
-  "Root.TimelinePage$0$1$1" -> "Root.TimelinePage$0$1$1$0"
-  "Root.TimelinePage$0$1$1$0" -> "Root.TimelinePage$0$1$1$0$0"
-  "Root.TimelinePage$0$1$1$0$0" -> "Root.TimelinePage$0$1$1$0$0$0"
-  "Root.TimelinePage$0$1$1$0$0" -> "Root.TimelinePage$0$1$1$0$0$1"
-  "Root.TimelinePage$0$1$1" -> "Root.TimelinePage$0$1$1$1"
-  "Root.TimelinePage$0$1$1$1" -> "Root.TimelinePage$0$1$1$1$0"
-  "Root.TimelinePage$0$1$1$1" -> "Root.TimelinePage$0$1$1$1$1"
+  "Root.TimelinePage$0$0" -> "Root.TimelinePage$0$0$0"
+  "Root.TimelinePage$0$0" -> "Root.TimelinePage$0$0$1"
+  "Root.TimelinePage$0$0$1" -> "Root.TimelinePage$0$0$1$0"
+  "Root.TimelinePage$0$0$1" -> "Root.TimelinePage$0$0$1$1"
+  "Root.TimelinePage$0$0$1$1" -> "Root.TimelinePage$0$0$1$1$0"
+  "Root.TimelinePage$0$0$1$1$0" -> "Root.TimelinePage$0$0$1$1$0$0"
+  "Root.TimelinePage$0$0$1$1$0$0" -> "Root.TimelinePage$0$0$1$1$0$0$0"
+  "Root.TimelinePage$0$0$1$1$0$0" -> "Root.TimelinePage$0$0$1$1$0$0$1"
+  "Root.TimelinePage$0$0$1$1" -> "Root.TimelinePage$0$0$1$1$1"
+  "Root.TimelinePage$0$0$1$1$1" -> "Root.TimelinePage$0$0$1$1$1$0"
+  "Root.TimelinePage$0$0$1$1$1" -> "Root.TimelinePage$0$0$1$1$1$1"
   "Root.TimelinePage$1" -> "Root.TimelinePage$1$0"
   "Root.TimelinePage$1$0" -> "Root.TimelinePage$1$0$0"
+  "Root.TimelinePage$1$0$0" -> "Root.TimelinePage$1$0$0$0"
+  "Root.TimelinePage$1$0$0$0" -> "Root.TimelinePage$1$0$0$0$0"
+  "Root.TimelinePage$1$0$0$0" -> "Root.TimelinePage$1$0$0$0$1"
   "Root.TimelinePage$1$0" -> "Root.TimelinePage$1$0$1"
   "Root.TimelinePage$1$0$1" -> "Root.TimelinePage$1$0$1$0"
   "Root.TimelinePage$1$0$1" -> "Root.TimelinePage$1$0$1$1"
-  "Root.TimelinePage$1$0$1$1" -> "Root.TimelinePage$1$0$1$1$0"
-  "Root.TimelinePage$1$0$1$1$0" -> "Root.TimelinePage$1$0$1$1$0$0"
-  "Root.TimelinePage$1$0$1$1$0$0" -> "Root.TimelinePage$1$0$1$1$0$0$0"
-  "Root.TimelinePage$1$0$1$1$0$0" -> "Root.TimelinePage$1$0$1$1$0$0$1"
-  "Root.TimelinePage$1$0$1$1" -> "Root.TimelinePage$1$0$1$1$1"
-  "Root.TimelinePage$1$0$1$1$1" -> "Root.TimelinePage$1$0$1$1$1$0"
-  "Root.TimelinePage$1$0$1$1$1" -> "Root.TimelinePage$1$0$1$1$1$1"
   "Term.Card$1" -> "Term.Card$1$0"
   "Term.Card$1$0" -> "Term.Card$1$0$0"
   "Term.Card$1$0" -> "Term.Card$1$0$1"
-  "Term.Card$1$0$1" -> "Term.Card$1$0$1$0"
-  "Term.Card$1$0$1" -> "Term.Card$1$0$1$1"
-  "Term.Card$1$0$1$1" -> "Term.Card$1$0$1$1$0"
-  "Term.Card$1$0$1$1" -> "Term.Card$1$0$1$1$1"
-  "Term.Card$1$0$1$1" -> "Term.Card$1$0$1$1$2"
+  "Term.Card$1$0" -> "Term.Card$1$0$2"
   "Term.Lineage$1" -> "Term.Lineage$1$0"
-  "Term.Lineage$1" -> "Term.Lineage$1$1"
-  "Term.Lineage$1$1" -> "Term.Lineage$1$1$0"
-  "Term.Lineage$1$1" -> "Term.Lineage$1$1$1"
-  "Term.Lineage$1$1$1" -> "Term.Lineage$1$1$1$0"
-  "Term.Lineage$1$1$1" -> "Term.Lineage$1$1$1$1"
-  "Term.Lineage$1$1$1$1" -> "Term.Lineage$1$1$1$1$0"
+  "Term.Lineage$1$0" -> "Term.Lineage$1$0$0"
   "Term.Nameplate$1" -> "Term.Nameplate$1$0"
   "Term.Nameplate$1$0" -> "Term.Nameplate$1$0$0"
   "Term.Nameplate$1$0" -> "Term.Nameplate$1$0$1"
   "Term.Nameplate$1$0$1" -> "Term.Nameplate$1$0$1$0"
-  "Term.Nameplate$1$0$1" -> "Term.Nameplate$1$0$1$1"
-  "Term.Nameplate$1$0$1$1" -> "Term.Nameplate$1$0$1$1$0"
-  "Term.Nameplate$1$0$1$1" -> "Term.Nameplate$1$0$1$1$1"
-  "Term.Nameplate$1$0$1$1$1" -> "Term.Nameplate$1$0$1$1$1$0"
-  "Term.Nameplate$1$0$1$1$1$0" -> "Term.Nameplate$1$0$1$1$1$0$0"
-  "Term.Nameplate$1$0$1$1" -> "Term.Nameplate$1$0$1$1$2"
+  "Term.Nameplate$1$0$1$0" -> "Term.Nameplate$1$0$1$0$0"
+  "Term.Nameplate$1$0" -> "Term.Nameplate$1$0$2"
   "Term.Nameplate$2" -> "Term.Nameplate$2$0"
   "Term.Nameplate$2" -> "Term.Nameplate$2$1"
   "Term.Nameplate$2$1" -> "Term.Nameplate$2$1$0"
@@ -499,55 +332,50 @@ digraph {
   "Term.Nameplate$2$2" -> "Term.Nameplate$2$2$1"
   "Term.TimelineRow$1" -> "Term.TimelineRow$1$0"
   "Term.TimelineRow$1$0" -> "Term.TimelineRow$1$0$0"
-  "Term.TimelineRow$1$0" -> "Term.TimelineRow$1$0$1"
-  "Term.TimelineRow$1$0$1" -> "Term.TimelineRow$1$0$1$0"
-  "Term.TimelineRow$1$0$1" -> "Term.TimelineRow$1$0$1$1"
-  "Term.TimelineRow$1$0$1$1" -> "Term.TimelineRow$1$0$1$1$0"
-  "Term.TimelineRow$1$0$1$1$0" -> "Term.TimelineRow$1$0$1$1$0$0"
-  "Term.TimelineRow$1$0$1$1$0" -> "Term.TimelineRow$1$0$1$1$0$1"
-  "Term.TimelineRow$1$0$1$1$0$1" -> "Term.TimelineRow$1$0$1$1$0$1$0"
-  "Term.TimelineRow$1$0$1$1$0$1" -> "Term.TimelineRow$1$0$1$1$0$1$1"
-  "Term.TimelineRow$1$0$1$1$0$1$1" -> "Term.TimelineRow$1$0$1$1$0$1$1$0"
-  "Term.TimelineRow$1$0$1$1$0$1$1" -> "Term.TimelineRow$1$0$1$1$0$1$1$1"
+  "Term.TimelineRow$1$0$0" -> "Term.TimelineRow$1$0$0$0"
+  "Term.TimelineRow$1$0$0$0" -> "Term.TimelineRow$1$0$0$0$0"
+  "Term.TimelineRow$1$0$0$0" -> "Term.TimelineRow$1$0$0$0$1"
+  "TermRef.FavoriteCard$0" -> "TermRef.FavoriteCard$0$0"
   "TermRef.fetch$0" -> "TermRef.fetch$0$0"
   "fn$0" -> "Root.MountRushmorePage$0" [lhead="cluster Root.MountRushmorePage" color="#4f6fc4" penwidth=1.8 minlen=3]
   "fn$2" -> "Root.TimelinePage$0" [lhead="cluster Root.TimelinePage" color="#4f6fc4" penwidth=1.8 minlen=3]
   "fn$3" -> "Root.GalleryPage$0" [lhead="cluster Root.GalleryPage" color="#4f6fc4" penwidth=1.8 minlen=3]
   "fn$4" -> "Root.LineagePage$0" [lhead="cluster Root.LineagePage" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "fn$1$0$1$1$0$0$0$1$1$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "fn$1$0$1$1$0$0$0" -> "TermRef.fetch$0" [lhead="cluster TermRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "fn$1$0$0$0$0" -> "TermRef.FavoriteCard$0" [lhead="cluster TermRef.FavoriteCard" color="#4f6fc4" penwidth=1.8 minlen=3]
   "President.ZoomablePortrait$0" -> "President.Portrait$0" [lhead="cluster President.Portrait" color="#4f6fc4" penwidth=1.8 minlen=3]
   "President.ZoomablePortrait$1" -> "President.ZoomControls$0" [lhead="cluster President.ZoomControls" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.GalleryPage$0" -> "Root.Stepper$0" [lhead="cluster Root.Stepper" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.GalleryPage$1$1$1$1$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.GalleryPage$2$1$1$1$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.GalleryPage$3$1$1$1$0" -> "Term.Nameplate$0" [lhead="cluster Term.Nameplate" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.GalleryPage$3$1$1$1$1$0$1$1$0" -> "President.BiographySection$0" [lhead="cluster President.BiographySection" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.GalleryPage$3$1$1$1$1$0$1$1$1" -> "President.RevealFunFact$0" [lhead="cluster President.RevealFunFact" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.GalleryPage$3$1$1$1$1$0$1$1$2" -> "President.ZoomablePortrait$0" [lhead="cluster President.ZoomablePortrait" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.GalleryPage$3$1$1$1$1$0$1$1$3" -> "President.tabTitle$0" [lhead="cluster President.tabTitle" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.GalleryPage$3$1$1$1$1$0" -> "PresidentRef.fetch$0" [lhead="cluster PresidentRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.LineagePage$0$1$1$1$0" -> "Term.Lineage$0" [lhead="cluster Term.Lineage" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.LineagePage$0$1$1$1$1$0$1$1$0" -> "President.tabTitle$0" [lhead="cluster President.tabTitle" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.LineagePage$0$1$1$1$1$0" -> "PresidentRef.fetch$0" [lhead="cluster PresidentRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.MountRushmorePage$2$1$1$1$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.MountRushmorePage$3$1$1$1$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.MountRushmorePage$4$1$1$1$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.MountRushmorePage$5$1$1$1$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.TimelinePage$0$1$1$0$0$0" -> "Term.TimelineRow$0" [lhead="cluster Term.TimelineRow" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.TimelinePage$1$0$1$1$0$0$0" -> "Term.TimelineRow$0" [lhead="cluster Term.TimelineRow" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Term.Card$1$0$1$1$0" -> "President.Portrait$0" [lhead="cluster President.Portrait" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$1$0$0" -> "Term.Nameplate$0" [lhead="cluster Term.Nameplate" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$1$0$1$0$0" -> "President.BiographySection$0" [lhead="cluster President.BiographySection" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$1$0$1$0$1" -> "President.RevealFunFact$0" [lhead="cluster President.RevealFunFact" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$1$0$1$0$2" -> "President.ZoomablePortrait$0" [lhead="cluster President.ZoomablePortrait" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$1$0$1$0$3" -> "President.tabTitle$0" [lhead="cluster President.tabTitle" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$1$0$1$0" -> "PresidentRef.fetch$0" [lhead="cluster PresidentRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$2$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.GalleryPage$3$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.LineagePage$0$0" -> "Term.Lineage$0" [lhead="cluster Term.Lineage" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.LineagePage$0$1$0$0$0" -> "President.tabTitle$0" [lhead="cluster President.tabTitle" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.LineagePage$0$1$0$0" -> "PresidentRef.fetch$0" [lhead="cluster PresidentRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.MountRushmorePage$3$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.MountRushmorePage$4$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.MountRushmorePage$5$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.MountRushmorePage$6$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.TimelinePage$0$0$1$1$0$0$0" -> "Term.TimelineRow$0" [lhead="cluster Term.TimelineRow" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.TimelinePage$1$0$0$0$0" -> "Term.TimelineRow$0" [lhead="cluster Term.TimelineRow" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Term.Card$1$0$0" -> "President.Portrait$0" [lhead="cluster President.Portrait" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.Card$1$0" -> "PresidentRef.fetch$0" [lhead="cluster PresidentRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.Card$2" -> "Term.yearsInOffice$0" [lhead="cluster Term.yearsInOffice" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.Lineage$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Term.Nameplate$1$0$1$1$0" -> "President.NameplateControls$0" [lhead="cluster President.NameplateControls" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Term.Nameplate$1$0$0" -> "President.NameplateControls$0" [lhead="cluster President.NameplateControls" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.Nameplate$1$0" -> "PresidentRef.fetch$0" [lhead="cluster PresidentRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.Nameplate$3" -> "Term.yearsInOffice$0" [lhead="cluster Term.yearsInOffice" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.TimelineRow$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.TimelineRow$1$0" -> "PresidentRef.fetch$0" [lhead="cluster PresidentRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "TermRef.FavoriteCard$0$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "TermRef.FavoriteCard$0" -> "TermRef.fetch$0" [lhead="cluster TermRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
   subgraph "cluster Term.Lineage" {
     "Term.Lineage$title" [shape=point style=invis width=0 height=0]
     "Term.Lineage$title" -> "Term.Lineage$0" [style=invis]
   }
-  "Term.Lineage$1$1$1$1$0" -> "Term.Lineage$title" [color="#4f6fc4" penwidth=1.8 constraint=false]
+  "Term.Lineage$1$0$0" -> "Term.Lineage$title" [color="#4f6fc4" penwidth=1.8 constraint=false]
 }

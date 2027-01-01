@@ -6,22 +6,16 @@ import { ordinal } from '../ordinal';
 export const Nameplate = iso(`
   field Term.Nameplate @description(
     "The caption shows who held office, when and how the term ended."
-  ) => Cell* {
+  ) => Cell* Async* Result* {
     president {
-      match fetch {
-        Pending => {}
-        Ready => match {
-          Err => {}
-          Ok => {
-            name {
-              asString {
-                uppercase
-              }
-            }
-            portraitCredit
-            NameplateControls
+      fetch {
+        name {
+          asString {
+            uppercase
           }
         }
+        portraitCredit
+        NameplateControls
       }
     }
     id
@@ -50,19 +44,19 @@ export const Nameplate = iso(`
   log('constructing', `Term(${self}).Nameplate`);
 
   return function NameplateComponent() {
-    const fetch = useCell(data.president.fetch);
-    if (fetch.kind === 'Async.Pending') {
+    const nameplate = useCell(data);
+    if (nameplate.kind === 'Async.Pending') {
       return <figcaption className="nameplate">Loading…</figcaption>;
     }
-    if (fetch.value.kind === 'Result.Err') {
+    if (nameplate.value.kind === 'Result.Err') {
       return (
         <figcaption className="nameplate">
           The president did not load.
         </figcaption>
       );
     }
-    const president = fetch.value.value;
-    const { id, yearsInOffice, termEnd } = data;
+    const { id, yearsInOffice, termEnd } = nameplate.value.value;
+    const president = nameplate.value.value.president.fetch;
 
     function termEndNote() {
       switch (termEnd.kind) {

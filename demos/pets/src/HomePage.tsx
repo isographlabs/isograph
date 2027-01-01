@@ -3,77 +3,35 @@ import type { Root__HomePage__param } from './__isograph/entities/Root/fields/Ho
 import { iso } from './__isograph/iso';
 
 export const HomePage = iso(`
-  field Root.HomePage => Cell* {
-    makayla: match pet("pet-1") {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            PetCard
-          }
-        }
+  field Root.HomePage => {
+    makayla: Cell* Async* Result* Option* {
+      pet("pet-1") {
+        PetCard
       }
     }
-    mimi: match pet("pet-2") {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            PetCard
-          }
-        }
+    mimi: Cell* Async* Result* Option* {
+      pet("pet-2") {
+        PetCard
       }
     }
-    henry: match pet("pet-3") {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            PetCard
-          }
-        }
+    henry: Cell* Async* Result* Option* {
+      pet("pet-3") {
+        PetCard
       }
     }
-    tiberius: match pet("pet-4") {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            PetCard
-          }
-        }
+    tiberius: Cell* Async* Result* Option* {
+      pet("pet-4") {
+        PetCard
       }
     }
-    kiki: match pet("pet-5") {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            PetCard
-          }
-        }
+    kiki: Cell* Async* Result* Option* {
+      pet("pet-5") {
+        PetCard
       }
     }
-    rezor: match pet("pet-6") {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            PetCard
-          }
-        }
+    rezor: Cell* Async* Result* Option* {
+      pet("pet-6") {
+        PetCard
       }
     }
   }
@@ -108,6 +66,6 @@ function Card({ pet: cell }: { readonly pet: Pets[keyof Pets] }) {
   if (pet.value.value.kind === 'Option.None') {
     return <p>There is no pet with this ID.</p>;
   }
-  const { PetCard } = pet.value.value.value;
+  const { PetCard } = pet.value.value.value.pet;
   return <PetCard />;
 }

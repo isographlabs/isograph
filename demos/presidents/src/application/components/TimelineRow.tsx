@@ -2,29 +2,18 @@ import { useCell } from '@isograph/react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
-import { ReadCell } from '../ReadCell';
 
 export const TimelineRow = iso(`
   field Term.TimelineRow @description(
     "The card is on the left, and the facts are on the right."
-  ) => Cell* {
+  ) => Cell* Async* Result* {
     Card
     president {
-      match fetch {
-        Pending => {}
-        Ready => match {
-          Err => {}
-          Ok => {
-            match facts {
-              Pending => {}
-              Ready => match {
-                Err => {}
-                Ok => {
-                  birthplace
-                  funFact
-                }
-              }
-            }
+      fetch {
+        facts: Async* Result* {
+          facts {
+            birthplace
+            funFact
           }
         }
       }
@@ -33,38 +22,36 @@ export const TimelineRow = iso(`
 `)(({ data, self }) => {
   log('constructing', `Term(${self}).TimelineRow`);
   return function TimelineRowComponent({ onSelect }: SelectProps) {
-    const fetch = useCell(data.president.fetch);
-    if (fetch.kind === 'Async.Pending') {
+    const row = useCell(data);
+    if (row.kind === 'Async.Pending') {
       return <p className="fun-fact-pending">Loading…</p>;
     }
-    if (fetch.value.kind === 'Result.Err') {
+    if (row.value.kind === 'Result.Err') {
       return <p>The president did not load.</p>;
     }
-    const { facts } = fetch.value.value;
+    const { Card, president } = row.value.value;
+    const { facts } = president.fetch;
+    const factList = () => {
+      if (facts.kind === 'Async.Pending') {
+        return <p className="fun-fact-pending">Loading…</p>;
+      }
+      if (facts.value.kind === 'Result.Err') {
+        return <p>The facts did not load.</p>;
+      }
+      const { birthplace, funFact } = facts.value.value.facts;
+      return (
+        <dl>
+          <dt>Born in</dt>
+          <dd>{birthplace}</dd>
+          <dt>Fun fact</dt>
+          <dd>{funFact}</dd>
+        </dl>
+      );
+    };
     return (
       <div className="timeline-row">
-        <data.Card onSelect={onSelect} />
-        <div className="timeline-facts">
-          <ReadCell cell={facts}>
-            {(facts) => {
-              if (facts.kind === 'Async.Pending') {
-                return <p className="fun-fact-pending">Loading…</p>;
-              }
-              if (facts.value.kind === 'Result.Err') {
-                return <p>The facts did not load.</p>;
-              }
-              const { birthplace, funFact } = facts.value.value;
-              return (
-                <dl>
-                  <dt>Born in</dt>
-                  <dd>{birthplace}</dd>
-                  <dt>Fun fact</dt>
-                  <dd>{funFact}</dd>
-                </dl>
-              );
-            }}
-          </ReadCell>
-        </div>
+        <Card onSelect={onSelect} />
+        <div className="timeline-facts">{factList()}</div>
       </div>
     );
   };

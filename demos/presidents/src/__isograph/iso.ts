@@ -42,13 +42,14 @@ import type { Term__TimelineRow__param } from './entities/Term/fields/TimelineRo
 import type { Term__predecessor__param } from './entities/Term/fields/predecessor/param_type';
 import type { Term__yearsInOffice__param } from './entities/Term/fields/yearsInOffice/param_type';
 import type { TermId__fetch__param } from './entities/TermId/fields/fetch/param_type';
+import type { TermRef__FavoriteCard__param } from './entities/TermRef/fields/FavoriteCard/param_type';
 import type { TermRef__fetch__param } from './entities/TermRef/fields/fetch/param_type';
 import type { every_type__luckyNumber__param } from './every_type/fields/luckyNumber/param_type';
 import type loadable__08c2036814789e76 from './loadables/08c2036814789e76/loadable';
 import type loadable__108f2bd260eae3c5 from './loadables/108f2bd260eae3c5/loadable';
+import type loadable__2a507b3e32437ff5 from './loadables/2a507b3e32437ff5/loadable';
 import type loadable__3e3a43e463de91fe from './loadables/3e3a43e463de91fe/loadable';
 import type loadable__69e1e2a1a39aa6e7 from './loadables/69e1e2a1a39aa6e7/loadable';
-import type loadable__d9fef470d82074ea from './loadables/d9fef470d82074ea/loadable';
 import type {
   Async,
   Connection,
@@ -228,6 +229,9 @@ export function iso<$T>(
   field: F,
 ) => F;
 export function iso<$T>(
+  literal: $T & MatchesWhitespaceAndString<'field TermRef.FavoriteCard', $T>,
+): IdentityWithInput<TermRef__FavoriteCard__param>;
+export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field TermRef.fetch', $T>,
 ): <F extends (input: TermRef__fetch__param) => Type3__Term>(field: F) => F;
 export function iso<$T>(
@@ -241,25 +245,11 @@ export function iso<$T>(
     & MatchesExactString<
       `
   // The list waits for one request, and each Card then requests its president.
-  fn(ids: Array<PresidentId>) => Cell* {
-    match presidents(ids) {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => {
-          presidents {
-            terms {
-              match fetch {
-                Pending => {}
-                Ready => match {
-                  Err => {}
-                  Ok => {
-                    Card
-                  }
-                }
-              }
-            }
-          }
+  fn(ids: Array<PresidentId>) => Cell* Async* Result* {
+    presidents(ids) {
+      presidents {
+        terms {
+          FavoriteCard
         }
       }
     }
@@ -267,7 +257,7 @@ export function iso<$T>(
 `,
       $T
     >,
-): typeof loadable__d9fef470d82074ea;
+): typeof loadable__2a507b3e32437ff5;
 export function iso<$T>(
   literal: $T & MatchesExactString<`fn() => MountRushmorePage`, $T>,
 ): typeof loadable__69e1e2a1a39aa6e7;

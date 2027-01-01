@@ -3,6 +3,7 @@ import {
   useConnectionSpecPagination,
   type UsePaginationReturnValue,
 } from '@isograph/react';
+import { mapCell } from '@isograph/runtime';
 import { type JSX, useCallback, useEffect, useRef } from 'react';
 import { iso } from '../../__isograph/iso';
 import type { Cursor, Option, TermId } from '../../__isograph/types';
@@ -12,22 +13,18 @@ import type { SelectProps } from '../component';
 export const TimelinePage = iso(`
   field Root.TimelinePage(pageSize: Number) @description(
     "Cleveland appears twice, as the 22nd and the 24th president."
-  ) => Cell* {
-    firstPage: match presidentsConnection(pageSize, Option.None) {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => {
-          edges {
-            node {
-              id
-              TimelineRow
-            }
+  ) => {
+    firstPage: Cell* Async* Result* {
+      presidentsConnection(pageSize, Option.None) {
+        edges {
+          node {
+            id
+            TimelineRow
           }
-          pageInfo {
-            hasNextPage
-            endCursor
-          }
+        }
+        pageInfo {
+          hasNextPage
+          endCursor
         }
       }
     }
@@ -63,7 +60,12 @@ export const TimelinePage = iso(`
     if (firstPage.value.kind === 'Result.Err') {
       return <p className="next-page">The page did not load.</p>;
     }
-    return <TermList firstPage={firstPage.value.value} onSelect={onSelect} />;
+    return (
+      <TermList
+        firstPage={firstPage.value.value.presidentsConnection}
+        onSelect={onSelect}
+      />
+    );
   }
 
   function TermList({ firstPage, onSelect }: TermListProps) {
@@ -71,7 +73,10 @@ export const TimelinePage = iso(`
     const loadPage = useCallback(
       (_first: number, after: Option<Cursor>) => {
         const [page, cleanup] = loadMoreTerms(after);
-        return [page.presidentsConnection, cleanup] as const;
+        return [
+          mapCell(page, ({ presidentsConnection }) => presidentsConnection),
+          cleanup,
+        ] as const;
       },
       [loadMoreTerms],
     );

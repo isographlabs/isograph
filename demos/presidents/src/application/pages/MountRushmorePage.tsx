@@ -1,58 +1,30 @@
+import { useCell } from '@isograph/react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
-import { ReadCell } from '../ReadCell';
 
 export const MountRushmorePage = iso(`
   field Root.MountRushmorePage @description(
     "Each of the four portraits appears as soon as its request finishes."
-  ) => Cell* {
-    washington: match term(TermId(1)) {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            Card
-          }
-        }
+  ) => {
+    washington: Cell* Async* Result* Option* {
+      term(TermId(1)) {
+        Card
       }
     }
-    jefferson: match term(TermId(3)) {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            Card
-          }
-        }
+    jefferson: Cell* Async* Result* Option* {
+      term(TermId(3)) {
+        Card
       }
     }
-    roosevelt: match term(TermId(26)) {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            Card
-          }
-        }
+    roosevelt: Cell* Async* Result* Option* {
+      term(TermId(26)) {
+        Card
       }
     }
-    lincoln: match term(TermId(16)) {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            Card
-          }
-        }
+    lincoln: Cell* Async* Result* Option* {
+      term(TermId(16)) {
+        Card
       }
     }
     silly {
@@ -78,9 +50,26 @@ export const MountRushmorePage = iso(`
   }
 `)(({ data }) => {
   log('constructing', 'Root.MountRushmorePage');
+  const { silly, sillyPet } = data;
   return function MountRushmorePageComponent({ onSelect }: SelectProps) {
-    const { washington, jefferson, roosevelt, lincoln, silly, sillyPet } = data;
+    const washington = useCell(data.washington);
+    const jefferson = useCell(data.jefferson);
+    const roosevelt = useCell(data.roosevelt);
+    const lincoln = useCell(data.lincoln);
     const faces = [washington, jefferson, roosevelt, lincoln];
+    const face = (term: (typeof faces)[number]) => {
+      if (term.kind === 'Async.Pending') {
+        return <span className="face-pending">Loading…</span>;
+      }
+      if (term.value.kind === 'Result.Err') {
+        return <span className="face-pending">The term did not load.</span>;
+      }
+      if (term.value.value.kind === 'Option.None') {
+        return <span className="face-pending">No such president.</span>;
+      }
+      const { Card } = term.value.value.value.term;
+      return <Card onSelect={onSelect} />;
+    };
     return (
       <main className="mountain-page">
         <h2 className="headline">Mount Rushmore</h2>
@@ -91,29 +80,9 @@ export const MountRushmorePage = iso(`
         <div className="mountain">
           <Mountain />
           <ol className="faces">
-            {faces.map((face, index) => (
+            {faces.map((term, index) => (
               <li key={index} className="face">
-                <ReadCell cell={face}>
-                  {(term) => {
-                    if (term.kind === 'Async.Pending') {
-                      return <span className="face-pending">Loading…</span>;
-                    }
-                    if (term.value.kind === 'Result.Err') {
-                      return (
-                        <span className="face-pending">
-                          The term did not load.
-                        </span>
-                      );
-                    }
-                    if (term.value.value.kind === 'Option.None') {
-                      return (
-                        <span className="face-pending">No such president.</span>
-                      );
-                    }
-                    const { Card } = term.value.value.value;
-                    return <Card onSelect={onSelect} />;
-                  }}
-                </ReadCell>
+                {face(term)}
               </li>
             ))}
           </ol>

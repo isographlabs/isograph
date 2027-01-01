@@ -33,12 +33,7 @@ export const RevealFunFact = iso(`
           </button>
         ) : (
           <>
-            <FunFact funFact={state.funFact} onTryAgain={load} />
-            <Birthplace
-              name={state.name}
-              birthplace={state.birthplace}
-              onTryAgain={load}
-            />
+            <Facts facts={state} onTryAgain={load} />
             <button type="button" className="step" onClick={clearState}>
               Hide fun fact
             </button>
@@ -49,56 +44,42 @@ export const RevealFunFact = iso(`
   };
 });
 
-function FunFact({
-  funFact,
+function Facts({
+  facts,
   onTryAgain,
 }: {
-  readonly funFact: ReadonlyCell<Async<Result<string>>>;
+  readonly facts: ReadonlyCell<
+    Async<
+      Result<{
+        readonly name: Name;
+        readonly funFact: string;
+        readonly birthplace: string;
+      }>
+    >
+  >;
   readonly onTryAgain: () => void;
 }) {
-  const value = useCell(funFact);
+  const value = useCell(facts);
   if (value.kind === 'Async.Pending') {
     return <p className="fun-fact-pending">Loading…</p>;
   }
   if (value.value.kind === 'Result.Err') {
     return (
       <>
-        <p>The fun fact did not load.</p>
+        <p>The facts did not load.</p>
         <button type="button" className="step" onClick={onTryAgain}>
           Try again
         </button>
       </>
     );
   }
-  return <p>{value.value.value}</p>;
-}
-
-function Birthplace({
-  name,
-  birthplace,
-  onTryAgain,
-}: {
-  readonly name: Name;
-  readonly birthplace: ReadonlyCell<Async<Result<string>>>;
-  readonly onTryAgain: () => void;
-}) {
-  const value = useCell(birthplace);
-  if (value.kind === 'Async.Pending') {
-    return <p className="fun-fact-pending">Loading…</p>;
-  }
-  if (value.value.kind === 'Result.Err') {
-    return (
-      <>
-        <p>The birthplace did not load.</p>
-        <button type="button" className="step" onClick={onTryAgain}>
-          Try again
-        </button>
-      </>
-    );
-  }
+  const { name, funFact, birthplace } = value.value.value;
   return (
-    <p>
-      {name} was born in {value.value.value}.
-    </p>
+    <>
+      <p>{funFact}</p>
+      <p>
+        {name} was born in {birthplace}.
+      </p>
+    </>
   );
 }

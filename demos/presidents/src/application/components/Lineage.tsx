@@ -1,52 +1,43 @@
+import { useCell } from '@isograph/react';
 import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
-import type { Component, SelectProps } from '../component';
-import { ReadCell } from '../ReadCell';
+import type { SelectProps } from '../component';
 
-// TypeScript infers a field's type from its function, and `data` here holds
-// this same field on another record. The annotation of the return type
-// breaks that circle.
 export const Lineage = iso(`
   field Term.Lineage @description(
     "Each card loads its predecessor, one at a time, back to Washington."
-  ) => Cell* {
+  ) => {
     Card
-    match predecessor {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            Lineage
-          }
-        }
+    earlier: Cell* Async* Result* Option* {
+      predecessor {
+        Lineage
       }
     }
   }
-`)(({ data, self }): Component<SelectProps> => {
+`)(({ data, self }) => {
   log('constructing', `Term(${self}).Lineage`);
-  return function LineageComponent({ onSelect }) {
+  const { Card } = data;
+  return function LineageComponent({ onSelect }: SelectProps) {
+    const earlier = useCell(data.earlier);
+    const predecessor = () => {
+      if (earlier.kind === 'Async.Pending') {
+        return <li className="lineage-pending">Loading…</li>;
+      }
+      if (earlier.value.kind === 'Result.Err') {
+        return <li className="blank">The predecessor did not load.</li>;
+      }
+      if (earlier.value.value.kind === 'Option.None') {
+        return <li className="lineage-end">Someone had to be first</li>;
+      }
+      const { Lineage } = earlier.value.value.value.predecessor;
+      return <Lineage onSelect={onSelect} />;
+    };
     return (
       <>
         <li className="lineage-link">
-          <data.Card onSelect={onSelect} />
+          <Card onSelect={onSelect} />
         </li>
-        <ReadCell cell={data.predecessor}>
-          {(predecessor) => {
-            if (predecessor.kind === 'Async.Pending') {
-              return <li className="lineage-pending">Loading…</li>;
-            }
-            if (predecessor.value.kind === 'Result.Err') {
-              return <li className="blank">The predecessor did not load.</li>;
-            }
-            if (predecessor.value.value.kind === 'Option.None') {
-              return <li className="lineage-end">Someone had to be first</li>;
-            }
-            const { Lineage } = predecessor.value.value.value;
-            return <Lineage onSelect={onSelect} />;
-          }}
-        </ReadCell>
+        {predecessor()}
       </>
     );
   };

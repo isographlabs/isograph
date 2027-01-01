@@ -112,18 +112,53 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'presidentsConnection' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
       field: removeLayers({
-        typesInFront: [
-          'Cell',
-        ],
+        typesInFront: [],
         selections: [
           {
             alias: 'firstPage' as SelectionName,
             layers: {
-              kind: 'Removed',
-              block: 0,
-              index: 0,
-              payload: null,
+              kind: 'Block',
+              block: {
+                typesInFront: [
+                  'Cell',
+                  'Async.Ready',
+                  'Result.Ok',
+                ],
+                selections: [
+                  {
+                    alias: 'presidentsConnection' as SelectionName,
+                    layers: {
+                      kind: 'Removed',
+                      block: 0,
+                      index: 0,
+                      payload: {
+                        kind: 'Removed',
+                        block: 0,
+                        index: 1,
+                        payload: {
+                          kind: 'Removed',
+                          block: 0,
+                          index: 2,
+                          payload: null,
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
             },
           },
           {
@@ -145,7 +180,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: [
         {
           alias: 'firstPage' as SelectionName,
-          valueIndex: 1 as ValueIndex,
+          valueIndex: 3 as ValueIndex,
         },
         {
           alias: 'loadMoreTerms' as SelectionName,
@@ -173,7 +208,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 3 as ValueIndex,
+        valueIndex: 4 as ValueIndex,
       },
     ]),
   ],
@@ -187,7 +222,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan3,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -195,7 +230,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan4,
+      nested: getRecordPlan3,
     },
   ],
   selectionSets: [
@@ -259,7 +294,7 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
         },
       ],
       data: null,
-      nested: getRecordPlan5,
+      nested: getRecordPlan4,
     },
     {
       kind: 'ConstructOpaqueField',
@@ -329,13 +364,6 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
 });
 let recordPlan3: NestedPlan | null = null;
 const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
-  steps: [],
-  selectionSets: [
-    readFields([]),
-  ],
-});
-let recordPlan4: NestedPlan | null = null;
-const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -343,7 +371,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan3,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -351,7 +379,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan6,
+      nested: getRecordPlan5,
     },
   ],
   selectionSets: [
@@ -367,8 +395,8 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
     ]),
   ],
 });
-let recordPlan5: NestedPlan | null = null;
-const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
+let recordPlan4: NestedPlan | null = null;
+const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -376,7 +404,7 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan3,
+      nested: getRecordPlan6,
     },
     {
       kind: 'ConstructField',
@@ -400,8 +428,8 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
     ]),
   ],
 });
-let recordPlan6: NestedPlan | null = null;
-const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
+let recordPlan5: NestedPlan | null = null;
+const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -433,6 +461,13 @@ const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
     ]),
   ],
 });
+let recordPlan6: NestedPlan | null = null;
+const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
+  steps: [],
+  selectionSets: [
+    readFields([]),
+  ],
+});
 let recordPlan7: NestedPlan | null = null;
 const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
   steps: [
@@ -442,7 +477,7 @@ const getRecordPlan7 = (): NestedPlan => (recordPlan7 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan3,
+      nested: getRecordPlan6,
     },
     {
       kind: 'ConstructField',
@@ -617,6 +652,8 @@ const getRecordPlan11 = (): NestedPlan => (recordPlan11 ??= {
       field: removeLayers({
         typesInFront: [
           'Cell',
+          'Async.Ready',
+          'Result.Ok',
         ],
         selections: [
           {
@@ -638,7 +675,17 @@ const getRecordPlan11 = (): NestedPlan => (recordPlan11 ??= {
                     kind: 'Removed',
                     block: 0,
                     index: 0,
-                    payload: null,
+                    payload: {
+                      kind: 'Removed',
+                      block: 0,
+                      index: 1,
+                      payload: {
+                        kind: 'Removed',
+                        block: 0,
+                        index: 2,
+                        payload: null,
+                      },
+                    },
                   },
                 },
               ],
@@ -676,6 +723,8 @@ const getRecordPlan11 = (): NestedPlan => (recordPlan11 ??= {
       field: removeLayers({
         typesInFront: [
           'Cell',
+          'Async.Ready',
+          'Result.Ok',
         ],
         selections: [
           {
@@ -694,34 +743,52 @@ const getRecordPlan11 = (): NestedPlan => (recordPlan11 ??= {
                     block: 0,
                     index: 0,
                     payload: {
-                      kind: 'Variants',
-                      arms: [
-                        {
-                          kind: 'Async.Ready',
-                          payload: {
-                            kind: 'Variants',
-                            arms: [
-                              {
-                                kind: 'Result.Ok',
-                                payload: {
-                                  kind: 'Object',
+                      kind: 'Removed',
+                      block: 0,
+                      index: 1,
+                      payload: {
+                        kind: 'Removed',
+                        block: 0,
+                        index: 2,
+                        payload: {
+                          kind: 'Object',
+                          selections: [
+                            {
+                              alias: 'facts' as SelectionName,
+                              layers: {
+                                kind: 'Block',
+                                block: {
+                                  typesInFront: [
+                                    'Async.Ready',
+                                    'Result.Ok',
+                                  ],
                                   selections: [
                                     {
                                       alias: 'facts' as SelectionName,
                                       layers: {
                                         kind: 'Removed',
-                                        block: 0,
+                                        block: 1,
                                         index: 0,
-                                        payload: null,
+                                        payload: {
+                                          kind: 'Removed',
+                                          block: 0,
+                                          index: 0,
+                                          payload: {
+                                            kind: 'Removed',
+                                            block: 0,
+                                            index: 1,
+                                            payload: null,
+                                          },
+                                        },
                                       },
                                     },
                                   ],
                                 },
                               },
-                            ],
-                          },
+                            },
+                          ],
                         },
-                      ],
+                      },
                     },
                   },
                 },
@@ -882,6 +949,8 @@ const getRecordPlan14 = (): NestedPlan => (recordPlan14 ??= {
       field: removeLayers({
         typesInFront: [
           'Cell',
+          'Async.Ready',
+          'Result.Ok',
         ],
         selections: [
           {
@@ -903,7 +972,17 @@ const getRecordPlan14 = (): NestedPlan => (recordPlan14 ??= {
                     kind: 'Removed',
                     block: 0,
                     index: 0,
-                    payload: null,
+                    payload: {
+                      kind: 'Removed',
+                      block: 0,
+                      index: 1,
+                      payload: {
+                        kind: 'Removed',
+                        block: 0,
+                        index: 2,
+                        payload: null,
+                      },
+                    },
                   },
                 },
               ],
@@ -941,6 +1020,8 @@ const getRecordPlan14 = (): NestedPlan => (recordPlan14 ??= {
       field: removeLayers({
         typesInFront: [
           'Cell',
+          'Async.Ready',
+          'Result.Ok',
         ],
         selections: [
           {
@@ -959,34 +1040,52 @@ const getRecordPlan14 = (): NestedPlan => (recordPlan14 ??= {
                     block: 0,
                     index: 0,
                     payload: {
-                      kind: 'Variants',
-                      arms: [
-                        {
-                          kind: 'Async.Ready',
-                          payload: {
-                            kind: 'Variants',
-                            arms: [
-                              {
-                                kind: 'Result.Ok',
-                                payload: {
-                                  kind: 'Object',
+                      kind: 'Removed',
+                      block: 0,
+                      index: 1,
+                      payload: {
+                        kind: 'Removed',
+                        block: 0,
+                        index: 2,
+                        payload: {
+                          kind: 'Object',
+                          selections: [
+                            {
+                              alias: 'facts' as SelectionName,
+                              layers: {
+                                kind: 'Block',
+                                block: {
+                                  typesInFront: [
+                                    'Async.Ready',
+                                    'Result.Ok',
+                                  ],
                                   selections: [
                                     {
                                       alias: 'facts' as SelectionName,
                                       layers: {
                                         kind: 'Removed',
-                                        block: 0,
+                                        block: 1,
                                         index: 0,
-                                        payload: null,
+                                        payload: {
+                                          kind: 'Removed',
+                                          block: 0,
+                                          index: 0,
+                                          payload: {
+                                            kind: 'Removed',
+                                            block: 0,
+                                            index: 1,
+                                            payload: null,
+                                          },
+                                        },
                                       },
                                     },
                                   ],
                                 },
                               },
-                            ],
-                          },
+                            },
+                          ],
                         },
-                      ],
+                      },
                     },
                   },
                 },
@@ -1075,7 +1174,7 @@ const getRecordPlan16 = (): NestedPlan => (recordPlan16 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan3,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -1173,7 +1272,7 @@ const getRecordPlan18 = (): NestedPlan => (recordPlan18 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan3,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -1231,7 +1330,7 @@ const getRecordPlan19 = (): NestedPlan => (recordPlan19 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan3,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -1373,6 +1472,18 @@ const getRecordPlan20 = (): NestedPlan => (recordPlan20 ??= {
       data: null,
       nested: getRecordPlan21,
     },
+    {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'facts' as SelectionName,
+          valueIndex: 7 as ValueIndex,
+        },
+      ],
+    },
   ],
   selectionSets: [
     readFields([
@@ -1392,7 +1503,7 @@ const getRecordPlan20 = (): NestedPlan => (recordPlan20 ??= {
     readFields([
       {
         alias: 'facts' as SelectionName,
-        valueIndex: 7 as ValueIndex,
+        valueIndex: 8 as ValueIndex,
       },
     ]),
   ],
@@ -1406,7 +1517,7 @@ const getRecordPlan21 = (): NestedPlan => (recordPlan21 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan3,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -1439,7 +1550,7 @@ const getRecordPlan22 = (): NestedPlan => (recordPlan22 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan3,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',

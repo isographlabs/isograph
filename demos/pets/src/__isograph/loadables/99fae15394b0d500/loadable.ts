@@ -95,6 +95,9 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       field: removeLayers({
         typesInFront: [
           'Cell',
+          'Async.Ready',
+          'Result.Ok',
+          'Option.Some',
         ],
         selections: [
           {
@@ -103,7 +106,22 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
               kind: 'Removed',
               block: 0,
               index: 0,
-              payload: null,
+              payload: {
+                kind: 'Removed',
+                block: 0,
+                index: 1,
+                payload: {
+                  kind: 'Removed',
+                  block: 0,
+                  index: 2,
+                  payload: {
+                    kind: 'Removed',
+                    block: 0,
+                    index: 3,
+                    payload: null,
+                  },
+                },
+              },
             },
           },
         ],
@@ -144,7 +162,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan2,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -152,7 +170,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan3,
+      nested: getRecordPlan2,
     },
   ],
   selectionSets: [
@@ -170,13 +188,6 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
 });
 let recordPlan2: NestedPlan | null = null;
 const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
-  steps: [],
-  selectionSets: [
-    readFields([]),
-  ],
-});
-let recordPlan3: NestedPlan | null = null;
-const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -184,7 +195,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan2,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -192,7 +203,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan4,
+      nested: getRecordPlan3,
     },
   ],
   selectionSets: [
@@ -208,8 +219,8 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
     ]),
   ],
 });
-let recordPlan4: NestedPlan | null = null;
-const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
+let recordPlan3: NestedPlan | null = null;
+const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -217,7 +228,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan2,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -225,7 +236,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan5,
+      nested: getRecordPlan4,
     },
   ],
   selectionSets: [
@@ -241,8 +252,8 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
     ]),
   ],
 });
-let recordPlan5: NestedPlan | null = null;
-const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
+let recordPlan4: NestedPlan | null = null;
+const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -395,7 +406,7 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
     },
     {
       kind: 'Loadable',
-      plan: getRecordPlan6,
+      plan: getRecordPlan5,
       capturedVariables: [],
       capturedValues: [],
     },
@@ -413,8 +424,8 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
     ]),
   ],
 });
-let recordPlan6: NestedPlan | null = null;
-const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
+let recordPlan5: NestedPlan | null = null;
+const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
   steps: [
     {
       kind: 'ConstructDisposableOpaqueField',

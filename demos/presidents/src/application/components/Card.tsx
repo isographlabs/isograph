@@ -8,18 +8,12 @@ import { EmptyFrame, Frame, PendingFrame } from './Frame';
 export const Card = iso(`
   field Term.Card @description(
     "Selecting the portrait opens that president’s gallery."
-  ) => Cell* {
+  ) => Cell* Async* Result* {
     president {
-      match fetch {
-        Pending => {}
-        Ready => match {
-          Err => {}
-          Ok => {
-            Portrait
-            name
-            luckyNumber
-          }
-        }
+      fetch {
+        Portrait
+        name
+        luckyNumber
       }
     }
     id
@@ -29,15 +23,15 @@ export const Card = iso(`
 `)(({ data, self }) => {
   log('constructing', `Term(${self}).Card`);
   return function CardComponent({ onSelect }: SelectProps) {
-    const fetch = useCell(data.president.fetch);
-    if (fetch.kind === 'Async.Pending') {
+    const card = useCell(data);
+    if (card.kind === 'Async.Pending') {
       return <PendingFrame>Loading…</PendingFrame>;
     }
-    if (fetch.value.kind === 'Result.Err') {
+    if (card.value.kind === 'Result.Err') {
       return <EmptyFrame>The president did not load.</EmptyFrame>;
     }
-    const president = fetch.value.value;
-    const { id, yearsInOffice, luckyNumber } = data;
+    const { id, yearsInOffice, luckyNumber } = card.value.value;
+    const president = card.value.value.president.fetch;
     return (
       <button
         type="button"

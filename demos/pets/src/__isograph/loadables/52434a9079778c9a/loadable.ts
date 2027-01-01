@@ -11,6 +11,7 @@ import {
   readFields,
   readMatch,
   removeLayers,
+  returnData,
   selectMember,
   selectVariant,
   wholeRecord,
@@ -222,63 +223,319 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'pet' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'pet' as SelectionName,
+          valueIndex: 2 as ValueIndex,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'pet' as SelectionName,
+          valueIndex: 3 as ValueIndex,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'pet' as SelectionName,
+          valueIndex: 4 as ValueIndex,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'pet' as SelectionName,
+          valueIndex: 5 as ValueIndex,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'pet' as SelectionName,
+          valueIndex: 6 as ValueIndex,
+        },
+      ],
+    },
+    {
+      kind: 'ConstructOpaqueField',
       field: removeLayers({
-        typesInFront: [
-          'Cell',
-        ],
+        typesInFront: [],
         selections: [
           {
             alias: 'henry' as SelectionName,
             layers: {
-              kind: 'Removed',
-              block: 0,
-              index: 0,
-              payload: null,
+              kind: 'Block',
+              block: {
+                typesInFront: [
+                  'Cell',
+                  'Async.Ready',
+                  'Result.Ok',
+                  'Option.Some',
+                ],
+                selections: [
+                  {
+                    alias: 'pet' as SelectionName,
+                    layers: {
+                      kind: 'Removed',
+                      block: 0,
+                      index: 0,
+                      payload: {
+                        kind: 'Removed',
+                        block: 0,
+                        index: 1,
+                        payload: {
+                          kind: 'Removed',
+                          block: 0,
+                          index: 2,
+                          payload: {
+                            kind: 'Removed',
+                            block: 0,
+                            index: 3,
+                            payload: null,
+                          },
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
             },
           },
           {
             alias: 'kiki' as SelectionName,
             layers: {
-              kind: 'Removed',
-              block: 0,
-              index: 0,
-              payload: null,
+              kind: 'Block',
+              block: {
+                typesInFront: [
+                  'Cell',
+                  'Async.Ready',
+                  'Result.Ok',
+                  'Option.Some',
+                ],
+                selections: [
+                  {
+                    alias: 'pet' as SelectionName,
+                    layers: {
+                      kind: 'Removed',
+                      block: 0,
+                      index: 0,
+                      payload: {
+                        kind: 'Removed',
+                        block: 0,
+                        index: 1,
+                        payload: {
+                          kind: 'Removed',
+                          block: 0,
+                          index: 2,
+                          payload: {
+                            kind: 'Removed',
+                            block: 0,
+                            index: 3,
+                            payload: null,
+                          },
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
             },
           },
           {
             alias: 'makayla' as SelectionName,
             layers: {
-              kind: 'Removed',
-              block: 0,
-              index: 0,
-              payload: null,
+              kind: 'Block',
+              block: {
+                typesInFront: [
+                  'Cell',
+                  'Async.Ready',
+                  'Result.Ok',
+                  'Option.Some',
+                ],
+                selections: [
+                  {
+                    alias: 'pet' as SelectionName,
+                    layers: {
+                      kind: 'Removed',
+                      block: 0,
+                      index: 0,
+                      payload: {
+                        kind: 'Removed',
+                        block: 0,
+                        index: 1,
+                        payload: {
+                          kind: 'Removed',
+                          block: 0,
+                          index: 2,
+                          payload: {
+                            kind: 'Removed',
+                            block: 0,
+                            index: 3,
+                            payload: null,
+                          },
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
             },
           },
           {
             alias: 'mimi' as SelectionName,
             layers: {
-              kind: 'Removed',
-              block: 0,
-              index: 0,
-              payload: null,
+              kind: 'Block',
+              block: {
+                typesInFront: [
+                  'Cell',
+                  'Async.Ready',
+                  'Result.Ok',
+                  'Option.Some',
+                ],
+                selections: [
+                  {
+                    alias: 'pet' as SelectionName,
+                    layers: {
+                      kind: 'Removed',
+                      block: 0,
+                      index: 0,
+                      payload: {
+                        kind: 'Removed',
+                        block: 0,
+                        index: 1,
+                        payload: {
+                          kind: 'Removed',
+                          block: 0,
+                          index: 2,
+                          payload: {
+                            kind: 'Removed',
+                            block: 0,
+                            index: 3,
+                            payload: null,
+                          },
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
             },
           },
           {
             alias: 'rezor' as SelectionName,
             layers: {
-              kind: 'Removed',
-              block: 0,
-              index: 0,
-              payload: null,
+              kind: 'Block',
+              block: {
+                typesInFront: [
+                  'Cell',
+                  'Async.Ready',
+                  'Result.Ok',
+                  'Option.Some',
+                ],
+                selections: [
+                  {
+                    alias: 'pet' as SelectionName,
+                    layers: {
+                      kind: 'Removed',
+                      block: 0,
+                      index: 0,
+                      payload: {
+                        kind: 'Removed',
+                        block: 0,
+                        index: 1,
+                        payload: {
+                          kind: 'Removed',
+                          block: 0,
+                          index: 2,
+                          payload: {
+                            kind: 'Removed',
+                            block: 0,
+                            index: 3,
+                            payload: null,
+                          },
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
             },
           },
           {
             alias: 'tiberius' as SelectionName,
             layers: {
-              kind: 'Removed',
-              block: 0,
-              index: 0,
-              payload: null,
+              kind: 'Block',
+              block: {
+                typesInFront: [
+                  'Cell',
+                  'Async.Ready',
+                  'Result.Ok',
+                  'Option.Some',
+                ],
+                selections: [
+                  {
+                    alias: 'pet' as SelectionName,
+                    layers: {
+                      kind: 'Removed',
+                      block: 0,
+                      index: 0,
+                      payload: {
+                        kind: 'Removed',
+                        block: 0,
+                        index: 1,
+                        payload: {
+                          kind: 'Removed',
+                          block: 0,
+                          index: 2,
+                          payload: {
+                            kind: 'Removed',
+                            block: 0,
+                            index: 3,
+                            payload: null,
+                          },
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
             },
           },
         ],
@@ -288,27 +545,27 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: [
         {
           alias: 'henry' as SelectionName,
-          valueIndex: 1 as ValueIndex,
+          valueIndex: 7 as ValueIndex,
         },
         {
           alias: 'kiki' as SelectionName,
-          valueIndex: 2 as ValueIndex,
+          valueIndex: 8 as ValueIndex,
         },
         {
           alias: 'makayla' as SelectionName,
-          valueIndex: 3 as ValueIndex,
+          valueIndex: 9 as ValueIndex,
         },
         {
           alias: 'mimi' as SelectionName,
-          valueIndex: 4 as ValueIndex,
+          valueIndex: 10 as ValueIndex,
         },
         {
           alias: 'rezor' as SelectionName,
-          valueIndex: 5 as ValueIndex,
+          valueIndex: 11 as ValueIndex,
         },
         {
           alias: 'tiberius' as SelectionName,
-          valueIndex: 6 as ValueIndex,
+          valueIndex: 12 as ValueIndex,
         },
       ],
     },
@@ -317,7 +574,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 7 as ValueIndex,
+        valueIndex: 13 as ValueIndex,
       },
     ]),
   ],
@@ -331,7 +588,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan2,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -339,7 +596,7 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan3,
+      nested: getRecordPlan2,
     },
   ],
   selectionSets: [
@@ -357,13 +614,6 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
 });
 let recordPlan2: NestedPlan | null = null;
 const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
-  steps: [],
-  selectionSets: [
-    readFields([]),
-  ],
-});
-let recordPlan3: NestedPlan | null = null;
-const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -371,7 +621,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan2,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -379,7 +629,7 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan4,
+      nested: getRecordPlan3,
     },
   ],
   selectionSets: [
@@ -395,8 +645,8 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
     ]),
   ],
 });
-let recordPlan4: NestedPlan | null = null;
-const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
+let recordPlan3: NestedPlan | null = null;
+const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
   steps: [
     {
       kind: 'ConstructField',
@@ -404,7 +654,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan2,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -412,7 +662,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
       selfKey: null,
       args: [],
       data: null,
-      nested: getRecordPlan5,
+      nested: getRecordPlan4,
     },
   ],
   selectionSets: [
@@ -428,8 +678,8 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
     ]),
   ],
 });
-let recordPlan5: NestedPlan | null = null;
-const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
+let recordPlan4: NestedPlan | null = null;
+const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
   steps: [
     {
       kind: 'ConstructField',

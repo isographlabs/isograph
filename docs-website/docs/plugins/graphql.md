@@ -55,7 +55,7 @@ import { useCell } from '@isograph/react';
 import { iso } from './__isograph/iso';
 
 export const PetCard = iso(`
-  field Pet.PetCard => {
+  field Pet.PetCard => Cell* Async* Result* {
     id
     name
     age
@@ -63,70 +63,47 @@ export const PetCard = iso(`
   }
 `)(({ data }) => {
   return function PetCardComponent() {
-    const name = useCell(data.name);
-    const age = useCell(data.age);
-    const tagline = useCell(data.tagline);
-    if (
-      name.kind === 'Async.Pending' ||
-      age.kind === 'Async.Pending' ||
-      tagline.kind === 'Async.Pending'
-    ) {
+    const card = useCell(data);
+    if (card.kind === 'Async.Pending') {
       return <p>Loading…</p>;
     }
-    if (
-      name.value.kind === 'Result.Err' ||
-      age.value.kind === 'Result.Err' ||
-      tagline.value.kind === 'Result.Err'
-    ) {
+    if (card.value.kind === 'Result.Err') {
       return <p>The request failed.</p>;
     }
+    const { id, name, age, tagline } = card.value.value;
     return (
-      <a className="card" href={`#/pets/${data.id}`}>
-        <strong>{name.value.value}</strong>
-        <span>{tagline.value.value}</span>
-        <small>Age: {age.value.value}</small>
+      <a className="card" href={`#/pets/${id}`}>
+        <strong>{name}</strong>
+        <span>{tagline}</span>
+        <small>Age: {age}</small>
       </a>
     );
   };
 });
 ```
 
-The name comes from a request, so it might not be there when the card first renders, and the request can fail. `useCell(data.name)` is therefore an enum inside an enum, `Async<Result<String>>`. Its `kind` is `Async.Pending` until the response arrives, and then `Async.Ready`. In that case, `name.value` is either `Result.Err` or `Result.Ok`, and `Result.Ok` holds the name. TypeScript only lets you use the name after you've checked both, and then it knows that `name.value.value` is a `string`. The card renders again when the response arrives, and when a later response has a different name for this pet.
+The name comes from a request, so it might not be there when the card first renders, and the request can fail. `useCell(data)` is therefore an enum inside an enum, `Async<Result<{ id; name; age; tagline }>>`. Its `kind` is `Async.Pending` until the response arrives, and then `Async.Ready`. In that case, `card.value` is either `Result.Err` or `Result.Ok`, and `Result.Ok` holds the fields. TypeScript only lets you use the name after you've checked both, and then it knows that `name` is a `string`. The card renders again when the response arrives, and when a later response has a different name for this pet.
 
 The literal also adds a field called `PetCard` to the type `Pet`. It exists only in your app, and its value is the component. The home page can therefore select `PetCard` on each pet that it shows. This is its literal, shortened to two of the six pets:
 
 ```tsx title="demos/pets/src/HomePage.tsx"
 export const HomePage = iso(`
-  field Root.HomePage => Cell* {
-    makayla: match pet("pet-1") {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            PetCard
-          }
-        }
+  field Root.HomePage => {
+    makayla: Cell* Async* Result* Option* {
+      pet("pet-1") {
+        PetCard
       }
     }
-    mimi: match pet("pet-2") {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            PetCard
-          }
-        }
+    mimi: Cell* Async* Result* Option* {
+      pet("pet-2") {
+        PetCard
       }
     }
   }
 `)(({ data }) => {
 ```
 
-The type of `pet("pet-1")` is `Cell<Async<Result<Option<Pet>>>>`, a cell with three enums in it. [`match`](../match.md) handles one enum at a time and says what to select in each case: `PetCard` if there is a pet, and nothing otherwise.
+The type of `pet("pet-1")` is `Cell<Async<Result<Option<Pet>>>>`, a cell with three enums in it. The types `Cell* Async* Result* Option*` in front of the braces of `makayla` remove the cell and these three enums from `pet`, and put them around the braces, which select `PetCard` on the pet. Each pet has a cell of its own, so a card appears when its request ends. The component of `HomePage` reads the cell with `useCell` and checks `Async.Pending`, `Result.Err` and `Option.None` on its value.
 
 `HomePage` is a field on `Root`, the type where every page starts. `Root` has the fields of your `Query` type, such as `pet`.
 
@@ -165,34 +142,25 @@ The page for a single pet uses the field `pet(id: ID!): Pet` of the schema:
 
 ```tsx title="demos/pets/src/PetPage.tsx"
 export const PetPage = iso(`
-  field Root.PetPage(id: String) => Cell* {
-    match pet(id) {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            PetCard
-            loadDetails: fn() => PetDetails
-          }
-        }
-      }
+  field Root.PetPage(id: String) => Cell* Async* Result* Option* {
+    pet(id) {
+      PetCard
+      loadDetails: fn() => PetDetails
     }
   }
 `)(({ data }) => {
   return function PetPageComponent() {
-    const pet = useCell(data.pet);
-    if (pet.kind === 'Async.Pending') {
+    const page = useCell(data);
+    if (page.kind === 'Async.Pending') {
       return <p>Loading…</p>;
     }
-    if (pet.value.kind === 'Result.Err') {
+    if (page.value.kind === 'Result.Err') {
       return <p>The request failed. Does the server run at port 4100?</p>;
     }
-    if (pet.value.value.kind === 'Option.None') {
+    if (page.value.value.kind === 'Option.None') {
       return <p>There is no pet with this ID.</p>;
     }
-    const { PetCard, loadDetails } = pet.value.value.value;
+    const { PetCard, loadDetails } = page.value.value.value.pet;
     return (
       <>
         <PetCard />
@@ -209,7 +177,7 @@ You pass arguments by position, in the order of the schema, so it's `pet(id)`. T
 iso(`fn(id: String) => PetPage(id)`)({ graphqlStore, graphqlFetch }, petId);
 ```
 
-In the schema, the type of this field is `Pet` without a `!`, so the server can return `null`. Isograph turns that into an `Option`: you select the fields of the pet in the arm `Some`, and the component checks for `Option.None`. You can see that case at `http://localhost:5200/#/pets/pet-99`.
+In the schema, the type of this field is `Pet` without a `!`, so the server can return `null`. Isograph turns that into an `Option`: `Option*` in front of the braces removes it from `pet`, you select the fields of the pet in the braces, and the component checks `Option.None` on the value of the page. You can see that case at `http://localhost:5200/#/pets/pet-99`.
 
 ## Load more after a click
 
@@ -217,9 +185,9 @@ The button on this page loads the pet's nicknames and favorite phrase. They're i
 
 ```tsx title="demos/pets/src/PetDetails.tsx"
 export const PetDetails = iso(`
-  field Pet.PetDetails => {
-    nicknames
-    favoritePhrase
+  field Pet.PetDetails => Cell* Async(*await) Result* {
+    *await nicknames
+    *_ favoritePhrase
   }
 `)(({ data }) => {
 ```

@@ -11,42 +11,28 @@ import type { SillyPet__shout__output_type } from '../../../../entities/SillyPet
 import type { String__uppercase__read } from '../../../../entities/String/fields/uppercase/output_type';
 import type { Term__Card__output_type } from '../../../../entities/Term/fields/Card/output_type';
 import type { every_type__log__output_type } from '../../../../every_type/fields/log/output_type';
-import type { Option, SillyName } from '../../../../types';
+import type { Async, Option, Result, SillyName } from '../../../../types';
 
-type Type0__Record = Record<PropertyKey, never>;
-type Type1 = {
-  readonly kind: 'Async.Pending';
-  readonly value: Type0__Record;
-};
-type Type2__Term = {
-  readonly kind: 'Async.Ready';
-  readonly value: {
-    readonly kind: 'Result.Err';
-    readonly value: Type0__Record;
-  } | {
-    readonly kind: 'Result.Ok';
-    readonly value: {
-      readonly kind: 'Option.None';
-      readonly value: Type0__Record;
-    } | {
-      readonly kind: 'Option.Some';
-      readonly value: {
-        /** Selecting the portrait opens that president’s gallery. */
-        readonly Card: Term__Card__output_type;
-      };
-    };
-  };
-};
+type Type0__Term = ReadonlyCell<
+  Async<
+    Result<
+      Option<{
+        /** The demo ends with Nixon (37). Looking up 38 returns None. */
+        readonly term: {
+          /** Selecting the portrait opens that president’s gallery. */
+          readonly Card: Term__Card__output_type;
+        };
+      }>
+    >
+  >
+>;
 export type Root__MountRushmorePage__param = {
-  readonly data: ReadonlyCell<{
-    /** The demo ends with Nixon (37). Looking up 38 returns None. */
-    readonly jefferson: Type1 | Type2__Term;
-    /** The demo ends with Nixon (37). Looking up 38 returns None. */
-    readonly lincoln: Type1 | Type2__Term;
+  readonly data: {
+    readonly jefferson: Type0__Term;
+    readonly lincoln: Type0__Term;
     /** Prints `text` when it is constructed and at its cleanup. */
     readonly log: every_type__log__output_type<null>;
-    /** The demo ends with Nixon (37). Looking up 38 returns None. */
-    readonly roosevelt: Type1 | Type2__Term;
+    readonly roosevelt: Type0__Term;
     readonly silly: ReturnType<
       typeof Root__silly__read<{
         /** The conversion ignores the browser’s language setting. */
@@ -79,9 +65,8 @@ export type Root__MountRushmorePage__param = {
         };
       }>
     >;
-    /** The demo ends with Nixon (37). Looking up 38 returns None. */
-    readonly washington: Type1 | Type2__Term;
-  }>;
+    readonly washington: Type0__Term;
+  };
   readonly parameters: {};
   readonly self: null;
 };

@@ -4,67 +4,41 @@ import { iso } from '../../__isograph/iso';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
 import { EmptyFrame, Frame, PendingFrame } from '../components/Frame';
-import { ReadCell } from '../ReadCell';
 
 export const GalleryPage = iso(`
   field Root.GalleryPage(termId: TermId) @description(
     "The previous and next presidents flank the selected portrait."
-  ) => Cell* {
-    match term(termId) {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            president {
-              match fetch {
-                Pending => {}
-                Ready => match {
-                  Err => {}
-                  Ok => {
-                    tabTitle
-                    ZoomablePortrait
-                    RevealFunFact
-                    BiographySection
-                  }
-                }
-              }
-            }
-            Nameplate
+  ) => {
+    hero: Cell* Async* Result* Option* {
+      term(termId) {
+        president {
+          fetch {
+            tabTitle
+            ZoomablePortrait
+            RevealFunFact
+            BiographySection
           }
         }
+        Nameplate
       }
     }
-    predecessor: match neighbor(termId, Neighbor.Predecessor) {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            Card
-          }
-        }
+    predecessor: Cell* Async* Result* Option* {
+      neighbor(termId, Neighbor.Predecessor) {
+        Card
       }
     }
-    successor: match neighbor(termId, Neighbor.Successor) {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => {
-            Card
-          }
-        }
+    successor: Cell* Async* Result* Option* {
+      neighbor(termId, Neighbor.Successor) {
+        Card
       }
     }
     Stepper(termId)
   }
 `)(({ data, parameters: { termId } }) => {
   log('constructing', `Root.GalleryPage(${termId})`);
+  const { Stepper } = data;
   return function GalleryPageComponent({ onSelect }: SelectProps) {
+    const hero = useCell(data.hero);
     const predecessor = useCell(data.predecessor);
     const successor = useCell(data.successor);
     const neighborCard = (neighbor: typeof predecessor, noneNote: string) => {
@@ -89,8 +63,46 @@ export const GalleryPage = iso(`
           </CardPlaceholder>
         );
       }
-      const { Card } = neighbor.value.value.value;
+      const { Card } = neighbor.value.value.value.neighbor;
       return <Card onSelect={onSelect} />;
+    };
+    const heroContent = () => {
+      if (hero.kind === 'Async.Pending') {
+        return (
+          <HeroPlaceholder>
+            <PendingFrame>Loading…</PendingFrame>
+          </HeroPlaceholder>
+        );
+      }
+      if (hero.value.kind === 'Result.Err') {
+        return (
+          <HeroPlaceholder>
+            <EmptyFrame>The president did not load.</EmptyFrame>
+          </HeroPlaceholder>
+        );
+      }
+      if (hero.value.value.kind === 'Option.None') {
+        return (
+          <HeroPlaceholder>
+            <EmptyFrame>No such president.</EmptyFrame>
+          </HeroPlaceholder>
+        );
+      }
+      const { president, Nameplate } = hero.value.value.value.term;
+      const { ZoomablePortrait, RevealFunFact, BiographySection } =
+        president.fetch;
+      return (
+        <>
+          <Frame>
+            <ZoomablePortrait />
+          </Frame>
+          <div className="hero-text">
+            <Nameplate />
+            <RevealFunFact />
+            <BiographySection />
+          </div>
+        </>
+      );
     };
     return (
       <main className="gallery-page">
@@ -99,77 +111,13 @@ export const GalleryPage = iso(`
             <h3 className="flank-label">Preceded by</h3>
             {neighborCard(predecessor, 'Someone had to be first')}
           </section>
-          <figure className="hero">
-            <ReadCell cell={data.term}>
-              {(term) => {
-                if (term.kind === 'Async.Pending') {
-                  return (
-                    <HeroPlaceholder>
-                      <PendingFrame>Loading…</PendingFrame>
-                    </HeroPlaceholder>
-                  );
-                }
-                if (term.value.kind === 'Result.Err') {
-                  return (
-                    <HeroPlaceholder>
-                      <EmptyFrame>The term did not load.</EmptyFrame>
-                    </HeroPlaceholder>
-                  );
-                }
-                if (term.value.value.kind === 'Option.None') {
-                  return (
-                    <HeroPlaceholder>
-                      <EmptyFrame>No such president.</EmptyFrame>
-                    </HeroPlaceholder>
-                  );
-                }
-                const { president, Nameplate } = term.value.value.value;
-                return (
-                  <ReadCell cell={president.fetch}>
-                    {(fetch) => {
-                      if (fetch.kind === 'Async.Pending') {
-                        return (
-                          <HeroPlaceholder>
-                            <PendingFrame>Loading…</PendingFrame>
-                          </HeroPlaceholder>
-                        );
-                      }
-                      if (fetch.value.kind === 'Result.Err') {
-                        return (
-                          <HeroPlaceholder>
-                            <EmptyFrame>The president did not load.</EmptyFrame>
-                          </HeroPlaceholder>
-                        );
-                      }
-                      const {
-                        ZoomablePortrait,
-                        RevealFunFact,
-                        BiographySection,
-                      } = fetch.value.value;
-                      return (
-                        <>
-                          <Frame>
-                            <ZoomablePortrait />
-                          </Frame>
-                          <div className="hero-text">
-                            <Nameplate />
-                            <RevealFunFact />
-                            <BiographySection />
-                          </div>
-                        </>
-                      );
-                    }}
-                  </ReadCell>
-                );
-              }}
-            </ReadCell>
-          </figure>
+          <figure className="hero">{heroContent()}</figure>
           <section className="flank">
             <h3 className="flank-label">Succeeded by</h3>
             {neighborCard(successor, 'Not in the collection')}
           </section>
         </div>
-        <data.Stepper onSelect={onSelect} />
+        <Stepper onSelect={onSelect} />
       </main>
     );
   };

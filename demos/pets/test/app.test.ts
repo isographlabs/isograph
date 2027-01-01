@@ -58,7 +58,7 @@ test('a call of loadDetails requests the details of the pet', async ({
   ) as unknown as ItemCleanupPair<PetPageData>;
   onTestFinished(disposePage);
   const loadDetails = await vi.waitFor(() => {
-    const pet = page.pet.getUnsafe();
+    const pet = page.getUnsafe();
     if (
       pet.kind === 'Async.Pending' ||
       pet.value.kind === 'Result.Err' ||
@@ -66,7 +66,7 @@ test('a call of loadDetails requests the details of the pet', async ({
     ) {
       throw new Error('The page does not have the pet.');
     }
-    return pet.value.value.value.loadDetails;
+    return pet.value.value.value.pet.loadDetails;
   });
   globals.graphqlFetch.mockClear();
 
