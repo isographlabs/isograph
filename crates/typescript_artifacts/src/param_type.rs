@@ -119,15 +119,16 @@ fn object_type<TProfile: CompilationProfile>(
     layers: Option<&PlanLayers>,
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<TypeScriptType> {
-    let (types_in_front, layers) = match (selection_set.block.as_ref(), layers) {
-        (Some(block), _) | (None, Some(PlanLayers::Block(block))) => (
-            block.types_in_front.as_slice(),
-            block.selections.reference().wrap_some(),
+    let (unwraps, layers) = match (selection_set.selection_set_layers.as_ref(), layers) {
+        (Some(selection_set_layers), _)
+        | (None, Some(PlanLayers::UnwrappedSelectionSet(selection_set_layers))) => (
+            selection_set_layers.unwraps.as_slice(),
+            selection_set_layers.selections.reference().wrap_some(),
         ),
         (None, Some(PlanLayers::Object(layers))) => ([].as_slice(), layers.wrap_some()),
         (None, _) => ([].as_slice(), None),
     };
-    let names = types_in_front
+    let names = unwraps
         .iter()
         .map(|type_| match type_.variant {
             None => imports.runtime_type_identifier(RuntimeTypeName::ReadonlyCell),

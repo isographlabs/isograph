@@ -5,11 +5,11 @@ use indexmap::IndexSet;
 use intern::Lookup;
 use isograph_compiler::{
     AddedStep, ArgumentValue, ClientId, CompilationProfile, ExecutionPlanStep, ExportOfPlugin,
-    IsographDb, LoadablePlanKey, LoadableStep, LocalOrGlobal, MatchProjection, PlanBlock, PlanData,
-    PlanIndex, PlanLayers, PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey,
+    IsographDb, LoadablePlanKey, LoadableStep, LocalOrGlobal, MatchProjection, PlanData, PlanIndex,
+    PlanLayers, PlanReader, PlanSelectionSet, PlanStep, PlanVariable, RecordPlanKey,
     RecordPlanReader, SelectableDeclarationDirectiveSet, SelectableFunction, SelectableKey,
-    StepIndex, ValueIndex, VariantStep, additions, field_cells_at_outside, field_function,
-    global_value, nested_record_plan, reached_plans, received_values,
+    SelectionSetLayers, StepIndex, ValueIndex, VariantStep, additions, field_cells_at_outside,
+    field_function, global_value, nested_record_plan, reached_plans, received_values,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -358,38 +358,42 @@ fn selection_set_step_expression(
     )
 }
 
-fn function_on_block(
-    block: Option<&PlanBlock>,
+fn function_on_selection_set(
+    selection_set_layers: Option<&SelectionSetLayers>,
     remove_layers: RuntimeFunctionName,
     function: Expression,
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
-    let Some(block) = block else {
+    let Some(selection_set_layers) = selection_set_layers else {
         return function.wrap_ok();
     };
     Expression::Call(
         CallExpression {
             callee: imports.runtime_function(remove_layers)?,
-            args: vec![block_expression(block, imports)?, function],
+            args: vec![
+                selection_set_layers_expression(selection_set_layers, imports)?,
+                function,
+            ],
         }
         .boxed(),
     )
     .wrap_ok()
 }
 
-fn block_expression(
-    block: &PlanBlock,
+fn selection_set_layers_expression(
+    selection_set_layers: &SelectionSetLayers,
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
-    let types_in_front = block.types_in_front.iter().map(|type_| {
+    let unwraps = selection_set_layers.unwraps.iter().map(|type_| {
         Expression::String(match type_.variant {
             None => type_.entity.to_string(),
             Some(variant) => variant_tag(type_.entity, variant),
         })
     });
-    let selections = layers_of_selections_expression(block.selections.reference(), imports)?;
+    let selections =
+        layers_of_selections_expression(selection_set_layers.selections.reference(), imports)?;
     Expression::Object(vec![
-        property("typesInFront", Expression::Array(types_in_front.collect()))?,
+        property("unwraps", Expression::Array(unwraps.collect()))?,
         property("selections", selections)?,
     ])
     .wrap_ok()
@@ -423,7 +427,10 @@ fn layers_expression(
         PlanLayers::Removed(removed) => (
             "Removed",
             vec![
-                property("block", Expression::Number(removed.removed_by.block))?,
+                property(
+                    "selectionSet",
+                    Expression::Number(removed.removed_by.selection_set),
+                )?,
                 property("index", Expression::Number(removed.removed_by.index))?,
                 property(
                     "payload",
@@ -457,9 +464,13 @@ fn layers_expression(
             let selections = layers_of_selections_expression(selections, imports)?;
             ("Object", property("selections", selections)?.wrap_vec())
         }
-        PlanLayers::Block(block) => {
-            let block = block_expression(block, imports)?;
-            ("Block", property("block", block)?.wrap_vec())
+        PlanLayers::UnwrappedSelectionSet(selection_set_layers) => {
+            let selection_set_layers =
+                selection_set_layers_expression(selection_set_layers, imports)?;
+            (
+                "UnwrappedSelectionSet",
+                property("selectionSetLayers", selection_set_layers)?.wrap_vec(),
+            )
         }
     };
     let kind = property("kind", Expression::String(kind.to_owned()))?;
@@ -544,8 +555,16 @@ fn field_step_expression<TProfile: CompilationProfile>(
     imports: &mut ModuleImports,
 ) -> DiagnosticResult<Expression> {
     let field = function_expression(db, client, step.field, step.directive_set, imports)?;
-    let block = step.data.as_ref().and_then(|data| data.block.as_ref());
-    let field = function_on_block(block, RuntimeFunctionName::RemoveLayers, field, imports)?;
+    let selection_set_layers = step
+        .data
+        .as_ref()
+        .and_then(|data| data.selection_set_layers.as_ref());
+    let field = function_on_selection_set(
+        selection_set_layers,
+        RuntimeFunctionName::RemoveLayers,
+        field,
+        imports,
+    )?;
     let arguments = received_values(db, client, step.field, step.arguments.as_slice())?;
     let args = argument_entries(arguments.into_iter(), imports)?;
     let data = match step.data.as_ref() {
@@ -789,7 +808,7 @@ fn read_fields_expression(
         .boxed(),
     );
     let function = RuntimeFunctionName::ReadWithoutLayers;
-    function_on_block(data.block.as_ref(), function, read, imports)
+    function_on_selection_set(data.selection_set_layers.as_ref(), function, read, imports)
 }
 
 fn nested_plan_expression(

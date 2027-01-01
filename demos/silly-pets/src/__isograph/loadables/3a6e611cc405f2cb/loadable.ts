@@ -187,7 +187,7 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
-        typesInFront: [
+        unwraps: [
           'SillyMood.Hungry',
         ],
         selections: [
@@ -195,7 +195,7 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
             alias: 'mood' as SelectionName,
             layers: {
               kind: 'Removed',
-              block: 0,
+              selectionSet: 0,
               index: 0,
               payload: null,
             },

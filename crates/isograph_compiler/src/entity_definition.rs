@@ -55,12 +55,12 @@ impl EntityDefinitionId {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum InFrontOfSelectionSet {
+pub(crate) enum CanBeUnwrapped {
     Allowed,
     NotAllowed,
 }
 
-impl From<EnumDirectiveSet> for InFrontOfSelectionSet {
+impl From<EnumDirectiveSet> for CanBeUnwrapped {
     fn from(directive_set: EnumDirectiveSet) -> Self {
         match directive_set {
             EnumDirectiveSet::Unwrappable => Self::Allowed,
@@ -78,7 +78,7 @@ pub(crate) struct EntityDefinition {
     every_type_parameter_parsed: bool,
     body: Result<EntityDefinitionBody, MissingBody>,
     /// `Err` when a directive that could be `@unwrappable` did not parse.
-    in_front_of_selection_set: Result<InFrontOfSelectionSet, ()>,
+    can_be_unwrapped: Result<CanBeUnwrapped, ()>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -127,7 +127,7 @@ impl EntityDefinition {
     /// The first rule of `@unwrappable` that the enum breaks. Without a
     /// variant, the error is about the directive.
     pub(crate) fn unwrappable_error(&self) -> Option<(Option<VariantName>, String)> {
-        let Ok(InFrontOfSelectionSet::Allowed) = self.in_front_of_selection_set else {
+        let Ok(CanBeUnwrapped::Allowed) = self.can_be_unwrapped else {
             return None;
         };
         let variants = self.variants()?;
@@ -210,32 +210,28 @@ pub(crate) fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDe
         .wrap_ok(),
     };
     let built_in = OpaqueBuiltIn::of_entity(declaration.name.item.0);
-    let in_front_of_selection_set = match (keyword_of_declaration(declaration), built_in) {
+    let can_be_unwrapped = match (keyword_of_declaration(declaration), built_in) {
         (EntityKeyword::Enum, _) => enum_directive_set(declaration)
-            .map(InFrontOfSelectionSet::from)
+            .map(CanBeUnwrapped::from)
             .map_err(|_| ()),
-        (EntityKeyword::Entity, Some(OpaqueBuiltIn::Cell)) => {
-            InFrontOfSelectionSet::Allowed.wrap_ok()
-        }
-        (EntityKeyword::Entity | EntityKeyword::Struct, _) => {
-            InFrontOfSelectionSet::NotAllowed.wrap_ok()
-        }
+        (EntityKeyword::Entity, Some(OpaqueBuiltIn::Cell)) => CanBeUnwrapped::Allowed.wrap_ok(),
+        (EntityKeyword::Entity | EntityKeyword::Struct, _) => CanBeUnwrapped::NotAllowed.wrap_ok(),
     };
     EntityDefinition {
         description: written_description(declaration.directive_set.as_ref()),
         type_parameters,
         every_type_parameter_parsed: every_parameter_parsed(list),
         body,
-        in_front_of_selection_set,
+        can_be_unwrapped,
     }
 }
 
 pub(crate) fn definition_of_plugin_entity(plugin: PluginName, entity: &Entity) -> EntityDefinition {
-    let in_front_of_selection_set = match entity.body.reference() {
+    let can_be_unwrapped = match entity.body.reference() {
         plugin::EntityBody::Enum(Enum { directive_set, .. }) => directive_set.dereference().to(),
         plugin::EntityBody::Opaque(_)
         | plugin::EntityBody::Wrapper(_)
-        | plugin::EntityBody::Struct(_) => InFrontOfSelectionSet::NotAllowed,
+        | plugin::EntityBody::Struct(_) => CanBeUnwrapped::NotAllowed,
     };
     let body = match entity.body.reference() {
         plugin::EntityBody::Opaque(export) => {
@@ -279,7 +275,7 @@ pub(crate) fn definition_of_plugin_entity(plugin: PluginName, entity: &Entity) -
             .wrap_ok(),
         every_type_parameter_parsed: true,
         body: body.wrap_ok(),
-        in_front_of_selection_set: in_front_of_selection_set.wrap_ok(),
+        can_be_unwrapped: can_be_unwrapped.wrap_ok(),
     }
 }
 
@@ -477,13 +473,13 @@ pub(crate) fn id_member<TProfile: CompilationProfile>(
 }
 
 #[memo]
-pub(crate) fn in_front_of_selection_set<TProfile: CompilationProfile>(
+pub(crate) fn can_be_unwrapped<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> Option<Result<InFrontOfSelectionSet, ()>> {
+) -> Option<Result<CanBeUnwrapped, ()>> {
     let definition = entity_definition(db, client, name).as_ref()?;
-    definition.in_front_of_selection_set.wrap_some()
+    definition.can_be_unwrapped.wrap_some()
 }
 
 #[memo]

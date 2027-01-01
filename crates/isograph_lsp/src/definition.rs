@@ -47,7 +47,7 @@ fn source_of_declared_name<'a>(node: &Node<'a>) -> Option<SourceDirective<'a>> {
             }
             EntityNameWrapperParent::TypeAnnotation(_)
             | EntityNameWrapperParent::TargetType(_)
-            | EntityNameWrapperParent::TypeInFront(_) => None,
+            | EntityNameWrapperParent::Unwrap(_) => None,
         },
         Node::SelectableNameWrapper(name) => name.parent.inner.directive_set.as_ref(),
         Node::VariantNameWrapper(name) => match name.parent.reference() {
@@ -111,7 +111,9 @@ fn definitions_of_name<TProfile: CompilationProfile>(
             }
             SelectionNameWrapperParent::AliasedSelection(selection) => {
                 match selection.inner.item.item.reference() {
-                    SelectionItem::SelectionSet(_) | SelectionItem::Block(_) => None,
+                    SelectionItem::SelectionSet(_) | SelectionItem::UnwrappedSelectionSet(_) => {
+                        None
+                    }
                     item @ (SelectionItem::Field(_) | SelectionItem::Loadable(_)) => references()?
                         .selected_field(item.selected_field()?)
                         .map(of_field),

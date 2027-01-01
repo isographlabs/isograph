@@ -7,8 +7,8 @@ use prelude::Postfix;
 use span::WithSpan;
 
 use crate::enclosing_types::EnclosingType;
-use crate::plan_block::TypeInFrontPosition;
 use crate::selectable_definition::{SelectableFunction, field_cells_at_outside, field_function};
+use crate::selection_set_layers::UnwrapPosition;
 use crate::type_layers::type_layers;
 use crate::validation::{ParentType, TypeSource};
 use crate::{ClientId, CompilationProfile, IsographDb};
@@ -45,7 +45,7 @@ fn entity_layer<'a>(
         .collect::<Vec<_>>();
     let star = types
         .iter()
-        .take_while(|type_| type_.block == types[0].block)
+        .take_while(|type_| type_.selection_set == types[0].selection_set)
         .find(|type_| type_.introduced.is_none())
         .copied();
     let introducing = match entries.peek().map(|entry| entry.item.reference()) {
@@ -72,7 +72,7 @@ pub(crate) struct LayerAtSelection {
     /// The declared type from this layer inwards.
     pub type_: EntityType<FieldType>,
     /// `None` if the layer stays at the field.
-    pub removed_by: Option<TypeInFrontPosition>,
+    pub removed_by: Option<UnwrapPosition>,
 }
 
 impl LayerAtSelection {
@@ -111,8 +111,8 @@ pub(crate) fn layers_at_selection<TProfile: CompilationProfile>(
             innermost = inner;
             LayerAtSelection {
                 type_: type_.clone(),
-                removed_by: layer.removed_by.map(|type_| TypeInFrontPosition {
-                    block: type_.block,
+                removed_by: layer.removed_by.map(|type_| UnwrapPosition {
+                    selection_set: type_.selection_set,
                     index: type_.index,
                 }),
             }
@@ -125,11 +125,11 @@ pub(crate) fn layers_at_selection<TProfile: CompilationProfile>(
 #[derive(Clone)]
 pub(crate) struct TargetAtSelection {
     pub type_: FieldType,
-    /// The layers that a type in front removes at the outside of the value,
-    /// from the outside in.
+    /// The layers that an unwrap removes at the outside of the value, from the
+    /// outside in.
     pub removed_layers: Vec<LayerAtSelection>,
-    /// The enum layers of `type_`. A type in front can remove each one except
-    /// the first.
+    /// The enum layers of `type_`. An unwrap can remove each one except the
+    /// first.
     pub enum_layers: Vec<LayerAtSelection>,
     /// The `Cell` layers of `type_` on whose value the plan constructs.
     pub cells_that_stay: usize,
@@ -210,8 +210,8 @@ mod tests {
 
     type EntryAndRemoval = (Option<&'static str>, Option<(usize, usize)>);
 
-    /// The name of the entry of each layer, and the `block` and the `index` of
-    /// the type that removes the layer.
+    /// The name of the entry of each layer, and the `selection_set` and the
+    /// `index` of the unwrap that removes the layer.
     fn layers_of_name(type_: &str, selections: &str) -> Vec<EntryAndRemoval> {
         let types = format!("iso(`struct Pet {{ id: String }}`) iso(`field Pet.name to {type_}`)");
         let db = db_with(&[("src/types.ts", types.as_str())]);
@@ -240,7 +240,9 @@ mod tests {
                     });
                     (
                         entry,
-                        layer.removed_by.map(|type_| (type_.block, type_.index)),
+                        layer
+                            .removed_by
+                            .map(|type_| (type_.selection_set, type_.index)),
                     )
                 })
                 .collect();

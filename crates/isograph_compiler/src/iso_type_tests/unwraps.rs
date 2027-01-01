@@ -17,7 +17,7 @@ fn literal_errors(literal: &str) -> Vec<(String, String)> {
 }
 
 #[test]
-fn a_type_in_front_of_a_selection_set_is_defined() {
+fn an_unwrap_is_defined() {
     assert_eq!(
         literal_errors("field Pet.PetCard => Loading* { name }"),
         [error("Loading", "Entity `Loading` is not defined.")]
@@ -25,7 +25,7 @@ fn a_type_in_front_of_a_selection_set_is_defined() {
 }
 
 #[test]
-fn an_enum_without_unwrappable_cannot_stand_in_front_of_a_selection_set() {
+fn an_enum_without_unwrappable_cannot_be_an_unwrap() {
     assert_eq!(
         literal_errors("field Pet.PetCard => Stay* { name }"),
         [error(
@@ -35,7 +35,7 @@ fn an_enum_without_unwrappable_cannot_stand_in_front_of_a_selection_set() {
     );
 }
 
-fn errors_with_stay_in_front(stay: &str) -> Vec<(String, String)> {
+fn errors_with_an_unwrap_of_stay(stay: &str) -> Vec<(String, String)> {
     let types = format!("iso(`struct Pet {{ name: String }}`) iso(`{stay}`)");
     let db = db_with(&[
         ("src/types.ts", types.as_str()),
@@ -45,9 +45,9 @@ fn errors_with_stay_in_front(stay: &str) -> Vec<(String, String)> {
 }
 
 #[test]
-fn an_enum_without_a_body_cannot_stand_in_front_of_a_selection_set() {
+fn an_enum_without_a_body_cannot_be_an_unwrap() {
     assert_eq!(
-        errors_with_stay_in_front("enum Stay<T>"),
+        errors_with_an_unwrap_of_stay("enum Stay<T>"),
         [error(
             "Stay",
             "Expected `Cell` or an enum with `@unwrappable`, found `Stay`."
@@ -56,15 +56,15 @@ fn an_enum_without_a_body_cannot_stand_in_front_of_a_selection_set() {
 }
 
 #[test]
-fn an_enum_with_a_directive_that_did_not_parse_has_no_error_in_front_of_a_selection_set() {
+fn an_enum_with_a_directive_that_did_not_parse_has_no_error_as_an_unwrap() {
     assert_eq!(
-        errors_with_stay_in_front("enum Stay<T> @ { Away, AtHome(T) }"),
+        errors_with_an_unwrap_of_stay("enum Stay<T> @ { Away, AtHome(T) }"),
         []
     );
 }
 
 #[test]
-fn a_type_in_front_of_a_selection_set_introduces_exactly_one_name() {
+fn an_unwrap_introduces_exactly_one_name() {
     assert_eq!(
         literal_errors("field Pet.PetCard => Async(*await, *now) { name }"),
         [error("Async", "Expected one name, found 2.")]
@@ -72,7 +72,7 @@ fn a_type_in_front_of_a_selection_set_introduces_exactly_one_name() {
 }
 
 #[test]
-fn a_type_in_front_of_a_selection_set_cannot_introduce_an_underscore() {
+fn an_unwrap_cannot_introduce_an_underscore() {
     assert_eq!(
         literal_errors("field Pet.PetCard => Async(*_) { name }"),
         [error("*_", "The name `_` is not allowed here.")]
@@ -105,7 +105,7 @@ fn a_name_that_is_introduced_a_second_time_is_an_error_at_the_second_one() {
 }
 
 #[test]
-fn the_four_built_in_types_can_stand_in_front_of_a_selection_set() {
+fn the_four_built_in_types_can_be_unwraps() {
     assert_eq!(
         literal_errors(
             "field Pet.PetCard => Cell* Async(*await) Result* Option(*nonNull) { name }"
@@ -195,7 +195,7 @@ fn errors_of_page(selections: &str) -> Vec<(String, String)> {
 const MATCH_ON_A_CELL: &str = "`pet` has type `Cell<Async<Result<Option<Pet>>>>`, and `Cell<Async<Result<Option<Pet>>>>` is an opaque entity, so it has no variants to match.";
 
 #[test]
-fn braces_and_a_match_are_on_the_type_without_the_layers_that_a_type_in_front_removes() {
+fn braces_and_a_match_are_on_the_type_without_the_layers_that_an_unwrap_removes() {
     for (selections, errors) in [
         ("Cell* Async* Result* Option* { pet(id) { name } }", vec![]),
         (
@@ -244,7 +244,7 @@ fn braces_and_a_match_are_on_the_type_without_the_layers_that_a_type_in_front_re
 }
 
 #[test]
-fn braces_are_on_a_cell_that_no_type_in_front_removes() {
+fn braces_are_on_a_cell_that_no_unwrap_removes() {
     for (selections, errors) in [
         ("Cell* { favoritePet { name } }", vec![]),
         (
@@ -262,7 +262,7 @@ fn braces_are_on_a_cell_that_no_type_in_front_removes() {
 }
 
 #[test]
-fn a_type_in_front_removes_no_layer_inside_an_enum_that_wraps_its_type_parameter() {
+fn an_unwrap_removes_no_layer_inside_an_enum_that_wraps_its_type_parameter() {
     assert_eq!(
         errors_of_page(
             "Cell* Result* { \
@@ -274,7 +274,7 @@ fn a_type_in_front_removes_no_layer_inside_an_enum_that_wraps_its_type_parameter
 }
 
 #[test]
-fn a_type_in_front_around_a_nested_fn_removes_no_layer_inside_it() {
+fn an_unwrap_around_a_nested_fn_removes_no_layer_inside_it() {
     assert_eq!(
         errors_of_page("Cell* { load: fn() => match pet(id) { Pending => {}, Ready => {} } }"),
         [error("pet", MATCH_ON_A_CELL)]

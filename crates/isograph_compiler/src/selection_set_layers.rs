@@ -7,11 +7,11 @@ use crate::entity_definition::variants_with_type_argument;
 use crate::entry_layers::LayerAtSelection;
 use crate::{ClientId, CompilationProfile, IsographDb};
 
-/// What the types in front of one selection set remove.
+/// The unwraps of one selection set, and the layers of each value in it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct PlanBlock {
+pub struct SelectionSetLayers {
     /// In written order.
-    pub types_in_front: Vec<LayerType>,
+    pub unwraps: Vec<LayerType>,
     /// One item for each alias of the selection set. `None` for a value that
     /// stays as it is.
     pub selections: BTreeMap<SelectionName, Option<PlanLayers>>,
@@ -28,34 +28,34 @@ pub struct LayerType {
 /// Where the removed layers are in one value.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum PlanLayers {
-    /// The value is a layer that a type in front removes.
+    /// The value is a layer that an unwrap removes.
     Removed(RemovedLayer),
     /// The value is of an enum that stays.
     Variants(PlanVariants),
     /// The value is a `Cell` that stays. The item is for the value in it.
     Cell(Box<PlanLayers>),
     /// The value is the object of braces, of a `when` or of an aliased
-    /// selection set without a type in front.
+    /// selection set without an unwrap.
     Object(BTreeMap<SelectionName, Option<PlanLayers>>),
-    /// The value is the object of a selection set with types in front.
-    Block(PlanBlock),
+    /// The value is the object of a selection set with unwraps.
+    UnwrappedSelectionSet(SelectionSetLayers),
 }
 
 /// A `Cell` or an enum that is no longer in the value of a field.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RemovedLayer {
-    pub removed_by: TypeInFrontPosition,
+    pub removed_by: UnwrapPosition,
     /// For the value inside the layer.
     pub payload: Option<Box<PlanLayers>>,
 }
 
-/// The place of a type in front of a selection set.
+/// The place of an unwrap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct TypeInFrontPosition {
-    /// Counts the selection sets with a type in front outwards, from the
-    /// `PlanBlock` whose `selections` hold the layer.
-    pub block: usize,
-    /// The index in the `types_in_front` of that `PlanBlock`.
+pub struct UnwrapPosition {
+    /// Counts the selection sets with an unwrap outwards, from the
+    /// `SelectionSetLayers` whose `selections` hold the layer.
+    pub selection_set: usize,
+    /// The index in the `unwraps` of that `SelectionSetLayers`.
     pub index: usize,
 }
 
@@ -67,10 +67,10 @@ pub struct PlanVariants {
     pub arms: BTreeMap<VariantName, PlanLayers>,
 }
 
-impl PlanBlock {
-    /// For a selection set without a type in front. `None` if every value stays
+impl SelectionSetLayers {
+    /// For a selection set without an unwrap. `None` if every value stays
     /// as it is.
-    pub(crate) fn without_types(
+    pub(crate) fn without_unwraps(
         selections: BTreeMap<SelectionName, Option<PlanLayers>>,
     ) -> Option<Self> {
         selections
@@ -78,7 +78,7 @@ impl PlanBlock {
             .any(Option::is_some)
             .to_option()
             .map(|()| Self {
-                types_in_front: Vec::new(),
+                unwraps: Vec::new(),
                 selections,
             })
     }
@@ -105,12 +105,14 @@ impl PlanLayers {
 pub(crate) fn plan_layer<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    blocks_in_reach: usize,
+    selection_sets_in_reach: usize,
     layer: &LayerAtSelection,
     inside: Option<PlanLayers>,
 ) -> Option<PlanLayers> {
     let removed_by = layer.removed_by;
-    if let Some(removed_by) = removed_by.filter(|type_| type_.block < blocks_in_reach) {
+    if let Some(removed_by) =
+        removed_by.filter(|type_| type_.selection_set < selection_sets_in_reach)
+    {
         return PlanLayers::Removed(RemovedLayer {
             removed_by,
             payload: inside.map(Postfix::boxed),

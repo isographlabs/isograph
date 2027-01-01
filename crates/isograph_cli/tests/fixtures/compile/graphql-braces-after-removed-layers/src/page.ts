@@ -1,5 +1,5 @@
-// The braces after `pet(id)` of `Page` are on `Pet`, because the types in front
-// remove every layer of its type. In `PageWithWhen`, the `Async` stays.
+// The braces after `pet(id)` of `Page` are on `Pet`, because the unwraps remove
+// every layer of its type. In `PageWithWhen`, the `Async` stays.
 export const Page = iso(`
   field Root.Page(id: String) => Cell* Async* Result* Option* {
     pet(id) {

@@ -108,7 +108,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
-        typesInFront: [
+        unwraps: [
           'Cell',
         ],
         selections: [
@@ -116,7 +116,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
             alias: 'id' as SelectionName,
             layers: {
               kind: 'Removed',
-              block: 0,
+              selectionSet: 0,
               index: 0,
               payload: null,
             },
@@ -125,7 +125,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
             alias: 'query' as SelectionName,
             layers: {
               kind: 'Removed',
-              block: 0,
+              selectionSet: 0,
               index: 0,
               payload: {
                 kind: 'Variants',
@@ -148,7 +148,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                                 alias: 'query' as SelectionName,
                                 layers: {
                                   kind: 'Removed',
-                                  block: 0,
+                                  selectionSet: 0,
                                   index: 0,
                                   payload: {
                                     kind: 'Variants',
@@ -168,7 +168,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                                                       'version' as SelectionName,
                                                     layers: {
                                                       kind: 'Removed',
-                                                      block: 0,
+                                                      selectionSet: 0,
                                                       index: 0,
                                                       payload: null,
                                                     },
@@ -187,7 +187,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                                 alias: 'version' as SelectionName,
                                 layers: {
                                   kind: 'Removed',
-                                  block: 0,
+                                  selectionSet: 0,
                                   index: 0,
                                   payload: null,
                                 },
@@ -206,7 +206,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
             alias: 'version' as SelectionName,
             layers: {
               kind: 'Removed',
-              block: 0,
+              selectionSet: 0,
               index: 0,
               payload: null,
             },

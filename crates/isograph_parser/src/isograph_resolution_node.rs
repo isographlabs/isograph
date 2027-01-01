@@ -1,8 +1,8 @@
 use crate::{
-    AliasedSelectionPath, ArgumentListPath, ArgumentPath, ArgumentSlotPath, BlockPath,
-    BooleanValuePath, ChunkPath, ChunkSeparatorPath, ChunkedGroupPath, ChunkedLevelPath,
-    ChunkedRootPath, CloseBracketPath, EntityDeclarationPath, EntityNameWrapperPath,
-    EntityValuePath, IntroducedNameSlotPath, IntroducedNamesPath, IsoLiteralParsePath,
+    AliasedSelectionPath, ArgumentListPath, ArgumentPath, ArgumentSlotPath, BooleanValuePath,
+    ChunkPath, ChunkSeparatorPath, ChunkedGroupPath, ChunkedLevelPath, ChunkedRootPath,
+    CloseBracketPath, EntityDeclarationPath, EntityNameWrapperPath, EntityValuePath,
+    IntroducedNameSlotPath, IntroducedNamesPath, IsoLiteralParsePath,
     IsographDirectiveNameWrapperPath, IsographFieldDirectiveListPath, IsographFieldDirectivePath,
     LayerNameWrapperPath, ListLiteralPath, ListLiteralValuePath, ListLiteralValueSlotPath,
     LoadableDeclarationPath, LoadableKeywordPath, MatchArmPath, MatchArmSlotPath, MatchArmsPath,
@@ -12,13 +12,13 @@ use crate::{
     SelectableDeclarationPath, SelectableNameWrapperPath, SelectionNameWrapperPath, SelectionPath,
     SelectionSetPath, SelectionSlotPath, StarredPath, StaysPath, StringLiteralValueWrapperPath,
     TargetTypeArgumentListPath, TargetTypeArgumentSlotPath, TargetTypePath, TypeAnnotationPath,
-    TypeArgumentListPath, TypeArgumentSlotPath, TypeInFrontPath, TypeParameterListPath,
+    TypeArgumentListPath, TypeArgumentSlotPath, TypeParameterListPath,
     TypeParameterNameWrapperPath, TypeParameterSlotPath, UnclosedAnglePath, UnparsedChunkItemsPath,
-    ValueKeyNameWrapperPath, VariableDeclarationListPath, VariableDeclarationPath,
-    VariableDeclarationSlotPath, VariableNameWrapperPath, VariantDeclarationPath,
-    VariantDeclarationSlotPath, VariantListPath, VariantNameWrapperPath, VariantSelectionPath,
-    VariantValuePath, WildcardPath, WrappedTypeItemPath, WrappedTypeItemSlotPath, WrappedTypePath,
-    WrappedValuePath,
+    UnwrapPath, UnwrappedSelectionSetPath, ValueKeyNameWrapperPath, VariableDeclarationListPath,
+    VariableDeclarationPath, VariableDeclarationSlotPath, VariableNameWrapperPath,
+    VariantDeclarationPath, VariantDeclarationSlotPath, VariantListPath, VariantNameWrapperPath,
+    VariantSelectionPath, VariantValuePath, WildcardPath, WrappedTypeItemPath,
+    WrappedTypeItemSlotPath, WrappedTypePath, WrappedValuePath,
 };
 
 #[derive(Debug, derive_more::From, strum::Display)]
@@ -73,8 +73,8 @@ pub enum IsographResolutionNode<'a> {
     Selection(SelectionPath<'a>),
     VariantSelection(VariantSelectionPath<'a>),
     SelectionNameWrapper(SelectionNameWrapperPath<'a>),
-    Block(BlockPath<'a>),
-    TypeInFront(TypeInFrontPath<'a>),
+    UnwrappedSelectionSet(UnwrappedSelectionSetPath<'a>),
+    Unwrap(UnwrapPath<'a>),
     Starred(StarredPath<'a>),
     IntroducedNames(IntroducedNamesPath<'a>),
     #[from]

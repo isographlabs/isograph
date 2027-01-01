@@ -171,7 +171,7 @@ fn type_parameters_around_name<'p, 'a>(
     path: &'p EntityNameWrapperPath<'a>,
 ) -> Option<Box<dyn Iterator<Item = &'a WithSpan<TypeParameterNameWrapper>> + 'p>> {
     let parameters: Box<dyn Iterator<Item = _>> = match path.parent.reference() {
-        EntityNameWrapperParent::EntityDeclaration(_) | EntityNameWrapperParent::TypeInFront(_) => {
+        EntityNameWrapperParent::EntityDeclaration(_) | EntityNameWrapperParent::Unwrap(_) => {
             return None;
         }
         EntityNameWrapperParent::TypeAnnotation(annotation) => match annotation.parent {
@@ -359,8 +359,8 @@ fn declaration_around_item<'p, 'a>(
                     declaration_around_item(variant.parent.reference())
                 }
                 SelectionSetParent::Item(parent) => declaration_around_item(parent),
-                SelectionSetParent::Block(block) => {
-                    declaration_around_item(block.parent.reference())
+                SelectionSetParent::UnwrappedSelectionSet(unwrapped) => {
+                    declaration_around_item(unwrapped.parent.reference())
                 }
             }
         }

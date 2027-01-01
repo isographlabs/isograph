@@ -34,8 +34,8 @@ use iso_value_check::MemberNames;
 use isograph_parser::{
     AliasedSelection, ArmPattern, Boolean, EntityDeclaration, EntityNameWrapper, IsoLiteralItem,
     IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParsedIsoLiteral,
-    SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, TypeInFront,
-    TypeInFrontForm, TypeInFrontParent, UnparsedChunkItems, VariableDeclarationList, complete,
+    SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet,
+    UnparsedChunkItems, Unwrap, UnwrapForm, UnwrapParent, VariableDeclarationList, complete,
     every_item, items_that_parsed,
 };
 use pico_macros::memo;
@@ -53,9 +53,9 @@ use crate::declaration_index::{
     definitions_of_entity, entity_names_ignoring_case, field_names_ignoring_case,
 };
 use crate::directive_set::provided_directive_of;
-use crate::enclosing_types::{types_inside_block, types_of_block};
+use crate::enclosing_types::{types_inside_selection_set, unwraps_of_selection_set};
 use crate::entity_definition::{
-    EntityDefinitionId, InFrontOfSelectionSet, declared_type, in_front_of_selection_set,
+    CanBeUnwrapped, EntityDefinitionId, can_be_unwrapped, declared_type,
 };
 use crate::entry_layers::{TargetAtSelection, target_at_selection};
 use crate::field_declaration::{
@@ -292,7 +292,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
     undeclared_variable_errors(SelectionOwner::Loadable, parsed, &mut |error| {
         problems.push(error);
     });
-    types_in_front_and_entry_errors(db, literal.client, parsed, &mut |error| {
+    unwrap_and_entry_errors(db, literal.client, parsed, &mut |error| {
         problems.push(error);
     });
     if let Ok(selection) = declaration.selection.as_ref() {
@@ -309,7 +309,7 @@ fn loadable_errors<TProfile: CompilationProfile>(
             variables: &[],
             enclosing_sets: EnclosingSets::EachIsClosed,
             enclosing_types: &[],
-            blocks_in_reach: 0,
+            selection_sets_in_reach: 0,
         },
         ParentType {
             type_: FieldType::from(root_type()).reference(),
@@ -431,7 +431,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
     let scope = Scope {
         type_parameters: type_parameters.as_slice(),
         enclosing_types: &[],
-        blocks_in_reach: 0,
+        selection_sets_in_reach: 0,
         ..scope
     };
     let list = loadable.variable_definitions.as_ref().ok();
@@ -494,13 +494,13 @@ fn undeclared_variable_errors(
     });
 }
 
-fn types_in_front_and_entry_errors<TProfile: CompilationProfile>(
+fn unwrap_and_entry_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     parsed: &ParsedIsoLiteral,
     report: &mut impl FnMut(Diagnostic<LiteralSpan>),
 ) {
-    if check_types_in_front(db, client, parsed, report).is_some() {
+    if check_unwraps(db, client, parsed, report).is_some() {
         entry_errors(db, client, parsed, report);
     }
 }
@@ -508,7 +508,7 @@ fn types_in_front_and_entry_errors<TProfile: CompilationProfile>(
 /// `None` if it reports an error, if text in the parentheses did not parse or if
 /// a directive of a type did not. An entry can refer to such a type, so the
 /// entries cannot be checked then.
-fn check_types_in_front<TProfile: CompilationProfile>(
+fn check_unwraps<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     parsed: &ParsedIsoLiteral,
@@ -517,28 +517,28 @@ fn check_types_in_front<TProfile: CompilationProfile>(
     let mut every_type_is_valid = ().wrap_some();
     let mut introduced_names = Vec::new();
     parsed.for_each_path(|path| {
-        let Node::TypeInFront(type_in_front) = path.item else {
+        let Node::Unwrap(unwrap) = path.item else {
             return;
         };
-        let TypeInFront { name, form } = type_in_front.inner;
-        if let TypeInFrontForm::Names(names) = form.item.reference()
+        let Unwrap { name, form } = unwrap.inner;
+        if let UnwrapForm::Names(names) = form.item.reference()
             && complete(names.0.reference()).is_none()
         {
             every_type_is_valid = None;
         }
         let location = LiteralSpan(name.location);
         let name = name.item.0;
-        let in_front = in_front_of_selection_set(db, client, name).dereference();
-        if let Some(Err(())) = in_front {
+        let can_be_unwrapped = can_be_unwrapped(db, client, name).dereference();
+        if let Some(Err(())) = can_be_unwrapped {
             every_type_is_valid = None;
         }
         let mut report = |error| {
             every_type_is_valid = None;
             report(error);
         };
-        match in_front {
-            Some(Ok(InFrontOfSelectionSet::Allowed) | Err(())) => {}
-            Some(Ok(InFrontOfSelectionSet::NotAllowed)) => report(Diagnostic::new(
+        match can_be_unwrapped {
+            Some(Ok(CanBeUnwrapped::Allowed) | Err(())) => {}
+            Some(Ok(CanBeUnwrapped::NotAllowed)) => report(Diagnostic::new(
                 format!("Expected `Cell` or an enum with `@unwrappable`, found `{name}`."),
                 location,
             )),
@@ -548,7 +548,7 @@ fn check_types_in_front<TProfile: CompilationProfile>(
                 }
             }
         }
-        let TypeInFrontForm::Names(names) = form.item.reference() else {
+        let UnwrapForm::Names(names) = form.item.reference() else {
             return;
         };
         items_that_parsed(names.0.reference())
@@ -572,12 +572,14 @@ fn check_types_in_front<TProfile: CompilationProfile>(
         if introduced.item.0 == "_" {
             return;
         }
-        let end_of_scope = match type_in_front.parent.reference() {
-            TypeInFrontParent::Block(block) => match block.inner.selection_set.as_ref() {
-                Ok(selection_set) => selection_set.location.end,
-                Err(()) => block.inner.types_in_front.last().location.end,
-            },
-            TypeInFrontParent::SelectableDeclaration(_) => u32::MAX,
+        let end_of_scope = match unwrap.parent.reference() {
+            UnwrapParent::UnwrappedSelectionSet(unwrapped) => {
+                match unwrapped.inner.selection_set.as_ref() {
+                    Ok(selection_set) => selection_set.location.end,
+                    Err(()) => unwrapped.inner.unwraps.last().location.end,
+                }
+            }
+            UnwrapParent::SelectableDeclaration(_) => u32::MAX,
         };
         let is_declared = introduced_names
             .iter()
@@ -854,7 +856,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     }
     let owner = SelectionOwner::Field(declaration);
     let variables = declaration.variable_definitions.as_ref();
-    types_in_front_and_entry_errors(db, client, parsed, &mut |error| problems.push(error));
+    unwrap_and_entry_errors(db, client, parsed, &mut |error| problems.push(error));
     let Some(selection_set) = declaration.selection_set.as_ref() else {
         return problems.into_iter();
     };
@@ -876,14 +878,15 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             parameters.as_slice(),
             parsed_variables(variables),
         );
-        let enclosing_types = types_of_block(declaration.types_in_front.iter()).collect::<Vec<_>>();
+        let enclosing_types =
+            unwraps_of_selection_set(declaration.unwraps.iter()).collect::<Vec<_>>();
         let scope = Scope {
             owner,
             variables: variables.as_slice(),
             type_parameters: parameters.as_slice(),
             enclosing_sets: EnclosingSets::EachIsClosed,
             enclosing_types: enclosing_types.as_slice(),
-            blocks_in_reach: 0,
+            selection_sets_in_reach: 0,
         };
         check_names_in_set(db, literal, selection_set.item.reference(), &mut |error| {
             problems.push(error);
@@ -964,7 +967,9 @@ fn repeated_name_errors(
         let example = match selection.item.item.item.reference() {
             SelectionItem::Field(field) => field.name.item.0.to_string(),
             SelectionItem::Variant(variant) => format!("when {} {{ … }}", variant.name.item.0),
-            SelectionItem::SelectionSet(_) | SelectionItem::Block(_) => "{ … }".to_owned(),
+            SelectionItem::SelectionSet(_) | SelectionItem::UnwrappedSelectionSet(_) => {
+                "{ … }".to_owned()
+            }
             SelectionItem::Loadable(_) => "fn(…) => …".to_owned(),
         };
         report(Diagnostic {
@@ -1023,8 +1028,8 @@ fn check_names_in_item<TProfile: CompilationProfile>(
     match item {
         SelectionItem::Field(_) => {}
         SelectionItem::SelectionSet(set) => check_names_in_set(db, literal, set, report),
-        SelectionItem::Block(block) => {
-            if let Ok(set) = block.selection_set.as_ref() {
+        SelectionItem::UnwrappedSelectionSet(unwrapped) => {
+            if let Ok(set) = unwrapped.selection_set.as_ref() {
                 check_names_in_set(db, literal, set.item.reference(), report);
             }
         }
@@ -1068,7 +1073,7 @@ fn check_alias_and_directives<TProfile: CompilationProfile>(
 fn selected_set(item: &SelectionItem) -> Option<&SelectionSet> {
     match item {
         SelectionItem::SelectionSet(set) => set.wrap_some(),
-        SelectionItem::Block(block) => block
+        SelectionItem::UnwrappedSelectionSet(unwrapped) => unwrapped
             .selection_set
             .as_ref()
             .ok()?
@@ -1136,10 +1141,10 @@ fn validate_item<TProfile: CompilationProfile>(
         SelectionItem::SelectionSet(set) => {
             validate_selection_set(db, literal, scope, parent, text, set, report);
         }
-        SelectionItem::Block(block) => {
-            if let Ok(set) = block.selection_set.as_ref() {
-                let types_in_front = block.types_in_front.iter();
-                let enclosing_types = types_inside_block(types_in_front, scope.enclosing_types);
+        SelectionItem::UnwrappedSelectionSet(unwrapped) => {
+            if let Ok(set) = unwrapped.selection_set.as_ref() {
+                let unwraps = unwrapped.unwraps.iter();
+                let enclosing_types = types_inside_selection_set(unwraps, scope.enclosing_types);
                 let scope = Scope {
                     enclosing_types: enclosing_types.as_slice(),
                     ..scope

@@ -106,9 +106,9 @@ pub enum SelectableDeclarationDirectiveSet {
 /// The directives of an `enum` that change what an author can write.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum EnumDirectiveSet {
-    /// `@unwrappable`. The enum can stand in front of a selection set.
+    /// `@unwrappable`. The enum can be an unwrap.
     Unwrappable,
-    /// No `@unwrappable`. The enum cannot stand in front of a selection set.
+    /// No `@unwrappable`. The enum cannot be an unwrap.
     None,
 }
 

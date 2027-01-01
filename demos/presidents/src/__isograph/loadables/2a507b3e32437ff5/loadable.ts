@@ -79,14 +79,14 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   selectionSets: [
     readWithoutLayers(
       {
-        typesInFront: [],
+        unwraps: [],
         selections: [
           {
             alias: 'value' as SelectionName,
             layers: {
-              kind: 'Block',
-              block: {
-                typesInFront: [
+              kind: 'UnwrappedSelectionSet',
+              selectionSetLayers: {
+                unwraps: [
                   'Cell',
                   'Async.Ready',
                   'Result.Ok',
@@ -96,15 +96,15 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                     alias: 'presidents' as SelectionName,
                     layers: {
                       kind: 'Removed',
-                      block: 0,
+                      selectionSet: 0,
                       index: 0,
                       payload: {
                         kind: 'Removed',
-                        block: 0,
+                        selectionSet: 0,
                         index: 1,
                         payload: {
                           kind: 'Removed',
-                          block: 0,
+                          selectionSet: 0,
                           index: 2,
                           payload: null,
                         },
@@ -261,7 +261,7 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
-        typesInFront: [
+        unwraps: [
           'Cell',
           'Async.Ready',
           'Result.Ok',
@@ -271,15 +271,15 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
             alias: 'fetch' as SelectionName,
             layers: {
               kind: 'Removed',
-              block: 0,
+              selectionSet: 0,
               index: 0,
               payload: {
                 kind: 'Removed',
-                block: 0,
+                selectionSet: 0,
                 index: 1,
                 payload: {
                   kind: 'Removed',
-                  block: 0,
+                  selectionSet: 0,
                   index: 2,
                   payload: null,
                 },
@@ -464,7 +464,7 @@ const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
-        typesInFront: [
+        unwraps: [
           'Cell',
           'Async.Ready',
           'Result.Ok',
@@ -487,15 +487,15 @@ const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
                   alias: 'fetch' as SelectionName,
                   layers: {
                     kind: 'Removed',
-                    block: 0,
+                    selectionSet: 0,
                     index: 0,
                     payload: {
                       kind: 'Removed',
-                      block: 0,
+                      selectionSet: 0,
                       index: 1,
                       payload: {
                         kind: 'Removed',
-                        block: 0,
+                        selectionSet: 0,
                         index: 2,
                         payload: null,
                       },

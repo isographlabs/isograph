@@ -1442,9 +1442,9 @@ pub struct Enum {
 /// The directives of an `enum` that change what an author can write.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum EnumDirectiveSet {
-    /// `@unwrappable`. The enum can stand in front of a selection set.
+    /// `@unwrappable`. The enum can be an unwrap.
     Unwrappable,
-    /// No `@unwrappable`. The enum cannot stand in front of a selection set.
+    /// No `@unwrappable`. The enum cannot be an unwrap.
     None,
 }
 ```
@@ -2014,7 +2014,7 @@ pub enum ExecutionPlanStepTarget {
 - `field` is the field that the step constructs.
 - `self_key` is the member with `@id`.
 - `arguments` has neither names nor globals. [`received_values`](#functions-that-read-the-project) returns the values with both.
-- `data` is the selection set of the field itself, with the position of each value. [`PlanData`](#plandata) also says what the types in front of the selection set remove.
+- `data` is the selection set of the field itself, with the position of each value. [`PlanData`](#plandata) also says what the unwraps of the selection set remove.
 - `target` is `Opaque` for a field whose type is `_`, such as a field without `to`. It is `To` with the plan of the records for every other field.
 
 ### `SelectableKey`
@@ -2131,15 +2131,16 @@ pub struct ValueIndex(pub usize);
 pub struct PlanData {
     pub selection_set: PlanSelectionSet,
     /// `Some` if the layers that it lists are removed from the values of
-    /// `selection_set`. Its types in front are then put around the object.
-    pub block: Option<PlanBlock>,
+    /// `selection_set`. The layers of its `unwraps` are then put around the
+    /// object.
+    pub selection_set_layers: Option<SelectionSetLayers>,
 }
 
-/// What the types in front of one selection set remove.
+/// The unwraps of one selection set, and the layers of each value in it.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct PlanBlock {
+pub struct SelectionSetLayers {
     /// In written order.
-    pub types_in_front: Vec<LayerType>,
+    pub unwraps: Vec<LayerType>,
     /// One item for each alias of the selection set. `None` for a value that
     /// stays as it is.
     pub selections: BTreeMap<SelectionName, Option<PlanLayers>>,
@@ -2156,34 +2157,34 @@ pub struct LayerType {
 /// Where the removed layers are in one value.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum PlanLayers {
-    /// The value is a layer that a type in front removes.
+    /// The value is a layer that an unwrap removes.
     Removed(RemovedLayer),
     /// The value is of an enum that stays.
     Variants(PlanVariants),
     /// The value is a `Cell` that stays. The item is for the value in it.
     Cell(Box<PlanLayers>),
     /// The value is the object of braces, of a `when` or of an aliased
-    /// selection set without a type in front.
+    /// selection set without an unwrap.
     Object(BTreeMap<SelectionName, Option<PlanLayers>>),
-    /// The value is the object of a selection set with types in front.
-    Block(PlanBlock),
+    /// The value is the object of a selection set with unwraps.
+    UnwrappedSelectionSet(SelectionSetLayers),
 }
 
 /// A `Cell` or an enum that is no longer in the value of a field.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct RemovedLayer {
-    pub removed_by: TypeInFrontPosition,
+    pub removed_by: UnwrapPosition,
     /// For the value inside the layer.
     pub payload: Option<Box<PlanLayers>>,
 }
 
-/// The place of a type in front of a selection set.
+/// The place of an unwrap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct TypeInFrontPosition {
-    /// Counts the selection sets with a type in front outwards, from the
-    /// `PlanBlock` whose `selections` hold the layer.
-    pub block: usize,
-    /// The index in the `types_in_front` of that `PlanBlock`.
+pub struct UnwrapPosition {
+    /// Counts the selection sets with an unwrap outwards, from the
+    /// `SelectionSetLayers` whose `selections` hold the layer.
+    pub selection_set: usize,
+    /// The index in the `unwraps` of that `SelectionSetLayers`.
     pub index: usize,
 }
 
@@ -2196,9 +2197,9 @@ pub struct PlanVariants {
 }
 ```
 
-With `Pet.name` of the type `Cell<Async<String>>`, the `block` of `Cell* Async* { name }` has the types `Cell` and `Async` with the variant `Ready`. At `name`, it has a `Removed` with the index 0, whose `payload` is a `Removed` with the index 1.
+With `Pet.name` of the type `Cell<Async<String>>`, the `SelectionSetLayers` of `Cell* Async* { name }` have the `unwraps` `Cell` and `Async` with the variant `Ready`. At `name`, they have a `Removed` with the index 0, whose `payload` is a `Removed` with the index 1.
 
-An aliased selection set with types in front has no `block` of its own. What it removes is a `Block` in the `block` of the nearest declaration, nested `fn` or list around it. A nested `fn` has its `block` in the reader of its plan, and a list has one in each reader of its items, also in those of the arms of a `match`. These two never have `types_in_front`, and a declaration without types in front has none either.
+An aliased selection set with unwraps has no `selection_set_layers` of its own. What it removes is an `UnwrappedSelectionSet` in the `selection_set_layers` of the nearest declaration, nested `fn` or list around it. A nested `fn` has its `selection_set_layers` in the reader of its plan, and a list has them in each reader of its items, also in those of the arms of a `match`. These two never have `unwraps`, and a declaration without unwraps has none either.
 
 ### `ArgumentValue`
 
@@ -2461,8 +2462,8 @@ pub fn field_type<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<FieldType>
 
-/// The record that a selection set on `field` reads if no type in front removes
-/// a layer. `None` when the type of the field is `_`. `Some(Err(_))` when the
+/// The record that a selection set on `field` reads if no unwrap removes a
+/// layer. `None` when the type of the field is `_`. `Some(Err(_))` when the
 /// type has an error, and when no definition has this key. For a member of the
 /// type `Array<X>` this is `X`.
 #[memo]

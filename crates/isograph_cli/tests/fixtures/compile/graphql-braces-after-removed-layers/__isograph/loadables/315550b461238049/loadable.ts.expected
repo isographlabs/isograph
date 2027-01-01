@@ -85,7 +85,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
-        typesInFront: [
+        unwraps: [
           'Cell',
           'Result.Ok',
           'Option.Some',
@@ -95,7 +95,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
             alias: 'pet' as SelectionName,
             layers: {
               kind: 'Removed',
-              block: 0,
+              selectionSet: 0,
               index: 0,
               payload: {
                 kind: 'Object',
@@ -104,11 +104,11 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                     alias: 'Ready' as SelectionName,
                     layers: {
                       kind: 'Removed',
-                      block: 0,
+                      selectionSet: 0,
                       index: 1,
                       payload: {
                         kind: 'Removed',
-                        block: 0,
+                        selectionSet: 0,
                         index: 2,
                         payload: {
                           kind: 'Object',
@@ -117,7 +117,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                               alias: 'name' as SelectionName,
                               layers: {
                                 kind: 'Removed',
-                                block: 0,
+                                selectionSet: 0,
                                 index: 0,
                                 payload: {
                                   kind: 'Variants',
@@ -126,7 +126,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                                       kind: 'Async.Ready',
                                       payload: {
                                         kind: 'Removed',
-                                        block: 0,
+                                        selectionSet: 0,
                                         index: 1,
                                         payload: null,
                                       },

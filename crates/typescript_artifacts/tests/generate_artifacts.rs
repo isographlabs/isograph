@@ -1086,10 +1086,10 @@ fn braces_inside_removed_layers_are_the_value_of_the_field() {
     assert!(
         plan.contains(
             "selections:[{alias:'pet'asSelectionName,\
-                layers:{kind:'Removed',block:0,index:0,\
-                    payload:{kind:'Removed',block:0,index:1,\
-                        payload:{kind:'Removed',block:0,index:2,\
-                            payload:{kind:'Removed',block:0,index:3,payload:null,},},},},},]"
+                layers:{kind:'Removed',selectionSet:0,index:0,\
+                    payload:{kind:'Removed',selectionSet:0,index:1,\
+                        payload:{kind:'Removed',selectionSet:0,index:2,\
+                            payload:{kind:'Removed',selectionSet:0,index:3,payload:null,},},},},},]"
         ),
         "{plan}"
     );
@@ -1102,7 +1102,7 @@ fn braces_inside_removed_layers_are_the_value_of_the_field() {
 }
 
 #[test]
-fn the_body_of_a_when_has_no_layer_that_a_type_in_front_removes() {
+fn the_body_of_a_when_has_no_layer_that_an_unwrap_removes() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -1143,7 +1143,7 @@ fn a_layer_inside_a_list_stays() {
 }
 
 #[test]
-fn a_layer_around_a_block_is_removed_by_the_block_further_out() {
+fn a_layer_around_a_selection_set_is_removed_by_the_unwrap_further_out() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -1156,9 +1156,9 @@ fn a_layer_around_a_block_is_removed_by_the_block_further_out() {
     let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => page"));
     assert!(
         plan.contains(
-            "kind:'Block',block:{typesInFront:['Option.Some',],\
+            "kind:'UnwrappedSelectionSet',selectionSetLayers:{unwraps:['Option.Some',],\
                 selections:[{alias:'Ready'asSelectionName,\
-                    layers:{kind:'Removed',block:1,index:0,payload:null,},},],},"
+                    layers:{kind:'Removed',selectionSet:1,index:0,payload:null,},},],},"
         ),
         "{plan}"
     );
@@ -1219,7 +1219,7 @@ fn a_cell_of_a_member_or_of_a_type_argument_is_removed_from_a_selection_without_
 }
 
 #[test]
-fn a_block_inside_a_cell_that_stays_removes_its_layers() {
+fn a_selection_set_inside_a_cell_that_stays_removes_its_layers() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -2328,7 +2328,7 @@ fn the_step_of_a_selection_set_returns_its_data() {
 }
 
 #[test]
-fn types_in_front_put_the_layers_of_the_fields_around_data() {
+fn unwraps_put_the_layers_of_the_fields_around_data() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -2356,16 +2356,16 @@ fn types_in_front_put_the_layers_of_the_fields_around_data() {
     assert!(
         plan.contains(
             "field:removeLayers({\
-                typesInFront:['Cell','Async.Ready','Result.Ok',],\
+                unwraps:['Cell','Async.Ready','Result.Ok',],\
                 selections:[\
                     {alias:'favoritePhrase'asSelectionName,\
-                        layers:{kind:'Removed',block:0,index:0,\
+                        layers:{kind:'Removed',selectionSet:0,index:0,\
                             payload:{kind:'Variants',arms:[{kind:'Async.Ready',\
-                                payload:{kind:'Removed',block:0,index:2,payload:null,},},],},},},\
+                                payload:{kind:'Removed',selectionSet:0,index:2,payload:null,},},],},},},\
                     {alias:'nicknames'asSelectionName,\
-                        layers:{kind:'Removed',block:0,index:0,\
-                            payload:{kind:'Removed',block:0,index:1,\
-                                payload:{kind:'Removed',block:0,index:2,payload:null,},},},},\
+                        layers:{kind:'Removed',selectionSet:0,index:0,\
+                            payload:{kind:'Removed',selectionSet:0,index:1,\
+                                payload:{kind:'Removed',selectionSet:0,index:2,payload:null,},},},},\
                 ],},Pet__PetDetails__resolver)"
         ),
         "{plan}"
@@ -2397,10 +2397,10 @@ fn an_enum_with_unwrappable_puts_its_layer_around_data() {
     assert!(
         plan.contains(
             "field:removeLayers({\
-                typesInFront:['Access.Granted',],\
+                unwraps:['Access.Granted',],\
                 selections:[\
                     {alias:'chart'asSelectionName,\
-                        layers:{kind:'Removed',block:0,index:0,payload:null,},},\
+                        layers:{kind:'Removed',selectionSet:0,index:0,payload:null,},},\
                     {alias:'name'asSelectionName,layers:null,},\
                 ],},Pet__PetChart__resolver)"
         ),
@@ -2409,7 +2409,7 @@ fn an_enum_with_unwrappable_puts_its_layer_around_data() {
 }
 
 #[test]
-fn types_in_front_of_the_braces_of_a_fn_put_the_layers_around_the_value_of_a_call() {
+fn unwraps_of_the_braces_of_a_fn_put_the_layers_around_the_value_of_a_call() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
@@ -2426,11 +2426,11 @@ fn types_in_front_of_the_braces_of_a_fn_put_the_layers_around_the_value_of_a_cal
     let plan = without_whitespace(plan_of_loadable(artifacts.as_slice(), "fn() => Page"));
     assert!(
         plan.contains(
-            "readWithoutLayers({typesInFront:[],\
-                selections:[{alias:'value'asSelectionName,layers:{kind:'Block',block:{\
-                    typesInFront:['Async.Ready',],\
+            "readWithoutLayers({unwraps:[],\
+                selections:[{alias:'value'asSelectionName,layers:{kind:'UnwrappedSelectionSet',selectionSetLayers:{\
+                    unwraps:['Async.Ready',],\
                     selections:[{alias:'weight'asSelectionName,\
-                        layers:{kind:'Removed',block:0,index:0,payload:null,},},],},},},],},\
+                        layers:{kind:'Removed',selectionSet:0,index:0,payload:null,},},],},},},],},\
                 readFields("
         ),
         "{plan}"

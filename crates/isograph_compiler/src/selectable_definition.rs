@@ -691,8 +691,8 @@ pub fn field_cells_at_outside<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-/// The record that a selection set on `field` reads if no type in front removes
-/// a layer. `None` when the type of the field is `_`. `Some(Err(_))` when the
+/// The record that a selection set on `field` reads if no unwrap removes a
+/// layer. `None` when the type of the field is `_`. `Some(Err(_))` when the
 /// type has an error, and when no definition has this key. For a member of the
 /// type `Array<X>` this is `X`.
 #[memo]

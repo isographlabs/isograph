@@ -154,14 +154,14 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
   selectionSets: [
     readWithoutLayers(
       {
-        typesInFront: [],
+        unwraps: [],
         selections: [
           {
             alias: 'value' as SelectionName,
             layers: {
-              kind: 'Block',
-              block: {
-                typesInFront: [
+              kind: 'UnwrappedSelectionSet',
+              selectionSetLayers: {
+                unwraps: [
                   'Cell',
                 ],
                 selections: [
@@ -169,7 +169,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                     alias: 'count' as SelectionName,
                     layers: {
                       kind: 'Removed',
-                      block: 0,
+                      selectionSet: 0,
                       index: 0,
                       payload: null,
                     },
@@ -178,7 +178,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                     alias: 'pet' as SelectionName,
                     layers: {
                       kind: 'Removed',
-                      block: 0,
+                      selectionSet: 0,
                       index: 0,
                       payload: {
                         kind: 'Variants',
@@ -206,7 +206,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                                               alias: 'age' as SelectionName,
                                               layers: {
                                                 kind: 'Removed',
-                                                block: 0,
+                                                selectionSet: 0,
                                                 index: 0,
                                                 payload: null,
                                               },

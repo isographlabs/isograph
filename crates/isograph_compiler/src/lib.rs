@@ -20,7 +20,6 @@ mod iso_literals;
 mod iso_type_tests;
 mod isograph_database;
 mod loadable_step;
-mod plan_block;
 mod plugin;
 mod project_config;
 mod project_globs;
@@ -31,6 +30,7 @@ mod schema;
 mod selectable_definition;
 mod selectable_for_path;
 mod selectable_kinds;
+mod selection_set_layers;
 mod self_selection;
 #[cfg(test)]
 mod test_profile;
@@ -96,9 +96,6 @@ pub use isograph_database::{
     file_contents, source_file_paths,
 };
 pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
-pub use plan_block::{
-    LayerType, PlanBlock, PlanLayers, PlanVariants, RemovedLayer, TypeInFrontPosition,
-};
 pub use plugin::{
     AddedStep, Addition, AnyPlugin, Entity, EntityBody, Enum, ExportOfPlugin, Field,
     FieldParameter, Member, Plugin, PluginExport, PluginFile, PluginName, PluginStep, Plugins,
@@ -138,6 +135,9 @@ pub use selectable_for_path::{
     selection_key, type_of_variant_value,
 };
 pub use selectable_kinds::selectable_kinds_in_literal;
+pub use selection_set_layers::{
+    LayerType, PlanLayers, PlanVariants, RemovedLayer, SelectionSetLayers, UnwrapPosition,
+};
 pub use type_parameter_for_path::{
     field_of_target_type, parameter_uses, type_parameter_for_path, type_parameters_for_name,
     variable_for_path,

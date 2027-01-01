@@ -86,7 +86,7 @@ pub(crate) fn literal_references<TProfile: CompilationProfile>(
             Node::EntityNameWrapper(name) => {
                 if let EntityNameWrapperParent::TypeAnnotation(_)
                 | EntityNameWrapperParent::TargetType(_)
-                | EntityNameWrapperParent::TypeInFront(_) = name.parent.reference()
+                | EntityNameWrapperParent::Unwrap(_) = name.parent.reference()
                     && type_parameter_for_path(name.reference()).is_none()
                 {
                     entities.insert(location, name.inner.0);
@@ -341,7 +341,7 @@ mod tests {
     }
 
     #[test]
-    fn a_type_in_front_of_a_selection_set_refers_to_its_entity() {
+    fn an_unwrap_refers_to_its_entity() {
         assert_eq!(entities("fn() => { later: Async* { name } }"), ["Async"]);
     }
 

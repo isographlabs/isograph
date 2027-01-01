@@ -1,1 +1,1 @@
-{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"Expected one name, found 2.","range":{"end":{"character":92,"line":16},"start":{"character":87,"line":16}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/main.ts"}}
+{"jsonrpc":"2.0","method":"textDocument/publishDiagnostics","params":{"diagnostics":[{"message":"Expected one name, found 2.","range":{"end":{"character":94,"line":16},"start":{"character":89,"line":16}},"severity":1,"source":"isograph"}],"uri":"file:///tmp/proj/src/main.ts"}}

@@ -78,7 +78,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
-        typesInFront: [
+        unwraps: [
           'Cell',
         ],
         selections: [
@@ -86,7 +86,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
             alias: 'pet' as SelectionName,
             layers: {
               kind: 'Removed',
-              block: 0,
+              selectionSet: 0,
               index: 0,
               payload: null,
             },
@@ -223,7 +223,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
-        typesInFront: [
+        unwraps: [
           'Cell',
         ],
         selections: [
@@ -231,7 +231,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
             alias: 'friend' as SelectionName,
             layers: {
               kind: 'Removed',
-              block: 0,
+              selectionSet: 0,
               index: 0,
               payload: null,
             },
@@ -240,7 +240,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
             alias: 'name' as SelectionName,
             layers: {
               kind: 'Removed',
-              block: 0,
+              selectionSet: 0,
               index: 0,
               payload: null,
             },
@@ -467,7 +467,7 @@ const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
     {
       kind: 'ConstructOpaqueField',
       field: removeLayers({
-        typesInFront: [
+        unwraps: [
           'Cell',
         ],
         selections: [
@@ -475,7 +475,7 @@ const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
             alias: 'friend' as SelectionName,
             layers: {
               kind: 'Removed',
-              block: 0,
+              selectionSet: 0,
               index: 0,
               payload: null,
             },
@@ -484,7 +484,7 @@ const getRecordPlan9 = (): NestedPlan => (recordPlan9 ??= {
             alias: 'name' as SelectionName,
             layers: {
               kind: 'Removed',
-              block: 0,
+              selectionSet: 0,
               index: 0,
               payload: null,
             },

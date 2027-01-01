@@ -25,9 +25,9 @@ use isograph_parser::{
     DeclarationKeyword, EntityNameWrapperParent, EntityNameWrapperPath, IsographResolutionNode,
     LoadableDeclaration, LoadableDeclarationParent, NonConstantValueParent, ParsedIsoLiteral,
     SelectableNameWrapperPath, SelectionItem, SelectionNameWrapperParent, SelectionPath,
-    TypeAnnotationParent, TypeInFront, TypeInFrontForm, ValueKeyNameWrapperParent,
-    VariableNameWrapperParent, VariantNameWrapperParent, canonical_header,
-    canonical_type_parameters, every_item, items_that_parsed, resolve_offset, selected_field_path,
+    TypeAnnotationParent, Unwrap, UnwrapForm, ValueKeyNameWrapperParent, VariableNameWrapperParent,
+    VariantNameWrapperParent, canonical_header, canonical_type_parameters, every_item,
+    items_that_parsed, resolve_offset, selected_field_path,
 };
 use prelude::Postfix;
 
@@ -76,7 +76,9 @@ fn hover_markdown<TProfile: CompilationProfile>(
             }
             SelectionNameWrapperParent::AliasedSelection(selection) => {
                 match selection.inner.item.item.reference() {
-                    SelectionItem::SelectionSet(_) | SelectionItem::Block(_) => None,
+                    SelectionItem::SelectionSet(_) | SelectionItem::UnwrappedSelectionSet(_) => {
+                        None
+                    }
                     SelectionItem::Field(_) | SelectionItem::Loadable(_) => {
                         let field = selected_field_path(selection)?;
                         selection_hover_markdown(db, client, field.reference())
@@ -110,8 +112,8 @@ fn hover_markdown<TProfile: CompilationProfile>(
                 )
                 .wrap_some();
             }
-            if let EntityNameWrapperParent::TypeInFront(type_in_front) = name.parent.reference() {
-                return type_in_front_hover_markdown(db, client, type_in_front.inner);
+            if let EntityNameWrapperParent::Unwrap(unwrap) = name.parent.reference() {
+                return unwrap_hover_markdown(db, client, unwrap.inner);
             }
             let entity = name.inner.0;
             let hover = entity_hover_markdown(
@@ -126,7 +128,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
             .wrap_some()
         }
         IsographResolutionNode::Starred(starred) => {
-            type_in_front_hover_markdown(db, client, starred.parent.inner)
+            unwrap_hover_markdown(db, client, starred.parent.inner)
         }
         IsographResolutionNode::OpaqueTypeName(name) => {
             let field = field_of_target_type(name.parent.reference()).inner;
@@ -249,8 +251,8 @@ fn hover_markdown<TProfile: CompilationProfile>(
         | IsographResolutionNode::MatchArm(_)
         | IsographResolutionNode::MatchArmSlot(_)
         | IsographResolutionNode::VariantSelection(_)
-        | IsographResolutionNode::Block(_)
-        | IsographResolutionNode::TypeInFront(_)
+        | IsographResolutionNode::UnwrappedSelectionSet(_)
+        | IsographResolutionNode::Unwrap(_)
         | IsographResolutionNode::IntroducedNames(_)
         | IsographResolutionNode::IntroducedNameSlot(_)
         | IsographResolutionNode::Stays(_)
@@ -615,22 +617,22 @@ fn entity_hover_markdown(
     format!("{keyword} **{name}**{description}")
 }
 
-fn type_in_front_hover_markdown<TProfile: CompilationProfile>(
+fn unwrap_hover_markdown<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    type_in_front: &TypeInFront,
+    unwrap: &Unwrap,
 ) -> Option<String> {
-    let entity = type_in_front.name.item.0;
+    let entity = unwrap.name.item.0;
     let hover = entity_hover_markdown(
         entity,
         entity_keyword(db, client, entity).dereference()?,
         entity_description(db, client, entity).dereference(),
     );
-    let unwraps = match type_in_front.form.item.reference() {
-        TypeInFrontForm::Starred(_) => {
+    let unwraps = match unwrap.form.item.reference() {
+        UnwrapForm::Starred(_) => {
             format!("`{entity}*` unwraps the `{entity}` of the fields in this selection set")
         }
-        TypeInFrontForm::Names(names) => {
+        UnwrapForm::Names(names) => {
             let names = every_item(names.0.reference());
             let Some([name]) = names.as_deref() else {
                 return hover.wrap_some();

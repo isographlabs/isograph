@@ -89,7 +89,9 @@ fn references_of_name<TProfile: CompilationProfile>(
             }
             SelectionNameWrapperParent::AliasedSelection(selection) => {
                 match selection.inner.item.item.reference() {
-                    SelectionItem::SelectionSet(_) | SelectionItem::Block(_) => None,
+                    SelectionItem::SelectionSet(_) | SelectionItem::UnwrappedSelectionSet(_) => {
+                        None
+                    }
                     item @ (SelectionItem::Field(_) | SelectionItem::Loadable(_)) => {
                         let field = references()?.selected_field(item.selected_field()?)?;
                         selectable_references(db, client, field).clone()
