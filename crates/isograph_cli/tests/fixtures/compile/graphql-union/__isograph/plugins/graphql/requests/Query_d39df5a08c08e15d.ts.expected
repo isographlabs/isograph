@@ -1,0 +1,21 @@
+import { sendRequest } from '../fetch';
+import * as input from '../input';
+import type { VariableName } from '../normalize';
+import type { ArgumentName, FieldName, TypeName } from '../store';
+
+export const request = sendRequest({ text: "query ($v0: String!) { search____text___v_v0: search(text: $v0) { __typename ... on Advertisement { Advertisement__text: text } ... on Clinic { Clinic__id: id Clinic__name: name } ... on Pet { Pet__id: id Pet__name: name } } }", normalizationAst: [
+  { kind: 'Linked', fieldName: 'search' as FieldName, arguments: [['text' as ArgumentName, 'v0' as VariableName]], listDepth: 1, concreteType: null, abstractType: { name: 'SearchResult' as TypeName, possibleTypes: ['Advertisement' as TypeName, 'Clinic' as TypeName, 'Pet' as TypeName, 'Walk' as TypeName] }, selections: [
+    { kind: 'Scalar', fieldName: '__typename' as FieldName, arguments: [] },
+    { kind: 'InlineFragment', type: 'Advertisement' as TypeName, selections: [
+      { kind: 'Scalar', fieldName: 'text' as FieldName, arguments: [] },
+    ] },
+    { kind: 'InlineFragment', type: 'Clinic' as TypeName, selections: [
+      { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+      { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+    ] },
+    { kind: 'InlineFragment', type: 'Pet' as TypeName, selections: [
+      { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+      { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+    ] },
+  ] },
+], conversions: [input.value] }, 'Query' as TypeName, null);

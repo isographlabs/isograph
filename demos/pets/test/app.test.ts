@@ -23,7 +23,7 @@ function createGlobals() {
   return { graphqlStore: createGraphQLStore(), graphqlFetch };
 }
 
-test('the home page shows the pets of the viewer, the youngest cats and the favorite pet', async ({
+test('the home page shows the pets of the viewer, the youngest cats, the news and the favorite pet', async ({
   onTestFinished,
 }) => {
   const [HomePage, dispose] = iso(`fn() => HomePage`)(createGlobals());
@@ -33,6 +33,7 @@ test('the home page shows the pets of the viewer, the youngest cats and the favo
   );
   expect(html).toContain('My pets');
   expect(html).toContain('Dog, age: 16');
+  expect(html).toContain('<li>Check-in: Dreamland</li>');
   expect(html.match(/<strong>\w+/g)).toEqual([
     '<strong>Makayla',
     '<strong>Mimi',

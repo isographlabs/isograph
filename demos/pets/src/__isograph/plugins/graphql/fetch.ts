@@ -86,6 +86,7 @@ export const sendRequest =
         root,
         variables,
         encounteredIds,
+        null,
       );
       callSubscriptions(mutableStore, encounteredIds);
     });

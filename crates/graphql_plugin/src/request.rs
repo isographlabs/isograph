@@ -14,7 +14,7 @@ use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::Postfix;
 use typescript_artifacts::TypeScriptArtifact;
 
-use crate::schema::{GraphQLType, ObjectField, is_node, object_field, query_type};
+use crate::schema::{GraphQLType, ObjectField, is_node, object_field, possible_types, query_type};
 use crate::{
     GraphQLConfig, branded, conversions_text, defined_field, input_conversion, linked_object,
     location_in_file, scalar_type,
@@ -57,7 +57,10 @@ enum VariableIndex {
 }
 
 #[derive(Clone, Debug, Default)]
-struct Selections(BTreeMap<SelectedField, Option<LinkedSelections>>);
+struct Selections {
+    fields: BTreeMap<SelectedField, Option<LinkedSelections>>,
+    fragments: Option<BTreeMap<EntityName, Selections>>,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 struct SelectedField {
@@ -145,7 +148,7 @@ fn query<TProfile: CompilationProfile>(
     variables: &[RequestVariable],
     selections: &Selections,
 ) -> String {
-    let id = selections.0.keys().any(SelectedField::has_id_variable);
+    let id = selections.fields.keys().any(SelectedField::has_id_variable);
     let id = id
         .to_option()
         .map(|()| format!("${}: ID!", VariableIndex::Id));
@@ -159,7 +162,7 @@ fn query<TProfile: CompilationProfile>(
     } else {
         format!("({}) ", declarations.join(", "))
     };
-    let text: serde_json::Value = format!("query {declarations}{}", selections.text()).to();
+    let text: serde_json::Value = format!("query {declarations}{}", selections.text(None)).to();
     let normalization_ast = selections.normalization_ast();
     let conversions = variables
         .iter()
@@ -173,30 +176,63 @@ fn query<TProfile: CompilationProfile>(
 
 impl Selections {
     /// GraphQL does not allow an empty selection set.
-    fn text(&self) -> String {
-        if self.0.is_empty() {
+    fn text(&self, fragment: Option<EntityName>) -> String {
+        if self.fields.is_empty() {
             return "{ __typename }".to_owned();
         }
-        let selections = self
-            .0
-            .iter()
-            .map(|(field, link)| field.text(link.as_ref()))
-            .collect::<Vec<_>>()
-            .join(" ");
+        let fields = self.fields.iter();
+        let fields = fields.map(|(field, link)| field.text(fragment, link.as_ref()));
+        let fragments = self.fragments().map(|(type_, selections)| {
+            format!("... on {type_} {}", selections.text(type_.wrap_some()))
+        });
+        let selections = fields.chain(fragments).collect::<Vec<_>>().join(" ");
         format!("{{ {selections} }}")
     }
 
     fn normalization_ast(&self) -> String {
-        let nodes = self
-            .0
-            .iter()
-            .map(|(field, link)| {
-                let node = field.normalization_ast_node(link.as_ref());
-                format!("  {},\n", node.replace('\n', "\n  "))
-            })
+        let fields = self.fields.iter();
+        let fields = fields.map(|(field, link)| field.normalization_ast_node(link.as_ref()));
+        let fragments = self.fragments().map(|(type_, selections)| {
+            format!(
+                "{{ kind: 'InlineFragment', type: {}, selections: {} }}",
+                branded(type_, "TypeName"),
+                selections.normalization_ast(),
+            )
+        });
+        let nodes = fields
+            .chain(fragments)
+            .map(|node| format!("  {},\n", node.replace('\n', "\n  ")))
             .collect::<Vec<_>>()
             .concat();
         format!("[\n{nodes}]")
+    }
+
+    fn insert(&mut self, name: SelectableName) {
+        let arguments = Vec::new();
+        self.fields.insert(SelectedField { name, arguments }, None);
+    }
+
+    fn fragments(&self) -> impl Iterator<Item = (EntityName, &Selections)> {
+        self.fragments
+            .iter()
+            .flatten()
+            .filter(|(_, selections)| !selections.fields.is_empty())
+            .map(|(type_, selections)| (type_.dereference(), selections))
+    }
+
+    fn concrete_type(&self, object: EntityName) -> String {
+        let type_ = branded(object, "TypeName");
+        let Some(fragments) = self.fragments.reference() else {
+            return format!("concreteType: {type_}");
+        };
+        let possible_types = fragments
+            .keys()
+            .map(|possible| branded(possible, "TypeName"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!(
+            "concreteType: null, abstractType: {{ name: {type_}, possibleTypes: [{possible_types}] }}"
+        )
     }
 }
 
@@ -206,9 +242,12 @@ impl SelectedField {
         variables.any(|variable| variable == VariableIndex::Id)
     }
 
-    /// `getNetworkResponseKey` of `normalize.ts` returns the same key.
-    fn response_key(&self) -> String {
-        std::iter::once(self.name.to_string())
+    /// `getNetworkResponseKey` of `normalize.ts` returns the same key. The
+    /// fragments of two types need two keys, because GraphQL does not allow one
+    /// key for `String` and `String!`.
+    fn response_key(&self, fragment: Option<EntityName>) -> String {
+        let fragment = fragment.map_or_default(|type_| format!("{type_}__"));
+        std::iter::once(format!("{fragment}{}", self.name))
             .chain(
                 self.arguments
                     .iter()
@@ -218,9 +257,11 @@ impl SelectedField {
             .join("____")
     }
 
-    fn text(&self, link: Option<&LinkedSelections>) -> String {
+    fn text(&self, fragment: Option<EntityName>, link: Option<&LinkedSelections>) -> String {
+        let key = self.response_key(fragment);
+        let name = self.name;
         let selections = link.map_or_default(|link| {
-            let selections = link.selections.text();
+            let selections = link.selections.text(None);
             if self.has_id_variable() {
                 format!(" {{ ... on {} {selections} }}", link.object)
             } else {
@@ -228,7 +269,10 @@ impl SelectedField {
             }
         });
         if self.arguments.is_empty() {
-            return format!("{}{selections}", self.name);
+            return match fragment {
+                None => format!("{key}{selections}"),
+                Some(_) => format!("{key}: {name}{selections}"),
+            };
         }
         let arguments = self
             .arguments
@@ -236,11 +280,7 @@ impl SelectedField {
             .map(|(name, index)| format!("{name}: ${index}"))
             .collect::<Vec<_>>()
             .join(", ");
-        format!(
-            "{}: {}({arguments}){selections}",
-            self.response_key(),
-            self.name
-        )
+        format!("{key}: {name}({arguments}){selections}")
     }
 
     fn normalization_ast_node(&self, link: Option<&LinkedSelections>) -> String {
@@ -257,9 +297,9 @@ impl SelectedField {
         match link {
             None => format!("{{ kind: 'Scalar', fieldName: {name}, arguments: [{arguments}] }}"),
             Some(link) => format!(
-                "{{ kind: 'Linked', fieldName: {name}, arguments: [{arguments}], listDepth: {}, concreteType: {}, selections: {} }}",
+                "{{ kind: 'Linked', fieldName: {name}, arguments: [{arguments}], listDepth: {}, {}, selections: {} }}",
                 link.list_depth,
-                branded(link.object, "TypeName"),
+                link.selections.concrete_type(link.object),
                 link.selections.normalization_ast(),
             ),
         }
@@ -309,7 +349,7 @@ pub(crate) fn requests<TProfile: CompilationProfile<HostLanguage = TypeScriptHos
     builders
         .into_iter()
         .map(|(plan, builder)| (plan, builder.request))
-        .filter(|(_, request)| !request.selections.0.is_empty())
+        .filter(|(_, request)| !request.selections.fields.is_empty())
         .collect::<Vec<_>>()
         .wrap_ok()
 }
@@ -410,7 +450,7 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         let query_variable_count = self.request.variables.len();
         let mut selections = Selections::default();
         self.select(plan, &|object| object != query_type, &mut selections)?;
-        let Some((selected, _)) = selections.0.first_key_value() else {
+        let Some((selected, _)) = selections.fields.first_key_value() else {
             return ().wrap_ok();
         };
         if !*is_node(db, client, config, entity) {
@@ -442,13 +482,13 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
             selections,
         };
         let request = &mut self.request;
-        let query_without_node = (record.options > 0 && !request.selections.0.is_empty())
+        let query_without_node = (record.options > 0 && !request.selections.fields.is_empty())
             .to_option()
             .map(|()| QueryWithoutNode {
                 variable_count: query_variable_count,
                 selections: request.selections.clone(),
             });
-        request.selections.0.insert(node, link.wrap_some());
+        request.selections.fields.insert(node, link.wrap_some());
         request.node = Node {
             record,
             query_without_node,
@@ -474,8 +514,14 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
                 (PlanStep::Field(step), nested) => {
                     self.select_field(step, nested, is_selected, mutable_selections)
                 }
-                (PlanStep::Variant(_), Some(nested)) => {
-                    self.select(nested, is_selected, mutable_selections)
+                (PlanStep::Variant(step), Some(nested)) => {
+                    let fragments = mutable_selections.fragments.as_mut();
+                    let fragments = fragments.filter(|_| step.entity != OPTION);
+                    let type_ = step.variant.unchecked_conversion();
+                    match fragments.and_then(|fragments| fragments.get_mut(&type_)) {
+                        Some(fragment) => self.select(nested, is_selected, fragment),
+                        None => self.select(nested, is_selected, mutable_selections),
+                    }
                 }
                 (PlanStep::Variant(_) | PlanStep::SelectionSet(_) | PlanStep::Loadable(_), _) => {
                     ().wrap_ok()
@@ -518,7 +564,7 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
             })
             .collect();
         let selected = mutable_selections
-            .0
+            .fields
             .entry(SelectedField { name, arguments })
             .or_insert(link);
         if let (Some(object), Some(link)) = (linked, selected) {
@@ -549,9 +595,14 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
             field.arguments.is_empty()
                 && scalar_type(self.db, self.client, self.config, field.type_.reference()).is_ok()
         }) {
-            let arguments = Vec::new();
-            let id = SelectedField { name, arguments };
-            mutable_selections.0.insert(id, None);
+            mutable_selections.insert(name);
+        }
+        if let Some(types) = possible_types(self.db, self.client, self.config, object) {
+            mutable_selections.insert("__typename".intern().to());
+            let fragments = mutable_selections.fragments.get_or_insert_default();
+            for type_ in types {
+                self.select_id(*type_, fragments.entry(*type_).or_default());
+            }
         }
     }
 

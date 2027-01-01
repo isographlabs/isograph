@@ -64,6 +64,16 @@ export type Never = {
 };
 export type NewsfeedConnection = NewsfeedConnection__entity;
 export type NewsfeedEdge = NewsfeedEdge__entity;
+export type NewsfeedItem = {
+  readonly kind: 'NewsfeedItem.Advertisement';
+  readonly value: Advertisement;
+} | {
+  readonly kind: 'NewsfeedItem.BlogPost';
+  readonly value: BlogPost;
+} | {
+  readonly kind: 'NewsfeedItem.CheckIn';
+  readonly value: CheckIn;
+};
 export type Option<T> =
   & ({
     readonly kind: 'Option.None';
@@ -115,6 +125,13 @@ export type Result<$T, E> =
   & {
     readonly [nominal]: readonly ['Result', (value: $T) => $T, (value: E) => E];
   };
+export type SearchResult = {
+  readonly kind: 'SearchResult.Clinic';
+  readonly value: Clinic;
+} | {
+  readonly kind: 'SearchResult.Pet';
+  readonly value: Pet;
+};
 export type SetBestFriendPayload = SetBestFriendPayload__entity;
 export type SetTaglineInput = {
   readonly petId: string;

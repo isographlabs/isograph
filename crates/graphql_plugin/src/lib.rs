@@ -33,8 +33,8 @@ use crate::request::{Request, requests};
 use crate::schema::{
     GraphQLType, NonNullType, ObjectField, ObjectFieldArgument, TypeKind, enum_values, has_id,
     input_object_member_location, input_object_members, object_field, object_field_description,
-    object_field_location, object_fields, parsed_schema, query_type, type_definitions, type_kind,
-    type_location,
+    object_field_location, object_fields, parsed_schema, possible_types, query_type,
+    type_definitions, type_kind, type_location,
 };
 
 const STORE: &str = "GraphQLStore";
@@ -98,6 +98,14 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
                     }))
                 }
                 Some(TypeKind::Object) => opaque(store_file(), DATA_ID),
+                Some(TypeKind::Union) => {
+                    let types = possible_types(db, client, config, name).iter().flatten();
+                    let variants = types.map(|type_| {
+                        let payload = entity_type(type_.dereference(), Vec::new());
+                        (type_.unchecked_conversion(), payload.wrap_some())
+                    });
+                    without_files(Entity::Enum(variants.collect()))
+                }
                 Some(TypeKind::InputObject) => without_files(Entity::Struct(Struct {
                     id: None,
                     members: input_object(db, client, config, name)?,
@@ -109,12 +117,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
                     let message = format!("The scalar `{name}` has the name of a built-in type.");
                     return Diagnostic::new(message, location).wrap_err();
                 }
-                Some(
-                    TypeKind::BuiltInScalar(_)
-                    | TypeKind::CustomScalar
-                    | TypeKind::Interface
-                    | TypeKind::Union,
-                )
+                Some(TypeKind::BuiltInScalar(_) | TypeKind::CustomScalar | TypeKind::Interface)
                 | None => return None.wrap_ok(),
             }
         };
@@ -130,15 +133,14 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             .map(|(name, _, _)| name)
             .filter(
                 |name| match type_kind(db, client, config, name.dereference()) {
-                    Some(TypeKind::Enum | TypeKind::Object) => true,
+                    Some(TypeKind::Enum | TypeKind::Object | TypeKind::Union) => true,
                     Some(TypeKind::CustomScalar) => {
                         is_built_in_entity(db, client, name.dereference()).dereference()
                     }
                     Some(TypeKind::InputObject) => {
                         input_object(db, client, config, name.dereference()).is_ok()
                     }
-                    Some(TypeKind::BuiltInScalar(_) | TypeKind::Interface | TypeKind::Union)
-                    | None => false,
+                    Some(TypeKind::BuiltInScalar(_) | TypeKind::Interface) | None => false,
                 },
             )
             .chain([STORE, FETCH].map(|name| name.intern().to()))
@@ -562,7 +564,15 @@ fn linked_object<TProfile: CompilationProfile>(
     config: &GraphQLConfig,
     type_: &GraphQLType,
 ) -> Option<EntityName> {
-    object_type(db, client, config, type_.named_type())
+    let name = type_.named_type();
+    match type_kind(db, client, config, name).dereference()? {
+        TypeKind::Object | TypeKind::Union => name.wrap_some(),
+        TypeKind::BuiltInScalar(_)
+        | TypeKind::CustomScalar
+        | TypeKind::Enum
+        | TypeKind::Interface
+        | TypeKind::InputObject => None,
+    }
 }
 
 fn record_and_structure(type_: &GraphQLType) -> (&GraphQLType, String) {
@@ -734,16 +744,39 @@ fn output_conversion<TProfile: CompilationProfile>(
             "{PURE} read.enumValue<import('../../types').{name}>({})",
             branded(name, "TypeName")
         ),
-        TypeKind::Object if *has_id(db, client, config, name) => {
-            format!("read.record<import('../../types').{name}>")
+        TypeKind::Object => object_conversion(db, client, config, name),
+        TypeKind::Union => {
+            let variants = possible_types(db, client, config, name)
+                .iter()
+                .flatten()
+                .map(|type_| {
+                    format!(
+                        "  [{}, '{name}.{type_}', {}],\n",
+                        branded(type_, "TypeName"),
+                        object_conversion(db, client, config, type_.dereference())
+                    )
+                })
+                .collect::<Vec<_>>()
+                .concat();
+            format!("{PURE} read.variant<import('../../types').{name}>([\n{variants}])")
         }
-        TypeKind::Object => "read.dataId".to_owned(),
         TypeKind::CustomScalar => format!("read.value<import('../../types').{name}>"),
-        TypeKind::Interface | TypeKind::Union | TypeKind::InputObject => {
-            return None;
-        }
+        TypeKind::Interface | TypeKind::InputObject => return None,
     };
     conversion("read", type_, convert).wrap_some()
+}
+
+fn object_conversion<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    object: EntityName,
+) -> String {
+    if *has_id(db, client, config, object) {
+        format!("read.record<import('../../types').{object}>")
+    } else {
+        "read.dataId".to_owned()
+    }
 }
 
 fn input_conversion<TProfile: CompilationProfile>(
