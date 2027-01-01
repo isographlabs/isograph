@@ -1,32 +1,32 @@
 # Introduction to plugins
 
-A plugin is Rust code that runs inside the Isograph compiler. It can do three things:
-
-- Define types and fields. Components select them like the ones that you declare in `iso` literals.
-- Add a step to a page. The step runs when the app calls the page's entrypoint, before the page renders. It can send a request, for example.
-- Report errors, which appear in the editor and in the terminal.
-
-The GraphQL plugin does all three. It defines the types and fields of your GraphQL schema, generates one query for each page, and sends the query when the app opens the page.
+A compiler plugin lets components select fields from a data source. The [GraphQL plugin](./graphql.md) reads your schema and generates a query from the fields that a page and its components select.
 
 ## Why write a plugin
 
-The compiler knows every field that a page selects, including the fields that its components select. A plugin gets this list and can generate code from it. For example, you can write a plugin to:
+A plugin can [define types and fields](./plugin-api.md#entity), [report errors](./plugin-api.md#errors) and [add steps to a plan](./plugin-api.md#additions). You can use these features independently. A feature flag plugin can expose a Boolean from a JSON file. A tracing plugin can add a step without defining any fields.
 
-- Call gRPC services. The plugin reads your `.proto` files and defines a type for each message and a field for each method. It generates the calls of each page. If a service supports field masks, the page receives only the fields that it selects.
-- Query a SQL database. The plugin reads the schema of the database and defines a type for each table. For each page, it generates a query that selects only the columns that the page needs.
-- Call a REST API. The plugin reads an OpenAPI file, defines a field for each endpoint, and sends the requests of a page before the page renders.
-- Log and trace. The plugin adds steps to every page, for example to start and end an OpenTelemetry span. You don't have to change the pages.
-- Load feature flags. The plugin defines a field for each flag, and loads all flags that a page uses in one request.
-- Translate your app. The plugin defines a field for each message, and a page loads only the messages that its components select.
-- Receive live updates. The plugin opens a WebSocket for a page and subscribes to the records that the page shows.
-- Validate responses. The plugin generates a function that checks at run time whether a response has the types that your fields declare.
-- Generate test data. The plugin knows which fields a component selects, so it can generate mock data for tests and Storybook.
+Plugins are Rust crates. You [build a CLI](./writing-a-plugin.md#set-up-your-own-compiler) that includes your plugin, then enable it in the app’s config. The [test CLI](https://github.com/isographlabs/isograph/blob/i2/crates/isograph_test_plugin_cli/src/main.rs) includes two plugins. The Rust API can change between commits.
+
+## What a SQL plugin could do
+
+Suppose a component selects `id` and `name` on a pet. A SQLite plugin could generate this query for an app with a local database:
+
+```sql
+SELECT id, name FROM pets WHERE id = ?
+```
+
+- The plugin reads a schema file and exposes the table as a type with a field for each column.
+- In [`additions`](./plugin-api.md#additions), the plugin walks the [plans](./plugin-api.md#reached_plans) for one top-level or nested `fn`. It collects the selected columns and generates a TypeScript module with the query.
+- The app supplies a database connection. The generated step binds the pet ID as a parameter and writes the row to a store that the field readers share.
+
+Isograph provides the compiler hooks. The plugin author implements the schema mapping, query generation and row reads. If your server needs one file containing every query, the API has [no project-wide output hook](./plugin-api.md#all-entrypoints-of-an-app).
 
 ## What the GraphQL plugin does
 
 This example is from [the pets demo](https://github.com/isographlabs/isograph/tree/i2/demos/pets).
 
-The plugin reads `schema.graphql`. For each type in it, such as `Pet`, it defines a type in Isograph, with fields such as `name` and `age`. A component can then select these fields:
+The plugin reads `schema.graphql` and exposes [supported types and fields](./graphql-reference.md#what-does-not-work-yet) to Isograph. The card selects four fields on `Pet`.
 
 ```tsx title="demos/pets/src/PetCard.tsx"
 export const PetCard = iso(`
@@ -73,7 +73,9 @@ query ($v0: ID!, $v1: ID!) {
 }
 ```
 
-The plugin also adds a step that sends this query when the app calls ``iso(`fn() => HomePage`)``. If you add a field to `PetCard`, the compiler adds it to the query of every page that shows a `PetCard`.
+The plugin adds a step that sends this query when the app calls the entrypoint ``iso(`fn() => HomePage`)``. If you add a field to `PetCard`, the compiler adds it to the query of every page that shows a `PetCard`.
+
+The [Pets profile](./graphql.md#load-more-after-a-click) uses a nested `fn` to load details on demand. One query asks for the signed-in viewer and the pet’s owners. The directory and profile read the same pet from [the shared store](./graphql-reference.md#graphqlstore).
 
 ## Next steps
 

@@ -172,7 +172,7 @@ export type GraphQLFetch = (
 
 ### `graphqlStore`
 
-The app calls `createGraphQLStore(): GraphQLStore` once outside its components and passes that store to its entrypoints. Each store starts empty. Pages that share a store read the same records.
+The app calls `createGraphQLStore(): GraphQLStore` once outside its components and passes that store to its entrypoints. The adapter uses `@isograph/store` for records, subscriptions, retention and garbage collection. The store starts empty. Pages that share a store read the same records.
 
 ```ts title="demos/pets/src/PetsApp.tsx"
 import { createGraphQLStore } from './__isograph/plugins/graphql/store';
@@ -284,6 +284,8 @@ If a response changes the object that a field leads to, or the list of objects, 
 
 When a response omits a selected field, the store keeps its previous value. If the store has no value for that field, its readers wait until another response supplies it.
 
+If a linked object lacks its `id`, the adapter leaves the parent link unchanged. For a list, even one missing object ID leaves the entire list of links unchanged. The adapter can still write fields on other objects that supplied IDs.
+
 A `null` at a nullable position is a value. For example, when the schema declares `node(id: ID!): Node`, a response with `node: null` sets the link for that ID to null. Other fields returned by the query enter the store. Readers of a field on the object keep its cached value or wait for a later write.
 
 Each generated request selection has a `nullable` flag for the field and for every list element type, from the outside in. For `[[Int!]]!` the flags are `[false, true, false]`. A response can contain `[null, [], [1]]` for that field. An outer `null` or an inner `[1, null]` fails the request.
@@ -391,7 +393,7 @@ A field cannot be selected either if one of its arguments is an enum, a custom s
 
 ### The page waits forever
 
-In these cases, no query contains a field that the page reads. The compiler reports nothing, and the field stays `Async.Pending`.
+A field can stay `Async.Pending` without a compiler error when no response supplies its value.
 
 - A field that the project declares leads to an object of the schema, as `field Root.favoritePet to Pet` does. No query contains the fields that the page selects on this pet. A nested `fn` on the object does send a query for its own fields.
 - A nested `fn` is on an object whose type does not implement `Node`, or the query type does not have a field `node` [that the plugin can use](#nested-fn). Without `Node`, select the fields directly.
@@ -402,5 +404,5 @@ In these cases, no query contains a field that the page reads. The compiler repo
 
 - The plugin has no mutations and no subscriptions. A field that the project declares can [send a mutation](../mutations.md), but the plugin does not write the response into the store.
 - A call of a nested `fn` sends no request when the enclosing selection already provides every field it needs. If a list has 100 items and the app calls a nested `fn` that fetches fields on each item, it sends 100 requests.
-- One entry in `errors` makes the whole request fail, even if the error concerns only one field.
+- Any non-null `errors` value fails the whole request, including an empty array.
 - When requests overlap, the last successful response that supplies a field sets its value. Request start order does not affect this rule.

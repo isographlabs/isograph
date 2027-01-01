@@ -134,7 +134,7 @@ query ($v0: ID!, $v1: ID!) {
 
 ## Arguments and missing objects
 
-The page for a single pet uses the field `pet(id: ID!): Pet` of the schema:
+The profile uses the schema field `pet(id: ID!): Pet`. This example leaves out the [profile layout](https://github.com/isographlabs/isograph/blob/i2/demos/pets/src/PetPage.tsx).
 
 ```tsx title="demos/pets/src/PetPage.tsx"
 export const PetPage = iso(`
@@ -177,7 +177,7 @@ In the schema, the type of this field is `Pet` without a `!`, so the server can 
 
 ## Load more after a click
 
-The button on this page loads the pet's details and shows whether the viewer owns the pet. The component counts all the check-ins because `Option.None` omits the limit.
+On the profile, `Show more` loads the pet’s owners and the signed-in viewer in one query. The component compares the viewer’s ID with each owner’s ID. It also counts all check-ins because `Option.None` omits the limit.
 
 ```tsx title="demos/pets/src/PetDetails.tsx"
 export const PetDetails = iso(`
@@ -195,7 +195,7 @@ export const PetDetails = iso(`
 `)(({ data }) => {
 ```
 
-If `PetPage` selected `PetDetails` directly, all of this would be in the query of the page. Because of the `fn` in `loadDetails: fn() => PetDetails`, the page loads without the details, and the component receives a function. It passes this function to a component with the button:
+The [`Pet.root` field](https://github.com/isographlabs/isograph/blob/i2/demos/pets/src/petRoot.ts) returns the app’s `Root`, so `PetDetails` can select `viewer` alongside fields on the pet. The nested `fn` in `loadDetails: fn() => PetDetails` defers both selections until the click. `ShowMore` keeps the resulting component and runs its cleanup when it unmounts.
 
 ```tsx title="demos/pets/src/ShowMore.tsx"
 export function ShowMore({
@@ -238,7 +238,7 @@ query ($id: ID!, $v0: Int, $v1: Int!) {
 }
 ```
 
-For this to work, your schema needs a field such as `node(id: ID!): Node`, and the type of the object has to implement `Node`. [Loading on demand](../loadable-fields.md) has more about `fn` in a selection set, and about the hook that `ShowMore` uses to keep the result.
+The plugin uses `node(id: $id)` to find the pet again. This lookup requires [a compatible `node` field](./graphql-reference.md#nested-fn) and a pet type that implements `Node`. The query asks for `viewer` directly on the query root. [Loading on demand](../loadable-fields.md) explains how the nested `fn` and the hook work together.
 
 ## Loading and errors
 
@@ -256,7 +256,7 @@ Field `Pet.taglin` is not defined.
 
 ## What does not work yet
 
-The plugin only makes queries. It has no mutations and no subscriptions. Each call loads its own data. If each of the 100 pets in a list loads its own details, the app sends 100 requests. A response that contains `errors` counts as failed, even if most of its data is there.
+The plugin only makes queries. It has no mutations and no subscriptions. Each call loads its own data. If each of the 100 pets in a list loads its own details, the app sends 100 requests. A response with a non-null `errors` member counts as failed, even if most of its data is there.
 
 You can't select every field yet. Enums, custom scalars, interfaces, unions and objects without an `id` are missing, and so are arguments that are enums or input objects. The compiler reports an error if you try.
 
