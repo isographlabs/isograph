@@ -553,7 +553,8 @@ pub struct Field {
     /// `IsoType`. `FieldType::Opaque(())` is a `_`, a part of the value whose
     /// type TypeScript takes from the function, as in `to Async<Result<_>>`.
     /// `None` is a field without `to`. Its type is `_`, so its value is what
-    /// the function returns.
+    /// the function returns. `Cell<Owner>` says that the value is a cell of an
+    /// `Owner`. A selection then selects from the `Owner` in the cell.
     pub target: Option<FieldType<()>>,
     /// `Disposable` is `@disposable` in a `field` literal. The function then
     /// returns a pair of the value and a cleanup.

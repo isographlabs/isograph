@@ -5,7 +5,7 @@ import { latestRecord, loaded } from '../../data-layer/latestRecord';
 import { log } from '../../log';
 
 export const Biography = iso(`
-  field President.Biography to Async<Result<_>> @description(
+  field President.Biography to Cell<Async<Result<_>>> @description(
     "The code of the panel is loaded when the field is constructed."
   )
 `)(({ self }) => {

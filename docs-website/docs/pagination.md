@@ -46,7 +46,7 @@ export const petsConnection = iso(`
   field Root.petsConnection(
     first: Number
     after: Option<Cursor>
-  ) to Async<Result<Connection<Pet>>> @disposable
+  ) to Cell<Async<Result<Connection<Pet>>>> @disposable
 `)(({ parameters: { first, after } }) => {
   const query = new URLSearchParams({ first: String(first) });
   if (after.value != null) {
@@ -59,7 +59,7 @@ export const petsConnection = iso(`
 });
 ```
 
-The type after `to` says that a page can still be loading and that its request can fail. `Async` and `Result` are [built-in enums](./fields.md). [Fetching data](./external-data-sources.md) contains `request`.
+The type after `to` says that the value is a cell, that a page can still be loading and that its request can fail. `Cell`, `Async` and `Result` are [built-in types](./fields.md). [Fetching data](./external-data-sources.md) contains `request`.
 
 The value of this field is a cell, which holds `Async.Pending` until the request has succeeded or failed. Two functions create it. They are not part of the Isograph packages, so copy them:
 
@@ -277,7 +277,7 @@ The [timeline of the demo](https://github.com/isographlabs/isograph/blob/i2/demo
 
 ## With skip and limit
 
-The function that loads a page takes the number of items to skip and the number of items to return, in this order. The field leads to an `Async<Result<Array<Pet>>>`:
+The function that loads a page takes the number of items to skip and the number of items to return, in this order. The field has the type `Cell<Async<Result<Array<Pet>>>>`:
 
 ```ts title="src/data/petsAfter.ts"
 import { iso } from '../__isograph/iso';
@@ -289,7 +289,7 @@ export const petsAfter = iso(`
   field Root.petsAfter(
     skip: Number
     limit: Number
-  ) to Async<Result<Array<Pet>>> @disposable
+  ) to Cell<Async<Result<Array<Pet>>>> @disposable
 `)(({ parameters: { skip, limit } }) => {
   const [wrapper, cancel] = request<ReadonlyArray<Pet>>(
     `/api/pets?skip=${skip}&limit=${limit}`,

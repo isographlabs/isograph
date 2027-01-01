@@ -62,14 +62,14 @@ export const funFact = iso(`
 `)(({ parameters: { cache }, self }) =>
   logLifetime(`President(${self}).funFact`, () => {
     const [wrapper, cancel] = cache.fetch<string>(`/fun-fact?id=${self}`);
-    return [applyDirectly(loaded(wrapper)), cancel];
+    return [latestRecord(loaded(wrapper)), cancel];
   }),
 );
 
 export const birthplace = iso(`
   field President.birthplace(
     cache: ResponseCache @global
-  ) to Async<Result<String>> @disposable @description(
+  ) to Cell<Async<Result<String>>> @disposable @description(
     "Each construction sends its own request, unless the fetch cache is on."
   )
 `)(({ parameters: { cache }, self }) =>
@@ -82,7 +82,7 @@ export const birthplace = iso(`
 export const facts = iso(`
   field President.facts(
     cache: ResponseCache @global
-  ) to Async<Result<Facts>> @disposable @description(
+  ) to Cell<Async<Result<Facts>>> @disposable @description(
     "One request returns the birthplace and the fun fact."
   )
 `)(({ parameters: { cache }, self }) =>
@@ -123,7 +123,7 @@ export const luckyNumber = iso(`
 export const fetchPresidentWithId = iso(`
   field PresidentId.fetch(
     cache: ResponseCache @global
-  ) to Async<Result<President>> @disposable @description(
+  ) to Cell<Async<Result<President>>> @disposable @description(
     "One request returns the president and his terms."
   )
 `)(({ parameters: { cache }, self }) =>
@@ -134,7 +134,7 @@ export const fetchPresidentWithId = iso(`
 );
 
 export const fetchPresident = iso(`
-  field PresidentRef.fetch to Async<Result<President>> @description(
+  field PresidentRef.fetch to Cell<Async<Result<President>>> @description(
     "Only an ID sends a request. A record is there at once."
   ) => {
     when Id {
@@ -154,7 +154,7 @@ export const fetchPresident = iso(`
 export const fetchTermWithId = iso(`
   field TermId.fetch(
     cache: ResponseCache @global
-  ) to Async<Result<Term>> @disposable @description(
+  ) to Cell<Async<Result<Term>>> @disposable @description(
     "The result is Err if no term has the ID, such as 38."
   )
 `)(({ parameters: { cache }, self }) =>
@@ -177,7 +177,7 @@ export const fetchTermWithId = iso(`
 );
 
 export const fetchTerm = iso(`
-  field TermRef.fetch to Async<Result<Term>> @description(
+  field TermRef.fetch to Cell<Async<Result<Term>>> @description(
     "Only an ID sends a request. A record is there at once."
   ) => {
     when Id {
@@ -198,7 +198,7 @@ export const presidents = iso(`
   field Root.presidents(
     ids: Array<PresidentId>
     cache: ResponseCache @global
-  ) to Async<Result<PresidentList>> @disposable @description(
+  ) to Cell<Async<Result<PresidentList>>> @disposable @description(
     "The endpoint returns everyone, and only the presidents with these IDs stay."
   )
 `)(({ parameters: { ids, cache } }) =>
@@ -225,7 +225,7 @@ export const presidentsConnection = iso(`
     first: Number
     after: Option<Cursor>
     cache: ResponseCache @global
-  ) to Async<Result<Connection<Term>>> @disposable @description(
+  ) to Cell<Async<Result<Connection<Term>>>> @disposable @description(
     "The terms after the cursor. None starts with Washington."
   )
 `)(({ parameters: { first, after, cache } }) =>
@@ -243,7 +243,7 @@ export const term = iso(`
   field Root.term(
     termId: TermId
     cache: ResponseCache @global
-  ) to Async<Result<Option<Term>>> @disposable @description(
+  ) to Cell<Async<Result<Option<Term>>>> @disposable @description(
     "The demo ends with Nixon (37). Looking up 38 returns None."
   )
 `)(({ parameters: { termId, cache } }) =>
@@ -258,7 +258,7 @@ export const neighbor = iso(`
     termId: TermId @description("The term whose neighbor is returned.")
     side: Neighbor
     cache: ResponseCache @global
-  ) to Async<Result<Option<Term>>> @disposable @description(
+  ) to Cell<Async<Result<Option<Term>>>> @disposable @description(
     "The demo returns None before Washington and after Nixon."
   )
 `)(({ parameters: { termId, side, cache } }) =>
@@ -275,7 +275,7 @@ export const neighbor = iso(`
 export const predecessor = iso(`
   field Term.predecessor(
     cache: ResponseCache @global
-  ) to Async<Result<Option<Term>>> @disposable @description(
+  ) to Cell<Async<Result<Option<Term>>>> @disposable @description(
     "Washington has no predecessor, so the lookup returns None."
   )
 `)(({ parameters: { cache }, self }) =>

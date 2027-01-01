@@ -6,7 +6,6 @@ import type {
   IdentityWithInput,
   MatchesExactString,
   MatchesWhitespaceAndString,
-  ReadonlyCell,
 } from '@isograph/runtime';
 import type { Name__asString__param } from './entities/Name/fields/asString/param_type';
 import type { President__Biography__param } from './entities/President/fields/Biography/param_type';
@@ -60,7 +59,7 @@ import type {
   Term,
 } from './types';
 
-type Type0__Result = Async<Result<string>>;
+type Type0__Result = ItemCleanupPair<ConstructedField<Async<Result<string>>>>;
 type Type1__President = ConstructedField<Async<Result<President>>>;
 type Type2__Term = ItemCleanupPair<
   ConstructedField<Async<Result<Option<Term>>>>
@@ -113,11 +112,9 @@ export function iso<$T>(
 ): IdentityWithInput<President__ZoomablePortrait__param>;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field President.birthplace', $T>,
-): <
-  F extends (
-    input: President__birthplace__param,
-  ) => ItemCleanupPair<ConstructedField<Type0__Result>>,
->(field: F) => F;
+): <F extends (input: President__birthplace__param) => Type0__Result>(
+  field: F,
+) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field President.facts', $T>,
 ): <
@@ -127,11 +124,9 @@ export function iso<$T>(
 >(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field President.funFact', $T>,
-): <
-  F extends (
-    input: President__funFact__param,
-  ) => ItemCleanupPair<ConstructedField<ReadonlyCell<Type0__Result>>>,
->(field: F) => F;
+): <F extends (input: President__funFact__param) => Type0__Result>(
+  field: F,
+) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field President.isFavorite', $T>,
 ): IdentityWithInput<President__isFavorite__param>;

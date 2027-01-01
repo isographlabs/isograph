@@ -140,7 +140,7 @@ What `self` is depends on the type of the record:
 
 ### Fields with `to`
 
-`to String` states the type that the field leads to. A selection of the field can then select from that type, as in `pickupTime { weekday }`. Without braces, the selection reads the whole value.
+`to String` states the type that the field leads to. A selection of the field can then select from that type, as in `pickupTime { weekday }`. Without braces, the selection reads the whole value. `Cell<T>` in this type says that the value is a cell. In a field with `to Cell<Pet>`, the braces select from the pet in the cell, and the function returns `latestRecord(cell)`, which [Pagination](./pagination.md#the-field) contains.
 
 The function of a field with `to`, except for `to _`, returns two functions, which tell Isograph how to construct what is selected under it. For a value that you already have, `applyDirectly(value)` returns both. [Fetching data](./external-data-sources.md) shows a field whose value arrives later, and a field that leads to a list.
 
@@ -173,7 +173,7 @@ A selection cannot have braces after such a field, because Isograph does not kno
 
 ### `_` in the type after `to`
 
-`_` is the part of a value whose type only TypeScript knows. It can stand alone after `to` or as a type argument. `to _` means the same as no `to`. `to Async<Result<_>>` says that the value arrives later and that loading it can fail. This field loads the code of a component:
+`_` is the part of a value whose type only TypeScript knows. It can stand alone after `to` or as a type argument. `to _` means the same as no `to`. `to Cell<Async<Result<_>>>` says that the value is a cell, that its content arrives later and that loading it can fail. This field loads the code of a component:
 
 ```ts title="src/pets/careGuide.ts"
 import { wrapPromise } from '@isograph/runtime';
@@ -181,14 +181,14 @@ import { iso } from '../__isograph/iso';
 import { latestRecord, loaded } from '../data/latestRecord';
 
 export const careGuide = iso(`
-  field Pet.careGuide to Async<Result<_>>
+  field Pet.careGuide to Cell<Async<Result<_>>>
 `)(() => {
   const guide = import('./CareGuide').then((module) => module.CareGuide);
   return latestRecord(loaded(wrapPromise(guide)));
 });
 ```
 
-[Pagination](./pagination.md#the-field) contains `loaded` and `latestRecord`. They return an `Async` with a `Result` in it, as the type after `to` says. TypeScript takes the type in place of the `_` from the function, so a component that selects `careGuide` gets the type of `CareGuide`. You can't select anything on a `_`, and `_` can't stand in any other type, such as the type of a parameter.
+[Pagination](./pagination.md#the-field) contains `loaded` and `latestRecord`. With them, the value of the field is a cell of an `Async` with a `Result` in it, as the type after `to` says. TypeScript takes the type in place of the `_` from the function, so a component that selects `careGuide` gets the type of `CareGuide`. You can't select anything on a `_`, and `_` can't stand in any other type, such as the type of a parameter.
 
 ### Fields with a cleanup
 

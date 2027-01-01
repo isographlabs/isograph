@@ -5,7 +5,6 @@ export const tags = iso(`field Pet.tags to Async<Result<Array<Option<String>>>>`
 export const funFact = iso(`field Pet.funFact to Cell<Async<Result<String>>>`)(() => null);
 export const counter = iso(`field Pet.counter to Cell<Cell<String>>`)(() => null);
 export const friend = iso(`field Pet.friend to Cell<Pet>`)(() => null);
-export const current = iso(`field<T> Cell<T>.current to Async<T>`)(() => null);
 
 export const bothNames = iso(`field Pet.bothNames => Async(*await) Result(*catch) { *catch *await name }`)(() => null);
 export const noEntry = iso(`field Pet.noEntry => Async(*await) { name }`)(() => null);
@@ -16,7 +15,7 @@ export const nearerStar = iso(`field Pet.nearerStar => Async(*await) { details: 
 export const namesInsideTheNestedFn = iso(`field Pet.namesInsideTheNestedFn => { load: fn() => Async(*await) { *await name } }`)(() => null);
 export const noEntryForTheList = iso(`field Pet.noEntryForTheList => Async(*await) Result(*catch) Option(*nonNull) { *nonNull *catch *await tags }`)(() => null);
 export const cellFirst = iso(`field Pet.cellFirst => Cell* Async(*await) Result* { *await funFact }`)(() => null);
-export const cellOfTheFieldAround = iso(`field Pet.cellOfTheFieldAround => Cell* Async(*await) { friend { *await current } }`)(() => null);
+export const cellOfTheFieldAround = iso(`field Pet.cellOfTheFieldAround => Cell* Async(*await) { friend { *await nickname } }`)(() => null);
 export const unknownName = iso(`field Pet.unknownName => Async(*await) { *catch name }`)(() => null);
 export const nameFromOutsideOfTheNestedFn = iso(`field Pet.nameFromOutsideOfTheNestedFn => Async(*await) { load: fn() => { *await name } }`)(() => null);
 export const noLayerIsLeft = iso(`field Pet.noLayerIsLeft => Async(*await) Result(*catch) { *catch *catch *await name }`)(() => null);
@@ -27,4 +26,4 @@ export const entryInsideACell = iso(`field Pet.entryInsideACell => Async(*await)
 export const cellAfterTheType = iso(`field Pet.cellAfterTheType => Async(*await) Cell* { *await funFact }`)(() => null);
 export const starInsideACell = iso(`field Pet.starInsideACell => Async* { funFact }`)(() => null);
 export const cellInsideACell = iso(`field Pet.cellInsideACell => Cell(*live) { *live *_ counter }`)(() => null);
-export const insideTheCellOfTheFieldAround = iso(`field Pet.insideTheCellOfTheFieldAround => Async(*await) { friend { *await current } }`)(() => null);
+export const insideTheCellOfTheFieldAround = iso(`field Pet.insideTheCellOfTheFieldAround => Async(*await) { friend { *await nickname } }`)(() => null);

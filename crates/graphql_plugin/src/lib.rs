@@ -8,7 +8,7 @@ use common_lang_types::{
 use graphql_schema_parser::ParsedSchema;
 use intern::Lookup;
 use intern::string_key::Intern;
-use iso_types::{ARRAY, BOOLEAN, EntityType, NUMBER, ROOT, STRING, option_type};
+use iso_types::{ARRAY, BOOLEAN, CELL, EntityType, NUMBER, ROOT, STRING, option_type};
 use isograph_compiler::{
     Addition, ArgumentValue, ClientId, CompilationProfile, Entity, EntityBody, Field, FieldOwner,
     FieldParameter, FieldType, IsoType, IsographDb, LoadablePlanKey, Member, ParameterSource,
@@ -418,7 +418,8 @@ fn entity_type(name: EntityName, arguments: Vec<IsoType>) -> IsoType {
 
 fn async_result_type(type_: IsoType) -> IsoType {
     let result = entity_type("Result".intern().to(), type_.wrap_vec());
-    entity_type("Async".intern().to(), result.wrap_vec())
+    let async_result = entity_type("Async".intern().to(), result.wrap_vec());
+    entity_type(*CELL, async_result.wrap_vec())
 }
 
 fn object_of_entity<TProfile: CompilationProfile>(
@@ -733,10 +734,10 @@ export const Root$version = readField('Query', 'version', (value) => value as st
             [
                 (
                     "friend",
-                    "Async<Result<Option<Pet>>>".to_owned().wrap_some()
+                    "Cell<Async<Result<Option<Pet>>>>".to_owned().wrap_some()
                 ),
                 ("friends", "Pet".to_owned().wrap_some()),
-                ("name", "Async<Result<String>>".to_owned().wrap_some()),
+                ("name", "Cell<Async<Result<String>>>".to_owned().wrap_some()),
             ]
         );
     }

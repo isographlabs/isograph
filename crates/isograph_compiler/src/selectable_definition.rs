@@ -716,11 +716,10 @@ pub fn field_target<TProfile: CompilationProfile>(
         Ok(SelectableFunction::SelectListMember) => {
             only_type_argument(target).ok_or_else(invalid_type)
         }
-        Ok(
-            SelectableFunction::Attached
-            | SelectableFunction::SelectMember
-            | SelectableFunction::Plugin(_),
-        ) => target.wrap_ok(),
+        Ok(SelectableFunction::SelectMember) => target.wrap_ok(),
+        Ok(SelectableFunction::Attached | SelectableFunction::Plugin(_)) => {
+            target.inside_cells().wrap_ok()
+        }
         Err(error) => error.clone().wrap_err(),
     };
     record.cloned().wrap_some()

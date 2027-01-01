@@ -1,4 +1,4 @@
-isograph.config.json:1:55: The plugin `graphql` gives the field `Root.count` the target `Async<Result<Number>>`. Wrong number of type arguments: `Result` takes 0, and this type passes 1.
+isograph.config.json:1:55: The plugin `graphql` gives the field `Root.count` the target `Cell<Async<Result<Number>>>`. Wrong number of type arguments: `Result` takes 0, and this type passes 1.
 { "source_files": ["src/**"], "plugins": { "graphql": { "schema": "schema.graphql" } } }
                                                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 

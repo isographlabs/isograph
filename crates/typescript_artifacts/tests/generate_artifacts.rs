@@ -618,6 +618,33 @@ fn target_and_disposability_decide_what_the_overload_of_a_field_returns() {
 }
 
 #[test]
+fn a_cell_at_the_outside_of_a_target_is_not_in_the_constructed_field() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Pet = iso(`entity Pet`)<null>();
+            export const Kennel = iso(`entity Kennel`)<null>();
+            export const name = iso(`field Pet.name`)(() => null);
+            export const favoritePet = iso(`field Root.favoritePet to Cell<Pet>`)(() => null);
+            export const weight = iso(`field Kennel.weight to Option<Cell<Number>>`)(() => null);
+            export const HomePage = iso(`field Root.HomePage => { favoritePet { name } }`)(() => null);
+        ",
+    )]);
+    let iso = text_at(artifacts.as_slice(), "iso.ts");
+    let found = without_whitespace(iso);
+    for text in [
+        "ReadonlyCell, } from '@isograph/runtime';",
+        "=> ConstructedField<never extends T ? Pet : never>",
+        "=> ConstructedField<Option<ReadonlyCell<number>>>",
+    ] {
+        assert!(
+            found.contains(without_whitespace(text).as_str()),
+            "{text}\n{iso}"
+        );
+    }
+}
+
+#[test]
 fn the_overload_of_a_field_with_an_opaque_type_takes_any_type_at_its_place() {
     let artifacts = generated(&[(HOME_PAGE, OPAQUE_TYPES)]);
     let iso = without_whitespace(text_at(artifacts.as_slice(), "iso.ts"));

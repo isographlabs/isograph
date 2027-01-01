@@ -126,7 +126,7 @@ export const HomePage = iso(`
 `)(({ data }) => {
 ```
 
-The type of `pet("pet-1")` is `Async<Result<Option<Pet>>>`. [`match`](../match.md) handles one enum at a time and says what to select in each case: `PetCard` if there is a pet, and nothing otherwise.
+The type of `pet("pet-1")` is `Cell<Async<Result<Option<Pet>>>>`, a cell with three enums in it. [`match`](../match.md) handles one enum at a time and says what to select in each case: `PetCard` if there is a pet, and nothing otherwise.
 
 `HomePage` is a field on `Root`, the type where every page starts. `Root` has the fields of your `Query` type, such as `pet`.
 

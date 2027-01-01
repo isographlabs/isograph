@@ -8,6 +8,8 @@ use crate::EntityName;
 
 pub static ARRAY: LazyLock<EntityName> =
     LazyLock::new(|| OpaqueBuiltIn::Array.into_str().intern().to());
+pub static CELL: LazyLock<EntityName> =
+    LazyLock::new(|| OpaqueBuiltIn::Cell.into_str().intern().to());
 pub static ROOT: LazyLock<EntityName> =
     LazyLock::new(|| OpaqueBuiltIn::Root.into_str().intern().to());
 

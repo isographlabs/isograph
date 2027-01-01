@@ -6,7 +6,7 @@ use intern::string_key::Intern;
 use prelude::Postfix;
 
 use crate::{
-    EntityName, OPTION, ROOT, SOURCE_POSITION, STRING, SelectableKey, TypeParameterName, UNIT,
+    CELL, EntityName, OPTION, ROOT, SOURCE_POSITION, STRING, SelectableKey, TypeParameterName, UNIT,
 };
 
 /// A type everywhere except after `to`, such as the type of a parameter or of a
@@ -232,6 +232,17 @@ impl FieldType {
         match self {
             Self::Entity(entity) => entity.name().wrap_some(),
             Self::Parameter(_) | Self::Opaque(_) => None,
+        }
+    }
+
+    /// The type inside the `Cell` layers at the outside, such as
+    /// `Option<Cell<Pet>>` for `Cell<Cell<Option<Cell<Pet>>>>`.
+    pub fn inside_cells(&self) -> &Self {
+        match self {
+            Self::Entity(entity) if entity.name == *CELL => {
+                entity.arguments.first().map_or(self, Self::inside_cells)
+            }
+            Self::Entity(_) | Self::Parameter(_) | Self::Opaque(_) => self,
         }
     }
 

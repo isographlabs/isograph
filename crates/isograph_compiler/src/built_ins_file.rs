@@ -61,7 +61,7 @@ pub(crate) fn is_in_sources_folder(path: &Path) -> bool {
 mod tests {
     use indexmap::set::Slice;
     use intern::string_key::Intern;
-    use iso_types::{ARRAY, BOOLEAN, NUMBER, OPTION, ROOT, SOURCE_POSITION, STRING, UNIT};
+    use iso_types::{ARRAY, BOOLEAN, CELL, NUMBER, OPTION, ROOT, SOURCE_POSITION, STRING, UNIT};
     use isograph_parser::{
         LineEnding, ParsedIsoLiteral, StandaloneItem, format_standalone_declaration,
         parse_iso_literal, standalone_items,
@@ -108,6 +108,7 @@ mod tests {
             assert_eq!(parameter_count(name), 0.wrap_some(), "{name}");
         }
         assert_eq!(parameter_count(*ARRAY), 1.wrap_some());
+        assert_eq!(parameter_count(*CELL), 1.wrap_some());
         assert_eq!(parameter_count(OPTION.intern().to()), 1.wrap_some());
     }
 

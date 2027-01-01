@@ -43,7 +43,7 @@ Names do not change. A type of the schema with the name of a type that Isograph 
 
 The type of a field in the schema decides how a literal selects the field and which TypeScript type its value has.
 
-The type of each field in iso is `Async<Result<T>>`, where `T` is the type from the lists below. `Async` says whether the response is there, and `Result` says whether the request failed. For example, `name: String!` is `field Pet.name to Async<Result<String>>`. The exception is [a list of objects](#objects).
+The type of each field in iso is `Cell<Async<Result<T>>>`, where `T` is the type from the lists below. `Cell` says that [the value is a cell](#reading-a-value), `Async` says whether the response is there, and `Result` says whether the request failed. For example, `name: String!` is `field Pet.name to Cell<Async<Result<String>>>`. The exception is [a list of objects](#objects).
 
 ### Scalars
 
@@ -79,7 +79,7 @@ type Option<T> =
 
 `T` is an object type with the field `id: ID!`. The plugin supports three forms.
 
-- `T!`, as in `viewer: Person!`. The type in iso is `Async<Result<Person>>`, and [`match`](../match.md) selects the fields of the object:
+- `T!`, as in `viewer: Person!`. The type in iso is `Cell<Async<Result<Person>>>`, and [`match`](../match.md) selects the fields of the object:
 
   ```text
   match viewer {
@@ -91,12 +91,12 @@ type Option<T> =
   }
   ```
 
-- `T`, as in `pet(id: ID!): Pet`. The type in iso is `Async<Result<Option<Pet>>>`. The arm `Ok` has one more `match`: `Ok => match { None => {}, Some => { PetCard } }`.
+- `T`, as in `pet(id: ID!): Pet`. The type in iso is `Cell<Async<Result<Option<Pet>>>>`. The arm `Ok` has one more `match`: `Ok => match { None => {}, Some => { PetCard } }`.
 - `[T!]!`, as in `potentialBestFriends: [Pet!]!`. The type in iso is `Pet`, and the selection applies to each object: `potentialBestFriends { id, PetCard }`. The selection has no `match`, but the value of the field is an `Async<Result<ReadonlyArray<…>>>` with one object for each pet, so the component checks each `kind` as for the other fields.
 
 The value of a `match` has the same keys `kind` and `value`. In the `value` is what the arm selects, which is `{}` for an arm without selections. [`when`](../match.md) works too.
 
-Without a selection set, the value is the record itself. `viewer` is an `Async<Result<Person>>`, where the type `Person` from `__isograph/types` has only the key `id`.
+Without a selection set, the cell holds the record itself. `viewer` is a cell of an `Async<Result<Person>>`, where the type `Person` from `__isograph/types` has only the key `id`.
 
 ### `id`
 
@@ -299,7 +299,7 @@ The extensions for [VS Code](../development-workflow.md#the-vs-code-extension) a
 - Hover on a field shows its parameters, its description and the descriptions of its arguments. The parameter `graphqlStore` is in each field, and a selection does not pass it:
 
 ```text
-field Pet.tagline(graphqlStore: GraphQLStore @global) to Async<Result<String>>
+field Pet.tagline(graphqlStore: GraphQLStore @global) to Cell<Async<Result<String>>>
 
 If your pet was a superhero
 ```
@@ -323,7 +323,7 @@ If your pet was a superhero
 
 - `Expected colon (':'), found closing brace ('}').` and similar messages are syntax errors. The plugin reports the first one in each definition. The type with the error is then missing, so each selection that uses it has an error too. Correct the schema first.
 - ``Entity `Result` is defined more than once. The earlier definition is in the plugin `graphql`.`` An object type of the schema has the name of a built-in type, and the error is in `built_ins.iso`. The type needs another name in the schema. If the error is at a type that the project declares, rename that type.
-- ``The plugin `graphql` gives the field `Root.count` the target `Async<Result<Number>>`. Wrong number of type arguments: `Result` takes 0, and this type passes 1.`` An object type of the schema is called `Result` or `Async`, and a literal selects a field of the schema. The error is at the plugin in `isograph.config.json`, beside the previous one. The type needs another name in the schema.
+- ``The plugin `graphql` gives the field `Root.count` the target `Cell<Async<Result<Number>>>`. Wrong number of type arguments: `Result` takes 0, and this type passes 1.`` An object type of the schema is called `Result` or `Async`, and a literal selects a field of the schema. The error is at the plugin in `isograph.config.json`, beside the previous one. The type needs another name in the schema.
 
 ### In an `iso` literal
 

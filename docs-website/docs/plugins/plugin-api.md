@@ -1246,7 +1246,7 @@ impl<TArgument> EntityType<TArgument> {
 
 `Entity` is a type such as `Flags` or `Option<Pet>`, and `Parameter` is a type parameter such as `T`. `EntityType::new` accepts any number of arguments. If the number is wrong, the compiler reports it later, at the config.
 
-For built-in types, `isograph_compiler` exports `root_type()` and `string_type()`, and `iso_types` has `unit_type()` and `option_type(value)`. `isograph_compiler` also exports the names of the built-in types. `STRING`, `NUMBER` and `BOOLEAN` are texts, and `*ARRAY` is an `EntityName`:
+For built-in types, `isograph_compiler` exports `root_type()` and `string_type()`, and `iso_types` has `unit_type()` and `option_type(value)`. `isograph_compiler` also exports the names of the built-in types. `STRING`, `NUMBER` and `BOOLEAN` are texts, and `*ARRAY` and `*CELL` are `EntityName`s:
 
 ```rust
 let boolean = IsoType::Entity(EntityType::new(BOOLEAN.intern().to(), Vec::new()));
@@ -1456,7 +1456,8 @@ pub struct Field {
     /// `IsoType`. `FieldType::Opaque(())` is a `_`, a part of the value whose
     /// type TypeScript takes from the function, as in `to Async<Result<_>>`.
     /// `None` is a field without `to`. Its type is `_`, so its value is what
-    /// the function returns.
+    /// the function returns. `Cell<Owner>` says that the value is a cell of an
+    /// `Owner`. A selection then selects from the `Owner` in the cell.
     pub target: Option<FieldType<()>>,
     /// `Disposable` is `@disposable` in a `field` literal. The function then
     /// returns a pair of the value and a cleanup.

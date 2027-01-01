@@ -85,7 +85,7 @@ pub use iso_literals::{
 };
 use iso_literals::{errors_around_iso_literals_in_file, iso_literal, iso_literal_start};
 pub use iso_types::{
-    ARRAY, BOOLEAN, FieldOwner, FieldType, IsoType, NUMBER, ParentKey, ParentKeyKind, STRING,
+    ARRAY, BOOLEAN, CELL, FieldOwner, FieldType, IsoType, NUMBER, ParentKey, ParentKeyKind, STRING,
     SelectableKey, root_type, string_type,
 };
 pub use iso_value_check::ConstructorShape;

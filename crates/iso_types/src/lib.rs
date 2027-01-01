@@ -11,7 +11,7 @@ pub use names::{
 };
 
 pub use built_in::{
-    ARRAY, BOOLEAN, NUMBER, OPTION, OpaqueBuiltIn, ROOT, SOURCE_POSITION, STRING, UNIT,
+    ARRAY, BOOLEAN, CELL, NUMBER, OPTION, OpaqueBuiltIn, ROOT, SOURCE_POSITION, STRING, UNIT,
 };
 pub use iso_type::{
     EntityHead, EntityType, FieldType, IsoType, OpaqueType, TypeArgumentCountError, option_type,

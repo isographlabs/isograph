@@ -72,6 +72,7 @@ The function is not a component. Do not call hooks in it.
 ### With `to`
 
 - `to Pet` means that other literals can select from the pet.
+- `to Cell<Pet>` means that the value is a cell, and that other literals can select from the pet in it. The function returns `latestRecord(cell)` from [Pagination](./pagination.md#the-field).
 - If the function has the record already, it returns `applyDirectly(record)`.
 - If the record arrives later, or if there are several records, the function returns an object with `mergedSelectionSet` and `readerSelectionSet`. Use the functions `promisedRecord` and `promisedRecords` from [Fetching data](./external-data-sources.md#a-field-that-leads-to-a-record).
 
