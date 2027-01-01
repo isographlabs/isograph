@@ -26,10 +26,11 @@ flowchart TB
     n$President.BiographySection$0("<b>President.Biography</b> to <b>Cell#lt;Async#lt;Result#lt;_>>></b>"):::field
   end
   subgraph n$President.NameplateControls["field <b>President.NameplateControls</b>"]
-    n$President.NameplateControls$0("<b>President.isFavorite</b>"):::field
+    n$President.NameplateControls$0("<b>President.isFavorite</b> to <b>Cell#lt;Boolean></b>"):::field
+    n$President.NameplateControls$1("<b>President.toggleFavorite</b>"):::field
   end
   subgraph n$President.Portrait["field <b>President.Portrait</b>"]
-    n$President.Portrait$0("<b>President.isFavorite</b>"):::field
+    n$President.Portrait$0("<b>President.isFavorite</b> to <b>Cell#lt;Boolean></b>"):::field
     n$President.Portrait$1("<b>President.name</b> to <b>Name</b>"):::field
     n$President.Portrait$2("portrait"):::nestedFn
     n$President.Portrait$2$0("<b>President.portraitCredit</b> to <b>String</b>"):::field

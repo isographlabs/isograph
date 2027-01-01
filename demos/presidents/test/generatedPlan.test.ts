@@ -10,7 +10,12 @@ vi.mock('../src/application/pages/TimelinePage', () => ({
   TimelinePage: ({ data }: Root__TimelinePage__param) => data,
 }));
 // This module needs `window`.
-vi.mock('../src/favorites', () => ({ favorite: () => null }));
+vi.mock('../src/favorites', () => ({
+  favorite: () => ({
+    getUnsafe: () => 'false',
+    subscribe: () => ['false', () => {}],
+  }),
+}));
 
 test('the generated plan of the timeline loads two pages of the same size', async ({
   onTestFinished,

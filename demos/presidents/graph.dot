@@ -21,12 +21,13 @@ digraph {
   }
   subgraph "cluster President.NameplateControls" {
     graph [label=<field <B>President.NameplateControls</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
-    "President.NameplateControls$0" [label=<<B>President.isFavorite</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    {rank=same; "President.NameplateControls$0"}
+    "President.NameplateControls$0" [label=<<B>President.isFavorite</B> to <B>Cell&lt;Boolean&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "President.NameplateControls$1" [label=<<B>President.toggleFavorite</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    {rank=same; "President.NameplateControls$0"; "President.NameplateControls$1"}
   }
   subgraph "cluster President.Portrait" {
     graph [label=<field <B>President.Portrait</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
-    "President.Portrait$0" [label=<<B>President.isFavorite</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "President.Portrait$0" [label=<<B>President.isFavorite</B> to <B>Cell&lt;Boolean&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "President.Portrait$1" [label=<<B>President.name</B> to <B>Name</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "President.Portrait$2" [label=<portrait> color="#c9b3ec" fillcolor="#f1eafc"]
     "President.Portrait$2$0" [label=<<B>President.portraitCredit</B> to <B>String</B>> color="#a3d3bd" fillcolor="#e6f4ee"]

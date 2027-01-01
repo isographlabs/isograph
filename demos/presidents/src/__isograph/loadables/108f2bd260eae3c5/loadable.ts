@@ -43,6 +43,7 @@ import {
   birthplace as President__birthplace__resolver,
   funFact as President__funFact__resolver,
   isFavorite as President__isFavorite__resolver,
+  toggleFavorite as President__toggleFavorite__resolver,
   zoom as President__zoom__resolver,
   neighbor as Root__neighbor__resolver,
   term as Root__term__resolver,
@@ -1617,11 +1618,12 @@ let recordPlan22: NestedPlan | null = null;
 const getRecordPlan22 = (): NestedPlan => (recordPlan22 ??= {
   steps: [
     {
-      kind: 'ConstructOpaqueField',
-      field: President__isFavorite__resolver,
+      kind: 'ConstructField',
+      field: constructOnCellValue(President__isFavorite__resolver),
       selfKey: 'id',
       args: [],
       data: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -1759,11 +1761,12 @@ const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
       ],
     },
     {
-      kind: 'ConstructOpaqueField',
-      field: President__isFavorite__resolver,
+      kind: 'ConstructField',
+      field: constructOnCellValue(President__isFavorite__resolver),
       selfKey: 'id',
       args: [],
       data: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',
@@ -1878,6 +1881,13 @@ const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
+      field: President__toggleFavorite__resolver,
+      selfKey: 'id',
+      args: [],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
       field: President__NameplateControls__resolver,
       selfKey: 'id',
       args: [],
@@ -1885,6 +1895,10 @@ const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
         {
           alias: 'isFavorite' as SelectionName,
           valueIndex: 2 as ValueIndex,
+        },
+        {
+          alias: 'toggleFavorite' as SelectionName,
+          valueIndex: 13 as ValueIndex,
         },
       ],
     },
@@ -1904,7 +1918,7 @@ const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
       data: [
         {
           alias: 'loadFacts' as SelectionName,
-          valueIndex: 14 as ValueIndex,
+          valueIndex: 15 as ValueIndex,
         },
       ],
     },
@@ -1917,7 +1931,7 @@ const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
       },
       {
         alias: 'RevealFunFact' as SelectionName,
-        valueIndex: 15 as ValueIndex,
+        valueIndex: 16 as ValueIndex,
       },
       {
         alias: 'ZoomablePortrait' as SelectionName,
@@ -1931,7 +1945,7 @@ const getRecordPlan23 = (): NestedPlan => (recordPlan23 ??= {
     readFields([
       {
         alias: 'NameplateControls' as SelectionName,
-        valueIndex: 13 as ValueIndex,
+        valueIndex: 14 as ValueIndex,
       },
       {
         alias: 'name' as SelectionName,

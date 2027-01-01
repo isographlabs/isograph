@@ -7,17 +7,18 @@ export const NameplateControls = iso(`
     "Add or remove the medal on this president’s portraits."
   ) => {
     isFavorite
+    toggleFavorite
   }
 `)(({ data, self }) => {
   log('constructing', `President(${self}).NameplateControls`);
   return function NameplateControlsComponent() {
-    const favorite = useCell(data.isFavorite) === 'true';
+    const favorite = useCell(data.isFavorite);
     return (
       <button
         type="button"
         className="favorite-toggle"
         aria-pressed={favorite}
-        onClick={() => data.isFavorite.set(favorite ? 'false' : 'true')}
+        onClick={data.toggleFavorite}
       >
         <span aria-hidden="true" className="favorite-medal" /> Favorite
       </button>

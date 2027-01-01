@@ -83,25 +83,41 @@ export const createStoredCell = createLocalStorage();
 
 ```tsx title="src/pets/FavoriteButton.tsx"
 import { useCell } from '@isograph/react';
+import { applyDirectly, mapCell } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import { createStoredCell } from '../storage';
 
 export const isFavorite = iso(`
-  field Pet.isFavorite
-`)(({ self }) => createStoredCell(`favorite:${self}`, 'false'));
+  field Pet.isFavorite to Cell<Boolean>
+`)(({ self }) =>
+  applyDirectly(
+    mapCell(
+      createStoredCell(`favorite:${self}`, 'false'),
+      (stored) => stored === 'true',
+    ),
+  ),
+);
+
+export const toggleFavorite = iso(`
+  field Pet.toggleFavorite
+`)(({ self }) => {
+  const stored = createStoredCell(`favorite:${self}`, 'false');
+  return () => stored.set(stored.getUnsafe() === 'true' ? 'false' : 'true');
+});
 
 export const FavoriteButton = iso(`
   field Pet.FavoriteButton => {
     isFavorite
+    toggleFavorite
   }
 `)(({ data }) => {
   return function FavoriteButtonComponent() {
-    const favorite = useCell(data.isFavorite) === 'true';
+    const favorite = useCell(data.isFavorite);
     return (
       <button
         type="button"
         aria-pressed={favorite}
-        onClick={() => data.isFavorite.set(favorite ? 'false' : 'true')}
+        onClick={data.toggleFavorite}
       >
         Favorite
       </button>
@@ -110,7 +126,7 @@ export const FavoriteButton = iso(`
 });
 ```
 
-The second argument of `createStoredCell` is the value for a key that is not in the storage yet. Call `createLocalStorage` once in your app, because cells from two calls do not tell each other about a change in the same tab.
+The storage holds strings, so `isFavorite` has the type `Cell<Boolean>` and maps the stored string to a boolean with `mapCell`. `toggleFavorite` has no `to`, and its function returns a function that writes the stored cell. Both fields create the cell with the same key, so they share its value. The second argument of `createStoredCell` is the value for a key that is not in the storage yet. Call `createLocalStorage` once in your app, because cells from two calls do not tell each other about a change in the same tab.
 
 ## Outside React
 

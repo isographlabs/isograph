@@ -1383,11 +1383,12 @@ let recordPlan20: NestedPlan | null = null;
 const getRecordPlan20 = (): NestedPlan => (recordPlan20 ??= {
   steps: [
     {
-      kind: 'ConstructOpaqueField',
-      field: President__isFavorite__resolver,
+      kind: 'ConstructField',
+      field: constructOnCellValue(President__isFavorite__resolver),
       selfKey: 'id',
       args: [],
       data: null,
+      nested: wholeRecord,
     },
     {
       kind: 'ConstructField',

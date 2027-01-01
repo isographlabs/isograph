@@ -19,7 +19,7 @@ export const Portrait = iso(`
 `)(({ data }) => {
   log('constructing', `President(${data.name}).Portrait`);
   return function PortraitComponent({ width }: { readonly width: number }) {
-    const favorite = useCell(data.isFavorite) === 'true';
+    const favorite = useCell(data.isFavorite);
     // A browser paints a WebP that is still arriving from the top down. The
     // portrait stays hidden until the whole image has loaded.
     const [loaded, setLoaded] = useState(false);

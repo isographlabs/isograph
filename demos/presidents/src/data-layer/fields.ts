@@ -2,6 +2,7 @@ import {
   applyDirectly,
   brand,
   createCell,
+  mapCell,
   mapPromiseWrapper,
   wrapPromise,
   wrapResolvedValue,
@@ -22,12 +23,20 @@ import { favorite } from '../favorites';
 import { loaded } from './latestRecord';
 
 export const isFavorite = iso(`
-  field President.isFavorite @description(
+  field President.isFavorite to Cell<Boolean> @description(
     "Both terms of the same president share one favorite."
   )
 `)(({ self }) => {
   log('constructing', `President(${self}).isFavorite`);
-  return favorite(self);
+  return applyDirectly(mapCell(favorite(self), (stored) => stored === 'true'));
+});
+
+export const toggleFavorite = iso(`
+  field President.toggleFavorite
+`)(({ self }) => {
+  log('constructing', `President(${self}).toggleFavorite`);
+  const stored = favorite(self);
+  return () => stored.set(stored.getUnsafe() === 'true' ? 'false' : 'true');
 });
 
 export const zoomLevels = [1, 1.5, 2, 2.5, 3] as const;

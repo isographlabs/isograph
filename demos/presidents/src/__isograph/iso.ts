@@ -21,6 +21,7 @@ import type { President__facts__param } from './entities/President/fields/facts/
 import type { President__funFact__param } from './entities/President/fields/funFact/param_type';
 import type { President__isFavorite__param } from './entities/President/fields/isFavorite/param_type';
 import type { President__tabTitle__param } from './entities/President/fields/tabTitle/param_type';
+import type { President__toggleFavorite__param } from './entities/President/fields/toggleFavorite/param_type';
 import type { President__zoom__param } from './entities/President/fields/zoom/param_type';
 import type { PresidentId__fetch__param } from './entities/PresidentId/fields/fetch/param_type';
 import type { PresidentRef__fetch__param } from './entities/PresidentRef/fields/fetch/param_type';
@@ -138,10 +139,19 @@ export function iso<$T>(
 ) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field President.isFavorite', $T>,
-): IdentityWithInput<President__isFavorite__param>;
+): <
+  F extends (
+    input: President__isFavorite__param,
+  ) => ConstructedField<ReadonlyCell<boolean>>,
+>(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field President.tabTitle', $T>,
 ): DisposableIdentityWithInput<President__tabTitle__param>;
+export function iso<$T>(
+  literal:
+    & $T
+    & MatchesWhitespaceAndString<'field President.toggleFavorite', $T>,
+): IdentityWithInput<President__toggleFavorite__param>;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field President.zoom', $T>,
 ): IdentityWithInput<President__zoom__param>;
