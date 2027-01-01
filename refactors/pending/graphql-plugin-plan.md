@@ -32,6 +32,8 @@ The adapter uses the same converted arguments for request variables and [field k
 
 Each request records its own success or failure. A null at a non-null position fails the request before any write. A failed request leaves stored fields unchanged. Cleanup prevents late writes.
 
+The [entrypoint retention proposal](./graphql-plugin/pr-graphql-entrypoint-retention.md) groups all nested `fn` calls under the entrypoint. Only the entrypoint enters the GC release buffer.
+
 ## Other schema features
 
 - [Nested and nullable lists](./graphql-plugin/pr-graphql-object-lists.md) preserve positions. A missing pet in `petsById` leaves a null at that ID’s index.
