@@ -1,6 +1,6 @@
 # The PRs for unwraps
 
-This series builds the unwraps of [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md): `Cell`, `Async`, `Result` or `Option` stands before the braces, with a star or with a name that an entry before a field uses, and the layers that it removes leave the generated types and the values that a reader gets. Each PR that is on `i2` says so in its line. The owner approves each doc before its PR is built.
+This series builds the unwraps of [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md): `Cell`, `Async`, `Result` or `Option` stands before a selection, with a star or with a name that an entry before a field uses, and the layers that it removes leave the generated types and the values that a reader gets. Each PR that is on `i2` says so in its line. The owner approves each doc before its PR is built.
 
 ## The minimum
 

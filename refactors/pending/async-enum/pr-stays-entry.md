@@ -20,7 +20,7 @@ Each PR of the minimum already does its part for a `*_`, and this change touches
 
 - The parser stores it as `LayerEntry::Stays` ([pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md)).
 - `entry_layers` gives its layer `removed_by: None`. A `*_` without a layer gets an error such as `` `*_` does not fit `Async<String>`.``, and a `*_` gets no other error ([pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md)).
-- `layered_type` writes a layer without a `removed_by` into the type of the field. `selection_set_layers` writes a `Variants` for such a layer if a removed layer is inside it ([pr-unwraps-in-types-and-plans.md](../../past/async-enum/pr-unwraps-in-types-and-plans.md)).
+- `layered_type` writes a layer without a `removed_by` into the type of the field. `plan_layer` writes a `Variants` for such a layer if a removed layer is inside it ([pr-unwraps-in-types-and-plans.md](../../past/async-enum/pr-unwraps-in-types-and-plans.md)).
 - `removeLayers` reads only the `layers` of the plan ([pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md)).
 
 ### An example from start to end
@@ -42,31 +42,35 @@ data: ReadonlyCell<Async<{ readonly microchip: Option<string> }>>;
 2. `check_unwraps` reports nothing for `Cell*` and `Async(*await)`.
 3. `entry_layers` gets the layers `Option`, `Cell` and `Async` from `type_layers`. `*_` is nearest to the field and is for the `Option`, which gets `removed_by: None`. `Cell*` removes the `Cell`, and `*await` is for the `Async`, whose `removed_by` is the `Async(*await)` of the declaration.
 4. `entry_errors` reports nothing. With `*await microchip`, `*await` is for the `Option`, and the author gets `` `*await` does not fit `Option<Cell<Async<String>>>`.``
-5. `layered_type` writes `Option<string>` for `microchip`, and `block_type` writes the type of `data` above.
+5. `layered_type` writes `Option<string>` for `microchip`, and `type_in_unwraps` writes the type of `data` above.
 6. The generated plan of the field has two steps, shown without arguments and casts. The compiler has not written this plan.
 
    ```ts
    const microchipLayers = {
+     kind: 'Unwrapped',
      unwraps: ['Cell', 'Async.Ready'],
-     selections: [
-       {
-         alias: 'microchip',
-         layers: {
-           kind: 'Variants',
-           arms: [
-             {
-               kind: 'Option.Some',
-               payload: {
-                 kind: 'Removed',
-                 selectionSet: 0,
-                 index: 0,
-                 payload: { kind: 'Removed', selectionSet: 0, index: 1, payload: null },
+     payload: {
+       kind: 'Object',
+       selections: [
+         {
+           alias: 'microchip',
+           layers: {
+             kind: 'Variants',
+             arms: [
+               {
+                 kind: 'Option.Some',
+                 payload: {
+                   kind: 'Removed',
+                   unwrapped: 0,
+                   index: 0,
+                   payload: { kind: 'Removed', unwrapped: 0, index: 1, payload: null },
+                 },
                },
-             },
-           ],
+             ],
+           },
          },
-       },
-     ],
+       ],
+     },
    };
    steps: [
      /* 0 */ { kind: 'ConstructField', field: Pet__microchip, data: null, nested: wholeRecord },

@@ -148,7 +148,7 @@ The API for plugins and the execution plan do not grow, and `@isograph/runtime` 
 
 4. The query does not change. `select` in [request.rs](../../../crates/graphql_plugin/src/request.rs) goes through the plan of each step of a variant with the same object type, as it does for `pet: Pet!`, so it still writes `pets { id name }`. `request.rs` and `fetch.ts` do not change.
 5. At run time, the store holds `['1', '2']` in `Ready` and `Ok`. `readField` returns a cell of `{ kind: 'Async.Ready', value: { kind: 'Result.Ok', value: [{ id: '1' }, { id: '2' }] } }`, and `constructOnItems` runs the plan of a pet on each of the two records.
-6. The step of `HomePage` has `removeLayers(selectionSetLayers, Root__HomePage__resolver)`. The `selectionSetLayers` have the `List` node that [pr-unwraps-go-through-lists.md](./pr-unwraps-go-through-lists.md) shows for `pets`, and the reader gets the value `dataAfterTheResponse`.
+6. The step of `HomePage` has `removeLayers(layers, Root__HomePage__resolver)`. The `layers` have the `List` node that [pr-unwraps-go-through-lists.md](./pr-unwraps-go-through-lists.md) shows for `pets`, and the reader gets the value `dataAfterTheResponse`.
 
 ## Why
 

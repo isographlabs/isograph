@@ -54,7 +54,7 @@ The `data` of a field is the object of its selection set, with one key for each 
 - A layer that stays is handled with a `match`, one for each enum layer. A `Cell` has no `match`, so the braces and a `match` inside a `Cell` need an unwrap of `Cell` that removes it ([pr-braces-are-on-the-type-without-removed-layers.md](../../past/async-enum/pr-braces-are-on-the-type-without-removed-layers.md)).
 - The braces after an arm of a `match` are on the payload of the variant as it is at that place.
 - The rule is the same for a field with a function and for a member of a struct, because a member is a field ([pr-member-braces-select-from-the-value-in-a-cell.md](./pr-member-braces-select-from-the-value-in-a-cell.md)).
-- A reader that wants the object of the braces inside its layers as one value writes unwraps after an alias, as in `card: Cell* Async* Result* Option* { pet(id) { name } }`.
+- A reader that wants the object of the braces inside its layers as one value writes unwraps before the field, as in `Cell* Result* Async* Option* pet(id) { name }`.
 - A field that is declared on a type with a layer, such as `field Option<Owner>.Profile`, is selected in the braces of a field of the type `Option<Owner>`, as today.
 
 ```text
@@ -106,22 +106,22 @@ The types of `data` in this doc are written without `readonly` and with the keys
 
 ## Unwraps
 
-`Cell*` and `Async(*await)` before the braces in `Cell* Async(*await) { … }` are unwraps. They unwrap the fields in the braces. A selection set can have several unwraps, and an unwrap has one of two forms.
+`Cell*` and `Async(*await)` before a selection are unwraps, as in `Cell* Async(*await) *await name` and `Cell* Async(*await) { … }`. They unwrap the selected field and the fields in the braces. A selection can have several unwraps, and an unwrap has one of two forms.
 
 - A starred unwrap is the type with a star, as in `Cell*`.
 - An unwrap that introduces a name is the type with the name in parentheses, as in `Async(*await)`. An entry is that name before a field, as in `*await name`. The author chooses the name, and this doc uses `*await`, `*catch`, `*nonNull` and `*live`.
 
-One selection set can have unwraps of both forms, also two unwraps of one type, one starred and one with a name. A name that an unwrap introduces is an error if an unwrap of the same selection set, or of a selection set around it, already introduces that name. Rule 4 of [pr-unwrap-validation.md](../../past/async-enum/pr-unwrap-validation.md) has the message. A name therefore refers to one unwrap, and no rule says which of two unwraps a name refers to.
+One selection can have unwraps of both forms, also two unwraps of one type, one starred and one with a name. A name that an unwrap introduces is an error if an unwrap of the same selection, or of a selection around it, already introduces that name. Rule 4 of [pr-unwrap-validation.md](../../past/async-enum/pr-unwrap-validation.md) has the message. A name therefore refers to one unwrap, and no rule says which of two unwraps a name refers to.
 
 Which type can be an unwrap is a fact of the entity definition, and one memo returns it for one entity name ([pr-unwrap-validation.md](../../past/async-enum/pr-unwrap-validation.md)). An enum declares it with `@unwrappable`, as [pr-types-declare-that-they-are-unwrappable.md](../../past/async-enum/pr-types-declare-that-they-are-unwrappable.md) says, and the compiler knows it of `Cell`.
 
 The starred form and the form with a name follow the same rules for every type that can be an unwrap. `Cell` is one of these types, and the section "`Cell`" has the two facts in which it differs from an enum.
 
-Unwraps stand directly before the braces, in three places.
+Unwraps stand in three places.
 
 - They stand after the `=>` of a field declaration. The value of the selection set is then the `data` of the field.
 - They stand after the `=>` of a `fn`, a top-level `fn` and a nested one. The value of the selection set is then the value of the `fn`.
-- They stand after an alias inside a selection set. The alias is needed there, because the value of the inner selection set needs a key in the object of the enclosing one. The selections in the braces are on the current record.
+- They stand before a selection inside a selection set, after its alias if it has one ([pr-unwraps-before-a-selection.md](./pr-unwraps-before-a-selection.md)). Before braces the alias is needed, because the value of the inner selection set needs a key in the object of the enclosing one. The selections in these braces are on the current record.
 
 ```text
 field Pet.PetCard => Cell* Async* Result* { … }
@@ -133,7 +133,7 @@ card: Async* Result* { … }
 
 For each layer of the type of a field, exactly one of two things holds.
 
-- An unwrap removes the layer. The layer is then around the value of the selection set of the unwrap, which is `data` for the selection set of a field, and no longer at the field.
+- An unwrap removes the layer. The layer is then around the value of the selection after the unwrap, which is `data` for the selection set of a field, and no longer at the field.
 - The layer stays. The field keeps it, and the reader gets it at `data.name`.
 
 ```text
@@ -188,7 +188,7 @@ The written order of the unwraps is the order of the layers around `data`, from 
 
 ## A starred unwrap
 
-A starred unwrap removes every layer of its type from the tree of its selection set, at any depth of the selections and at any depth of the types, and puts one such layer around the selection set. The sections "What an unwrap removes", "Entries" and "Which unwrap removes a layer" say which layers it does not remove.
+A starred unwrap removes every layer of its type from the tree of the selection after it, at any depth of the selections and at any depth of the types, and puts one such layer around the value of that selection. The rules below are written for a selection set, and are the same for a selection of any other kind. The sections "What an unwrap removes", "Entries" and "Which unwrap removes a layer" say which layers it does not remove.
 
 ```tsx
 // Pet.name: Cell<Async<Result<String>>>
