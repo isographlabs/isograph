@@ -22,36 +22,34 @@ type Type1__Term = {
     readonly hasNextPage: boolean;
   };
 };
-type Type2__Cursor = ReadonlyCell<
-  Result<
-    Async<{
-      readonly loadMoreTerms: (
-        after: Option<Cursor>,
-      ) => ItemCleanupPair<
-        ReadonlyCell<{
-          /** The terms after the cursor. None starts with Washington. */
-          readonly presidentsConnection: {
-            readonly kind: 'Async.Pending';
-            readonly value: Type0__Record;
-          } | {
-            readonly kind: 'Async.Ready';
-            readonly value: {
-              readonly kind: 'Result.Err';
+export type Root__TimelinePage__param = {
+  readonly data: ReadonlyCell<
+    Result<
+      Async<{
+        readonly loadMoreTerms: (
+          after: Option<Cursor>,
+        ) => ItemCleanupPair<
+          ReadonlyCell<
+            {
+              readonly kind: 'Async.Pending';
               readonly value: Type0__Record;
             } | {
-              readonly kind: 'Result.Ok';
-              readonly value: Type1__Term;
-            };
-          };
-        }>
-      >;
-      /** The terms after the cursor. None starts with Washington. */
-      readonly presidentsConnection: Type1__Term;
-    }>
-  >
->;
-export type Root__TimelinePage__param = {
-  readonly data: Type2__Cursor;
+              readonly kind: 'Async.Ready';
+              readonly value: {
+                readonly kind: 'Result.Err';
+                readonly value: Type0__Record;
+              } | {
+                readonly kind: 'Result.Ok';
+                readonly value: Type1__Term;
+              };
+            }
+          >
+        >;
+        /** The terms after the cursor. None starts with Washington. */
+        readonly presidentsConnection: Type1__Term;
+      }>
+    >
+  >;
   readonly parameters: Root__TimelinePage__parameters;
   readonly self: null;
 };

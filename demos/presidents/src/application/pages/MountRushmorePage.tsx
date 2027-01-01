@@ -7,25 +7,17 @@ export const MountRushmorePage = iso(`
   field Root.MountRushmorePage @description(
     "Each of the four portraits appears as soon as its request finishes."
   ) => Cell* {
-    washington: Result* Async* Option* {
-      term(TermId(1)) {
-        Card
-      }
+    washington: Result* Async* Option* term(TermId(1)) {
+      Card
     }
-    jefferson: Result* Async* Option* {
-      term(TermId(3)) {
-        Card
-      }
+    jefferson: Result* Async* Option* term(TermId(3)) {
+      Card
     }
-    roosevelt: Result* Async* Option* {
-      term(TermId(26)) {
-        Card
-      }
+    roosevelt: Result* Async* Option* term(TermId(26)) {
+      Card
     }
-    lincoln: Result* Async* Option* {
-      term(TermId(16)) {
-        Card
-      }
+    lincoln: Result* Async* Option* term(TermId(16)) {
+      Card
     }
   }
 `)(({ data }) => {
@@ -43,7 +35,7 @@ export const MountRushmorePage = iso(`
       if (term.value.value.kind === 'Option.None') {
         return <span className="face-pending">No such president.</span>;
       }
-      const { Card } = term.value.value.value.term;
+      const { Card } = term.value.value.value;
       return <Card onSelect={onSelect} />;
     };
     return (

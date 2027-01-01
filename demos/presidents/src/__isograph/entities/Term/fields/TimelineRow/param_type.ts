@@ -6,18 +6,16 @@ export type Term__TimelineRow__param = {
   readonly data: {
     /** Selecting the portrait opens that president’s gallery. */
     readonly Card: Term__Card__output_type;
-    readonly facts: ReadonlyCell<
+    /** Cleveland held office as the 22nd and 24th president. */
+    readonly president: ReadonlyCell<
       Result<
         Async<{
-          /** Cleveland held office as the 22nd and 24th president. */
-          readonly president: {
-            /** Only an ID sends a request. A record is there at once. */
-            readonly fetch: {
-              /** One request returns the birthplace and the fun fact. */
-              readonly facts: {
-                readonly birthplace: string;
-                readonly funFact: string;
-              };
+          /** Only an ID sends a request. A record is there at once. */
+          readonly fetch: {
+            /** One request returns the birthplace and the fun fact. */
+            readonly facts: {
+              readonly birthplace: string;
+              readonly funFact: string;
             };
           };
         }>

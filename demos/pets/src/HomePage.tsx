@@ -4,35 +4,23 @@ import { iso } from './__isograph/iso';
 
 export const HomePage = iso(`
   field Root.HomePage => Cell* {
-    makayla: Result* Async* Option* {
-      pet("pet-1") {
-        PetCard
-      }
+    makayla: Result* Async* Option* pet("pet-1") {
+      PetCard
     }
-    mimi: Result* Async* Option* {
-      pet("pet-2") {
-        PetCard
-      }
+    mimi: Result* Async* Option* pet("pet-2") {
+      PetCard
     }
-    henry: Result* Async* Option* {
-      pet("pet-3") {
-        PetCard
-      }
+    henry: Result* Async* Option* pet("pet-3") {
+      PetCard
     }
-    tiberius: Result* Async* Option* {
-      pet("pet-4") {
-        PetCard
-      }
+    tiberius: Result* Async* Option* pet("pet-4") {
+      PetCard
     }
-    kiki: Result* Async* Option* {
-      pet("pet-5") {
-        PetCard
-      }
+    kiki: Result* Async* Option* pet("pet-5") {
+      PetCard
     }
-    rezor: Result* Async* Option* {
-      pet("pet-6") {
-        PetCard
-      }
+    rezor: Result* Async* Option* pet("pet-6") {
+      PetCard
     }
   }
 `)(({ data }) => {
@@ -68,6 +56,6 @@ function Card({ pet }: { readonly pet: Pets[keyof Pets] }) {
   if (pet.value.value.kind === 'Option.None') {
     return <p>There is no pet with this ID.</p>;
   }
-  const { PetCard } = pet.value.value.value.pet;
+  const { PetCard } = pet.value.value.value;
   return <PetCard />;
 }

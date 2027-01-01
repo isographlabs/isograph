@@ -8,12 +8,10 @@ import type { Component, SelectProps } from '../component';
 
 const loadFavorites = iso(`
   // The list waits for one request, and each Card then requests its president.
-  fn(ids: Array<PresidentId>) => Cell* Result* Async* {
-    presidents(ids) {
-      presidents {
-        terms {
-          FavoriteCard
-        }
+  fn(ids: Array<PresidentId>) => Cell* Result* Async* presidents(ids) {
+    presidents {
+      terms {
+        FavoriteCard
       }
     }
   }
@@ -34,7 +32,7 @@ export function loadFavoritesPage(
       if (list.value.kind === 'Async.Pending') {
         return <p className="blank">Loading…</p>;
       }
-      const { presidents } = list.value.value.presidents;
+      const { presidents } = list.value.value;
       if (presidents.length === 0) {
         return (
           <p className="blank">

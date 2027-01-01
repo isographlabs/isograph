@@ -109,11 +109,8 @@ import {
   useConnectionSpecPagination,
   type UsePaginationReturnValue,
 } from '@isograph/react';
-import { mapCell } from '@isograph/runtime';
-import { useCallback } from 'react';
 import type { Root__PetFeed__param } from '../__isograph/entities/Root/fields/PetFeed/param_type';
 import { iso } from '../__isograph/iso';
-import type { Cursor, Option } from '../__isograph/types';
 
 export const PetFeed = iso(`
   field Root.PetFeed => Cell* Result* Async* {
@@ -129,22 +126,23 @@ export const PetFeed = iso(`
         endCursor
       }
     }
-    loadMore: fn(first: Number, after: Option<Cursor>) => Cell* {
-      match petsConnection(first, after) {
-        Pending => {}
-        Ready => match {
-          Err => {}
-          Ok => {
-            edges {
-              node {
-                name
-                Avatar
-              }
+    loadMore: fn(
+      first: Number
+      after: Option<Cursor>
+    ) => Cell* match petsConnection(first, after) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          edges {
+            node {
+              name
+              Avatar
             }
-            pageInfo {
-              hasNextPage
-              endCursor
-            }
+          }
+          pageInfo {
+            hasNextPage
+            endCursor
           }
         }
       }
@@ -152,18 +150,8 @@ export const PetFeed = iso(`
   }
 `)(({ data }) => {
   function Pets({ page: { petsConnection, loadMore } }: PetsProps) {
-    const loadPage = useCallback(
-      (first: number, after: Option<Cursor>) => {
-        const [page, cleanup] = loadMore(first, after);
-        return [
-          mapCell(page, (loadedPage) => loadedPage.petsConnection),
-          cleanup,
-        ] as const;
-      },
-      [loadMore],
-    );
     const { results, latest } = useConnectionSpecPagination(
-      loadPage,
+      loadMore,
       petsConnection,
     );
     return (
@@ -224,7 +212,7 @@ function NextPage({
 }
 ```
 
-The hook takes the function that loads a page and the value of the first page. The function takes the number of items and the cursor, in this order. It returns a cell of an `Async<Result<…>>` value, and the hook renders the component again when this value changes. `loadMore` returns a cell of an object with the field `petsConnection`, so `loadPage` uses `mapCell` to make a cell of the value of `petsConnection`. `PetFeedComponent` renders `Pets` only after the first page has loaded, because the hook needs its value.
+The hook takes the function that loads a page and the value of the first page. The function takes the number of items and the cursor, in this order. It returns a cell of an `Async<Result<…>>` value, and the hook renders the component again when this value changes. `loadMore` has these parameters and returns this cell, because `Cell*` stands before the `match`. `PetFeedComponent` renders `Pets` only after the first page has loaded, because the hook needs its value.
 
 The [unwraps](./unwrapping.md) `Result*` and `Async*` of `PetFeed` remove the `Result` and the `Async` of the first page, so its selection has no `match`. The hook handles these two layers of each later page, so the selection in `loadMore` keeps them and has a `match`. Both select the same fields, so the items of all pages have the same type.
 

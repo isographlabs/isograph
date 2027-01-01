@@ -63,18 +63,6 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       data: null,
       nested: getRecordPlan1,
     },
-    {
-      kind: 'ConstructOpaqueField',
-      field: returnData,
-      selfKey: null,
-      args: [],
-      data: [
-        {
-          alias: 'presidents' as SelectionName,
-          valueIndex: 0 as ValueIndex,
-        },
-      ],
-    },
   ],
   selectionSets: [
     readWithoutLayers(
@@ -91,28 +79,20 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
                 'Async.Ready',
               ],
               payload: {
-                kind: 'Object',
-                selections: [
-                  {
-                    alias: 'presidents' as SelectionName,
-                    layers: {
-                      kind: 'Removed',
-                      unwrapped: 0,
-                      index: 0,
-                      payload: {
-                        kind: 'Removed',
-                        unwrapped: 0,
-                        index: 2,
-                        payload: {
-                          kind: 'Removed',
-                          unwrapped: 0,
-                          index: 1,
-                          payload: null,
-                        },
-                      },
-                    },
+                kind: 'Removed',
+                unwrapped: 0,
+                index: 0,
+                payload: {
+                  kind: 'Removed',
+                  unwrapped: 0,
+                  index: 2,
+                  payload: {
+                    kind: 'Removed',
+                    unwrapped: 0,
+                    index: 1,
+                    payload: null,
                   },
-                ],
+                },
               },
             },
           },
@@ -121,7 +101,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       readFields([
         {
           alias: 'value' as SelectionName,
-          valueIndex: 1 as ValueIndex,
+          valueIndex: 0 as ValueIndex,
         },
       ]),
     ),
@@ -783,17 +763,14 @@ export default (globals: {
     ReadonlyCell<
       Result<
         Async<{
-          /** The endpoint returns everyone, and only the presidents with these IDs stay. */
-          readonly presidents: {
-            /** Cleveland appears once, although he served two terms. */
-            readonly presidents: ReadonlyArray<{
-              /** Cleveland has two, 22 and 24. Everyone else in the collection has one. */
-              readonly terms: ReadonlyArray<{
-                /** The card appears as soon as its term is there. */
-                readonly FavoriteCard: TermRef__FavoriteCard__output_type;
-              }>;
+          /** Cleveland appears once, although he served two terms. */
+          readonly presidents: ReadonlyArray<{
+            /** Cleveland has two, 22 and 24. Everyone else in the collection has one. */
+            readonly terms: ReadonlyArray<{
+              /** The card appears as soon as its term is there. */
+              readonly FavoriteCard: TermRef__FavoriteCard__output_type;
             }>;
-          };
+          }>;
         }>
       >
     >

@@ -44,15 +44,11 @@ The home page selects a `PetCard` for each pet. This is its literal, shortened t
 ```tsx title="demos/pets/src/HomePage.tsx"
 export const HomePage = iso(`
   field Root.HomePage => Cell* {
-    makayla: Result* Async* Option* {
-      pet("pet-1") {
-        PetCard
-      }
+    makayla: Result* Async* Option* pet("pet-1") {
+      PetCard
     }
-    mimi: Result* Async* Option* {
-      pet("pet-2") {
-        PetCard
-      }
+    mimi: Result* Async* Option* pet("pet-2") {
+      PetCard
     }
   }
 `)(({ data }) => {

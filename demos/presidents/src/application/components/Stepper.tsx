@@ -8,15 +8,11 @@ export const Stepper = iso(`
   field Root.Stepper(termId: TermId) @description(
     "The left and right arrow keys do the same thing as Previous and Next."
   ) => Cell* {
-    previous: Result* Async* Option* {
-      neighbor(termId, Neighbor.Predecessor) {
-        id
-      }
+    previous: Result* Async* Option* neighbor(termId, Neighbor.Predecessor) {
+      id
     }
-    next: Result* Async* Option* {
-      neighbor(termId, Neighbor.Successor) {
-        id
-      }
+    next: Result* Async* Option* neighbor(termId, Neighbor.Successor) {
+      id
     }
   }
 `)(({ data, parameters: { termId } }) => {
@@ -31,7 +27,7 @@ export const Stepper = iso(`
       ) {
         return null;
       }
-      const { id } = neighbor.value.value.value.neighbor;
+      const { id } = neighbor.value.value.value;
       return () => onSelect(id);
     };
     return (

@@ -414,18 +414,6 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: returnData,
-      selfKey: null,
-      args: [],
-      data: [
-        {
-          alias: 'predecessor' as SelectionName,
-          valueIndex: 8 as ValueIndex,
-        },
-      ],
-    },
-    {
-      kind: 'ConstructOpaqueField',
       field: removeLayers({
         kind: 'Object',
         selections: [
@@ -434,7 +422,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
             layers: null,
           },
           {
-            alias: 'earlier' as SelectionName,
+            alias: 'predecessor' as SelectionName,
             layers: {
               kind: 'Unwrapped',
               unwraps: [
@@ -444,33 +432,25 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
                 'Option.Some',
               ],
               payload: {
-                kind: 'Object',
-                selections: [
-                  {
-                    alias: 'predecessor' as SelectionName,
-                    layers: {
+                kind: 'Removed',
+                unwrapped: 0,
+                index: 0,
+                payload: {
+                  kind: 'Removed',
+                  unwrapped: 0,
+                  index: 2,
+                  payload: {
+                    kind: 'Removed',
+                    unwrapped: 0,
+                    index: 1,
+                    payload: {
                       kind: 'Removed',
                       unwrapped: 0,
-                      index: 0,
-                      payload: {
-                        kind: 'Removed',
-                        unwrapped: 0,
-                        index: 2,
-                        payload: {
-                          kind: 'Removed',
-                          unwrapped: 0,
-                          index: 1,
-                          payload: {
-                            kind: 'Removed',
-                            unwrapped: 0,
-                            index: 3,
-                            payload: null,
-                          },
-                        },
-                      },
+                      index: 3,
+                      payload: null,
                     },
                   },
-                ],
+                },
               },
             },
           },
@@ -484,8 +464,8 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
           valueIndex: 7 as ValueIndex,
         },
         {
-          alias: 'earlier' as SelectionName,
-          valueIndex: 9 as ValueIndex,
+          alias: 'predecessor' as SelectionName,
+          valueIndex: 8 as ValueIndex,
         },
       ],
     },
@@ -494,7 +474,7 @@ const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
     readFields([
       {
         alias: 'Lineage' as SelectionName,
-        valueIndex: 10 as ValueIndex,
+        valueIndex: 9 as ValueIndex,
       },
       {
         alias: 'president' as SelectionName,
@@ -1023,18 +1003,6 @@ const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
     },
     {
       kind: 'ConstructOpaqueField',
-      field: returnData,
-      selfKey: null,
-      args: [],
-      data: [
-        {
-          alias: 'predecessor' as SelectionName,
-          valueIndex: 7 as ValueIndex,
-        },
-      ],
-    },
-    {
-      kind: 'ConstructOpaqueField',
       field: removeLayers({
         kind: 'Object',
         selections: [
@@ -1043,7 +1011,7 @@ const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
             layers: null,
           },
           {
-            alias: 'earlier' as SelectionName,
+            alias: 'predecessor' as SelectionName,
             layers: {
               kind: 'Unwrapped',
               unwraps: [
@@ -1053,33 +1021,25 @@ const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
                 'Option.Some',
               ],
               payload: {
-                kind: 'Object',
-                selections: [
-                  {
-                    alias: 'predecessor' as SelectionName,
-                    layers: {
+                kind: 'Removed',
+                unwrapped: 0,
+                index: 0,
+                payload: {
+                  kind: 'Removed',
+                  unwrapped: 0,
+                  index: 2,
+                  payload: {
+                    kind: 'Removed',
+                    unwrapped: 0,
+                    index: 1,
+                    payload: {
                       kind: 'Removed',
                       unwrapped: 0,
-                      index: 0,
-                      payload: {
-                        kind: 'Removed',
-                        unwrapped: 0,
-                        index: 2,
-                        payload: {
-                          kind: 'Removed',
-                          unwrapped: 0,
-                          index: 1,
-                          payload: {
-                            kind: 'Removed',
-                            unwrapped: 0,
-                            index: 3,
-                            payload: null,
-                          },
-                        },
-                      },
+                      index: 3,
+                      payload: null,
                     },
                   },
-                ],
+                },
               },
             },
           },
@@ -1093,8 +1053,8 @@ const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
           valueIndex: 6 as ValueIndex,
         },
         {
-          alias: 'earlier' as SelectionName,
-          valueIndex: 8 as ValueIndex,
+          alias: 'predecessor' as SelectionName,
+          valueIndex: 7 as ValueIndex,
         },
       ],
     },
@@ -1103,7 +1063,7 @@ const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
     readFields([
       {
         alias: 'Lineage' as SelectionName,
-        valueIndex: 9 as ValueIndex,
+        valueIndex: 8 as ValueIndex,
       },
     ]),
   ],

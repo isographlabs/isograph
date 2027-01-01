@@ -8,13 +8,11 @@ export const TimelineRow = iso(`
     "The card is on the left, and the facts are on the right."
   ) => {
     Card
-    facts: Cell* Result* Async* {
-      president {
-        fetch {
-          facts {
-            birthplace
-            funFact
-          }
+    Cell* Result* Async* president {
+      fetch {
+        facts {
+          birthplace
+          funFact
         }
       }
     }
@@ -23,15 +21,15 @@ export const TimelineRow = iso(`
   log('constructing', `Term(${self}).TimelineRow`);
   const { Card } = data;
   return function TimelineRowComponent({ onSelect }: SelectProps) {
-    const facts = useCell(data.facts);
+    const president = useCell(data.president);
     const factList = () => {
-      if (facts.kind === 'Result.Err') {
+      if (president.kind === 'Result.Err') {
         return <p>The facts did not load.</p>;
       }
-      if (facts.value.kind === 'Async.Pending') {
+      if (president.value.kind === 'Async.Pending') {
         return <p className="fun-fact-pending">Loading…</p>;
       }
-      const { birthplace, funFact } = facts.value.value.president.fetch.facts;
+      const { birthplace, funFact } = president.value.value.fetch.facts;
       return (
         <dl>
           <dt>Born in</dt>

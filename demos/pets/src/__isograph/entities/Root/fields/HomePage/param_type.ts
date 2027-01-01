@@ -5,20 +5,23 @@ import type { Async, Option, Result } from '../../../../types';
 type Type0__Pet = Result<
   Async<
     Option<{
-      /** Fetch a pet by its ID */
-      readonly pet: {
-        readonly PetCard: Pet__PetCard__output_type;
-      };
+      readonly PetCard: Pet__PetCard__output_type;
     }>
   >
 >;
 export type Root__HomePage__param = {
   readonly data: ReadonlyCell<{
+    /** Fetch a pet by its ID */
     readonly henry: Type0__Pet;
+    /** Fetch a pet by its ID */
     readonly kiki: Type0__Pet;
+    /** Fetch a pet by its ID */
     readonly makayla: Type0__Pet;
+    /** Fetch a pet by its ID */
     readonly mimi: Type0__Pet;
+    /** Fetch a pet by its ID */
     readonly rezor: Type0__Pet;
+    /** Fetch a pet by its ID */
     readonly tiberius: Type0__Pet;
   }>;
   readonly parameters: {};

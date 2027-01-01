@@ -9,35 +9,29 @@ export const GalleryPage = iso(`
   field Root.GalleryPage(termId: TermId) @description(
     "The previous and next presidents flank the selected portrait."
   ) => Cell* {
-    hero: Result* Async* Option* {
-      term(termId) {
-        president {
-          fetch {
-            tabTitle
-            ZoomablePortrait
-            RevealFunFact
-            BiographySection
-          }
+    Result* Async* Option* term(termId) {
+      president {
+        fetch {
+          tabTitle
+          ZoomablePortrait
+          RevealFunFact
+          BiographySection
         }
-        Nameplate
       }
+      Nameplate
     }
-    predecessor: Result* Async* Option* {
-      neighbor(termId, Neighbor.Predecessor) {
-        Card
-      }
+    predecessor: Result* Async* Option* neighbor(termId, Neighbor.Predecessor) {
+      Card
     }
-    successor: Result* Async* Option* {
-      neighbor(termId, Neighbor.Successor) {
-        Card
-      }
+    successor: Result* Async* Option* neighbor(termId, Neighbor.Successor) {
+      Card
     }
     Stepper(termId)
   }
 `)(({ data, parameters: { termId } }) => {
   log('constructing', `Root.GalleryPage(${termId})`);
   return function GalleryPageComponent({ onSelect }: SelectProps) {
-    const { hero, predecessor, successor, Stepper } = useCell(data);
+    const { term, predecessor, successor, Stepper } = useCell(data);
     const neighborCard = (neighbor: typeof predecessor, noneNote: string) => {
       if (neighbor.kind === 'Result.Err') {
         return (
@@ -60,32 +54,32 @@ export const GalleryPage = iso(`
           </CardPlaceholder>
         );
       }
-      const { Card } = neighbor.value.value.value.neighbor;
+      const { Card } = neighbor.value.value.value;
       return <Card onSelect={onSelect} />;
     };
     const heroContent = () => {
-      if (hero.kind === 'Result.Err') {
+      if (term.kind === 'Result.Err') {
         return (
           <HeroPlaceholder>
             <EmptyFrame>The president did not load.</EmptyFrame>
           </HeroPlaceholder>
         );
       }
-      if (hero.value.kind === 'Async.Pending') {
+      if (term.value.kind === 'Async.Pending') {
         return (
           <HeroPlaceholder>
             <PendingFrame>Loading…</PendingFrame>
           </HeroPlaceholder>
         );
       }
-      if (hero.value.value.kind === 'Option.None') {
+      if (term.value.value.kind === 'Option.None') {
         return (
           <HeroPlaceholder>
             <EmptyFrame>No such president.</EmptyFrame>
           </HeroPlaceholder>
         );
       }
-      const { president, Nameplate } = hero.value.value.value.term;
+      const { president, Nameplate } = term.value.value.value;
       const { ZoomablePortrait, RevealFunFact, BiographySection } =
         president.fetch;
       return (

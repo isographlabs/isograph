@@ -3,7 +3,6 @@ import {
   useConnectionSpecPagination,
   type UsePaginationReturnValue,
 } from '@isograph/react';
-import { mapCell } from '@isograph/runtime';
 import { useCallback, useEffect, useRef } from 'react';
 import { iso } from '../../__isograph/iso';
 import type { Root__TimelinePage__param } from '../../__isograph/entities/Root/fields/TimelinePage/param_type';
@@ -27,22 +26,22 @@ export const TimelinePage = iso(`
         endCursor
       }
     }
-    loadMoreTerms: fn(after: Option<Cursor>) => Cell* {
-      match presidentsConnection(pageSize, after) {
-        Pending => {}
-        Ready => match {
-          Err => {}
-          Ok => {
-            edges {
-              node {
-                id
-                TimelineRow
-              }
+    loadMoreTerms: fn(
+      after: Option<Cursor>
+    ) => Cell* match presidentsConnection(pageSize, after) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          edges {
+            node {
+              id
+              TimelineRow
             }
-            pageInfo {
-              hasNextPage
-              endCursor
-            }
+          }
+          pageInfo {
+            hasNextPage
+            endCursor
           }
         }
       }
@@ -65,16 +64,7 @@ export const TimelinePage = iso(`
   function TermList({ page: firstPage, onSelect }: TermListProps) {
     const { loadMoreTerms } = firstPage;
     const loadPage = useCallback(
-      (_first: number, after: Option<Cursor>) => {
-        const [loadedPage, cleanup] = loadMoreTerms(after);
-        return [
-          mapCell(
-            loadedPage,
-            ({ presidentsConnection }) => presidentsConnection,
-          ),
-          cleanup,
-        ] as const;
-      },
+      (_first: number, after: Option<Cursor>) => loadMoreTerms(after),
       [loadMoreTerms],
     );
     const { results, latest } = useConnectionSpecPagination(
