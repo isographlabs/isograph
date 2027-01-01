@@ -1,10 +1,10 @@
 # Where the GraphQL plugin and its open PRs stand
 
-The GraphQL plugin on [`i2` at `c373016711`](https://github.com/isographlabs/isograph/commit/c373016711a78069d90ba2235d159a7c71a55481) generates queries for built-in scalars and objects with an ID. The compiler and both demos now use unwraps. A reader can get [one object with `undefined` fields instead of an array](#what-gives-a-wrong-or-surprising-value).
+The GraphQL plugin generates queries for built-in scalars and objects with an ID. The [adapter](./graphql-plugin-plan.md#graphql-adapter) stores responses in `@isograph/store`. A reader can still get [one object with `undefined` fields instead of an array](#what-gives-a-wrong-or-surprising-value).
 
 The [remaining work](./graphql-plugin-plan.md) maps these findings to proposed PRs and separates the dependencies between them from the order of the existing branches.
 
-The plugin still lacks GraphQL enums, custom scalars, input objects, unions, interfaces and objects without an ID. The [mutation work](./graphql-plugin/graphql-mutation-planning.md) uses those types to resolve a thread, mark a file viewed or publish a review. None of the ten open PRs generates a mutation or reports the outcome of a write to the app.
+The plugin still lacks GraphQL enums, custom scalars, input objects, unions, interfaces and objects without an ID. The [mutation proposal](./graphql-plugin/graphql-mutation-planning.md) describes a Pets form that submits a tagline and updates the card and profile together.
 
 On January 2, 2027, GitHub reports conflicts with `i2` for [#2468](https://github.com/isographlabs/isograph/pull/2468) and [#2474](https://github.com/isographlabs/isograph/pull/2474). The other eight PRs target branches in the same stack as #2468. The recommendations below remain open for the owner.
 
@@ -52,6 +52,8 @@ Six PRs of the old stack are closed already. Three of them landed in a new form:
 - It selects built-in scalars and every form of a list of them, such as `[[Int]]`: [graphql-scalars](../../crates/isograph_cli/tests/fixtures/compile/graphql-scalars/run.expected), [graphql-scalar-lists](../../crates/isograph_cli/tests/fixtures/compile/graphql-scalar-lists/run.expected).
 - It selects objects with `id: ID!` as `Pet!` or `Pet`. In [graphql-braces-after-removed-layers](../../crates/isograph_cli/tests/fixtures/compile/graphql-braces-after-removed-layers/run.expected), the reader gets `{ pet: { name: 'Makayla' } }` inside `Async.Ready`, `Result.Ok` and `Option.Some`. A list of type `[Pet!]!` compiles, with the [limitation below](#what-gives-a-wrong-or-surprising-value).
 - It passes arguments of built-in scalars, also in an `Option` or a list: [graphql-argument-literals](../../crates/isograph_cli/tests/fixtures/compile/graphql-argument-literals/run.expected).
+- [`Option.None`](../../crates/graphql_plugin/src/inputOption.ts) omits an argument. Inside a list it preserves the element’s position as null.
+- One nested `fn` can load the viewer and a pet’s owners in [one request](../../crates/isograph_cli/tests/fixtures/compile/graphql-fn-with-two-requests/run.expected). The adapter follows [the declared list depth](../../crates/graphql_plugin/src/graphqlLinkValues.ts) when it writes links.
 - An entrypoint sends one request with everything that its components select: [graphql-field-in-two-components](../../crates/isograph_cli/tests/fixtures/compile/graphql-field-in-two-components/run.expected), [graphql-aliases](../../crates/isograph_cli/tests/fixtures/compile/graphql-aliases/run.expected).
 - A nested `fn` on an object sends a request with `node(id: $id)`, if the type implements `Node`. It does not ask for a field that the page has and that the nested `fn` selects itself: [graphql-fn-on-an-object](../../crates/isograph_cli/tests/fixtures/compile/graphql-fn-on-an-object/run.expected).
 - A field of the project can lead to `Root`. The fields below it are in the request of the page: [graphql-link-to-root](../../crates/isograph_cli/tests/fixtures/compile/graphql-link-to-root/run.expected).
@@ -78,31 +80,30 @@ In the [schema of the demo](../../demos/pets/schema.graphql), 3 of the 8 fields 
 
 ### What gives a wrong or surprising value
 
-- `Option.None` is sent as `null`. If an argument is declared as `limit: Int = 10`, an app cannot get the default of 10. The owner has decided that `Option.None` leaves the argument out, and that a `None` inside a list stays `null`. This is not built on `i2`. The code is in [inputOption.ts](../../crates/graphql_plugin/src/inputOption.ts), and [graphql-argument-literals](../../crates/isograph_cli/tests/fixtures/compile/graphql-argument-literals/run.expected) shows the variables.
 - If two requests for one field run at the same time, their successful responses apply in arrival order. The [page tests](../../demos/pets/test/graphqlPages.test.ts) show that a failed request leaves the field pending until another response supplies its value. The [GraphQL adapter](./graphql-plugin-plan.md#graphql-adapter) records the failure on that request alone.
 - The list bug occurs even with only `Cell*` in front of the selection set. In [graphql-objects](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/src/page.ts), the server returns Henry and Makayla for `pets` and an empty array for `noPets`. The [store has both lists](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/run.expected#L44-L77), but the reader gets `{ id: undefined, name: undefined }` for each list. [`signature`](../../crates/graphql_plugin/src/lib.rs#L374-L393) declares `pets: [Pet!]!` as `Pet`, so the [generated plan](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/__isograph/loadables/7dcb5122cc1a4012/loadable.ts.expected#L262-L282) reads one object where [`readLinks`](../../crates/graphql_plugin/src/readLinks.ts) returns a cell of an `Async<Result<ReadonlyArray<…>>>`.
 
-I found no case in which a field shows the value of another object.
+A linked `Query` with ID `__ROOT` [shares a record with the query root](./graphql-plugin/graphql-query-root-id-collision.md).
 
 ### Requests that could be avoided
 
 The rule of the plugin is to create as few requests as possible ([AGENTS.md](../../crates/graphql_plugin/AGENTS.md)).
 
 - A nested `fn` on each item of a list sends one request for each item: [graphql-fn-in-a-list](../../crates/isograph_cli/tests/fixtures/compile/graphql-fn-in-a-list/run.expected). The owner wants one request with `nodes(ids: $ids)`, later.
-- A nested `fn` that selects fields of the object and of `Root` sends two requests for each call: [graphql-fn-with-two-requests](../../crates/isograph_cli/tests/fixtures/compile/graphql-fn-with-two-requests/run.expected).
 - A nested `fn` on a link to `Root` sends the same request for each item of a list: [graphql-fn-on-a-link-to-root](../../crates/isograph_cli/tests/fixtures/compile/graphql-fn-on-a-link-to-root/run.expected).
 - `loadCard: fn() => PetCard` asks for `name`, although the page has it: request 3 of [graphql-fn-on-an-object](../../crates/isograph_cli/tests/fixtures/compile/graphql-fn-on-an-object/run.expected).
 
 ### What is wrong in the code itself
 
-- [fetch.ts](../../crates/graphql_plugin/src/fetch.ts) calls `Array.isArray(value)` and `[value].flat()` to find out whether a link is a list. The [AGENTS.md](../../crates/graphql_plugin/AGENTS.md) of the plugin forbids this. The generated selections have to say it.
 - [constructLatest.ts](../../crates/graphql_plugin/src/constructLatest.ts) has the same code as a function in `@isograph/runtime`. It goes when `readLinks.ts` goes.
 - If the function that writes a response throws, nothing catches the error: the fields stay pending, and the browser reports an unhandled rejection. I read this in `sendRequest` in [fetch.ts](../../crates/graphql_plugin/src/fetch.ts). I know of no valid response that causes it today. Unions need a solution, as below.
 
 ### What else is missing
 
-- The plugin has no mutations, no subscriptions and no garbage collection of the store. One entry in `errors` makes the whole request fail ([graphql-error-of-one-field](../../crates/isograph_cli/tests/fixtures/compile/graphql-error-of-one-field/run.expected)). The owner accepts this for now.
-- The owner wants these later: constant arguments in the text of the query, aliases of one letter, namespaces for types, a canonical field that fetches a type, a file of all queries, and objects of a type that the schema of the app does not have.
+- The plugin has no mutations or subscriptions. A non-null `errors` member fails the whole request ([graphql-error-of-one-field](../../crates/isograph_cli/tests/fixtures/compile/graphql-error-of-one-field/run.expected)).
+- The adapter releases each request into the GC buffer separately. The [entrypoint retention proposal](./graphql-plugin/pr-graphql-entrypoint-retention.md) keeps child requests connected to their parent.
+- The compiler turns even a constant argument such as `skip: 0` into a variable. The query should contain the literal.
+- Later work includes single-letter aliases, type namespaces, a canonical field that fetches a type, a file of all queries and objects of a type absent from the app’s schema.
 - The [mapping of GraphQL identifiers](./graphql-plugin.md#names) still leaves a decision for invalid enum values (Q124). Type namespaces are separate.
 - The queries have no name. The API of Atlassian then adds an entry to `errors`, so the request fails. This is from the list of known bugs. Not verified.
 - Editors do not send the unsaved text of a `.graphql` file. The [guide](../../docs-website/docs/plugins/graphql.md) does not say that an app needs `@isograph/disposable-types`.
