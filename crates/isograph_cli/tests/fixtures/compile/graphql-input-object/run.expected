@@ -1,0 +1,51 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+query ($v0: PetFilter) {
+  pets____filter___v_v0: pets(filter: $v0) {
+    id
+    name
+  }
+}
+Variables: {
+  v0: { species: [ 'CAT' ], minimumAge: 3, or: [ { minimumAge: 9 } ] }
+}
+Response: {
+  data: {
+    pets____filter___v_v0: [ { id: '1', name: 'Makayla' }, { id: '2', name: 'Mimi' } ]
+  }
+}
+
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        'pets____filter___{"species":["CAT"],"minimumAge":3,"or":[{"minimumAge":9}]}': [
+          { __link: '1', __typename: 'Pet' },
+          { __link: '2', __typename: 'Pet' }
+        ]
+      }
+    },
+    Pet: {
+      '1': { id: '1', name: 'Makayla' },
+      '2': { id: '2', name: 'Mimi' }
+    }
+  },
+  subscriptions: []
+}
+
+Page: { pets: [ { name: 'Makayla' }, { name: 'Mimi' } ] }
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

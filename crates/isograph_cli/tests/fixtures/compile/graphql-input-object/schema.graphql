@@ -1,0 +1,19 @@
+enum Species {
+  CAT
+  DOG
+}
+
+input PetFilter {
+  species: [Species!]
+  minimumAge: Int! = 0
+  or: [PetFilter!]
+}
+
+type Query {
+  pets(filter: PetFilter): [Pet!]!
+}
+
+type Pet {
+  id: ID!
+  name: String!
+}

@@ -1,5 +1,6 @@
 use std::collections::BTreeMap;
 use std::fmt::Display;
+use std::iter;
 use std::path::PathBuf;
 
 use common_lang_types::{
@@ -31,8 +32,9 @@ mod schema;
 use crate::request::{Request, requests};
 use crate::schema::{
     GraphQLType, NonNullType, ObjectField, ObjectFieldArgument, TypeKind, enum_values, has_id,
-    object_field, object_field_description, object_field_location, object_fields, parsed_schema,
-    query_type, type_definitions, type_kind, type_location,
+    input_object_member_location, input_object_members, object_field, object_field_description,
+    object_field_location, object_fields, parsed_schema, query_type, type_definitions, type_kind,
+    type_location,
 };
 
 const STORE: &str = "GraphQLStore";
@@ -96,6 +98,10 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
                     }))
                 }
                 Some(TypeKind::Object) => opaque(store_file(), DATA_ID),
+                Some(TypeKind::InputObject) => without_files(Entity::Struct(Struct {
+                    id: None,
+                    members: input_object(db, client, config, name)?,
+                })),
                 Some(TypeKind::CustomScalar)
                     if is_built_in_entity(db, client, name).dereference() =>
                 {
@@ -107,8 +113,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
                     TypeKind::BuiltInScalar(_)
                     | TypeKind::CustomScalar
                     | TypeKind::Interface
-                    | TypeKind::Union
-                    | TypeKind::InputObject,
+                    | TypeKind::Union,
                 )
                 | None => return None.wrap_ok(),
             }
@@ -129,12 +134,10 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
                     Some(TypeKind::CustomScalar) => {
                         is_built_in_entity(db, client, name.dereference()).dereference()
                     }
-                    Some(
-                        TypeKind::BuiltInScalar(_)
-                        | TypeKind::Interface
-                        | TypeKind::Union
-                        | TypeKind::InputObject,
-                    )
+                    Some(TypeKind::InputObject) => {
+                        input_object(db, client, config, name.dereference()).is_ok()
+                    }
+                    Some(TypeKind::BuiltInScalar(_) | TypeKind::Interface | TypeKind::Union)
                     | None => false,
                 },
             )
@@ -232,8 +235,10 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         let FieldOwner::Entity(entity) = owner else {
             return None;
         };
-        let object = object_of_entity(db, client, config, entity)?;
-        object_field_location(db, client, config, object, name)
+        match object_of_entity(db, client, config, entity) {
+            Some(object) => object_field_location(db, client, config, object, name),
+            None => input_object_member_location(db, client, config, entity, name),
+        }
     }
 
     fn errors<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -505,12 +510,10 @@ fn signature<'a, TProfile: CompilationProfile>(
             let (name, type_) = (argument.name, argument.type_.reference());
             FieldParameter {
                 name,
-                type_: scalar_type(db, client, config, type_).map_err(|reason| {
-                    UnsupportedType {
-                        argument: name.wrap_some(),
-                        type_,
-                        reason,
-                    }
+                type_: input_type(db, client, config, type_).map_err(|reason| UnsupportedType {
+                    argument: name.wrap_some(),
+                    type_,
+                    reason,
                 })?,
                 source: ParameterSource::Caller,
             }
@@ -582,18 +585,112 @@ fn scalar_type<TProfile: CompilationProfile>(
     config: &GraphQLConfig,
     type_: &GraphQLType,
 ) -> Result<IsoType, UnsupportedReason> {
-    let name = type_.named_type();
-    let entity = match type_kind(db, client, config, name).dereference() {
-        Some(TypeKind::BuiltInScalar(entity)) => entity,
-        Some(TypeKind::CustomScalar) => {
-            check_custom_scalar(db, client, name)?;
-            name
-        }
-        Some(TypeKind::Enum) => name,
-        Some(TypeKind::Object | TypeKind::Interface | TypeKind::Union | TypeKind::InputObject)
-        | None => return UnsupportedReason::NotSupported.wrap_err(),
-    };
+    let entity = named_scalar_type(db, client, config, type_.named_type())?;
     iso_type(type_, entity).wrap_ok()
+}
+
+fn named_scalar_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> Result<EntityName, UnsupportedReason> {
+    match type_kind(db, client, config, name).dereference() {
+        Some(TypeKind::BuiltInScalar(entity)) => entity.wrap_ok(),
+        Some(TypeKind::CustomScalar) => check_custom_scalar(db, client, name).map(|()| name),
+        Some(TypeKind::Enum) => name.wrap_ok(),
+        Some(TypeKind::Object | TypeKind::Interface | TypeKind::Union | TypeKind::InputObject)
+        | None => UnsupportedReason::NotSupported.wrap_err(),
+    }
+}
+
+fn input_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    type_: &GraphQLType,
+) -> Result<IsoType, UnsupportedReason> {
+    let name = type_.named_type();
+    let entity = named_input_type(db, client, config, name)?;
+    for contained in contained_types(db, client, config, name) {
+        named_input_type(db, client, config, contained)?;
+    }
+    iso_type(type_, entity).wrap_ok()
+}
+
+fn named_input_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> Result<EntityName, UnsupportedReason> {
+    match type_kind(db, client, config, name).dereference() {
+        Some(TypeKind::InputObject) => name.wrap_ok(),
+        Some(
+            TypeKind::BuiltInScalar(_)
+            | TypeKind::CustomScalar
+            | TypeKind::Enum
+            | TypeKind::Object
+            | TypeKind::Interface
+            | TypeKind::Union,
+        )
+        | None => named_scalar_type(db, client, config, name),
+    }
+}
+
+fn contained_types<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> IndexSet<EntityName> {
+    let mut types = IndexSet::new();
+    let mut walked = 0;
+    let mut next = name.wrap_some();
+    while let Some(name) = next {
+        match type_kind(db, client, config, name) {
+            Some(TypeKind::InputObject) => {
+                let members = input_object_members(db, client, config, name);
+                types.extend(members.iter().map(|(_, type_)| type_.named_type()));
+            }
+            Some(
+                TypeKind::BuiltInScalar(_)
+                | TypeKind::CustomScalar
+                | TypeKind::Enum
+                | TypeKind::Object
+                | TypeKind::Interface
+                | TypeKind::Union,
+            )
+            | None => {}
+        }
+        next = types.get_index(walked).copied();
+        walked += 1;
+    }
+    types
+}
+
+fn input_object<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> DiagnosticResult<BTreeMap<ValueKeyName, IsoType>> {
+    let entity_of = |type_| {
+        named_input_type(db, client, config, type_).map_err(|reason| {
+            let message = format!("`{name}` contains the type `{type_}`, {reason}");
+            Diagnostic::new(message, None)
+        })
+    };
+    for contained in contained_types(db, client, config, name) {
+        entity_of(contained)?;
+    }
+    input_object_members(db, client, config, name)
+        .iter()
+        .map(|(member, type_)| {
+            let entity = entity_of(type_.named_type())?;
+            (member.dereference(), iso_type(type_, entity)).wrap_ok()
+        })
+        .collect()
 }
 
 fn check_custom_scalar<TProfile: CompilationProfile>(
@@ -661,12 +758,9 @@ fn input_conversion<TProfile: CompilationProfile>(
         Some(TypeKind::CustomScalar) => {
             scalar_conversion(db, client, entity_type(name, Vec::new()).reference())
         }
+        Some(TypeKind::InputObject) => conversion_name(name),
         Some(
-            TypeKind::BuiltInScalar(_)
-            | TypeKind::Object
-            | TypeKind::Interface
-            | TypeKind::Union
-            | TypeKind::InputObject,
+            TypeKind::BuiltInScalar(_) | TypeKind::Object | TypeKind::Interface | TypeKind::Union,
         )
         | None => "input.value".to_owned(),
     };
@@ -758,12 +852,19 @@ fn conversions_text<'a, TProfile: CompilationProfile>(
                     }
                 }
             }
+            Some(TypeKind::InputObject) => {
+                let members = input_object_members(db, client, config, name).iter();
+                let conversions = members.clone();
+                let conversions = conversions
+                    .map(|(member, type_)| (member, input_conversion(db, client, config, type_)));
+                constants.push_str(&conversion_constant(name, iter::empty(), conversions));
+                names.extend(members.map(|(_, type_)| type_.named_type()));
+            }
             Some(
                 TypeKind::BuiltInScalar(_)
                 | TypeKind::Object
                 | TypeKind::Interface
-                | TypeKind::Union
-                | TypeKind::InputObject,
+                | TypeKind::Union,
             ) => {}
         }
         walked += 1;
@@ -847,7 +948,7 @@ mod tests {
     use isograph_compiler::{
         ClientId, CompilationProfile, ConfigFile, ConfigText, Entity, FieldOwner, IsographDb,
         Plugin, SelectableKey, compiler_errors_in_file, config_errors, entity_definition_locations,
-        plugin_file, selectable_definition_locations,
+        entity_is_defined, plugin_file, selectable_definition_locations,
     };
     use isograph_extract_typescript::TypeScriptHostLanguage;
     use pico::Database;
@@ -1017,7 +1118,7 @@ export const Root$version = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read
 
     #[test]
     fn a_type_and_a_field_are_defined_at_their_names_in_the_schema() {
-        let schema = "type Query { pet: Pet } type Pet { id: ID! }";
+        let schema = "type Query { pet: Pet } type Pet { id: ID! } input PetFilter { age: Int }";
         let extension = "extend type Pet { name: String }";
         let mut db = project();
         write(&mut db, "schema.graphql", schema);
@@ -1040,6 +1141,7 @@ export const Root$version = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read
             ("Root", "pet", "schema.graphql", schema),
             ("Pet", "id", "schema.graphql", schema),
             ("Pet", "name", "extension.graphql", extension),
+            ("PetFilter", "age", "schema.graphql", schema),
         ] {
             let field = SelectableKey::bare(entity.intern().to(), name.intern().to());
             assert_eq!(
@@ -1070,6 +1172,32 @@ export const Root$version = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read
         assert_eq!(root_field_names(db.reference()), [""; 0]);
         write(&mut db, "src/a.ts", "iso(`entity Date`)<string>();");
         assert_eq!(root_field_names(db.reference()), ["today"]);
+    }
+
+    #[test]
+    fn an_input_object_with_a_custom_scalar_needs_a_type_of_the_project() {
+        let mut db = project();
+        let schema = "scalar Date  input A { b: B }  input B { a: A date: Date }  type Query { count(a: A): Int }";
+        write(&mut db, "schema.graphql", schema);
+        let is_defined = |db: &IsographDb<TestProfile>| {
+            GraphQLPlugin::entity_names(db, CLIENT, config().reference())
+                .expect("the plugin has no error")
+                .into_iter()
+                .any(|name| name == "A")
+        };
+        assert_eq!(root_field_names(db.reference()), [""; 0]);
+        assert!(!is_defined(db.reference()));
+        write(&mut db, "src/a.ts", "iso(`entity Date`)<string>();");
+        assert_eq!(root_field_names(db.reference()), ["count"]);
+        assert!(is_defined(db.reference()));
+    }
+
+    #[test]
+    fn an_input_object_with_the_name_of_a_scalar_does_not_ask_for_its_own_definition() {
+        let mut db = project();
+        let schema = "scalar D  input D { d: D x: Missing }";
+        write(&mut db, "schema.graphql", schema);
+        assert!(!entity_is_defined(&db, CLIENT, "D".intern().to()));
     }
 
     #[test]

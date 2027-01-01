@@ -589,7 +589,7 @@ A function reads the project through the database. It gets the text of its files
 A function also must not ask for something that depends on its own answer. Pico panics on such a cycle with `Cyclic dependency detected. This is not supported in pico.` These are the limits, and they include everything that your function calls:
 
 - `files` receives only the config.
-- `entity` and `Plugin::entity_names` can read the text of files. They must not look up a type or a field.
+- `entity` and `Plugin::entity_names` can read the text of files. They can ask `entity_is_defined` for another type, if that answer does not depend on their own. They must not look up anything else about a type, or a field.
 - `field` and `field_names` can read the text of files, `entity_names`, `entity_is_defined`, `entity_body`, `declared_key_type` and `named_type_parameters`. They must not look up a field.
 - Each function that receives the database can call `is_built_in_entity`.
 - `errors`, `additions`, `entity_location` and `field_location` can look up types and fields. `errors` and `additions` must not read the errors of the project, for example with `compiler_errors_in_file`.
@@ -659,8 +659,10 @@ A panic in a plugin ends the daemon. The command that is running prints `the lsp
 /// The compiler panics if a function asks for something that depends on its own
 /// answer, directly or through another function that it calls.
 ///
-/// - `entity` and `Self::entity_names` can read files. They must not ask for a
-///   type or a field.
+/// - `entity` and `Self::entity_names` can read files. They can ask
+///   `entity_is_defined` of this crate for another type, if that answer does
+///   not depend on their own. They must not ask for anything else about a type,
+///   or for a field.
 /// - `field` and `field_names` can read files and call the functions
 ///   `entity_names`, `entity_is_defined`, `entity_body`, `declared_key_type`
 ///   and `named_type_parameters` of this crate. They must not ask for a field.
@@ -2158,7 +2160,7 @@ pub fn named_type_parameters<TProfile: CompilationProfile>(
 ) -> Option<&Slice<TypeParameterName>>
 ```
 
-`entity_names` returns the names of all types: those of the project, of the plugins and of the compiler. `field` and `field_names` can call all of these functions. `entity` and `Plugin::entity_names` can call only `is_built_in_entity`.
+`entity_names` returns the names of all types: those of the project, of the plugins and of the compiler. `field` and `field_names` can call all of these functions. `entity` and `Plugin::entity_names` can call only `is_built_in_entity`, and `entity_is_defined` for another type, if that answer does not depend on their own.
 
 `entity_body` returns `None` if the type is not defined. `Record` is a struct with members. `MemberNames` is `Complete` or `Incomplete`, each with a map, and `Incomplete` means that a part of the literal did not parse. `parsed()` returns the map in both cases, sorted by name. `declared_key_type` returns the type of one member as it is in the definition, so for `struct Pair<T> { first: T }` the type of `first` is the type parameter `T`.
 

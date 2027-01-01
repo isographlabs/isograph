@@ -1,0 +1,5 @@
+import * as read from './read';
+import type { FieldName, TypeName } from './store';
+
+export const Pet$age = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.object('Pet' as TypeName), 'age' as FieldName, [], read.value<number>);
+export const Pet$name = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.object('Pet' as TypeName), 'name' as FieldName, [], read.value<string>);

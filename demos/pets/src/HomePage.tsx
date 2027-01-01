@@ -10,14 +10,32 @@ export const HomePage = iso(`
         PetCard
       }
     }
+    pets(
+      Option.Some(
+        PetFilter {
+          species: Option.Some([Species.CAT])
+          minimumAge: 0
+          hasBestFriend: Option.None
+        }
+      )
+      PetOrder.AGE
+      3
+      Option.None
+    ) {
+      edges {
+        PetOfEdge
+      }
+    }
     favoritePet {
       PetCard
     }
   }
 `)(({ data }) => {
   return function HomePageComponent() {
-    const { viewer: viewerPromise, favoritePet } = useCell(data);
-    const viewer = readPromise(viewerPromise);
+    const page = useCell(data);
+    const viewer = readPromise(page.viewer);
+    const youngestCats = readPromise(page.pets);
+    const edges = readPromise(youngestCats.edges);
     const pets = readPromise(viewer.pets);
     return (
       <>
@@ -27,9 +45,15 @@ export const HomePage = iso(`
             <PetCard key={id} />
           ))}
         </div>
+        <h2>The youngest cats</h2>
+        <div className="cards">
+          {edges.map(({ PetOfEdge }, index) => (
+            <PetOfEdge key={index} />
+          ))}
+        </div>
         <h2>The favorite pet of everybody</h2>
         <div className="cards">
-          <favoritePet.PetCard />
+          <page.favoritePet.PetCard />
         </div>
       </>
     );

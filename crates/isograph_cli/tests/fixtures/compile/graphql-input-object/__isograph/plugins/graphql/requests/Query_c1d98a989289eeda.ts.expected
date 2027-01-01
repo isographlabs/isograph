@@ -1,0 +1,22 @@
+import { sendRequest } from '../fetch';
+import * as input from '../input';
+import type { VariableName } from '../normalize';
+import type { ArgumentName, FieldName, TypeName } from '../store';
+
+const PetFilter$convert: input.ConvertInput = /* @__PURE__ */ input.inputObject(() => [
+  ['species', /* @__PURE__ */ input.option(/* @__PURE__ */ input.list(Species$convert))],
+  ['minimumAge', input.value],
+  ['or', /* @__PURE__ */ input.option(/* @__PURE__ */ input.list(PetFilter$convert))],
+]);
+
+const Species$convert = /* @__PURE__ */ input.enumValue({
+  'Species.CAT': 'CAT',
+  'Species.DOG': 'DOG',
+});
+
+export const request = sendRequest({ text: "query ($v0: PetFilter) { pets____filter___v_v0: pets(filter: $v0) { id name } }", normalizationAst: [
+  { kind: 'Linked', fieldName: 'pets' as FieldName, arguments: [['filter' as ArgumentName, 'v0' as VariableName]], listDepth: 1, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+  ] },
+], conversions: [/* @__PURE__ */ input.option(PetFilter$convert)] }, 'Query' as TypeName, null);

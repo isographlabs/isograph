@@ -2,13 +2,13 @@ use std::collections::BTreeMap;
 
 use common_lang_types::{
     DefinitionLocation, DescriptionValue, EntityName, FileSpan, RelativePathToSourceFile,
-    SelectableName, VariableName, VariantName,
+    SelectableName, ValueKeyName, VariableName, VariantName,
 };
 use graphql_schema_parser::{
-    FieldDefinition, ListTypeAnnotation, NamedTypeAnnotation, NonNullTypeAnnotation,
-    NullableTypeAnnotation, OperationType, ParsedSchema, TypeAnnotation, TypeDefinition,
-    TypeExtension, TypeSystemDefinition, TypeSystemDefinitionOrExtension, TypeSystemExtension,
-    parse_schema,
+    FieldDefinition, InputValueDefinition, ListTypeAnnotation, NamedTypeAnnotation,
+    NonNullTypeAnnotation, NullableTypeAnnotation, OperationType, ParsedSchema, TypeAnnotation,
+    TypeDefinition, TypeExtension, TypeSystemDefinition, TypeSystemDefinitionOrExtension,
+    TypeSystemExtension, parse_schema,
 };
 use intern::Lookup;
 use intern::string_key::Intern;
@@ -262,6 +262,61 @@ pub(crate) fn enum_values<'a, TProfile: CompilationProfile>(
         .filter(move |(enum_, _)| *enum_ == name)
         .flat_map(|(_, values)| values)
         .map(|value| value.item.value.item.0.unchecked_conversion())
+}
+
+fn member_definitions<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    config: &'a GraphQLConfig,
+    input: EntityName,
+) -> impl Iterator<Item = (RelativePathToSourceFile, &'a InputValueDefinition)> {
+    definitions_in_files(db, client, config)
+        .filter_map(|(path, definition)| match definition {
+            TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
+                TypeDefinition::InputObject(input),
+            )) => (path, input.name.item.0, input.fields.reference()).wrap_some(),
+            TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Type(
+                TypeExtension::InputObject(extension),
+            )) => (path, extension.name.item.0, extension.fields.reference()).wrap_some(),
+            _ => None,
+        })
+        .filter(move |(_, name, _)| *name == input)
+        .flat_map(|(path, _, members)| {
+            let members = members.iter();
+            members.map(move |member| (path, member.item.reference()))
+        })
+}
+
+#[memo]
+pub(crate) fn input_object_members<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    input: EntityName,
+) -> Vec<(ValueKeyName, GraphQLType)> {
+    member_definitions(db, client, config, input)
+        .map(|(_, member)| {
+            (
+                member.name.item.0.unchecked_conversion(),
+                GraphQLType::from(member.type_.item.reference()),
+            )
+        })
+        .collect()
+}
+
+pub(crate) fn input_object_member_location<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    input: EntityName,
+    name: SelectableName,
+) -> Option<DefinitionLocation> {
+    member_definitions(db, client, config, input)
+        .find(|(_, member)| name == member.name.item.0.lookup())
+        .map(|(path, member)| DefinitionLocation {
+            path,
+            span: FileSpan(member.name.location),
+        })
 }
 
 fn field_definitions<'a, TProfile: CompilationProfile>(

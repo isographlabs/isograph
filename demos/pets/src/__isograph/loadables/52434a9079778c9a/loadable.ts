@@ -8,6 +8,7 @@ import {
 } from '@isograph/runtime';
 import { HomePage as Root__HomePage__resolver } from '../../../HomePage.tsx';
 import { PetCard as Pet__PetCard__resolver } from '../../../PetCard.tsx';
+import { PetOfEdge as PetEdge__PetOfEdge__resolver } from '../../../PetOfEdge.tsx';
 import { favoritePet as Root__favoritePet__resolver } from '../../../favoritePet.ts';
 import type { Root__HomePage__output_type } from '../../entities/Root/fields/HomePage/output_type';
 import { Person$pets as Person__pets__resolver } from '../../plugins/graphql/Person$fields';
@@ -17,9 +18,14 @@ import {
   Pet$species as Pet__species__resolver,
   Pet$tagline as Pet__tagline__resolver,
 } from '../../plugins/graphql/Pet$fields';
-import { Root$viewer as Root__viewer__resolver } from '../../plugins/graphql/Root$fields';
+import { PetConnection$edges as PetConnection__edges__resolver } from '../../plugins/graphql/PetConnection$fields';
+import { PetEdge$node as PetEdge__node__resolver } from '../../plugins/graphql/PetEdge$fields';
+import {
+  Root$pets as Root__pets__resolver,
+  Root$viewer as Root__viewer__resolver,
+} from '../../plugins/graphql/Root$fields';
 import { request as $request } from '../../plugins/graphql/requests/Pet_d75bc436d91d768d';
-import { request } from '../../plugins/graphql/requests/Query_be595ca41e51cf35';
+import { request } from '../../plugins/graphql/requests/Query_3dfed148bceb2ea7';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -34,7 +40,141 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
           'variables',
           {
             kind: 'List',
-            value: [],
+            value: [
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.Some',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'Object',
+                      value: [
+                        [
+                          'hasBestFriend',
+                          {
+                            kind: 'Object',
+                            value: [
+                              [
+                                'kind',
+                                {
+                                  kind: 'Literal',
+                                  value: 'Option.None',
+                                },
+                              ],
+                              [
+                                'value',
+                                {
+                                  kind: 'Literal',
+                                  value: null,
+                                },
+                              ],
+                            ],
+                          },
+                        ],
+                        [
+                          'minimumAge',
+                          {
+                            kind: 'Literal',
+                            value: 0,
+                          },
+                        ],
+                        [
+                          'species',
+                          {
+                            kind: 'Object',
+                            value: [
+                              [
+                                'kind',
+                                {
+                                  kind: 'Literal',
+                                  value: 'Option.Some',
+                                },
+                              ],
+                              [
+                                'value',
+                                {
+                                  kind: 'List',
+                                  value: [
+                                    {
+                                      kind: 'Object',
+                                      value: [
+                                        [
+                                          'kind',
+                                          {
+                                            kind: 'Literal',
+                                            value: 'Species.CAT',
+                                          },
+                                        ],
+                                        [
+                                          'value',
+                                          {
+                                            kind: 'Literal',
+                                            value: null,
+                                          },
+                                        ],
+                                      ],
+                                    },
+                                  ],
+                                },
+                              ],
+                            ],
+                          },
+                        ],
+                      ],
+                    },
+                  ],
+                ],
+              },
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'PetOrder.AGE',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'Literal',
+                      value: null,
+                    },
+                  ],
+                ],
+              },
+              {
+                kind: 'Literal',
+                value: 3,
+              },
+              {
+                kind: 'Object',
+                value: [
+                  [
+                    'kind',
+                    {
+                      kind: 'Literal',
+                      value: 'Option.None',
+                    },
+                  ],
+                  [
+                    'value',
+                    {
+                      kind: 'Literal',
+                      value: null,
+                    },
+                  ],
+                ],
+              },
+            ],
           },
         ],
         [
@@ -64,9 +204,154 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     },
     {
       kind: 'ConstructField',
-      field: Root__viewer__resolver,
+      field: Root__pets__resolver,
       selfKey: null,
       args: [
+        [
+          'filter',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Option.Some',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Object',
+                  value: [
+                    [
+                      'hasBestFriend',
+                      {
+                        kind: 'Object',
+                        value: [
+                          [
+                            'kind',
+                            {
+                              kind: 'Literal',
+                              value: 'Option.None',
+                            },
+                          ],
+                          [
+                            'value',
+                            {
+                              kind: 'Literal',
+                              value: null,
+                            },
+                          ],
+                        ],
+                      },
+                    ],
+                    [
+                      'minimumAge',
+                      {
+                        kind: 'Literal',
+                        value: 0,
+                      },
+                    ],
+                    [
+                      'species',
+                      {
+                        kind: 'Object',
+                        value: [
+                          [
+                            'kind',
+                            {
+                              kind: 'Literal',
+                              value: 'Option.Some',
+                            },
+                          ],
+                          [
+                            'value',
+                            {
+                              kind: 'List',
+                              value: [
+                                {
+                                  kind: 'Object',
+                                  value: [
+                                    [
+                                      'kind',
+                                      {
+                                        kind: 'Literal',
+                                        value: 'Species.CAT',
+                                      },
+                                    ],
+                                    [
+                                      'value',
+                                      {
+                                        kind: 'Literal',
+                                        value: null,
+                                      },
+                                    ],
+                                  ],
+                                },
+                              ],
+                            },
+                          ],
+                        ],
+                      },
+                    ],
+                  ],
+                },
+              ],
+            ],
+          },
+        ],
+        [
+          'orderBy',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'PetOrder.AGE',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Literal',
+                  value: null,
+                },
+              ],
+            ],
+          },
+        ],
+        [
+          'first',
+          {
+            kind: 'Literal',
+            value: 3,
+          },
+        ],
+        [
+          'after',
+          {
+            kind: 'Object',
+            value: [
+              [
+                'kind',
+                {
+                  kind: 'Literal',
+                  value: 'Option.None',
+                },
+              ],
+              [
+                'value',
+                {
+                  kind: 'Literal',
+                  value: null,
+                },
+              ],
+            ],
+          },
+        ],
         [
           'graphqlStore',
           {
@@ -79,6 +364,22 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
       nested: getRecordPlan2,
     },
     {
+      kind: 'ConstructField',
+      field: Root__viewer__resolver,
+      selfKey: null,
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+      nested: getRecordPlan3,
+    },
+    {
       kind: 'ConstructOpaqueField',
       field: Root__HomePage__resolver,
       selfKey: null,
@@ -89,8 +390,12 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
           valueIndex: 1 as ValueIndex,
         },
         {
-          alias: 'viewer' as SelectionName,
+          alias: 'pets' as SelectionName,
           valueIndex: 2 as ValueIndex,
+        },
+        {
+          alias: 'viewer' as SelectionName,
+          valueIndex: 3 as ValueIndex,
         },
       ],
     },
@@ -99,7 +404,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 3 as ValueIndex,
+        valueIndex: 4 as ValueIndex,
       },
     ]),
   ],
@@ -247,6 +552,35 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
   steps: [
     {
       kind: 'ConstructField',
+      field: PetConnection__edges__resolver,
+      selfKey: null,
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+      nested: getRecordPlan4,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'edges' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan3: NestedPlan | null = null;
+const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
       field: Person__pets__resolver,
       selfKey: 'id',
       args: [
@@ -259,7 +593,7 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
         ],
       ],
       data: null,
-      nested: getRecordPlan3,
+      nested: getRecordPlan5,
     },
   ],
   selectionSets: [
@@ -271,8 +605,49 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
     ]),
   ],
 });
-let recordPlan3: NestedPlan | null = null;
-const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
+let recordPlan4: NestedPlan | null = null;
+const getRecordPlan4 = (): NestedPlan => (recordPlan4 ??= {
+  steps: [
+    {
+      kind: 'ConstructField',
+      field: PetEdge__node__resolver,
+      selfKey: null,
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+      nested: getRecordPlan6,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: PetEdge__PetOfEdge__resolver,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'node' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'PetOfEdge' as SelectionName,
+        valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan5: NestedPlan | null = null;
+const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
   steps: [
     {
       kind: 'ConstructOpaqueField',
@@ -380,6 +755,115 @@ const getRecordPlan3 = (): NestedPlan => (recordPlan3 ??= {
       {
         alias: 'id' as SelectionName,
         valueIndex: 1 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan6: NestedPlan | null = null;
+const getRecordPlan6 = (): NestedPlan => (recordPlan6 ??= {
+  steps: [
+    {
+      kind: 'ConstructOpaqueField',
+      field: Pet__age__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectMember('id'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Pet__name__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Pet__species__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Pet__tagline__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: Pet__PetCard__resolver,
+      selfKey: 'id',
+      args: [],
+      data: [
+        {
+          alias: 'age' as SelectionName,
+          valueIndex: 0 as ValueIndex,
+        },
+        {
+          alias: 'id' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+        {
+          alias: 'name' as SelectionName,
+          valueIndex: 2 as ValueIndex,
+        },
+        {
+          alias: 'species' as SelectionName,
+          valueIndex: 3 as ValueIndex,
+        },
+        {
+          alias: 'tagline' as SelectionName,
+          valueIndex: 4 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'PetCard' as SelectionName,
+        valueIndex: 5 as ValueIndex,
       },
     ]),
   ],
