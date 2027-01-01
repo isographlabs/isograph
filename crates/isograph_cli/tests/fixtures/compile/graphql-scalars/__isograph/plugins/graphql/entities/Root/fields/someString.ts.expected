@@ -1,5 +1,4 @@
 import { outputOption } from '../../../outputOption';
-import { outputValue } from '../../../outputValue';
 import { readField } from '../../../readField';
 
-export const Root$someString = readField('Query', 'someString', outputOption(outputValue<string>));
+export const Root$someString = readField('Query', 'someString', outputOption((value) => value as string));

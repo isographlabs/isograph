@@ -66,7 +66,7 @@ Each field has a generated file of its own.
 
 ```ts
 // demos/pets/src/__isograph/plugins/graphql/entities/Pet/fields/name.ts
-export const Pet$name = readField('Pet', 'name', outputValue<string>);
+export const Pet$name = readField('Pet', 'name', (value) => value as string);
 ```
 
 - A cell is `Async.Pending` until its first write. `write` sets `Ready(Ok(value))`. `writeError` sets `Ready(Err)` on a pending cell. `clearError` sets `Pending` on a cell with an error.

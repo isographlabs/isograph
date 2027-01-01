@@ -1,5 +1,4 @@
 import { sendRequest } from '../fetch';
-import { inputValue } from '../inputValue';
 
 export const request = sendRequest("query ($v0: Int!, $v1: Int!) { class constructor default field fn kind match pet { id constructor value } result self value variables__v0__v1: variables(self: $v0, constructor: $v1) when }", 'Query', 'Query', [
   {
@@ -105,4 +104,4 @@ export const request = sendRequest("query ($v0: Int!, $v1: Int!) { class constru
     "args": [],
     "link": null
   }
-], [inputValue, inputValue]);
+], [(value) => value, (value) => value]);

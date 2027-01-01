@@ -35,7 +35,7 @@ const STORE: &str = "GraphQLStore";
 const FETCH: &str = "GraphQLFetch";
 
 /// The files of `GraphQLStore`. The first one exports this type.
-const STORE_FILES: [(&str, &str); 12] = [
+const STORE_FILES: [(&str, &str); 11] = [
     ("store", include_str!("store.ts")),
     ("cellOf", include_str!("cellOf.ts")),
     ("constructLatest", include_str!("constructLatest.ts")),
@@ -45,17 +45,15 @@ const STORE_FILES: [(&str, &str); 12] = [
     ("outputList", include_str!("outputList.ts")),
     ("outputOption", include_str!("outputOption.ts")),
     ("outputRecord", include_str!("outputRecord.ts")),
-    ("outputValue", include_str!("outputValue.ts")),
     ("readField", include_str!("readField.ts")),
     ("readLinks", include_str!("readLinks.ts")),
 ];
 
 /// The files of `GraphQLFetch`. The first one exports this type.
-const FETCH_FILES: [(&str, &str); 4] = [
+const FETCH_FILES: [(&str, &str); 3] = [
     ("fetch", include_str!("fetch.ts")),
     ("inputList", include_str!("inputList.ts")),
     ("inputOption", include_str!("inputOption.ts")),
-    ("inputValue", include_str!("inputValue.ts")),
 ];
 
 /// Reports the syntax errors of a GraphQL schema, and defines a struct and the
@@ -519,26 +517,28 @@ fn imports(functions: &BTreeSet<&'static str>, folder: &str) -> String {
 
 /// Makes the value of a reader from the value of `type_` in the store.
 fn output_conversion(type_: &GraphQLType) -> Code {
-    conversion(type_, "outputList", "outputOption", &|name| {
-        let (function, type_) = match scalar(name) {
-            Some(scalar) => ("outputValue", scalar.to_lowercase()),
-            None => (
-                "outputRecord",
-                format!("import('../../../../../types').{name}"),
-            ),
-        };
-        Code {
-            text: format!("{function}<{type_}>"),
-            functions: BTreeSet::from([function]),
-        }
-    })
+    conversion(
+        type_,
+        "outputList",
+        "outputOption",
+        &|name| match scalar(name) {
+            Some(scalar) => Code {
+                text: format!("(value) => value as {}", scalar.to_lowercase()),
+                functions: BTreeSet::new(),
+            },
+            None => Code {
+                text: format!("outputRecord<import('../../../../../types').{name}>"),
+                functions: BTreeSet::from(["outputRecord"]),
+            },
+        },
+    )
 }
 
 /// Makes the value for the server from the value of an argument of `type_`.
 fn input_conversion(type_: &GraphQLType) -> Code {
     conversion(type_, "inputList", "inputOption", &|_| Code {
-        text: "inputValue".to_owned(),
-        functions: BTreeSet::from(["inputValue"]),
+        text: "(value) => value".to_owned(),
+        functions: BTreeSet::new(),
     })
 }
 
@@ -697,10 +697,9 @@ mod tests {
                 .expect("the schema has the field");
         assert_eq!(
             field.files[0].content().0.as_ref(),
-            "import { outputValue } from '../../../outputValue';
-import { readField } from '../../../readField';
+            "import { readField } from '../../../readField';
 
-export const Root$version = readField('Query', 'version', outputValue<string>);
+export const Root$version = readField('Query', 'version', (value) => value as string);
 "
         );
     }
@@ -904,10 +903,9 @@ export const Root$version = readField('Query', 'version', outputValue<string>);
             field.files[0].content().0.as_ref(),
             "import { outputList } from '../../../outputList';
 import { outputOption } from '../../../outputOption';
-import { outputValue } from '../../../outputValue';
 import { readField } from '../../../readField';
 
-export const Root$tags = readField('Query', 'tags', outputOption(outputList(outputValue<string>)));
+export const Root$tags = readField('Query', 'tags', outputOption(outputList((value) => value as string)));
 "
         );
     }

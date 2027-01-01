@@ -1,7 +1,6 @@
 import { sendRequest } from '../fetch';
-import { inputValue } from '../inputValue';
 
-export const request = sendRequest("query ($v0: ID!) { count pet__v0: pet(id: $v0) { id age } pets { id name } }", 'Query', 'Query', [
+export const request = sendRequest("query ($v0: ID!) { count pet__v0: pet(id: $v0) { id name } pets { id name } }", 'Query', 'Query', [
   {
     "responseKey": "count",
     "field": "count",
@@ -21,8 +20,8 @@ export const request = sendRequest("query ($v0: ID!) { count pet__v0: pet(id: $v
       "type": "Pet",
       "selections": [
         {
-          "responseKey": "age",
-          "field": "age",
+          "responseKey": "name",
+          "field": "name",
           "args": [],
           "link": null
         }
@@ -45,4 +44,4 @@ export const request = sendRequest("query ($v0: ID!) { count pet__v0: pet(id: $v
       ]
     }
   }
-], [inputValue]);
+], [(value) => value]);

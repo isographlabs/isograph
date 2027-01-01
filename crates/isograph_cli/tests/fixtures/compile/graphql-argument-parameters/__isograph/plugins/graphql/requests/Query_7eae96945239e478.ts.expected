@@ -1,7 +1,6 @@
 import { sendRequest } from '../fetch';
 import { inputList } from '../inputList';
 import { inputOption } from '../inputOption';
-import { inputValue } from '../inputValue';
 
 export const request = sendRequest("query ($v0: ID!, $v1: Boolean!, $v2: Float!, $v3: Float, $v4: [String!]!, $v5: String, $v6: [Int], $v7: Int!, $v8: Int, $v9: [Int], $v10: Int, $v11: String!, $v12: [String!]!) { anId__v0: anId(value: $v0) boolean__v1: boolean(value: $v1) float__v2: float(value: $v2) floatOrNull__v3: floatOrNull(value: $v3) int__v7: int(value: $v7) intOrNull__v8: intOrNull(value: $v8) intOrNull__v10: intOrNull(value: $v10) listOfIntsOrNull__v6: listOfIntsOrNull(value: $v6) listOfIntsOrNull__v9: listOfIntsOrNull(value: $v9) string__v11: string(value: $v11) stringOrNull__v5: stringOrNull(value: $v5) strings__v4: strings(value: $v4) strings__v12: strings(value: $v12) }", 'Query', 'Query', [
   {
@@ -147,4 +146,4 @@ export const request = sendRequest("query ($v0: ID!, $v1: Boolean!, $v2: Float!,
     ],
     "link": null
   }
-], [inputValue, inputValue, inputValue, inputOption(inputValue), inputList(inputValue), inputOption(inputValue), inputOption(inputList(inputOption(inputValue))), inputValue, inputOption(inputValue), inputOption(inputList(inputOption(inputValue))), inputOption(inputValue), inputValue, inputList(inputValue)]);
+], [(value) => value, (value) => value, (value) => value, inputOption((value) => value), inputList((value) => value), inputOption((value) => value), inputOption(inputList(inputOption((value) => value))), (value) => value, inputOption((value) => value), inputOption(inputList(inputOption((value) => value))), inputOption((value) => value), (value) => value, inputList((value) => value)]);

@@ -1,6 +1,5 @@
 import { sendRequest } from '../fetch';
 import { inputOption } from '../inputOption';
-import { inputValue } from '../inputValue';
 
 export const request = sendRequest("query ($v0: Int, $v1: Int!, $v2: Boolean!, $v3: Boolean!, $v4: Int, $v5: Int!) { pet { id checkIns__v0__v1: checkIns(limit: $v0, skip: $v1) { id day location } checkIns__v4__v5: checkIns(limit: $v4, skip: $v5) { id location } name nickname__v2: nickname(short: $v2) nickname__v3: nickname(short: $v3) } }", 'Query', 'Query', [
   {
@@ -97,4 +96,4 @@ export const request = sendRequest("query ($v0: Int, $v1: Int!, $v2: Boolean!, $
       ]
     }
   }
-], [inputOption(inputValue), inputValue, inputValue, inputValue, inputOption(inputValue), inputValue]);
+], [inputOption((value) => value), (value) => value, (value) => value, (value) => value, inputOption((value) => value), (value) => value]);

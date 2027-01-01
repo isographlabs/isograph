@@ -1,4 +1,3 @@
-import { outputValue } from '../../../outputValue';
 import { readField } from '../../../readField';
 
-export const Root$intsOrNull = readField('Query', 'intsOrNull', outputValue<string>);
+export const Root$intsOrNull = readField('Query', 'intsOrNull', (value) => value as string);

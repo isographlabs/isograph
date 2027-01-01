@@ -19,7 +19,7 @@ import { Root$listOfIntsOrNull as Root__listOfIntsOrNull__resolver } from '../..
 import { Root$string as Root__string__resolver } from '../../plugins/graphql/entities/Root/fields/string';
 import { Root$stringOrNull as Root__stringOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/stringOrNull';
 import { Root$strings as Root__strings__resolver } from '../../plugins/graphql/entities/Root/fields/strings';
-import { request } from '../../plugins/graphql/requests/Query_8b12d7fc0a64b52a';
+import { request } from '../../plugins/graphql/requests/Query_7eae96945239e478';
 import type { GraphQLFetch, GraphQLStore, Option } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

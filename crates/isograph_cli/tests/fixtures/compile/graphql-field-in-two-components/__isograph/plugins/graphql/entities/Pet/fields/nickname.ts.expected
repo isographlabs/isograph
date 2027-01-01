@@ -1,4 +1,3 @@
-import { outputValue } from '../../../outputValue';
 import { readField } from '../../../readField';
 
-export const Pet$nickname = readField('Pet', 'nickname', outputValue<string>);
+export const Pet$nickname = readField('Pet', 'nickname', (value) => value as string);

@@ -1,7 +1,6 @@
 import { sendRequest } from '../fetch';
-import { inputValue } from '../inputValue';
 
-export const request = sendRequest("query ($id: ID!, $v0: Int!, $v1: Int!) { node(id: $id) { ... on Pet { id friends__v0__v1: friends(first: $v0, skip: $v1) { id name } } } }", 'Node', 'Pet', [
+export const request = sendRequest("query ($id: ID!, $v0: Int!, $v1: Int!) { node(id: $id) { ... on Pet { id friends__v0__v1: friends(first: $v0, skip: $v1) { id age name } } } }", 'Node', 'Pet', [
   {
     "responseKey": "friends__v0__v1",
     "field": "friends",
@@ -19,6 +18,12 @@ export const request = sendRequest("query ($id: ID!, $v0: Int!, $v1: Int!) { nod
       "type": "Pet",
       "selections": [
         {
+          "responseKey": "age",
+          "field": "age",
+          "args": [],
+          "link": null
+        },
+        {
           "responseKey": "name",
           "field": "name",
           "args": [],
@@ -27,4 +32,4 @@ export const request = sendRequest("query ($id: ID!, $v0: Int!, $v1: Int!) { nod
       ]
     }
   }
-], [inputValue, inputValue]);
+], [(value) => value, (value) => value]);

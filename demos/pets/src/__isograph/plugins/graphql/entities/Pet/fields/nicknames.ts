@@ -1,5 +1,4 @@
 import { outputList } from '../../../outputList';
-import { outputValue } from '../../../outputValue';
 import { readField } from '../../../readField';
 
-export const Pet$nicknames = readField('Pet', 'nicknames', outputList(outputValue<string>));
+export const Pet$nicknames = readField('Pet', 'nicknames', outputList((value) => value as string));

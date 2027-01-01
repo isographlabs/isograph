@@ -3,7 +3,6 @@ import { expect, onTestFinished, test, vi } from 'vitest';
 import { sendRequest } from '../src/__isograph/plugins/graphql/fetch';
 import { inputList } from '../src/__isograph/plugins/graphql/inputList';
 import { inputOption } from '../src/__isograph/plugins/graphql/inputOption';
-import { inputValue } from '../src/__isograph/plugins/graphql/inputValue';
 import { createGraphQLStore } from '../src/__isograph/plugins/graphql/store';
 
 const pending = { kind: 'Async.Pending', value: null };
@@ -32,7 +31,7 @@ test('an Option in a variable of a GraphQL request is its value or null', () => 
     'Query',
     'Query',
     [],
-    [inputOption(inputValue), inputOption(inputList(inputValue))],
+    [inputOption((value) => value), inputOption(inputList((value) => value))],
   )({
     self: null,
     parameters: { graphqlStore: createGraphQLStore(), graphqlFetch, variables },

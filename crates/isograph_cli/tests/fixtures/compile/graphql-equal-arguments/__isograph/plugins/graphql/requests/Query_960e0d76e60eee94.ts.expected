@@ -1,5 +1,4 @@
 import { sendRequest } from '../fetch';
-import { inputValue } from '../inputValue';
 
 export const request = sendRequest("query ($v0: ID!, $v1: ID!, $v2: ID!, $v3: ID!) { pet__v0: pet(id: $v0) { id name } pet__v1: pet(id: $v1) { id age name } pet__v2: pet(id: $v2) { id name } pet__v3: pet(id: $v3) { id age } }", 'Query', 'Query', [
   {
@@ -92,4 +91,4 @@ export const request = sendRequest("query ($v0: ID!, $v1: ID!, $v2: ID!, $v3: ID
       ]
     }
   }
-], [inputValue, inputValue, inputValue, inputValue]);
+], [(value) => value, (value) => value, (value) => value, (value) => value]);

@@ -1,7 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { outputOption } from '../src/__isograph/plugins/graphql/outputOption';
 import { outputRecord } from '../src/__isograph/plugins/graphql/outputRecord';
-import { outputValue } from '../src/__isograph/plugins/graphql/outputValue';
 import { readField } from '../src/__isograph/plugins/graphql/readField';
 import { readLinks } from '../src/__isograph/plugins/graphql/readLinks';
 import { createGraphQLStore } from '../src/__isograph/plugins/graphql/store';
@@ -18,7 +17,7 @@ test('a field of the GraphQL store is pending until a write, and each write reac
   const [count] = readField(
     'Query',
     'count',
-    outputValue<number>,
+    (value) => value as number,
   )({ self: null, parameters: { graphqlStore } }).mergedSelectionSet(record);
   const onChange = vi.fn();
   expect(count.subscribe(onChange)[0]).toEqual({
@@ -38,7 +37,7 @@ test('a field of the GraphQL store has one value for each set of arguments', () 
     const [cell] = readField(
       'Query',
       'count',
-      outputValue<number>,
+      (value) => value as number,
     )({
       self: null,
       parameters: { graphqlStore, until },
@@ -57,7 +56,7 @@ test('a field of the GraphQL store gives its reader the same object at each read
   const { mergedSelectionSet, readerSelectionSet } = readField(
     'Pet',
     'name',
-    outputValue<string>,
+    (value) => value as string,
   )({ self: '3', parameters: { graphqlStore } });
   const [constructed] = mergedSelectionSet(record);
   const { getUnsafe } = readerSelectionSet(constructed, (name) => ({ name }));

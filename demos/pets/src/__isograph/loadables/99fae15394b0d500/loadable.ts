@@ -25,7 +25,7 @@ import { Pet$nicknames as Pet__nicknames__resolver } from '../../plugins/graphql
 import { Pet$tagline as Pet__tagline__resolver } from '../../plugins/graphql/entities/Pet/fields/tagline';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
 import { request as $request } from '../../plugins/graphql/requests/Pet_6cab4ba4fbdda96c';
-import { request } from '../../plugins/graphql/requests/Query_02ca3567fc9e9ba9';
+import { request } from '../../plugins/graphql/requests/Query_b8740c3be78424a3';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

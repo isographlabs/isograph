@@ -1,4 +1,3 @@
-import { outputValue } from '../../../outputValue';
 import { readField } from '../../../readField';
 
-export const Root$count = readField('Root', 'count', outputValue<number>);
+export const Root$count = readField('Root', 'count', (value) => value as number);
