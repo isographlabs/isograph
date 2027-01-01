@@ -1,6 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 
-import { type EncounteredIds, type ScalarParentRecordKey } from '../core/cache';
+import {
+  subscribeToAnyChangesToRecord,
+  type EncounteredIds,
+  type ScalarParentRecordKey,
+} from '../core/cache';
 import {
   createIsographStore,
   type DataId,
@@ -12,6 +16,7 @@ import {
 } from '../core/IsographEnvironment';
 import {
   addNetworkResponseStoreLayer as addNetworkResponseStoreLayerInner,
+  addOptimisticNetworkResponseStoreLayer,
   addOptimisticUpdaterStoreLayer as addOptimisticStoreLayerInner,
   addStartUpdateStoreLayer as addStartUpdateStoreLayerInner,
   getOrInsertRecord,
@@ -113,6 +118,42 @@ describe('optimisticLayer', () => {
 
   describe('replaceOptimisticStoreLayerWithNetworkResponseStoreLayer', () => {
     describe('subscriptions', () => {
+      test.each([
+        { patch: { [COUNTER]: 1 }, after: null, calls: 1 },
+        { patch: null, after: {}, calls: 1 },
+        { patch: undefined, after: {}, calls: 1 },
+        { patch: undefined, after: null, calls: 1 },
+        { patch: null, after: null, calls: 0 },
+      ])(
+        'sends $calls notifications when replacing the optimistic record $patch with $after',
+        ({ patch, after, calls }) => {
+          const link = { __typename: 'Pet' as TypeName, __link: '1' as DataId };
+          environment.store.data[link.__typename] = { [link.__link]: null };
+          const node = addOptimisticNetworkResponseStoreLayer(
+            environment.store,
+          );
+          if (patch !== undefined) {
+            node.data[link.__typename] = { [link.__link]: patch };
+          }
+          environment.store = node;
+          const changed = vi.fn();
+          subscribeToAnyChangesToRecord(environment, link, changed);
+
+          revertOptimisticStoreLayerAndMaybeReplace(
+            environment,
+            node,
+            (layer) => {
+              layer.data[link.__typename] = { [link.__link]: after };
+            },
+          );
+
+          expect(
+            environment.store.data[link.__typename]?.[link.__link],
+          ).toEqual(after);
+          expect(changed).toHaveBeenCalledTimes(calls);
+        },
+      );
+
       test('calls if network response differs', () => {
         const revert = addOptimisticStoreLayer(environment, () => 1);
 
