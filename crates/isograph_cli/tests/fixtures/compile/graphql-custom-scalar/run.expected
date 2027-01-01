@@ -1,0 +1,68 @@
+# fn(bornAfter: DateTime, along: Route) => Page(bornAfter, along)
+
+Arguments: [
+  '2020-01-01',
+  {
+    ends: { second: { lng: 9, lat: 48 }, first: { lng: 8, lat: 47 } },
+    detours: [
+      {
+        ends: { first: { lat: 1, lng: 2 }, second: { lat: 3, lng: 4 } },
+        detours: []
+      }
+    ]
+  }
+]
+
+## The first call
+
+Request 1:
+query ($v0: DateTime!, $v1: Route!) {
+  pets____bornAfter___v_v0: pets(bornAfter: $v0) {
+    born
+    id
+  }
+  walks____along___v_v1: walks(along: $v1)
+}
+Variables: {
+  v0: '2020-01-01',
+  v1: {
+    detours: [
+      {
+        detours: [],
+        ends: { first: { lat: 1, lng: 2 }, second: { lat: 3, lng: 4 } }
+      }
+    ],
+    ends: { first: { lat: 47, lng: 8 }, second: { lat: 48, lng: 9 } }
+  }
+}
+Response: {
+  data: {
+    pets____bornAfter___v_v0: [ { born: '2021-05-04', id: '1' } ],
+    walks____along___v_v1: 2
+  }
+}
+
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        'pets____bornAfter___"2020-01-01"': [ { __link: '1', __typename: 'Pet' } ],
+        'walks____along___{"detours":[{"detours":[],"ends":{"first":{"lat":1,"lng":2},"second":{"lat":3,"lng":4}}}],"ends":{"first":{"lat":47,"lng":8},"second":{"lat":48,"lng":9}}}': 2
+      }
+    },
+    Pet: { '1': { born: '2021-05-04', id: '1' } }
+  },
+  subscriptions: []
+}
+
+Page: { pets: [ { born: '2021-05-04' } ], walks: 2 }
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

@@ -228,8 +228,9 @@ fn entity_definition<TProfile: CompilationProfile>(
     }
 }
 
+/// Whether the project, a plugin or the compiler defines the type `name`.
 #[memo]
-pub(crate) fn entity_is_defined<TProfile: CompilationProfile>(
+pub fn entity_is_defined<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
@@ -647,8 +648,12 @@ fn declared_variant_payload<TProfile: CompilationProfile>(
     }
 }
 
+/// The type of the member `key` of the struct `entity`, such as `Number` for
+/// `lat` of `struct Location { lat: Number, lng: Number }`. `entity_body`
+/// returns the names of the members. `Err` if `entity` is not a struct with
+/// this member, or if the type of the member has an error.
 #[memo]
-fn declared_key_type<TProfile: CompilationProfile>(
+pub fn declared_key_type<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     entity: EntityName,

@@ -1,0 +1,27 @@
+import { sendRequest } from '../fetch';
+import * as input from '../input';
+import type { VariableName } from '../normalize';
+import type { ArgumentName, FieldName, TypeName } from '../store';
+
+const Route$convert: input.ConvertInput = /* @__PURE__ */ input.inputObject(() => [
+  ['detours', input.list(Route$convert)],
+  ['ends', Pair$convert(Location$convert)],
+]);
+
+const Pair$convert = (T$convert: input.ConvertInput): input.ConvertInput => /* @__PURE__ */ input.inputObject(() => [
+  ['first', T$convert],
+  ['second', T$convert],
+]);
+
+const Location$convert: input.ConvertInput = /* @__PURE__ */ input.inputObject(() => [
+  ['lat', input.value],
+  ['lng', input.value],
+]);
+
+export const request = sendRequest({ text: "query ($v0: DateTime!, $v1: Route!) { pets____bornAfter___v_v0: pets(bornAfter: $v0) { born id } walks____along___v_v1: walks(along: $v1) }", normalizationAst: [
+  { kind: 'Linked', fieldName: 'pets' as FieldName, arguments: [['bornAfter' as ArgumentName, 'v0' as VariableName]], listDepth: 1, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'born' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+  ] },
+  { kind: 'Scalar', fieldName: 'walks' as FieldName, arguments: [['along' as ArgumentName, 'v1' as VariableName]] },
+], conversions: [input.value, Route$convert] }, 'Query' as TypeName, null);

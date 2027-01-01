@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use common_lang_types::{
-    Diagnostic, DiagnosticResult, EntityName, Location, SelectableName, TextSource, VariableName,
+    Diagnostic, DiagnosticResult, EntityName, Location, SelectableName, VariableName,
 };
 use intern::string_key::Intern;
 use iso_types::OPTION;
@@ -17,7 +17,7 @@ use typescript_artifacts::TypeScriptArtifact;
 use crate::schema::{GraphQLType, ObjectField, is_node, object_field, query_type};
 use crate::{
     GraphQLConfig, branded, conversions_text, defined_field, input_conversion, linked_object,
-    scalar_type,
+    location_in_file, scalar_type,
 };
 
 #[derive(Debug)]
@@ -319,12 +319,8 @@ fn field_location<TProfile: CompilationProfile>(
     client: ClientId,
     field: SelectableKey,
 ) -> Option<Location> {
-    let definition = selectable_definition_locations(db, client, field).next()?;
-    let text_source = TextSource {
-        relative_path_to_source_file: definition.path,
-        span: None,
-    };
-    Location::new(text_source, definition.span.0).wrap_some()
+    let mut definitions = selectable_definition_locations(db, client, field);
+    definitions.next().map(location_in_file)
 }
 
 #[derive(Debug)]
@@ -551,7 +547,7 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         let field = object_field(self.db, self.client, self.config, object, name).as_ref();
         if field.is_some_and(|field| {
             field.arguments.is_empty()
-                && scalar_type(self.db, self.client, self.config, field.type_.reference()).is_some()
+                && scalar_type(self.db, self.client, self.config, field.type_.reference()).is_ok()
         }) {
             let arguments = Vec::new();
             let id = SelectedField { name, arguments };

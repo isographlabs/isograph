@@ -1,0 +1,21 @@
+import * as input from './input';
+import * as read from './read';
+import type { ArgumentName, FieldName, TypeName } from './store';
+
+const Route$convert: input.ConvertInput = /* @__PURE__ */ input.inputObject(() => [
+  ['detours', input.list(Route$convert)],
+  ['ends', Pair$convert(Location$convert)],
+]);
+
+const Pair$convert = (T$convert: input.ConvertInput): input.ConvertInput => /* @__PURE__ */ input.inputObject(() => [
+  ['first', T$convert],
+  ['second', T$convert],
+]);
+
+const Location$convert: input.ConvertInput = /* @__PURE__ */ input.inputObject(() => [
+  ['lat', input.value],
+  ['lng', input.value],
+]);
+
+export const Root$pets = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('Query' as TypeName), 'pets' as FieldName, [['bornAfter' as ArgumentName, input.value]], read.record<import('../../types').Pet>, /* @__PURE__ */ read.listOf(read.item));
+export const Root$walks = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'walks' as FieldName, [['along' as ArgumentName, Route$convert]], read.value<number>);

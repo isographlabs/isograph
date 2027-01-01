@@ -590,7 +590,8 @@ A function also must not ask for something that depends on its own answer. Pico 
 
 - `files` receives only the config.
 - `entity` and `Plugin::entity_names` can read the text of files. They must not look up a type or a field.
-- `field` and `field_names` can read the text of files, `entity_names`, `entity_body` and `named_type_parameters`. They must not look up a field.
+- `field` and `field_names` can read the text of files, `entity_names`, `entity_is_defined`, `entity_body`, `declared_key_type` and `named_type_parameters`. They must not look up a field.
+- Each function that receives the database can call `is_built_in_entity`.
 - `errors`, `additions`, `entity_location` and `field_location` can look up types and fields. `errors` and `additions` must not read the errors of the project, for example with `compiler_errors_in_file`.
 
 ### Memos
@@ -661,8 +662,9 @@ A panic in a plugin ends the daemon. The command that is running prints `the lsp
 /// - `entity` and `Self::entity_names` can read files. They must not ask for a
 ///   type or a field.
 /// - `field` and `field_names` can read files and call the functions
-///   `entity_names`, `entity_body` and `named_type_parameters` of this crate.
-///   They must not ask for a field.
+///   `entity_names`, `entity_is_defined`, `entity_body`, `declared_key_type`
+///   and `named_type_parameters` of this crate. They must not ask for a field.
+/// - Each function can call `is_built_in_entity` of this crate.
 /// - The other functions can ask for types and fields. `errors` and `additions`
 ///   must not ask for the errors of the project, as `compiler_errors_in_file`
 ///   and `IsographDb::editor_buffer_paths_of_client` do.
@@ -2101,6 +2103,23 @@ pub fn entity_names<TProfile: CompilationProfile>(
     client: ClientId,
 ) -> BTreeSet<EntityName>
 
+/// Whether the compiler defines the type `name` for every project, as it does
+/// for `String` and `Option`.
+#[memo]
+pub fn is_built_in_entity<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> bool
+
+/// Whether the project, a plugin or the compiler defines the type `name`.
+#[memo]
+pub fn entity_is_defined<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> bool
+
 /// The names of the keys or variants, and which variants have a payload. `Err`
 /// when nothing that parsed follows `struct` or `enum`.
 #[memo]
@@ -2118,6 +2137,18 @@ pub enum ConstructorShape {
     Enum(MemberNames<VariantName, Option<()>>),
 }
 
+/// The type of the member `key` of the struct `entity`, such as `Number` for
+/// `lat` of `struct Location { lat: Number, lng: Number }`. `entity_body`
+/// returns the names of the members. `Err` if `entity` is not a struct with
+/// this member, or if the type of the member has an error.
+#[memo]
+pub fn declared_key_type<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    key: ValueKeyName,
+) -> Result<IsoType, ()>
+
 /// The names that the definition gives to the type parameters. `None` when the
 /// entity is not defined or its type parameters did not parse.
 pub fn named_type_parameters<TProfile: CompilationProfile>(
@@ -2127,9 +2158,9 @@ pub fn named_type_parameters<TProfile: CompilationProfile>(
 ) -> Option<&Slice<TypeParameterName>>
 ```
 
-`entity_names` returns the names of all types: those of the project, of the plugins and of the compiler. `field` and `field_names` can call all three functions. `entity` and `Plugin::entity_names` can call none of them.
+`entity_names` returns the names of all types: those of the project, of the plugins and of the compiler. `field` and `field_names` can call all of these functions. `entity` and `Plugin::entity_names` can call only `is_built_in_entity`.
 
-`entity_body` returns `None` if the type is not defined. `Record` is a struct with members. `MemberNames` is `Complete` or `Incomplete`, each with a map, and `Incomplete` means that a part of the literal did not parse. `parsed()` returns the map in both cases.
+`entity_body` returns `None` if the type is not defined. `Record` is a struct with members. `MemberNames` is `Complete` or `Incomplete`, each with a map, and `Incomplete` means that a part of the literal did not parse. `parsed()` returns the map in both cases, sorted by name. `declared_key_type` returns the type of one member as it is in the definition, so for `struct Pair<T> { first: T }` the type of `first` is the type parameter `T`.
 
 ### Fields
 

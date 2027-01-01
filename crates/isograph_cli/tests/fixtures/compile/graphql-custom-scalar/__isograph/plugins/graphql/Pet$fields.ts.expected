@@ -1,0 +1,4 @@
+import * as read from './read';
+import type { FieldName, TypeName } from './store';
+
+export const Pet$born = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.object('Pet' as TypeName), 'born' as FieldName, [], read.value<import('../../types').DateTime>);
