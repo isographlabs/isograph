@@ -229,13 +229,6 @@ export function assertLink(
   throw new Error('Invalid link');
 }
 
-export function getLink(maybeLink: DataTypeValueLinked): StoreLink | null {
-  if (!isArray(maybeLink)) {
-    return maybeLink ?? null;
-  }
-  return null;
-}
-
 export function getOrLoadIsographArtifact(
   environment: IsographEnvironment,
   key: string,

@@ -2,13 +2,14 @@ import { getParentRecordKey } from './cache';
 import type { NormalizationAstNodes } from './entrypoint';
 import type { Variables } from './FragmentReference';
 import type {
+  DataTypeValueLinked,
   IsographEnvironment,
   StoreLink,
   StoreRecord,
 } from './IsographEnvironment';
-import { getLink } from './IsographEnvironment';
 import { logMessage } from './logging';
 import { getStoreRecordProxy } from './optimisticProxy';
+import { isArray } from './util';
 
 export type ShouldFetch = RequiredShouldFetch | 'IfNecessary';
 export type RequiredShouldFetch = 'Yes' | 'No';
@@ -69,6 +70,60 @@ export function check(
   return checkResult;
 }
 
+function checkFromLinkedValue(
+  environment: IsographEnvironment,
+  normalizationAst: NormalizationAstNodes,
+  variables: Variables,
+  linkedValue: DataTypeValueLinked,
+  parentRecordLink: StoreLink,
+): CheckResult {
+  if (linkedValue === undefined) {
+    return {
+      kind: 'MissingData',
+      record: parentRecordLink,
+    };
+  } else if (linkedValue == null) {
+    return { kind: 'EnoughData' };
+  }
+
+  if (isArray(linkedValue)) {
+    for (const item of linkedValue) {
+      const result = checkFromLinkedValue(
+        environment,
+        normalizationAst,
+        variables,
+        item,
+        parentRecordLink,
+      );
+
+      if (result.kind === 'MissingData') {
+        return result;
+      }
+    }
+    return { kind: 'EnoughData' };
+  }
+
+  const linkedRecord = getStoreRecordProxy(environment.store, linkedValue);
+
+  if (linkedRecord === undefined) {
+    return {
+      kind: 'MissingData',
+      record: linkedValue,
+    };
+  } else if (linkedRecord == null) {
+    return { kind: 'EnoughData' };
+  }
+
+  // TODO in __DEV__ assert linkedRecord is an object
+  return checkFromRecord(
+    environment,
+    normalizationAst,
+    variables,
+    linkedRecord,
+    linkedValue,
+  );
+}
+
 function checkFromRecord(
   environment: IsographEnvironment,
   normalizationAst: NormalizationAstNodes,
@@ -101,81 +156,16 @@ function checkFromRecord(
           variables,
         );
 
-        const linkedValue = record[parentRecordKey];
+        const result = checkFromLinkedValue(
+          environment,
+          normalizationAstNode.selections,
+          variables,
+          record[parentRecordKey],
+          recordLink,
+        );
 
-        if (linkedValue === undefined) {
-          return {
-            kind: 'MissingData',
-            record: recordLink,
-          };
-        } else if (linkedValue == null) {
-          continue;
-        } else if (Array.isArray(linkedValue)) {
-          arrayItemsLoop: for (const item of linkedValue) {
-            const link = getLink(item);
-            if (link == null) {
-              throw new Error(
-                'Unexpected non-link in the Isograph store. ' +
-                  'This is indicative of a bug in Isograph.',
-              );
-            }
-
-            const linkedRecord = getStoreRecordProxy(environment.store, link);
-
-            if (linkedRecord === undefined) {
-              return {
-                kind: 'MissingData',
-                record: link,
-              };
-            } else if (linkedRecord == null) {
-              continue arrayItemsLoop;
-            } else {
-              // TODO in __DEV__ assert linkedRecord is an object
-              const result = checkFromRecord(
-                environment,
-                normalizationAstNode.selections,
-                variables,
-                linkedRecord,
-                link,
-              );
-
-              if (result.kind === 'MissingData') {
-                return result;
-              }
-            }
-          }
-        } else {
-          const link = getLink(linkedValue);
-          if (link == null) {
-            throw new Error(
-              'Unexpected non-link in the Isograph store. ' +
-                'This is indicative of a bug in Isograph.',
-            );
-          }
-
-          const linkedRecord = getStoreRecordProxy(environment.store, link);
-
-          if (linkedRecord === undefined) {
-            return {
-              kind: 'MissingData',
-              record: link,
-            };
-          } else if (linkedRecord == null) {
-            continue normalizationAstLoop;
-          } else {
-            // TODO in __DEV__ assert linkedRecord is an object
-            const result = checkFromRecord(
-              environment,
-              normalizationAstNode.selections,
-              variables,
-              linkedRecord,
-              link,
-            );
-
-            if (result.kind === 'MissingData') {
-              return result;
-            }
-          }
+        if (result.kind === 'MissingData') {
+          return result;
         }
 
         continue normalizationAstLoop;

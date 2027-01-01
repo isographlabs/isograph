@@ -1,4 +1,5 @@
 import type { IsographEntrypoint } from '@isograph/react';
+import { type Query__boardLabels__param } from './Query/boardLabels/param_type';
 import { type Query__linkedUpdate__param } from './Query/linkedUpdate/param_type';
 import { type Query__meNameSuccessor__param } from './Query/meNameSuccessor/param_type';
 import { type Query__meName__param } from './Query/meName/param_type';
@@ -6,6 +7,7 @@ import { type Query__nodeField__param } from './Query/nodeField/param_type';
 import { type Query__normalizeUndefinedField__param } from './Query/normalizeUndefinedField/param_type';
 import { type Query__startUpdate__param } from './Query/startUpdate/param_type';
 import { type Query__subquery__param } from './Query/subquery/param_type';
+import entrypoint_Query__boardLabels from '../__isograph/Query/boardLabels/entrypoint';
 import entrypoint_Query__linkedUpdate from '../__isograph/Query/linkedUpdate/entrypoint';
 import entrypoint_Query__meNameSuccessor from '../__isograph/Query/meNameSuccessor/entrypoint';
 import entrypoint_Query__meName from '../__isograph/Query/meName/entrypoint';
@@ -63,6 +65,10 @@ type MatchesWhitespaceAndString<
 > = Whitespace<T> extends `${TString}${string}` ? T : never;
 
 export function iso<T>(
+  param: T & MatchesWhitespaceAndString<'field Query.boardLabels', T>
+): IdentityWithParam<Query__boardLabels__param>;
+
+export function iso<T>(
   param: T & MatchesWhitespaceAndString<'field Query.linkedUpdate', T>
 ): IdentityWithParam<Query__linkedUpdate__param>;
 
@@ -89,6 +95,10 @@ export function iso<T>(
 export function iso<T>(
   param: T & MatchesWhitespaceAndString<'field Query.subquery', T>
 ): IdentityWithParam<Query__subquery__param>;
+
+export function iso<T>(
+  param: T & MatchesWhitespaceAndString<'entrypoint Query.boardLabels', T>
+): typeof entrypoint_Query__boardLabels;
 
 export function iso<T>(
   param: T & MatchesWhitespaceAndString<'entrypoint Query.linkedUpdate', T>

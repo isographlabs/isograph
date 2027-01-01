@@ -100,6 +100,8 @@ export type ReaderLinkField = {
   readonly alias: string;
 };
 
+type LinkOrList = Link<any> | null | readonly LinkOrList[];
+
 export type ReaderLinkedField = {
   readonly kind: 'Linked';
   readonly isFallible: boolean;
@@ -110,7 +112,7 @@ export type ReaderLinkedField = {
   readonly condition:
     | (() => EagerReaderArtifact<
         { data: any; parameters: any; startUpdate?: StartUpdate<any> },
-        Link<any> | null | (Link<any> | null)[] | Link<any>[]
+        LinkOrList
       >)
     | null;
   readonly isUpdatable: boolean;
