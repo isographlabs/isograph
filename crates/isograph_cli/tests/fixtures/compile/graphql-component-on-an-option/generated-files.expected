@@ -12,6 +12,9 @@ __isograph/plugins/graphql/createWritableCell.ts
 __isograph/plugins/graphql/entities/Pet/fields/name.ts
 __isograph/plugins/graphql/entities/Root/fields/pet.ts
 __isograph/plugins/graphql/fetch.ts
+__isograph/plugins/graphql/inputList.ts
+__isograph/plugins/graphql/inputOption.ts
+__isograph/plugins/graphql/inputValue.ts
 __isograph/plugins/graphql/mapCell.ts
 __isograph/plugins/graphql/outputList.ts
 __isograph/plugins/graphql/outputOption.ts
@@ -20,7 +23,7 @@ __isograph/plugins/graphql/outputValue.ts
 __isograph/plugins/graphql/readLink.ts
 __isograph/plugins/graphql/readLinks.ts
 __isograph/plugins/graphql/readScalar.ts
-__isograph/plugins/graphql/requests/Query_370d27f6e38f4906.ts
+__isograph/plugins/graphql/requests/Query_a32e74dc32a0e8c0.ts
 __isograph/plugins/graphql/store.ts
 __isograph/sources/built_ins.iso
 __isograph/tsconfig.json

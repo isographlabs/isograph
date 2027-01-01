@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     DefinitionLocation, Diagnostic, DiagnosticResult, EntityName, Location, SelectableName,
@@ -17,7 +17,7 @@ use serde_json::json;
 use typescript_artifacts::TypeScriptArtifact;
 
 use crate::graphql_schema::{GraphQLType, is_node, query_type};
-use crate::{GraphQLConfig, defined_field, linked_object};
+use crate::{GraphQLConfig, defined_field, imports, input_conversion, linked_object};
 
 #[derive(Debug)]
 pub(crate) struct Request {
@@ -94,10 +94,25 @@ impl Request {
         let text = serde_json::Value::from(self.text());
         let Self { root, object, .. } = self;
         let selections = self.selections.written();
+        let conversions = self
+            .variables
+            .iter()
+            .map(|variable| input_conversion(variable.type_.reference()))
+            .collect::<Vec<_>>();
+        let functions = conversions
+            .iter()
+            .flat_map(|conversion| conversion.functions.iter().copied())
+            .collect::<BTreeSet<_>>();
+        let imports = imports(functions.reference(), "..");
+        let convert_variables = conversions
+            .iter()
+            .map(|conversion| conversion.text.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
         let content = format!(
             "import {{ sendRequest }} from '../fetch';
-
-export const request = sendRequest({text}, '{root}', '{object}', {selections:#});
+{imports}
+export const request = sendRequest({text}, '{root}', '{object}', {selections:#}, [{convert_variables}]);
 "
         );
         PluginFile::hashed(

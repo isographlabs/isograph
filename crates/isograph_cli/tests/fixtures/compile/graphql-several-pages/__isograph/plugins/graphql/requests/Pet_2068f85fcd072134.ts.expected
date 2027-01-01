@@ -1,0 +1,10 @@
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query ($id: ID!) { node(id: $id) { ... on Pet { id age } } }", 'Node', 'Pet', [
+  {
+    "responseKey": "age",
+    "field": "age",
+    "args": [],
+    "link": null
+  }
+], []);

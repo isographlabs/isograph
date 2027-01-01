@@ -91,6 +91,7 @@ export const request = sendRequest(
   'Query', // where the request starts: `Query` or `Node`
   'Query', // the type of the object that has the fields below
   [{ responseKey: 'vicePresident__v0', field: 'vicePresident', args: [['id', 0]], link: { type: 'VicePresident', selections: [/* name, nickname */] } }],
+  [inputValue], // makes the value of each variable for the server, here of `$v0`
 );
 ```
 
@@ -112,7 +113,7 @@ export const request = sendRequest(
 - If a component contains itself through a link, such as `field Person.Tree { name, friend { Tree } }`, the query would be infinitely large, and `additions` returns the error ``A query is infinitely large, because the selection set of `Person.friend` contains itself.`` at the name `friend` in the schema. The error does not say which component has to change. It is also an error if the data ends, such as a person whose `friend` is `null`. A nested `fn` in the cycle starts another request, so `friend { load: fn() => Tree }` is no error.
 - Each argument in the text is a variable, also when the author wrote a constant. One value that the schema wants as `ID!` in one place and as `String!` in another is two variables.
 - A field that is selected twice with the same arguments is in the text once. A field with arguments has an alias made of its variables, so the same field can be in the text with other arguments.
-- An `Option` in the variables is sent as its value or as `null`.
+- An `Option` in the variables is sent as its value or as `null`. The compiler generates the conversion of each variable from its type in the schema. For `[Int]`, it is `inputOption(inputList(inputOption(inputValue)))`.
 - The step writes the fields of an object before the link to the object.
 - Nothing reads the value of the step. If its cleanup runs before the response arrives, nothing is written.
 - If the promise of `graphqlFetch` rejects, its reason is the error of the request. If the response has `errors`, the error is `new Error('The GraphQL request failed.', { cause: errors })`, and `data` is not written. The step writes the error into each field of the request that has no value and that it reaches from the query type, or from the object of the nested `fn`, through the links in the store. A field that has a value keeps it.
@@ -147,6 +148,7 @@ export const request = sendRequest(
   'Node',
   'VicePresident',
   [{ responseKey: 'homeState', field: 'homeState', args: [], link: null }],
+  [],
 );
 ```
 

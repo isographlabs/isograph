@@ -9,6 +9,9 @@ export type GraphQLFetch = (
   variables: { readonly [name: string]: unknown },
 ) => Promise<unknown>;
 
+/** Makes the value for the server from the value in iso. */
+export type ConvertInput = (value: unknown) => unknown;
+
 type ResponseBody = {
   readonly data: ResponseObject;
   readonly errors?: unknown;
@@ -37,16 +40,6 @@ type Input = {
   };
 };
 
-/** GraphQL has `null` or the value itself where iso has an `Option`. */
-function graphqlValue(value: unknown): unknown {
-  if (Array.isArray(value)) {
-    return value.map(graphqlValue);
-  }
-  return typeof value === 'object' && value != null && 'value' in value
-    ? graphqlValue(value.value)
-    : value;
-}
-
 /** The items of a list, the one object of a link, or nothing for `null`. */
 const itemsOf = (value: unknown): ReadonlyArray<unknown> =>
   [value].flat().filter((item) => item != null);
@@ -63,6 +56,7 @@ export const sendRequest =
     root: 'Query' | 'Node',
     type: string,
     selections: ReadonlyArray<Selection>,
+    convertVariables: ReadonlyArray<ConvertInput>,
   ) =>
   ({ self, parameters: { graphqlStore, graphqlFetch, variables } }: Input) => {
     const id = root === 'Node' ? (self as { readonly id: string }).id : null;
@@ -133,7 +127,10 @@ export const sendRequest =
     graphqlFetch(text, {
       ...(id == null ? {} : { id }),
       ...Object.fromEntries(
-        variables.map((value, index) => [`v${index}`, graphqlValue(value)]),
+        convertVariables.map((convert, index) => [
+          `v${index}`,
+          convert(variables[index]),
+        ]),
       ),
     })
       .then((body) => {

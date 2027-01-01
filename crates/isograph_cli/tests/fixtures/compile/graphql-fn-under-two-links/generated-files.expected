@@ -12,6 +12,9 @@ __isograph/plugins/graphql/entities/Pet/fields/friend.ts
 __isograph/plugins/graphql/entities/Pet/fields/name.ts
 __isograph/plugins/graphql/entities/Root/fields/pet.ts
 __isograph/plugins/graphql/fetch.ts
+__isograph/plugins/graphql/inputList.ts
+__isograph/plugins/graphql/inputOption.ts
+__isograph/plugins/graphql/inputValue.ts
 __isograph/plugins/graphql/mapCell.ts
 __isograph/plugins/graphql/outputList.ts
 __isograph/plugins/graphql/outputOption.ts
@@ -20,8 +23,8 @@ __isograph/plugins/graphql/outputValue.ts
 __isograph/plugins/graphql/readLink.ts
 __isograph/plugins/graphql/readLinks.ts
 __isograph/plugins/graphql/readScalar.ts
-__isograph/plugins/graphql/requests/Pet_e18ed13be8c8f27d.ts
-__isograph/plugins/graphql/requests/Query_f61d2e520df9bd23.ts
+__isograph/plugins/graphql/requests/Pet_b5dc60a303f41d49.ts
+__isograph/plugins/graphql/requests/Query_9d0e1760904b1a49.ts
 __isograph/plugins/graphql/store.ts
 __isograph/sources/built_ins.iso
 __isograph/tsconfig.json

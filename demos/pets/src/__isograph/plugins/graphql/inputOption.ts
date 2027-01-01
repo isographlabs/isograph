@@ -1,0 +1,9 @@
+import type { Option } from '../../types';
+import type { ConvertInput } from './fetch';
+
+export const inputOption =
+  (convert: ConvertInput): ConvertInput =>
+  (value) => {
+    const option = value as Option<unknown>;
+    return option.kind === 'Option.None' ? null : convert(option.value);
+  };

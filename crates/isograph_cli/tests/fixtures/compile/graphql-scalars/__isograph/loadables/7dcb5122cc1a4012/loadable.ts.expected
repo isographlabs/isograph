@@ -23,7 +23,7 @@ import { Root$someId as Root__someId__resolver } from '../../plugins/graphql/ent
 import { Root$someInt as Root__someInt__resolver } from '../../plugins/graphql/entities/Root/fields/someInt';
 import { Root$someString as Root__someString__resolver } from '../../plugins/graphql/entities/Root/fields/someString';
 import { Root$string as Root__string__resolver } from '../../plugins/graphql/entities/Root/fields/string';
-import { request } from '../../plugins/graphql/requests/Query_157f7a18d5c1d425';
+import { request } from '../../plugins/graphql/requests/Query_7c9510e604d510bf';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

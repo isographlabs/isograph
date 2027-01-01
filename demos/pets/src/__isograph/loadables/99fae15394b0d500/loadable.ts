@@ -24,8 +24,8 @@ import { Pet$nicknames as Pet__nicknames__resolver } from '../../plugins/graphql
 import { Pet$potentialBestFriends as Pet__potentialBestFriends__resolver } from '../../plugins/graphql/entities/Pet/fields/potentialBestFriends';
 import { Pet$tagline as Pet__tagline__resolver } from '../../plugins/graphql/entities/Pet/fields/tagline';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
-import { request as $request } from '../../plugins/graphql/requests/Pet_3af769be02488550';
-import { request } from '../../plugins/graphql/requests/Query_65fb0c9a413eaa2c';
+import { request as $request } from '../../plugins/graphql/requests/Pet_953834f1e550f513';
+import { request } from '../../plugins/graphql/requests/Query_02ca3567fc9e9ba9';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

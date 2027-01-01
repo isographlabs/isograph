@@ -26,7 +26,7 @@ import { Root$lists as Root__lists__resolver } from '../../plugins/graphql/entit
 import { Root$string as Root__string__resolver } from '../../plugins/graphql/entities/Root/fields/string';
 import { Root$stringOrNull as Root__stringOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/stringOrNull';
 import { Root$strings as Root__strings__resolver } from '../../plugins/graphql/entities/Root/fields/strings';
-import { request } from '../../plugins/graphql/requests/Query_6f60b54e171771cf';
+import { request } from '../../plugins/graphql/requests/Query_6f3aa1c2bb5f2bf8';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

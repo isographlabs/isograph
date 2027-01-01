@@ -180,7 +180,7 @@ A call of a `fn` sends one query with every field of the query type that the `fn
 
 For ``iso(`fn(id: String) => PetPage(id)`)``, this is the query, with line breaks added:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Query_65fb0c9a413eaa2c.ts"
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Query_02ca3567fc9e9ba9.ts"
 query ($v0: ID!) {
   pet__v0: pet(id: $v0) {
     id
@@ -202,7 +202,7 @@ A nested `fn` leaves its fields out of the query of the page and requests them w
 
 `loadDetails: fn() => PetDetails` in a selection on a `Pet` gives the component a function `loadDetails`. A call sends this query:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_3af769be02488550.ts"
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_953834f1e550f513.ts"
 query ($id: ID!) {
   node(id: $id) {
     ... on Pet {

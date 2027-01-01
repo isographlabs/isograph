@@ -1,0 +1,55 @@
+import { sendRequest } from '../fetch';
+import { inputValue } from '../inputValue';
+
+export const request = sendRequest("query ($id: ID!, $v0: Int!, $v1: Int!, $v2: Int!) { node(id: $id) { ... on Pet { id friends__v0__v1: friends(first: $v0, skip: $v1) { id friends__v0__v2: friends(first: $v0, skip: $v2) { id age } name } } } }", 'Node', 'Pet', [
+  {
+    "responseKey": "friends__v0__v1",
+    "field": "friends",
+    "args": [
+      [
+        "first",
+        0
+      ],
+      [
+        "skip",
+        1
+      ]
+    ],
+    "link": {
+      "type": "Pet",
+      "selections": [
+        {
+          "responseKey": "friends__v0__v2",
+          "field": "friends",
+          "args": [
+            [
+              "first",
+              0
+            ],
+            [
+              "skip",
+              2
+            ]
+          ],
+          "link": {
+            "type": "Pet",
+            "selections": [
+              {
+                "responseKey": "age",
+                "field": "age",
+                "args": [],
+                "link": null
+              }
+            ]
+          }
+        },
+        {
+          "responseKey": "name",
+          "field": "name",
+          "args": [],
+          "link": null
+        }
+      ]
+    }
+  }
+], [inputValue, inputValue, inputValue]);

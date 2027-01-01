@@ -1,0 +1,10 @@
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query { count }", 'Query', 'Root', [
+  {
+    "responseKey": "count",
+    "field": "count",
+    "args": [],
+    "link": null
+  }
+], []);

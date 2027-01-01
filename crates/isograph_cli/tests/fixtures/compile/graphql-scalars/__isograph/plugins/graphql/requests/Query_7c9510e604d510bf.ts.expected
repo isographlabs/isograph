@@ -1,0 +1,94 @@
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query { anId boolean float int noBoolean noFloat noId noInt noString someBoolean someFloat someId someInt someString string }", 'Query', 'Query', [
+  {
+    "responseKey": "anId",
+    "field": "anId",
+    "args": [],
+    "link": null
+  },
+  {
+    "responseKey": "boolean",
+    "field": "boolean",
+    "args": [],
+    "link": null
+  },
+  {
+    "responseKey": "float",
+    "field": "float",
+    "args": [],
+    "link": null
+  },
+  {
+    "responseKey": "int",
+    "field": "int",
+    "args": [],
+    "link": null
+  },
+  {
+    "responseKey": "noBoolean",
+    "field": "noBoolean",
+    "args": [],
+    "link": null
+  },
+  {
+    "responseKey": "noFloat",
+    "field": "noFloat",
+    "args": [],
+    "link": null
+  },
+  {
+    "responseKey": "noId",
+    "field": "noId",
+    "args": [],
+    "link": null
+  },
+  {
+    "responseKey": "noInt",
+    "field": "noInt",
+    "args": [],
+    "link": null
+  },
+  {
+    "responseKey": "noString",
+    "field": "noString",
+    "args": [],
+    "link": null
+  },
+  {
+    "responseKey": "someBoolean",
+    "field": "someBoolean",
+    "args": [],
+    "link": null
+  },
+  {
+    "responseKey": "someFloat",
+    "field": "someFloat",
+    "args": [],
+    "link": null
+  },
+  {
+    "responseKey": "someId",
+    "field": "someId",
+    "args": [],
+    "link": null
+  },
+  {
+    "responseKey": "someInt",
+    "field": "someInt",
+    "args": [],
+    "link": null
+  },
+  {
+    "responseKey": "someString",
+    "field": "someString",
+    "args": [],
+    "link": null
+  },
+  {
+    "responseKey": "string",
+    "field": "string",
+    "args": [],
+    "link": null
+  }
+], []);

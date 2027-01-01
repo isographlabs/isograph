@@ -127,7 +127,7 @@ iso(`fn() => HomePage`)({ graphqlStore, graphqlFetch });
 
 The call sends the query immediately, before React renders anything. It returns the page and a cleanup function, and [the introduction](../index.md#starting-the-app) shows what to do with them. This is the query that the compiler wrote, with line breaks added:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Query_19b591f11be7ca56.ts"
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Query_66c6b8bb1d04a7af.ts"
 query {
   viewer {
     id
@@ -222,7 +222,7 @@ export function ShowMore({
 
 When you click the button, `load()` sends a second query, and only this part of the page shows `Loading…` while it runs:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_3af769be02488550.ts"
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_953834f1e550f513.ts"
 query ($id: ID!) {
   node(id: $id) {
     ... on Pet {

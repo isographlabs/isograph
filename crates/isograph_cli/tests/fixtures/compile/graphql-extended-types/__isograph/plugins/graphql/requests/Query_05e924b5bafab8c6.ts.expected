@@ -1,0 +1,42 @@
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query { pet { id name owner { id phone } } version }", 'Query', 'Query', [
+  {
+    "responseKey": "pet",
+    "field": "pet",
+    "args": [],
+    "link": {
+      "type": "Pet",
+      "selections": [
+        {
+          "responseKey": "name",
+          "field": "name",
+          "args": [],
+          "link": null
+        },
+        {
+          "responseKey": "owner",
+          "field": "owner",
+          "args": [],
+          "link": {
+            "type": "Person",
+            "selections": [
+              {
+                "responseKey": "phone",
+                "field": "phone",
+                "args": [],
+                "link": null
+              }
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "responseKey": "version",
+    "field": "version",
+    "args": [],
+    "link": null
+  }
+], []);

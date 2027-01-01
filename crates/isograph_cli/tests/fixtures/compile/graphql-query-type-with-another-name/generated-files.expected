@@ -12,6 +12,9 @@ __isograph/plugins/graphql/entities/Pet/fields/age.ts
 __isograph/plugins/graphql/entities/Pet/fields/name.ts
 __isograph/plugins/graphql/entities/Root/fields/pet.ts
 __isograph/plugins/graphql/fetch.ts
+__isograph/plugins/graphql/inputList.ts
+__isograph/plugins/graphql/inputOption.ts
+__isograph/plugins/graphql/inputValue.ts
 __isograph/plugins/graphql/mapCell.ts
 __isograph/plugins/graphql/outputList.ts
 __isograph/plugins/graphql/outputOption.ts
@@ -20,8 +23,8 @@ __isograph/plugins/graphql/outputValue.ts
 __isograph/plugins/graphql/readLink.ts
 __isograph/plugins/graphql/readLinks.ts
 __isograph/plugins/graphql/readScalar.ts
-__isograph/plugins/graphql/requests/Pet_9fe8598c001d509d.ts
-__isograph/plugins/graphql/requests/query_root_1fda5b8595f06aef.ts
+__isograph/plugins/graphql/requests/Pet_2068f85fcd072134.ts
+__isograph/plugins/graphql/requests/query_root_8ccefc4fa36ace7c.ts
 __isograph/plugins/graphql/store.ts
 __isograph/sources/built_ins.iso
 __isograph/tsconfig.json

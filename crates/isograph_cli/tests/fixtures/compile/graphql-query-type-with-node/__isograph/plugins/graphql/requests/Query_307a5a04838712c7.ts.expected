@@ -1,0 +1,13 @@
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query { query { id } }", 'Query', 'Query', [
+  {
+    "responseKey": "query",
+    "field": "query",
+    "args": [],
+    "link": {
+      "type": "Query",
+      "selections": []
+    }
+  }
+], []);

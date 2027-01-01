@@ -27,6 +27,9 @@ __isograph/plugins/graphql/entities/Root/fields/string.ts
 __isograph/plugins/graphql/entities/Root/fields/stringOrNull.ts
 __isograph/plugins/graphql/entities/Root/fields/strings.ts
 __isograph/plugins/graphql/fetch.ts
+__isograph/plugins/graphql/inputList.ts
+__isograph/plugins/graphql/inputOption.ts
+__isograph/plugins/graphql/inputValue.ts
 __isograph/plugins/graphql/mapCell.ts
 __isograph/plugins/graphql/outputList.ts
 __isograph/plugins/graphql/outputOption.ts
@@ -35,7 +38,7 @@ __isograph/plugins/graphql/outputValue.ts
 __isograph/plugins/graphql/readLink.ts
 __isograph/plugins/graphql/readLinks.ts
 __isograph/plugins/graphql/readScalar.ts
-__isograph/plugins/graphql/requests/Query_4033a1762a51a59a.ts
+__isograph/plugins/graphql/requests/Query_8b12d7fc0a64b52a.ts
 __isograph/plugins/graphql/store.ts
 __isograph/sources/built_ins.iso
 __isograph/tsconfig.json

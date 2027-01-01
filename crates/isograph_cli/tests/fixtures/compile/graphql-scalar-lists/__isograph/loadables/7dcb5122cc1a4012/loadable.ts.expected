@@ -20,7 +20,7 @@ import { Root$noListOfItemsOrNull as Root__noListOfItemsOrNull__resolver } from 
 import { Root$noNames as Root__noNames__resolver } from '../../plugins/graphql/entities/Root/fields/noNames';
 import { Root$someList as Root__someList__resolver } from '../../plugins/graphql/entities/Root/fields/someList';
 import { Root$someListOfItemsOrNull as Root__someListOfItemsOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/someListOfItemsOrNull';
-import { request } from '../../plugins/graphql/requests/Query_18d23d333afb3451';
+import { request } from '../../plugins/graphql/requests/Query_1e7bc51d692939e1';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

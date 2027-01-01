@@ -18,7 +18,7 @@ import { Query$version as Query__version__resolver } from '../../plugins/graphql
 import { Root$id as Root__id__resolver } from '../../plugins/graphql/entities/Root/fields/id';
 import { Root$query as Root__query__resolver } from '../../plugins/graphql/entities/Root/fields/query';
 import { Root$version as Root__version__resolver } from '../../plugins/graphql/entities/Root/fields/version';
-import { request } from '../../plugins/graphql/requests/Query_e12ce8055788c627';
+import { request } from '../../plugins/graphql/requests/Query_bf447406fafe0002';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

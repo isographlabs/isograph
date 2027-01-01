@@ -23,8 +23,8 @@ import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/
 import { Root$count as Root__count__resolver } from '../../plugins/graphql/entities/Root/fields/count';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
 import { Root$pets as Root__pets__resolver } from '../../plugins/graphql/entities/Root/fields/pets';
-import { request as $request } from '../../plugins/graphql/requests/Pet_9fe8598c001d509d';
-import { request } from '../../plugins/graphql/requests/Query_60110d97e8956f0e';
+import { request as $request } from '../../plugins/graphql/requests/Pet_2068f85fcd072134';
+import { request } from '../../plugins/graphql/requests/Query_7d056eec2ae9dffa';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

@@ -50,6 +50,14 @@ const STORE_FILES: [(&str, &str); 12] = [
     ("readScalar", include_str!("readScalar.ts")),
 ];
 
+/// The files of `GraphQLFetch`. The first one exports this type.
+const FETCH_FILES: [(&str, &str); 4] = [
+    ("fetch", include_str!("fetch.ts")),
+    ("inputList", include_str!("inputList.ts")),
+    ("inputOption", include_str!("inputOption.ts")),
+    ("inputValue", include_str!("inputValue.ts")),
+];
+
 /// Reports the syntax errors of a GraphQL schema, and defines a struct and the
 /// fields of each object type with a field `id: ID!`, and the fields of the
 /// query type on `Root`. A field reads from the global `graphqlStore`. The
@@ -97,7 +105,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
     ) -> DiagnosticResult<Option<WithFiles<Entity, TypeScriptHostLanguage>>> {
         let files: &[_] = match name.lookup() {
             STORE => &STORE_FILES,
-            FETCH => &[("fetch", include_str!("fetch.ts"))],
+            FETCH => &FETCH_FILES,
             _ => &[],
         };
         let files = files
@@ -201,13 +209,9 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
         let Code {
             text: convert,
             mut functions,
-        } = conversion(value);
+        } = output_conversion(value);
         functions.insert(read);
-        let imports = functions
-            .iter()
-            .map(|function| format!("import {{ {function} }} from '../../../{function}';\n"))
-            .collect::<Vec<_>>()
-            .concat();
+        let imports = imports(functions.reference(), "../../..");
         let export = format!("{entity}${name}");
         let text = format!(
             "{imports}
@@ -503,30 +507,54 @@ impl Code {
     }
 }
 
-/// Makes the value of a reader from the value of `type_` in the store.
-fn conversion(type_: &GraphQLType) -> Code {
-    match type_ {
-        GraphQLType::NonNull(type_) => non_null_conversion(type_),
-        GraphQLType::Nullable(type_) => non_null_conversion(type_).passed_to("outputOption"),
-    }
+/// `folder` is the path from the generated file to the folder of the plugin.
+fn imports(functions: &BTreeSet<&'static str>, folder: &str) -> String {
+    functions
+        .iter()
+        .map(|function| format!("import {{ {function} }} from '{folder}/{function}';\n"))
+        .collect::<Vec<_>>()
+        .concat()
 }
 
-fn non_null_conversion(type_: &NonNullType) -> Code {
-    match type_ {
-        NonNullType::Named(name) => {
-            let (function, type_) = match scalar(name.dereference()) {
-                Some(scalar) => ("outputValue", scalar.to_lowercase()),
-                None => (
-                    "outputRecord",
-                    format!("import('../../../../../types').{name}"),
-                ),
-            };
-            Code {
-                text: format!("{function}<{type_}>"),
-                functions: BTreeSet::from([function]),
-            }
+/// Makes the value of a reader from the value of `type_` in the store.
+fn output_conversion(type_: &GraphQLType) -> Code {
+    conversion(type_, "outputList", "outputOption", &|name| {
+        let (function, type_) = match scalar(name) {
+            Some(scalar) => ("outputValue", scalar.to_lowercase()),
+            None => (
+                "outputRecord",
+                format!("import('../../../../../types').{name}"),
+            ),
+        };
+        Code {
+            text: format!("{function}<{type_}>"),
+            functions: BTreeSet::from([function]),
         }
-        NonNullType::List(item) => conversion(item).passed_to("outputList"),
+    })
+}
+
+/// Makes the value for the server from the value of an argument of `type_`.
+fn input_conversion(type_: &GraphQLType) -> Code {
+    conversion(type_, "inputList", "inputOption", &|_| Code {
+        text: "inputValue".to_owned(),
+        functions: BTreeSet::from(["inputValue"]),
+    })
+}
+
+fn conversion(
+    type_: &GraphQLType,
+    list: &'static str,
+    option: &'static str,
+    of_named_type: &dyn Fn(EntityName) -> Code,
+) -> Code {
+    let (GraphQLType::NonNull(non_null) | GraphQLType::Nullable(non_null)) = type_;
+    let convert = match non_null {
+        NonNullType::Named(name) => of_named_type(name.dereference()),
+        NonNullType::List(item) => conversion(item, list, option, of_named_type).passed_to(list),
+    };
+    match type_ {
+        GraphQLType::NonNull(_) => convert,
+        GraphQLType::Nullable(_) => convert.passed_to(option),
     }
 }
 

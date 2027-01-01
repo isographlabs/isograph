@@ -8,6 +8,9 @@ __isograph/plugins/graphql/cellOf.ts
 __isograph/plugins/graphql/constructLatest.ts
 __isograph/plugins/graphql/createWritableCell.ts
 __isograph/plugins/graphql/fetch.ts
+__isograph/plugins/graphql/inputList.ts
+__isograph/plugins/graphql/inputOption.ts
+__isograph/plugins/graphql/inputValue.ts
 __isograph/plugins/graphql/mapCell.ts
 __isograph/plugins/graphql/outputList.ts
 __isograph/plugins/graphql/outputOption.ts
