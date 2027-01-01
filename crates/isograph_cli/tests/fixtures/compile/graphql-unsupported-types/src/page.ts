@@ -8,9 +8,6 @@ export const Page = iso(`
     node
     nodeOrNull
     nodes
-    animal
-    animalOrNull
-    animals
     unknown
   }
 `)(({ data }) => data);

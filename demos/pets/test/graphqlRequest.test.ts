@@ -181,6 +181,37 @@ test('the ID of an object without the field `id` is made of the link to it', asy
   });
 });
 
+test('a request fails if the schema does not have the type of an object in a union', async () => {
+  const rejections = await unhandledRejections(async () => {
+    sendRequest(
+      {
+        text: '',
+        normalizationAst: [
+          {
+            kind: 'Linked',
+            fieldName: 'search' as FieldName,
+            arguments: [],
+            listDepth: 0,
+            concreteType: null,
+            abstractType: {
+              name: 'Match' as TypeName,
+              possibleTypes: [petType],
+            },
+            selections: [],
+          },
+        ],
+        conversions: [],
+      },
+      queryType,
+      null,
+    )(inputOf(async () => ({ data: { search: { __typename: 'Fish' } } })));
+    await responses();
+  });
+  expect(rejections).toMatchObject([
+    { message: 'The schema has no type `Fish` for `Match`.' },
+  ]);
+});
+
 test('a GraphQL response with errors is the cause of an error that nothing handles', async () => {
   const response = { data: null, errors: ['No name.'] };
   const rejections = await unhandledRejections(async () => {

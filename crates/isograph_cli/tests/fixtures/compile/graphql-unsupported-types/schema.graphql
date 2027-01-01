@@ -4,8 +4,6 @@ interface Node {
   id: ID!
 }
 
-union Animal = Pet | Dog
-
 type Query {
   time: Time!
   timeOrNull: Time
@@ -13,16 +11,9 @@ type Query {
   node: Node!
   nodeOrNull: Node
   nodes: [Node!]!
-  animal: Animal!
-  animalOrNull: Animal
-  animals: [Animal!]!
   unknown: Unknown!
 }
 
 type Pet {
-  id: ID!
-}
-
-type Dog {
   id: ID!
 }

@@ -1,0 +1,10 @@
+import * as input from './input';
+import * as read from './read';
+import type { ArgumentName, FieldName, TypeName } from './store';
+
+export const Root$search = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('Query' as TypeName), 'search' as FieldName, [['text' as ArgumentName, input.value]], /* @__PURE__ */ read.variant<import('../../types').SearchResult>([
+  ['Advertisement' as TypeName, 'SearchResult.Advertisement', read.dataId],
+  ['Clinic' as TypeName, 'SearchResult.Clinic', read.record<import('../../types').Clinic>],
+  ['Pet' as TypeName, 'SearchResult.Pet', read.record<import('../../types').Pet>],
+  ['Walk' as TypeName, 'SearchResult.Walk', read.dataId],
+]), /* @__PURE__ */ read.listOf(read.item));

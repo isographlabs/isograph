@@ -1,0 +1,25 @@
+union SearchResult = Pet | Clinic | Advertisement
+
+extend union SearchResult = Walk
+
+type Query {
+  search(text: String!): [SearchResult!]!
+}
+
+type Pet {
+  id: ID!
+  name: String!
+}
+
+type Clinic {
+  id: ID!
+  name: String
+}
+
+type Advertisement {
+  text: String!
+}
+
+type Walk {
+  minutes: Int!
+}

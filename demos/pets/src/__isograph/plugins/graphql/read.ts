@@ -103,6 +103,23 @@ export const dataId = (link: StoreLink) => link.__link;
 export const record = <R extends { readonly id: string }>(link: StoreLink) =>
   ({ id: link.__link as string }) as R;
 
+export const variant =
+  <T extends { readonly kind: string; readonly value: unknown }>(
+    variants: ReadonlyArray<
+      readonly [
+        type: TypeName,
+        kind: T['kind'],
+        convert: (link: StoreLink) => T['value'],
+      ]
+    >,
+  ) =>
+  (link: StoreLink) => {
+    const [, kind, convert] = variants.find(
+      ([type]) => type === link.__typename,
+    )!;
+    return { kind, value: convert(link) } as T;
+  };
+
 export const list =
   <V, T>(convert: (value: V) => T) =>
   (values: ReadonlyArray<V>): ReadonlyArray<T> =>

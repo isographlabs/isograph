@@ -1,0 +1,164 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+query ($v0: String!) {
+  search____text___v_v0: search(text: $v0) {
+    __typename
+    ... on Advertisement {
+      Advertisement__text: text
+    }
+    ... on Clinic {
+      Clinic__id: id
+      Clinic__name: name
+    }
+    ... on Pet {
+      Pet__id: id
+      Pet__name: name
+    }
+  }
+}
+Variables: { v0: 'a' }
+Response: {
+  data: {
+    search____text___v_v0: [
+      { __typename: 'Pet', Pet__id: '1', Pet__name: 'Makayla' },
+      { __typename: 'Clinic', Clinic__id: '1', Clinic__name: null },
+      { __typename: 'Advertisement', Advertisement__text: 'Treats' },
+      { __typename: 'Walk' }
+    ]
+  }
+}
+
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        'search____text___"a"': [
+          { __link: '1', __typename: 'Pet' },
+          { __link: '1', __typename: 'Clinic' },
+          {
+            __link: 'Query:__ROOT.search.2____text___"a"',
+            __typename: 'Advertisement'
+          },
+          {
+            __link: 'Query:__ROOT.search.3____text___"a"',
+            __typename: 'Walk'
+          }
+        ]
+      }
+    },
+    Pet: { '1': { __typename: 'Pet', id: '1', name: 'Makayla' } },
+    Clinic: { '1': { __typename: 'Clinic', id: '1', name: null } },
+    Advertisement: {
+      'Query:__ROOT.search.2____text___"a"': { __typename: 'Advertisement', text: 'Treats' }
+    },
+    Walk: { 'Query:__ROOT.search.3____text___"a"': { __typename: 'Walk' } }
+  },
+  subscriptions: []
+}
+
+Page: {
+  search: [
+    { Advertisement: null, Clinic: null, Pet: { name: 'Makayla' } },
+    {
+      Advertisement: null,
+      Clinic: { name: { kind: 'Option.None', value: null } },
+      Pet: null
+    },
+    { Advertisement: { text: 'Treats' }, Clinic: null, Pet: null },
+    { Advertisement: null, Clinic: null, Pet: null }
+  ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => Names
+
+Arguments: []
+
+## The first call
+
+Request 1:
+query ($v0: String!) {
+  search____text___v_v0: search(text: $v0) {
+    __typename
+    ... on Clinic {
+      Clinic__id: id
+    }
+    ... on Pet {
+      Pet__id: id
+      Pet__name: name
+    }
+  }
+}
+Variables: { v0: 'a' }
+Response: {
+  data: {
+    search____text___v_v0: [
+      { __typename: 'Pet', Pet__id: '1', Pet__name: 'Makayla' },
+      { __typename: 'Clinic', Clinic__id: '1' },
+      { __typename: 'Advertisement' },
+      { __typename: 'Walk' }
+    ]
+  }
+}
+
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        'search____text___"a"': [
+          { __link: '1', __typename: 'Pet' },
+          { __link: '1', __typename: 'Clinic' },
+          {
+            __link: 'Query:__ROOT.search.2____text___"a"',
+            __typename: 'Advertisement'
+          },
+          {
+            __link: 'Query:__ROOT.search.3____text___"a"',
+            __typename: 'Walk'
+          }
+        ]
+      }
+    },
+    Pet: { '1': { __typename: 'Pet', id: '1', name: 'Makayla' } },
+    Clinic: { '1': { __typename: 'Clinic', id: '1' } },
+    Advertisement: {
+      'Query:__ROOT.search.2____text___"a"': { __typename: 'Advertisement' }
+    },
+    Walk: { 'Query:__ROOT.search.3____text___"a"': { __typename: 'Walk' } }
+  },
+  subscriptions: []
+}
+
+Page: {
+  search: [
+    { Pet: { name: 'Makayla' } },
+    { Pet: null },
+    { Pet: null },
+    { Pet: null }
+  ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

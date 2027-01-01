@@ -65,7 +65,7 @@ After the response to `vicePresident(id: "3") { id name nickname }`, `data` has 
 
 - The store has one value for each field of each object, with the arguments of the field. It finds an object by its type and then by its ID. The query type has one object, with the ID `__ROOT`.
 - The key of a value is the field, and then `____<argument>___<value>` for each argument in the order of the schema. The value of an argument is the one that the server receives, so `Option.Some` is its value. `Option.None` leaves the argument out of the request, and is `null` in the key.
-- A value is what the server sent, also `null`. A field that leads to objects has a `StoreLink` in the place of each object, with the same lists and `null`s around it, as upstream. The `__typename` of a link is the type that the schema has for the field.
+- A value is what the server sent, also `null`. A field that leads to objects has a `StoreLink` in the place of each object, with the same lists and `null`s around it, as upstream. The `__typename` of a link is the type that the schema has for the field. For a union, it is `__typename` in the response, as upstream.
 - `GraphQLStore` is an opaque type of the plugin. `Plugin::entity` returns the file `store.ts` and the type that it exports, so a field can have the global parameter `graphqlStore: GraphQLStore`.
 - The store never removes a value.
 
@@ -141,7 +141,7 @@ export const VicePresident$nickname = read.readScalar(read.object('VicePresident
   export const option: (convert: ConvertInput) => ConvertInput;
   ```
 
-- The fourth argument makes the value that a reader receives from the one in the store: an `Option`, a variant of an enum, a record with the ID of a link, or only this ID if the type is opaque.
+- The fourth argument makes the value that a reader receives from the one in the store: an `Option`, a variant of an enum or of a union, a record with the ID of a link, or only this ID if the type is opaque.
 
 A field that leads to objects has one function, `readLinks`, for each form of its type. The innermost named type, with its own `!` or without it, is the record of the field. The last argument is the structure around it, which is made of three values:
 
@@ -245,13 +245,15 @@ The nodes of the normalization AST are those of upstream, and it starts at the q
 
 - A page shows the values of the store at once and always sends its request. Two steps do not share a request.
 - The compiler adds `id` to the selections of each link and of a `node` request, because the store needs it for the key. As upstream, this `id` is a field like the others, so the normalization AST and the store have it too. The compiler does so if the type has a field `id` without arguments whose type is made of scalars or enums, such as `ID!`, `ID` or `Int!`.
-- If a link would have no selections, it has `__typename`, as upstream, because GraphQL does not allow an empty selection set. Nothing reads this value.
+- For a union, the text has `__typename` and a fragment for each object type that has such a field `id` or on which the plan selects a field: `search { __typename ... on Clinic { Clinic__id: id } ... on Pet { Pet__id: id Pet__name: name } }`. GraphQL does not allow one key for `name: String` and `name: String!` in two fragments, so each key in a fragment starts with the type. As upstream, this `__typename` is a field like the others, so the normalization AST and the store have it too.
+- In the normalization AST, the link to a union has `concreteType: null`, and its selections are `__typename` and nodes of the kind `InlineFragment`, such as `{ kind: 'InlineFragment', type: 'Pet', selections: [/* id, name */] }`, as upstream. `normalizeInlineFragment` uses these selections only if `__typename` in the response is this type. The link also has `abstractType: { name: 'SearchResult', possibleTypes: ['Clinic', 'Pet'] }`. If the server returns an object of another type, the request fails with `` new Error('The schema has no type `Fish` for `SearchResult`.') `` before anything of this object is written.
+- If a link to an object type would have no selections, it has `__typename`, as upstream, because GraphQL does not allow an empty selection set. Nothing reads this value.
 - Each argument in the text is a variable, also when the author wrote a constant. One value that the schema wants as `ID!` in one place and as `String!` in another is two variables.
 - A field that is selected twice with the same arguments is in the text once. A field with arguments has an alias made of its arguments and their variables, as upstream, so the same field can be in the text with other arguments.
 - The value of a variable is converted according to its type in the schema, with the functions of `input.ts`. The function for `[Species!]`, where `Species` is an enum, is `input.option(input.list(Species$convert))`. `Species$convert` is `input.enumValue({ 'Species.CAT': 'CAT', 'Species.DOG': 'DOG' })` in the same file, so `Species.DOG` is sent as `DOG`. An input object is a struct in iso, and a file has a function for each one that it converts, such as `const PetFilter$convert: input.ConvertInput = input.inputObject(() => [['minimumAge', input.value], ['species', input.option(input.list(Species$convert))]]);`. The members are in the order of the schema, so the key in the store does not depend on the order in which the author wrote them. The value of a custom scalar is sent as it is, and a field with a custom scalar has the value that the server sent. If the type of the scalar is a `struct` of the project, its members are sent sorted by name, so the key does not depend on the order in which the author writes them. The functions of the fields use the same ones for the key in the store.
 - `Option.Some` is sent as its value. For `Option.None`, the variable or the member of the input object is missing, so a default value of the schema applies. A variable can be missing only if its type can be `null`, and this is so for each `Option`. In a list, `Option.None` is `null`, because the other items keep their places.
 - Nothing reads the value of the step. If its cleanup runs before the response arrives, the response is not written, as upstream. If a later response of another page has the value of a field that still waits, the field constructs its selection set and cleans it up at once.
-- If the response has `errors`, the request fails with `new Error('Network response had errors', { cause: response })`, as upstream. A request that fails writes nothing, and its fields wait. The plugin does not handle the error, so the browser reports it as an unhandled rejection. The same holds if the promise of `graphqlFetch` rejects.
+- If the response has `errors`, the request fails with `new Error('Network response had errors', { cause: response })`, as upstream. A request that fails writes nothing, except if a union has an object of a type that the schema does not have. The parts of that response before this object are then in the store. The fields without a value wait. The plugin does not handle the error, so the browser reports it as an unhandled rejection. The same holds if the promise of `graphqlFetch` rejects.
 - The last response that arrives decides the value of a field. If the response of an older call arrives after the one of a newer call, the store keeps the older value.
 - A nested `fn` has a plan of its own. If this plan constructs GraphQL fields, it has the step, and each call sends a request.
 - A nested `fn` captures the value of a field that the enclosing selection set selects with equal arguments and an equal selection set, so its plan does not construct that field. In `field Root.Page { vicePresidents { name }, refresh: fn() => vicePresidents { name } }`, the plan of `refresh` sends no request. A call of `refresh` returns the captured value, sends no request and does not fetch again.
@@ -404,6 +406,6 @@ export const request = sendRequest(
 These parts do not exist:
 
 - An end for objects that lead back to themselves through a field that is not from the plugin. In `field Pet.Tree { name, neighbor { Tree } }`, if the function of `neighbor` returns the same pet, the runtime constructs `Tree` again and again during the call of the `fn`. Each time it sends a request, until the call throws a `RangeError`.
-- Fields whose type is a union, an interface or a list of them.
+- Fields whose type is an interface or a list of it.
 - Garbage collection of the store.
 - Mutations and subscriptions.

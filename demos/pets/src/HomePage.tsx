@@ -26,6 +26,11 @@ export const HomePage = iso(`
         PetOfEdge
       }
     }
+    newsfeed(5, Option.None) {
+      edges {
+        NewsfeedEntry
+      }
+    }
     favoritePet {
       PetCard
     }
@@ -36,6 +41,8 @@ export const HomePage = iso(`
     const viewer = readPromise(page.viewer);
     const youngestCats = readPromise(page.pets);
     const edges = readPromise(youngestCats.edges);
+    const newsfeed = readPromise(page.newsfeed);
+    const news = readPromise(newsfeed.edges);
     const pets = readPromise(viewer.pets);
     return (
       <>
@@ -51,6 +58,12 @@ export const HomePage = iso(`
             <PetOfEdge key={index} />
           ))}
         </div>
+        <h2>News</h2>
+        <ul>
+          {news.map(({ NewsfeedEntry }, index) => (
+            <NewsfeedEntry key={index} />
+          ))}
+        </ul>
         <h2>The favorite pet of everybody</h2>
         <div className="cards">
           <page.favoritePet.PetCard />

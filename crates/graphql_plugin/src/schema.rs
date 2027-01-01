@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use common_lang_types::{
     DefinitionLocation, DescriptionValue, EntityName, FileSpan, RelativePathToSourceFile,
@@ -241,6 +241,47 @@ fn scalar(name: EntityName) -> Option<EntityName> {
         _ => return None,
     };
     scalar.intern().to::<EntityName>().wrap_some()
+}
+
+#[memo]
+pub(crate) fn possible_types<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> Option<BTreeSet<EntityName>> {
+    match type_kind(db, client, config, name).dereference()? {
+        TypeKind::Union => union_members(db, client, config, name)
+            .collect::<BTreeSet<_>>()
+            .wrap_some(),
+        TypeKind::BuiltInScalar(_)
+        | TypeKind::CustomScalar
+        | TypeKind::Enum
+        | TypeKind::Object
+        | TypeKind::Interface
+        | TypeKind::InputObject => None,
+    }
+}
+
+fn union_members<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    config: &'a GraphQLConfig,
+    name: EntityName,
+) -> impl Iterator<Item = EntityName> + use<'a, TProfile> {
+    definitions(db, client, config)
+        .filter_map(|definition| match definition {
+            TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
+                TypeDefinition::Union(union),
+            )) => (union.name.item.0, union.member_types.reference()).wrap_some(),
+            TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Type(
+                TypeExtension::Union(extension),
+            )) => (extension.name.item.0, extension.member_types.reference()).wrap_some(),
+            _ => None,
+        })
+        .filter(move |(union, _)| *union == name)
+        .flat_map(|(_, types)| types)
+        .map(|type_| type_.item.0)
 }
 
 pub(crate) fn enum_values<'a, TProfile: CompilationProfile>(
