@@ -26,12 +26,18 @@ Variables: { v0: '1' }
 Response: { data: { pet__v0: { id: '1', age: 11, name: 'Makayla' } } }
 
 Store: {
-  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
-  'Pet 1.name': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'Makayla' }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
   },
-  "Query.pet(id: '1')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
+  Query: { __ROOT: { 'pet:id="1"': { __typename: 'Pet', __link: '1' } } },
+  Pet: { '1': { id: '1', name: 'Makayla', age: 11 } }
 }
 
 Page: {
@@ -79,6 +85,27 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '3': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '4': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: { __ROOT: { 'pet:id="1"': { __typename: 'Pet', __link: '1' } } },
+  Pet: { '1': { id: '1', name: 'Makayla', age: 11 } }
+}
 
 Page: as after the first call

@@ -12,7 +12,13 @@ Variables: {}
 Response: { data: { count: 2 } }
 
 Store: {
-  'Root.count': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Root', __link: '__ROOT' }
+    }
+  },
+  Root: { __ROOT: { count: 2 } }
 }
 
 Page: {
@@ -25,6 +31,18 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Root', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Root', __link: '__ROOT' }
+    }
+  },
+  Root: { __ROOT: { count: 2 } }
+}
 
 Page: as after the first call

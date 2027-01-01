@@ -1,0 +1,26 @@
+import type { ListDepth, TypeName } from '@isograph/store';
+import type { FieldName } from '../graphQLFieldKey';
+import type { ResponseKey } from '../graphqlLinkValues';
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query { pet { id } }", 'Query', 'Query' as TypeName, [
+  {
+    responseKey: 'pet' as ResponseKey,
+    field: 'pet' as FieldName,
+    args: [],
+    nullable: [false],
+    link: {
+      type: 'Pet' as TypeName,
+      listDepth: 0 as ListDepth,
+      selections: [
+        {
+          responseKey: 'id' as ResponseKey,
+          field: 'id' as FieldName,
+          args: [],
+          nullable: [false],
+          link: null
+        }
+      ]
+    }
+  }
+], []);

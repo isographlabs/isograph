@@ -26,7 +26,7 @@ import { Pet$checkIns as Pet__checkIns__resolver } from '../../plugins/graphql/e
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Pet$nickname as Pet__nickname__resolver } from '../../plugins/graphql/entities/Pet/fields/nickname';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
-import { request } from '../../plugins/graphql/requests/Query_9cb9e8de7536dd74';
+import { request } from '../../plugins/graphql/requests/Query_87bad78d6e21ddde';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

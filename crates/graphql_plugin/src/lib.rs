@@ -24,7 +24,7 @@ mod graphql_schema;
 mod request;
 
 use crate::graphql_schema::{
-    GraphQLType, NonNullType, ObjectField, has_id, object_description, object_field,
+    GraphQLType, NonNullType, ObjectField, has_id, list_depth, object_description, object_field,
     object_field_description, object_field_location, object_fields, object_location, object_names,
     parsed_schema, query_type,
 };
@@ -35,23 +35,42 @@ const STORE: &str = "GraphQLStore";
 const FETCH: &str = "GraphQLFetch";
 
 /// The files of `GraphQLStore`. The first one exports this type.
-const STORE_FILES: [(&str, &str); 9] = [
+const STORE_FILES: [(&str, &str); 13] = [
     ("store", include_str!("store.ts")),
     ("cellOf", include_str!("cellOf.ts")),
     ("constructLatest", include_str!("constructLatest.ts")),
+    ("graphQLFieldKey", include_str!("graphQLFieldKey.ts")),
+    ("inputList", include_str!("inputList.ts")),
+    ("inputOption", include_str!("inputOption.ts")),
     ("mapAsyncResult", include_str!("mapAsyncResult.ts")),
     ("outputList", include_str!("outputList.ts")),
     ("outputOption", include_str!("outputOption.ts")),
     ("outputRecord", include_str!("outputRecord.ts")),
     ("readField", include_str!("readField.ts")),
     ("readLinks", include_str!("readLinks.ts")),
+    ("writeGraphQLField", include_str!("writeGraphQLField.ts")),
 ];
 
 /// The files of `GraphQLFetch`. The first one exports this type.
-const FETCH_FILES: [(&str, &str); 3] = [
+const FETCH_FILES: [(&str, &str); 6] = [
     ("fetch", include_str!("fetch.ts")),
-    ("inputList", include_str!("inputList.ts")),
-    ("inputOption", include_str!("inputOption.ts")),
+    ("graphqlLinkValues", include_str!("graphqlLinkValues.ts")),
+    (
+        "validateGraphqlResponse",
+        include_str!("validateGraphqlResponse.ts"),
+    ),
+    (
+        "resolveGraphQLSelections",
+        include_str!("resolveGraphQLSelections.ts"),
+    ),
+    (
+        "normalizeGraphQLResponse",
+        include_str!("normalizeGraphQLResponse.ts"),
+    ),
+    (
+        "retainGraphQLRequest",
+        include_str!("retainGraphQLRequest.ts"),
+    ),
 ];
 
 /// Reports the syntax errors of a GraphQL schema, and defines a struct and the
@@ -195,7 +214,8 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             description: None,
         };
         let type_ = field.type_.reference();
-        let (read, value) = match (linked_object(db, client, config, type_), type_) {
+        let link = linked_object(db, client, config, type_);
+        let (read, value) = match (link, type_) {
             (Some(_), GraphQLType::NonNull(NonNullType::List(item))) => {
                 ("readLinks", item.as_ref())
             }
@@ -206,11 +226,41 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             mut functions,
         } = output_conversion(value);
         functions.insert(read);
+        let args = field
+            .arguments
+            .iter()
+            .map(|argument| {
+                let Code {
+                    text,
+                    functions: imports,
+                } = input_conversion(argument.type_.reference());
+                functions.extend(imports);
+                format!(
+                    "{{ name: '{}' as ArgumentName, convert: {text} }}",
+                    argument.name
+                )
+            })
+            .collect::<Vec<_>>()
+            .join(", ");
+        let argument_import = if args.is_empty() {
+            ""
+        } else {
+            "import type { ArgumentName } from '@isograph/runtime';\n"
+        };
+        let link = link.map_or_else(
+            || "null".to_owned(),
+            |target| format!("'{target}' as TypeName"),
+        );
+        let depth = list_depth(type_);
         let imports = imports(functions.reference(), "../../..");
         let export = format!("{entity}${name}");
         let text = format!(
-            "{imports}
-export const {export} = {read}('{object}', '{name}', {convert});
+            "{argument_import}import type {{ ListDepth, TypeName }} from '@isograph/store';
+import type {{ GraphQLField }} from '../../../cellOf';
+import type {{ FieldName }} from '../../../graphQLFieldKey';
+{imports}
+export const graphqlField = {{ type: '{object}' as TypeName, field: '{name}' as FieldName, args: [{args}], link: {link}, listDepth: {depth} as ListDepth }} satisfies GraphQLField;
+export const {export} = {read}(graphqlField, {convert});
 "
         );
         let file = PluginFile::named(
@@ -301,7 +351,7 @@ export const {export} = {read}('{object}', '{name}', {convert});
         let (additions, files) = requests(db, client, config, root)?
             .into_iter()
             .map(|request| {
-                let file = request.file();
+                let file = request.file(query_type(db, client, config).dereference());
                 let addition = addition(request, file.export("request"));
                 (addition, file)
             })
@@ -690,9 +740,13 @@ mod tests {
                 .expect("the schema has the field");
         assert_eq!(
             field.files[0].content().0.as_ref(),
-            "import { readField } from '../../../readField';
+            "import type { ListDepth, TypeName } from '@isograph/store';
+import type { GraphQLField } from '../../../cellOf';
+import type { FieldName } from '../../../graphQLFieldKey';
+import { readField } from '../../../readField';
 
-export const Root$version = readField('Query', 'version', (value) => value as string);
+export const graphqlField = { type: 'Query' as TypeName, field: 'version' as FieldName, args: [], link: null, listDepth: 0 as ListDepth } satisfies GraphQLField;
+export const Root$version = readField(graphqlField, (value) => value as string);
 "
         );
     }
@@ -894,11 +948,17 @@ export const Root$version = readField('Query', 'version', (value) => value as st
         );
         assert_eq!(
             field.files[0].content().0.as_ref(),
-            "import { outputList } from '../../../outputList';
+            "import type { ArgumentName } from '@isograph/runtime';
+import type { ListDepth, TypeName } from '@isograph/store';
+import type { GraphQLField } from '../../../cellOf';
+import type { FieldName } from '../../../graphQLFieldKey';
+import { inputOption } from '../../../inputOption';
+import { outputList } from '../../../outputList';
 import { outputOption } from '../../../outputOption';
 import { readField } from '../../../readField';
 
-export const Root$tags = readField('Query', 'tags', outputOption(outputList((value) => value as string)));
+export const graphqlField = { type: 'Query' as TypeName, field: 'tags' as FieldName, args: [{ name: 'id' as ArgumentName, convert: (value) => value }, { name: 'first' as ArgumentName, convert: inputOption((value) => value) }], link: null, listDepth: 1 as ListDepth } satisfies GraphQLField;
+export const Root$tags = readField(graphqlField, outputOption(outputList((value) => value as string)));
 "
         );
     }

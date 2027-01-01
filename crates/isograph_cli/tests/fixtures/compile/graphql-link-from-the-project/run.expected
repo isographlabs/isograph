@@ -6,7 +6,7 @@ Arguments: []
 
 No request.
 
-Store: { 'Pet 1.name': { kind: 'Async.Pending', value: null } }
+Store: {}
 
 Page: { favoritePet: { name: { kind: 'Async.Pending', value: null } } }
 

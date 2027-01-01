@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { inspect } from 'node:util';
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type { ReadonlyCell } from '@isograph/runtime';
 import { buildSchema, graphql, parse, validate } from 'graphql';
@@ -66,25 +65,8 @@ export function createServer(fixture: string, rootValue: unknown) {
 export async function createStore(fixture: string) {
   const store: { readonly createGraphQLStore: () => GraphQLStore } =
     await import(`${fixtures}${fixture}/__isograph/plugins/graphql/store`);
-  const { cell: cellOf } = store.createGraphQLStore();
-  const cells = new Map<string, ReadonlyCell<unknown>>();
-  const graphqlStore: GraphQLStore = {
-    cell: (type, id, field, args) => {
-      const cell = cellOf(type, id, field, args);
-      const object = id == null ? type : `${type} ${id}`;
-      const values = Object.entries(args).map(
-        ([name, value]) =>
-          `${name}: ${inspect(value, { depth: Infinity, breakLength: Infinity })}`,
-      );
-      const suffix = values.length === 0 ? '' : `(${values.join(', ')})`;
-      cells.set(`${object}.${field}${suffix}`, cell);
-      return cell;
-    },
-  };
-  const contents = () =>
-    Object.fromEntries(
-      [...cells.keys()].sort().map((name) => [name, show(cells.get(name))]),
-    );
+  const graphqlStore = store.createGraphQLStore();
+  const contents = () => readJson(graphqlStore.store.data);
   return { graphqlStore, contents };
 }
 

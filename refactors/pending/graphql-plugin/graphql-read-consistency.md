@@ -2,7 +2,7 @@
 
 Two pages can read the same [store cell](../../../crates/graphql_plugin/src/store.ts#L66-L76) through different queries. The cell key contains the type, object ID, field and arguments. The [Pets fixture](../../../crates/isograph_cli/tests/fixtures/compile/graphql-several-pages/src/page.ts) has two pages that share `Query.pets`. `HomePage` requests each pet’s name and `AgePage` requests its age.
 
-The [initial store](../graphql-plugin-plan.md#shared-store) applies ordinary responses in arrival order, as upstream does. The changes below are proposals for later. [Mutation planning](./graphql-mutation-planning.md) covers queries that overlap a server write.
+The [initial store](../graphql-plugin-plan.md#shared-store) applies ordinary responses in arrival order, as upstream does. Response ordering and fetching missing fields after a link changes are proposals for later. [Mutation planning](./graphql-mutation-planning.md) covers queries that overlap a server write.
 
 ## Which successful response supplies a field?
 
@@ -16,13 +16,7 @@ Both pages would keep Mimi. In the [case where AgePage responds first](../../../
 
 ## How does a failed request affect readers?
 
-[Today](../../../demos/pets/test/graphqlPages.test.ts#L503-L522), one failed query gives both pages `Result.Err` while the other query is running. Conversely, starting a retry clears the error and disposing the retry leaves the first page pending indefinitely. [Upstream](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/libs/isograph-react/src/core/read.ts#L91-L122) can consult the request of each fragment. In i2 both readers receive one cell.
-
-Should an error belong to each call or to the shared field? I propose keeping the shared cell and the [whole-query failure rule](../../../crates/isograph_cli/tests/fixtures/compile/graphql-error-of-one-field/run.expected). Each cell without a value remembers whether a request failed and which running requests could still supply the value. The plugin follows the [generated selections](../../../crates/graphql_plugin/src/fetch.ts#L99-L125) from each request’s root through current links, updating membership when a link changes. A cell counts the same request once even if two paths reach it.
-
-- A failure records the error. The cell stays `Async.Pending` while any covering request remains. The last failure or cleanup reveals the recorded error. Cleanup alone creates no error.
-- A success clears the error. [Cached values survive failures](../../../demos/pets/test/graphqlPages.test.ts#L347-L367), so a failed refresh remains invisible to readers with data.
-- Each request leaves the set once on completion or cleanup. [Late successes and failures](../../../demos/pets/test/graphqlPages.test.ts#L406-L426) have no effect. The same checks apply to a nested `fn` fetching through `node(id)`.
+Each call has its own [request record](../graphql-plugin-plan.md#requests-in-the-store). If two pages request the same missing field and the first call fails, only the first request records a failure. Both pages read `Async.Pending` until a response writes the field. If the second call writes a nullable null, both pages read that value. A retry has its own request record.
 
 ## Who supplies a field after a link changes?
 
@@ -30,6 +24,6 @@ When [AgePage adds Henry](../../../demos/pets/test/graphqlPages.test.ts#L204-L22
 
 The plugin could leave the field pending, merge the selections of mounted pages into outgoing queries, or repeat an affected query. Merging changes the generated operation and cannot cover a page opened after dispatch. I propose keeping each mounted request’s generated selections, variables and root until cleanup. After a response, if a changed link exposes a missing field and no running request covers it, the plugin repeats one covering query with its original arguments. This also works for a single link and for schemas without `node`. The cost is another round trip and another copy of the other fields in that query.
 
-One response adding several pets should cause one repeat of `HomePage`. No repeat is needed if the store already has every name or the page has closed. If a query for the names is running, the plugin waits and checks again after success or cleanup. A failure follows the error rule above.
+One response adding several pets should cause one repeat of `HomePage`. No repeat is needed if the store already has every name or the page has closed. If a query for the names is running, the plugin waits and checks again after success or cleanup. A repeated request that fails records its own failure.
 
 Two queries that alternately change a list can keep triggering each other. I propose that each mounted query run at most once more across all repeats caused by the original response. A field that is still missing stays `Async.Pending`. A later write can supply the value.

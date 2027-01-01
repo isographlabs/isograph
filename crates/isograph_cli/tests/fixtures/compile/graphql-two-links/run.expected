@@ -35,22 +35,32 @@ Response: {
 }
 
 Store: {
-  'Person 1.pets': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: [ '1', '2' ] }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
   },
-  'Person 1.phone': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '555 0100' }
+  Query: { __ROOT: { pet: { __typename: 'Pet', __link: '1' } } },
+  Pet: {
+    '1': {
+      id: '1',
+      name: 'Makayla',
+      age: 11,
+      owner: { __typename: 'Person', __link: '1' }
+    },
+    '2': { id: '2', age: 7 }
   },
-  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
-  'Pet 1.name': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'Makayla' }
-  },
-  'Pet 1.owner': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
-  'Pet 2.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 7 } },
-  'Query.pet': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
+  Person: {
+    '1': {
+      id: '1',
+      pets: [
+        { __typename: 'Pet', __link: '1' },
+        { __typename: 'Pet', __link: '2' }
+      ],
+      phone: '555 0100'
+    }
+  }
 }
 
 Page: {
@@ -87,6 +97,37 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: { __ROOT: { pet: { __typename: 'Pet', __link: '1' } } },
+  Pet: {
+    '1': {
+      id: '1',
+      name: 'Makayla',
+      age: 11,
+      owner: { __typename: 'Person', __link: '1' }
+    },
+    '2': { id: '2', age: 7 }
+  },
+  Person: {
+    '1': {
+      id: '1',
+      pets: [
+        { __typename: 'Pet', __link: '1' },
+        { __typename: 'Pet', __link: '2' }
+      ],
+      phone: '555 0100'
+    }
+  }
+}
 
 Page: as after the first call

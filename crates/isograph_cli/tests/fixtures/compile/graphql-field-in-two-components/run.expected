@@ -37,24 +37,27 @@ Response: {
 }
 
 Store: {
-  'CheckIn 1.day': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 3 } },
-  'CheckIn 1.location': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Couch' } },
-  'CheckIn 2.location': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'Dreamland' }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
   },
-  "Pet 1.checkIns(limit: { kind: 'Option.None', value: null }, skip: 1)": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: [ '2' ] } },
-  "Pet 1.checkIns(limit: { kind: 'Option.Some', value: 1 }, skip: 0)": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: [ '1' ] } },
-  'Pet 1.name': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'Makayla' }
+  Query: { __ROOT: { pet: { __typename: 'Pet', __link: '1' } } },
+  Pet: {
+    '1': {
+      id: '1',
+      'checkIns:limit=1:skip=0': [ { __typename: 'CheckIn', __link: '1' } ],
+      'checkIns:skip=1': [ { __typename: 'CheckIn', __link: '2' } ],
+      name: 'Makayla',
+      'nickname:short=true': 'Kay',
+      'nickname:short=false': 'Princess'
+    }
   },
-  'Pet 1.nickname(short: false)': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'Princess' }
-  },
-  'Pet 1.nickname(short: true)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Kay' } },
-  'Query.pet': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
+  CheckIn: {
+    '1': { id: '1', day: 3, location: 'Couch' },
+    '2': { id: '2', location: 'Dreamland' }
+  }
 }
 
 Page: {
@@ -136,6 +139,32 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: { __ROOT: { pet: { __typename: 'Pet', __link: '1' } } },
+  Pet: {
+    '1': {
+      id: '1',
+      'checkIns:limit=1:skip=0': [ { __typename: 'CheckIn', __link: '1' } ],
+      'checkIns:skip=1': [ { __typename: 'CheckIn', __link: '2' } ],
+      name: 'Makayla',
+      'nickname:short=true': 'Kay',
+      'nickname:short=false': 'Princess'
+    }
+  },
+  CheckIn: {
+    '1': { id: '1', day: 3, location: 'Couch' },
+    '2': { id: '2', location: 'Dreamland' }
+  }
+}
 
 Page: as after the first call

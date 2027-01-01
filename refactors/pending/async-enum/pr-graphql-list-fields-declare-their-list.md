@@ -164,9 +164,9 @@ Validation, hover, the generated types and `removeLayers` read the declared type
    after:  match pets { Pending => {} Ready => match { Err => {} Ok => { id, name } } }
    ```
 
-   `./scripts/regenerate-lsp-fixtures.sh` and `pnpm --filter pets-demo test -u graphqlFixtures` write the expected files. The `generated-files.expected` of 50 cases lose the lines of `readLinks.ts` and `constructLatest.ts`. In a `run.expected`, a list that is `Pending` or `Err` has the value `{}` of its arm, which was `null`.
+   `./scripts/regenerate-lsp-fixtures.sh` and `pnpm --filter pets-demo test -u graphqlFixtures` write the expected files. The `generated-files.expected` of 50 cases lose the lines of `readLinks.ts` and `constructLatest.ts`. In a `run.expected`, a list that is `Pending` has the value `{}` of its arm, which was `null`.
 
-3. [graphqlPages.test.ts](../../../demos/pets/test/graphqlPages.test.ts) reads `graphql-several-pages`, whose `HomePage` and `AgePage` get the `match` and `Cell*`. A pending list is `pendingMatch` there, a failed one has `{}` as its value, and `petsOf` returns the page, which is a cell.
+3. [graphqlPages.test.ts](../../../demos/pets/test/graphqlPages.test.ts) reads `graphql-several-pages`, whose `HomePage` and `AgePage` get the `match` and `Cell*`. An absent list is `pendingMatch`, including after a failed request. `petsOf` returns the page, which is a cell.
 4. In [graphql-reference.md](../../../docs-website/docs/plugins/graphql-reference.md), the section "Types" loses the exception for a list of objects, the item for `[T!]!` has the type `Cell<Async<Result<Array<Pet>>>>` and the two literals of "What changes for an author", and each other literal with braces on such a field gets unwraps. [graphql.md](../../../docs-website/docs/plugins/graphql.md) shows `PetDetails.tsx` as it is after this PR.
 5. `~/code/pico/plan-iso/i2/known-bugs.md` loses the line about `constructLatest` of the plugin and the line about `Root.pets` that [pr-unwraps-in-types-and-plans.md](../../past/async-enum/pr-unwraps-in-types-and-plans.md) adds. The line about a `set` during a construction loses the path `crates/graphql_plugin/src/constructLatest.ts`, and the line about plain values of field functions loses its sentence about `readLinks`.
 

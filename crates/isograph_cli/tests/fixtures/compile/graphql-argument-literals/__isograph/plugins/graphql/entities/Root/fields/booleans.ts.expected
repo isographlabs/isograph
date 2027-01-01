@@ -1,3 +1,9 @@
+import type { ArgumentName } from '@isograph/runtime';
+import type { ListDepth, TypeName } from '@isograph/store';
+import type { GraphQLField } from '../../../cellOf';
+import type { FieldName } from '../../../graphQLFieldKey';
+import { inputList } from '../../../inputList';
 import { readField } from '../../../readField';
 
-export const Root$booleans = readField('Query', 'booleans', (value) => value as string);
+export const graphqlField = { type: 'Query' as TypeName, field: 'booleans' as FieldName, args: [{ name: 'value' as ArgumentName, convert: inputList((value) => value) }], link: null, listDepth: 0 as ListDepth } satisfies GraphQLField;
+export const Root$booleans = readField(graphqlField, (value) => value as string);

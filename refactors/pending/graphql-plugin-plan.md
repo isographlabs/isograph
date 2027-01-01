@@ -4,7 +4,7 @@ The GraphQL plugin uses a [shared record store](#shared-store) that other data s
 
 Argument omission can land independently. The compiler can generate list depth and plan combined queries while the store is being built. The response writer for combined queries needs the store.
 
-- [The request generator emits `listDepth` for each object link](./graphql-plugin/pr-graphql-list-depth.md). [The response writer](../../crates/graphql_plugin/src/fetch.ts) uses the schema’s count of list levels to normalize objects and follow cached links on failure and retry. In [the objects fixture](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/schema.graphql), `pet` gets depth 0 and `pets` gets depth 1.
+- [The request generator emits `listDepth` for each object link](./graphql-plugin/pr-graphql-list-depth.md). [The response writer](../../crates/graphql_plugin/src/fetch.ts) uses the schema’s count of list levels to normalize objects in nested lists. In [the objects fixture](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/schema.graphql), `pet` gets depth 0 and `pets` gets depth 1.
 - [The request omits absent arguments](./graphql-plugin/pr-graphql-argument-omission.md) so server defaults apply. In [Pets](../../demos/pets/schema.graphql), `checkIns(Option.None, 0)` sends `skip: 0` without a limit. The server returns all six of Makayla’s check-ins. Inside a list, `Option.None` sends `null` at the same index.
 - [Combined requests](./graphql-plugin/pr-graphql-combined-requests.md) put root fields and `node(id)` in one query when the call already has the ID. In [the two-pet fixture](../../crates/isograph_cli/tests/fixtures/compile/graphql-fn-with-two-requests/src/page.ts), the page and two calls for `age` and `count` go from five requests to three. The page fetches the IDs once, then each call fetches both fields.
 
@@ -53,22 +53,22 @@ Each retain protects the records reachable from one root through its selections.
 
 ### GraphQL adapter
 
-The GraphQL plugin supplies the query root (`Query.__ROOT` for Pets), converts arguments, computes [field keys](https://github.com/isographlabs/isograph/blob/90af7d793e363b34d05613ae717c0d72cb8a1644/libs/isograph-react/src/core/cache.ts#L432-L497) and translates response fields into writes. It projects records and request state into the existing `Cell<Async<Result<T>>>` fields. Generated `listDepth` controls recursion through links.
+The GraphQL plugin supplies the query root (`Query.__ROOT` for Pets), converts arguments, computes [field keys](../../crates/graphql_plugin/src/graphQLFieldKey.ts) and translates response fields into writes. It projects stored fields into the existing `Cell<Async<Result<T>>>` fields. Generated `listDepth` controls recursion through links.
 
-A reader gets `Async.Pending` for a missing field. The adapter checks explicit nulls against the declared type before publishing the response. A null at a nullable position is a value. A null at a non-null position fails the request. [Combined queries](./graphql-plugin/pr-graphql-combined-requests.md#one-operation-per-call) illustrate both cases. The compiler supplies one nullable flag for each list and its leaf, from the outside in. For `[Pet!]!` the flags are `[false, false]`. These flags belong to the adapter. Store traversal needs only `listDepth`.
+A GraphQL field reader returns the stored value, including a stored null. An absent field always reads as `Async.Pending`, including after a request fails or a retry starts. The adapter checks explicit nulls against the declared type before writing any response data. A null at a nullable position is a value. A null at a non-null position fails the request. Only that request records the error. [Combined queries](./graphql-plugin/pr-graphql-combined-requests.md#one-operation-per-call) illustrate both cases. The compiler supplies one nullable flag for each list and its leaf, from the outside in. For `[Pet!]!` the flags are `[false, false]`. These flags belong to the adapter. Store traversal needs only `listDepth`.
 
 For example, a response to `node(id: "pet-1") { ... on Pet { age } }` writes the following records. A subscriber reading the new link can read the age immediately.
 
 ```ts
 const records = {
-  Query: { __ROOT: { 'node____id___"pet-1"': { __typename: 'Pet', __link: 'pet-1' } } },
+  Query: { __ROOT: { 'node:id="pet-1"': { __typename: 'Pet', __link: 'pet-1' } } },
   Pet: { 'pet-1': { age: 11 } },
 };
 ```
 
 ### Requests in the store
 
-The adapter gives each request its own ordinary record. The adapter chooses a record type outside the set of schema identifiers. Its fields hold the request state and a link to the root of the requested data. The adapter retains the request record with a selection that follows the link and the requested fields. This lets the same collector release the request and any data that no other retain reaches. The store needs no request type or special case in the collector.
+The adapter keeps a private record for each request. The adapter chooses a record type outside the set of schema identifiers. Its fields hold the request state and a link to the root of the requested data. The adapter retains the request record with a selection that follows the link and the requested fields. This lets the same collector release the request and any data that no other retain reaches. The store needs no request type or special case in the collector.
 
 [Two calls with the same arguments](../../demos/pets/test/graphqlPages.test.ts#L454-L463) can finish in either order. They need different request IDs and independent cleanup. Both links can point at the same root. The adapter keeps the running operation and its cleanup outside the plain record. Cleanup prevents late replies from writing even while the release buffer protects the record.
 

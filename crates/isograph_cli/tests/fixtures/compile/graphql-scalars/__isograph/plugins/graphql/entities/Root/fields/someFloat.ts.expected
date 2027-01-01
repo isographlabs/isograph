@@ -1,4 +1,8 @@
+import type { ListDepth, TypeName } from '@isograph/store';
+import type { GraphQLField } from '../../../cellOf';
+import type { FieldName } from '../../../graphQLFieldKey';
 import { outputOption } from '../../../outputOption';
 import { readField } from '../../../readField';
 
-export const Root$someFloat = readField('Query', 'someFloat', outputOption((value) => value as number));
+export const graphqlField = { type: 'Query' as TypeName, field: 'someFloat' as FieldName, args: [], link: null, listDepth: 0 as ListDepth } satisfies GraphQLField;
+export const Root$someFloat = readField(graphqlField, outputOption((value) => value as number));

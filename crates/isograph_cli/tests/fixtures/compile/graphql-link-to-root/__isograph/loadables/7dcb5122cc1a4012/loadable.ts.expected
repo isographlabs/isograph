@@ -24,7 +24,7 @@ import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/
 import { Root$count as Root__count__resolver } from '../../plugins/graphql/entities/Root/fields/count';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
 import { Root$pets as Root__pets__resolver } from '../../plugins/graphql/entities/Root/fields/pets';
-import { request } from '../../plugins/graphql/requests/Query_cdc082a0e23dd658';
+import { request } from '../../plugins/graphql/requests/Query_3639bab0cb0aabb9';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

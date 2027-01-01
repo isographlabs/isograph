@@ -1,8 +1,25 @@
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type { ArgumentName } from '@isograph/runtime';
+import type { DataId } from '@isograph/store';
 import { expect, test, vi } from 'vitest';
-import { outputOption } from '../src/__isograph/plugins/graphql/outputOption';
-import { outputRecord } from '../src/__isograph/plugins/graphql/outputRecord';
-import { readField } from '../src/__isograph/plugins/graphql/readField';
-import { readLinks } from '../src/__isograph/plugins/graphql/readLinks';
+import { cellOf, writeCell } from '../src/__isograph/plugins/graphql/cellOf';
+import {
+  graphqlField as age,
+  Pet$age,
+} from '../src/__isograph/plugins/graphql/entities/Pet/fields/age';
+import {
+  graphqlField as checkIns,
+  Pet$checkIns,
+} from '../src/__isograph/plugins/graphql/entities/Pet/fields/checkIns';
+import {
+  graphqlField as name,
+  Pet$name,
+} from '../src/__isograph/plugins/graphql/entities/Pet/fields/name';
+import { graphqlField as nicknames } from '../src/__isograph/plugins/graphql/entities/Pet/fields/nicknames';
+import {
+  graphqlField as pet,
+  Root$pet,
+} from '../src/__isograph/plugins/graphql/entities/Root/fields/pet';
 import { createGraphQLStore } from '../src/__isograph/plugins/graphql/store';
 
 const ok = (value: unknown) => ({
@@ -10,81 +27,75 @@ const ok = (value: unknown) => ({
   value: { kind: 'Result.Ok', value },
 });
 
-const record = <R>(value: R) => [value, () => {}] as const;
+const petId = '1' as DataId;
+const idArgument = 'id' as ArgumentName;
+const record = <R>(value: R): ItemCleanupPair<R> => [value, () => {}];
 
 test('a field of the GraphQL store is pending until a write, and each write reaches its reader', () => {
   const graphqlStore = createGraphQLStore();
-  const [count] = readField(
-    'Query',
-    'count',
-    (value) => value as number,
-  )({ self: null, parameters: { graphqlStore } }).mergedSelectionSet(record);
+  const [petAge] = Pet$age({
+    self: petId,
+    parameters: { graphqlStore },
+  }).mergedSelectionSet(record);
   const onChange = vi.fn();
-  expect(count.subscribe(onChange)[0]).toEqual({
+  expect(petAge.subscribe(onChange)[0]).toEqual({
     kind: 'Async.Pending',
     value: null,
   });
 
-  const { write } = graphqlStore.cell('Query', null, 'count', {});
-  write(1);
-  write(2);
+  const cell = cellOf(graphqlStore, age, petId, {});
+  writeCell(cell, 1);
+  writeCell(cell, 2);
   expect(onChange.mock.calls).toEqual([[ok(1)], [ok(2)]]);
 });
 
 test('a field of the GraphQL store has one value for each set of arguments', () => {
   const graphqlStore = createGraphQLStore();
-  const count = (until: number) => {
-    const [cell] = readField(
-      'Query',
-      'count',
-      (value) => value as number,
-    )({
+  const find = (id: string) => {
+    const [cell] = Root$pet({
       self: null,
-      parameters: { graphqlStore, until },
+      parameters: { graphqlStore, [idArgument]: id },
     }).mergedSelectionSet(record);
     return cell.getUnsafe();
   };
-  graphqlStore.cell('Query', null, 'count', { until: 1801 }).write(2);
-  graphqlStore.cell('Query', null, 'count', { until: 1805 }).write(3);
+  writeCell(cellOf(graphqlStore, pet, null, { [idArgument]: '2' }), '2');
+  writeCell(cellOf(graphqlStore, pet, null, { [idArgument]: '3' }), '3');
 
-  expect(count(1801)).toEqual(ok(2));
-  expect(count(1805)).toEqual(ok(3));
+  expect(find('2')).toEqual(ok({ kind: 'Option.Some', value: { id: '2' } }));
+  expect(find('3')).toEqual(ok({ kind: 'Option.Some', value: { id: '3' } }));
 });
 
 test('a field of the GraphQL store gives its reader the same object at each read', () => {
   const graphqlStore = createGraphQLStore();
-  graphqlStore.cell('Pet', '3', 'name', {}).write('Makayla');
-  const [name] = readField(
-    'Pet',
-    'name',
-    (value) => value as string,
-  )({ self: '3', parameters: { graphqlStore } }).mergedSelectionSet(record);
-  expect(name.getUnsafe()).toBe(name.getUnsafe());
+  writeCell(cellOf(graphqlStore, name, petId, {}), 'Makayla');
+  const [petName] = Pet$name({
+    self: petId,
+    parameters: { graphqlStore },
+  }).mergedSelectionSet(record);
+  expect(petName.getUnsafe()).toBe(petName.getUnsafe());
 });
 
 test('a write of an equal list to the GraphQL store notifies nobody', () => {
-  const { subscribe, write } = createGraphQLStore().cell(
-    'Query',
-    null,
-    'tags',
-    {},
-  );
-  write(['a']);
+  const cell = cellOf(createGraphQLStore(), nicknames, petId, {});
+  writeCell(cell, ['a']);
   const onChange = vi.fn();
-  subscribe(onChange);
-  write(['a']);
+  cell.subscribe(onChange);
+  writeCell(cell, ['a']);
   expect(onChange).not.toHaveBeenCalled();
 });
 
 test('a later list of the GraphQL store replaces the records of the previous one', () => {
   const graphqlStore = createGraphQLStore();
-  const { write } = graphqlStore.cell('Query', null, 'pets', {});
-  write(['1', '2']);
-  const { mergedSelectionSet, readerSelectionSet } = readLinks(
-    'Query',
-    'pets',
-    outputRecord,
-  )({ self: null, parameters: { graphqlStore } });
+  const args = {
+    ['limit' as ArgumentName]: { kind: 'Option.None', value: null },
+    ['skip' as ArgumentName]: 0,
+  };
+  const cell = cellOf(graphqlStore, checkIns, petId, args);
+  writeCell(cell, ['1', '2']);
+  const { mergedSelectionSet, readerSelectionSet } = Pet$checkIns({
+    self: petId,
+    parameters: { graphqlStore, ...args },
+  });
   const events: Array<string> = [];
   const [constructed, cleanup] = mergedSelectionSet(({ id }) => {
     events.push(`construct ${id}`);
@@ -92,10 +103,10 @@ test('a later list of the GraphQL store replaces the records of the previous one
   });
   const ids = readerSelectionSet(constructed, (id) => id);
 
-  write(['3']);
+  writeCell(cell, ['3']);
   expect(ids.getUnsafe()).toEqual(ok(['3']));
   cleanup();
-  write(['4']);
+  writeCell(cell, ['4']);
   expect(events).toEqual([
     'construct 1',
     'construct 2',
@@ -109,31 +120,23 @@ test('a later list of the GraphQL store replaces the records of the previous one
 test('a nullable link of the GraphQL store is an Option of the object', () => {
   const graphqlStore = createGraphQLStore();
   const find = (id: string) => {
-    const [pet] = readField(
-      'Query',
-      'pet',
-      outputOption(outputRecord),
-    )({ self: null, parameters: { graphqlStore, id } }).mergedSelectionSet(
-      record,
-    );
+    const [pet] = Root$pet({
+      self: null,
+      parameters: { graphqlStore, [idArgument]: id },
+    }).mergedSelectionSet(record);
     return pet.getUnsafe();
   };
-  graphqlStore.cell('Query', null, 'pet', { id: '3' }).write('3');
-  graphqlStore.cell('Query', null, 'pet', { id: '99' }).write(null);
+  writeCell(cellOf(graphqlStore, pet, null, { [idArgument]: '3' }), '3');
+  writeCell(cellOf(graphqlStore, pet, null, { [idArgument]: '99' }), null);
 
   expect(find('3')).toEqual(ok({ kind: 'Option.Some', value: { id: '3' } }));
   expect(find('99')).toEqual(ok({ kind: 'Option.None', value: null }));
 });
 
 test('a reader that subscribes during a write to the GraphQL store is not notified of it', () => {
-  const { subscribe, write } = createGraphQLStore().cell(
-    'Query',
-    null,
-    'count',
-    {},
-  );
+  const cell = cellOf(createGraphQLStore(), age, petId, {});
   const onChange = vi.fn();
-  subscribe(() => subscribe(onChange));
-  write(1);
+  cell.subscribe(() => cell.subscribe(onChange));
+  writeCell(cell, 1);
   expect(onChange).not.toHaveBeenCalled();
 });

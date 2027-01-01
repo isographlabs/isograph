@@ -70,40 +70,29 @@ Response: {
 }
 
 Store: {
-  "Query.anId(value: 'Makayla')": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '"Makayla"' }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
   },
-  'Query.boolean(value: true)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'true' } },
-  'Query.float(value: 2)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '2' } },
-  "Query.floatOrNull(value: { kind: 'Option.Some', value: 3 })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '3' } },
-  'Query.int(value: 2)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '2' } },
-  "Query.intOrNull(value: { kind: 'Option.None', value: null })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '10' } },
-  "Query.intOrNull(value: { kind: 'Option.Some', value: 3 })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '3' } },
-  "Query.listOfIntsOrNull(value: { kind: 'Option.Some', value: [ { kind: 'Option.None', value: null }, { kind: 'Option.Some', value: 4 } ] })": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '[null,4]' }
-  },
-  "Query.listOfIntsOrNull(value: { kind: 'Option.Some', value: [ { kind: 'Option.Some', value: 3 }, { kind: 'Option.Some', value: 2 } ] })": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '[3,2]' } },
-  "Query.nested(value: {\n  kind: 'Option.Some',\n  value: [\n    { kind: 'Option.None', value: null },\n    { kind: 'Option.Some', value: [ { kind: 'Option.None', value: null } ] }\n  ]\n})": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '[null,[null]]' }
-  },
-  "Query.string(value: 'Makayla')": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '"Makayla"' }
-  },
-  "Query.stringOrNull(value: { kind: 'Option.Some', value: 'Makayla' })": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '"Makayla"' }
-  },
-  "Query.strings(value: [ 'Henry' ])": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '["Henry"]' }
-  },
-  "Query.strings(value: [ 'Makayla', 'Mimi' ])": {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '["Makayla","Mimi"]' }
+  Query: {
+    __ROOT: {
+      'anId:value="Makayla"': '"Makayla"',
+      'boolean:value=true': 'true',
+      'float:value=2': '2',
+      'floatOrNull:value=3': '3',
+      'int:value=2': '2',
+      'intOrNull:value=3': '3',
+      intOrNull: '10',
+      'listOfIntsOrNull:value=[3,2]': '[3,2]',
+      'listOfIntsOrNull:value=[null,4]': '[null,4]',
+      'nested:value=[null,[null]]': '[null,[null]]',
+      'string:value="Makayla"': '"Makayla"',
+      'stringOrNull:value="Makayla"': '"Makayla"',
+      'strings:value=["Makayla","Mimi"]': '["Makayla","Mimi"]',
+      'strings:value=["Henry"]': '["Henry"]'
+    }
   }
 }
 
@@ -151,6 +140,35 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      'anId:value="Makayla"': '"Makayla"',
+      'boolean:value=true': 'true',
+      'float:value=2': '2',
+      'floatOrNull:value=3': '3',
+      'int:value=2': '2',
+      'intOrNull:value=3': '3',
+      intOrNull: '10',
+      'listOfIntsOrNull:value=[3,2]': '[3,2]',
+      'listOfIntsOrNull:value=[null,4]': '[null,4]',
+      'nested:value=[null,[null]]': '[null,[null]]',
+      'string:value="Makayla"': '"Makayla"',
+      'stringOrNull:value="Makayla"': '"Makayla"',
+      'strings:value=["Makayla","Mimi"]': '["Makayla","Mimi"]',
+      'strings:value=["Henry"]': '["Henry"]'
+    }
+  }
+}
 
 Page: as after the first call

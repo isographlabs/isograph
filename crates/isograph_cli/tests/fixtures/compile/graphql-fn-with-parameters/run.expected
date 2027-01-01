@@ -46,11 +46,34 @@ Response: {
 }
 
 Store: {
-  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
-  'Pet 1.friends(first: 1, skip: 0)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: [ '2' ] } },
-  'Pet 2.friends(first: 1, skip: 0)': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: [ '1' ] } },
-  'Pet 2.name': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 'Mimi' } },
-  "Query.pet(id: '1')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      'pet:id="1"': { __typename: 'Pet', __link: '1' },
+      'node:id="1"': { __typename: 'Pet', __link: '1' }
+    }
+  },
+  Pet: {
+    '1': {
+      id: '1',
+      age: 11,
+      'friends:first=1:skip=0': [ { __typename: 'Pet', __link: '2' } ]
+    },
+    '2': {
+      id: '2',
+      'friends:first=1:skip=0': [ { __typename: 'Pet', __link: '1' } ],
+      name: 'Mimi'
+    }
+  }
 }
 
 Page: {
@@ -108,6 +131,43 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '3': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '4': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      'pet:id="1"': { __typename: 'Pet', __link: '1' },
+      'node:id="1"': { __typename: 'Pet', __link: '1' }
+    }
+  },
+  Pet: {
+    '1': {
+      id: '1',
+      age: 11,
+      'friends:first=1:skip=0': [ { __typename: 'Pet', __link: '2' } ]
+    },
+    '2': {
+      id: '2',
+      'friends:first=1:skip=0': [ { __typename: 'Pet', __link: '1' } ],
+      name: 'Mimi'
+    }
+  }
+}
 
 Page: as after the first call

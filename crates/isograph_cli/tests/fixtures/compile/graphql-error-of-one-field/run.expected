@@ -26,24 +26,36 @@ Response: {
 }
 
 Store: {
-  'Query.count': { kind: 'Async.Ready', value: { kind: 'Result.Err', value: null } },
-  'Query.pet': { kind: 'Async.Ready', value: { kind: 'Result.Err', value: null } }
+  '$Request': {
+    '1': {
+      state: 'Failure',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  }
 }
 
 Page: {
-  count: { kind: 'Async.Ready', value: { kind: 'Result.Err', value: null } },
-  pet: { kind: 'Async.Ready', value: { kind: 'Result.Err', value: {} } }
+  count: { kind: 'Async.Pending', value: null },
+  pet: { kind: 'Async.Pending', value: {} }
 }
 
 ## The second call
 
 Requests: as in the first call
 
-Page before the response: {
-  count: { kind: 'Async.Pending', value: null },
-  pet: { kind: 'Async.Pending', value: {} }
-}
+Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Failure',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Failure',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  }
+}
 
 Page: as after the first call

@@ -37,18 +37,32 @@ Variables: { id: '1' }
 Response: { data: { node: { id: '1', age: 11 } } }
 
 Store: {
-  'Person 1.phone': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: '555 0100' }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
   },
-  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
-  'Pet 1.name': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'Makayla' }
+  Query: {
+    __ROOT: {
+      pet: { __typename: 'Pet', __link: '1' },
+      version: 2,
+      'node:id="1"': { __typename: 'Pet', __link: '1' }
+    }
   },
-  'Pet 1.owner': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
-  'Query.pet': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
-  'Query.version': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 2 } }
+  Pet: {
+    '1': {
+      id: '1',
+      name: 'Makayla',
+      owner: { __typename: 'Person', __link: '1' },
+      age: 11
+    }
+  },
+  Person: { '1': { id: '1', phone: '555 0100' } }
 }
 
 Page: {
@@ -95,6 +109,41 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '3': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '4': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      pet: { __typename: 'Pet', __link: '1' },
+      version: 2,
+      'node:id="1"': { __typename: 'Pet', __link: '1' }
+    }
+  },
+  Pet: {
+    '1': {
+      id: '1',
+      name: 'Makayla',
+      owner: { __typename: 'Person', __link: '1' },
+      age: 11
+    }
+  },
+  Person: { '1': { id: '1', phone: '555 0100' } }
+}
 
 Page: as after the first call

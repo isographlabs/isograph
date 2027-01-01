@@ -5,7 +5,7 @@ import {
 } from '@isograph/disposable-types';
 import { mapCell, type ReadonlyCell } from '@isograph/runtime';
 import type { Async, Result } from '../../types';
-import { cellOf, type Input } from './cellOf';
+import { cellOf, type GraphQLField, type Input } from './cellOf';
 import { constructLatest } from './constructLatest';
 import { mapAsyncResult } from './mapAsyncResult';
 import { outputList } from './outputList';
@@ -13,11 +13,11 @@ import type { Convert } from './store';
 
 /** The function of a field that is a list of objects. */
 export const readLinks =
-  <R>(type: string, field: string, convert: Convert<R>) =>
-  (input: Input) => ({
+  <R>(field: GraphQLField, convert: Convert<R>) =>
+  ({ self, parameters }: Input) => ({
     mergedSelectionSet: <C>(construct: (record: R) => ItemCleanupPair<C>) =>
       constructLatest(
-        cellOf(type, field, input),
+        cellOf(parameters.graphqlStore, field, self, parameters),
         (value): ItemCleanupPair<Async<Result<ReadonlyArray<C>>>> => {
           let cleanup: CleanupFn = () => {};
           const constructed = mapAsyncResult(value, (ids) => {

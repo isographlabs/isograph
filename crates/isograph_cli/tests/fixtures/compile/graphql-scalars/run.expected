@@ -44,23 +44,30 @@ Response: {
 }
 
 Store: {
-  'Query.anId': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
-  'Query.boolean': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: true } },
-  'Query.float': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 4.5 } },
-  'Query.int': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
-  'Query.noBoolean': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } },
-  'Query.noFloat': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } },
-  'Query.noId': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } },
-  'Query.noInt': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } },
-  'Query.noString': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: null } },
-  'Query.someBoolean': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: false } },
-  'Query.someFloat': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: -0.5 } },
-  'Query.someId': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '0' } },
-  'Query.someInt': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 0 } },
-  'Query.someString': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '' } },
-  'Query.string': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'Makayla' }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      anId: '1',
+      boolean: true,
+      float: 4.5,
+      int: 11,
+      noBoolean: null,
+      noFloat: null,
+      noId: null,
+      noInt: null,
+      noString: null,
+      someBoolean: false,
+      someFloat: -0.5,
+      someId: '0',
+      someInt: 0,
+      someString: '',
+      string: 'Makayla'
+    }
   }
 }
 
@@ -121,6 +128,36 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      anId: '1',
+      boolean: true,
+      float: 4.5,
+      int: 11,
+      noBoolean: null,
+      noFloat: null,
+      noId: null,
+      noInt: null,
+      noString: null,
+      someBoolean: false,
+      someFloat: -0.5,
+      someId: '0',
+      someInt: 0,
+      someString: '',
+      string: 'Makayla'
+    }
+  }
+}
 
 Page: as after the first call

@@ -1,0 +1,80 @@
+import type { ArgumentName } from '@isograph/runtime';
+import type { ListDepth, TypeName } from '@isograph/store';
+import type { FieldName } from '../graphQLFieldKey';
+import type { ResponseKey } from '../graphqlLinkValues';
+import type { GraphQLVariableIndex } from '../validateGraphqlResponse';
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query ($id: ID!, $v0: Int!, $v1: Int!, $v2: Int!) { node(id: $id) { ... on Pet { id friends__v0__v1: friends(first: $v0, skip: $v1) { id friends__v0__v2: friends(first: $v0, skip: $v2) { id age } name } } } }", 'Node', 'Query' as TypeName, [
+  {
+    responseKey: 'node' as ResponseKey,
+    field: 'node' as FieldName,
+    args: [{ name: 'id' as ArgumentName, value: 'Id' }],
+    nullable: [true],
+    link: {
+      type: 'Pet' as TypeName,
+      listDepth: 0 as ListDepth,
+      selections: [
+        {
+          responseKey: 'id' as ResponseKey,
+          field: 'id' as FieldName,
+          args: [],
+          nullable: [false],
+          link: null
+        },
+        {
+          responseKey: 'friends__v0__v1' as ResponseKey,
+          field: 'friends' as FieldName,
+          args: [{ name: 'first' as ArgumentName, value: 0 as GraphQLVariableIndex }, { name: 'skip' as ArgumentName, value: 1 as GraphQLVariableIndex }],
+          nullable: [false, false],
+          link: {
+            type: 'Pet' as TypeName,
+            listDepth: 1 as ListDepth,
+            selections: [
+              {
+                responseKey: 'id' as ResponseKey,
+                field: 'id' as FieldName,
+                args: [],
+                nullable: [false],
+                link: null
+              },
+              {
+                responseKey: 'friends__v0__v2' as ResponseKey,
+                field: 'friends' as FieldName,
+                args: [{ name: 'first' as ArgumentName, value: 0 as GraphQLVariableIndex }, { name: 'skip' as ArgumentName, value: 2 as GraphQLVariableIndex }],
+                nullable: [false, false],
+                link: {
+                  type: 'Pet' as TypeName,
+                  listDepth: 1 as ListDepth,
+                  selections: [
+                    {
+                      responseKey: 'id' as ResponseKey,
+                      field: 'id' as FieldName,
+                      args: [],
+                      nullable: [false],
+                      link: null
+                    },
+                    {
+                      responseKey: 'age' as ResponseKey,
+                      field: 'age' as FieldName,
+                      args: [],
+                      nullable: [true],
+                      link: null
+                    }
+                  ]
+                }
+              },
+              {
+                responseKey: 'name' as ResponseKey,
+                field: 'name' as FieldName,
+                args: [],
+                nullable: [false],
+                link: null
+              }
+            ]
+          }
+        }
+      ]
+    }
+  }
+], [(value) => value, (value) => value, (value) => value]);

@@ -1,0 +1,91 @@
+import type { TypeName } from '@isograph/store';
+import type { FieldName } from '../graphQLFieldKey';
+import type { ResponseKey } from '../graphqlLinkValues';
+import { sendRequest } from '../fetch';
+
+export const request = sendRequest("query { booleans floats ids itemsOrNull lists listsOrNull names noList noListOfItemsOrNull noNames someList someListOfItemsOrNull }", 'Query', 'Query' as TypeName, [
+  {
+    responseKey: 'booleans' as ResponseKey,
+    field: 'booleans' as FieldName,
+    args: [],
+    nullable: [false, false],
+    link: null
+  },
+  {
+    responseKey: 'floats' as ResponseKey,
+    field: 'floats' as FieldName,
+    args: [],
+    nullable: [false, false],
+    link: null
+  },
+  {
+    responseKey: 'ids' as ResponseKey,
+    field: 'ids' as FieldName,
+    args: [],
+    nullable: [false, false],
+    link: null
+  },
+  {
+    responseKey: 'itemsOrNull' as ResponseKey,
+    field: 'itemsOrNull' as FieldName,
+    args: [],
+    nullable: [false, true],
+    link: null
+  },
+  {
+    responseKey: 'lists' as ResponseKey,
+    field: 'lists' as FieldName,
+    args: [],
+    nullable: [false, false, false],
+    link: null
+  },
+  {
+    responseKey: 'listsOrNull' as ResponseKey,
+    field: 'listsOrNull' as FieldName,
+    args: [],
+    nullable: [true, true, true],
+    link: null
+  },
+  {
+    responseKey: 'names' as ResponseKey,
+    field: 'names' as FieldName,
+    args: [],
+    nullable: [false, false],
+    link: null
+  },
+  {
+    responseKey: 'noList' as ResponseKey,
+    field: 'noList' as FieldName,
+    args: [],
+    nullable: [true, false],
+    link: null
+  },
+  {
+    responseKey: 'noListOfItemsOrNull' as ResponseKey,
+    field: 'noListOfItemsOrNull' as FieldName,
+    args: [],
+    nullable: [true, true],
+    link: null
+  },
+  {
+    responseKey: 'noNames' as ResponseKey,
+    field: 'noNames' as FieldName,
+    args: [],
+    nullable: [false, false],
+    link: null
+  },
+  {
+    responseKey: 'someList' as ResponseKey,
+    field: 'someList' as FieldName,
+    args: [],
+    nullable: [true, false],
+    link: null
+  },
+  {
+    responseKey: 'someListOfItemsOrNull' as ResponseKey,
+    field: 'someListOfItemsOrNull' as FieldName,
+    args: [],
+    nullable: [true, true],
+    link: null
+  }
+], []);

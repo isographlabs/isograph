@@ -17,13 +17,16 @@ Variables: { v0: '1' }
 Response: { data: { count: 1, pet__v0: { id: '1', age: 11, name: 'Makayla' } } }
 
 Store: {
-  'Pet 1.age': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 11 } },
-  'Pet 1.name': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'Makayla' }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
   },
-  'Query.count': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 1 } },
-  "Query.pet(id: '1')": { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
+  Query: {
+    __ROOT: { count: 1, 'pet:id="1"': { __typename: 'Pet', __link: '1' } }
+  },
+  Pet: { '1': { id: '1', age: 11, name: 'Makayla' } }
 }
 
 Page: {
@@ -60,7 +63,22 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: { count: 1, 'pet:id="1"': { __typename: 'Pet', __link: '1' } }
+  },
+  Pet: { '1': { id: '1', age: 11, name: 'Makayla' } }
+}
 
 Page: as after the first call
 
@@ -79,7 +97,13 @@ Variables: {}
 Response: { data: { count: 1 } }
 
 Store: {
-  'Query.count': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 1 } }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: { __ROOT: { count: 1 } }
 }
 
 Page: { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: 1 } }
@@ -90,6 +114,18 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: { __ROOT: { count: 1 } }
+}
 
 Page: as after the first call

@@ -21,8 +21,8 @@ import type { Root__Page__output_type } from '../../entities/Root/fields/Page/ou
 import { Pet$bestFriend as Pet__bestFriend__resolver } from '../../plugins/graphql/entities/Pet/fields/bestFriend';
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
-import { request as $request } from '../../plugins/graphql/requests/Query_0322ef43d5435f79';
-import { request } from '../../plugins/graphql/requests/Query_da22a90b26500c99';
+import { request as $request } from '../../plugins/graphql/requests/Query_25259abf32eb1c1b';
+import { request } from '../../plugins/graphql/requests/Query_a04f5740dda57f66';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

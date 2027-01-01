@@ -14,8 +14,14 @@ Variables: {}
 Response: { data: { pet: { id: '1' } } }
 
 Store: {
-  'Pet 1.age': { kind: 'Async.Pending', value: null },
-  'Query.pet': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: { __ROOT: { pet: { __typename: 'Pet', __link: '1' } } },
+  Pet: { '1': { id: '1' } }
 }
 
 Page: {
@@ -36,6 +42,19 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: { __ROOT: { pet: { __typename: 'Pet', __link: '1' } } },
+  Pet: { '1': { id: '1' } }
+}
 
 Page: as after the first call

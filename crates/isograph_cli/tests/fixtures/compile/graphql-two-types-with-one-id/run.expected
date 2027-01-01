@@ -24,16 +24,20 @@ Response: {
 }
 
 Store: {
-  'Clinic 1.name': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'The clinic' }
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
   },
-  'Pet 1.name': {
-    kind: 'Async.Ready',
-    value: { kind: 'Result.Ok', value: 'Makayla' }
+  Query: {
+    __ROOT: {
+      clinic: { __typename: 'Clinic', __link: '1' },
+      pet: { __typename: 'Pet', __link: '1' }
+    }
   },
-  'Query.clinic': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } },
-  'Query.pet': { kind: 'Async.Ready', value: { kind: 'Result.Ok', value: '1' } }
+  Clinic: { '1': { id: '1', name: 'The clinic' } },
+  Pet: { '1': { id: '1', name: 'Makayla' } }
 }
 
 Page: {
@@ -71,6 +75,25 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  '$Request': {
+    '1': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    },
+    '2': {
+      state: 'Success',
+      root: { __typename: 'Query', __link: '__ROOT' }
+    }
+  },
+  Query: {
+    __ROOT: {
+      clinic: { __typename: 'Clinic', __link: '1' },
+      pet: { __typename: 'Pet', __link: '1' }
+    }
+  },
+  Clinic: { '1': { id: '1', name: 'The clinic' } },
+  Pet: { '1': { id: '1', name: 'Makayla' } }
+}
 
 Page: as after the first call

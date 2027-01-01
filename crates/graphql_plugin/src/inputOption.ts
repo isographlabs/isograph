@@ -1,5 +1,5 @@
 import type { Option } from '../../types';
-import type { ConvertInput } from './fetch';
+import type { ConvertInput } from './store';
 
 export const inputOption =
   (convert: ConvertInput): ConvertInput =>

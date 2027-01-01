@@ -50,6 +50,9 @@ importers:
       '@isograph/runtime':
         specifier: workspace:*
         version: link:../../libs/isograph-runtime
+      '@isograph/store':
+        specifier: workspace:*
+        version: link:../../libs/isograph-store
       graphql:
         specifier: 17.1.0
         version: 17.1.0
