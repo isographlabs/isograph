@@ -262,9 +262,9 @@ pnpm run lint --deny-warnings && pnpm run format-prettier
 
 ## Depends on
 
-None of these is on `i2`.
+Of these, only [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md) is on `i2`.
 
-- PRs 1 and 2 of track B, [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) and [pr-entry-validation.md](./pr-entry-validation.md), with the starred form and `Cell`: `BlockEnumForm::Starred`, `RemovableLayer::Cell`, and an `entry_layers` that sets `removed_by` for a starred item and for a `Cell` layer.
+- PRs 1 and 2 of track B, [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md) and [pr-entry-validation.md](./pr-entry-validation.md), with the starred form and `Cell`: `TypeInFrontForm::Starred`, `RemovableLayer::Cell`, and an `entry_layers` that sets `removed_by` for a starred item and for a `Cell` layer.
 - PR 3 of track B, [pr-braces-on-the-named-type.md](./pr-braces-on-the-named-type.md), for the braces and `layered_type`.
 - PR 4 of track B, [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md), for `removeLayers`.
 - [pr-fields-declare-cell.md](./pr-fields-declare-cell.md), after which the fields declare `Cell` and the readers of the demos have `Cell*`.
@@ -281,9 +281,7 @@ The owner decides:
 - What is the rule for a type with a `Cell` and an `Array`? It is item 1 of "Not decided" in [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md#not-decided), and the owner has put lists aside. `PetDetails` selects `nicknames`, `TimelinePage` selects `edges` inside a cell, and `loadFavorites` has `fetch` below two lists. All three have `Cell*`, so their blocks act with this PR, and this question blocks the PR.
   - The section "Lists" of the main doc holds for `Cell*`, and `valueOfBlock` collects the cell of each item. This file is written with this option.
   - The owner states another rule, and `plan_block`, rule 1 and the three readers follow it.
-- Can a block stand after the `=>` of a `fn`, and what does a call of such a `fn` return? It is item 1 of "Not decided" in [enum-block-syntax.md](./enum-block-syntax.md#not-decided), and [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) asks it.
-  - It can, and its step is the step of a block after an alias, so a call returns the value of the block. This file is written with this option, and `loadFavorites` returns a `ReadonlyCell`.
-  - It cannot. Then `loadFavorites` and `loadMoreTerms` have their block after an alias, and their callers read that key.
+- What does a call of a `fn` with a block after its `=>` return? This file is written with the step of a block after an alias, so a call returns the value of the block, and `loadFavorites` returns a `ReadonlyCell`.
 - Which form does each reader of the demos get? This file writes names and entries into `PetCard` and `PetDetails`, stars into `PetPage`, a block after an alias into `Stepper`, and only `Cell*` into the other readers. `AGENTS.md` asks that the demos exercise everything new, and `Cell(*live)` and a block inside a block are in no demo as this file stands.
 
 Built as written:

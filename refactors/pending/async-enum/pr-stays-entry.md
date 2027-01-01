@@ -19,7 +19,7 @@ Everywhere else the layer of a `*_` stays without it. Such a `*_` is valid, and 
 
 Each PR of the minimum already does its part for a `*_`, and this PR changes none of that code.
 
-- The parser stores it as `LayerEntry::Stays` ([pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md)).
+- The parser stores it as `LayerEntry::Stays` ([pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md)).
 - `entry_layers` gives its layer `removed_by: None`. A `*_` without a layer gets the error `NoLayer`, and a `*_` gets no other error ([pr-entry-validation.md](./pr-entry-validation.md)).
 - `layered_type` writes a layer without a `removed_by` into the type of the field. `plan_block` writes a `Variants` for such a layer if a removed layer is inside it ([pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md)).
 - `removeLayers` reads only the `layers` of the plan ([pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md)).
@@ -116,10 +116,10 @@ The line numbers are those of commit f801893686 on `i2`, before the PRs that thi
 1. [validation.rs](../../../crates/isograph_compiler/src/validation.rs#L889-L909): `check_types_in_front`, which [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) adds next to `check_names_in_item`, reports the message for each name `_` in the `IntroducedNames` of a `TypeInFront`, at `LiteralSpan` of the location of that name. It reads the names with `items_that_parsed`, so a name that did not parse is not reported.
 2. `crates/isograph_compiler/src/iso_type_tests/enum_blocks.rs`, which [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) adds, gets the test of the error. [param_type.rs](../../../crates/typescript_artifacts/src/param_type.rs#L53-L59) gets two tests and [generated_plan.rs](../../../crates/typescript_artifacts/src/generated_plan.rs#L743) gets one, next to the tests that [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) adds there.
 3. [RevealFunFact.tsx](../../../demos/presidents/src/application/components/RevealFunFact.tsx#L11-L20) gets the literal of "Tests and demo", and the components `FunFact` (lines 52 to 74) and `Birthplace` (lines 76 to 104) become the one component `Facts`. `target/debug/isograph-test-plugin compile --config demos/presidents/isograph.config.json` writes the generated files of the declaration: `param_type.ts` and `output_type.ts` in `demos/presidents/src/__isograph/entities/President/fields/RevealFunFact`, the `loadable.ts` of `loadFacts` under `demos/presidents/src/__isograph/loadables`, and each file that imports them. `./scripts/regenerate-demo-graphs.sh` writes `graph.dot` and `graph.mmd` again.
-4. The section that [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) adds after "Enums" in [isograph-rules.md](../../../docs-website/docs/isograph-rules.md#L140-L147) gets one rule: a type in front of a selection set cannot introduce the name `_`.
+4. The section that [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md) adds after "Enums" in [isograph-rules.md](../../../docs-website/docs/isograph-rules.md#L140-L147) gets one rule: a type in front of a selection set cannot introduce the name `_`.
 5. The guide `docs-website/docs/blocks.md`, which [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) adds, gets a section about `*_` with the literal of `RevealFunFact` and the type of the value that a call of `loadFacts` returns.
 6. [presidents-demo.md](../../../docs-website/docs/presidents-demo.md#L47) describes the new literal of `RevealFunFact` in the paragraph of line 47: one cell for both facts, a `Loading…` for each fact, and one message with "Try again" if a request fails. Line 75 stays as it is.
-7. `./scripts/regenerate-lsp-fixtures.sh` writes the new error into `responses.expected` of the two fixtures of [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md), if a literal there has a `(*_)`. The PR adds no fixture.
+7. `./scripts/regenerate-lsp-fixtures.sh` writes the new error into `responses.expected` of the two fixtures of [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), if a literal there has a `(*_)`. The PR adds no fixture.
 8. The PR adds and deletes no line of `~/code/pico/plan-iso/i2/known-bugs.md`. The API for plugins does not change, so `plugin-api.md` and `writing-a-plugin.md` stay as they are. No file of the parser and no file of `libs` changes.
 
 ## Tests and demo
@@ -221,7 +221,7 @@ pnpm run lint --deny-warnings && pnpm run format-prettier
 
 None of these PRs is on `i2`.
 
-- [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md), for `LayerEntry::Stays`, `TypeInFront` and `IntroducedNames`.
+- [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), for `LayerEntry::Stays`, `TypeInFront` and `IntroducedNames`.
 - [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md), for `check_types_in_front` and the file `enum_blocks.rs` of the tests.
 - [pr-entry-validation.md](./pr-entry-validation.md), for the layer of each entry in `entry_layers` and the error `NoLayer`. At commit f801893686, that file gives a layer of a starred type no entry, so `Async* { *_ name }` has the error `NoLayer` there. The rule of the owner for an entry at such a layer is not in it yet. The second test of `param_type.rs`, and step 3 of the example, in which `*await` stands after a `Cell` that `Cell*` removes, need that file with the rule.
 - [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md) and [pr-fields-declare-cell.md](./pr-fields-declare-cell.md), for the type `Cell<Async<Result<String>>>` of `President.funFact` and `President.birthplace`.

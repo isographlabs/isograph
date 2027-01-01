@@ -1,6 +1,6 @@
 # Enum layers in selection sets
 
-This doc states how a field declares that its value can be pending, failed, missing, a list or a cell, and how `Cell`, `Async`, `Result` or `Option` in front of a selection set removes these layers from what the reader gets at the fields. Nothing in this doc is built. [enum-block-prs.md](./enum-block-prs.md) lists the PRs that build it.
+This doc states how a field declares that its value can be pending, failed, missing, a list or a cell, and how `Cell`, `Async`, `Result` or `Option` in front of a selection set removes these layers from what the reader gets at the fields. Only the syntax in front of a selection set and before a field is built, as [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md) says. [enum-block-prs.md](./enum-block-prs.md) lists the PRs that build it.
 
 ## The fields of the examples
 
@@ -80,7 +80,7 @@ type Option<T> =
 - `Cell<T>` is a built-in entity, and it is a layer. The function of a field returns a `ReadonlyCell` at its position in the type after `to` ([declared-type-of-a-field.md](./declared-type-of-a-field.md)).
 - Every enum with a type argument, `Array` and `Cell` can be gone through to its type argument. Nothing is declared for this. It also holds for an enum that a project or a plugin declares, such as `Access<T>`.
 - `match` and `when` work on every enum.
-- A field writes `_` for the part of its value that is opaque ([opaque-type-underscore.md](./opaque-type-underscore.md)). Nothing in this doc acts on a `_` or goes into it, and the reader gets the value as the function returned it. A field whose function returns a structure of its own, or a cell that a component writes to, writes `_` for it.
+- A field writes `_` for the part of its value that is opaque ([opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md)). Nothing in this doc acts on a `_` or goes into it, and the reader gets the value as the function returned it. A field whose function returns a structure of its own, or a cell that a component writes to, writes `_` for it.
 
 ## Fields
 

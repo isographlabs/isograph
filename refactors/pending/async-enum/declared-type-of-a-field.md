@@ -141,7 +141,7 @@ pub fn match_parent(parent: &IsoType, record: &FieldType) -> Option<BTreeMap<Typ
 ```
 
 - An `IsoType` is the type of a parameter, of a member, of a payload, of the parent of a field and of a type argument that a selection writes. It cannot hold a `_`, so no check rejects one there.
-- `Option<Cell<_>>` is an `EntityType<FieldType>`. `OpaqueType` is the `_` of one field, as [opaque-type-underscore.md](./opaque-type-underscore.md) says, and its `arguments` are `FieldType`s.
+- `Option<Cell<_>>` is an `EntityType<FieldType>`. `OpaqueType` is the `_` of one field, as [opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md) says, and its `arguments` are `FieldType`s.
 - A selection set, a `match`, a block and an entry before a field act on the type as it is, with its `Cell` layers. No function computes a second type from it for them. The braces of a selection go through a `Cell` that stays, and a `match` on a field whose `Cell` stays is an error, because a cell has no variants ([cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md#a-selection-set-without-cell-in-front)).
 - One thing is computed from the type, and that is the TypeScript type. It has a `ReadonlyCell<…>` at each `Cell`, the alias of the PR for `_` at a `_`, and the type of the entity everywhere else.
 
@@ -170,7 +170,7 @@ ReadonlyCell<{ favoritePet: Option<{ name: Async<Result<string>> }> }>
 ## The PRs
 
 1. `Cell<T>` is a built-in type. [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md) has its description. It adds the declaration in `built_ins.iso` and the TypeScript type. No plugin and no demo declares a `Cell` in it, and nothing changes at run time.
-2. `_` is a type, and a field without `to` has it. [opaque-type-underscore.md](./opaque-type-underscore.md) has its description. It adds `FieldType` with the variants `Entity`, `Parameter` and `Opaque`, and the type parameter of `EntityType`. It changes no behavior, because a field without `to` is passed on as its function returned it today.
+2. `_` is a type, and a field without `to` has it. [opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md) has its description. It adds `FieldType` with the variants `Entity`, `Parameter` and `Opaque`, and the type parameter of `EntityType`. It changes no behavior, because a field without `to` is passed on as its function returned it today.
 3. The fields of the GraphQL plugin and of the presidents demo declare `Cell`, and a block removes `Cell` layers. [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) and [data-as-one-cell.md](./data-as-one-cell.md) have the design, and [enum-block-prs.md](./enum-block-prs.md) lists these PRs.
 
 ## Not decided

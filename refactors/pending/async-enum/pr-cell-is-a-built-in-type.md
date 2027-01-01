@@ -139,7 +139,7 @@ pnpm --filter pets-demo typecheck && pnpm --filter pets-demo test
 
 ## Depends on
 
-The built commit is on top of the PR for `_` ([opaque-type-underscore.md](./opaque-type-underscore.md), PR 2513), which is not on `i2`. The four source changes read nothing that PR adds, and only the name of the function in change 4 differs. The result for `to Cell<_>` needs the overload of that PR. [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) and this PR do not depend on each other.
+The built commit is on top of the PR for `_` ([opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md), PR 2513), which is not on `i2`. The four source changes read nothing that PR adds, and only the name of the function in change 4 differs. The result for `to Cell<_>` needs the overload of that PR. [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md) and this PR do not depend on each other.
 
 ## Approval
 

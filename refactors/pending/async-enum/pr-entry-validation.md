@@ -2,7 +2,7 @@
 
 not behavior-preserving
 
-A literal that [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) accepts can get one of the errors of this PR, and a literal without `*` gets the errors of today. No generated file, no plan and no run-time behavior changes.
+A literal that [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md) accepts can get one of the errors of this PR, and a literal without `*` gets the errors of today. No generated file, no plan and no run-time behavior changes.
 
 ## What
 
@@ -224,7 +224,7 @@ The line numbers are those of commit 5d038e111a on `i2`, before the PRs that thi
 3. The PR adds `crates/isograph_compiler/src/type_layers.rs`, with `mod type_layers;` in [lib.rs](../../../crates/isograph_compiler/src/lib.rs#L34-L35), before `mod type_parameter_for_path;`. `type_layers` knows `Array` and `Cell` with `OpaqueBuiltIn::of_entity`, as `native_type` does ([native_type.rs](../../../crates/typescript_artifacts/src/native_type.rs#L16-L24)).
 4. The PR adds `crates/isograph_compiler/src/entry_layers.rs`, with `mod entry_layers;` in [lib.rs](../../../crates/isograph_compiler/src/lib.rs#L8-L9), after `mod entity_definition;`.
 5. `entry_errors` goes on for a `Selection` that has an entry or an item of `enclosing_types_of_item` with `NoFn`. It gets the field with `LiteralRecords::selected_field` ([selectable_for_path.rs](../../../crates/isograph_compiler/src/selectable_for_path.rs#L191-L202)) and its type with `selected_type` ([field_declaration.rs](../../../crates/isograph_compiler/src/field_declaration.rs#L275-L282)). It reports nothing more if the field or its type has an error, because that error is reported where it is written. `selected_type` returns `None` for a field without `to`, and each entry before such a field is `NoLayer`. Otherwise it calls `entry_layers` and reports `NoLayer`, `OtherEnum` and `LeavesCell`. `LayerEntry` in `selections.rs` gets `derive_more::Display`, which prints `*await` and `*_`.
-6. The section that [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) adds to [isograph-rules.md](../../../docs-website/docs/isograph-rules.md) gets the four terms and the seven rules. `scripts/regenerate-lsp-fixtures.sh` writes the new errors into `responses.expected` of the two fixtures of that PR, for each literal there that has one. No file of a demo and no generated file changes, and the PR adds and deletes no line of `~/code/pico/plan-iso/i2/known-bugs.md`. The language server shows the new errors without a change of its own.
+6. The section that [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md) adds to [isograph-rules.md](../../../docs-website/docs/isograph-rules.md) gets the four terms and the seven rules. `scripts/regenerate-lsp-fixtures.sh` writes the new errors into `responses.expected` of the two fixtures of that PR, for each literal there that has one. No file of a demo and no generated file changes, and the PR adds and deletes no line of `~/code/pico/plan-iso/i2/known-bugs.md`. The language server shows the new errors without a change of its own.
 
 ## Tests and demo
 
@@ -240,7 +240,7 @@ The tests are in `crates/isograph_compiler/src/iso_type_tests/types_in_front.rs`
 - A unit test in `entry_layers.rs` for each of the first five bullets under the steps of `entry_layers` asserts the `removed_by` of each layer.
 - A test in `type_layers.rs` asserts that a struct `Page<Async<String>>` has no layer, because no error message shows where the walk ends.
 
-The demo changes one declaration. [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md) makes `President.funFact` a `Cell<Async<Result<String>>>`, so the entries `*catch *await funFact` that [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) writes into `RevealFunFact` break rule 5: `*await` is at the `Cell` layer. This PR writes `Cell*` as the first type of that `fn`:
+The demo changes one declaration. [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md) makes `President.funFact` a `Cell<Async<Result<String>>>`, so the entries `*catch *await funFact` that [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md) writes into `RevealFunFact` break rule 5: `*await` is at the `Cell` layer. This PR writes `Cell*` as the first type of that `fn`:
 
 ```tsx
 // demos/presidents/src/application/components/RevealFunFact.tsx
@@ -269,10 +269,10 @@ pnpm --filter pets-demo typecheck && pnpm --filter pets-demo test && pnpm --filt
 
 ## Depends on
 
-- [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md), which is not on `i2`. This PR reads its `Block`, `TypeInFront`, `TypeInFrontForm`, `SelectableDeclaration.types_in_front`, `Selection.entries` and `LayerEntry`.
+- [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), which is not on `i2`. This PR reads its `Block`, `TypeInFront`, `TypeInFrontForm`, `SelectableDeclaration.types_in_front`, `Selection.entries` and `LayerEntry`.
 - [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md), which is not on `i2`, for its rule that a name is introduced once, and for the file `types_in_front.rs` of the tests.
 - [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md), which is not on `i2`, for the entity `Cell` of `built_ins.iso` and for `OpaqueBuiltIn::Cell`. A type with a `Cell` layer can be declared only after it, so rules 6 and 7 need it. Changes 1 and 2 do not.
-- It depends on no PR for `_`. This file is written with the types that are on `i2`. There, the type of a field is an `IsoType`, and a field without `to` has none. If [opaque-type-underscore.md](./opaque-type-underscore.md) lands first, `type_layers` and `entry_layers` take the type that it gives a field, and the walk also ends at a `_`.
+- It depends on no PR for `_`. This file is written with the types that are on `i2`. There, the type of a field is an `IsoType`, and a field without `to` has none. If [opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md) lands first, `type_layers` and `entry_layers` take the type that it gives a field, and the walk also ends at a `_`.
 - Each field of the GraphQL plugin is an `Async<Result<…>>` since commit 11962750b3, which is on `i2`.
 
 ## Approval
@@ -295,7 +295,7 @@ No question of this PR needs the owner before the build.
 - A `match` on a layer that a type in front of a selection set removes is not reported. [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) reports it, because nothing is removed before it.
 - A layer of another enum than `Async`, `Result` and `Option`, such as `Access`, is a `Layer::Enum`, and an entry with a name at it breaks rule 5.
 - The walk of `type_layers` ends at an enum with more than one type argument, and at a type parameter that is left in the type, such as `T` in `field<T> Page<T>.First`.
-- The message of rule 4 has one sentence also for a field without `to`. [opaque-type-underscore.md](./opaque-type-underscore.md) gives it a second sentence there, which needs `field_writes_to`.
+- The message of rule 4 has one sentence also for a field without `to`. [opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md) gives it a second sentence there, which needs `field_writes_to`.
 - `Layer` has a second type parameter for what a `Cell` layer holds, and `CellLayer` and `EnumLayer` repeat `entry` and `removed_by`.
 - The messages say "block" for a selection set with types in front of it, as [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md) does.
 - The names of the types, the functions and the variants and the texts of the messages are proposals.

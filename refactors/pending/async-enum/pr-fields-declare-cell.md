@@ -120,10 +120,10 @@ pnpm run lint --deny-warnings && pnpm run format-prettier
 
 ## Depends on
 
-None of these is on `i2`.
+Of these, only [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md) is on `i2`.
 
 - The PR for the `Cell` type, changes 1 to 10 of [cell-in-the-type-after-to.md](./cell-in-the-type-after-to.md), for `FieldType::Cell` and for braces and a `match` that are on the type inside the `Cell` layers at the outside.
-- PR 1 of track B, [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md), with the starred form and `Cell` as an item, and with a block after the `=>` of a `fn`.
+- PR 1 of track B, [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), with the starred form and `Cell` as an item, and with a block after the `=>` of a `fn`.
 - PR 2 of track B, [pr-entry-validation.md](./pr-entry-validation.md), with an `entry_layers` that returns a `Cell` layer and sets its `removed_by` for `Cell*`, and with the check for a layer that would move out of a cell.
 
 PRs 3, 4 and 5 of track B do not have to follow in a fixed order. Both demos and the tests pass after this PR and after each of them: PR 3 changes each `match` with empty arms to braces, which need no `Cell*` and keep it, PR 4 changes no generated file, and PR 5 makes each `Cell*` act and changes the functions of the components.
@@ -139,9 +139,6 @@ The owner decides:
 - What is the rule for a type with a `Cell` and an `Array`? It is item 1 of "Not decided" in [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md#not-decided), and the owner has put lists aside. Three readers of this PR have `Cell*` around a list: `PetDetails` with `nicknames`, `TimelinePage` with `edges`, and `loadFavorites` with `fetch` below two lists. It blocks changes 4 to 7 for these three.
   - The section "Lists" of the main doc holds for `Cell*`, so it removes the `Cell` of `fetch` below the lists, and the three literals are valid as written. This file is written with this option.
   - The owner states another rule, and the three literals follow it.
-- Can a block stand after the `=>` of a `fn`? [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) asks it, and it blocks changes 6, 7 and 9.
-  - It can. This file is written with this option.
-  - It cannot. Then each `fn` with a `match` on such a field gets a block after an alias inside its braces, as in `fn(ids: Array<PresidentId>) => { page: Cell* { match presidents(ids) { … } } }`, and the caller of `loadFavorites` reads `data.page`.
 
 Built as written:
 

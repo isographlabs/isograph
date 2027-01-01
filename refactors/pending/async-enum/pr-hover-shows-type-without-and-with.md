@@ -131,7 +131,7 @@ The PR adds and deletes no line of `~/code/pico/plan-iso/i2/known-bugs.md`. `Hos
 - A test in `field_declaration.rs` asserts that `without_type_in_front` at index 0 of `=> Async* { name, later: Async* { name } }`, with `name` of the type `Async<String>`, leaves the `Async` layer of the first `name` not removed and the one under `later` removed. It shows that the function compares the `block` of a layer and not only the `index`.
 - A test in `selectable_for_path.rs` asserts that `reader_item_of_selection` returns the item of `name` for a selection inside an arm of a `match` inside a nested `fn`.
 
-No file of a demo changes. [PetDetails.tsx](../../../demos/pets/src/PetDetails.tsx#L4-L9) and [PetCard.tsx](../../../demos/pets/src/PetCard.tsx#L4-L11) have types in front and entries since [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md), so the editor shows the two types in the demo.
+No file of a demo changes. [PetDetails.tsx](../../../demos/pets/src/PetDetails.tsx#L4-L9) and [PetCard.tsx](../../../demos/pets/src/PetCard.tsx#L4-L11) have types in front and entries since [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), so the editor shows the two types in the demo.
 
 ## Checks
 
