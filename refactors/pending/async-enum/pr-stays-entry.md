@@ -2,7 +2,7 @@
 
 behavior-preserving addition
 
-This change adds tests and one section of a guide, and it changes no code of the compiler or of the runtime. It needs the PRs of the minimum in [enum-block-prs.md](./enum-block-prs.md) that remove layers. The error for a type that introduces the name `_` is a PR of its own, [pr-no-type-introduces-underscore.md](./pr-no-type-introduces-underscore.md). Nothing in this file is built, and nothing has run.
+This change adds tests and one section of a guide, and it changes no code of the compiler or of the runtime. It needs the PRs of the minimum in [enum-block-prs.md](./enum-block-prs.md) that remove layers. The error for a type that introduces the name `_` is a PR of its own, [pr-no-type-introduces-underscore.md](../../past/async-enum/pr-no-type-introduces-underscore.md). Nothing in this file is built, and nothing has run.
 
 ## What
 

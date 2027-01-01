@@ -21,7 +21,7 @@ The rules use four terms.
 export const PetCard = iso(`field Pet.PetCard => Option* Async(*await) { *_ *await nickname }`)(({ data }) => …);
 ```
 
-This PR does not check a type in front of a selection set by itself, which [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) does.
+This PR does not check a type in front of a selection set by itself, which [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) does.
 
 1. The name of an entry is introduced by a type in front of a selection set around the field.
 
@@ -147,12 +147,12 @@ Each variant of `EntryError` has one payload, and a message with several parts i
 
 #### `enclosing_types_of_item` returns the types around one item of a selection set
 
-It is a plain function over the parse of one literal, it reads no memo, and it follows the parents of the path, as `declaration_around_item` does ([type_parameter_for_path.rs](../../../crates/isograph_compiler/src/type_parameter_for_path.rs#L328-L346)). A starred type gives one item with `introduced: None`, and a type with a name gives one item with the name. A type whose parentheses hold another number of names breaks rule 3 of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) and gives no item.
+It is a plain function over the parse of one literal, it reads no memo, and it follows the parents of the path, as `declaration_around_item` does ([type_parameter_for_path.rs](../../../crates/isograph_compiler/src/type_parameter_for_path.rs#L328-L346)). A starred type gives one item with `introduced: None`, and a type with a name gives one item with the name. A type whose parentheses hold another number of names breaks rule 3 of [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) and gives no item.
 
 - `fn_between` is `NestedFn` for each type that stands outside a nested `fn` around the item. The types after the `=>` of a `fn` are inside that `fn`, so they have `NoFn` for the selections of its selection set. Rule 2 and the stars of `entry_layers` read it.
 - `block` says in front of which selection set a type stands. `entry_layers` reads it for the nearest selection set that has a type, and rules 6 and 7 read it to compare where a `Cell` and another type stand.
 - `index` is the position of a type in front of its selection set, which rules 6 and 7 compare. The function sets it where it reads the types of a selection set, because counting the items of its result gives a wrong position when a type gives no item.
-- [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) guarantees that a name is introduced once, also across a nested `fn`. So an entry with a name refers to the one item that introduces the name.
+- [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) guarantees that a name is introduced once, also across a nested `fn`. So an entry with a name refers to the one item that introduces the name.
 
 #### `type_layers` returns the layers of one type, from the outside in
 
@@ -184,7 +184,7 @@ An item of `enclosing` is for a layer if its `type_name` is the entity of the la
 - It is part of `iso_literal_validation_errors`, which returns the errors of one literal. It asks `field_type` for the declared type of one field and `entity_keyword` for the keyword of one entity, and it uses all of each answer.
 - An error is at its entry. The error of rule 7 is at the name of the field.
 - Rule 1 is the error of a name that no item of `enclosing_types_of_item` introduces, and rule 2 is the error of a name whose item has `NestedFn`. These two errors need no type, so `entry_errors` reports them also when the field has an error. An entry with one of them gets no second error, and `entry_layers` treats it as a name of no type.
-- If `check_types_in_front` of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) reports an error in a literal, `entry_errors` reports nothing for that literal. Otherwise `=> Async(*await, *now) { *await name }` gets the message that no block introduces `*await`, which is false.
+- If `check_types_in_front` of [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) reports an error in a literal, `entry_errors` reports nothing for that literal. Otherwise `=> Async(*await, *now) { *await name }` gets the message that no block introduces `*await`, which is false.
 - Rule 4 is the error of an entry that is left when the walk of `entry_layers` has reached the last layer, also of a `*_`. A `*_` gets no other error. [pr-stays-entry.md](./pr-stays-entry.md) has everything else about `*_`.
 - Rule 5 is the error `OtherEnum` of a name whose layer has `removed_by: None`. `introducing` is the `type_name` of the item that introduces the name, and `found` is the `entity` of the layer. If the layer is a `Cell`, the error is `LeavesCell` instead, as in the literal that breaks rule 6.
 - For rules 6 and 7, it looks at each layer `X` with a `removed_by`, and at each `Cell` layer `C` that is around `X` and inside the selection set of that `removed_by`. These are the `Cell` layers before `X` in the result of `entry_layers`, and the `Cell` layers of each field whose braces the selection is inside, up to that selection set. `X` has the error if `C` has `removed_by: None`, if a selection set with a smaller `block` removes `C`, or if the same selection set removes `C` and the `index` of `C` is greater than the one of `X`.
@@ -230,7 +230,7 @@ The line numbers are those of commit 5d038e111a on `i2`, before the PRs that thi
 
 ## Tests and demo
 
-The tests are in `crates/isograph_compiler/src/iso_type_tests/types_in_front.rs`, which [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) adds. Each fixture declares its fields with `to`.
+The tests are in `crates/isograph_compiler/src/iso_type_tests/types_in_front.rs`, which [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) adds. Each fixture declares its fields with `to`.
 
 - One test for each of rules 1, 2, 4, 5, 6 and 7 asserts the message and the text at the span, with the literal of the rule that breaks it.
 - Three unit tests in `entry_layers.rs` are for rule 3, and each asserts the `entry` and the `removed_by` of each layer. With `name` of the type `Async<Async<String>>`, `=> Async* Async(*await) { *await name }` gives the outer `Async` the entry and the `removed_by` of `Async(*await)`, and the inner one the `removed_by` of `Async*`. With `name` of the type `Async<Result<String>>`, `=> Async* Result(*catch) { *catch name }` and `=> Async* Async(*await) Result(*catch) { *catch name }` both give `Async` the `removed_by` of `Async*`, and `Result` the entry and the `removed_by` of `Result(*catch)`.
@@ -242,7 +242,7 @@ The tests are in `crates/isograph_compiler/src/iso_type_tests/types_in_front.rs`
 - A unit test in `entry_layers.rs` for each of the first five bullets under the steps of `entry_layers` asserts the `removed_by` of each layer.
 - A test in `type_layers.rs` asserts that a struct `Page<Async<String>>` has no layer, because no error message shows where the walk ends.
 
-The demo changes one declaration. [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md) makes `President.funFact` a `Cell<Async<Result<String>>>`, so the entries `*catch *await funFact` that [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md) writes into `RevealFunFact` break rule 5: `*await` is at the `Cell` layer. This PR writes `Cell*` as the first type of that `fn`:
+The demo changes one declaration. [pr-cell-is-a-built-in-type.md](../../past/async-enum/pr-cell-is-a-built-in-type.md) makes `President.funFact` a `Cell<Async<Result<String>>>`, so the entries `*catch *await funFact` that [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md) writes into `RevealFunFact` break rule 5: `*await` is at the `Cell` layer. This PR writes `Cell*` as the first type of that `fn`:
 
 ```tsx
 // demos/presidents/src/application/components/RevealFunFact.tsx
@@ -272,8 +272,8 @@ pnpm --filter pets-demo typecheck && pnpm --filter pets-demo test && pnpm --filt
 ## Depends on
 
 - [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), which is not on `i2`. This PR reads its `Block`, `TypeInFront`, `TypeInFrontForm`, `SelectableDeclaration.types_in_front`, `Selection.entries` and `LayerEntry`.
-- [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md), which is not on `i2`, for its rule that a name is introduced once, and for the file `types_in_front.rs` of the tests.
-- [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md), which is not on `i2`, for the entity `Cell` of `built_ins.iso` and for `OpaqueBuiltIn::Cell`. A type with a `Cell` layer can be declared only after it, so rules 6 and 7 need it. Changes 1 and 2 do not.
+- [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md), for its rule that a name is introduced once, and for the file `types_in_front.rs` of the tests.
+- [pr-cell-is-a-built-in-type.md](../../past/async-enum/pr-cell-is-a-built-in-type.md), for the entity `Cell` of `built_ins.iso` and for `OpaqueBuiltIn::Cell`. A type with a `Cell` layer can be declared only after it, so rules 6 and 7 need it. Changes 1 and 2 do not.
 - It depends on no PR for `_`. This file is written with the types that are on `i2`. There, the type of a field is an `IsoType`, and a field without `to` has none. If [opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md) lands first, `type_layers` and `entry_layers` take the type that it gives a field, and the walk also ends at a `_`.
 - Each field of the GraphQL plugin is an `Async<Result<…>>` since commit 11962750b3, which is on `i2`.
 
@@ -293,7 +293,7 @@ No question of this PR needs the owner before the build.
 - A `*_` is for a layer with a star, and the layer stays at its field. This follows from the owner's rule that an entry wins over a star, and the owner has not stated it for `*_`. The other option passes over a layer with a star, so that no entry can keep such a layer at one field.
 - The sentence about a `Cell` inside a `Cell` in rule 6 can be overruled. Item 2 of "Not decided" in [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) has the other option.
 - The owner can overrule the place of the error of rule 7. [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) gives the place of the error only for an entry.
-- A literal with an error of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) gets no error of this PR. The other option checks the entries of such a literal and reports errors that follow from the first one.
+- A literal with an error of [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) gets no error of this PR. The other option checks the entries of such a literal and reports errors that follow from the first one.
 - The message of rules 6 and 7 gives no advice to write `Cell*`, because in `=> Cell* Async(*await) { *await *_ name }` the `Cell*` is there and the `*_` keeps the cell.
 - The message of rule 5 does not say that the entry nearest to the field is for its outermost layer, because after a star that is false.
 - A `match` on a layer that a type in front of a selection set removes is not reported. [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) reports it, because nothing is removed before it.

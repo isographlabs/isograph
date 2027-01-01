@@ -2,13 +2,13 @@
 
 not behavior-preserving
 
-A literal that [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md) accepts can get one of four new errors, and a literal without `*` gets the errors of today. No generated file, no plan and no run-time behavior changes.
+A literal that [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) accepts can get one of four new errors, and a literal without `*` gets the errors of today. No generated file, no plan and no run-time behavior changes.
 
 ## What
 
 ### What is enforced
 
-This PR checks each type in front of a selection set, in each of the three places where one can stand: after the `=>` of a field declaration, after the `=>` of a `fn`, and after an alias. It does not check an entry before a field, which [pr-entry-validation.md](./pr-entry-validation.md) does.
+This PR checks each type in front of a selection set, in each of the three places where one can stand: after the `=>` of a field declaration, after the `=>` of a `fn`, and after an alias. It does not check an entry before a field, which [pr-entry-validation.md](../../pending/async-enum/pr-entry-validation.md) does.
 
 1. A type in front of a selection set is defined.
 
@@ -71,7 +71,7 @@ The two functions that build an `EntityDefinition` set the field, and no other c
 
 - `definition_of_literal` sets `Allowed` if the name of the declaration is one of the four names of `ALLOWED_IN_FRONT_OF_SELECTION_SET`, and `NotAllowed` otherwise ([entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L102-L145)). `Async`, `Result`, `Option` and `Cell` are declarations of [built_ins.iso](../../../crates/isograph_compiler/src/built_ins.iso). The compiler reads that file as it reads a file of the project ([isograph_database.rs](../../../crates/isograph_compiler/src/isograph_database.rs#L95-L97)), so this function builds their definitions. The four names are written in the constant and in no other code.
 - `definition_of_plugin_entity` sets `NotAllowed` ([entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L147-L192)). `Entity` of the API for plugins has a description, type parameters and a body, and none of them is a place for this fact.
-- An enum of a project and an enum of a plugin have `NotAllowed` until the PR for the declaration syntax, [pr-types-declare-that-they-stand-in-front.md](./pr-types-declare-that-they-stand-in-front.md). That PR gives a literal the syntax and a plugin a field. Both functions then set `in_front_of_selection_set` from what the entity declares, and the constant is deleted.
+- An enum of a project and an enum of a plugin have `NotAllowed` until the PR for the declaration syntax, [pr-types-declare-that-they-stand-in-front.md](../../pending/async-enum/pr-types-declare-that-they-stand-in-front.md). That PR gives a literal the syntax and a plugin a field. Both functions then set `in_front_of_selection_set` from what the entity declares, and the constant is deleted.
 - The field is on `EntityDefinition` and not on `EntityDefinitionBody::Enum`, because an entity without variants can have the fact too.
 
 The memo `in_front_of_selection_set` returns the field for one entity. Its arguments are the database, the client and the `EntityName` that the caller has from the literal.
@@ -92,7 +92,7 @@ The memo `in_front_of_selection_set` returns the field for one entity. Its argum
 - `Async(*x, *x)` therefore gets only the message of rule 3.
 - `_` is a name like every other one in this PR. [pr-no-type-introduces-underscore.md](./pr-no-type-introduces-underscore.md) makes it an error of its own and takes it out of rule 4.
 
-- A selection set ends where it ends in the text, also if a nested `fn` is between. A name that a type outside a nested `fn` introduces therefore cannot be introduced again inside that `fn`, although no entry inside the `fn` can use the name from outside, which is rule 2 of [pr-entry-validation.md](./pr-entry-validation.md).
+- A selection set ends where it ends in the text, also if a nested `fn` is between. A name that a type outside a nested `fn` introduces therefore cannot be introduced again inside that `fn`, although no entry inside the `fn` can use the name from outside, which is rule 2 of [pr-entry-validation.md](../../pending/async-enum/pr-entry-validation.md).
 
 The three questions of [pico.md](../../../docs-website/docs/design-docs/pico.md) for the call of the memo in `check_types_in_front`:
 
@@ -128,16 +128,16 @@ export const PetCard = iso(`
 
 ## Why
 
-After [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), `Foo* { name }` compiles, and nothing says that `Foo` removes no layer. The definition of an entity is the one place that says whether the entity can stand in front of a selection set, for an entity of a literal and for one of a plugin, and the memo is the one way to read it. The PR that adds the declaration syntax changes the two functions that set the field, and no reader. A name that is introduced once refers to one type, so [pr-entry-validation.md](./pr-entry-validation.md) needs no rule for which of two types an entry means.
+After [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md), `Foo* { name }` compiles, and nothing says that `Foo` removes no layer. The definition of an entity is the one place that says whether the entity can stand in front of a selection set, for an entity of a literal and for one of a plugin, and the memo is the one way to read it. The PR that adds the declaration syntax changes the two functions that set the field, and no reader. A name that is introduced once refers to one type, so [pr-entry-validation.md](../../pending/async-enum/pr-entry-validation.md) needs no rule for which of two types an entry means.
 
 ## Changes
 
-The line numbers are those of commit 5d038e111a on `i2`, before [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md) is built.
+The line numbers are those of commit 5d038e111a on `i2`, before [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) is built.
 
 1. [entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L49-L56) gets `InFrontOfSelectionSet`, the field of `EntityDefinition` and the constant. `definition_of_literal` and `definition_of_plugin_entity` set the field. The memo `in_front_of_selection_set` stands after `id_member` ([entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L363-L384)).
 2. [validation.rs](../../../crates/isograph_compiler/src/validation.rs#L460-L476) gets `check_types_in_front`, and `loadable_errors` (line 280) and `selectable_declaration_errors` (line 738) call it after `undeclared_variable_errors`. It reports the message of rule 3 if `every_item` of the names is `Some` with another length than 1, as `check_wrapper` does ([declaration.rs](../../../crates/isograph_compiler/src/declaration.rs#L331-L348)).
 3. In [reference_index.rs](../../../crates/isograph_lsp/src/reference_index.rs#L86-L91), the condition of line 87 also holds for the variant of `EntityNameWrapperParent` that the syntax PR adds for a `TypeInFront`, so that go to definition, references and rename treat a type in front of a selection set as a use of its entity.
-4. The section that [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md) adds to [isograph-rules.md](../../../docs-website/docs/isograph-rules.md) gets the four rules. `scripts/regenerate-lsp-fixtures.sh` writes the new errors into `responses.expected` of the two fixtures of that PR, for each literal there that has one. No file of a demo and no generated file changes, and the PR adds and deletes no line of `~/code/pico/plan-iso/i2/known-bugs.md`. The language server shows the new errors without a change of its own.
+4. The section that [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) adds to [isograph-rules.md](../../../docs-website/docs/isograph-rules.md) gets the four rules. `scripts/regenerate-lsp-fixtures.sh` writes the new errors into `responses.expected` of the two fixtures of that PR, for each literal there that has one. No file of a demo and no generated file changes, and the PR adds and deletes no line of `~/code/pico/plan-iso/i2/known-bugs.md`. The language server shows the new errors without a change of its own.
 
 The API for plugins does not change, so `plugin-api.md` and `writing-a-plugin.md` stay as they are.
 
@@ -150,7 +150,7 @@ The tests are in the new `crates/isograph_compiler/src/iso_type_tests/types_in_f
 - One test asserts no error for `=> Cell* Async(*await) Result* Option(*nonNull) { name }`.
 - One test in [fields.rs](../../../crates/isograph_compiler/src/iso_type_tests/fields.rs) asserts that `Stay*` gets no error if a plugin returned an error for `Stay`.
 
-The demo changes no declaration. The types that [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md) writes in front of the selection sets of `PetCard`, `PetDetails` and `RevealFunFact` have no error, so both demos compile, and that is what the demos show. A project with one of the new errors writes no generated file, so a demo cannot hold one, and the tests show the errors.
+The demo changes no declaration. The types that [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md) writes in front of the selection sets of `PetCard`, `PetDetails` and `RevealFunFact` have no error, so both demos compile, and that is what the demos show. A project with one of the new errors writes no generated file, so a demo cannot hold one, and the tests show the errors.
 
 ## Checks
 
@@ -167,8 +167,8 @@ pnpm --filter pets-demo typecheck && pnpm --filter pets-demo test && pnpm --filt
 
 ## Depends on
 
-- [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), for `TypeInFront`, `TypeInFrontForm`, `Block.types_in_front`, `SelectableDeclaration.types_in_front` and the paths of a `Block` and of a `TypeInFront`.
-- [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md), which is not on `i2`, only for the name `Cell` to resolve. That PR declares the entity `Cell` in `built_ins.iso`. Without it, `Cell*` breaks rule 1, and nothing else of this PR changes.
+- [pr-explicit-enum-syntax.md](./pr-explicit-enum-syntax.md), for `TypeInFront`, `TypeInFrontForm`, `Block.types_in_front`, `SelectableDeclaration.types_in_front` and the paths of a `Block` and of a `TypeInFront`.
+- [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md), only for the name `Cell` to resolve. That PR declares the entity `Cell` in `built_ins.iso`. Without it, `Cell*` breaks rule 1, and nothing else of this PR changes.
 
 Everything else that it reads is on `i2`. `Async`, `Result` and `Option` are enums of `built_ins.iso` since commits 3a956dd2a4 and 55f1802aff.
 
@@ -187,7 +187,7 @@ No question of this PR needs the owner before the build.
 - `definition_of_literal` sets `Allowed` by the name of the declaration, in whichever file the declaration is. A project that declares a second `Async` gets the error of today for an entity that is defined more than once.
 - The message of rule 2 writes the four names as text. The other option builds that part of the text from the constant.
 - Rule 4 holds across a nested `fn`. The other option ends the names that count at the `fn`, so that a name of a type outside can be introduced again inside.
-- Rule 4 reads the types of one literal in written order and adds no function for the types around a type. [pr-entry-validation.md](./pr-entry-validation.md) adds `enclosing_types.rs` for its own rules.
+- Rule 4 reads the types of one literal in written order and adds no function for the types around a type. [pr-entry-validation.md](../../pending/async-enum/pr-entry-validation.md) adds `enclosing_types.rs` for its own rules.
 - A type can introduce the name `_` in this PR, and rule 4 has no case of its own for it. [pr-no-type-introduces-underscore.md](./pr-no-type-introduces-underscore.md) makes the name an error.
 - Go to definition, references and rename treat a type in front of a selection set as a use of its entity from this PR on, and not from the syntax PR on.
 - The names of the enum, the field, the constant and the memo and the texts of the messages are proposals.

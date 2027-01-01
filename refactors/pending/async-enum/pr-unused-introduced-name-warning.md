@@ -38,9 +38,9 @@ export const PetDetails = iso(`
 - The message is ``The name `*catch` is not used.``. Its location is the name in the parentheses with its star.
 - An entry refers to a name by the rule of [pr-entry-validation.md](./pr-entry-validation.md). Of the types around the selection, it refers to the first one that introduces the name and that no nested `fn` separates from the selection. A name that only an entry inside a nested `fn` writes is therefore not used, and that entry has the error of rule 2 of that file.
 - The quick fix has the title ``Remove `Result(*catch)` ``. It replaces the text from the start of the type to the start of the next type or of the selection set with nothing, which leaves `=> Async(*await) {`. The quick fix changes the type of the block, because a type in front of a selection set puts a layer around the object also when it removes nothing ([enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md#quick-fixes)).
-- The check reads only the parse of the literal. It asks no memo for a type, so a literal with a validation error gets its warnings too, and every type in front is treated alike, also one that [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) rejects.
+- The check reads only the parse of the literal. It asks no memo for a type, so a literal with a validation error gets its warnings too, and every type in front is treated alike, also one that [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) rejects.
 - The check reports nothing for a type whose selection set is missing or contains an error of the parser, because an entry can be in the text that did not parse ([pico.md](../../../docs-website/docs/design-docs/pico.md#errors)).
-- The check reports nothing for a type whose parentheses hold another number of names than one. That type has the error of rule 3 of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md).
+- The check reports nothing for a type whose parentheses hold another number of names than one. That type has the error of rule 3 of [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md).
 - A literal in a Markdown file gets no warning. The language server shows only the errors of the parser there ([file_diagnostics.rs](../../../crates/isograph_lsp/src/file_diagnostics.rs#L101-L131)).
 
 ### How a warning reaches the author
@@ -187,7 +187,7 @@ pnpm run lint --deny-warnings && pnpm run format-prettier
 ## Depends on
 
 - [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), for `TypeInFront`, `TypeInFrontForm`, `types_in_front`, `Selection.entries` and `LayerEntry`.
-- [pr-entry-validation.md](./pr-entry-validation.md), which is not on `i2`, for `EnclosingType`, `FnBetween` and `enclosing_types`, and for the rule to which name an entry refers. It depends on [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) and on [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md), of which this PR reads nothing.
+- [pr-entry-validation.md](./pr-entry-validation.md), which is not on `i2`, for `EnclosingType`, `FnBetween` and `enclosing_types`, and for the rule to which name an entry refers. It depends on [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) and on [pr-cell-is-a-built-in-type.md](../../past/async-enum/pr-cell-is-a-built-in-type.md), of which this PR reads nothing.
 
 ## Approval
 

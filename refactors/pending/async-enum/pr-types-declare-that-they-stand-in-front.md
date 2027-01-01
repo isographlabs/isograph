@@ -99,14 +99,14 @@ pub(crate) fn staying_value_variant<TProfile: CompilationProfile>(db: &IsographD
 // deleted: const ALLOWED_IN_FRONT_OF_SELECTION_SET and fn built_in_staying_value_variant
 ```
 
-`InFrontOfSelectionSet { Allowed, NotAllowed }`, the field and the memo `in_front_of_selection_set` are those of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md). This PR changes who sets the field, and no reader of the memo.
+`InFrontOfSelectionSet { Allowed, NotAllowed }`, the field and the memo `in_front_of_selection_set` are those of [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md). This PR changes who sets the field, and no reader of the memo.
 
 - `staying_value` has the form of `id_key` ([entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L193-L205)). It returns the first variant that parsed and has `@stays`. Without one, it returns `Err(())` if a variant or a directive list of a variant did not parse, and `Ok(None)` otherwise.
 - `definition_of_literal` sets `EnumBody.staying_value` to that result for an enum. It sets `in_front_of_selection_set` to `Ok(Allowed)` for `Ok(Some(_))`, to `Ok(NotAllowed)` for `Ok(None)`, and to `Err(())` for `Err(())`. A declaration that is no enum gets `Ok(NotAllowed)`, except `Cell`, which gets `Ok(Allowed)`.
 - `definition_of_plugin_entity` sets both from `Enum.staying_value` of the API for plugins, which is below: `Ok(Allowed)` and `Ok(Some(name))` with it, `Ok(NotAllowed)` and `Ok(None)` without it. An entity of a plugin that is no enum gets `Ok(NotAllowed)`.
 - The memo `in_front_of_selection_set` returns the field, and ``A variant of `Access` did not parse.`` for `Err(())`, as `id_member` does for a key ([entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L363-L384)).
 - The memo `staying_value_variant` returns `EnumBody.staying_value` of one entity, with the same error for `Err(())`, `unknown_entity_diagnostic(entity)` for a name without a definition, and `Ok(None)` for an entity that is no enum. [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) adds `built_in_staying_value_variant`, which returns `Ready`, `Ok` and `Some` for the three built-in enums. Each caller of that function calls the memo in its place, and the function is deleted.
-- `check_types_in_front` of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) stays the only caller of `in_front_of_selection_set`. Its message for `NotAllowed` becomes `` `Stay` cannot stand in front of a selection set. Only `Cell` and an enum that has a variant with `@stays` can.``
+- `check_types_in_front` of [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) stays the only caller of `in_front_of_selection_set`. Its message for `NotAllowed` becomes `` `Stay` cannot stand in front of a selection set. Only `Cell` and an enum that has a variant with `@stays` can.``
 
 The three questions of [pico.md](../../../docs-website/docs/design-docs/pico.md) for the call of `in_front_of_selection_set` in `check_types_in_front`:
 
@@ -246,7 +246,7 @@ The line numbers are those of commit f801893686 on `i2`, before the PRs that thi
 
 - Four tests in [declarations.rs](../../../crates/isograph_compiler/src/iso_type_tests/declarations.rs), one for each condition, assert the message and the text at the span for the enum of "The conditions" that breaks it.
 - A test in [members.rs](../../../crates/isograph_compiler/src/iso_type_tests/members.rs#L358), next to the one of `id_member`, asserts that `staying_value_variant` returns `Granted` for an enum `Access<T>` with `Granted(T) @stays` and a second variant that does not parse. A second one asserts the error ``A variant of `Access` did not parse.`` for the same enum without the `@stays`.
-- In `crates/isograph_compiler/src/iso_type_tests/enum_blocks.rs`, the test of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) for an enum `Stay` in front of a selection set asserts the new message. A new test asserts no error for `field Root.AdminPage => Access* { admin { motto } }` with the `Access<T>` of "The declaration".
+- In `crates/isograph_compiler/src/iso_type_tests/enum_blocks.rs`, the test of [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) for an enum `Stay` in front of a selection set asserts the new message. A new test asserts no error for `field Root.AdminPage => Access* { admin { motto } }` with the `Access<T>` of "The declaration".
 - A test in `param_type.rs` asserts the `data` type of the `AdminPage` of the example, and a test in `generated_plan.rs` asserts `'Access.Granted'` in the `enums` of its block.
 - The case `plugin/enum-in-front-of-a-selection-set` shows that the enum compiles as a literal and as a definition of a plugin with an empty `differences.expected`. `plugin/wrong-definitions` shows the three errors of a plugin in `compile.expected`.
 - The two changed cases of `lsp` show the hover text and the completion of `@stays`.
@@ -309,9 +309,9 @@ pnpm run lint --deny-warnings && pnpm run format-prettier
 
 None of these PRs is on `i2`.
 
-- [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md), for `InFrontOfSelectionSet`, the field of `EntityDefinition`, the constant, the memo `in_front_of_selection_set` and `check_types_in_front`.
-- [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), for `built_in_staying_value_variant` and its callers, `plan_block` and `block_type`. At commit f801893686, that file still gets the variant through the memo `removable_layer` and the enum `RemovableLayer`, which [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) no longer adds. This file is written for a function `built_in_staying_value_variant` that takes the name of an enum and returns its variant. If that PR lands with another function for the three pairs, this PR replaces that one.
-- [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md), for `OpaqueBuiltIn::Cell`.
+- [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md), for `InFrontOfSelectionSet`, the field of `EntityDefinition`, the constant, the memo `in_front_of_selection_set` and `check_types_in_front`.
+- [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), for `built_in_staying_value_variant` and its callers, `plan_block` and `block_type`. At commit f801893686, that file still gets the variant through the memo `removable_layer` and the enum `RemovableLayer`, which [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) no longer adds. This file is written for a function `built_in_staying_value_variant` that takes the name of an enum and returns its variant. If that PR lands with another function for the three pairs, this PR replaces that one.
+- [pr-cell-is-a-built-in-type.md](../../past/async-enum/pr-cell-is-a-built-in-type.md), for `OpaqueBuiltIn::Cell`.
 - [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), [pr-entry-validation.md](./pr-entry-validation.md), [pr-braces-on-the-named-type.md](./pr-braces-on-the-named-type.md) and [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md), for the block `hunger: SillyMood* { mood { wants } }` of the demo and for the example.
 
 It does not depend on [pr-stays-entry.md](./pr-stays-entry.md), and the two can land in either order.
@@ -342,7 +342,7 @@ The owner approves it, after a subagent that did not write the PR has reviewed i
 
 ### Built as written
 
-- `EntityDefinition.in_front_of_selection_set` becomes a `Result`, because a variant that did not parse can hold the directive, and [isograph-standards.md](../../../docs-website/docs/design-docs/isograph-standards.md) asks for an `Err` in its own field for a part that did not parse. [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) has the plain enum.
+- `EntityDefinition.in_front_of_selection_set` becomes a `Result`, because a variant that did not parse can hold the directive, and [isograph-standards.md](../../../docs-website/docs/design-docs/isograph-standards.md) asks for an `Err` in its own field for a part that did not parse. [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) has the plain enum.
 - An author who writes `Access*` while a variant of `Access` does not parse gets ``A variant of `Access` did not parse.`` at `Access`, next to the error of the parser at the declaration. The other option gives the memo the result `Option<Result<InFrontOfSelectionSet, ()>>`, in the form of `type_parameters`, and `check_types_in_front` then reports nothing for `Err`.
 - The definition of an enum holds its fact twice: `in_front_of_selection_set` is `Ok(Allowed)` exactly if `staying_value` is `Ok(Some(_))`. The field of the definition is the one that an entity without variants has too.
 - `staying_value_variant` is a memo of its own, so that a caller that needs the variant does not get the definition.

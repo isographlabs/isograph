@@ -52,7 +52,7 @@ Here it is for the layer `Async<String>` of `Pet.microchip`, whose type is `Opti
 ```
 
 - The first two paragraphs of a type in front are the hover that the name of a type has today, which is the answer of `entity_keyword`, the name and the answer of `entity_description` ([hover.rs](../../../crates/isograph_lsp/src/hover.rs#L98-L124)). Every type gets the third paragraph in the same way, so `Cell*` shows `entity **Cell**`, its description and the paragraph of a starred type with `Cell` in it.
-- A type whose parentheses hold another number of names than one shows no third paragraph. It has the error of rule 3 of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md).
+- A type whose parentheses hold another number of names than one shows no third paragraph. It has the error of rule 3 of [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md).
 - No text says that a layer is removed. "Is for" is the relation between an entry and a layer in [pr-entry-validation.md](./pr-entry-validation.md).
 - A layer is shown as the part of the type of the field that starts at it. The type is the declared type with the type arguments of the selection put in, as `entry_errors` reads it.
 - The first line of an entry ends with the place of the type that introduced its name. After the `=>` of a field declaration, the end is `of this field`. After an alias, as in `later: Async(*await) { … }`, it is ``at `later` ``. After the `=>` of a nested `fn`, it is the same with the alias of the `fn`. After the `=>` of a top-level `fn`, it is ``of this `fn` ``.
@@ -142,7 +142,7 @@ pnpm run format-prettier
 ## Depends on
 
 - [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), for the nodes `TypeInFront`, `Starred`, `LayerNameWrapper` and `Stays`, whose paths lead to the `TypeInFront` or to the `Selection`, and for the spans of a name and of an entry, which contain the star.
-- [pr-entry-validation.md](./pr-entry-validation.md), which is not on `i2`, for `EnclosingType`, `enclosing_types` and `entry_layers`. It depends on [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) and on [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md). This PR reads no fact of the first one, and of the second one only the entity `Cell` of the fixture.
+- [pr-entry-validation.md](./pr-entry-validation.md), which is not on `i2`, for `EnclosingType`, `enclosing_types` and `entry_layers`. It depends on [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md) and on [pr-cell-is-a-built-in-type.md](../../past/async-enum/pr-cell-is-a-built-in-type.md). This PR reads no fact of the first one, and of the second one only the entity `Cell` of the fixture.
 
 It does not depend on [pr-stays-entry.md](./pr-stays-entry.md). The starred form, `*_` and the rule that a layer with `*_` stays at its field are in the two files above.
 
@@ -160,7 +160,7 @@ A subagent that did not write the PR reviews it, and the owner does not approve 
 
 - The hover of a type in front, of an introduced name, of an entry and of `*_` is one PR. Changes 2 and 3 without `entry_hover_markdown` need only [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), so they can be a PR of their own before the validation.
 - A layer is shown as the part of the type that starts at it. For the outermost layer, that is the whole type. The other option shows only the name of the entity of the layer.
-- The hover reads no fact about whether a type can stand in front of a selection set. A type with the error of rule 2 of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md), such as an enum `Stay` of the project, gets the same third paragraph.
+- The hover reads no fact about whether a type can stand in front of a selection set. A type with the error of rule 2 of [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md), such as an enum `Stay` of the project, gets the same third paragraph.
 - An entry whose layer is of another type than the one that introduced its name shows that layer, and the error of rule 4 of [pr-entry-validation.md](./pr-entry-validation.md) says the rest.
 - The compiler exports `enclosing_types` and `entry_layers`, and the language server writes the text from them. `selection_hover` is the other way, in which a function of the compiler returns the facts of one hover.
 - The names of the functions and of the field and the texts are proposals.

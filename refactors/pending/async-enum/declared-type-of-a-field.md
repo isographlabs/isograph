@@ -169,7 +169,7 @@ ReadonlyCell<{ favoritePet: Option<{ name: Async<Result<string>> }> }>
 
 ## The PRs
 
-1. `Cell<T>` is a built-in type. [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md) has its description. It adds the declaration in `built_ins.iso` and the TypeScript type. No plugin and no demo declares a `Cell` in it, and nothing changes at run time.
+1. `Cell<T>` is a built-in type. [pr-cell-is-a-built-in-type.md](../../past/async-enum/pr-cell-is-a-built-in-type.md) has its description. It adds the declaration in `built_ins.iso` and the TypeScript type. `President.funFact` of `demos/presidents` declares a `Cell` in it, and no field of a plugin does. No plan changes.
 2. `_` is a type, and a field without `to` has it. [opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md) has its description. It adds `FieldType` with the variants `Entity`, `Parameter` and `Opaque`, and the type parameter of `EntityType`. It changes no behavior, because a field without `to` is passed on as its function returned it today.
 3. The fields of the GraphQL plugin and of the presidents demo declare `Cell`, and a block removes `Cell` layers. [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) and [data-as-one-cell.md](./data-as-one-cell.md) have the design, and [enum-block-prs.md](./enum-block-prs.md) lists these PRs.
 
