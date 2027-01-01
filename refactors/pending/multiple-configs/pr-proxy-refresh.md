@@ -35,12 +35,14 @@ fn next_proxy_request(state: &mut ProxyState) -> RequestId;
 ```
 
 1. `next_proxy_request` returns `isograph/proxy/N` and increments the counter, which starts at zero. For a `Message::Request` from the daemon, `from_daemon` stores the original ID under the new ID and sends the request with the new ID through `Outgoing::Composed`.
-2. Before queuing anything for replay, `from_editor` handles a `Message::Response` by removing its ID from `requests_to_editor`. If the entry exists, the daemon gets the response with the original ID through `Outgoing::Composed`. The result or error stays the same. For a successful refresh, `Response::new_ok(id, ())` writes `"result": null`. Deserializing that value into `Response.result` gives `None`, which would disappear on serialization.
+2. Before queuing anything for replay, `from_editor` removes the response ID from `requests_to_editor`. If the entry exists, the proxy replaces only the top-level `id` in the original JSON body from [`Frame.bytes`](../../../crates/isograph_cli/src/lsp_frame.rs#L24-L39) with the daemon's original ID. It computes `Content-Length` from the byte length of the new body and sends the complete frame through `Outgoing::Forwarded`. Every other JSON field keeps its value, including nested IDs. In `lsp-server` 0.7.8, both `Response.result` and `ResponseError.data` deserialize an explicit `null` as `None`, which the serializer omits.
 3. `ServerConnection::discard_session` clears `requests_to_editor`. A response without an entry produces no effect.
 
 ## Tests and demo
 
 One test of `handle` in `lsp_proxy.rs` sends a refresh with ID `isograph/refresh/0`, reconnects and sends another refresh with the same ID. The editor gets two different IDs. The reply to the first produces no effect. The reply to the second produces one write to the new daemon with ID `isograph/refresh/0` and result `null`.
+
+The response test compares the outgoing JSON object with the incoming object after replacing its top-level ID. The cases cover `"result": null`, an error with `"data": null`, an error without `data` and a nested `id`. The declared length must equal the number of body bytes.
 
 In [cli.rs](../../../crates/ts_graphql_react_isograph_cli/tests/cli.rs#L1335-L1348), `answer_refresh` waits for the request by method and answers with the ID it received. The restart and crash tests keep using that helper. The demos have no code that handles LSP messages.
 
