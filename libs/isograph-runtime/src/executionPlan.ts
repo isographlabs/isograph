@@ -132,7 +132,7 @@ type Selection = {
   readonly valueIndex: ValueIndex;
 };
 
-type SelectionData = { readonly [alias: SelectionName]: unknown };
+export type SelectionData = { readonly [alias: SelectionName]: unknown };
 
 type ArgumentValue =
   | { readonly kind: 'Variable'; readonly index: VariableIndex }

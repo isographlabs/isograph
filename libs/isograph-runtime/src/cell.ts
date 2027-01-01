@@ -54,6 +54,57 @@ export function mapCell<T, U>(
   };
 }
 
+export function flatMapCell<T, U>(
+  cell: ReadonlyCell<T>,
+  f: (value: T) => ReadonlyCell<U>,
+): ReadonlyCell<U> {
+  const inner = mapCell(cell, f);
+  return {
+    getUnsafe: () => inner.getUnsafe().getUnsafe(),
+    subscribe: (onChange) => {
+      const [first, unsubscribe] = inner.subscribe((next) => {
+        end();
+        [current, end] = next.subscribe(onChange);
+        onChange(current);
+      });
+      let [current, end] = first.subscribe(onChange);
+      return [
+        current,
+        () => {
+          unsubscribe();
+          end();
+        },
+      ];
+    },
+  };
+}
+
+export function collectCells<T>(
+  cells: ReadonlyArray<ReadonlyCell<T>>,
+): ReadonlyCell<ReadonlyArray<T>> {
+  let last: ReadonlyArray<T> | null = null;
+  const collect = () => {
+    const values = cells.map((cell) => cell.getUnsafe());
+    if (
+      last == null ||
+      last.some((value, index) => !Object.is(value, values[index]))
+    ) {
+      last = values;
+    }
+    return last;
+  };
+  return {
+    getUnsafe: collect,
+    subscribe: (onChange) => {
+      const cleanups = cells.map((cell) => {
+        const [, cleanup] = cell.subscribe(() => onChange(collect()));
+        return cleanup;
+      });
+      return [collect(), () => cleanups.forEach((cleanup) => cleanup())];
+    },
+  };
+}
+
 /**
  * `construct` runs on each later value before the result for the previous one
  * is disposed. A `set` with the value that `cell` holds does nothing.
