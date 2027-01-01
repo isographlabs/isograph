@@ -10,10 +10,9 @@ This change adds tests and one section of a guide, and it changes no code of the
 
 `*_` stands before a field in the place of a name. It is for a layer as a name is, it removes nothing, and its layer stays at the field. [pr-entry-validation.md](./pr-entry-validation.md) says which layer each entry of a field is for.
 
-A `*_` changes the result in exactly two positions.
+A `*_` changes the result only if another entry is further from the field, as in `*live *_ name`. That entry is then for a layer inside the layer of the `*_`, which no entry can be for without the `*_`.
 
-- Another entry is further from the field, as in `*live *_ name`. That entry is then for a layer inside the layer of the `*_`, which no entry can be for without the `*_`.
-- Its layer is one that a starred type would otherwise remove. The owner's rule is that an entry is for its layer also when a starred type of the same type is in scope, and that a starred type removes every layer of its type that has no entry. This file derives the case of `*_` from that rule, and the owner has not stated the case itself: in `field Pet.PetCard => Async* { *_ name }` with `Pet.name: Async<String>`, the `Async` stays at `name`, and `data` is an `Async<{ readonly name: Async<string> }>`.
+A `*_` is never for a layer whose type is starred. The star removes that layer, and the `*_` is for a layer further in. So `field Pet.PetCard => Async* { *_ name }` with `Pet.name: Async<String>` is the error ``No layer is left at `name` for `*_`.``
 
 Everywhere else the layer of a `*_` stays without it. Such a `*_` is valid, and the compiler reports nothing for it. With `Pet.name: Cell<Cell<String>>`, `=> Cell(*live) { *_ *live name }` is the same as `=> Cell(*live) { *live name }`.
 
@@ -41,8 +40,8 @@ data: ReadonlyCell<Async<{ readonly microchip: Option<string> }>>;
 
 1. The parser stores the entries of `microchip` in written order: `Name(await)` and `Stays`.
 2. `check_types_in_front` reports nothing for `Cell*` and `Async(*await)`.
-3. `entry_layers` gets the layers `Enum(Option)`, `Cell` and `Enum(Async)` from `type_layers`. `*_` is nearest to the field and is for the `Option`, which gets `removed_by: None`. `Cell*` removes the `Cell`, and `*await` is for the `Async`, whose `removed_by` is the `Async(*await)` of the declaration.
-4. `entry_errors` reports nothing. With `*await microchip`, `*await` is for the `Option`, and the author gets `` `*await` is introduced by `Async`, and the layer at its position is `Option`. The entry nearest to `microchip` is for its outermost layer. ``
+3. `entry_layers` gets the layers `Entity(Option)`, `Entity(Cell)` and `Entity(Async)` from `type_layers`. `*_` is nearest to the field and is for the `Option`, which gets `removed_by: None`. `Cell*` removes the `Cell`, and `*await` is for the `Async`, whose `removed_by` is the `Async(*await)` of the declaration.
+4. `entry_errors` reports nothing. With `*await microchip`, `*await` is for the `Option`, and the author gets `` `*await` is introduced by `Async`, and the layer at its position is `Option`.``
 5. `layered_type` writes `Option<string>` for `microchip`, and `block_type` writes the type of `data` above.
 6. The generated plan of the field has two steps, shown without arguments and casts. The compiler has not written this plan.
 
@@ -87,7 +86,7 @@ The PRs of the minimum give `*_` its effect in four separate parts, and no test 
 
 ## Changes
 
-1. [param_type.rs](../../../crates/typescript_artifacts/src/param_type.rs) gets two tests and [generated_plan.rs](../../../crates/typescript_artifacts/src/generated_plan.rs) gets one, next to the tests that [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) adds there.
+1. [param_type.rs](../../../crates/typescript_artifacts/src/param_type.rs) gets one test and [generated_plan.rs](../../../crates/typescript_artifacts/src/generated_plan.rs) gets one, next to the tests that [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) adds there.
 2. The guide `docs-website/docs/blocks.md`, which [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) adds, gets a section about `*_` with the literal of `PetDetails` and the type of its `data`.
 
 No file of a demo, of the compiler, of the parser or of `libs` changes.
@@ -95,12 +94,11 @@ No file of a demo, of the compiler, of the parser or of `libs` changes.
 ## Tests and demo
 
 - A test in `param_type.rs` asserts the `data` type of the `Microchip` of the example.
-- A test in `param_type.rs` asserts the `data` type `Async<{ readonly name: Async<string> }>` for `field Pet.PetCard => Async* { *_ name }` with `Pet.name: Async<String>`.
 - A test in `generated_plan.rs` asserts the text of step 1 of the example with `microchipBlock`.
 
-[pr-entry-validation.md](./pr-entry-validation.md) already has the test of `NoLayer` for a `*_` before a field of the type `String`.
+[pr-entry-validation.md](./pr-entry-validation.md) already has the test of `NoLayer` for a `*_` before a field of the type `String` and for `=> Async* { *_ name }`.
 
-The demo does not change. `PetDetails` of `demos/pets` has `*catch *_ favoritePhrase` since commit 5265ac14a1 on `i2`, and the guide shows that literal.
+The demo does not change. `PetDetails` of `demos/pets` has `=> Cell* Async(*await) Result* { *await nicknames, *_ favoritePhrase }` on `i2`, and the guide shows that literal.
 
 ## Checks
 
@@ -114,7 +112,7 @@ pnpm run format-prettier
 
 ## Depends on
 
-- [pr-entry-validation.md](./pr-entry-validation.md), for the layer of each entry in `entry_layers`. Its rule 3 gives a `*_` the layer of a starred type, which the second test of `param_type.rs` and step 3 of the example need.
+- [pr-entry-validation.md](./pr-entry-validation.md), for the layer of each entry in `entry_layers`. Its rule 3 says that a `*_` is never for a layer whose type is starred, which step 3 of the example follows.
 - [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md) and [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), for the type and the plan of a block and for the guide `blocks.md`. Through the second one, this change depends on every other PR of the minimum in [enum-block-prs.md](./enum-block-prs.md).
 
 ## Approval
@@ -130,6 +128,6 @@ No question of this change needs the owner.
 ### Built as written
 
 - A `*_` whose layer stays without it is valid, and nothing is reported for it. The owner decided this.
-- `*_` keeps a layer that a starred type would remove, as in `=> Async* { *_ name }`. This file derives it from the owner's rule that an entry is for its layer also when a starred type of the same type is in scope. The owner has not stated it for `*_`.
+- A `*_` is never for a layer whose type is starred, as [pr-entry-validation.md](./pr-entry-validation.md) builds it. The owner has not stated the case of `*_`.
 - A `*_` for a `Cell` layer has no error.
 - This change adds no test of `NoLayer` for a `*_`, because [pr-entry-validation.md](./pr-entry-validation.md) has it.
