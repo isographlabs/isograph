@@ -1,5 +1,6 @@
-iso(`struct Trace<T>(Result<T, String>)`);
+iso(`struct Trace<T>(Either<T, String>)`);
 export const send = iso(`field String.send(item: Trace<>, valid: Boolean)`)(write);
+iso(`enum Either<T, E> { Ok(T), Err(E) }`);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/definition","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":49}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/main.ts"},"position":{"line":1,"character":58}}}

@@ -3,7 +3,8 @@ export const c0 = iso(`
     b: Boolean
     n: Number
     o: Option<Never>
-    r: Result<Unit, String>
+    r: Result<Unit>
+    s: String
     l: Array<Number>
   )
 `)(f);

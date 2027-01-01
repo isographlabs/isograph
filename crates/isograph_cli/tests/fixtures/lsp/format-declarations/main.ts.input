@@ -31,7 +31,7 @@ iso(`struct Box {
 export const name = iso(`field Pet.name`)(read);
 export const photo = iso(`field Pet.photo to Image { name }`)(read);
 export const find = iso(`field Pet.find(id:Cursor,size:Size){name}`)(read);
-export const map = iso(`field <T> Result < Option<T>,String > . map < U > to U`)(read);
+export const map = iso(`field <T> Either < Option<T>,String > . map < U > to U`)(read);
 export const short = iso(`field Pet.short(from: Number,
 
  until: Number)`)(read);
@@ -45,6 +45,7 @@ export const wide = iso(`field Pet.wide<
 
   ThirdTypeWithALongName,
 >(first: FirstTypeWithALongName, second: SecondTypeWithALongName, third: ThirdTypeWithALongName)`)(read);
-iso(`struct WithLongTypeArguments { value: Result<
-  Result<Array<Number>, Array<String>>
-  Result<Array<Boolean>, Array<Cursor>>> }`);
+iso(`struct WithLongTypeArguments { value: Either<
+  Either<Array<Number>, Array<String>>
+  Either<Array<Boolean>, Array<Cursor>>> }`);
+iso(`enum Either<T, E> { Ok(T), Err(E) }`);

@@ -45,7 +45,7 @@ enum Access<T> {
 
 A declared type is a named type inside any number of layers. A layer is an enum or `Array`, applied to a type argument, as in `Option<Pet>`. The layers stand in any order. `Async<Result<Option<Array<Option<Pet>>>>>` has five layers, and its named type is `Pet`. An enum without a type argument, such as `Stay`, is a named type and not a layer.
 
-The built-in enums for layers are `Async<T>`, `Result<T>` and `Option<T>`. `Result` has one type parameter, and the error in `Err` has the type `unknown`. `built_ins.iso` declares `Async` next to the others:
+The built-in enums for layers are `Async<T>`, `Result<T>` and `Option<T>`. `Result` has one type parameter, and `Err` holds no value. `built_ins.iso` declares `Async` next to the others:
 
 ```iso
 enum Async<T> @readonly @description(
@@ -64,7 +64,7 @@ type Async<T> =
   | { kind: 'Async.Ready'; value: T };
 
 type Result<T> =
-  | { kind: 'Result.Err'; value: unknown }
+  | { kind: 'Result.Err'; value: null }
   | { kind: 'Result.Ok'; value: T };
 
 type Option<T> =
@@ -452,11 +452,11 @@ b: { kind: 'Result.Ok', value: { kind: 'Async.Pending', value: null } }
 
 // chart is Ready with Err, name is Pending
 a: { kind: 'Async.Pending', value: null }
-b: { kind: 'Result.Err', value: error }
+b: { kind: 'Result.Err', value: null }
 
 // name is Ready with Ok
-a: { kind: 'Async.Ready', value: { kind: 'Result.Err', value: error } }
-b: { kind: 'Result.Err', value: error }
+a: { kind: 'Async.Ready', value: { kind: 'Result.Err', value: null } }
+b: { kind: 'Result.Err', value: null }
 ```
 
 - While both are `Pending`, no `Result` exists, so the `Result` layer of `b` is `Ok`.
@@ -479,7 +479,7 @@ data: ReadonlyCell<Result<{ name: Async<string> }>>;
 { kind: 'Result.Ok', value: { name: { kind: 'Async.Pending', value: null } } }
 
 // name is Ready with Err
-{ kind: 'Result.Err', value: error }
+{ kind: 'Result.Err', value: null }
 ```
 
 A failure goes to the nearest enclosing block with `Result`, also out of an inner block that has only `Async`. In `PetProfile` above, a failure of `age` makes the whole field `Err`. A block at an alias with `Async*` and `Result*` of its own keeps its waiting and its failure apart from the rest of the field:
@@ -757,7 +757,6 @@ An enum of a block removes nothing in three cases, and the quick fix deletes it.
 - No syntax declares a value opaque yet.
 - No syntax declares the layers of a scalar client field yet.
 - It is not decided whether the enums of a block can stand on a `fn`, and whether a call of a `fn` returns a cell.
-- It is not decided which error a `Result` layer of a block has when two of the `Result`s that it removed are `Err`.
 - It is not decided whether an enum that a project or a plugin declares can stand in front of a selection set, and what its declaration has to state for that.
 - It is not decided whether a `*_` furthest from the field is an error. The layer that it is for stays without it.
 - It is not decided whether an enum other than `Async`, `Result` and `Option`, such as `Access`, gets an entry before a field. As the rule stands, it does, and it needs `*_` when a name is for a layer inside it.

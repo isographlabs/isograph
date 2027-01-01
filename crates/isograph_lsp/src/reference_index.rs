@@ -380,15 +380,14 @@ mod tests {
 
     #[test]
     fn references_follow_nested_match_arms_to_their_declared_payloads() {
-        let schema =
-            "iso(`field String.result to Option<Result<String, Number>>`) iso(`field String.size`)";
+        let schema = "iso(`enum Either<T, E> { Ok(T), Err(E) }`) iso(`field String.result to Option<Either<String, Number>>`) iso(`field String.size`)";
         let literal =
             "field String.page { match result { Some => match { Ok => { size } }, _ => {} } }";
         assert_eq!(
             selectables(&[schema], literal),
             ["String.result", "String.size"]
         );
-        assert_eq!(variants(&[schema], literal), ["Option.Some", "Result.Ok"]);
+        assert_eq!(variants(&[schema], literal), ["Option.Some", "Either.Ok"]);
     }
 
     #[test]
@@ -450,9 +449,13 @@ mod tests {
 
     #[test]
     fn variant_aliases_are_not_references_and_siblings_use_their_own_payloads() {
-        let literal = "field Result<String, Number>.page { left: when Ok { item }, right: when Err { item } }";
-        assert_eq!(variants(&[], literal), ["Result.Ok", "Result.Err"]);
-        assert_eq!(selectables(&[], literal), ["String.item", "Number.item"]);
+        let literal = "field Either<String, Number>.page { left: when Ok { item }, right: when Err { item } }";
+        let either = "iso(`enum Either<T, E> { Ok(T), Err(E) }`)";
+        assert_eq!(variants(&[either], literal), ["Either.Ok", "Either.Err"]);
+        assert_eq!(
+            selectables(&[either], literal),
+            ["String.item", "Number.item"]
+        );
     }
 
     #[test]

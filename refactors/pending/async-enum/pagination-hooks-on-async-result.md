@@ -140,5 +140,5 @@ export const TimelinePage = iso(`
 
 ## Not decided
 
-- The arm `Err => {}` gives `{}`, so the timeline page no longer shows the text of the error, which it shows today ([TimelinePage.tsx](../../../demos/presidents/src/application/pages/TimelinePage.tsx#L76)). To keep the text, the demo declares a field on every type that returns its record, such as `field<T> T.itself`, and the arm is `Err => { error: itself }`.
+- The arm `Err => {}` gives `{}`, so the timeline page no longer shows the text of the error, which it shows today ([TimelinePage.tsx](../../../demos/presidents/src/application/pages/TimelinePage.tsx#L76)).
 - The name `AsyncResult` and its place in `@isograph/react` are a proposal.

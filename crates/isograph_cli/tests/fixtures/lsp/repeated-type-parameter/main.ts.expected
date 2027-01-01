@@ -1,11 +1,11 @@
 export const swap = iso(`
-  field<T> Result<T, T>.swap to Result<T, T>
+  field<T> Either<T, T>.swap to Either<T, T>
 `)(exchange);
 export const same = iso(`
-  field Root.same to Result<Number, Number>
+  field Root.same to Either<Number, Number>
 `)(getSame);
 export const mixed = iso(`
-  field Root.mixed to Result<Number, String>
+  field Root.mixed to Either<Number, String>
 `)(getMixed);
 export const page = iso(`
   field Root.page {
@@ -25,3 +25,9 @@ export const show = iso(`
     get(1)
   }
 `)(render);
+iso(`
+  enum Either<T, E> {
+    Ok(T)
+    Err(E)
+  }
+`);

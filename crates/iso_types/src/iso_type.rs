@@ -188,12 +188,12 @@ mod tests {
             "Either",
             vec![
                 array(entity("Option", number().wrap_vec())),
-                entity("Result", vec![string(), entity("Cursor", Vec::new())]),
+                entity("Either", vec![string(), entity("Cursor", Vec::new())]),
             ],
         );
         assert_eq!(
             type_.to_string(),
-            "Either<Array<Option<Number>>, Result<String, Cursor>>"
+            "Either<Array<Option<Number>>, Either<String, Cursor>>"
         );
     }
 

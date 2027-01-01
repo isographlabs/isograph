@@ -30,10 +30,10 @@ enum Option<T> @readonly @description(
   Some(T)
 }
 
-enum Result<T, E> @readonly @description(
-  "The result of an operation that can fail. It is `Ok` with a value of type `T`, or `Err` with an error of type `E`."
+enum Result<T> @readonly @description(
+  "The result of an operation that can fail. It is `Ok` with a value of type `T`, or `Err`."
 ) {
-  Err(E)
+  Err
   Ok(T)
 }
 

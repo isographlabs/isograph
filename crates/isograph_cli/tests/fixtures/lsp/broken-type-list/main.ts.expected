@@ -1,4 +1,10 @@
 iso(`
-  struct Trace<T>(Result<T, String>)
+  struct Trace<T>(Either<T, String>)
 `);
 export const send = iso(`field String.send(item: Trace<>, valid: Boolean)`)(write);
+iso(`
+  enum Either<T, E> {
+    Ok(T)
+    Err(E)
+  }
+`);

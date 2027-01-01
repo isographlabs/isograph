@@ -1,10 +1,9 @@
 # The PRs that make `Async` an enum and the demos match on every enum
 
-These six PRs give each field that loads data a declared type with `Async` and each field that can fail a declared type with `Result`, and they rewrite both demos so that a selection set handles these enums with `match` and a component reads them by `kind`. They use the `match`, the `when` and the field functions that exist today. Nothing here is built.
+These six PRs give each field that loads data a declared type with `Async` and each field that can fail a declared type with `Result`, and they rewrite both demos so that a selection set handles these enums with `match` and a component reads them by `kind`. They use the `match`, the `when` and the field functions that exist today. PR 1 and PR 2 are built.
 
 ## The code today
 
-- `built_ins.iso` declares `Option<T>` and `Result<T, E>`, and no `Async` ([built_ins.iso](../../../crates/isograph_compiler/src/built_ins.iso#L15-L27)).
 - The function of a field with `to` returns a `ConstructedField` ([executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts#L179-L187)). It decides when `constructRecord` runs and in which structure the reader gets the results. TypeScript computes the reader's type from `readerSelectionSet` ([param_type.rs](../../../crates/typescript_artifacts/src/param_type.rs#L248-L256)). The compiler knows only the type after `to`.
 - The GraphQL plugin declares `to Pet` or `to Option<Pet>` for a field with an object, and no type for any other field ([lib.rs](../../../crates/graphql_plugin/src/lib.rs#L388-L405)). Its functions give the reader a `ReadonlyCell<PromiseWrapper<…>>` ([store.ts](../../../crates/graphql_plugin/src/store.ts#L210-L245)).
 - The presidents demo gives the reader a `PromiseWrapper` with `promisedRecord` ([promisedRecord.ts](../../../demos/presidents/src/data-layer/promisedRecord.ts#L8-L15)), or a `Request`, which is a cell of a `PromiseWrapper` with a `retry` ([request.ts](../../../demos/presidents/src/data-layer/request.ts#L6-L9)).
@@ -37,8 +36,8 @@ A field with the type `Async<Result<X>>` has one record at a time, which is an e
 
 ## The PRs
 
-1. [async-built-in-enum.md](./async-built-in-enum.md) declares `Async<T>`. It depends on no other PR. The owner approves it.
-2. [result-with-one-type-parameter.md](./result-with-one-type-parameter.md) changes `Result<T, E>` to `Result<T>`. It depends on no other PR. The owner approves it.
+1. [async-built-in-enum.md](../../past/async-enum/async-built-in-enum.md) declares `Async<T>`. It depends on no other PR. The owner approves it.
+2. [result-with-one-type-parameter.md](../../past/async-enum/result-with-one-type-parameter.md) changes `Result<T, E>` to `Result<T>`. It depends on no other PR. The owner approves it.
 3. [graphql-fields-as-async-result.md](./graphql-fields-as-async-result.md) changes the GraphQL plugin and the pets demo. It depends on 1 and 2 and on the decision about lists below. The owner approves it.
 4. [presidents-fields-as-async-result.md](./presidents-fields-as-async-result.md) changes the fields of the presidents demo that point to a president or a term. It depends on 1 and 2. It changes only a demo, so it lands without approval.
 5. [pagination-hooks-on-async-result.md](./pagination-hooks-on-async-result.md) changes the pagination hooks of `@isograph/react` and the timeline page. It depends on 4. The hooks are a core library, so the owner approves every change.

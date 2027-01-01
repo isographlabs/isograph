@@ -2,7 +2,7 @@ export const Root = iso(`
   entity Root
 `)<null>();
 export const size = iso(`
-  field<T, E> Result<T, E>.size to Number
+  field<T> Result<T>.size to Number
 `)(measure);
 export const length = iso(`
   field<T> Option<T>.length to Number

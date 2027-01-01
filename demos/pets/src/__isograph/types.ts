@@ -65,20 +65,16 @@ export type Pet = {
 } & {
   readonly [nominal]: readonly ['Pet'];
 };
-export type Result<$2$T, E> =
+export type Result<$2$T> =
   & ({
     readonly kind: 'Result.Err';
-    readonly value: E;
+    readonly value: null;
   } | {
     readonly kind: 'Result.Ok';
     readonly value: $2$T;
   })
   & {
-    readonly [nominal]: readonly [
-      'Result',
-      (value: $2$T) => $2$T,
-      (value: E) => E,
-    ];
+    readonly [nominal]: readonly ['Result', (value: $2$T) => $2$T];
   };
 export type SourcePosition = {
   readonly column: number;

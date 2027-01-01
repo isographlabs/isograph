@@ -125,20 +125,16 @@ export type Resignation = {
   readonly [nominal]: readonly ['Resignation'];
 };
 export type ResponseCache = typeof ResponseCache__entity;
-export type Result<$4$T, E> =
+export type Result<$4$T> =
   & ({
     readonly kind: 'Result.Err';
-    readonly value: E;
+    readonly value: null;
   } | {
     readonly kind: 'Result.Ok';
     readonly value: $4$T;
   })
   & {
-    readonly [nominal]: readonly [
-      'Result',
-      (value: $4$T) => $4$T,
-      (value: E) => E,
-    ];
+    readonly [nominal]: readonly ['Result', (value: $4$T) => $4$T];
   };
 export type SillyFood = {
   /** What the pet wants. */

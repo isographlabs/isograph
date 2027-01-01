@@ -2,6 +2,6 @@ struct String(Number)
 
 struct Text(String)
 
-struct Result<T, E> {
+struct Result<T> {
   size: Number
 }

@@ -407,7 +407,7 @@ mod validation_tests {
         assert_eq!(
             errors_in(
                 "iso(`struct A(Option<Number>)`) iso(`struct B { x: Array<Side> }`) \
-                 iso(`enum C { D(Result<E, F>) }`)",
+                 iso(`enum C { D(Either<E, F>) }`) iso(`enum Either<T, E> { Ok(T), Err(E) }`)",
                 &[]
             ),
             vec![

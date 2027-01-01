@@ -1,4 +1,10 @@
 export const pair = iso(`
-  field<T> T.pair<U>(other: U) to Result<T, U>
+  field<T> T.pair<U>(other: U) to Either<T, U>
 `)(pairWith);
 iso(`fn() => pair<String>("x")`);
+iso(`
+  enum Either<T, E> {
+    Ok(T)
+    Err(E)
+  }
+`);

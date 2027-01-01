@@ -1,9 +1,9 @@
 __isograph/sources/built_ins.iso:33:6: Entity `Result` is defined more than once. The earlier definition is in the plugin `graphql`.
 }
 
-enum Result<T, E> @readonly @description(
+enum Result<T> @readonly @description(
      ^^^^^^
-  "The result of an operation that can fail. It is `Ok` with a value of type `T`, or `Err` with an error of type `E`."
+  "The result of an operation that can fail. It is `Ok` with a value of type `T`, or `Err`."
 ) {
 
 __isograph/sources/built_ins.iso:40:8: Entity `Root` is defined more than once. The earlier definition is in the plugin `graphql`.

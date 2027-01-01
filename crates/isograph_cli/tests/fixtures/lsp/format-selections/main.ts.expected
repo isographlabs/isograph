@@ -11,7 +11,7 @@ export const friend = iso(`
   field Pet.friend to Option<Pet>
 `)(read);
 export const find = iso(`
-  field Pet.find<T>(id: T) to Option<Result<Pet, String>>
+  field Pet.find<T>(id: T) to Option<Result<Pet>>
 `)(read);
 export const sum = iso(`
   field Pet.sum(numbers: Array<Number>)

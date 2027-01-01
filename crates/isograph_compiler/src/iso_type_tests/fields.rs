@@ -90,29 +90,30 @@ fn an_enum_error_says_which_field_or_payload_has_the_type() {
             "`choice` has type `T`, and `T` is a type parameter, so it has no variant `Some`.",
         ),
         (
-            "Result<Name, T>",
+            "Either<Name, T>",
             "choice { when Ok { when Some {} } }",
             "The payload of `Ok` has type `Name`, and `Name` is a struct, so it has no variant `Some`.",
         ),
         (
-            "Result<Name, T>",
+            "Either<Name, T>",
             "match choice { Ok => { when Some {} }, Err => {} }",
             "The payload of `Ok` has type `Name`, and `Name` is a struct, so it has no variant `Some`.",
         ),
         (
-            "Result<Name, T>",
+            "Either<Name, T>",
             "match choice { _ => { when Some {} } }",
             "The payload of `_` is treated as a type parameter, so it has no variant `Some`.",
         ),
         (
-            "Result<Name, T>",
+            "Either<Name, T>",
             "match choice { _ => { itself { when Some {} } } }",
             "`itself` has the type of the payload of `_`, which is treated as a type parameter, so it has no variant `Some`.",
         ),
     ] {
         let db = db_with_fixture(
             format!(
-                "iso(`struct Name(String)`) iso(`entity User`) iso(`field<T> T.itself to T`) \
+                "iso(`struct Name(String)`) iso(`entity User`) iso(`enum Either<T, E> {{ Ok(T), Err(E) }}`) \
+                 iso(`field<T> T.itself to T`) \
                  iso(`field<T> T.choice to {target}`) iso(`field<T> T.page {{ {body} }}`)"
             )
             .as_str(),
@@ -140,10 +141,11 @@ fn an_incomplete_enum_cannot_rule_out_a_variant() {
 }
 
 #[test]
-fn result_ok_rejects_a_field_of_the_error_type() {
+fn ok_rejects_a_field_of_the_error_type() {
     let db = db_with_fixture(
         "iso(`entity User`) iso(`entity Error`) iso(`field Error.message`) \
-         iso(`field Result<User, Error>.page { when Ok { message } }`)",
+         iso(`enum Either<T, E> { Ok(T), Err(E) }`) \
+         iso(`field Either<User, Error>.page { when Ok { message } }`)",
     );
     assert_eq!(
         fixture_errors(db.reference()),
@@ -223,20 +225,21 @@ fn a_distinct_variant_alias_frees_the_variant_name_for_a_field() {
 #[test]
 fn a_partial_overlap_is_an_error() {
     let db = db_with_fixture(
-        "iso(`field<T> Result<T, String>.value`) \
-         iso(`field<U> Result<U, String>.value`) \
-         iso(`field<U> Result<Number, U>.value`)",
+        "iso(`enum Either<T, E> { Ok(T), Err(E) }`) \
+         iso(`field<T> Either<T, String>.value`) \
+         iso(`field<U> Either<U, String>.value`) \
+         iso(`field<U> Either<Number, U>.value`)",
     );
     assert_eq!(
         fixture_errors(db.reference()),
         [
             error(
                 "value",
-                "Field `Result<U, String>.value` is defined more than once."
+                "Field `Either<U, String>.value` is defined more than once."
             ),
             error(
                 "value",
-                "Field `Result<Number, U>.value` is defined more than once."
+                "Field `Either<Number, U>.value` is defined more than once."
             ),
         ]
     );

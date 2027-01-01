@@ -1,6 +1,6 @@
 # `Async<T>` is a built-in enum
 
-This PR declares the enum `Async<T>` in `built_ins.iso`. It changes no field and no demo code, and the PRs in [async-enum-prs.md](./async-enum-prs.md) use the enum.
+This PR declares the enum `Async<T>` in `built_ins.iso`. It changes no field and no demo code, and the PRs in [async-enum-prs.md](../../pending/async-enum/async-enum-prs.md) use the enum.
 
 ## The declaration
 

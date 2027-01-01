@@ -34,10 +34,10 @@ export function latestRecord<R>(cell: ReadonlyCell<R>): {
 };
 ```
 
-- The cell of `loaded` is `Pending` until the promise settles, and then `Ready(Ok(value))` or `Ready(Err(error))`. For a wrapper that has its result, the cell is `Ready` at once.
+- The cell of `loaded` is `Pending` until the promise settles, and then `Ready(Ok(value))` or `Ready(Err)`. For a wrapper that has its result, the cell is `Ready` at once.
 - The response cache still returns a `PromiseWrapper`. It is no field.
 - `PresidentRef.fetch` and `TermRef.fetch` select `when Id { fetch }` as today. The value of that `fetch` is now a cell of the record, and the function passes it to `latestRecord`. For a `Record`, the function passes a cell that is `Ready(Ok(record))`.
-- `TermId.fetch` gives `Ready(Err(error))` for an ID without a term, where its promise rejects today.
+- `TermId.fetch` gives `Ready(Err)` for an ID without a term, where its promise rejects today.
 
 ## The example
 

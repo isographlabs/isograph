@@ -739,12 +739,12 @@ mod tests {
 
     #[test]
     fn a_selection_hover_substitutes_both_parent_and_field_parameters() {
-        let field = "iso(`field<T> Option<T>.pair<U> to Result<T, U>`)";
+        let field = "iso(`field<T> Option<T>.pair<U> to Either<T, U>`) iso(`enum Either<T, E> { Ok(T), Err(E) }`)";
         let usage = "iso(`field Option<Number>.page { pair<String> }`)";
         let db = db_with(&[("src/a.ts", field), ("src/x.ts", usage)]);
         assert_eq!(
             hover_text(db.reference(), "src/x.ts", position_of(usage, "pair")).as_deref(),
-            "field **Option.pair**: **Result<Number, String>**\n\n`T` is `Number`\n\n`U` is `String`".wrap_some()
+            "field **Option.pair**: **Either<Number, String>**\n\n`T` is `Number`\n\n`U` is `String`".wrap_some()
         );
     }
 

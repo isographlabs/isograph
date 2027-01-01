@@ -56,7 +56,7 @@ export const Pet$name = store.read('Pet', 'name', store.value<string>);
 export const Pet$potentialBestFriends = store.read('Pet', 'potentialBestFriends', store.list(store.record<import('../../types').Pet>));
 ```
 
-- A cell is `Async.Pending` until its first write. `write` sets `Ready(Ok(value))`. `writeError` sets `Ready(Err(error))` on a pending cell. `clearError` sets `Pending` on a cell with an error. These are the three functions of today with enum values.
+- A cell is `Async.Pending` until its first write. `write` sets `Ready(Ok(value))`. `writeError` sets `Ready(Err)` on a pending cell. `clearError` sets `Pending` on a cell with an error. These are the three functions of today with enum values.
 - The record of a field is the value of its cell, with `convert` applied to the value in `Ok`.
 - `store.ts` imports `Async` and `Result` from `types.ts`, as it imports `Option` today.
 - `fetch.ts` reads the `kind` of a cell where it reads `result` today ([fetch.ts](../../../crates/graphql_plugin/src/fetch.ts#L114-L119)).

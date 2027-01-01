@@ -252,8 +252,8 @@ mod tests {
         entity("Option", item.wrap_vec())
     }
 
-    fn result(ok: IsoType, err: IsoType) -> IsoType {
-        entity("Result", vec![ok, err])
+    fn either(ok: IsoType, err: IsoType) -> IsoType {
+        entity("Either", vec![ok, err])
     }
 
     #[test]
@@ -287,8 +287,8 @@ mod tests {
     fn a_repeated_parent_type_parameter_matches_equal_types() {
         assert_eq!(
             match_parent(
-                result(parameter("T"), parameter("T")).reference(),
-                result(number(), number()).reference()
+                either(parameter("T"), parameter("T")).reference(),
+                either(number(), number()).reference()
             ),
             BTreeMap::from([(type_parameter("T"), number())]).wrap_some()
         );
@@ -298,8 +298,8 @@ mod tests {
     fn a_repeated_parent_type_parameter_does_not_match_different_types() {
         assert_eq!(
             match_parent(
-                result(parameter("T"), parameter("T")).reference(),
-                result(string(), entity("Foo", Vec::new())).reference()
+                either(parameter("T"), parameter("T")).reference(),
+                either(string(), entity("Foo", Vec::new())).reference()
             ),
             None
         );
@@ -358,8 +358,8 @@ mod tests {
     fn a_repeated_type_parameter_does_not_unify_with_different_types() {
         assert_eq!(
             common_record(
-                result(parameter("T"), parameter("T")).reference(),
-                result(string(), entity("Foo", Vec::new())).reference()
+                either(parameter("T"), parameter("T")).reference(),
+                either(string(), entity("Foo", Vec::new())).reference()
             ),
             None
         );
@@ -369,8 +369,8 @@ mod tests {
     fn each_parent_fixes_the_type_argument_that_the_other_leaves_open() {
         assert_eq!(
             common_record(
-                result(parameter("T"), string()).reference(),
-                result(number(), parameter("U")).reference()
+                either(parameter("T"), string()).reference(),
+                either(number(), parameter("U")).reference()
             ),
             ().wrap_some()
         );
@@ -380,8 +380,8 @@ mod tests {
     fn parents_that_only_an_infinite_type_matches_do_not_overlap() {
         assert_eq!(
             common_record(
-                result(parameter("T"), option(parameter("T"))).reference(),
-                result(option(parameter("U")), parameter("U")).reference()
+                either(parameter("T"), option(parameter("T"))).reference(),
+                either(option(parameter("U")), parameter("U")).reference()
             ),
             None
         );
@@ -412,24 +412,24 @@ mod tests {
     #[test]
     fn renaming_parameters_preserves_the_parent_key() {
         assert_eq!(
-            parent_key(result(parameter("B"), parameter("A")).reference()),
-            parent_key(result(parameter("A"), parameter("B")).reference())
+            parent_key(either(parameter("B"), parameter("A")).reference()),
+            parent_key(either(parameter("A"), parameter("B")).reference())
         );
     }
 
     #[test]
     fn reusing_a_parameter_inside_an_argument_changes_the_parent_key() {
         assert_ne!(
-            parent_key(result(parameter("T"), array(parameter("T"))).reference()),
-            parent_key(result(parameter("T"), array(parameter("U"))).reference())
+            parent_key(either(parameter("T"), array(parameter("T"))).reference()),
+            parent_key(either(parameter("T"), array(parameter("U"))).reference())
         );
     }
 
     #[test]
     fn a_name_applied_to_distinct_positions_is_general() {
         assert_eq!(
-            parent_key(result(parameter("B"), parameter("A")).reference()).kind(),
-            ParentKeyKind::General(entity_name("Result"))
+            parent_key(either(parameter("B"), parameter("A")).reference()).kind(),
+            ParentKeyKind::General(entity_name("Either"))
         );
     }
 
@@ -452,7 +452,7 @@ mod tests {
     #[test]
     fn a_repeated_parameter_restricts_the_parent() {
         assert!(matches!(
-            parent_key(result(parameter("T"), parameter("T")).reference()).kind(),
+            parent_key(either(parameter("T"), parameter("T")).reference()).kind(),
             ParentKeyKind::Specific(_)
         ));
     }

@@ -195,8 +195,8 @@ fn option_brands_the_union_and_sorts_none_before_some() {
 }
 
 #[test]
-fn result_keeps_type_parameter_order_and_sorts_variants_by_name() {
-    let result = NamedEntity {
+fn an_enum_keeps_type_parameter_order_and_sorts_variants_by_name() {
+    let either = NamedEntity {
         type_parameters: IndexSet::from(["T".intern().to(), "E".intern().to()]).into_boxed_slice(),
         shape: Shape::Enum(BTreeMap::from([
             ("Ok".intern().to(), IsoType::Parameter("T".intern().to())),
@@ -204,8 +204,8 @@ fn result_keeps_type_parameter_order_and_sorts_variants_by_name() {
         ])),
     };
     assert_eq!(
-        alias("Result", result.reference()),
-        r#"export type Result<T, E> = ({ readonly kind: "Result.Err"; readonly value: E; } | { readonly kind: "Result.Ok"; readonly value: T; }) & { readonly [nominal]: readonly ["Result", (value: T) => T, (value: E) => E]; };"#
+        alias("Either", either.reference()),
+        r#"export type Either<T, E> = ({ readonly kind: "Either.Err"; readonly value: E; } | { readonly kind: "Either.Ok"; readonly value: T; }) & { readonly [nominal]: readonly ["Either", (value: T) => T, (value: E) => E]; };"#
     );
 }
 
@@ -240,8 +240,8 @@ fn a_generic_empty_enum_keeps_its_brand() {
 
 #[test]
 fn parameters_are_ordered_by_name_and_import_aliases_inside_arrays() {
-    let result = apply("Result", vec![primitive("Number"), primitive("Never")]);
-    let option = apply("Option", result.wrap_vec());
+    let either = apply("Either", vec![primitive("Number"), primitive("Never")]);
+    let option = apply("Option", either.wrap_vec());
     let items = apply("Array", option.wrap_vec());
     let parameters = [
         Parameter {
@@ -255,7 +255,7 @@ fn parameters_are_ordered_by_name_and_import_aliases_inside_arrays() {
     ];
     assert_eq!(
         parameter_alias(parameters.as_slice()),
-        "export type Params = { readonly active: boolean; readonly items: ReadonlyArray<$Option<Result<number, Never>>>; };"
+        "export type Params = { readonly active: boolean; readonly items: ReadonlyArray<$Option<Either<number, Never>>>; };"
     );
 }
 

@@ -75,8 +75,9 @@ fn the_arm_of_a_variant_without_a_payload_selects_the_fields_of_unit() {
 
 #[test]
 fn a_nested_match_uses_the_substituted_payload_type() {
-    let declarations = "iso(`field Number.amount`) iso(`field String.message`)";
-    let target = "Option<Result<Number, String>>";
+    let declarations = "iso(`enum Either<T, E> { Ok(T), Err(E) }`) \
+                        iso(`field Number.amount`) iso(`field String.message`)";
+    let target = "Option<Either<Number, String>>";
     let arms = "Some => match { Ok => { label: amount }, Err => { label: message } }, None => {}";
     assert!(errors(declarations, target, arms).is_empty());
     assert_eq!(
@@ -156,13 +157,15 @@ fn a_broken_variant_name_prevents_coverage_checks_but_preserves_known_payloads()
 
 #[test]
 fn a_wildcard_requires_a_field_declared_on_every_type() {
-    for target in ["Result<String, Number>", "Option<String>"] {
-        assert!(errors("iso(`field<T> T.describe`)", target, "_ => { describe }").is_empty());
+    let either = "iso(`enum Either<T, E> { Ok(T), Err(E) }`)";
+    for target in ["Either<String, Number>", "Option<String>"] {
+        let declarations = format!("{either} iso(`field<T> T.describe`)");
+        assert!(errors(declarations.as_str(), target, "_ => { describe }").is_empty());
     }
     assert_eq!(
         errors(
-            "iso(`field String.describe`) iso(`field Number.describe`)",
-            "Result<String, Number>",
+            format!("{either} iso(`field String.describe`) iso(`field Number.describe`)").as_str(),
+            "Either<String, Number>",
             "_ => { describe }",
         ),
         [error("describe", "Field `_.describe` is not defined.")]

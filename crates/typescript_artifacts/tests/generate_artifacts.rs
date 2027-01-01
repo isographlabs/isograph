@@ -1821,7 +1821,7 @@ fn a_nested_match_wraps_the_selected_tagged_union_once() {
     let artifacts = generated(&[(
         HOME_PAGE,
         "
-        export const lookup = iso(`field Root.lookup to Option<Result<String, Number>>`)(fetch);
+        export const lookup = iso(`field Root.lookup to Option<Result<String>>`)(fetch);
         export const label = iso(`field String.label`)(read);
         export const page = iso(`field Root.page {
             owner: match lookup {

@@ -142,7 +142,7 @@ A scenario passes when the statements give one definite answer and an app author
 
 ### Language
 
-- L1. `enum TermEnd { Completed, DiedInOffice(Death), Resigned(Resignation) }` with `match termEnd { DiedInOffice => { date } }`. `when Some { Card } when None { EmptyState }`. `Result<T, E>`. The variant changes from `DiedInOffice` to `Resigned`.
+- L1. `enum TermEnd { Completed, DiedInOffice(Death), Resigned(Resignation) }` with `match termEnd { DiedInOffice => { date } }`. `when Some { Card } when None { EmptyState }`. `Result<T>`. The variant changes from `DiedInOffice` to `Resigned`.
 - L2. `GalleryPage` selects `neighbor(termId, Neighbor.Predecessor) { when Some { Card } }`, and `Stepper` selects the same field with `{ when Some { id } }`. `left: president(x) { name }` and `right: president(y) { term }` with `x = y = 1`.
 - L3. Arguments `TermId(1)`, `Neighbor.Predecessor`, `Range { from: 1, to: 2 }`. Two equal arguments give one run. `draft<TermId>(5)` and `draft<Year>(5)` are two runs.
 - L4. `field User.bestFriend to User` selects `friends { id }` and returns one of them. The same for a type without an ID, such as `Edge<Term>`.

@@ -64,16 +64,16 @@ src/page.ts:13:07 None
   variant **None** of `Option<Pet>`
   defined at <project>/__isograph/sources/built_ins.iso:29:3
 src/page.ts:15:11 result
-  field **Root.result**: **Result<Pet, String>**
+  field **Root.result**: **Result<Pet>**
   defined at <project>/a.ts:12:39
 src/page.ts:16:07 Ok
-  variant **Ok** of `Result<Pet, String>`, with a payload of type `Pet`
+  variant **Ok** of `Result<Pet>`, with a payload of type `Pet`
   defined at <project>/__isograph/sources/built_ins.iso:37:3
 src/page.ts:16:15 name
   field **Pet.name**: **String**
   defined at <project>/a.ts:1:19
 src/page.ts:17:07 Err
-  variant **Err** of `Result<Pet, String>`, with a payload of type `String`
+  variant **Err** of `Result<Pet>`
   defined at <project>/__isograph/sources/built_ins.iso:36:3
 src/page.ts:19:11 mood
   field **Root.mood**: **Mood**

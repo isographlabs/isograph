@@ -609,7 +609,7 @@ mod tests {
     fn a_malformed_arm_leaves_completion_on_another_arms_payload_available() {
         assert_eq!(
             labels_at(
-                "iso(`field String.result to Option<Result<Pet, Number>>`) iso(`field String.card { match result { Some => match { Err, Ok => { | } } } }`)"
+                "iso(`enum Either<T, E> { Ok(T), Err(E) }`) iso(`field String.result to Option<Either<Pet, Number>>`) iso(`field String.card { match result { Some => match { Err, Ok => { | } } } }`)"
             ),
             labels(&["name", "owner", "plain"]),
         );
