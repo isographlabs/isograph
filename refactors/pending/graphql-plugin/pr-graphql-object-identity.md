@@ -22,7 +22,7 @@ const load = iso(`
 `);
 ```
 
-For `pet-1`, one request asks for `pet(id: $v0) { id stats { cuteness } }` under the response key for that argument. The plugin writes `50` into the cell for `PetStats.cuteness`, then the generated ID into `Pet.stats`. The reader gets `{ cuteness: 50 }` inside the two `Some` arms. For `pet-5`, the pet exists and only `stats` gives `None`.
+For `pet-1`, one request asks for `pet(id: $v0) { id stats { cuteness } }` under the response key for that argument. The plugin writes `50` to `cuteness` on the `PetStats` record and a link to that record in `Pet.stats`. The reader gets `{ cuteness: 50 }` inside the two `Some` arms. For `pet-5`, the pet exists and only `stats` gives `None`.
 
 ## Which objects the plugin defines
 
@@ -79,24 +79,17 @@ type Link = {
 function mapLinks(
   value: unknown,
   listDepth: number,
-  writeObject: (object: ResponseObject, indexes: ReadonlyArray<number>) => string,
+  writeObject: (object: ResponseObject, indexes: ReadonlyArray<number>) => StoreLink,
 ): unknown;
 ```
 
 `output_conversion` and `select_field` use the same facts from `has_id` and `query_type`. Only `Id` adds `id` automatically. For `Path` and `Query`, an empty selection requests `__typename` so the server can return an object. The plugin needs only the presence of that object. [fetch.ts](../../../crates/graphql_plugin/src/fetch.ts) follows the generated instruction at each non-null leaf.
 
-- `Id` reads the requested ID. The store still separates objects of different types with equal IDs.
-- `Path` uses the parent type, parent store ID, schema field, arguments and zero-based list indexes from outermost to innermost. `mapLinks` starts with no indexes for each field and retains original positions across nulls. The field arguments are the same iso values in schema order that `cellOf` uses, before conversion for the network. Aliases and variable numbers never enter the ID. The parent ID already distinguishes earlier links in the path.
-- `Query` identifies the schema query type without an ID, including when the schema chooses a different type name. A present link stores the fixed string `'Query'` for that type. A missing link stores `null`. For `Query`, writes, error traversal and the generated readers of fields on this type all use `null` as the object's store key, just as fields on `Root` do.
+- `Id` reads the requested ID. If the response omits the key, the adapter leaves the link unwritten. A reader with no previous value gets `Async.Pending`. An explicit null for `ID!` fails the request. Only objects with the `Path` instruction get a positional identity.
+- `Path` uses the parent type, parent store ID, schema field, arguments and zero-based list indexes from outermost to innermost. `mapLinks` starts with no indexes for each field and retains original positions across nulls. The field arguments are the same resolved values used to compute the field key. Aliases and variable numbers never enter the ID. The parent ID already distinguishes earlier links in the path.
+- `Query` identifies the schema query type without an ID. The adapter supplies a link with the configured query type and the ID `__ROOT`. A null response writes null. A missing key stays missing.
 
-The path encoding appends the parent ID verbatim to a JSON object. A leading separator on a present ID distinguishes an empty ID from the root. The JSON object ends before the suffix, so punctuation inside a field argument or ID cannot change the boundaries. An ancestor ID does not get escaped again at each level.
-
-```ts
-const path = JSON.stringify({ type, field, args, indexes }) +
-  (id === null ? '' : ':' + id);
-```
-
-[Upstream](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/libs/isograph-react/src/core/cache.ts#L602-L646) also uses a parent, field, arguments and position. The generated instruction handles renamed query types and prevents reading an ordinary field called `id` as identity. The encoding supports every list level. The [store](../../../crates/graphql_plugin/src/store.ts) still keys cells by type, ID, field and arguments.
+[Upstream](https://github.com/isographlabs/isograph/blob/90af7d793e363b34d05613ae717c0d72cb8a1644/libs/isograph-react/src/core/cache.ts#L575-L617) uses the parent type and ID, field name, each position and the field’s argument suffix. The generated instruction handles renamed query types and prevents reading an ordinary field called `id` as identity.
 
 ## Decisions before implementation
 

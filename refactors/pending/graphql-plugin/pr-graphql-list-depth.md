@@ -2,7 +2,7 @@
 
 The GraphQL plugin counts the lists around each object in the schema. The same count tells the plugin how to write a response and how to reach the fields of an object when a request starts or fails.
 
-This behavior-preserving refactor needs no change to the reader. [Declaring the list on a field](../async-enum/pr-graphql-list-fields-declare-their-list.md) fixes the reader for `[Pet!]!`. [Other lists of objects](./pr-graphql-object-lists.md) and [objects without an ID](./pr-graphql-object-identity.md) use the count.
+This refactor preserves the representation in use when it lands. The [store port](../graphql-plugin-plan.md#shared-store) changes the leaf of each link from a bare ID to a `StoreLink`. [Declaring the list on a field](../async-enum/pr-graphql-list-fields-declare-their-list.md) fixes the reader for `[Pet!]!`. [Other lists of objects](./pr-graphql-object-lists.md) and [objects without an ID](./pr-graphql-object-identity.md) use the count.
 
 ## What
 
@@ -45,10 +45,10 @@ In [fetch.ts](../../../crates/graphql_plugin/src/fetch.ts), `Selection.link` bec
 
 ## Why
 
-[Upstream](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/libs/isograph-react/src/core/cache.ts#L258-L337) checks whether a response value is an array and handles one level. The [plugin rule](../../../crates/graphql_plugin/AGENTS.md) requires the compiler to supply the shape. A count describes any number of lists and the reader already gets nullability from its generated conversion.
+[Upstream](https://github.com/isographlabs/isograph/blob/90af7d793e363b34d05613ae717c0d72cb8a1644/libs/isograph-react/src/core/cache.ts#L284-L322) descends through nested lists, preserves nulls and accumulates each index. It calls `isArray` to decide when to descend. The [plugin rule](../../../crates/graphql_plugin/AGENTS.md) requires the compiler to supply that information. The writer and the store traversal use the remaining depth. The adapter checks nullability separately at each position.
 
 ## Checks and Pets
 
-The [objects fixture](../../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/schema.graphql) already requests `pet: Pet!`, `noPet: Pet`, `pets: [Pet!]!` and `noPets: [Pet!]!`. Its generated request must contain depths `0`, `0`, `1` and `1` respectively. The successful values of the four link cells stay `'1'`, `null`, `['3', '1']` and `[]`. Its page output stays identical to the base of this PR.
+The [objects fixture](../../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/schema.graphql) already requests `pet: Pet!`, `noPet: Pet`, `pets: [Pet!]!` and `noPets: [Pet!]!`. Its generated request must contain depths `0`, `0`, `1` and `1` respectively. Before the store port, the successful values of the four link cells stay `'1'`, `null`, `['3', '1']` and `[]`. Its page output stays identical to the base of this PR.
 
 The [Pets page tests](../../../demos/pets/test/graphqlPages.test.ts) exercise a failed request for an age through a cached list and a response after cleanup. Regenerating the Pets requests changes the metadata for `pet(id)` and, when present, `potentialBestFriends`. No component or schema changes.

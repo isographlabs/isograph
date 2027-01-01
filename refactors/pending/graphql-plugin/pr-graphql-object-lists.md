@@ -22,7 +22,7 @@ type Item =
 type Page = ReadonlyCell<Async<Result<{ readonly petsById: ReadonlyArray<Item> }>>>;
 ```
 
-For `['pet-1', 'missing', 'pet-1']`, one query asks for `id` and `name`. The store holds `['pet-1', null, 'pet-1']` and one `Pet.name` cell for Makayla. The two `Some` arms each construct their selections. The `None` arm gives the empty object. With no `match` or braces the value of each item is an `Option<Pet>`, with `null` in `None` and the record in `Some`.
+For `['pet-1', 'missing', 'pet-1']`, one query asks for `id` and `name`. The store holds two links to Makayla’s record with a null between them. The two `Some` arms each construct their selections. The `None` arm gives the empty object. With no `match` or braces the value of each item is an `Option<Pet>`, with `null` in `None` and the record in `Some`.
 
 ## How the plugin generates the field
 
@@ -47,12 +47,12 @@ export const Root$petsById = readField(
 );
 ```
 
-[Upstream](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/libs/isograph-react/src/core/cache.ts#L267-L315) preserves null items in one list. Here the generated depth governs normalization and traversal through stored links at every level. The runtime constructs selections through `constructOnItems` and `selectVariant`. When a list changes, the surrounding cell constructs the replacement and releases the old selections. An equal list leaves the existing constructions in place.
+[Upstream](https://github.com/isographlabs/isograph/blob/90af7d793e363b34d05613ae717c0d72cb8a1644/libs/isograph-react/src/core/cache.ts#L284-L322) preserves nulls at every level. Here the generated depth governs normalization and traversal through stored links at every level. The runtime constructs selections through `constructOnItems` and `selectVariant`. When a list changes, the surrounding cell constructs the replacement and releases the old selections. An equal list leaves the existing constructions in place.
 
 ## Pets and verification
 
 [PetDetails](../../../demos/pets/src/PetDetails.tsx) shows the reasons for `vetVisits: [VetVisit!]` with `match *await vetVisits { None => {} Some => { id, *await reason } }`. The [app test](../../../demos/pets/test/app.test.ts) checks that the details request includes `vetVisits { id reason }`. Makayla has ‘Yearly checkup’ followed by ‘Allergy test’. Mimi has an empty list. Kiki has no clinic and gets `None`.
 
 - The [unsupported types fixture](../../../crates/isograph_cli/tests/fixtures/compile/graphql-unsupported-types) loses the errors for `petsOrNull`, `petOrNullList`, `petOrNullListOrNull` and `petLists`. The [GraphQL reference](../../../docs-website/docs/plugins/graphql-reference.md#objects) describes their types by the same recursive rule.
-- A compile and run fixture for `[[Pet]]` checks the generated depth `2` and the declared type `Cell<Async<Result<Option<Array<Option<Array<Option<Pet>>>>>>>>`. The stored value `[null, [], [null, 'pet-1']]` distinguishes a missing row, an empty row and a missing item. A later `null` for the field gives an outer `None`. A selection of `name` in the innermost `Some` reads Makayla.
+- A compile and run fixture for `[[Pet]]` checks the generated depth `2` and the declared type `Cell<Async<Result<Option<Array<Option<Array<Option<Pet>>>>>>>>`. The stored value `[null, [], [null, { __typename: 'Pet', __link: 'pet-1' }]]` distinguishes a missing row, an empty row and a missing item. A later `null` for the field gives an outer `None`. A selection of `name` in the innermost `Some` reads Makayla.
 - In the [page tests](../../../demos/pets/test/graphqlPages.test.ts), a failed request through a cached nested list reaches an uncached field on the non-null pet. A retry clears the error. Changing the row to `null` releases the item's selections, and a response after cleanup changes no cell.

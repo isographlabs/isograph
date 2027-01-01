@@ -55,7 +55,7 @@ Each retain protects the records reachable from one root through its selections.
 
 The GraphQL plugin supplies the query root (`Query.__ROOT` for Pets), converts arguments, computes [field keys](https://github.com/isographlabs/isograph/blob/90af7d793e363b34d05613ae717c0d72cb8a1644/libs/isograph-react/src/core/cache.ts#L432-L497) and translates response fields into writes. It projects records and request state into the existing `Cell<Async<Result<T>>>` fields. Generated `listDepth` controls recursion through links.
 
-A reader gets `Async.Pending` for a missing field. The adapter checks explicit nulls against the declared type before publishing the response. A null at a nullable position is a value. A null at a non-null position fails the request. [Combined queries](./graphql-plugin/pr-graphql-combined-requests.md#one-operation-per-call) illustrate both cases.
+A reader gets `Async.Pending` for a missing field. The adapter checks explicit nulls against the declared type before publishing the response. A null at a nullable position is a value. A null at a non-null position fails the request. [Combined queries](./graphql-plugin/pr-graphql-combined-requests.md#one-operation-per-call) illustrate both cases. The compiler supplies one nullable flag for each list and its leaf, from the outside in. For `[Pet!]!` the flags are `[false, false]`. These flags belong to the adapter. Store traversal needs only `listDepth`.
 
 For example, a response to `node(id: "pet-1") { ... on Pet { age } }` writes the following records. A subscriber reading the new link can read the age immediately.
 
@@ -68,9 +68,9 @@ const records = {
 
 ### Requests in the store
 
-The proposed adapter gives each request its own ordinary record. Its fields hold the request state and a link to the root of the requested data. The adapter retains the request record with a selection that follows the link and the requested fields. This lets the same collector release the request and any data that no other retain reaches. The store needs no request type or special case in the collector.
+The adapter gives each request its own ordinary record. The adapter chooses a record type outside the set of schema identifiers. Its fields hold the request state and a link to the root of the requested data. The adapter retains the request record with a selection that follows the link and the requested fields. This lets the same collector release the request and any data that no other retain reaches. The store needs no request type or special case in the collector.
 
-[Two calls with the same arguments](../../demos/pets/test/graphqlPages.test.ts#L454-L463) can finish in either order. They need different request IDs and independent cleanup. Both links can point at the same root. The adapter keeps the running operation and its cleanup outside the plain record. Sharing network calls is a separate decision.
+[Two calls with the same arguments](../../demos/pets/test/graphqlPages.test.ts#L454-L463) can finish in either order. They need different request IDs and independent cleanup. Both links can point at the same root. The adapter keeps the running operation and its cleanup outside the plain record. Cleanup prevents late replies from writing even while the release buffer protects the record.
 
 ### Store tests
 

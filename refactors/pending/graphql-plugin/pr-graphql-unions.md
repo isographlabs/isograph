@@ -100,15 +100,15 @@ type Link = { readonly listDepth: number } & (
 function mapLinks(
   value: unknown,
   listDepth: number,
-  writeObject: (object: ResponseObject, indexes: ReadonlyArray<number>) => DataId | StoreLink,
+  writeObject: (object: ResponseObject, indexes: ReadonlyArray<number>) => StoreLink,
 ): unknown;
 
-function itemsOf(value: unknown, listDepth: number): Iterable<DataId | StoreLink>;
+function itemsOf(value: unknown, listDepth: number): Iterable<StoreLink>;
 ```
 
 The generated fragments include every possible type. [The request](../../../crates/graphql_plugin/src/fetch.ts) follows the generated list depth and looks up each non-null object's `__typename` in those fragments. The `Id` instruction reads the generated response key of the ID selection. `Path` uses the parent, field, arguments and every list index. `Query` uses the query object's fixed identity.
 
-For `{ __typename: 'Pet', Pet__id: 'pet-1', Pet__name: 'Makayla' }`, the writer fills the cell for `Pet`, `pet-1`, `name`, `{}` before writing `{ __typename: 'Pet', __link: 'pet-1' }` in the search list. As [upstream](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/libs/isograph-react/src/core/cache.ts#L345-L365) does, the writer visits only the matching fragment. Concrete links still store an ID. The generated output conversion for the union maps the stored type to the qualified variant and applies the concrete object's conversion to the ID. The result is `{ kind: 'SearchResult.Pet', value: { id: 'pet-1' } }`. A member without an ID gets its opaque record. Each generated field imports the conversion it uses inside `outputList` and `outputOption`.
+For `{ __typename: 'Pet', Pet__id: 'pet-1', Pet__name: 'Makayla' }`, the writer writes `name` on the `Pet` record with ID `pet-1` before writing `{ __typename: 'Pet', __link: 'pet-1' }` in the search list. As [upstream](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/libs/isograph-react/src/core/cache.ts#L345-L365) does, the writer visits only the matching fragment. Concrete links use the same representation. The generated output conversion for the union maps the stored type to the qualified variant and applies the concrete object's conversion to the ID. The result is `{ kind: 'SearchResult.Pet', value: { id: 'pet-1' } }`. A member without an ID gets its opaque record. Each generated field imports the conversion it uses inside `outputList` and `outputOption`.
 
 A missing or unknown `__typename` fails the request. The closed enum has no value for that object. The response check runs before the first write, through the generated selections and active fragments, in the promise step that checks `errors`. A failure preserves earlier successful cells and turns reachable pending cells into `Result.Err`. On failure and retry, `visitCellsWithoutValue` follows the stored type and ID through the matching fragment. The cleanup guard and uncaught exceptions of readers during writes stay as in [the request tests](../../../demos/pets/test/graphqlRequest.test.ts).
 

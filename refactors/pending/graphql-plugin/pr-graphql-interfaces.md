@@ -65,7 +65,7 @@ const item = {
 
 The proposal follows explicit declarations. In a malformed schema where an object lists only `Activity`, the object would be absent from `Node`. The owner needs to settle whether to infer membership through undeclared ancestors for such schemas. The [Pets declarations](../../../demos/pets/schema.graphql) need no inference.
 
-## How the fields share a cell
+## How the fields share a record
 
 ```rust
 enum Target {
@@ -99,9 +99,9 @@ export function Activity$time({ self, parameters }: {
 }
 ```
 
-The generated function passes the concrete type and store ID to [readField](../../../crates/graphql_plugin/src/readField.ts). For a singleton query object the store ID is `null`. The compiler supplies the arguments to [cellOf](../../../crates/graphql_plugin/src/cellOf.ts) and the writer in the concrete declaration's order, even if the interface declares them in a different order. For the visit both readers use `["VetVisit", "vet-visit-2", "time", {}]`. Each applies the conversion of its own declared result type to the shared value.
+The generated function passes the concrete type and store ID to [readField](../../../crates/graphql_plugin/src/readField.ts). For a singleton query object the store ID is `__ROOT`. The compiler supplies the arguments to [cellOf](../../../crates/graphql_plugin/src/cellOf.ts) and the writer in the concrete declaration's order, even if the interface declares them in a different order. For the visit both readers use the `time` field on `VetVisit` with ID `vet-visit-2`. Each applies the conversion of its own declared result type to the shared value.
 
-## Decision before implementation
+## Narrower return types
 
 The `graphql-interfaces-of-interfaces` fixture in `refs/old-worktrees/graphql-stack-tests` has a concrete implementation that narrows an interface's result type. These declarations show the relevant fields.
 
@@ -111,9 +111,7 @@ interface Actor implements Named { friend: Named }
 type User implements Actor & Named { id: ID! friend: User! }
 ```
 
-For a user, `Actor.friend` and `User.friend` read and write the same `friend` cell. If the concrete request writes only an ID, the interface reader lacks the type needed to select the `Named` variant. If the interface request writes a tagged link, the concrete reader expects the wrong value.
-
-The proposal needs owner approval to change the stored value of every non-null concrete object link from an ID to the same [`StoreLink` as upstream](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/libs/isograph-react/src/core/IsographEnvironment.ts#L122-L125). This costs one object and a type reference per link, including list items. `mapLinks` and `itemsOf` then handle only `StoreLink` at non-null leaves. A concrete writer already knows the type from the schema. A concrete reader passes `__link` to the object conversion. The interface reader uses both properties, then applies its own nullable layers. The store keys, nulls, list order and values visible to the app stay the same.
+For a user, `Actor.friend` and `User.friend` read the same [stored link](../graphql-plugin-plan.md#shared-store). The concrete reader uses `__link` to construct the user. The interface reader also uses `__typename` to choose the variant of `Named`. Each reader applies its own nullability conversion.
 
 ## Checks and Pets
 

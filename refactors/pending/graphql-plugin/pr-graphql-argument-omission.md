@@ -20,7 +20,7 @@ The fixture server returns `"10"`. The reader gets that string inside `Async.Rea
 
 ## Conversion
 
-[Upstream](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/libs/isograph-react/src/core/makeNetworkRequest.ts#L209-L213) passes the app's variables directly to the network. Here the compiler generates a conversion from the declared GraphQL type because iso uses tagged options. The [request generator](../../../crates/graphql_plugin/src/request.rs) retains one converter per variable and the original indices.
+[Upstream](https://github.com/isographlabs/isograph/blob/90af7d793e363b34d05613ae717c0d72cb8a1644/libs/isograph-react/src/core/makeNetworkRequest.ts#L212-L217) passes the app's variables directly to the network. Here the compiler generates a conversion from the declared GraphQL type because iso uses tagged options. The [request generator](../../../crates/graphql_plugin/src/request.rs) retains one converter per variable and the original indices.
 
 ```ts
 type ConvertInput = (value: unknown) => unknown;
@@ -30,7 +30,7 @@ declare const inputList: (convert: ConvertInput) => ConvertInput;
 
 - [inputOption](../../../crates/graphql_plugin/src/inputOption.ts) returns `undefined` for `Option.None`. For `Option.Some` it converts the payload.
 - [inputList](../../../crates/graphql_plugin/src/inputList.ts) maps each item with `item => convert(item) ?? null`. This keeps the position of a missing item at any depth. For `[[Int]]`, a present list with a missing inner list and a present list containing a missing number becomes `[null, [null]]`.
-- [sendRequest](../../../crates/graphql_plugin/src/fetch.ts) converts each variable once and writes the key `v${index}` only when the result differs from `undefined`. A node request still includes `id`. The writer and [cellOf](../../../crates/graphql_plugin/src/cellOf.ts) still use the original iso arguments for store keys.
+- [sendRequest](../../../crates/graphql_plugin/src/fetch.ts) converts each variable once and writes the key `v${index}` only when the result differs from `undefined`. A node request still includes `id`. This PR changes only network variables. The [store port](../graphql-plugin-plan.md#graphql-adapter) switches both the writer and the reader to keys computed from the resolved arguments.
 
 ## Pets and verification
 
