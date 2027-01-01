@@ -8,6 +8,8 @@ not behavior-preserving
 
 [Upstream](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/crates/isograph_cli/src/main.rs#L64-L76) loads one config for the language server. The root of this repository has no config. The [presidents](../../../demos/presidents/isograph.config.json) and [pets](../../../demos/pets/isograph.config.json) demos have different plugins. Each needs its own daemon and database.
 
+The [in-process server](../multiple-configs.md#what-the-editor-receives) can store only files with a path relative to its working directory. Routing a non-file URI or a file on another Windows drive to that server leaves the buffer unavailable for highlighting and formatting.
+
 ## Example
 
 The editor opens `app/src/Card.ts` and `admin/src/Card.ts`. Both files contain the same field.

@@ -19,7 +19,9 @@ Automatic lookup skips non-file URIs and files inside `node_modules`, where star
 
 ## What the editor receives
 
-The [server in the proxy process](../../crates/isograph_cli/src/daemon.rs#L186-L220) answers `initialize` and `shutdown`. It has no source files, starts no watcher and writes nothing. For a file without a config, it provides syntax highlighting, folding, document highlights and formatting, including formatting on save. Markdown also gets syntax errors in [iso blocks](../../docs-website/docs/match.md#L7). Hover and completion use built-ins, directives and declarations in the same literal. Definition, references and rename return no result.
+The [server in the proxy process](../../crates/isograph_cli/src/daemon.rs#L186-L220) answers `initialize` and `shutdown`. It has no source files, starts no watcher and writes nothing. When a file has no config, the server provides syntax highlighting, folding, document highlights and formatting, including formatting on save. Markdown also gets syntax errors in [iso blocks](../../docs-website/docs/match.md#L7). Hover and completion use built-ins, directives and declarations in the same literal. Definition, references and rename return no result.
+
+The [in-process server](../../crates/isograph_cli/src/adapter.rs#L368-L379) stores each open buffer by its path relative to the working directory. A non-file URI has no file path. On Windows, a file on [another drive](../../crates/common_lang_types/src/paths.rs#L56-L69) has no relative path. The proxy can send either document to the in-process server, but that server cannot provide highlighting or formatting for it.
 
 When the first file of a project opens, the proxy connects to the daemon for the canonical config path or starts one if none is running. While a daemon starts, messages for that project wait in order and other projects continue to answer. If the daemon reports different capabilities from the ones the editor received at initialization, the proxy shows the restart command for that config.
 
