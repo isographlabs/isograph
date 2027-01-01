@@ -69,12 +69,35 @@ struct InitializedServer {
     capabilities: serde_json::Value,
 }
 
-fn capabilities_changed(config: &ConfigPath) -> Message;
+pub(crate) enum ProxyEffect {
+    WriteEditor(Outgoing),
+    WriteDaemon(Outgoing),
+    FinishDaemon(Vec<u8>),
+    Reconnect,
+    CapabilitiesChanged(ConfigPath),
+    Report(ProxyError),
+    Exit(ExitCode),
+}
+
+fn capabilities_changed(executable: &str, config: &ConfigPath) -> Message;
 ```
 
 `daemon_closed` uses the stored parameters to initialize the replacement daemon. Only while `Connection::Replaying` holds the waiting frames does `from_daemon` treat the response to `proxy_initialize_id()` as private. An editor request with that string as its ID gets its response as usual.
 
-For a successful private response, `from_daemon` compares the two `result.capabilities` values by JSON equality. A difference produces one `WriteEditor` with the `window/showMessage` notification from `capabilities_changed` at level `Warning`. The command uses [executable_name](../../../crates/isograph_cli/src/lib.rs#L87) and the path of this connection. `finish_replay` follows in either case. The editor's capabilities stay in `InitializedServer` for the next comparison.
+For a successful private response, `from_daemon` compares the two `result.capabilities` values by JSON equality. A difference produces one `CapabilitiesChanged` effect with the path of this connection. In `lsp_stdio.rs`, `perform` reads [executable_name](../../../crates/isograph_cli/src/lib.rs#L87), passes the name and path to `capabilities_changed` and writes the resulting `window/showMessage` notification at level `Warning` to the editor. `finish_replay` follows a successful response whether the capabilities changed or stayed the same. The capabilities that the editor received stay in `InitializedServer` for the next comparison.
+
+A private error response leaves [the daemon waiting for another initialization request](../../../crates/isograph_cli/src/lsp_socket.rs#L300-L333). In [lsp_without_daemon.rs](../../../crates/isograph_cli/src/lsp_without_daemon.rs), `NoDaemon` carries the error message.
+
+```rust
+pub(crate) enum NoDaemon {
+    NotConnected(LspError),
+    NotRunning(DaemonNotRunning),
+    CrashedRepeatedly,
+    Initialize(String),
+}
+```
+
+`from_daemon` passes `NoDaemon::Initialize(error.message)` to `give_up`. The proxy reports the message and exits with `ExitCode::FAILURE`. It sends neither `initialized` nor the waiting frames to the daemon.
 
 ## Example and checks
 
@@ -84,7 +107,7 @@ The editor receives `["keyword", "type"]` as `semanticTokensProvider.legend.toke
 The Isograph daemon advertised different editor capabilities. Run `isograph restart --config /projects/app/isograph.config.json`, then restart the language server.
 ```
 
-The test of `handle` checks that sequence. Changing only `serverInfo` produces no warning. The existing proxy tests supply a test config to `ProxyState::new` and a `capabilities` object in `initialized_by_daemon`. Neither demo controls the server capabilities.
+The test of `handle` checks that sequence. Changing only `serverInfo` produces no warning. An error response to the private request produces the failure effects and no write to the daemon. The existing proxy tests supply a test config to `ProxyState::new` and a `capabilities` object in `initialized_by_daemon`. Neither demo controls the server capabilities.
 
 ```sh
 cargo test -p isograph_cli --lib lsp_proxy
