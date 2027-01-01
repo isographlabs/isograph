@@ -2,9 +2,9 @@
 
 These proposed screens extend [the GitHub demo](./github-demo.md) from issue triage through debugging, release and deployment. The example follows a fictional report that a search page shows old results when the user switches filters. The linked reports describe individual experiences with GitHub. They do not establish how often a problem occurs.
 
-The questions beside each feature use the [Show how Isograph works switch](./github-demo.md#the-small-explanations-beside-the-feature). The source links below show existing examples of the mechanisms.
+The [upstream demo](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/demos/github-demo/src/isograph-components/GithubDemo.tsx#L8-L42) holds its current route in React state. A maintainer needs to share the exact failing run, source line or release comparison with another person. Each screen gets a URL for its public navigation state. Back restores the previous selection, scroll position and keyboard focus. Private notes, unsent comments and credentials stay out of URLs.
 
-When the user turns on `Explain Isograph`, the questions below appear beside the controls they explain. Each opens the relevant component, generated TypeScript and data selection at the deployed demo revision. Turning explanations off removes the prompts and panel without changing the current task. The links here point to existing examples of the mechanisms.
+The questions beside each feature use the [Show how Isograph works switch](./github-demo.md#the-small-explanations-beside-the-feature). The source links below show existing examples of the mechanisms.
 
 ## Which report should I investigate next?
 
