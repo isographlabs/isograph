@@ -316,6 +316,12 @@ If your pet was a superhero
 - ``The names of the fields `Root.Viewer` and `Root.viewer` differ only in case. The earlier definition is in the plugin `graphql`.`` Rename the field of the project here too.
 - ``The global `graphqlStore` has the type `GraphQLStore` in `Root.pet` and the type `String` in `Root.Page`.`` The project declares a global named `graphqlStore`. It needs another name.
 
+### In a query
+
+The plugin checks the queries of a top-level `fn` only if the `fn` and the fields that it reaches have no other error.
+
+- ``A query is infinitely large, because the selection set of `Pet.potentialBestFriends` contains itself.`` A component on a pet selects itself on the friends of this pet, as in `field Pet.PetCard { name, potentialBestFriends { PetCard } }`. The error is at the name `potentialBestFriends` in the schema, and it does not say which component selects itself. If the cycle has several links, the message contains the first one that the query would contain inside itself. It is also an error if the data ends, for example because the pet has no friends. Put a nested `fn` around the inner selection, as in `potentialBestFriends { id, loadCard: fn() => PetCard }`. Each call then loads one more level.
+
 ## What does not work yet
 
 The compiler reports only the first group of these limits. The second group leaves a component suspended, and the third one affects requests.
@@ -338,7 +344,6 @@ In these cases, no query contains a field that the page reads. The compiler repo
 - A field that the project declares leads to an object of the schema, as `field Root.favoritePet to Pet` does. No query contains the fields that the page selects on this pet. A nested `fn` on the object does send a query for its own fields.
 - A nested `fn` is on an object whose type does not implement `Node`, or the query type does not have a field `node` [that the plugin can use](#nested-fn). Without `Node`, select the fields directly.
 - A nested `fn` is around `when`, as in `pet(id) { loadDetails: fn() => when Some { PetDetails } }`. Put it inside: `pet(id) { when Some { loadDetails: fn() => PetDetails } }`.
-- A component selects itself on another object, for example if `PetCard` selects `potentialBestFriends { PetCard }`. The query ends where the same selection set would be inside itself. With a nested `fn`, as in `potentialBestFriends { id, loadCard: fn() => PetCard }`, each call loads one more level.
 - The response of another request changes which object a field leads to, or adds an object to a list, and does not contain the fields that the page on the screen reads from this object. The missing fields arrive only with a later request that contains them.
 
 ### Requests

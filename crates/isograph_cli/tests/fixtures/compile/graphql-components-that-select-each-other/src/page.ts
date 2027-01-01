@@ -1,5 +1,5 @@
-// `OwnerCard` selects `PetCard` and `PetCard` selects `OwnerCard`. The query
-// ends where `PetCard` would be inside of itself.
+// `OwnerCard` selects `PetCard` and `PetCard` selects `OwnerCard`, so no query
+// can contain all the fields that they need.
 export const PetCard = iso(`
   field Pet.PetCard {
     name

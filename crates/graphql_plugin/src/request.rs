@@ -1,10 +1,14 @@
 use std::collections::BTreeMap;
 
-use common_lang_types::{DiagnosticResult, EntityName, SelectableName, VariableName};
+use common_lang_types::{
+    DefinitionLocation, Diagnostic, DiagnosticResult, EntityName, Location, SelectableName,
+    TextSource, VariableName,
+};
 use iso_types::ROOT;
 use isograph_compiler::{
     ArgumentValue, ClientId, CompilationProfile, ExecutionPlanStep, FieldOwner, IsographDb,
     LoadablePlanKey, LocalOrGlobal, PlanIndex, PlanStep, PluginFile, ReachedPlan, reached_plans,
+    selectable_definition_locations, written_field_name,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::{ErrClone, Postfix};
@@ -196,6 +200,7 @@ pub(crate) fn request<TProfile: CompilationProfile<HostLanguage = TypeScriptHost
         config,
         plans,
         path: Vec::new(),
+        links: Vec::new(),
         variables: Vec::new(),
     };
     let mut selections = Selections::default();
@@ -235,6 +240,7 @@ struct RequestBuilder<'a, TProfile: CompilationProfile> {
     config: &'a GraphQLConfig,
     plans: &'a [ReachedPlan],
     path: Vec<&'a LoadablePlanKey>,
+    links: Vec<&'a LoadablePlanKey>,
     variables: Vec<RequestVariable>,
 }
 
@@ -307,7 +313,28 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
                 })
             });
         if let (Some(link), Some(nested)) = (selected, nested) {
+            let plan = self.plans[nested.0].key.reference();
+            if self.links.contains(&plan) {
+                let field = written_field_name(self.db, self.client, step.field);
+                let message = format!(
+                    "A query is infinitely large, because the selection set of `{field}` contains itself."
+                );
+                let location = selectable_definition_locations(self.db, self.client, step.field)
+                    .next()
+                    .map(|DefinitionLocation { path, span }| {
+                        let source = TextSource {
+                            relative_path_to_source_file: path,
+                            span: None,
+                        };
+                        Location::new(source, span.0)
+                    });
+                return Diagnostic::new(message, location).wrap_err();
+            }
+            self.links.push(plan);
+            let path = std::mem::take(&mut self.path);
             self.select(link.object, nested, &mut link.selections)?;
+            self.path = path;
+            self.links.pop();
         }
         ().wrap_ok()
     }

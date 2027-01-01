@@ -109,6 +109,7 @@ export const request = sendRequest(
 
 - The step always sends its request. It does not read the store first, and two steps do not share a request.
 - Each link in the text has `id`, because the store needs it for the key.
+- If a component contains itself through a link, such as `field Person.Tree { name, friend { Tree } }`, the query would be infinitely large, and `additions` returns the error ``A query is infinitely large, because the selection set of `Person.friend` contains itself.`` at the name `friend` in the schema. The error does not say which component has to change. It is also an error if the data ends, such as a person whose `friend` is `null`. A nested `fn` in the cycle starts another request, so `friend { load: fn() => Tree }` is no error.
 - Each argument in the text is a variable, also when the author wrote a constant. One value that the schema wants as `ID!` in one place and as `String!` in another is two variables.
 - A field that is selected twice with the same arguments is in the text once. A field with arguments has an alias made of its variables, so the same field can be in the text with other arguments.
 - An `Option` in the variables is sent as its value or as `null`.
@@ -176,12 +177,11 @@ A page waits forever for a field of the schema that no request contains. The com
 - A field that is not from the plugin leads to an object of the schema. No query contains the fields of that object, also if the field is selected inside a query. Only a nested `fn` on that object requests the fields that it constructs.
 - A nested `fn` is on an object whose type does not implement `Node`, or the query type has no field `node` for which the query `node(id: $id)` is valid. The nested `fn` sends no request for the object.
 - A nested `fn` is around the `when` of a link that can be `null`, as in `vicePresident(id) { load: fn() => when Some { homeState } }`. This nested `fn` is on the `Option` and not on the object, and sends no request. In `vicePresident(id) { when Some { load: fn() => homeState } }`, the nested `fn` is on the object and sends one.
-- A component contains itself through a link, such as `field Person.Tree { name, friend { Tree } }`. The query covers one level: it has the fields of the person, and only the ID of the friend.
 - Another request changes a link to an object, or adds an object to a list, without the fields that a mounted page reads from that object.
 
 These parts do not exist either:
 
-- An end for objects that lead back to themselves. If the store has a person whose `friend` is the same person, the runtime constructs `Tree` again and again, and the page throws a `RangeError`.
+- An end for objects that lead back to themselves through a field that is not from the plugin. In `field Person.Tree { name, neighbor { Tree } }`, if the function of `neighbor` returns the same person, the runtime constructs `Tree` again and again, until the call of the `fn` throws a `RangeError`.
 - Fields whose type is an object without an ID, a union, an interface, an enum, a custom scalar, or a list of objects that can be `null` or contain `null`.
 - Garbage collection of the store.
 - Mutations and subscriptions.
