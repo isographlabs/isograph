@@ -54,19 +54,11 @@ impl HostLanguage for TestHostLanguage {
                 .wrap_some()
             })
             .collect();
-        (literals, Vec::new())
-    }
-
-    fn extract_iso_literals_for_formatting(
-        path: &Path,
-        contents: &str,
-    ) -> Result<Vec<crate::FileSpan>, Diagnostic<crate::FileSpan>> {
-        Self::extract_iso_literals_from_text(path, contents)
-            .0
-            .iter()
-            .map(IsoLiteralExtraction::span)
-            .collect::<Vec<_>>()
-            .wrap_ok()
+        ExtractedIsoLiterals {
+            literals,
+            syntax_error: None,
+            errors: Vec::new(),
+        }
     }
 
     fn should_include_source_file(_relative_path: &Path) -> IncludeFile {

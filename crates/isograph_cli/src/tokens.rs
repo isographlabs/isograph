@@ -48,7 +48,7 @@ fn print_tokens<THostLanguage: HostLanguage>(
 }
 
 fn tokens<THostLanguage: HostLanguage>(path: &Path, text: &str) -> Vec<Token> {
-    let ((literals, _), comments) = match IsoSourceKind::of_path(path) {
+    let (extracted, comments) = match IsoSourceKind::of_path(path) {
         IsoSourceKind::Embedded => (
             THostLanguage::extract_iso_literals_from_text(path, text),
             Vec::new(),
@@ -60,7 +60,8 @@ fn tokens<THostLanguage: HostLanguage>(path: &Path, text: &str) -> Vec<Token> {
     };
     let index = LineIndex::new(text);
     let utf16_offset = |offset| index.utf16_len(FileSpan(Span::new(0, offset)));
-    let mut tokens = literals
+    let mut tokens = extracted
+        .literals
         .iter()
         .flat_map(|extraction| {
             parse_iso_literal(extraction.literal.iso_literal_text.as_str())

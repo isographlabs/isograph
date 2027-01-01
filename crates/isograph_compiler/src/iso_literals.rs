@@ -61,7 +61,11 @@ pub fn standalone_iso_literals<THostLanguage: HostLanguage>(
             errors.extend(standalone_comment_error(comment));
         }
     });
-    (literals, errors)
+    ExtractedIsoLiterals {
+        literals,
+        syntax_error: None,
+        errors,
+    }
 }
 
 #[memo]
@@ -76,21 +80,10 @@ pub fn editable_calls<TProfile: CompilationProfile>(
     ) {
         return Vec::new().wrap_some();
     }
-    let file = Path::new(path.lookup());
-    match IsoSourceKind::of_path(file) {
-        IsoSourceKind::Standalone => extract_iso_literals(db, client, path)
-            .as_ref()?
-            .0
-            .iter()
-            .map(IsoLiteralExtraction::span)
-            .collect::<Vec<_>>()
-            .wrap_some(),
-        IsoSourceKind::Embedded => TProfile::HostLanguage::extract_iso_literals_for_formatting(
-            file,
-            file_contents(db, client, path).as_deref()?,
-        )
-        .ok(),
-    }
+    extract_iso_literals(db, client, path)
+        .as_ref()?
+        .editable_spans()
+        .ok()
 }
 
 fn standalone_comment_error(comment: WithSpan<Comment>) -> Option<Diagnostic<FileSpan>> {
@@ -110,7 +103,7 @@ pub fn iso_literals_in_file<TProfile: CompilationProfile>(
 ) -> Option<Vec<IsoLiteral<LiteralContextOf<TProfile>>>> {
     extract_iso_literals(db, client, path)
         .as_ref()?
-        .0
+        .literals
         .iter()
         .map(|extraction| extraction.literal.clone())
         .collect::<Vec<_>>()
@@ -126,7 +119,7 @@ pub fn iso_literal_starts_in_file<TProfile: CompilationProfile>(
 ) -> Option<Vec<IsoLiteralStartIndex>> {
     extract_iso_literals(db, client, path)
         .as_ref()?
-        .0
+        .literals
         .iter()
         .map(|extraction| extraction.iso_literal_start_index)
         .collect::<Vec<_>>()
@@ -139,8 +132,14 @@ pub(crate) fn errors_around_iso_literals_in_file<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<Vec<Diagnostic<FileSpan>>> {
-    let (_, errors) = extract_iso_literals(db, client, path).as_ref()?;
-    errors.clone().wrap_some()
+    let extracted = extract_iso_literals(db, client, path).as_ref()?;
+    extracted
+        .syntax_error
+        .iter()
+        .chain(extracted.errors.as_slice())
+        .cloned()
+        .collect::<Vec<_>>()
+        .wrap_some()
 }
 
 #[memo]
@@ -170,8 +169,9 @@ pub fn iso_literal_parse_errors_in_file<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<Vec<Diagnostic<FileSpan>>> {
-    let (extractions, _) = extract_iso_literals(db, client, path).as_ref()?;
-    extractions
+    extract_iso_literals(db, client, path)
+        .as_ref()?
+        .literals
         .iter()
         .flat_map(|extraction| {
             let start = extraction.iso_literal_start_index;
@@ -190,8 +190,9 @@ pub fn iso_literal_host_errors_in_file<TProfile: CompilationProfile>(
     client: ClientId,
     path: RelativePathToSourceFile,
 ) -> Option<Vec<Diagnostic<FileSpan>>> {
-    let (extractions, _) = extract_iso_literals(db, client, path).as_ref()?;
-    extractions
+    extract_iso_literals(db, client, path)
+        .as_ref()?
+        .literals
         .iter()
         .flat_map(|extraction| {
             let start = extraction.iso_literal_start_index;

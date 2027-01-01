@@ -822,17 +822,11 @@ mod tests {
             _path: &Path,
             _contents: &str,
         ) -> ExtractedIsoLiterals<Self> {
-            (Vec::new(), Vec::new())
-        }
-
-        fn extract_iso_literals_for_formatting(
-            _path: &Path,
-            _contents: &str,
-        ) -> Result<
-            Vec<isograph_compiler::FileSpan>,
-            common_lang_types::Diagnostic<isograph_compiler::FileSpan>,
-        > {
-            Vec::new().wrap_ok()
+            ExtractedIsoLiterals {
+                literals: Vec::new(),
+                syntax_error: None,
+                errors: Vec::new(),
+            }
         }
 
         fn literal_errors(

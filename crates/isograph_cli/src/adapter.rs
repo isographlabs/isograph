@@ -525,8 +525,7 @@ fn format_iso_literals<TProfile: CompilationProfile>(
     path: RelativePathToSourceFile,
 ) -> Option<Vec<lsp_types::TextEdit>> {
     let contents = isograph_compiler::file_contents(db, client, path).as_deref()?;
-    let file = Path::new(path.lookup());
-    let kind = IsoSourceKind::of_path(file);
+    let kind = IsoSourceKind::of_path(Path::new(path.lookup()));
     let mut parse = crate::format::parse_for_formatting(
         |text| isograph_compiler::parsed_iso_literal(db, text.to_owned()),
         |_, _| {},
@@ -544,8 +543,7 @@ fn format_iso_literals<TProfile: CompilationProfile>(
         });
     }
     let language = isograph_compiler::document_language(db, client, path).dereference();
-    let ranges =
-        isograph_lsp::formatting_iso_literals::<TProfile::HostLanguage>(language, file, contents)?;
+    let ranges = isograph_lsp::formatting_iso_literals(db, client, path)?;
     let mut formatted =
         crate::format::format_literals(contents, ranges, &mut parse).collect::<Vec<_>>();
     if language == DocumentLanguage::Markdown {

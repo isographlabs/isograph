@@ -70,8 +70,8 @@ fn declarations<TProfile: CompilationProfile>(
     let file = config.first().expect("the test writes a file").as_path();
     let path = plugin_file(db, file);
     let text = file_contents(db, client, path).clone().unwrap_or_default();
-    let (literals, _) = TypeScriptHostLanguage::extract_iso_literals_from_text(file, text.as_str());
-    let literals = literals.into_iter().map(|literal| Declaration {
+    let extracted = TypeScriptHostLanguage::extract_iso_literals_from_text(file, text.as_str());
+    let literals = extracted.literals.into_iter().map(|literal| Declaration {
         parsed: parse_iso_literal(literal.literal.iso_literal_text.as_str()),
         literal,
     });

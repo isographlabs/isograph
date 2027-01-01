@@ -121,9 +121,14 @@ fn format_file<TProfile: CompilationProfile>(
         let parse = parse_for_formatting(parse_iso_literal, report);
         return format_standalone(contents, parse);
     }
-    let ranges = TProfile::HostLanguage::extract_iso_literals_for_formatting(path, contents)
-        .inspect_err(|error| report(error.location, error.message.lookup()))
-        .ok()?;
+    let extracted = TProfile::HostLanguage::extract_iso_literals_from_text(path, contents);
+    let ranges = match extracted.editable_spans() {
+        Ok(ranges) => ranges,
+        Err(error) => {
+            report(error.location, error.message.lookup());
+            return None;
+        }
+    };
     let mut out = String::new();
     let mut cursor = 0;
     let parse = parse_for_formatting(parse_iso_literal, report);

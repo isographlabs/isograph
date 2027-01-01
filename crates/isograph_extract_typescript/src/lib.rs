@@ -39,32 +39,22 @@ impl HostLanguage for TypeScriptHostLanguage {
                 },
             });
         };
-        let parsed = formatting::visit_iso_calls(path, contents, |call| match call {
+        let syntax_error = formatting::visit_iso_calls(path, contents, |call| match call {
             Ok((span, context)) => collect(span, context),
             Err(error) => errors.push(error),
-        });
-        if let Err(error) = parsed {
-            errors.push(error);
+        })
+        .err();
+        if syntax_error.is_some() {
             formatting::recover_iso_calls(path, contents, |span| {
                 collect(span, TypeScriptLiteralContext::Unknown);
             });
         }
         literals.sort_unstable_by_key(|literal| literal.iso_literal_start_index.0);
-        (literals, errors)
-    }
-
-    fn extract_iso_literals_for_formatting(
-        path: &Path,
-        contents: &str,
-    ) -> Result<Vec<FileSpan>, Diagnostic<FileSpan>> {
-        let mut spans = Vec::new();
-        formatting::visit_iso_calls(path, contents, |call| {
-            if let Ok((span, _)) = call {
-                spans.push(span);
-            }
-        })?;
-        spans.sort_unstable_by_key(|span| span.0.start);
-        spans.wrap_ok()
+        ExtractedIsoLiterals {
+            literals,
+            syntax_error,
+            errors,
+        }
     }
 
     fn generate_artifacts<TProfile: CompilationProfile<HostLanguage = Self>>(
@@ -189,12 +179,14 @@ mod tests {
     use super::{TypeScriptHostLanguage, TypeScriptLiteralContext};
 
     fn extract(source: &str) -> Vec<IsoLiteralExtraction<TypeScriptLiteralContext>> {
-        TypeScriptHostLanguage::extract_iso_literals_from_text(Path::new("source.ts"), source).0
+        TypeScriptHostLanguage::extract_iso_literals_from_text(Path::new("source.ts"), source)
+            .literals
     }
 
     fn editable(source: &str) -> Vec<FileSpan> {
-        TypeScriptHostLanguage::extract_iso_literals_for_formatting(Path::new("source.ts"), source)
-            .expect("the fixture is valid TypeScript")
+        TypeScriptHostLanguage::extract_iso_literals_from_text(Path::new("source.ts"), source)
+            .editable_spans()
+            .expect("the source has no syntax error")
     }
 
     fn interned_export(name: &str) -> TypeScriptLiteralContext {
@@ -215,18 +207,21 @@ mod tests {
         ))
         .expect("the fixture is a list of examples");
         for example in examples {
-            let (literals, errors) = TypeScriptHostLanguage::extract_iso_literals_from_text(
+            let extracted = TypeScriptHostLanguage::extract_iso_literals_from_text(
                 Path::new("source.ts"),
                 example.source.as_str(),
             );
             assert_eq!(
                 (
-                    literals
+                    extracted
+                        .literals
                         .into_iter()
                         .map(|literal| literal.literal.iso_literal_text)
                         .collect::<Vec<_>>(),
-                    errors
+                    extracted
+                        .syntax_error
                         .iter()
+                        .chain(extracted.errors.as_slice())
                         .map(|error| error.message.to_string())
                         .collect::<Vec<_>>(),
                 ),
@@ -450,9 +445,10 @@ mod tests {
         assert!(!parses("source.ts", source));
     }
 
-    /// Extraction recovers from a syntax error, and formatting does not.
     fn parses(path: &str, source: &str) -> bool {
-        TypeScriptHostLanguage::extract_iso_literals_for_formatting(Path::new(path), source).is_ok()
+        TypeScriptHostLanguage::extract_iso_literals_from_text(Path::new(path), source)
+            .syntax_error
+            .is_none()
     }
 
     #[test]
@@ -471,10 +467,11 @@ mod tests {
 
     #[test]
     fn a_panic_on_a_jsx_name_with_a_namespace_and_a_member_keeps_the_literal() {
-        let (literals, _) = TypeScriptHostLanguage::extract_iso_literals_from_text(
+        let literals = TypeScriptHostLanguage::extract_iso_literals_from_text(
             Path::new("source.tsx"),
             "<svg:rect.x />;\niso(`entity After`);",
-        );
+        )
+        .literals;
         assert_eq!(literals.len(), 1);
         assert_eq!(literals[0].literal.iso_literal_text, "entity After");
     }
@@ -1018,11 +1015,12 @@ iso(`fn() => HomeRoute`)";
         ] {
             let (_db, _path, literal, parsed) = one_literal(source);
             assert_eq!(literal.iso_literal_text, "field Pet.name", "{source}");
-            let (_, errors) = TypeScriptHostLanguage::extract_iso_literals_from_text(
+            let extracted = TypeScriptHostLanguage::extract_iso_literals_from_text(
                 std::path::Path::new("source.ts"),
                 source,
             );
-            assert_eq!(errors.len(), 1, "{source}");
+            assert!(extracted.syntax_error.is_some(), "{source}");
+            assert_eq!(extracted.errors, Vec::new(), "{source}");
             assert_eq!(
                 TypeScriptHostLanguage::literal_errors(&literal, &parsed),
                 Vec::new(),
@@ -1033,37 +1031,37 @@ iso(`fn() => HomeRoute`)";
 
     #[test]
     fn a_comparison_with_iso_in_a_statement_with_a_syntax_error_has_no_literal() {
-        let (literals, _) = TypeScriptHostLanguage::extract_iso_literals_from_text(
+        let extracted = TypeScriptHostLanguage::extract_iso_literals_from_text(
             std::path::Path::new("source.ts"),
             "if (iso < 3 && t(`hello`) {",
         );
-        assert_eq!(literals, Vec::new());
+        assert_eq!(extracted.literals, Vec::new());
     }
 
     #[test]
     fn a_syntax_error_is_an_error_of_a_file_with_iso_before_a_backtick() {
-        let errors = |path: &str, source: &str| {
+        let syntax_error = |path: &str, source: &str| {
             TypeScriptHostLanguage::extract_iso_literals_from_text(
                 std::path::Path::new(path),
                 source,
             )
-            .1
+            .syntax_error
         };
-        assert_eq!(errors("source.ts", "/* iso(// a\n`entity X`)()").len(), 1);
+        assert!(syntax_error("source.ts", "/* iso(// a\n`entity X`)()").is_some());
         for other in [
             "/* `entity X`",
             "const iso = ;",
             "type Flow = {| data: string |}; // A shallow comparison of `data`",
         ] {
-            assert_eq!(errors("source.ts", other), Vec::new(), "{other}");
+            assert_eq!(syntax_error("source.ts", other), None, "{other}");
         }
         for declarations in ["source.d.ts", "source.d.mts", "source.d.cts"] {
             assert_eq!(
-                errors(
+                syntax_error(
                     declarations,
                     "/** iso(`entity X`) */ export const x: string;"
                 ),
-                Vec::new(),
+                None,
                 "{declarations}"
             );
         }
@@ -1072,17 +1070,13 @@ iso(`fn() => HomeRoute`)";
     #[test]
     fn the_error_of_a_text_that_makes_swc_panic_is_at_iso() {
         let source = "<svg:rect.x />;\niso(`entity X`)();";
-        let (_, errors) = TypeScriptHostLanguage::extract_iso_literals_from_text(
+        let error = TypeScriptHostLanguage::extract_iso_literals_from_text(
             std::path::Path::new("source.tsx"),
             source,
-        );
-        assert_eq!(
-            errors
-                .iter()
-                .map(|error| &source[error.location.0.as_usize_range()])
-                .collect::<Vec<_>>(),
-            ["iso"]
-        );
+        )
+        .syntax_error
+        .expect("the text does not parse");
+        assert_eq!(&source[error.location.0.as_usize_range()], "iso");
     }
 
     #[test]

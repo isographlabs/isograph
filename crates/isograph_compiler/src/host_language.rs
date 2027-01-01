@@ -5,6 +5,7 @@ use std::path::Path;
 use common_lang_types::{Diagnostic, DiagnosticResult, LoadableText, VariableName};
 use iso_types::IsoType;
 use isograph_parser::ParsedIsoLiteral;
+use prelude::Postfix;
 
 use crate::{
     ArtifactPath, ClientId, EntityNameAndSelectableName, FileSpan, IsoLiteralStartIndex,
@@ -38,10 +39,26 @@ impl<TLiteralContext> IsoLiteralExtraction<TLiteralContext> {
     }
 }
 
-pub type ExtractedIsoLiterals<THostLanguage> = (
-    Vec<IsoLiteralExtraction<<THostLanguage as HostLanguage>::LiteralContext>>,
-    Vec<Diagnostic<FileSpan>>,
-);
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ExtractedIsoLiterals<THostLanguage: HostLanguage> {
+    pub literals: Vec<IsoLiteralExtraction<THostLanguage::LiteralContext>>,
+    pub syntax_error: Option<Diagnostic<FileSpan>>,
+    pub errors: Vec<Diagnostic<FileSpan>>,
+}
+
+impl<THostLanguage: HostLanguage> ExtractedIsoLiterals<THostLanguage> {
+    pub fn editable_spans(&self) -> Result<Vec<FileSpan>, &Diagnostic<FileSpan>> {
+        match self.syntax_error.as_ref() {
+            Some(error) => error.wrap_err(),
+            None => self
+                .literals
+                .iter()
+                .map(IsoLiteralExtraction::span)
+                .collect::<Vec<_>>()
+                .wrap_ok(),
+        }
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IsoLiteral<TLiteralContext> {
@@ -68,13 +85,8 @@ pub trait HostLanguage: Clone + Debug + Eq + Send + Sync + Sized + 'static {
 
     const MARKDOWN_LANGUAGE: &'static str;
 
-    fn extract_iso_literals_from_text(path: &Path, contents: &str) -> ExtractedIsoLiterals<Self>;
-
     /// The literals do not overlap and are in source order.
-    fn extract_iso_literals_for_formatting(
-        path: &Path,
-        contents: &str,
-    ) -> Result<Vec<FileSpan>, Diagnostic<FileSpan>>;
+    fn extract_iso_literals_from_text(path: &Path, contents: &str) -> ExtractedIsoLiterals<Self>;
 
     fn should_include_source_file(relative_path: &Path) -> IncludeFile;
 

@@ -4,8 +4,9 @@ use common_lang_types::{Diagnostic, RelativePathToSourceFile};
 use intern::Lookup;
 use isograph_compiler::{
     ClientId, CompilationProfile, DocumentLanguage, FileSpan, HostLanguage, IsoLiteralStartIndex,
-    IsoSourceKind, IsographDb, LiteralId, LiteralSpan, document_language, file_contents,
-    iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal, standalone_iso_literals,
+    IsoSourceKind, IsographDb, LiteralId, LiteralSpan, document_language, editable_calls,
+    file_contents, iso_literal_starts_in_file, iso_literals_in_file, parsed_iso_literal,
+    standalone_iso_literals,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use isograph_parser::{ParsedIsoLiteral, RecordedToken, standalone_comment_tokens};
@@ -92,8 +93,8 @@ pub(crate) fn markdown_comment_errors<TProfile: CompilationProfile>(
         .flat_map(|block| {
             let range = block.0.as_usize_range();
             let start = IsoLiteralStartIndex(range.start);
-            let (_, errors) = standalone_iso_literals::<TypeScriptHostLanguage>(&contents[range]);
-            errors
+            standalone_iso_literals::<TypeScriptHostLanguage>(&contents[range])
+                .errors
                 .into_iter()
                 .map(move |error| error.map_location(|span| LiteralSpan(span.0).in_file(start)))
         })
@@ -110,24 +111,23 @@ pub fn iso_blocks(contents: &str) -> impl Iterator<Item = FileSpan> {
     })
 }
 
-pub fn formatting_iso_literals<THost: HostLanguage>(
-    language: DocumentLanguage,
-    path: &Path,
-    contents: &str,
+pub fn formatting_iso_literals<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    path: RelativePathToSourceFile,
 ) -> Option<Vec<FileSpan>> {
-    match language {
-        DocumentLanguage::HostLanguage => {
-            THost::extract_iso_literals_for_formatting(path, contents).ok()
-        }
-        DocumentLanguage::Markdown => fenced_code_blocks(contents)
+    match document_language(db, client, path) {
+        DocumentLanguage::HostLanguage => editable_calls(db, client, path).clone(),
+        DocumentLanguage::Markdown => fenced_code_blocks(file_contents(db, client, path).as_ref()?)
             .flat_map(|block| {
                 let spans = match block.language {
                     FencedCodeBlockLanguage::Iso => Vec::new(),
                     FencedCodeBlockLanguage::TypeScript(path) => {
-                        TypeScriptHostLanguage::extract_iso_literals_for_formatting(
+                        TypeScriptHostLanguage::extract_iso_literals_from_text(
                             Path::new(path),
                             block.content,
                         )
+                        .editable_spans()
                         .unwrap_or_default()
                     }
                 };
@@ -226,7 +226,7 @@ fn fenced_code_block_language(info: &str) -> Option<FencedCodeBlockLanguage> {
 
 fn iso_literals_in_block(block: FencedCodeBlock<'_>) -> impl Iterator<Item = DocumentIsoLiteral> {
     let start = block.start;
-    let (literals, _) = match block.language {
+    let extracted = match block.language {
         FencedCodeBlockLanguage::Iso => {
             standalone_iso_literals::<TypeScriptHostLanguage>(block.content)
         }
@@ -234,7 +234,8 @@ fn iso_literals_in_block(block: FencedCodeBlock<'_>) -> impl Iterator<Item = Doc
             TypeScriptHostLanguage::extract_iso_literals_from_text(Path::new(path), block.content)
         }
     };
-    literals
+    extracted
+        .literals
         .into_iter()
         .map(move |extraction| DocumentIsoLiteral {
             iso_literal_text: extraction.literal.iso_literal_text,
