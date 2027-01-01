@@ -67,7 +67,7 @@ test.each([
     name,
     convert: (value: unknown) => value,
   }));
-  const cell = cellOf(
+  const [cell] = cellOf(
     store,
     {
       type: root.__typename,

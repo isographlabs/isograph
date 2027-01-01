@@ -103,7 +103,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         unwraps: [
           cellFunctions,
           enumFunctions('Result.Ok'),
-          enumFunctions('Async.Ready'),
+          enumFunctions('Async.Ready', 'Async.Pending'),
         ],
         payload: {
           kind: 'Object',
@@ -524,7 +524,7 @@ const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
         unwraps: [
           cellFunctions,
           enumFunctions('Result.Ok'),
-          enumFunctions('Async.Ready'),
+          enumFunctions('Async.Ready', 'Async.Pending'),
         ],
         payload: {
           kind: 'Object',
@@ -608,7 +608,7 @@ const getRecordPlan10 = (): NestedPlan => (recordPlan10 ??= {
               unwraps: [
                 cellFunctions,
                 enumFunctions('Result.Ok'),
-                enumFunctions('Async.Ready'),
+                enumFunctions('Async.Ready', 'Async.Pending'),
               ],
               payload: {
                 kind: 'Object',

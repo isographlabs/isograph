@@ -14,8 +14,8 @@ pub use built_in::{
     ARRAY, BOOLEAN, CELL, NUMBER, OPTION, OpaqueBuiltIn, ROOT, SOURCE_POSITION, STRING, UNIT,
 };
 pub use iso_type::{
-    EntityHead, EntityType, FieldType, IsoType, OpaqueType, TypeArgumentCountError, option_type,
-    root_type, source_position_type, string_type, unit_type,
+    EntityHead, EntityType, FieldType, IsoType, OpaqueType, TypeArgumentCountError,
+    infallible_promise_type, option_type, root_type, source_position_type, string_type, unit_type,
 };
 pub use matching::{ParentKey, ParentKeyEntity, ParentKeyKind, common_record, match_parent};
 use matching::{ParentKeyId, parent_key, record_key};

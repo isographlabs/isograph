@@ -1,6 +1,7 @@
 import {
   type CleanupFn,
   type ItemCleanupPair,
+  joinCleanups,
   joinCleanupsOfArray,
 } from '@isograph/disposable-types';
 import { mapCell, type ReadonlyCell } from '@isograph/runtime';
@@ -15,9 +16,12 @@ import type { Convert } from './store';
 export const readLinks =
   <R>(field: GraphQLField, convert: Convert<R>) =>
   ({ self, parameters }: Input) => ({
-    mergedSelectionSet: <C>(construct: (record: R) => ItemCleanupPair<C>) =>
-      constructLatest(
-        cellOf(parameters.graphqlStore, field, self, parameters),
+    mergedSelectionSet: <C>(
+      construct: (record: R) => ItemCleanupPair<C>,
+    ): ItemCleanupPair<ReadonlyCell<Async<Result<ReadonlyArray<C>>>>> => {
+      const stored = cellOf(parameters.graphqlStore, field, self, parameters);
+      const constructedList = constructLatest(
+        stored[0],
         (value): ItemCleanupPair<Async<Result<ReadonlyArray<C>>>> => {
           let cleanup: CleanupFn = () => {};
           const constructed = mapAsyncResult(value, (ids) => {
@@ -29,7 +33,10 @@ export const readLinks =
           });
           return [constructed, cleanup];
         },
-      ),
+      );
+      const [[, constructed], cleanup] = joinCleanups(stored, constructedList);
+      return [constructed, cleanup];
+    },
     readerSelectionSet: <C, T>(
       constructed: ReadonlyCell<Async<Result<ReadonlyArray<C>>>>,
       read: (record: C) => T,

@@ -232,6 +232,46 @@ test('the unwraps before a field put their layers around its value', () => {
   expect(data.age.getUnsafe()).toEqual(ready(3));
 });
 
+const asyncFunctions = enumFunctions('Async.Ready', 'Async.Pending');
+type PendingValue = { readonly value: Promise<null> };
+
+test('the promise of an unwrap resolves when a cell that another unwrap removes changes', async () => {
+  // Cell* Async* { pet { name } }
+  const layers = unwrapped(
+    [cellFunctions, asyncFunctions],
+    object([
+      select('pet', removed(0, 0, object([select('name', removed(0, 1))]))),
+    ]),
+  );
+  const unanswered = { kind: 'Async.Pending', value: new Promise(() => {}) };
+  const pet = createCell<unknown>({ name: unanswered });
+  const data = valueOf(layers, { pet }) as ReadonlyCell<PendingValue>;
+
+  const { value: promise } = data.getUnsafe();
+  pet.set({ name: ready('Mimi') });
+  await promise;
+  expect(data.getUnsafe()).toEqual(ready({ pet: { name: 'Mimi' } }));
+});
+
+test('the promise of an unwrap inside the braces of `Cell*` resolves when the cell changes', async () => {
+  // Cell* { later: Async* { name } }
+  const later = unwrapped(
+    [asyncFunctions],
+    object([select('name', removed(1, 0, removed(0, 0)))]),
+  );
+  const unanswered = { kind: 'Async.Pending', value: new Promise(() => {}) };
+  const name = createCell<unknown>(unanswered);
+  const data = valueOf(
+    unwrapped([cellFunctions], object([select('later', later)])),
+    { later: { name } },
+  ) as ReadonlyCell<{ readonly later: PendingValue }>;
+
+  const { value: promise } = data.getUnsafe().later;
+  name.set(ready('Mimi'));
+  await promise;
+  expect(data.getUnsafe()).toEqual({ later: ready({ name: 'Mimi' }) });
+});
+
 test('the function of the field gets the other keys of the input', () => {
   const input = { data: {}, parameters: { size: 1 } };
   expect(

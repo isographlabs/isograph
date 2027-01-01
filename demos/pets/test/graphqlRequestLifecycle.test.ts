@@ -16,7 +16,7 @@ import { fixtures, loadFn } from './fixture';
 const fixture = 'graphql-several-pages';
 const pet = graphQLRecord('Pet' as TypeName, '1' as DataId);
 const rootKey = 'root' as LinkedParentRecordKey;
-const pending = { kind: 'Async.Pending', value: null };
+const pending = { kind: 'Async.Pending', value: expect.any(Promise) };
 const ok = (value: unknown) => ({
   kind: 'Async.Ready',
   value: { kind: 'Result.Ok', value },

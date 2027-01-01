@@ -9,10 +9,18 @@ use crate::{ClientId, CompilationProfile, IsographDb};
 
 /// `Cell`, or an enum with `@unwrappable`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct LayerType {
+pub enum LayerType {
+    Cell,
+    Enum(EnumLayerType),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EnumLayerType {
     pub entity: EntityName,
-    /// The variant whose payload is the type parameter. `None` for `Cell`.
-    pub variant: Option<VariantName>,
+    /// The variant whose payload is the type parameter.
+    pub variant: VariantName,
+    /// The other variant, if its payload is an `InfalliblePromise<Unit>`.
+    pub promise_variant: Option<VariantName>,
 }
 
 /// Where the removed layers are in one value.

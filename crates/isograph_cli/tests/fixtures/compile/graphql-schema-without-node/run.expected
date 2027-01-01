@@ -30,7 +30,10 @@ Page: {
     value: {
       kind: 'Result.Ok',
       value: {
-        load: { requests: [], value: { kind: 'Async.Pending', value: null } }
+        load: {
+          requests: [],
+          value: { kind: 'Async.Pending', value: Promise { <pending> } }
+        }
       }
     }
   }

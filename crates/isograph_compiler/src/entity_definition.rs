@@ -5,7 +5,8 @@ use common_lang_types::{
 };
 use indexmap::{IndexSet, set::Slice};
 use iso_types::{
-    EntityHead, EntityType, FieldType, IsoType, OpaqueBuiltIn, TypeParameterName, unit_type,
+    EntityHead, EntityType, FieldType, IsoType, OpaqueBuiltIn, TypeParameterName,
+    infallible_promise_type, unit_type,
 };
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
@@ -716,15 +717,34 @@ pub(crate) fn variants_with_type_argument<TProfile: CompilationProfile>(
     client: ClientId,
     entity: EntityName,
 ) -> impl Iterator<Item = VariantName> {
+    parsed_variants(db, client, entity)
+        .filter(move |variant| payload_is_type_parameter(db, client, entity, *variant))
+}
+
+/// The variant with an `InfalliblePromise<Unit>`, such as `Pending` of
+/// `Async<T>`.
+pub(crate) fn variant_with_promise<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+) -> Option<VariantName> {
+    let promise = infallible_promise_type(unit_type());
+    parsed_variants(db, client, entity).find(|variant| {
+        let payload = declared_variant_payload(db, client, entity, *variant);
+        payload.as_ref() == Ok(promise.reference())
+    })
+}
+
+fn parsed_variants<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+) -> impl Iterator<Item = VariantName> {
     let variants = match entity_body(db, client, entity) {
         Some(Ok(ConstructorShape::Enum(variants))) => variants.parsed().wrap_some(),
         _ => None,
     };
-    variants
-        .into_iter()
-        .flat_map(BTreeMap::keys)
-        .copied()
-        .filter(move |variant| payload_is_type_parameter(db, client, entity, *variant))
+    variants.into_iter().flat_map(BTreeMap::keys).copied()
 }
 
 #[memo]

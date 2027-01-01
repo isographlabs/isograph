@@ -8,7 +8,9 @@ No request.
 
 Store: {}
 
-Page: { favoritePet: { name: { kind: 'Async.Pending', value: null } } }
+Page: {
+  favoritePet: { name: { kind: 'Async.Pending', value: Promise { <pending> } } }
+}
 
 ## The second call
 

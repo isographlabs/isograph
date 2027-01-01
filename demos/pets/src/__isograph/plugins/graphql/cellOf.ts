@@ -1,3 +1,4 @@
+import type { CleanupFn, ItemCleanupPair } from '@isograph/disposable-types';
 import {
   getStoreRecordProxy,
   subscribeToAnyChangesToRecord,
@@ -74,12 +75,13 @@ export function cellOf(
   field: GraphQLField,
   id: DataId | null,
   args: GraphQLArgumentValues,
-): StoreCell {
+): ItemCleanupPair<StoreCell> {
   const root = graphQLRecord(field.type, id);
   const target = graphQLFieldKey(field, ({ name, convert }) =>
     convert(args[name]),
   );
   const getUnsafe = () => getStoreRecordProxy(store.store, root)?.[target.key];
+  const cleanups = new Set<CleanupFn>();
   const raw: ReadonlyCell<unknown> = {
     getUnsafe,
     subscribe: (onChange) => {
@@ -95,12 +97,21 @@ export function cellOf(
           store.readerErrors.push(error);
         }
       });
-      return [current, cleanup];
+      cleanups.add(cleanup);
+      return [
+        current,
+        () => {
+          cleanups.delete(cleanup);
+          cleanup();
+        },
+      ];
     },
   };
-  const projected = mapCell(raw, (raw): Async<Result<unknown>> => {
+  const projected = mapCell(raw, (raw, nextChange): Async<Result<unknown>> => {
     if (raw === undefined)
-      return { kind: 'Async.Pending', value: null } as Async<Result<unknown>>;
+      return { kind: 'Async.Pending', value: nextChange() } as Async<
+        Result<unknown>
+      >;
     const value =
       field.link == null
         ? raw
@@ -114,7 +125,10 @@ export function cellOf(
       value: { kind: 'Result.Ok', value },
     } as Async<Result<unknown>>;
   });
-  return { ...projected, store, root, listDepth: field.listDepth, ...target };
+  return [
+    { ...projected, store, root, listDepth: field.listDepth, ...target },
+    () => cleanups.forEach((cleanup) => cleanup()),
+  ];
 }
 
 export function writeCell(cell: StoreCell, value: unknown): void {

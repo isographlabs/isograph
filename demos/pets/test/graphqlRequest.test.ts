@@ -13,7 +13,7 @@ import { inputList } from '../src/__isograph/plugins/graphql/inputList';
 import { inputOption } from '../src/__isograph/plugins/graphql/inputOption';
 import { createGraphQLStore } from '../src/__isograph/plugins/graphql/store';
 
-const pending = { kind: 'Async.Pending', value: null };
+const pending = { kind: 'Async.Pending', value: expect.any(Promise) };
 
 const idArgument = 'id' as ArgumentName;
 const petPage = iso(`fn(id: String) => PetPage(id)`);
@@ -40,9 +40,9 @@ test('a GraphQL request omits an absent variable and keeps the next index', () =
 
 test('a null node is cached while its missing fields remain pending', async () => {
   const graphqlStore = createGraphQLStore();
-  const name = cellOf(graphqlStore, petName, '1' as DataId, {});
+  const [name] = cellOf(graphqlStore, petName, '1' as DataId, {});
   const nodeField = 'node' as FieldName;
-  const node = cellOf(
+  const [node] = cellOf(
     graphqlStore,
     {
       ...pet,
@@ -115,9 +115,8 @@ test('a GraphQL response that arrives after the cleanup is not written', async (
   );
   cleanup();
   await new Promise((resolve) => setTimeout(resolve));
-  expect(
-    cellOf(graphqlStore, pet, null, { [idArgument]: '1' }).getUnsafe(),
-  ).toEqual(pending);
+  const [cell] = cellOf(graphqlStore, pet, null, { [idArgument]: '1' });
+  expect(cell.getUnsafe()).toEqual(pending);
 });
 
 test('an exception of a reader during the write of a GraphQL response is not caught', async () => {
@@ -131,7 +130,8 @@ test('an exception of a reader during the write of a GraphQL response is not cau
 
   const graphqlStore = createGraphQLStore();
   const exception = new Error();
-  cellOf(graphqlStore, pet, null, { [idArgument]: '1' }).subscribe(() => {
+  const [cell] = cellOf(graphqlStore, pet, null, { [idArgument]: '1' });
+  cell.subscribe(() => {
     throw exception;
   });
   petPage(

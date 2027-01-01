@@ -166,7 +166,8 @@ export const NameAndVisit = iso(`
   //   nextVisit: ReadonlyCell<Result<Async<Option<{ date: string }>>>>;
   // }
   return function NameAndVisitComponent() {
-    const visit = useCell(data.nextVisit).value?.value?.value;
+    const { value } = useCell(data.nextVisit);
+    const visit = value?.kind === 'Async.Ready' ? value.value.value : null;
     return (
       <>
         <h2>{data.name}</h2>
@@ -179,7 +180,7 @@ export const NameAndVisit = iso(`
 
 The key in `data` is the name of the field, as it is without an unwrap. Its value is the value of the field with the unwrapped types around it.
 
-`Pending`, `Err` and `None` have the `value` `null`. A component that shows the same for all three can read the value with `?.`.
+`Err` and `None` have the `value` `null`. A component that shows the same for both can read the value with `?.`. The `value` of `Pending` is a promise, so the component checks its `kind` first.
 
 If a page selects the same field several times, each selection needs an alias. Unwrap `Cell` once after the `=>` and the other types at each selection:
 
@@ -205,8 +206,8 @@ export const Scales = iso(`
   // }>
   return function ScalesComponent() {
     const { makayla, mimi } = useCell(data);
-    const line = (selected: typeof makayla) => {
-      const patient = selected.value?.value?.value;
+    const line = ({ value }: typeof makayla) => {
+      const patient = value?.kind === 'Async.Ready' ? value.value.value : null;
       return patient == null
         ? '…'
         : `${patient.name}: ${patient.lastWeight} kg`;
@@ -430,11 +431,11 @@ export const WeightAndVisit = iso(`
   //     | { kind: 'Option.Some'; value: { date: string } };
   // }>>>
   return function WeightAndVisitComponent() {
-    const health = useCell(data).value?.value;
-    if (health == null) {
+    const health = useCell(data);
+    if (health.kind === 'Result.Err' || health.value.kind === 'Async.Pending') {
       return null;
     }
-    const { lastWeight, nextVisit } = health;
+    const { lastWeight, nextVisit } = health.value.value;
     return (
       <p>
         {lastWeight} kg, next visit:{' '}
@@ -501,10 +502,11 @@ export const MedicalRecord = iso(`
   //   medication: string;
   // }>>>>
   return function MedicalRecordComponent() {
-    const access = useCell(data).value?.value;
-    if (access == null) {
+    const record = useCell(data);
+    if (record.kind === 'Result.Err' || record.value.kind === 'Async.Pending') {
       return null;
     }
+    const access = record.value.value;
     if (access.kind === 'Access.Denied') {
       return <p>{access.value}</p>;
     }
@@ -519,6 +521,8 @@ export const MedicalRecord = iso(`
 ```
 
 If one field is `Access.Denied`, the value is this `Access.Denied` with its text. The enum needs one type parameter and two variants. One variant holds the type parameter, and the other one does not contain it.
+
+If the other variant holds an `InfalliblePromise<Unit>`, as `Pending` of `Async<T>` does, an unwrap of the enum after `Cell*` replaces the promise of the field with one that resolves when the cell gets another value. A component can wait for this promise, whichever of the unwrapped fields changes first.
 
 ## Errors
 

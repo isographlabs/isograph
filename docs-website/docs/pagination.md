@@ -68,6 +68,8 @@ The value of this field is a cell, which holds `Async.Pending` until the request
 import {
   brand,
   createCell,
+  mapCell,
+  type NextChange,
   type PromiseWrapper,
   type ReadonlyCell,
 } from '@isograph/runtime';
@@ -76,17 +78,23 @@ import type { Async, Result } from '../__isograph/types';
 export function loaded<R>(
   wrapper: PromiseWrapper<R>,
 ): ReadonlyCell<Async<Result<R>>> {
-  const cell = createCell(asyncResult(wrapper));
+  const result = createCell(wrapper.result);
   if (wrapper.result == null) {
-    const update = () => cell.set(asyncResult(wrapper));
+    const update = () => result.set(wrapper.result);
     wrapper.promise.then(update, update);
   }
-  return cell;
+  return mapCell(result, asyncResult);
 }
 
-function asyncResult<R>({ result }: PromiseWrapper<R>): Async<Result<R>> {
+function asyncResult<R>(
+  result: PromiseWrapper<R>['result'],
+  nextChange: NextChange,
+): Async<Result<R>> {
   if (result == null) {
-    return brand<Async<Result<R>>>({ kind: 'Async.Pending', value: null });
+    return brand<Async<Result<R>>>({
+      kind: 'Async.Pending',
+      value: nextChange(),
+    });
   }
   return brand<Async<Result<R>>>({
     kind: 'Async.Ready',
@@ -98,6 +106,8 @@ function asyncResult<R>({ result }: PromiseWrapper<R>): Async<Result<R>> {
   });
 }
 ```
+
+`Async.Pending` holds a promise. `mapCell` passes `nextChange` to the function, and `nextChange()` returns a promise that resolves when `result` gets another value. It never rejects.
 
 Isograph constructs the selected fields on the value of the cell, and again on each later value. The component receives a cell of what it selected.
 

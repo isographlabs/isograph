@@ -81,7 +81,7 @@ export function show(
   if (Array.isArray(value)) {
     return value.map((item) => show(item, showFn, key));
   }
-  if (typeof value !== 'object' || value == null) {
+  if (typeof value !== 'object' || value == null || value instanceof Promise) {
     return value;
   }
   if ('getUnsafe' in value) {

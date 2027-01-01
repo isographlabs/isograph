@@ -20,11 +20,7 @@ export const PetDetails = iso(`
     const details = useCell(data.details);
     const checkIns = useCell(data.checkIns);
     const owners = useCell(data.owners);
-    if (
-      details.kind === 'Result.Err' ||
-      checkIns.value?.kind === 'Result.Err' ||
-      owners.value?.kind === 'Result.Err'
-    ) {
+    if (details.kind === 'Result.Err') {
       return <p>The request failed.</p>;
     }
     if (
@@ -33,6 +29,12 @@ export const PetDetails = iso(`
       owners.kind === 'Async.Pending'
     ) {
       return <p>Loading…</p>;
+    }
+    if (
+      checkIns.value.kind === 'Result.Err' ||
+      owners.value.kind === 'Result.Err'
+    ) {
+      return <p>The request failed.</p>;
     }
     const { nicknames, favoritePhrase, root } = details.value.value;
     if (favoritePhrase.kind === 'Async.Pending') {

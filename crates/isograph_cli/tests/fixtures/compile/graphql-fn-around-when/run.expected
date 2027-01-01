@@ -29,7 +29,11 @@ Page: {
     load: {
       requests: [],
       value: {
-        Ok: { Some: { age: { kind: 'Async.Pending', value: null } } }
+        Ok: {
+          Some: {
+            age: { kind: 'Async.Pending', value: Promise { <pending> } }
+          }
+        }
       }
     }
   }

@@ -90,7 +90,7 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
         kind: 'Unwrapped',
         unwraps: [
           cellFunctions,
-          enumFunctions('Async.Ready'),
+          enumFunctions('Async.Ready', 'Async.Pending'),
           enumFunctions('Result.Ok'),
           enumFunctions('Option.Some'),
         ],

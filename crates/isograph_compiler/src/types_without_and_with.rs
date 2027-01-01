@@ -19,7 +19,7 @@ use crate::field_declaration::{
     ReaderSelectionItem, argument_definitions, declared_parent, reader_selection,
     reader_selection_set, reader_unwrapped, reader_with_unwraps,
 };
-use crate::plan_layers::{PlanLayers, UnwrapPosition, UnwrappedLayers, plan_layer};
+use crate::plan_layers::{LayerType, PlanLayers, UnwrapPosition, UnwrappedLayers, plan_layer};
 use crate::selectable_definition::{SelectableFunction, field_function};
 use crate::selectable_for_path::{LiteralRecords, item_record};
 use crate::type_parameter_for_path::{
@@ -252,7 +252,10 @@ fn without_unwrap<TProfile: CompilationProfile>(
     mut layers: UnwrappedLayers,
     index: usize,
 ) -> UnwrappedLayers {
-    let unwrap = layers.unwraps.remove(index).entity;
+    let unwrap = match layers.unwraps.remove(index) {
+        LayerType::Cell => *CELL,
+        LayerType::Enum(layer) => layer.entity,
+    };
     let position = UnwrapPosition {
         unwrapped: 0,
         index,

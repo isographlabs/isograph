@@ -6,7 +6,8 @@ use intern::string_key::Intern;
 use prelude::Postfix;
 
 use crate::{
-    CELL, EntityName, OPTION, ROOT, SOURCE_POSITION, STRING, SelectableKey, TypeParameterName, UNIT,
+    CELL, EntityName, OPTION, OpaqueBuiltIn, ROOT, SOURCE_POSITION, STRING, SelectableKey,
+    TypeParameterName, UNIT,
 };
 
 /// A type everywhere except after `to`, such as the type of a parameter or of a
@@ -304,6 +305,11 @@ pub fn unit_type() -> IsoType {
 
 pub fn string_type() -> IsoType {
     IsoType::Entity(EntityType::new(STRING.intern().to(), Vec::new()))
+}
+
+pub fn infallible_promise_type(value: IsoType) -> IsoType {
+    let name = OpaqueBuiltIn::InfalliblePromise.into_str();
+    IsoType::Entity(EntityType::new(name.intern().to(), value.wrap_vec()))
 }
 
 pub fn option_type(value: IsoType) -> IsoType {

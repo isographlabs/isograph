@@ -1110,7 +1110,7 @@ mod tests {
     };
     use crate::loadable_step::LoadableStep;
     use crate::plan_layers::{
-        LayerType, PlanLayers, RemovedLayer, UnwrapPosition, UnwrappedLayers,
+        EnumLayerType, LayerType, PlanLayers, RemovedLayer, UnwrapPosition, UnwrappedLayers,
     };
     use crate::record_plan_key::RecordPlanKey;
     use crate::schema::loadable_text;
@@ -2194,10 +2194,11 @@ mod tests {
             weight.wrap_some(),
         )]));
         let later = PlanLayers::Unwrapped(UnwrappedLayers {
-            unwraps: LayerType {
+            unwraps: LayerType::Enum(EnumLayerType {
                 entity: "Async".intern().to(),
-                variant: "Ready".intern().to::<VariantName>().wrap_some(),
-            }
+                variant: "Ready".intern().to(),
+                promise_variant: "Pending".intern().to::<VariantName>().wrap_some(),
+            })
             .wrap_vec(),
             payload: object.boxed().wrap_some(),
         });

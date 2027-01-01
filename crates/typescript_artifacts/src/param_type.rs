@@ -4,7 +4,7 @@ use common_lang_types::{Diagnostic, DiagnosticResult, SelectionName, VariableNam
 use intern::Lookup;
 use iso_types::{FieldType, IsoType};
 use isograph_compiler::{
-    ArtifactPath, CELL, ClientId, CompilationProfile, FieldSelf, HostLanguage, IsographDb,
+    ArtifactPath, ClientId, CompilationProfile, FieldSelf, HostLanguage, IsographDb, LayerType,
     NestedSelectionSet, PlanLayers, ReaderArm, ReaderBody, ReaderSelection, ReaderSelectionItem,
     ReaderSelectionSet, SelectableFunction, SelectableKey, SelectedTarget, field_cells_at_outside,
     field_description, field_function, field_has_parameters, field_self, record_id_type,
@@ -126,12 +126,9 @@ fn type_in_unwraps(
     let names = unwrapped
         .unwraps
         .iter()
-        .map(|type_| {
-            if type_.entity == *CELL {
-                imports.runtime_type_identifier(RuntimeTypeName::ReadonlyCell)
-            } else {
-                imports.iso_type_alias(type_.entity)
-            }
+        .map(|type_| match type_ {
+            LayerType::Cell => imports.runtime_type_identifier(RuntimeTypeName::ReadonlyCell),
+            LayerType::Enum(layer) => imports.iso_type_alias(layer.entity),
         })
         .collect::<Result<Vec<_>, _>>()?;
     let type_ = type_inside(unwrapped.payload.as_deref(), imports)?;

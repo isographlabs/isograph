@@ -1,10 +1,10 @@
-import type { nominal } from '@isograph/runtime';
+import type { InfalliblePromise, nominal } from '@isograph/runtime';
 import type { Voice as Voice__entity } from './plugins/test/voice';
 
 export type Async<T> =
   & ({
     readonly kind: 'Async.Pending';
-    readonly value: null;
+    readonly value: InfalliblePromise<null>;
   } | {
     readonly kind: 'Async.Ready';
     readonly value: T;

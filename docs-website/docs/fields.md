@@ -49,7 +49,7 @@ The built-in types are `String`, `Number`, `Boolean`, `Array<T>`, `Cell<T>`, `In
 
 - There is no null. A value that can be missing has the type `Option<T>`, an enum with the variants `Some(T)` and `None`.
 - `Result<T>` is an enum with the variants `Ok(T)` and `Err`, for something that can fail.
-- `Async<T>` is an enum with the variants `Ready(T)` and `Pending`, for a value that can still be loading.
+- `Async<T>` is an enum with the variants `Ready(T)` and `Pending(InfalliblePromise<Unit>)`, for a value that can still be loading. In a field of the type `Cell<Async<T>>`, the promise resolves when the cell gets another value.
 - `InfalliblePromise<T>` is a promise that resolves with a value of the type `T` and never rejects. A promise that can fail is an `InfalliblePromise<Result<T>>`.
 - `Never` is an enum without variants, so it has no values.
 - `Unit` has one value. It is the payload of a variant that declares none, such as `AtHome`.

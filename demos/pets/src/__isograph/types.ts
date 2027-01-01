@@ -1,4 +1,4 @@
-import type { nominal } from '@isograph/runtime';
+import type { InfalliblePromise, nominal } from '@isograph/runtime';
 import type { GraphQLFetch as GraphQLFetch__entity } from './plugins/graphql/fetch';
 import type { GraphQLStore as GraphQLStore__entity } from './plugins/graphql/store';
 
@@ -10,7 +10,7 @@ export type Advertisement = {
 export type Async<T> =
   & ({
     readonly kind: 'Async.Pending';
-    readonly value: null;
+    readonly value: InfalliblePromise<null>;
   } | {
     readonly kind: 'Async.Ready';
     readonly value: T;

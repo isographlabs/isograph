@@ -101,7 +101,8 @@ pub use isograph_database::{
 };
 pub use loadable_step::{CapturedValue, LoadablePlanKey, LoadableStep};
 pub use plan_layers::{
-    LayerType, PlanLayers, PlanVariants, RemovedLayer, UnwrapPosition, UnwrappedLayers,
+    EnumLayerType, LayerType, PlanLayers, PlanVariants, RemovedLayer, UnwrapPosition,
+    UnwrappedLayers,
 };
 pub use plugin::{
     AddedStep, Addition, AnyPlugin, Entity, EntityBody, Enum, ExportOfPlugin, Field,

@@ -35,7 +35,7 @@ Page: {
           loadMore: {
             requests: [],
             value: {
-              age: { kind: 'Async.Pending', value: null },
+              age: { kind: 'Async.Pending', value: Promise { <pending> } },
               name: {
                 kind: 'Async.Ready',
                 value: { kind: 'Result.Ok', value: 'Makayla' }

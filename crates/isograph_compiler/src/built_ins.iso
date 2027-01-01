@@ -3,9 +3,9 @@ entity Array<T> @readonly @provided @description(
 )
 
 enum Async<T> @readonly @unwrappable @description(
-  "A value that can still be loading. It is `Ready` with a value of type `T`, or `Pending`."
+  "A value that can still be loading. It is `Ready` with a value of type `T`, or `Pending` with a promise to wait for."
 ) {
-  Pending
+  Pending(InfalliblePromise<Unit>)
   Ready(T)
 }
 

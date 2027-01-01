@@ -3,6 +3,7 @@ import {
   createCell,
   flatMapCell,
   mapCell,
+  type NextChange,
   type ReadonlyCell,
 } from './cell';
 import type { Reader, SelectionData, SelectionName } from './executionPlan';
@@ -57,7 +58,7 @@ export function readWithoutLayers(layers: Layers, read: Reader): Reader {
 
 function valueWithoutLayers(layers: Layers, value: unknown): unknown {
   return removeFromValue(
-    { layer: noLayer, index: 0, unwrapped: [] },
+    { layer: noLayer, index: 0, unwrapped: [], nextChange: null },
     layers,
     value,
   );
@@ -67,23 +68,18 @@ function valueWithoutLayers(layers: Layers, value: unknown): unknown {
 function valueFromType(
   unwrapped: Unwrapped,
   index: number,
+  nextChange: NextChange | null,
   value: unknown,
 ): unknown {
   const layer = unwrapped.unwraps[index];
   return layer == null
-    ? removeType(unwrapped, index, noLayer, value)
-    : layerOfType(unwrapped, index, layer, value);
-}
-
-function layerOfType<TLayer>(
-  unwrapped: Unwrapped,
-  index: number,
-  layer: LayerFunctions<TLayer>,
-  value: unknown,
-): TLayer {
-  return mapLayer(layer, removeType(unwrapped, index, layer, value), (inside) =>
-    valueFromType(unwrapped, index + 1, inside),
-  );
+    ? removeType(unwrapped, index, noLayer, nextChange, value)
+    : layer.map(
+        removeType(unwrapped, index, layer, nextChange, value),
+        nextChange,
+        (inside, nextChange) =>
+          valueFromType(unwrapped, index + 1, nextChange, inside),
+      );
 }
 
 type Enum = { readonly kind: string; readonly value: unknown };
@@ -94,6 +90,15 @@ type LayerFunctions<TLayer> = {
   readonly collect: (
     layers: ReadonlyArray<TLayer>,
     f: (values: ReadonlyArray<unknown>) => unknown,
+  ) => TLayer;
+  /**
+   * `nextChange` is of the innermost cell around `layer`, and `f` receives the
+   * one of the innermost cell around the value in `layer`.
+   */
+  readonly map: (
+    layer: TLayer,
+    nextChange: NextChange | null,
+    f: (value: unknown, nextChange: NextChange | null) => unknown,
   ) => TLayer;
 };
 
@@ -110,6 +115,7 @@ export const cellFunctions = {
   of: createCell,
   flatMap: flatMapCell,
   collect: (cells, f) => mapCell(collectCells(cells), f),
+  map: (cell, _, f) => mapCell(cell, f),
   // The unwrap of a cell comes before those of the layers inside it.
   traverse: (outer, cell) => outer.of(cell),
 } satisfies UnwrapFunctions<ReadonlyCell<unknown>> as UnwrapFunctions<unknown>;
@@ -118,9 +124,13 @@ const noLayer: LayerFunctions<unknown> = {
   of: (value) => value,
   flatMap: (value, f) => f(value),
   collect: (values, f) => f(values),
+  map: (value, nextChange, f) => f(value, nextChange),
 };
 
-export function enumFunctions(kind: VariantKind): UnwrapFunctions<unknown> {
+export function enumFunctions(
+  kind: VariantKind,
+  promiseKind?: VariantKind,
+): UnwrapFunctions<unknown> {
   return {
     of: (value) => ({ kind, value }),
     flatMap: (layer, f) => (layer.kind === kind ? f(layer.value) : layer),
@@ -129,19 +139,19 @@ export function enumFunctions(kind: VariantKind): UnwrapFunctions<unknown> {
         kind,
         value: f(layers.map(({ value }) => value)),
       },
+    map: (layer, nextChange, f) => {
+      if (layer.kind === kind) {
+        return { kind, value: f(layer.value, nextChange) };
+      }
+      return layer.kind === promiseKind && nextChange != null
+        ? { kind: promiseKind, value: nextChange() }
+        : layer;
+    },
     traverse: (outer, layer, f) =>
       layer.kind === kind
-        ? mapLayer(outer, f(layer.value), (value) => ({ kind, value }))
+        ? outer.map(f(layer.value), null, (value) => ({ kind, value }))
         : outer.of(layer),
   } satisfies UnwrapFunctions<Enum> as UnwrapFunctions<unknown>;
-}
-
-function mapLayer<TLayer>(
-  { of, flatMap }: LayerFunctions<TLayer>,
-  layer: TLayer,
-  f: (value: unknown) => unknown,
-): TLayer {
-  return flatMap(layer, (value) => of(f(value)));
 }
 
 type Pass<TLayer> = {
@@ -150,16 +160,18 @@ type Pass<TLayer> = {
   readonly index: number;
   /** The innermost one is the first. */
   readonly unwrapped: ReadonlyArray<Unwrapped>;
+  readonly nextChange: NextChange | null;
 };
 
 function removeType<TLayer>(
   unwrapped: Unwrapped,
   index: number,
   layer: LayerFunctions<TLayer>,
+  nextChange: NextChange | null,
   value: unknown,
 ): TLayer {
   return removeFromValue(
-    { layer, index, unwrapped: [unwrapped] },
+    { layer, index, unwrapped: [unwrapped], nextChange },
     unwrapped.payload,
     value,
   );
@@ -190,7 +202,7 @@ function removeFromValue<TLayer>(
   const { layer, index, unwrapped } = pass;
   if (layers?.kind === 'Unwrapped') {
     return layer === noLayer
-      ? layer.of(valueFromType(layers, 0, value))
+      ? layer.of(valueFromType(layers, 0, pass.nextChange, value))
       : removeFromValue(
           { ...pass, unwrapped: [layers, ...unwrapped] },
           layers.payload,
@@ -210,8 +222,8 @@ function removeFromValue<TLayer>(
       // No unwrap around the cell removes a layer inside it.
       return layer.of(
         layer === noLayer
-          ? mapCell(value as ReadonlyCell<unknown>, (inside) =>
-              removeFromValue(pass, layers.payload, inside),
+          ? mapCell(value as ReadonlyCell<unknown>, (inside, nextChange) =>
+              removeFromValue({ ...pass, nextChange }, layers.payload, inside),
             )
           : value,
       );
@@ -241,9 +253,9 @@ function removeFromVariant<TLayer>(
   const arm = arms.find(({ kind }) => kind === value.kind);
   return arm == null
     ? pass.layer.of(value)
-    : mapLayer(
-        pass.layer,
+    : pass.layer.map(
         removeFromValue(pass, arm.payload, value.value),
+        null,
         (inside) => ({ kind: arm.kind, value: inside }),
       );
 }

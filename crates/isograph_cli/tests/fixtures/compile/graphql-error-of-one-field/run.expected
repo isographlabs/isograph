@@ -35,7 +35,7 @@ Store: {
 }
 
 Page: {
-  count: { kind: 'Async.Pending', value: null },
+  count: { kind: 'Async.Pending', value: Promise { <pending> } },
   pet: { kind: 'Async.Pending', value: {} }
 }
 

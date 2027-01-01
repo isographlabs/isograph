@@ -1,4 +1,4 @@
-import type { nominal } from '@isograph/runtime';
+import type { InfalliblePromise, nominal } from '@isograph/runtime';
 import type { ResponseCache as ResponseCache__entity } from '../data-layer/fetchCache.ts';
 
 export type Assassination = {
@@ -10,7 +10,7 @@ export type Assassination = {
 export type Async<T> =
   & ({
     readonly kind: 'Async.Pending';
-    readonly value: null;
+    readonly value: InfalliblePromise<null>;
   } | {
     readonly kind: 'Async.Ready';
     readonly value: T;

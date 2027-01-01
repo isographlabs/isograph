@@ -468,14 +468,16 @@ fn layer_functions_expression(
     type_: LayerType,
     imports: &mut ModuleImports,
 ) -> Result<Expression, IdentifierError> {
-    let Some(variant) = type_.variant else {
+    let LayerType::Enum(layer) = type_ else {
         return imports.runtime_function(RuntimeFunctionName::CellFunctions);
     };
-    let kind = variant_tag(type_.entity, variant);
     Expression::Call(
         CallExpression {
             callee: imports.runtime_function(RuntimeFunctionName::EnumFunctions)?,
-            args: Expression::String(kind).wrap_vec(),
+            args: std::iter::once(layer.variant)
+                .chain(layer.promise_variant)
+                .map(|variant| Expression::String(variant_tag(layer.entity, variant)))
+                .collect(),
         }
         .boxed(),
     )

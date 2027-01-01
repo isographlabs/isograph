@@ -539,7 +539,7 @@ A plugin imports from these crates:
 
 - `isograph_compiler` has the trait `Plugin`, the types of its values, the plans and the functions that read the project.
 - `common_lang_types` has the names, such as `EntityName`, and `Diagnostic`, `DiagnosticResult`, `Location`, `TextSource`, `FileSpan`, `DefinitionLocation` and `RelativePathToSourceFile`.
-- `iso_types` has `EntityType`, `OpaqueType`, `option_type`, `unit_type` and the names of the built-in types.
+- `iso_types` has `EntityType`, `OpaqueType`, `option_type`, `unit_type`, `infallible_promise_type` and the names of the built-in types.
 - `typescript_artifacts` has `TypeScriptArtifact`, the content of a generated file.
 - `isograph_extract_typescript` has `TypeScriptHostLanguage`.
 - `intern` has the traits `Intern` and `Lookup`, which convert between a text and a name.
@@ -1262,7 +1262,7 @@ impl<TArgument> EntityType<TArgument> {
 
 `Entity` is a type such as `Flags` or `Option<Pet>`, and `Parameter` is a type parameter such as `T`. `EntityType::new` accepts any number of arguments. If the number is wrong, the compiler reports it later, at the config.
 
-For built-in types, `isograph_compiler` exports `root_type()` and `string_type()`, and `iso_types` has `unit_type()` and `option_type(value)`. `isograph_compiler` also exports the names of the built-in types. `STRING`, `NUMBER` and `BOOLEAN` are texts, and `*ARRAY` and `*CELL` are `EntityName`s:
+For built-in types, `isograph_compiler` exports `root_type()` and `string_type()`, and `iso_types` has `unit_type()`, `option_type(value)` and `infallible_promise_type(value)`. `isograph_compiler` also exports the names of the built-in types. `STRING`, `NUMBER` and `BOOLEAN` are texts, and `*ARRAY` and `*CELL` are `EntityName`s:
 
 ```rust
 let boolean = IsoType::Entity(EntityType::new(BOOLEAN.intern().to(), Vec::new()));
@@ -2143,10 +2143,18 @@ pub struct PlanData {
 
 /// `Cell`, or an enum with `@unwrappable`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct LayerType {
+pub enum LayerType {
+    Cell,
+    Enum(EnumLayerType),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct EnumLayerType {
     pub entity: EntityName,
-    /// The variant whose payload is the type parameter. `None` for `Cell`.
-    pub variant: Option<VariantName>,
+    /// The variant whose payload is the type parameter.
+    pub variant: VariantName,
+    /// The other variant, if its payload is an `InfalliblePromise<Unit>`.
+    pub promise_variant: Option<VariantName>,
 }
 
 /// Where the removed layers are in one value.
@@ -2200,7 +2208,7 @@ pub struct PlanVariants {
 }
 ```
 
-With `Pet.name` of the type `Cell<Async<String>>`, the selection `Cell* Async* name` has an `Unwrapped` with the `unwraps` `Cell` and `Async` with the variant `Ready`. Its `payload` is a `Removed` with the index 0, whose `payload` is a `Removed` with the index 1. For `=> Cell* Async* { name }`, the `payload` of the `Unwrapped` is an `Object` with these two `Removed` at `name`.
+With `Pet.name` of the type `Cell<Async<String>>`, the selection `Cell* Async* name` has an `Unwrapped` with the `unwraps` `Cell` and `Async` with the variant `Ready` and the `promise_variant` `Pending`. Its `payload` is a `Removed` with the index 0, whose `payload` is a `Removed` with the index 1. For `=> Cell* Async* { name }`, the `payload` of the `Unwrapped` is an `Object` with these two `Removed` at `name`.
 
 A selection inside braces has no `layers` of its own. What its unwraps remove is in the `layers` of the nearest declaration, nested `fn` or list around it. A nested `fn` has its `layers` in the reader of its plan, and a list has them in each reader of its items, also in those of the arms of a `match`.
 

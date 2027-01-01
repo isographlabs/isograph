@@ -31,10 +31,13 @@ use crate::declaration::{
 use crate::directive_set::{is_global, written_description};
 use crate::enclosing_types::types_inside_unwraps;
 use crate::entity_definition::{
-    entity_body, id_member, record_key_type, variant_payload, variants_with_type_argument,
+    entity_body, id_member, record_key_type, variant_payload, variant_with_promise,
+    variants_with_type_argument,
 };
 use crate::entry_layers::{LayerAtSelection, layers_at_selection, target_at_selection};
-use crate::plan_layers::{LayerType, PlanLayers, UnwrapPosition, UnwrappedLayers, plan_layer};
+use crate::plan_layers::{
+    EnumLayerType, LayerType, PlanLayers, UnwrapPosition, UnwrappedLayers, plan_layer,
+};
 use crate::resolve_selection::{
     SelectedField, definition_with_key, enum_variants, payload_is_type_parameter, record_type,
     resolve_selection, resolve_variant,
@@ -557,9 +560,13 @@ pub(crate) fn reader_with_unwraps<'a, TProfile: CompilationProfile, TReader>(
         .into_iter()
         .map(|type_| {
             let entity = type_.item.name.item.0;
-            LayerType {
-                entity,
-                variant: variants_with_type_argument(db, client, entity).next(),
+            match variants_with_type_argument(db, client, entity).next() {
+                None => LayerType::Cell,
+                Some(variant) => LayerType::Enum(EnumLayerType {
+                    entity,
+                    variant,
+                    promise_variant: variant_with_promise(db, client, entity),
+                }),
             }
         })
         .collect();

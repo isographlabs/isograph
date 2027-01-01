@@ -1,4 +1,5 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
+import type { InfalliblePromise } from './InfalliblePromise';
 
 export type ReadonlyCell<T> = {
   /** `onChange` receives the value of the cell after each `set`. */
@@ -31,17 +32,24 @@ export function createCell<T>(initial: T): Cell<T> {
   };
 }
 
+export type NextChange = () => InfalliblePromise<null>;
+
 /**
  * `getUnsafe` returns the same result until `cell` changes, as React requires.
  */
 export function mapCell<T, U>(
   cell: ReadonlyCell<T>,
-  f: (value: T) => U,
+  f: (value: T, nextChange: NextChange) => U,
 ): ReadonlyCell<U> {
   let last: { readonly value: T; readonly mapped: U } | null = null;
-  const map = (value: T) => {
+  const map = (value: T): U => {
     if (last == null || last.value !== value) {
-      last = { value, mapped: f(value) };
+      let promise: InfalliblePromise<null> | null = null;
+      const mapped = f(
+        value,
+        () => (promise ??= promiseOfNextChange(cell, value, map)),
+      );
+      last = { value, mapped };
     }
     return last.mapped;
   };
@@ -52,6 +60,26 @@ export function mapCell<T, U>(
       return [map(current), cleanup];
     },
   };
+}
+
+function promiseOfNextChange<T>(
+  cell: ReadonlyCell<T>,
+  value: T,
+  onChange: (next: T) => void,
+): InfalliblePromise<null> {
+  let resolve: (value: null) => void = () => {};
+  const promise = new Promise<null>((resolvePromise) => {
+    resolve = resolvePromise;
+  });
+  // An exception in the function of the promise would reject it.
+  const [, unsubscribe] = cell.subscribe((next) => {
+    if (next !== value) {
+      unsubscribe();
+      onChange(next);
+      resolve(null);
+    }
+  });
+  return promise as InfalliblePromise<null>;
 }
 
 export function flatMapCell<T, U>(

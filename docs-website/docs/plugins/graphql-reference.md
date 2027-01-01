@@ -63,7 +63,7 @@ A list is an `Array`, and a type without `!` is an `Option`:
 
 ```ts
 type Async<T> =
-  | { readonly kind: 'Async.Pending'; readonly value: null }
+  | { readonly kind: 'Async.Pending'; readonly value: InfalliblePromise<null> }
   | { readonly kind: 'Async.Ready'; readonly value: T };
 
 type Result<T> =
@@ -74,6 +74,8 @@ type Option<T> =
   | { readonly kind: 'Option.None'; readonly value: null }
   | { readonly kind: 'Option.Some'; readonly value: T };
 ```
+
+`InfalliblePromise` is a type of `@isograph/runtime`. The promise resolves when the store gets the field, and it never rejects. After a failed request, the field is still missing and its promise still waits. After the cleanup of the page, the promise does not resolve.
 
 ### Objects
 
@@ -195,11 +197,11 @@ declare function cellOf(
   field: GraphQLField,
   id: DataId | null,
   args: GraphQLArgumentValues,
-): StoreCell;
+): ItemCleanupPair<StoreCell>;
 declare function writeCell(cell: StoreCell, value: unknown): void;
 ```
 
-`cellOf` takes the descriptor, the parent ID (`null` for the query record), and the field arguments keyed by `ArgumentName`. Its cell provides `getUnsafe` and `subscribe`. `writeCell` takes a scalar value or the ID of a linked object, with lists and nulls in their field positions. This example gives the ID its store type when it creates the ID. An iso parameter of type `String` still takes a TypeScript string.
+`cellOf` takes the descriptor, the parent ID (`null` for the query record), and the field arguments keyed by `ArgumentName`. It returns a cell, which provides `getUnsafe` and `subscribe`, and a cleanup, which ends every subscription to the store that was made through this cell. `getUnsafe` of a missing field makes such a subscription, for the promise of `Async.Pending`. A cell that only `writeCell` takes needs no cleanup. `writeCell` takes a scalar value or the ID of a linked object, with lists and nulls in their field positions. This example gives the ID its store type when it creates the ID. An iso parameter of type `String` still takes a TypeScript string.
 
 ```ts
 import type { DataId } from '@isograph/store';
@@ -207,7 +209,8 @@ import { cellOf, writeCell } from './__isograph/plugins/graphql/cellOf';
 import { graphqlField as name } from './__isograph/plugins/graphql/entities/Pet/fields/name';
 
 const petId = 'pet-1' as DataId;
-writeCell(cellOf(graphqlStore, name, petId, {}), 'Makayla');
+const [cell] = cellOf(graphqlStore, name, petId, {});
+writeCell(cell, 'Makayla');
 ```
 
 ## Queries

@@ -20,7 +20,7 @@ const makayla: Pet = { id: '1', name: 'Makayla', age: 11 };
 const mimi: Pet = { id: '2', name: 'Mimi', age: 7 };
 const henry: Pet = { id: '3', name: 'Henry', age: 4 };
 
-const pending = { kind: 'Async.Pending', value: null };
+const pending = { kind: 'Async.Pending', value: expect.any(Promise) };
 /** The value of a `match` has the object of the arm, which is empty. */
 const pendingMatch = { kind: 'Async.Pending', value: {} };
 const ok = (value: unknown) => ({
