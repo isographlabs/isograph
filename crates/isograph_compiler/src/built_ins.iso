@@ -11,6 +11,10 @@ enum Async<T> @readonly @description(
 
 entity Boolean @readonly @provided @description("`true` or `false`.")
 
+entity Cell<T> @readonly @provided @description(
+  "A value of the type `T` that can change."
+)
+
 enum Never @readonly @description(
   "An enum without variants. It has no values."
 ) {}

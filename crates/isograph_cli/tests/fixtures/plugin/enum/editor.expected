@@ -2,7 +2,7 @@ src/page.ts:02:09 Root
   entity **Root**
   
   The start of an application. A `fn` literal selects a field of `Root`.
-  defined at <project>/__isograph/sources/built_ins.iso:40:8
+  defined at <project>/__isograph/sources/built_ins.iso:44:8
 src/page.ts:02:14 Page
   field **Root.Page**
   defined at <project>/src/page.ts:2:14
@@ -20,13 +20,13 @@ src/page.ts:06:07 With
   variant **With** of `Mood`, with a payload of type `Option<Food>`
 src/page.ts:07:09 Some
   variant **Some** of `Option<Food>`, with a payload of type `Food`
-  defined at <project>/__isograph/sources/built_ins.iso:30:3
+  defined at <project>/__isograph/sources/built_ins.iso:34:3
 src/page.ts:07:19 name
   field **Food.name**: **String**
   defined at <project>/a.ts:13:20
 src/page.ts:08:09 None
   variant **None** of `Option<Food>`
-  defined at <project>/__isograph/sources/built_ins.iso:29:3
+  defined at <project>/__isograph/sources/built_ins.iso:33:3
 src/page.ts:10:07 Among
   variant **Among** of `Mood`, with a payload of type `Array<Food>`
 src/page.ts:10:18 count
@@ -109,10 +109,10 @@ src/page.ts:24:23 Option
   enum **Option**
   
   A value that can be missing. It is `Some` with a value of type `T`, or `None`.
-  defined at <project>/__isograph/sources/built_ins.iso:26:6
+  defined at <project>/__isograph/sources/built_ins.iso:30:6
 src/page.ts:24:30 Some
   variant **Some** of `Option<T>`, with a payload of type `T`
-  defined at <project>/__isograph/sources/built_ins.iso:30:3
+  defined at <project>/__isograph/sources/built_ins.iso:34:3
 src/page.ts:24:35 Food
   struct **Food**
   defined at <project>/a.ts:13:13
@@ -138,10 +138,10 @@ src/page.ts:25:23 Option
   enum **Option**
   
   A value that can be missing. It is `Some` with a value of type `T`, or `None`.
-  defined at <project>/__isograph/sources/built_ins.iso:26:6
+  defined at <project>/__isograph/sources/built_ins.iso:30:6
 src/page.ts:25:30 None
   variant **None** of `Option<T>`
-  defined at <project>/__isograph/sources/built_ins.iso:29:3
+  defined at <project>/__isograph/sources/built_ins.iso:33:3
 src/page.ts:26:05 e
   `field Root.show(mood: Mood)`
   defined at <project>/a.ts:16:37

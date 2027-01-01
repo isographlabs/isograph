@@ -14,7 +14,7 @@ export type President__RevealFunFact__param = {
       >;
       /** Each construction sends its own request, unless the fetch cache is on. */
       readonly funFact: ReturnType<
-        typeof President__funFact__read<Type0__Result>
+        typeof President__funFact__read<ReadonlyCell<Type0__Result>>
       >;
       /** The gallery and browser tab use the same name. */
       readonly name: Name;

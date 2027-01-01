@@ -8,6 +8,7 @@ pub(crate) enum NativeType {
     Number,
     Boolean,
     Array,
+    Cell,
     Null,
 }
 
@@ -19,6 +20,7 @@ pub(crate) fn native_type(name: EntityName) -> Option<NativeType> {
         OpaqueBuiltIn::Number => NativeType::Number,
         OpaqueBuiltIn::Boolean => NativeType::Boolean,
         OpaqueBuiltIn::Array => NativeType::Array,
+        OpaqueBuiltIn::Cell => NativeType::Cell,
         OpaqueBuiltIn::Root | OpaqueBuiltIn::Unit => NativeType::Null,
     })
 }

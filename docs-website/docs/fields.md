@@ -44,7 +44,7 @@ struct Kennel {
 
 Items are separated by a comma or a line break. In a `.iso` file, `// text` and `/* text */` are comments. They can stand before, between and after the declarations, but not inside one.
 
-The built-in types are `String`, `Number`, `Boolean`, `Array<T>`, `Root`, `Unit`, `Option<T>`, `Result<T>`, `Async<T>`, `Never` and `SourcePosition`.
+The built-in types are `String`, `Number`, `Boolean`, `Array<T>`, `Cell<T>`, `Root`, `Unit`, `Option<T>`, `Result<T>`, `Async<T>`, `Never` and `SourcePosition`.
 
 - There is no null. A value that can be missing has the type `Option<T>`, an enum with the variants `Some(T)` and `None`.
 - `Result<T>` is an enum with the variants `Ok(T)` and `Err`, for something that can fail.
@@ -63,6 +63,7 @@ The compiler writes a TypeScript type for each declaration into `__isograph/type
 - A `Stay` is an object with a `kind` and a `value`: `{ kind: 'Stay.AtHome', value: null }` or `{ kind: 'Stay.Boarding', value: kennel }`.
 - `Option<Owner>` is `{ kind: 'Option.None', value: null }` or `{ kind: 'Option.Some', value: owner }`.
 - An `Array<T>` is a `ReadonlyArray<T>`.
+- A `Cell<T>` is a `ReadonlyCell<T>` of `@isograph/runtime`.
 
 TypeScript does not accept a plain string as a `PetId`. The function `brand` converts it. It does not change the value. You also need `brand` for an object that you write yourself, if its type is a struct or an enum with type parameters, such as `Option<T>`. An enum without type parameters, such as `Stay`, needs no `brand`.
 

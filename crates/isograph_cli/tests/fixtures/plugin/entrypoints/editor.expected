@@ -2,7 +2,7 @@ src/page.ts:02:09 Root
   entity **Root**
   
   The start of an application. A `fn` literal selects a field of `Root`.
-  defined at <project>/__isograph/sources/built_ins.iso:40:8
+  defined at <project>/__isograph/sources/built_ins.iso:44:8
 src/page.ts:02:14 Page
   `field Root.Page(id: PetId)`
   defined at <project>/src/page.ts:2:14
@@ -46,7 +46,7 @@ src/page.ts:08:21 Number
   entity **Number**
   
   A 64-bit floating-point number.
-  defined at <project>/__isograph/sources/built_ins.iso:22:8
+  defined at <project>/__isograph/sources/built_ins.iso:26:8
 src/page.ts:08:32 friends
   `field Pet.friends(count: Number) to Pet`
   defined at <project>/a.ts:5:39

@@ -47,7 +47,7 @@ flowchart TB
   subgraph n$President.RevealFunFact["field <b>President.RevealFunFact</b>"]
     n$President.RevealFunFact$0("fn loadFacts"):::nestedFn
     n$President.RevealFunFact$0$0("<b>President.birthplace</b> to <b>Async#lt;Result#lt;String>></b>"):::field
-    n$President.RevealFunFact$0$1("<b>President.funFact</b> to <b>Async#lt;Result#lt;String>></b>"):::field
+    n$President.RevealFunFact$0$1("<b>President.funFact</b> to <b>Cell#lt;Async#lt;Result#lt;String>>></b>"):::field
     n$President.RevealFunFact$0$2("<b>President.name</b> to <b>Name</b>"):::field
   end
   subgraph n$President.ZoomControls["field <b>President.ZoomControls</b>"]

@@ -56,13 +56,13 @@ export const yearsInOffice = iso(`
 export const funFact = iso(`
   field President.funFact(
     cache: ResponseCache @global
-  ) to Async<Result<String>> @disposable @description(
+  ) to Cell<Async<Result<String>>> @disposable @description(
     "Each construction sends its own request, unless the fetch cache is on."
   )
 `)(({ parameters: { cache }, self }) =>
   logLifetime(`President(${self}).funFact`, () => {
     const [wrapper, cancel] = cache.fetch<string>(`/fun-fact?id=${self}`);
-    return [latestRecord(loaded(wrapper)), cancel];
+    return [applyDirectly(loaded(wrapper)), cancel];
   }),
 );
 

@@ -25,6 +25,7 @@ pub const SOURCE_POSITION: &str = "SourcePosition";
 pub enum OpaqueBuiltIn {
     Array,
     Boolean,
+    Cell,
     Number,
     Root,
     String,
