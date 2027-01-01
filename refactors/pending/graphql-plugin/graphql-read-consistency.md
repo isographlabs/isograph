@@ -2,7 +2,7 @@
 
 Two pages can read the same [store cell](../../../crates/graphql_plugin/src/store.ts#L66-L76) through different queries. The cell key contains the type, object ID, field and arguments. The [Pets fixture](../../../crates/isograph_cli/tests/fixtures/compile/graphql-several-pages/src/page.ts) has two pages that share `Query.pets`. `HomePage` requests each pet’s name and `AgePage` requests its age.
 
-The proposals for successful writes to the store and for failed queries can land in separate PRs. Fetching missing fields after a link changes uses both. [Mutation planning](./graphql-mutation-planning.md) covers queries that overlap a server write.
+The [initial store](../graphql-plugin-plan.md#shared-store) applies ordinary responses in arrival order, as upstream does. The changes below are proposals for later. [Mutation planning](./graphql-mutation-planning.md) covers queries that overlap a server write.
 
 ## Which successful response supplies a field?
 

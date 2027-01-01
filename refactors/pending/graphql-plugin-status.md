@@ -8,8 +8,8 @@ The plugin still lacks GraphQL enums, custom scalars, input objects, unions, int
 
 On January 2, 2027, GitHub reports conflicts with `i2` for [#2468](https://github.com/isographlabs/isograph/pull/2468) and [#2474](https://github.com/isographlabs/isograph/pull/2474). The other eight PRs target branches in the same stack as #2468. The recommendations below remain open for the owner.
 
-- [#2468](https://github.com/isographlabs/isograph/pull/2468), plain values in the store: close it, and build three of its parts as small PRs.
-- [#2469](https://github.com/isographlabs/isograph/pull/2469), object types without an ID: write it again, smaller, on the store of `i2`.
+- [#2468](https://github.com/isographlabs/isograph/pull/2468) supplies useful record and link types for the [independent store](./graphql-plugin-plan.md#shared-store). Its reader stops observing a field after the first value.
+- [#2469](https://github.com/isographlabs/isograph/pull/2469) needs the new store and generated list depth for objects without an ID.
 - [#2471](https://github.com/isographlabs/isograph/pull/2471), a query for an object that a field of the project leads to: write it again.
 - [#2474](https://github.com/isographlabs/isograph/pull/2474), a plugin receives all entrypoints: the plugin does not need it today. It can land after a rebase, or wait (Q119).
 - [#2481](https://github.com/isographlabs/isograph/pull/2481), enums: write it again, smaller. The proposed response check needs generated list depth.
@@ -38,7 +38,7 @@ The stack starts at commit f49983115a of January 1. Since then, these changes la
 - `Plugin::entity` returns an `Entity` with an `EntityBody` and descriptions, and no memo is around `entity` and `field` ([#2473](https://github.com/isographlabs/isograph/pull/2473), [#2475](https://github.com/isographlabs/isograph/pull/2475)).
 - `schema.rs` is now `graphql_schema.rs` ([#2495](https://github.com/isographlabs/isograph/pull/2495)).
 
-Six PRs of the old stack are closed already. Three of them landed in a new form: [#2472](https://github.com/isographlabs/isograph/pull/2472) as [#2502](https://github.com/isographlabs/isograph/pull/2502), [#2490](https://github.com/isographlabs/isograph/pull/2490) as [#2499](https://github.com/isographlabs/isograph/pull/2499), and [#2491](https://github.com/isographlabs/isograph/pull/2491) as [#2498](https://github.com/isographlabs/isograph/pull/2498). The other three, [#2470](https://github.com/isographlabs/isograph/pull/2470), [#2480](https://github.com/isographlabs/isograph/pull/2480) and [#2483](https://github.com/isographlabs/isograph/pull/2483), went into [#2468](https://github.com/isographlabs/isograph/pull/2468).
+Six PRs of the old stack are closed already. Three of them landed in a new form: [#2472](https://github.com/isographlabs/isograph/pull/2472) as [#2502](https://github.com/isographlabs/isograph/pull/2502), [#2490](https://github.com/isographlabs/isograph/pull/2490) as [#2499](https://github.com/isographlabs/isograph/pull/2499), and [#2491](https://github.com/isographlabs/isograph/pull/2491) as [#2498](https://github.com/isographlabs/isograph/pull/2498). The [linked client field case](./graphql-plugin/pr-graphql-linked-requests.md) from #2472 still needs its own query. The other three, [#2470](https://github.com/isographlabs/isograph/pull/2470), [#2480](https://github.com/isographlabs/isograph/pull/2480) and [#2483](https://github.com/isographlabs/isograph/pull/2483), went into [#2468](https://github.com/isographlabs/isograph/pull/2468).
 
 [#2538](https://github.com/isographlabs/isograph/pull/2538) moved the layers that a reader removes from individual fields around the selection set. [#2539](https://github.com/isographlabs/isograph/pull/2539) converted both demos. For example, [`PetCard`](../../demos/pets/src/PetCard.tsx) reads one cell with `useCell(data)`. After `Async.Ready` and `Result.Ok`, the card reads `name` as a string.
 
@@ -114,7 +114,7 @@ The examples show what each feature would let an app do. The conflict counts des
 
 ### Plain values in the store, #2468
 
-[#2468](https://github.com/isographlabs/isograph/pull/2468) replaces the cells in the store with plain values. A component then reads a field without subscribing to it:
+[#2468](https://github.com/isographlabs/isograph/pull/2468) combines two independent changes. Its [store](https://github.com/isographlabs/isograph/blob/8ecb73f50e/crates/graphql_plugin/src/store.ts) holds plain records. Its [reader](https://github.com/isographlabs/isograph/blob/8ecb73f50e/crates/graphql_plugin/src/read.ts#L53-L87) stops subscribing after the first value.
 
 ```tsx
 // with the PR
@@ -126,7 +126,7 @@ const name = useCell(pet.name);
 
 299 of its 521 files conflicted. 270 of these are expected files of test cases and 10 are generated files of the demo. The others include `fetch.ts`, `graphql_schema.rs`, `lib.rs`, `request.rs`, `store.ts`, the four components of the demo and its tests. The conflict is one of meaning.
 
-These parts contradict the new model:
+The reader and request handling conflict with the current field contract.
 
 - A field takes its value once, and a page on the screen keeps old values. In the new model, a field whose value changes has a `Cell`, and a later value reaches the reader.
 - A field waits forever if its request fails. In the new model, it is a `Result.Err`.
@@ -142,9 +142,9 @@ These parts are still right, and `i2` does not have them:
 - `Option.None` leaves an argument out of the request, as the owner has decided.
 - The value of a link has the type and the ID of its object. Unions and interfaces need this. On `i2`, the value is only the ID.
 
-Finding: close it, and build the first three parts as a small PR each. The fourth belongs to unions. I am sure about the contradiction, because it is in the code of both sides. `~/code/pico/plan-iso/in-flight.md` says that [#2468](https://github.com/isographlabs/isograph/pull/2468) is written again after the decision about how a page gets data that changes. That decision is on `i2` now, and it leaves nothing of the new store to write.
+The [store port](./graphql-plugin-plan.md#shared-store) follows [upstream](https://github.com/isographlabs/isograph/blob/90af7d793e363b34d05613ae717c0d72cb8a1644/libs/isograph-react/src/core/IsographEnvironment.ts#L118-L173) for records and links. The plugin can expose a live `Cell<Async<Result<T>>>` over a plain record. It keeps observing changes after the first value and reports failed requests. Concrete and abstract links use the same representation from the start.
 
-It waits for nothing. The part with all forms of lists waits for the three list PRs, because such a field has to declare its list.
+The compiler can generate list depth independently. Selecting fields inside nullable and nested lists also needs the list work.
 
 ### Object types without an ID, #2469
 
@@ -162,10 +162,10 @@ pet("pet-3") { stats { cuteness } }
 104 of its 168 files conflicted, 83 of them expected files and 10 generated files of the demo. `read.ts` and `normalize.ts` do not exist on `i2`, because they come from [#2468](https://github.com/isographlabs/isograph/pull/2468). The idea does not depend on [#2468](https://github.com/isographlabs/isograph/pull/2468), only the code does.
 
 - Still right: the store generates an ID from the path, such as `Pet:pet-3.stats`, with the arguments and the positions in lists. The type is an opaque type in iso, and its value is this ID. A link without a selection asks for `__typename`, because GraphQL does not allow empty braces. A link to the query type has one fixed ID.
-- Obsolete: everything about the shape of the store. The store of `i2` has the key `[type, id, field, args]`, and a generated ID fits into it ([store.ts](../../crates/graphql_plugin/src/store.ts)).
+- The [independent store](./graphql-plugin-plan.md#shared-store) accepts the generated ID just like an ID from the response. The adapter derives the ID.
 - To change: `Pet.stats` declares `Cell<Async<Result<PetStats>>>`, and `entity` returns `EntityBody::Opaque`.
 
-Finding: write it again, smaller. I am fairly sure that it gets smaller, because the store does not change. I did not write it.
+The [object identity PR](./graphql-plugin/pr-graphql-object-identity.md) uses the same record operations for both kinds of ID.
 
 It waits for the generated list depth, because the ID contains the position in each list. For a list such as `PetConnection.edges`, it also waits for the three list PRs.
 
