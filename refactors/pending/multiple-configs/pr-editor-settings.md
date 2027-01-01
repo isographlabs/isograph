@@ -6,7 +6,15 @@ VS Code starts `isograph-test-plugin lsp` in the repository root. The settings a
 
 ## Why
 
-The [upstream extension](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/vscode-extension/src/languageClient.ts#L23-L39) starts one server in the chosen directory. In i2, one server can answer for both demos because [the binary](../../../crates/isograph_test_plugin_cli/src/main.rs) contains both plugins and the proxy finds the project for each open file. The working directory can stay at the repository root.
+The [upstream extension](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/vscode-extension/src/languageClient.ts#L23-L39) starts one server in the chosen directory. In i2, [the binary](../../../crates/isograph_test_plugin_cli/src/main.rs) contains both plugins and the proxy finds the project for each open file. The working directory can stay at the repository root.
+
+## Decision needed before the build
+
+Should both demos use `isograph-test-plugin` locally? This PR waits for the owner's decision.
+
+[The watch job](../../../scripts/watch-build.sh#L18-L29) starts the presidents daemon with `isograph-test-plugin` and the pets daemon with `isograph`. [The pets demo](../../../demos/pets/package.json#L8) also runs `isograph` for `pnpm iso`. When the proxy [runs its own binary with `start`](../../../crates/isograph_cli/src/lsp_client.rs#L157-L178) for the pets config, [the build check](../../../crates/isograph_cli/src/same_build.rs#L46-L70) rejects the running daemon because the two binaries have different build IDs. The editor then has no project definitions for pets.
+
+Using the same binary locally needs a separate demo change to the watch job and the pets `iso` script before this PR. [CI](../../../.github/workflows/rust.yml#L123-L135) checks the pets artifacts with `isograph` in a separate checkout, so that check can stay.
 
 ## Changes
 
@@ -47,4 +55,4 @@ pnpm exec prettier --check zed-extension/README.md docs-website/docs/workflow.md
 
 ## Approval
 
-An independent subagent reviews the settings change. The change is small and outside the core libraries, so it needs no owner approval to land.
+An independent subagent reviews the settings change after the owner settles the demo binary question.
