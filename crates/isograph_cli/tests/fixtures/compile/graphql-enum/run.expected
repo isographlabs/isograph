@@ -1,0 +1,43 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+query ($v0: [Species!]) {
+  pets____species___v_v0: pets(species: $v0) {
+    id
+    species
+  }
+}
+Variables: { v0: [ 'DOG' ] }
+Response: {
+  data: { pets____species___v_v0: [ { id: '2', species: 'DOG' } ] }
+}
+
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        'pets____species___["DOG"]': [ { __link: '2', __typename: 'Pet' } ]
+      }
+    },
+    Pet: { '2': { id: '2', species: 'DOG' } }
+  },
+  subscriptions: []
+}
+
+Page: {
+  pets: [ { species: { kind: 'Species.DOG', value: null } } ]
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

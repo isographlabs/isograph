@@ -32,6 +32,7 @@ test('the home page shows the pets of the viewer and the favorite pet', async ({
     renderToStaticMarkup(createElement(HomePage)),
   );
   expect(html).toContain('My pets');
+  expect(html).toContain('Dog, age: 16');
   expect(html.match(/<strong>\w+/g)).toEqual([
     '<strong>Makayla',
     '<strong>Mimi',
@@ -70,7 +71,7 @@ test('a call of loadDetails requests the details of the pet', async ({
   onTestFinished(dispose);
   expect(globals.graphqlFetch.mock.calls).toEqual([
     [
-      'query ($id: ID!) { node____id___v_id: node(id: $id) { ... on Pet { favoritePhrase id nicknames potentialBestFriends { age id name tagline } stats { cuteness intelligence } vetVisits { id reason } } } }',
+      'query ($id: ID!) { node____id___v_id: node(id: $id) { ... on Pet { favoritePhrase id nicknames potentialBestFriends { age id name species tagline } stats { cuteness intelligence } vetVisits { id reason } } } }',
       { id: 'pet-1' },
     ],
   ]);

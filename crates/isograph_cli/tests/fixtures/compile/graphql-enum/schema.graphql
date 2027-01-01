@@ -1,0 +1,13 @@
+enum Species {
+  CAT
+  DOG
+}
+
+type Query {
+  pets(species: [Species!]): [Pet!]!
+}
+
+type Pet {
+  id: ID!
+  species: Species!
+}

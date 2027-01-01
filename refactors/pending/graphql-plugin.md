@@ -143,7 +143,7 @@ graphql_plugin --functions of fields and requests-----> src/__isograph/plugins/g
 
 ## 3. Pull requests
 
-1. The plugin defines enums, unions, input objects and interfaces, in one PR each.
+1. The plugin defines unions, input objects and interfaces, in one PR each.
 2. The plugin changes the names that are not valid or not free in iso, and reports the errors of the schema that are not syntax errors.
 3. `demos/pets` has its pages. CI compiles them with the binary `isograph`, compares the generated files with the checked-in ones, and checks the types.
 4. The VS Code extension sends the unsaved text of a schema.

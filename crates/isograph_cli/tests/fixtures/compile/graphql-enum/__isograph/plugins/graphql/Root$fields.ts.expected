@@ -1,0 +1,10 @@
+import * as input from './input';
+import * as read from './read';
+import type { ArgumentName, FieldName, TypeName } from './store';
+
+const Species$convert = /* @__PURE__ */ input.enumValue({
+  'Species.CAT': 'CAT',
+  'Species.DOG': 'DOG',
+});
+
+export const Root$pets = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('Query' as TypeName), 'pets' as FieldName, [['species' as ArgumentName, /* @__PURE__ */ input.option(/* @__PURE__ */ input.list(Species$convert))]], read.record<import('../../types').Pet>, /* @__PURE__ */ read.listOf(read.item));

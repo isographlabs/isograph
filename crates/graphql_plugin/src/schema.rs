@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use common_lang_types::{
     DefinitionLocation, DescriptionValue, EntityName, FileSpan, RelativePathToSourceFile,
-    SelectableName, VariableName,
+    SelectableName, VariableName, VariantName,
 };
 use graphql_schema_parser::{
     FieldDefinition, ListTypeAnnotation, NamedTypeAnnotation, NonNullTypeAnnotation,
@@ -12,6 +12,7 @@ use graphql_schema_parser::{
 };
 use intern::Lookup;
 use intern::string_key::Intern;
+use iso_types::{BOOLEAN, NUMBER, STRING};
 use isograph_compiler::{ClientId, CompilationProfile, IsographDb, file_contents, plugin_file};
 use pico_macros::memo;
 use prelude::Postfix;
@@ -28,6 +29,17 @@ pub(crate) struct ObjectField {
 pub(crate) struct ObjectFieldArgument {
     pub(crate) name: VariableName,
     pub(crate) type_: GraphQLType,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TypeKind {
+    BuiltInScalar(EntityName),
+    CustomScalar,
+    Enum,
+    Object,
+    Interface,
+    Union,
+    InputObject,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, strum::Display)]
@@ -144,22 +156,15 @@ fn definitions<'a, TProfile: CompilationProfile>(
     definitions_in_files(db, client, config).map(|(_, definition)| definition)
 }
 
-pub(crate) fn object_location<TProfile: CompilationProfile>(
+pub(crate) fn type_location<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     config: &GraphQLConfig,
     name: EntityName,
 ) -> Option<DefinitionLocation> {
-    definitions_in_files(db, client, config).find_map(|(path, definition)| match definition {
-        TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
-            TypeDefinition::Object(object),
-        )) if object.name.item.0 == name => DefinitionLocation {
-            path,
-            span: FileSpan(object.name.location),
-        }
-        .wrap_some(),
-        _ => None,
-    })
+    type_definitions(db, client, config)
+        .find(|(type_name, _, _)| *type_name == name)
+        .map(|(_, location, _)| location)
 }
 
 pub(crate) fn object_field_location<TProfile: CompilationProfile>(
@@ -178,17 +183,85 @@ pub(crate) fn object_field_location<TProfile: CompilationProfile>(
         })
 }
 
-pub(crate) fn object_names<'a, TProfile: CompilationProfile>(
+pub(crate) fn type_definitions<'a, TProfile: CompilationProfile>(
     db: &'a IsographDb<TProfile>,
     client: ClientId,
     config: &'a GraphQLConfig,
-) -> impl Iterator<Item = EntityName> + use<'a, TProfile> {
-    definitions(db, client, config).filter_map(|definition| match definition {
-        TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
-            TypeDefinition::Object(object),
-        )) => object.name.item.0.wrap_some(),
-        _ => None,
+) -> impl Iterator<Item = (EntityName, DefinitionLocation, &'a TypeDefinition)> + use<'a, TProfile>
+{
+    definitions_in_files(db, client, config).filter_map(|(path, definition)| {
+        let TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(type_)) =
+            definition
+        else {
+            return None;
+        };
+        let name = match type_ {
+            TypeDefinition::Scalar(scalar) => scalar.name,
+            TypeDefinition::Object(object) => object.name,
+            TypeDefinition::Interface(interface) => interface.name,
+            TypeDefinition::Union(union) => union.name,
+            TypeDefinition::Enum(enum_) => enum_.name,
+            TypeDefinition::InputObject(input) => input.name,
+        };
+        let location = DefinitionLocation {
+            path,
+            span: FileSpan(name.location),
+        };
+        (name.item.0, location, type_).wrap_some()
     })
+}
+
+#[memo]
+pub(crate) fn type_kind<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    config: &GraphQLConfig,
+    name: EntityName,
+) -> Option<TypeKind> {
+    let definition = type_definitions(db, client, config)
+        .find(|(type_name, _, _)| *type_name == name)
+        .map(|(_, _, definition)| definition);
+    let scalar = scalar(name).map(TypeKind::BuiltInScalar);
+    match definition {
+        None => scalar,
+        Some(TypeDefinition::Scalar(_)) => scalar.or(TypeKind::CustomScalar.wrap_some()),
+        Some(TypeDefinition::Enum(_)) => TypeKind::Enum.wrap_some(),
+        Some(TypeDefinition::Object(_)) => TypeKind::Object.wrap_some(),
+        Some(TypeDefinition::Interface(_)) => TypeKind::Interface.wrap_some(),
+        Some(TypeDefinition::Union(_)) => TypeKind::Union.wrap_some(),
+        Some(TypeDefinition::InputObject(_)) => TypeKind::InputObject.wrap_some(),
+    }
+}
+
+fn scalar(name: EntityName) -> Option<EntityName> {
+    let scalar = match name.lookup() {
+        "String" | "ID" => STRING,
+        "Int" | "Float" => NUMBER,
+        "Boolean" => BOOLEAN,
+        _ => return None,
+    };
+    scalar.intern().to::<EntityName>().wrap_some()
+}
+
+pub(crate) fn enum_values<'a, TProfile: CompilationProfile>(
+    db: &'a IsographDb<TProfile>,
+    client: ClientId,
+    config: &'a GraphQLConfig,
+    name: EntityName,
+) -> impl Iterator<Item = VariantName> + use<'a, TProfile> {
+    definitions(db, client, config)
+        .filter_map(|definition| match definition {
+            TypeSystemDefinitionOrExtension::Definition(TypeSystemDefinition::Type(
+                TypeDefinition::Enum(enum_),
+            )) => (enum_.name.item.0, enum_.values.reference()).wrap_some(),
+            TypeSystemDefinitionOrExtension::Extension(TypeSystemExtension::Type(
+                TypeExtension::Enum(extension),
+            )) => (extension.name.item.0, extension.values.reference()).wrap_some(),
+            _ => None,
+        })
+        .filter(move |(enum_, _)| *enum_ == name)
+        .flat_map(|(_, values)| values)
+        .map(|value| value.item.value.item.0.unchecked_conversion())
 }
 
 fn field_definitions<'a, TProfile: CompilationProfile>(
@@ -271,16 +344,6 @@ pub(crate) fn object_field<TProfile: CompilationProfile>(
     object_fields(db, client, config, object)
         .get(name.reference())
         .cloned()
-}
-
-#[memo]
-pub(crate) fn is_object_type<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    config: &GraphQLConfig,
-    name: EntityName,
-) -> bool {
-    object_names(db, client, config).any(|object| object == name)
 }
 
 #[memo]

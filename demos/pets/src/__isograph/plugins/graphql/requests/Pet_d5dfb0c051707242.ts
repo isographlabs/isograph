@@ -3,7 +3,7 @@ import type { VariableName } from '../normalize';
 import * as read from '../read';
 import type { ArgumentName, FieldName, TypeName } from '../store';
 
-export const request = sendRequest({ text: "query ($id: ID!) { node____id___v_id: node(id: $id) { ... on Pet { favoritePhrase id nicknames potentialBestFriends { age id name tagline } stats { cuteness intelligence } vetVisits { id reason } } } }", normalizationAst: [
+export const request = sendRequest({ text: "query ($id: ID!) { node____id___v_id: node(id: $id) { ... on Pet { favoritePhrase id nicknames potentialBestFriends { age id name species tagline } stats { cuteness intelligence } vetVisits { id reason } } } }", normalizationAst: [
   { kind: 'Linked', fieldName: 'node' as FieldName, arguments: [['id' as ArgumentName, 'id' as VariableName]], listDepth: 0, concreteType: 'Pet' as TypeName, selections: [
     { kind: 'Scalar', fieldName: 'favoritePhrase' as FieldName, arguments: [] },
     { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
@@ -12,6 +12,7 @@ export const request = sendRequest({ text: "query ($id: ID!) { node____id___v_id
       { kind: 'Scalar', fieldName: 'age' as FieldName, arguments: [] },
       { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
       { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+      { kind: 'Scalar', fieldName: 'species' as FieldName, arguments: [] },
       { kind: 'Scalar', fieldName: 'tagline' as FieldName, arguments: [] },
     ] },
     { kind: 'Linked', fieldName: 'stats' as FieldName, arguments: [], listDepth: 0, concreteType: 'PetStats' as TypeName, selections: [

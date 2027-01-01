@@ -93,6 +93,11 @@ function read<Self, V>(
 
 export const value = <T>(value: T) => value;
 
+export const enumValue =
+  <T extends { readonly kind: string }>(type: TypeName) =>
+  (value: string) =>
+    ({ kind: `${type}.${value}`, value: null }) as unknown as T;
+
 export const dataId = (link: StoreLink) => link.__link;
 
 export const record = <R extends { readonly id: string }>(link: StoreLink) =>

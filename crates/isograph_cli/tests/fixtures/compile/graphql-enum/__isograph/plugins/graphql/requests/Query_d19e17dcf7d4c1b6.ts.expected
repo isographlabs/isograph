@@ -1,0 +1,16 @@
+import { sendRequest } from '../fetch';
+import * as input from '../input';
+import type { VariableName } from '../normalize';
+import type { ArgumentName, FieldName, TypeName } from '../store';
+
+const Species$convert = /* @__PURE__ */ input.enumValue({
+  'Species.CAT': 'CAT',
+  'Species.DOG': 'DOG',
+});
+
+export const request = sendRequest({ text: "query ($v0: [Species!]) { pets____species___v_v0: pets(species: $v0) { id species } }", normalizationAst: [
+  { kind: 'Linked', fieldName: 'pets' as FieldName, arguments: [['species' as ArgumentName, 'v0' as VariableName]], listDepth: 1, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'species' as FieldName, arguments: [] },
+  ] },
+], conversions: [/* @__PURE__ */ input.option(/* @__PURE__ */ input.list(Species$convert))] }, 'Query' as TypeName, null);

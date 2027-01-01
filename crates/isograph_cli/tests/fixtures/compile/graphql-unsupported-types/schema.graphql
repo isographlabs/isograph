@@ -1,10 +1,5 @@
 scalar Time
 
-enum Species {
-  CAT
-  DOG
-}
-
 interface Node {
   id: ID!
 }
@@ -15,9 +10,6 @@ type Query {
   time: Time!
   timeOrNull: Time
   times: [Time!]!
-  species: Species!
-  speciesOrNull: Species
-  speciesList: [Species!]!
   node: Node!
   nodeOrNull: Node
   nodes: [Node!]!

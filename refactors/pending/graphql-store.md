@@ -136,11 +136,12 @@ export const VicePresident$nickname = read.readScalar(read.object('VicePresident
   ```ts
   export type ConvertInput = (value: unknown) => unknown; // `undefined` is left out of the request
   export const value: ConvertInput;
+  export const enumValue: (names: { readonly [kind: string]: string }) => ConvertInput; // such as `{ 'Species.CAT': 'CAT' }`
   export const list: (convert: ConvertInput) => ConvertInput;
   export const option: (convert: ConvertInput) => ConvertInput;
   ```
 
-- The fourth argument makes the value that a reader receives from the one in the store: an `Option`, a record with the ID of a link, or only this ID if the type is opaque.
+- The fourth argument makes the value that a reader receives from the one in the store: an `Option`, a variant of an enum, a record with the ID of a link, or only this ID if the type is opaque.
 
 A field that leads to objects has one function, `readLinks`, for each form of its type. The innermost named type, with its own `!` or without it, is the record of the field. The last argument is the structure around it, which is made of three values:
 
@@ -243,11 +244,11 @@ The nodes of the normalization AST are those of upstream, and it starts at the q
 ```
 
 - A page shows the values of the store at once and always sends its request. Two steps do not share a request.
-- The compiler adds `id` to the selections of each link and of a `node` request, because the store needs it for the key. As upstream, this `id` is a field like the others, so the normalization AST and the store have it too. The compiler does so if the type has a field `id` without arguments whose type is made of built-in scalars, such as `ID!`, `ID` or `Int!`.
+- The compiler adds `id` to the selections of each link and of a `node` request, because the store needs it for the key. As upstream, this `id` is a field like the others, so the normalization AST and the store have it too. The compiler does so if the type has a field `id` without arguments whose type is made of built-in scalars or enums, such as `ID!`, `ID` or `Int!`.
 - If a link would have no selections, it has `__typename`, as upstream, because GraphQL does not allow an empty selection set. Nothing reads this value.
 - Each argument in the text is a variable, also when the author wrote a constant. One value that the schema wants as `ID!` in one place and as `String!` in another is two variables.
 - A field that is selected twice with the same arguments is in the text once. A field with arguments has an alias made of its arguments and their variables, as upstream, so the same field can be in the text with other arguments.
-- The value of a variable is converted according to its type in the schema, with the functions of `input.ts`. The function for `[String]` is `input.option(input.list(input.option(input.value)))`. The functions of the fields use the same ones for the key in the store.
+- The value of a variable is converted according to its type in the schema, with the functions of `input.ts`. The function for `[Species!]`, where `Species` is an enum, is `input.option(input.list(Species$convert))`. `Species$convert` is `input.enumValue({ 'Species.CAT': 'CAT', 'Species.DOG': 'DOG' })` in the same file, so `Species.DOG` is sent as `DOG`. The functions of the fields use the same ones for the key in the store.
 - `Option.Some` is sent as its value. For `Option.None`, the variable is missing, so a default value of the schema applies. A variable can be missing only if its type can be `null`, and this is so for each `Option`. In a list, `Option.None` is `null`, because the other items keep their places.
 - Nothing reads the value of the step. If its cleanup runs before the response arrives, the response is not written, as upstream. If a later response of another page has the value of a field that still waits, the field constructs its selection set and cleans it up at once.
 - If the response has `errors`, the request fails with `new Error('Network response had errors', { cause: response })`, as upstream. A request that fails writes nothing, and its fields wait. The plugin does not handle the error, so the browser reports it as an unhandled rejection. The same holds if the promise of `graphqlFetch` rejects.
@@ -403,6 +404,6 @@ export const request = sendRequest(
 These parts do not exist:
 
 - An end for objects that lead back to themselves through a field that is not from the plugin. In `field Pet.Tree { name, neighbor { Tree } }`, if the function of `neighbor` returns the same pet, the runtime constructs `Tree` again and again during the call of the `fn`. Each time it sends a request, until the call throws a `RangeError`.
-- Fields whose type is a union, an interface, an enum or a custom scalar, or a list of them.
+- Fields whose type is a union, an interface or a custom scalar, or a list of them.
 - Garbage collection of the store.
 - Mutations and subscriptions.
