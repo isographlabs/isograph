@@ -272,7 +272,7 @@ data: ReadonlyCell<{
 A layer leaves the tree in one of three ways, and otherwise it stays where it is.
 
 - A starred keyword removes every layer of its enum.
-- A name removes one layer.
+- A name removes the one layer that it is for.
 - A `match` handles one layer at its field.
 
 ## Blocks and keywords
@@ -511,19 +511,26 @@ data: ReadonlyCell<
 
 ## Names
 
-A name is an identifier with `*` in front of it. Names stand before the field of a selection.
+A name is an identifier with `*` in front of it. Names stand before the field of a selection. `*_` can stand in the place of a name.
 
 ```text
-alias: *name *name field(arguments) { selections }
+alias: *name *_ *name field(arguments) { selections }
 ```
 
-A name removes exactly one layer. It is the outermost layer of its kind in the type of that field. The name of an `async` keyword removes an `Async`, the name of a `try` keyword removes a `Result`, and the name of a `required` keyword removes an `Option`. The layer goes to the keyword that introduced the name, so with two `async` blocks around a selection, the name decides which block gets the layer. A name does not act on the selections in the braces of its field.
+The entries before a field match the enums among the layers that are left at the field, one for one, from the outside in. The entry nearest to the field is for the outermost of these enums, and the next entry is for the enum inside that one.
+
+- The layers that are left at the field are the layers of its declared type without those that a starred keyword removes. The section `Which block removes a layer` says which starred keyword removes which layer.
+- No entry is for a list. Nothing is written for it. One entry can be for a layer around a list, and the next entry for a layer around each item.
+- A name removes the layer that it is for. That layer must be of the enum of the keyword that introduced the name: an `Async` for `async`, a `Result` for `try` and an `Option` for `required`. The layer goes to the keyword that introduced the name, so with two `async` blocks around a selection, the name decides which block gets the layer.
+- `*_` removes nothing. The layer that it is for stays at the field. `*_` can be for a layer of any enum. No keyword can introduce the name `_`.
+- The entries end at the last layer that a name removes. Every layer inside that one stays at the field, and nothing is written for it.
+- A name does not act on the selections in the braces of its field.
 
 ```ts
 export const PetCard = iso(`
   field Pet.PetCard async(*await) => try(*catch) => {
     *catch *await name
-    *await *catch age
+    *catch *await age
   }
 `)(({ data }) => …);
 ```
@@ -532,7 +539,9 @@ export const PetCard = iso(`
 data: ReadonlyCell<Async<Result<{ name: string; age: number }>>>;
 ```
 
-The order of names of different kinds has no meaning. `*catch *await` and `*await *catch` remove the same two layers.
+`name` has the type `Async<Result<String>>`. `*await` is nearest to the field, so it is for the `Async`, and `*catch` is for the `Result`.
+
+The order of the entries follows the type. `*await *catch name` is an error. The entry nearest to the field is then a name of `try`, and the outermost layer of `name` is an `Async`.
 
 A field keeps every layer that no name removes:
 
@@ -548,7 +557,25 @@ export const PetCard = iso(`
 data: ReadonlyCell<Async<{ name: Result<string> }>>;
 ```
 
-A name is an error if the type of its field has no layer of its kind left. In this field, `name` has no `Option`:
+The entries end at `*await`. The `Result` is inside the `Async`, so it stays, and nothing is written for it.
+
+`*_` is for a layer that stays while a name removes a layer inside it. `Pet.microchip` has the type `Option<Async<String>>`:
+
+```ts
+export const Microchip = iso(`
+  field Pet.Microchip async(*await) => {
+    *await *_ microchip
+  }
+`)(({ data }) => …);
+```
+
+```ts
+data: ReadonlyCell<Async<{ microchip: Option<string> }>>;
+```
+
+`*_` is nearest to the field, so it is for the `Option`, which stays. `*await` is for the `Async` inside it.
+
+A name is an error if the layer that it is for is of another enum. An entry is an error if no layer is left for it. In this field, `name` has no `Option`, and the layer that `*nonNull` is for is an `Async`:
 
 ```ts
 export const PetCard = iso(`
@@ -560,7 +587,7 @@ export const PetCard = iso(`
 
 ### One layer of several
 
-`Owner.pets` has the type `Async<Result<Option<Array<Option<Pet>>>>>`. One `Option` is outside the list, and one `Option` is around each item. A name removes one of them, and the outermost one first.
+`Owner.pets` has the type `Async<Result<Option<Array<Option<Pet>>>>>`. One `Option` is outside the list, and one `Option` is around each item. Under `async* try*`, these two and the list are the layers that are left at `pets`. The entry nearest to the field is for the `Option` around the list, and the next entry is for the `Option` around each item. No entry is for the list between them.
 
 This field removes the outer `Option` alone:
 
@@ -582,7 +609,27 @@ data: ReadonlyCell<
 
 The block is `None` if the owner has no list. An item that is `None` stays `None` in the array.
 
-The same name twice removes two layers, and both go to the one layer of its keyword:
+This field removes the `Option` of each item alone. `*_` is for the `Option` around the list, which stays:
+
+```ts
+export const PetNames = iso(`
+  field Owner.PetNames async* try* required(*nonNull) => {
+    *nonNull *_ pets {
+      name
+    }
+  }
+`)(({ data }) => …);
+```
+
+```ts
+data: ReadonlyCell<
+  Async<Result<Option<{ pets: Option<ReadonlyArray<{ name: string }>> }>>>
+>;
+```
+
+The block is `None` if the owner has a list and one item of it is `None`. If the owner has no list, `pets` is `None`, and the block is `Some`.
+
+The same name at two entries removes two layers, and both go to the one layer of its keyword:
 
 ```ts
 export const PetNames = iso(`
@@ -600,7 +647,7 @@ data: ReadonlyCell<
 >;
 ```
 
-With two `required` keywords, each `Option` goes to a layer of its own, and the two layers of the block say which one was `None`. Two names of the same kind act in order, and the name nearest to the field acts first:
+With two `required` keywords, each `Option` goes to a layer of its own, and the two layers of the block say which one was `None`. `*outer` is nearest to the field, so it is for the `Option` around the list, and `*inner` is for the `Option` around each item:
 
 ```ts
 export const PetNames = iso(`
@@ -659,8 +706,8 @@ data: ReadonlyCell<
 
 Several blocks can be around one selection, and more than one of them can have a keyword of the same kind. Every layer is removed at most once, and it goes to exactly one block. Four rules decide which block that is.
 
-1. A name acts first. It removes its one layer, and the layer goes to the keyword that introduced the name, also when a nearer block has a keyword of the same kind.
-2. For every other layer, only the nearest block around the selection that has a keyword of that kind counts. If that keyword is starred, it removes the layer. If that keyword introduces a name, the layer stays at its field, and a starred keyword of a block further out does not remove it.
+1. The layer that a name removes goes to the keyword that introduced the name, also when a nearer block has a keyword of the same kind that introduces a name.
+2. For every other layer, only the nearest block around the selection that has a keyword of that kind counts. If that keyword is starred, it removes the layer. The layer is then not left at its field. A name of a keyword of the same kind from a block further out cannot remove it, and that name is an error there. If that keyword introduces a name, the layer stays at its field, and a starred keyword of a block further out does not remove it.
 3. Keywords of different kinds never compete, because each removes only the layers of its own enum.
 4. The layer that a keyword puts around its block stays at that block. No keyword of a block further out removes it.
 
@@ -746,14 +793,14 @@ data: ReadonlyCell<
 - The second `tagline` is inside `contact` and has no name. The nearest block with `required` is `contact`, and its keyword introduces a name, so the `Option` stays. The `required*` of the field does not remove it.
 - `contact` has neither `async` nor `try`, so the keywords of the field remove every `Async` and every `Result` inside it.
 
-In this field, a name moves a layer past a nearer block:
+In this field, both the field and `later` have an `async` that introduces a name, and a name of the field moves a layer past the nearer block:
 
 ```ts
 export const PetProfile = iso(`
   field Pet.PetProfile async(*await) => try* {
     *await name
-    later: async* {
-      tagline
+    later: async(*awaitLater) => {
+      *awaitLater tagline
       *await age
     }
   }
@@ -771,8 +818,11 @@ data: ReadonlyCell<
 >;
 ```
 
+- `later` has no `try`, so the `try*` of the field removes the `Result` of `tagline` and of `age`. The outermost layer that is left at each of them is its `Async`.
 - `age` is inside `later`, and it has the name of the field's `async`. Its `Async` goes to the field, so the field waits for `age`, and `later` does not.
-- `tagline` has no name. The nearest block with `async` is `later`, and its keyword is starred, so the `Async` of `tagline` goes to `later`.
+- `tagline` has the name of the `async` of `later`, so its `Async` goes to `later`. Nothing removes its `Option`.
+
+If `later` had `async*` instead, that keyword would remove the `Async` of `age`, and `*await age` would be an error.
 
 ## The value of a block
 
@@ -1571,7 +1621,7 @@ Array
 - The walk ends at a struct, at an opaque entity and at the named type.
 - The walk never reads the variants of an enum.
 
-The compiler then puts the object of the braces in place of the named type, and does the same walk for each selection in those braces. A name drops one application and not all of them. It drops the first application of its keyword's enum that the walk reaches.
+The compiler then puts the object of the braces in place of the named type, and does the same walk for each selection in those braces. The entries before a field are matched against the applications that are left after these walks, from the outside in, without `Array`. A name drops the application that it is matched with, and `*_` drops none.
 
 ## Run time
 
@@ -1730,9 +1780,9 @@ The language server offers a quick fix where a block can be written in a shorter
 
 ### A name that removes everything
 
-A keyword that introduces a name does the same as its starred form if the name stands before every layer of the keyword's enum in the block. The quick fix replaces the keyword with its starred form and deletes the names.
+A keyword that introduces a name does the same as its starred form if its name removes every layer of the keyword's enum in the block. The quick fix replaces the keyword with its starred form and deletes the names.
 
-In this field, `owner` has the only `Option` of the selection set, and the name stands before it:
+In this field, `owner` has the only `Option` of the selection set, and the name removes it:
 
 ```ts
 export const CallOwner = iso(`
@@ -1810,6 +1860,7 @@ This quick fix changes the type, because it takes away a layer that is always `S
 - `built_ins.iso` declares `Async<T>`.
 - `*` becomes a token of the iso parser.
 - A selection can have names before the field.
+- `*_` before a field marks a layer that stays at the field.
 - A selection set can have keywords in front of it, after an alias and in a field declaration.
 - `async`, `try` and `required` are keywords.
 - No field returns a `PromiseWrapper`. A field that loads data has a type with `Async`, and one that can fail has a type with `Result`.
@@ -1827,3 +1878,5 @@ This quick fix changes the type, because it takes away a layer that is always `S
 - It is not decided whether the keywords can stand on a `fn`, and whether a call of a `fn` returns a cell.
 - It is not decided which error a `try` layer has when two of the `Result`s that it removed are `Err`.
 - An enum that a project or a plugin declares has no keyword yet.
+- It is not decided whether a `*_` furthest from the field is an error. The layer that it is for stays without it.
+- It is not decided whether an enum without a keyword, such as `Access`, gets an entry. As the rule stands, it does, and it needs `*_` when a name is for a layer inside it.
