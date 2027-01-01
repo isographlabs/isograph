@@ -51,7 +51,7 @@ The `data` of a field is the object of its selection set, with one key for each 
 
 - At the key of a selection, the reader gets a value of the field's declared type, with every layer of that type. The named type is the record, and at a `_` it is the value as the function returned it.
 - No layer is hidden from the author. The braces after a field, as in `favoritePet { name }`, are on the type that the field has at that place, which is its declared type without the layers that a type in front of a selection set removes. Nothing goes through a layer that stays.
-- A layer that stays is handled with a `match`, one for each enum layer. A `Cell` has no `match`, so the braces and a `match` inside a `Cell` need a `Cell` in front of a selection set that removes it ([pr-braces-inside-a-cell-need-cell-in-front.md](./pr-braces-inside-a-cell-need-cell-in-front.md)).
+- A layer that stays is handled with a `match`, one for each enum layer. A `Cell` has no `match`, so the braces and a `match` inside a `Cell` need a `Cell` in front of a selection set that removes it ([pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md)).
 - The braces after an arm of a `match` are on the payload of the variant as it is at that place.
 - The rule is the same for a field with a function and for a member of a struct, because a member is a field ([pr-member-braces-select-from-the-value-in-a-cell.md](./pr-member-braces-select-from-the-value-in-a-cell.md)).
 - A reader that wants the object of the braces inside its layers as one value writes a block after an alias, as in `card: Cell* Async* Result* Option* { pet(id) { name } }`.
@@ -382,7 +382,7 @@ A `Cell` is around a layer if it is a layer of the same field outside that layer
 - Starred types and entries act first. `match` handles the outermost enum that stays at the field. That enum is a layer, or the named type itself when no layer stays and the named type is an enum, such as `Stay`.
 - `match` is the one form that handles a layer at its field. The reader gets the value at the field, with a `kind` and a `value`.
 - `match` on an enum that is not the outermost one that stays at the field is an error. That includes a layer that a starred type or an entry removed.
-- `match` on a field whose outermost layer that stays is a `Cell` is an error, because a cell has no variants. With `Cell` in front of the selection set, the cell is removed, and the `match` is on the layer inside it. [pr-braces-inside-a-cell-need-cell-in-front.md](./pr-braces-inside-a-cell-need-cell-in-front.md) has the message.
+- `match` on a field whose outermost layer that stays is a `Cell` is an error, because a cell has no variants. With `Cell` in front of the selection set, the cell is removed, and the `match` is on the layer inside it. [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md) has the message.
 - The braces after an arm are on the payload of the variant as it is at that place, and a `match` directly after `=>` is on the outermost enum of that payload.
 - A nested `match` stands directly after `=>`, as today.
 - The selections in the arms are part of the tree, so the starred types of a block remove their layers too.
