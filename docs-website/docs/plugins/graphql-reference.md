@@ -231,7 +231,7 @@ query ($v0: ID!) {
 - The query has no name.
 - Each object has `id` first. The other fields are in alphabetical order, and each is there once, even if several components select it.
 - Each argument is a variable, even if the literal contains the value. The variables are `$v0`, `$v1` and so on, with the type from the schema. Two arguments with the same expression and the same type share a variable.
-- A field with arguments has an alias made of its name and its variables, such as `pet__v0`. The query can therefore contain a field several times with different arguments.
+- A field with arguments has an alias made of its name and its variables, such as `pet__v0`. If another selection already uses the alias, the compiler adds underscores until the response key is unique.
 
 ## Nested `fn`
 
@@ -239,7 +239,7 @@ A nested `fn` leaves its fields out of the query of the page and requests them w
 
 `loadDetails: fn() => PetDetails` in a selection on a `Pet` gives the component a function `loadDetails`. A call sends this query:
 
-```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_9f55bfd66a7ff5c0.ts"
+```graphql title="demos/pets/src/__isograph/plugins/graphql/requests/Pet_56369ebd5bac12ee.ts"
 query ($id: ID!, $v0: Int, $v1: Int!) {
   node(id: $id) {
     ... on Pet {
@@ -249,17 +249,23 @@ query ($id: ID!, $v0: Int, $v1: Int!) {
       }
       favoritePhrase
       nicknames
+      owners {
+        id
+      }
     }
+  }
+  viewer {
+    id
   }
 }
 ```
 
-The plugin can write this query only if both of these conditions are true. Otherwise it writes none, and [the component waits forever](#the-page-waits-forever).
+The plugin includes the `node` lookup when both conditions below hold. Otherwise the query contains only the selected fields of the query type, and [the component waits](#the-page-waits-forever) for any missing fields of the pet.
 
 - The query type has a field `node` for which the query `node(id: $id)` is valid, such as `node(id: ID!): Node`. Its type is `Node` or `Node!`, the type of `id` is `ID!` or `ID`, and each other argument can be `null` or has a default value.
 - The type of the object has `Node` in its own `implements`, in the schema or in an extension.
 
-A nested `fn` on `Root`, such as `loadPet: fn(id: String) => Cell* pet(id) { … }`, does not need `node`. It sends a query like the one of an entrypoint. If a nested `fn` on an object also reaches fields of `Root`, a call sends two queries.
+A nested `fn` on `Root`, such as `loadPet: fn(id: String) => Cell* pet(id) { … }`, does not need `node`. It sends a query like the one of an entrypoint. If a nested `fn` on a concrete object also selects fields of `Root`, one query contains those fields alongside the `node(id: $id)` lookup. Selections with the same argument expression and GraphQL type share a variable.
 
 If the page has a field already and the nested `fn` selects this field itself, the query does not contain it. `PetCard` on the page of a pet selects `name`, so `fn() => { name, PetDetails }` gives the component the name and sends the same query as `fn() => PetDetails`. There are two limits:
 
@@ -395,6 +401,6 @@ In these cases, no query contains a field that the page reads. The compiler repo
 ### Requests
 
 - The plugin has no mutations and no subscriptions. A field that the project declares can [send a mutation](../mutations.md), but the plugin does not write the response into the store.
-- The plugin does not combine requests. If a list has 100 items and the app calls a nested `fn` on each of them, it sends 100 requests.
+- A call of a nested `fn` sends no request when the enclosing selection already provides every field it needs. If a list has 100 items and the app calls a nested `fn` that fetches fields on each item, it sends 100 requests.
 - One entry in `errors` makes the whole request fail, even if the error concerns only one field.
 - When requests overlap, the last successful response that supplies a field sets its value. Request start order does not affect this rule.

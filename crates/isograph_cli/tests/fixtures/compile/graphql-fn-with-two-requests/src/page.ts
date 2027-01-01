@@ -1,5 +1,3 @@
-// `root` is a linked client field that leads back to `Root`. A call of `load`
-// sends a query for the `age` of the pet, and one for the `count`.
 import { applyDirectly } from '@isograph/runtime';
 
 export const root = iso(`

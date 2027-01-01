@@ -4,7 +4,14 @@ import type { FieldName } from '../graphQLFieldKey';
 import type { ResponseKey } from '../graphqlLinkValues';
 import { sendRequest } from '../fetch';
 
-export const request = sendRequest("query ($id: ID!) { node(id: $id) { ... on Pet { id age } } }", 'Node', 'Query' as TypeName, [
+export const request = sendRequest("query ($id: ID!) { count node(id: $id) { ... on Pet { id age } } }", 'Node', 'Query' as TypeName, [
+  {
+    responseKey: 'count' as ResponseKey,
+    field: 'count' as FieldName,
+    args: [],
+    nullable: [false],
+    link: null
+  },
   {
     responseKey: 'node' as ResponseKey,
     field: 'node' as FieldName,

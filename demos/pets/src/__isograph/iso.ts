@@ -1,10 +1,12 @@
 import type {
+  ConstructedField,
   IdentityWithInput,
   MatchesExactString,
   MatchesWhitespaceAndString,
 } from '@isograph/runtime';
 import type { Pet__PetCard__param } from './entities/Pet/fields/PetCard/param_type';
 import type { Pet__PetDetails__param } from './entities/Pet/fields/PetDetails/param_type';
+import type { Pet__root__param } from './entities/Pet/fields/root/param_type';
 import type { Root__HomePage__param } from './entities/Root/fields/HomePage/param_type';
 import type { Root__PetPage__param } from './entities/Root/fields/PetPage/param_type';
 import type loadable__52434a9079778c9a from './loadables/52434a9079778c9a/loadable';
@@ -16,6 +18,11 @@ export function iso<T>(
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Pet.PetDetails', T>,
 ): IdentityWithInput<Pet__PetDetails__param>;
+export function iso<T>(
+  literal: T & MatchesWhitespaceAndString<'field Pet.root', T>,
+): <F extends (input: Pet__root__param) => ConstructedField<null>>(
+  field: F,
+) => F;
 export function iso<T>(
   literal: T & MatchesWhitespaceAndString<'field Root.HomePage', T>,
 ): IdentityWithInput<Root__HomePage__param>;
