@@ -2,7 +2,7 @@
 
 behavior-preserving addition
 
-This PR is not built. It starts from the commit of [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md), which is not built either. From that commit on, the value at a field whose type starts with `Cell` is a `ReadonlyCell`, also when the field has braces, and each value of that cell holds what the plan of the braces built. The code of this PR imports only what is on `i2` at commit 627b1602d1, and the line numbers are those of that commit. Nothing in this file has run.
+This PR is not built. It starts from `i2` at commit 03d9d70091, which has PR 2524: the value at a field whose type starts with `Cell` is a `ReadonlyCell`, also when the field has braces. The algorithm of this file has run outside of the repository, against the `cell.ts` of `i2`, on 40000 random blocks and on the example. That code has `any` where this file has `TLayer` and `unknown`, so no type of this file is checked.
 
 This PR adds the function `removeLayers` to `@isograph/runtime`, for the compiler. From [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) on, the compiler writes one call of it into the generated plan for each block. No author calls it, and nothing changes for an author with this PR.
 
@@ -46,8 +46,6 @@ const loaded = {
 
 ```ts
 // libs/isograph-runtime/src/removeLayers.ts, next to `removeLayers`
-function valueOfBlock(block: Block, object: SelectionData): unknown;
-
 type VariantKind = `${string}.${string}`;
 type Block = {
   readonly typesInFront: ReadonlyArray<VariantKind | 'Cell'>;
@@ -70,8 +68,26 @@ type Layers =
   | null;
 type Arm = { readonly kind: VariantKind; readonly payload: Layers };
 
+type Enum = { readonly kind: string; readonly value: unknown };
+type LayerFunctions<TLayer> = {
+  readonly of: (value: unknown) => TLayer;
+  readonly flatMap: (layer: TLayer, f: (value: unknown) => TLayer) => TLayer;
+  readonly collect: (layers: ReadonlyArray<TLayer>) => TLayer;
+};
+declare const cellFunctions: LayerFunctions<ReadonlyCell<unknown>>;
+function enumFunctions(kind: VariantKind): LayerFunctions<Enum>;
+
+function valueOfBlock(block: Block, object: unknown): unknown;
+function removeType<TLayer>(
+  block: Block,
+  index: number,
+  layer: LayerFunctions<TLayer>,
+  object: unknown,
+): TLayer;
+function objectWithBlocks(selections: Selections, object: unknown): unknown;
+function withBlocks(layers: Layers, value: unknown): unknown;
+
 // libs/isograph-runtime/src/cell.ts
-export function createConstantCell<T>(value: T): ReadonlyCell<T>;
 export function flatMapCell<T, U>(
   cell: ReadonlyCell<T>,
   f: (value: T) => ReadonlyCell<U>,
@@ -81,40 +97,56 @@ export function collectCells<T>(
 ): ReadonlyCell<ReadonlyArray<T>>;
 ```
 
-`@isograph/runtime` exports only `removeLayers`. The execution plan and the executor do not change. `removeLayers(block, field)` returns `(input) => field({ ...input, data: valueOfBlock(block, input.data) })`.
+`@isograph/runtime` exports only `removeLayers`. The execution plan and the executor do not change. `removeLayers(block, field)` returns `(input) => field({ ...input, data: valueOfBlock(block, input.data) })`. `field` has the parameter type `never`, with which a step stores its function ([executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts)), because the `data` that `field` gets is not the `data` that the returned function gets.
 
 ### What a `Block` says
 
 In the object that `valueOfBlock` gets, every layer of the type of each field is a value, as the executor built it. A `Cell` layer is a `ReadonlyCell`, and an enum layer is a `{ kind, value }`. The `Block` says which of these layers the types in front remove.
 
 - `typesInFront` has one item for each type in front of the block, in written order. The item of an enum is the `kind` of its variant that holds the value that stays, such as `'Async.Ready'`. `Cell` has no variants, so its item is `'Cell'`.
-- `selections` has every alias of the object of the block. `layers` is `null` for a value that the function passes on as it is.
+- `selections` has every alias of the object of the block. `layers` is `null` for a value in which nothing is removed.
 - A `Removed` is at a layer that a type in front removes. `block` counts the blocks outwards from the block whose `selections` hold the node, so 0 is that block. `index` is the position in the `typesInFront` of that block. `payload` is for what the cell holds, or for the `value` of the enum.
 - A `Variants` is at an enum layer that stays. It has one arm for each variant whose payload has a node.
 - An `Object` is at the object of the braces of a field, of an arm of a `match`, of a `when` or of an aliased selection set. At a `when` for another variant the value is `null`.
 - A `Block` is at the object of a block after an alias inside this block. In `Cell* Async(*await) { later: Result* { *await age } }` with `Pet.age` of the type `Cell<Async<Result<Number>>>`, the `Cell` of `age` has `block: 1` and `index: 0`, its `Async` has `block: 1` and `index: 1`, and its `Result` has `block: 0` and `index: 0`.
-- `Layers` has no node for an `Array`, so the function passes an array on as it is.
-
-`removeLayers` checks nothing. Validation reports a literal in which a type in front removes a layer inside a nested `fn`, or a layer inside a `Cell` that no `Cell` before that type removes ([pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md#what-is-enforced)). So no `Removed` is inside a cell that stays or inside a nested `fn`. Inside the `payload` of a `Removed` of a `'Cell'` item, every `Removed` is of the same item, of a later item of the same block, or of an item of a block inside that block.
 
 ### The value of a block
 
-`valueOfBlock(block, object)` returns the object of the block inside one layer for each item of `typesInFront`, the first one outside, as the section ["The value of a block"](./enum-layers-in-selection-sets.md#the-value-of-a-block) of the design doc states it. The function decides the items from the first to the last.
+`valueOfBlock` runs one pass for each type in front, from the first to the last. `layer` is `cellFunctions` for `'Cell'` and `enumFunctions(kind)` for the `kind` of an enum.
 
-To decide an item, the function visits the values of `object` in the order of `selections`, each with its `layers`. At a `Removed` of an enum item, it goes into `value` only if the value has the `kind` of that item. At a `Variants`, it goes into `value` only if an arm has the `kind` of the value. It visits each selection of an `Object` and of a `Block`.
+```ts
+// The pass of the type at `index`. `next` is the pass of the type after it, and
+// `(object) => objectWithBlocks(block.selections, object)` after the last type.
+const pass = (object: unknown) =>
+  layer.flatMap(removeType(block, index, layer, object), (inside) =>
+    layer.of(next(inside)),
+  );
+```
 
-1. The item is the `kind` of an enum. If the function reaches a `Removed` of this item whose value has another `kind`, the layer of the block is the first such value, and no later item is decided. Otherwise the layer is a `{ kind, value }` with the `kind` of the item, and `value` is what the later items give.
-2. The item is `'Cell'`. The function takes the cell at each `Removed` of this item that it reaches. If it reaches none, the layer is `createConstantCell` of what the later items give. Otherwise the layer is `flatMapCell(collectCells(cells), (values) => …)`. The function in that call decides this item again, with each value in the place of its cell, so it also reaches a cell inside the value of a removed cell. The later items are decided inside that function, from the current values.
-3. After the last item, the value is a new object with the aliases of `selections`. In it, the value at a `Removed` is what is inside the removed layer, the value at a `Variants` with an arm for its `kind` is a new `{ kind, value }`, and the object at a `Block` is the value of that block by these rules.
+`removeType` takes each layer of the type out of `object` and returns one such layer around the object. The next pass gets the object inside that layer, so the layer of a later type is inside the layer of an earlier one.
 
-The items before the first `'Cell'` are decided once, when the returned function is called, and no cell is read for them. An item whose type removed no layer gives its layer all the same.
+- `of(value)` makes a layer around a value. That is `createCell(value)` for `Cell`, and `{ kind, value }` for an enum.
+- `flatMap(layer, f)` applies `f`, which returns a layer, to what is inside `layer`. That is `flatMapCell` for `Cell`. For an enum it is `f(layer.value)` if `layer` has the `kind` of the type, and `layer` itself otherwise, so nothing inside another variant is read.
+- `collect(layers)` turns an array of layers into one layer around an array. That is `collectCells` for `Cell`. For an enum it is the first layer with another `kind`, and `{ kind, value }` around the array of the values if there is none.
 
-### The three functions for cells
+`removeType` visits `object` with its `layers` once, in the same way for `Cell` and for an enum. It counts the `Block` nodes that it is inside, so it knows for each `Removed` whether its `block` is the block of the pass.
 
-- `createConstantCell(value)` returns a cell that always holds `value`.
-- `flatMapCell(cell, f)` returns a cell that holds what the cell `f(value)` holds, where `value` is what `cell` holds. When `cell` holds a new value, it subscribes to the cell that `f` returns for that value, ends the subscription to the previous one, and then calls each listener.
-- `collectCells(cells)` returns a cell that holds the array of what the cells hold, in their order. Each `set` of one cell gives a new array and one call of each listener.
-- The last two subscribe to the cells that they read only while a caller is subscribed to them. Their `getUnsafe` returns the same value until one of those cells holds another value, as `getUnsafe` of `mapCell` does ([cell.ts](../../../libs/isograph-runtime/src/cell.ts#L34-L55)), because `useCell` passes it to `useSyncExternalStore` ([index.ts](../../../libs/isograph-react/src/index.ts#L12-L26)).
+- At `null`, the result is `of(value)`.
+- At an `Object` and at a `Block`, the result is `collect` of the results of the selections, with the object of their aliases inside. For the object `null` it is `of(null)`.
+- At a `Variants` with an arm for the `kind` of the value, the result is the result of the payload of that arm, with a `{ kind, value }` around what is inside. Without such an arm it is `of(value)`.
+- At a `Removed` of the type of the pass, the result is `flatMap(value, (inside) => …)` with the result of `payload` for `inside`.
+- At a `Removed` of an earlier type of the block of the pass, or of a block around it, an earlier pass has taken the layer out. The result is the result of `payload` for the value.
+- At a `Removed` of a later type, or of a block inside, the layer is still there. A cell is `of(value)`, and an enum is visited as a `Variants` with one arm for the `kind` of its item.
+
+`removeLayers` checks nothing. Validation reports a literal in which a type in front removes a layer inside a `Cell` that no `Cell` before that type removes ([pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md#what-is-enforced)), so no pass has to read a cell that a later pass removes.
+
+`objectWithBlocks` returns a new object in which the object at each `Block` is `valueOfBlock` of that block, and `withBlocks` does the same for one value. The passes of the block around have taken out every layer that this block or a block around it removes, also inside the `Block`, so the call for the block inside gets nothing of the block around.
+
+### The two functions for cells
+
+- `flatMapCell(cell, f)` returns a cell that holds what the cell `f(value)` holds, where `value` is what `cell` holds. It is built on `mapCell(cell, f)`, whose value is that inner cell. When `cell` holds a new value, it subscribes to the cell that `f` returns for that value, ends the subscription to the previous one, and then calls the listener.
+- `collectCells(cells)` returns a cell that holds the array of what the cells hold, in their order.
+- Both subscribe to the cells that they read only while a caller is subscribed to them. Their `getUnsafe` returns the same value until one of those cells holds another value, as `getUnsafe` of `mapCell` does ([cell.ts](../../../libs/isograph-runtime/src/cell.ts)), because `useCell` passes it to `useSyncExternalStore` ([index.ts](../../../libs/isograph-react/src/index.ts)).
 
 ### An example from start to end
 
@@ -162,13 +194,13 @@ const petDetailsBlock = {
 };
 ```
 
-`Cell*` removes the `Cell` of both fields, `*await` removes the `Async` of `nicknames`, and `Result*` removes the `Result` of both. `*_` is for the `Async` of `favoritePhrase`, which stays, because a `*_` is never for a layer whose type is starred. That `Async` is a `Variants`, because the removed `Result` is inside it. The `Array` and the `Option` have no node.
+The `Async` of `favoritePhrase` stays, because `*_` is for it, and the `Result` inside it is removed, so it is a `Variants`. The `Array` and the `Option` have no node.
 
 1. On the record of Makayla, the executor constructs the two fields. Their values are the cells F and N, and both hold `{ kind: 'Async.Pending', value: null }`. The executor calls the function that `removeLayers` returned with `{ favoritePhrase: F, nicknames: N }` as `data`.
-2. The first item is `'Cell'`. `valueOfBlock` takes F and N, and `Pet__PetDetails__resolver` gets `flatMapCell(collectCells([F, N]), …)` as `data`. The component calls `useCell(data)`, and `collectCells` subscribes to F and N.
-3. The `Removed` of `nicknames` with `index: 1` has the `kind` `Async.Pending`, so the layer of the second item is that value, and `data` holds it. The `Variants` of `favoritePhrase` has no arm for `Async.Pending`, so nothing is decided from it.
+2. The pass of `Cell` returns a cell of the object with what F and N hold. `Pet__PetDetails__resolver` gets a `flatMapCell` of that cell as `data`, and the two other passes run on each object that the cell holds. The component calls `useCell(data)`, which subscribes to F and N.
+3. Both hold `Pending`. In the pass of `Async`, `nicknames` gives its `Pending`, and `favoritePhrase` gives `Ready` around its `Pending`, because its `Async` stays. `data` holds `{ kind: 'Async.Pending', value: null }`.
 4. N holds `Ready(Ok(['Princess']))`, and F still holds `Pending`. `data` holds `{ kind: 'Async.Ready', value: { kind: 'Result.Ok', value: { favoritePhrase: { kind: 'Async.Pending', value: null }, nicknames: ['Princess'] } } }`.
-5. F holds `Ready(Ok(Some("Don't bother me!")))`, and `data` holds the value `loaded` above. If F holds `Ready(Err)` instead, the function goes into the arm for `Async.Ready` and reaches the `Removed` with `index: 2`, and `data` holds `{ kind: 'Async.Ready', value: { kind: 'Result.Err', value: null } }`.
+5. F holds `Ready(Ok(Some("Don't bother me!")))`, and `data` holds the value `loaded` above. If F holds `Ready(Err)` instead, `data` holds `{ kind: 'Async.Ready', value: { kind: 'Result.Err', value: null } }`.
 
 ## Why
 
@@ -176,21 +208,21 @@ The value of a block changes when a removed cell holds a new value, so it is com
 
 ## Changes
 
-1. [cell.ts](../../../libs/isograph-runtime/src/cell.ts#L14-L55) gets `createConstantCell`, `flatMapCell` and `collectCells`.
-2. The PR adds `libs/isograph-runtime/src/removeLayers.ts` with `removeLayers`, `valueOfBlock` and the five types. `SelectionData` gets `export` for it ([executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts#L134)).
-3. [index.ts](../../../libs/isograph-runtime/src/index.ts#L1-L18) gets the line `export { removeLayers } from './removeLayers';`.
-4. The PR adds `libs/isograph-runtime/test/removeLayers.test.ts`, and the tests of the cell functions go into [cell.test.ts](../../../libs/isograph-runtime/test/cell.test.ts).
-5. `~/code/pico/plan-iso/i2/known-bugs.md` gets one line under "Runtime and React": "`valueOfBlock` computes the whole value of a block again after each change of one removed cell, and returns a new object for a part that did not change. `libs/isograph-runtime/src/removeLayers.ts`".
+1. [cell.ts](../../../libs/isograph-runtime/src/cell.ts) gets `flatMapCell` and `collectCells`.
+2. The PR adds `libs/isograph-runtime/src/removeLayers.ts` with what the first code block of "What" lists. `SelectionData` gets `export` for it in [executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts).
+3. [index.ts](../../../libs/isograph-runtime/src/index.ts) gets the line `export { removeLayers } from './removeLayers';`.
+4. The PR adds `libs/isograph-runtime/test/removeLayers.test.ts`, and the tests of the two cell functions go into [cell.test.ts](../../../libs/isograph-runtime/test/cell.test.ts).
+5. `~/code/pico/plan-iso/i2/known-bugs.md` gets the first statement of "Built as written" about performance as one line under "Runtime and React".
 
 ## Tests and demo
 
 Each test of `removeLayers` calls `removeLayers(block, returnData)`.
 
-- For `petDetailsBlock` and two cells that hold `Pending`, the result holds `{ kind: 'Async.Pending', value: null }` after `subscribe`, and the values of steps 4 and 5 after each `set`.
+- For `petDetailsBlock` and two cells that hold `Pending`, the result holds the value of step 3 after `subscribe`, and the values of steps 4 and 5 after each `set`.
 - With `name` `Pending` and `age` `Ready(Err)`, a block with `['Async.Ready', 'Result.Ok']` returns `{ kind: 'Async.Pending', value: null }`, and one with `['Result.Ok', 'Async.Ready']` returns `{ kind: 'Result.Err', value: null }`.
 - `{ typesInFront: ['Option.Some'], selections: [{ alias: 'name', layers: null }] }` on `{ name: 'Mimi' }` returns `{ kind: 'Option.Some', value: { name: 'Mimi' } }`.
 - With an `Object` inside the `Removed` of `pet`, and a cell of `pet` that holds `{ name: N }`, the result holds `{ pet: { name: 'Kiki' } }`, and `{ pet: { name: 'Rezor' } }` after `N.set('Rezor')`.
-- A `Removed` with `block: 1` inside a `Block` gives the outer block its layer, and the inner block is not `Pending` for it.
+- For the block with `later` of "What a `Block` says" and a cell of `age` that holds `Pending`, the result holds `{ kind: 'Async.Pending', value: null }`, and `{ kind: 'Async.Ready', value: { later: { kind: 'Result.Err', value: null } } }` after the cell holds `Ready(Err)`.
 - `flatMapCell` ends the subscription to the previous inner cell when the outer cell holds a new value.
 - `collectCells` returns the same array from `getUnsafe` twice, and a new one after a `set`.
 
@@ -213,11 +245,7 @@ No question of this PR needs the owner before the build.
 ### Built as written
 
 - This PR is reviewed on its own and lands together with [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), whose generated plan is the first caller of `removeLayers`. `AGENTS.md` asks for a production reader of each new function.
-- `removeLayers` passes an `Array` on as it is and removes no layer of an item. The owner has put the rules for lists aside.
-- The value of a block with `Cell` in front is computed again as a whole each time one of its removed cells holds a new value. A reader therefore gets a new object for every part of `data` at each change, so a component that gets an unchanged part as a prop renders again.
-- Each `set` of a removed cell computes the value once, so a response that sets k cells of one block computes its value k times.
-- When a removed cell whose value holds other removed cells gets a new value, `flatMapCell` ends the subscription to each cell inside the previous value and subscribes to each cell inside the new one.
-- `getUnsafe` of the cell of a block reads each removed cell at each call, as `mapCell` reads its cell, and `useCell` calls `getUnsafe` at each render.
-- `createConstantCell` is a function of its own. The other option is `createCell(value)`, which exists and keeps a set of listeners that nothing calls.
-- The three cell functions are not exported from `@isograph/runtime`, because only `removeLayers` calls them.
-- `field` has the parameter type `never`, with which a step stores its function ([executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts#L267-L286)), because the `data` that `field` gets is not the `data` that the returned function gets.
+- `Layers` has no node for an `Array`, so `removeLayers` passes an `Array` on as it is and removes no layer of an item. The owner has put the rules for lists aside.
+- Each time a removed cell holds a new value, every pass after the pass of the first `Cell` and `objectWithBlocks` run again on the whole object of the block, and each of them builds that object again. A reader therefore gets a new object for every part of `data` at each change, so a component that gets an unchanged part as a prop renders again.
+- A response that sets k cells of one block computes its value k times.
+- The pass of `Cell` makes a cell for each value that it visits, also for one without a removed cell, and `collectCells` subscribes to each of them. `getUnsafe` of the cell of a block reads each of these cells at each call, and `useCell` calls `getUnsafe` at each render.
