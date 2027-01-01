@@ -1,21 +1,21 @@
-# An entry before a field is validated by place and by type
+# An entry before a field is validated against the type of the field
 
-This PR reports an error for an entry before a field that refers to no name of a block around it, or that is at a layer of another enum than the one that introduced its name. It changes no generated type, no execution plan and no run-time behavior. It is the fourth PR of the series that builds [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md), after [enum-block-declaration.md](./enum-block-declaration.md), [enum-block-syntax.md](./enum-block-syntax.md) and [unused-enum-name-warning.md](./unused-enum-name-warning.md). Nothing in this doc is built, and nothing has run.
+This PR reports an error for an entry before a field that has no layer, or that is at a layer of another enum than the one that introduced its name. It changes no generated type, no execution plan and no run-time behavior. It is the second PR of track B in [enum-block-prs.md](./enum-block-prs.md), after [enum-block-syntax.md](./enum-block-syntax.md), and depends on no other PR. A subagent reviews it, and the owner approves it. [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md) is the design, which this doc calls the main doc. What the starred enum and `*_` add to this check is in [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md). Nothing in this doc is built, and nothing has run.
 
 ## The code today
 
 - A declared type is an `IsoType`, which is an entity with its type arguments or a type parameter ([iso_type.rs](../../../crates/iso_types/src/iso_type.rs#L10-L23)). The memo `entity_keyword` returns for one entity whether it is declared with `enum`, `struct` or `entity` ([entity_definition.rs](../../../crates/isograph_compiler/src/entity_definition.rs#L276-L289)). `Array` is an opaque entity that the compiler knows by its name ([resolve_selection.rs](../../../crates/isograph_compiler/src/resolve_selection.rs#L65-L70)).
-- The memo `field_type` returns the declared type of one field, which is the type after `to` or the type of a member of a struct. It is `None` for a field without `to` ([selectable_definition.rs](../../../crates/isograph_compiler/src/selectable_definition.rs#L645-L659)). `selected_type` puts the type arguments of the record and of the selection into this type ([field_declaration.rs](../../../crates/isograph_compiler/src/field_declaration.rs#L275-L282), [resolve_selection.rs](../../../crates/isograph_compiler/src/resolve_selection.rs#L123-L135)).
-- The braces of a selection are on `field_target`, which is the declared type with all of its layers, or `X` for a member of a struct with the type `Array<X>` ([selectable_definition.rs](../../../crates/isograph_compiler/src/selectable_definition.rs#L661-L684), [validation.rs](../../../crates/isograph_compiler/src/validation.rs#L1083-L1114)). A selection therefore goes through a layer with `match`. A `match` on a type that is not an enum is an error at the name of the field ([resolve_selection.rs](../../../crates/isograph_compiler/src/resolve_selection.rs#L56-L77), [validation.rs](../../../crates/isograph_compiler/src/validation.rs#L1132-L1142)), and so is a field that the record does not have ([resolve_selection.rs](../../../crates/isograph_compiler/src/resolve_selection.rs#L476-L503)).
-- The memo `iso_literal_validation_errors` returns all errors of one literal ([validation.rs](../../../crates/isograph_compiler/src/validation.rs#L120-L137)). Plain functions inside it ask memos for one fact each. `undeclared_variable_errors` is one of them. It visits each path of the parse and finds the declaration of a variable through the parents of the path ([validation.rs](../../../crates/isograph_compiler/src/validation.rs#L460-L475), [type_parameter_for_path.rs](../../../crates/isograph_compiler/src/type_parameter_for_path.rs#L89-L106)). `LiteralRecords::selected_field` returns the field that the selection of a path selects on its record ([selectable_for_path.rs](../../../crates/isograph_compiler/src/selectable_for_path.rs#L191-L212)).
-- The language server reads these errors through `compiler_errors_in_file` ([file_diagnostics.rs](../../../crates/isograph_lsp/src/file_diagnostics.rs#L57-L99), [compiler_errors.rs](../../../crates/isograph_compiler/src/compiler_errors.rs#L54-L83)). The generated types and the plan of a field come from `selectable_reader_selection_set` ([field_declaration.rs](../../../crates/isograph_compiler/src/field_declaration.rs#L400-L428)).
+- The memo `field_type` returns the declared type of one field, which is the type after `to` or the type of a member of a struct, and `None` for a field without `to` ([selectable_definition.rs](../../../crates/isograph_compiler/src/selectable_definition.rs#L641-L655)). `selected_type` puts the type arguments of the record and of the selection into this type ([field_declaration.rs](../../../crates/isograph_compiler/src/field_declaration.rs#L275-L282)).
+- The braces of a selection are on `field_target`, which is the declared type with all of its layers ([selectable_definition.rs](../../../crates/isograph_compiler/src/selectable_definition.rs#L657-L680)). A selection therefore goes through a layer with `match`.
+- `LiteralRecords::selected_field` returns the field that the selection of a path selects on its record ([selectable_for_path.rs](../../../crates/isograph_compiler/src/selectable_for_path.rs#L191-L202)).
+- The generated types and the plan of a field come from `selectable_reader_selection_set` ([field_declaration.rs](../../../crates/isograph_compiler/src/field_declaration.rs#L400-L428)), which reads no entry and no enum of a block after [enum-block-syntax.md](./enum-block-syntax.md).
 
-## The layers of a type and the enums around a selection
+## The layers of a type
 
 ```rust
 // crates/isograph_compiler/src/type_layers.rs
-pub enum Layer {
-    Enum(EntityName),
+pub enum Layer<TEnum = EntityName> {
+    Enum(TEnum),
     List,
 }
 
@@ -24,44 +24,67 @@ pub fn type_layers<TProfile: CompilationProfile>(
     client: ClientId,
     type_: &IsoType,
 ) -> Vec<Layer>;
+```
 
+- `type_layers` is the walk of the section "How the compiler computes a type" of the main doc. It returns the layers from the outside in. An enum with one type argument is `Layer::Enum`, `Array` is `Layer::List`, and the walk goes on in the type argument. The walk ends at a struct, at an opaque entity and at the named type. It is a plain function that asks `entity_keyword` once for each entity on the way, and it never reads the variants of an enum.
+- The walk runs over the type after the type arguments are put in. In `Async<Result<Option<Pet>>>`, `Option<Pet>` is the type argument for the `T` of `Result<T>`, and the walk reads this argument and not the declaration of `Result`.
+- A field without `to` has no type today and therefore no layer. After [opaque-type-underscore.md](./opaque-type-underscore.md) its type is `_`, and the walk ends at a `_`.
+- `Cell` is a further kind of layer in this walk, and [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) has its rules. The types of the examples in this doc are written without `Cell`. The Rust type of `type_` follows the representation that [declared-type-of-a-field.md](./declared-type-of-a-field.md) gives the type after `to`.
+
+## The layers of a field and its entries
+
+```rust
 // crates/isograph_compiler/src/enclosing_enums.rs
 pub(crate) struct EnclosingEnum {
-    pub enum_name: EntityName,
-    /// `None` for a starred enum.
-    pub introduced: Option<StringKey>,
+    pub enum_name: EntityName, // new
+    pub introduced: WithSpan<LayerName>,
     /// 0 for the nearest block around the selection.
-    pub block: usize,
+    pub block: usize, // new
     pub outside_fn: bool,
 }
 
-pub(crate) fn enclosing_enums(selection: &SelectionPath<'_>) -> Vec<EnclosingEnum>;
+// crates/isograph_compiler/src/entry_layers.rs
+pub struct EnumLayer {
+    pub entity: EntityName,
+    pub removed_by: Option<EnumOfBlock>,
+}
+/// `block` is 0 for the nearest block around the selection. `index` is the
+/// position of the enum in that block.
+pub struct EnumOfBlock {
+    pub block: usize,
+    pub index: usize,
+}
+pub(crate) fn entry_layers<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    type_: &IsoType,
+    enclosing: &[EnclosingEnum],
+    entries: &[WithSpan<LayerNameWrapper>],
+) -> Vec<Layer<EnumLayer>>;
 ```
 
-- `type_layers` is the walk of the section "How the compiler computes a type". It returns the layers from the outside in. An enum with one type argument is `Layer::Enum`, `Array` is `Layer::List`, and the walk goes on in the type argument. The walk ends at a struct, at an opaque entity and at the named type. It is a plain function that asks `entity_keyword` once for each entity on the way, and it never reads the variants of an enum.
-- The walk runs over the type after the type arguments are put in. In `Async<Result<Option<Pet>>>`, `Option<Pet>` is the type argument for the `T` of `Result<T>`, and the walk reads this argument and not the declaration of `Result`. A member `first: T` of `struct Page<T>`, selected on `Page<Option<Pet>>`, has the type `Option<Pet>` and one layer.
-- `enclosing_enums` follows the parents of the path, as `undeclared_variable` does for a variable. It returns the enums of every block around the selection, those of the nearest block first. `outside_fn` is true if a nested `fn` stands between the block and the selection.
-- For this, the PR needs from [enum-block-syntax.md](./enum-block-syntax.md) the enums of a block in written order, each with its name and either its star or the name that it introduces, and the entries of a field selection in written order, each with its span. `introduced` is the name without its star, and it gets the type that that doc gives a name.
-- The PR compares the enum of a block with the enum of a layer by `EntityName`. Whether the enum can stand in front of a block is the check of [enum-block-declaration.md](./enum-block-declaration.md).
+`entry_layers` pairs the entries before a field with the layers of the field's type. It is the one function for this pairing: this PR reports errors from its result, [enum-block-transformation.md](./enum-block-transformation.md) stores its result, and [enum-block-hover.md](./enum-block-hover.md) prints from it.
+
+1. It calls `type_layers` and returns one item for each layer, from the outside in.
+2. No entry is for a list. One entry can be for a layer around a list, and the next entry for a layer around each item.
+3. It pairs the entries, from the one nearest to the field outwards, with the `Enum` layers from the outside in. The entry nearest to the field is for the outermost enum.
+4. The `removed_by` of a paired layer is the enum that its entry refers to, by the rule of [enum-block-syntax.md](./enum-block-syntax.md), if that enum has the `enum_name` of the layer. Every other layer has `removed_by: None`, and it stays at the field.
+
+A layer is removed only by an entry, so the entries of a field remove its outermost enums, and every layer inside the last entry stays. An enum inside an enum that stays cannot be removed until `*_` of [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md).
 
 ## The check
 
 ```rust
 // crates/isograph_compiler/src/validation/entries_before_field.rs
-#[derive(Clone, Debug, PartialEq, Eq, strum::Display)]
 pub(crate) enum EntryError {
-    #[strum(to_string = "`{entry}` is introduced outside of this `fn`. A nested `fn` cannot use a name of a block around it.")]
-    OutsideFn { entry: StringKey },
-    #[strum(to_string = "No block around this selection introduces `{entry}`.")]
-    Unknown { entry: StringKey },
-    #[strum(to_string = "`{enum_name}*` of a nearer block removes every `{enum_name}` of `{field}`, so no layer is left for `{entry}`.")]
-    RemovedByStar { entry: StringKey, enum_name: EntityName, field: SelectionName },
+    // Unknown and OutsideFn as in enum-block-syntax.md
     #[strum(to_string = "No layer is left at `{field}` for `{entry}`.")]
     NoLayer { entry: StringKey, field: SelectionName },
     #[strum(to_string = "`{entry}` is introduced by `{introducing}`, and the layer at its position is `{found}`. The entry nearest to `{field}` is for its outermost layer.")]
     OtherEnum { entry: StringKey, introducing: EntityName, found: EntityName, field: SelectionName },
 }
 
+// was (parsed, report)
 pub(crate) fn entry_errors<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -70,74 +93,57 @@ pub(crate) fn entry_errors<TProfile: CompilationProfile>(
 );
 ```
 
-`selectable_declaration_errors` and `loadable_errors` call `entry_errors` where they call `undeclared_variable_errors`, and their signatures stay the same. `entry` is the text of the entry with its star, such as `*catch` or `*_`, and `field` is the name of the field as the selection writes it. Every error is at the span of its entry. An entry has at most one error, the first that applies in the order of the variants. For each field selection with an entry, `entry_errors` does this:
+`field` is the name of the field as the selection writes it. Every error is at the span of its entry, and an entry with an error of [enum-block-syntax.md](./enum-block-syntax.md) gets no second error. For each field selection with an entry, `entry_errors` does this after the two checks of that doc:
 
-1. It calls `enclosing_enums`. A name refers to the item that introduces it and has `outside_fn` false, in whichever block that item is. This is rule 1 of "Which block removes a layer". If only an item with `outside_fn` true introduces the name, the entry is `OutsideFn`. If no item introduces it, the entry is `Unknown`. These two errors need no type, so they are reported also when the field has an error.
-2. It gets the field with `LiteralRecords::selected_field` and its type with `selected_type`. If the field or its type has an error, nothing more is reported, because that error is reported where it is written. A field without `to` has no layer.
-3. It calls `type_layers` and drops each `Layer::List`. For each `Layer::Enum`, it takes the nearest block that has this enum, among the items with `outside_fn` false, and drops the layer if the enum is starred there. This is rule 2. The rest are the layers that are left at the field.
-4. It pairs the entries, from the one nearest to the field outwards, with these layers from the outside in. A `*_` with a layer has no error. A name has no error if the item that it refers to has the `enum_name` of its layer.
-5. A name is `RemovedByStar` if the nearest block that has its enum has it starred, and is nearer than the block that introduced the name. Any other entry without a layer is `NoLayer`, and any other name at a layer of another enum is `OtherEnum`.
+1. It gets the field with `LiteralRecords::selected_field` and its type with `selected_type`. If the field or its type has an error, nothing more is reported, because that error is reported where it is written. A field without `to` has no layer.
+2. It calls `enclosing_enums` and `entry_layers`.
+3. An entry without a paired layer is `NoLayer`. These are the entries furthest from the field, if the field has more entries than `Enum` layers.
+4. An entry whose paired layer has `removed_by: None` is `OtherEnum`. `introducing` is the `enum_name` of the enum that the entry refers to, and `found` is the `entity` of the layer.
 
-No memo is new. The check is part of `iso_literal_validation_errors`, which returns the errors of one literal. It asks `field_type` for the declared type of one field and `entity_keyword` for the declaration form of one entity, and it uses all of each answer. An error in another part of the declaration of a field does not change the answer of `field_type`.
+No memo is new. The check is part of `iso_literal_validation_errors`, which returns the errors of one literal. It asks `field_type` for the declared type of one field and `entity_keyword` for the declaration form of one entity, and it uses all of each answer.
 
 ## The example
 
 ```tsx
-// The declared types. The reader gets a `ReadonlyCell` of each, such as
-// `name: ReadonlyCell<Async<Result<string>>>`, with the entries and without.
-// Pet.name            Async<Result<String>>
-// Pet.age             Async<Result<Number>>
-// Pet.favoritePhrase  Async<Result<Option<String>>>
-// Pet.weightHistory   Async<Result<Option<Array<Option<Number>>>>>
+// The types:
+// Pet.name Async<Result<String>>
+// Pet.age Async<Result<Number>>
+// Pet.tags Async<Result<Array<Option<String>>>>
 export const PetFacts = iso(`
   field Pet.PetFacts => Async(*await) Result(*catch) Option(*nonNull) {
     *catch *await name
-    *nonNull *_ *await favoritePhrase
-    *nonNull *nonNull *catch *await weightHistory
+    *nonNull *catch *await tags
   }
 `)(({ data }) => …);
 ```
 
-This field has no error. For `weightHistory`, `enclosing_enums` returns `Async` with `await`, `Result` with `catch` and `Option` with `nonNull`, all of block 0. `type_layers` returns `Enum(Async)`, `Enum(Result)`, `Enum(Option)`, `List`, `Enum(Option)`. No enum is starred, so four layers are left. The entries from the field outwards are `*await`, `*catch`, `*nonNull`, `*nonNull`, and each is at a layer of its enum. The `*_` of `favoritePhrase` is at the `Result`, which stays.
+This field has no error. For `tags`, `enclosing_enums` returns `Async` with `await`, `Result` with `catch` and `Option` with `nonNull`, all of block 0. `type_layers` returns `Enum(Async)`, `Enum(Result)`, `List`, `Enum(Option)`. The entries from the field outwards are `*await`, `*catch` and `*nonNull`, and each is paired with a layer of its enum, so the `removed_by` of the three are the enums 0, 1 and 2 of block 0. No entry is for the `List`.
 
 ```tsx
 export const PetFacts = iso(`
   field Pet.PetFacts => Async(*await) Result(*catch) {
     *await *catch name
     *catch *catch *await age
-    *nonNull *catch *await favoritePhrase
-    later: Async* {
-      *await age
-    }
-    loadNicknames: fn() => {
-      *await nicknames
-    }
   }
 `)(({ data }) => …);
 ```
 
 - `*await *catch name` has `OtherEnum` at `*catch` and at `*await`. The message at `*catch` is "`*catch` is introduced by `Result`, and the layer at its position is `Async`. The entry nearest to `name` is for its outermost layer."
 - `*catch *catch *await age` has `NoLayer` at the first `*catch`. The message is "No layer is left at `age` for `*catch`."
-- `*nonNull *catch *await favoritePhrase` has `Unknown` at `*nonNull`. The message is "No block around this selection introduces `*nonNull`."
-- `*await age` in `later` has `RemovedByStar` at `*await`. The message is "`Async*` of a nearer block removes every `Async` of `age`, so no layer is left for `*await`."
-- `*await nicknames` has `OutsideFn` at `*await`. The message is "`*await` is introduced outside of this `fn`. A nested `fn` cannot use a name of a block around it."
 
-## What follows
+## The PR
 
-- The generated types, the plan and the run time do not change. `selectable_reader_selection_set` reads no entry and no enum of a block, and the PR changes no code of the reader, of the plan or of `libs`. A project with one of the new errors writes no generated file, as with every other error. The language server shows the new errors without a change of its own.
-- The braces of a field stay on `field_target`. A selection below a field with a layer is still in the arms of a `match`, and `match` is still on the outermost layer of the declared type. The entries of a selection in an arm are checked like those of every other selection.
-- A demo can contain an entry before every field whose declared type has the layer, also next to a `match`. The compiler checks the entry, and the component reads the same values as before. The PR corrects each entry of the demos that has one of the new errors.
-- An opaque entity ends the walk, so an entry for a layer in a type argument of an opaque entity is `NoLayer`. [opaque-wrapper.md](./opaque-wrapper.md) states how a declared type holds an opaque part, and `type_layers` ends there in the same way. A scalar client field has no declared type until a syntax declares its layers, so every entry before it is `NoLayer`.
-- The GraphQL plugin declares the object itself as the type of a field with a list of objects ([lib.rs](../../../crates/graphql_plugin/src/lib.rs#L385-L398)). `Root.pets` of the pets demo therefore has the type `Pet`, and the main doc lists `Async<Result<Array<Pet>>>`. Until the plugin declares that type, an entry before such a field is `NoLayer`.
-- [unused-enum-name-warning.md](./unused-enum-name-warning.md) decides which entry uses an introduced name. It and this PR get the same answer only if both call `enclosing_enums`, or one function in its place.
+- It adds `Layer`, `type_layers`, `EnumLayer`, `EnumOfBlock`, `entry_layers`, the fields `enum_name` and `block` of `EnclosingEnum`, the variants `NoLayer` and `OtherEnum` of `EntryError`, and the parameters `db` and `client` of `entry_errors`.
+- It changes `validation.rs`, `enclosing_enums.rs` and `validation/entries_before_field.rs` in `crates/isograph_compiler/src`, and adds `type_layers.rs` and `entry_layers.rs` there.
+- The generated types, the plan and the run time do not change, and the generated files of both demos stay as they are. A project with one of the new errors writes no generated file, as with every other error. The language server shows the new errors without a change of its own.
+- The braces of a field stay on `field_target`. A selection below a field with a layer is still in the arms of a `match`, and the entries of a selection in an arm are checked like those of every other selection.
+- The demo shows that the entries which [enum-block-syntax.md](./enum-block-syntax.md) wrote into `PetCard` and `PetDetails` have no error. The PR corrects each entry of the demos that has one.
+- The GraphQL plugin declares the object itself as the type of a field with a list of objects ([lib.rs](../../../crates/graphql_plugin/src/lib.rs#L383-L391)), so `Root.pets` has no layer until the plugin declares `Array` for it ([declared-type-of-a-field.md](./declared-type-of-a-field.md#the-fields-of-the-graphql-plugin)). An entry before such a field is `NoLayer` until then.
+- The tests show the following. A unit test of `type_layers` has an enum, a list, a struct with a type argument and a field without `to`. A unit test of `iso_literal_validation_errors` has the two examples above, with each message and span.
 
 ## Not decided
 
-- It is not decided whether this PR reports a `match` on a layer that a name or a starred enum removes. The main doc makes it an error. Until [enum-block-transformation.md](./enum-block-transformation.md), nothing is removed, so a `match` has to be on exactly that layer. If this PR does not report it, a demo can have a `match` next to entries, and the later PR rewrites each such `match`. If this PR reports it, a demo can have an entry only before a field without a `match` on the removed layer, and a starred enum only in a block without such a `match`. As this doc stands, it is not reported.
-- It is not decided whether a `*_` that is the entry furthest from the field is an error. The main doc leaves it open. It can be an error of this PR, a warning by the means of [unused-enum-name-warning.md](./unused-enum-name-warning.md), or accepted. As this doc stands, it is accepted.
-- It is not decided whether an enum of a project or a plugin, such as `Access`, gets an entry. The main doc leaves it open. As its rule stands, `type_layers` returns such a layer, and a name for a layer inside it needs a `*_`.
-- It is not decided what an enum with more than one type argument is for the entries. The main doc defines a layer with one type argument, and says that the walk goes into each type argument. The layers then have no single order. Either `type_layers` ends at such an enum, or it goes on in the type argument of the variant that [enum-block-declaration.md](./enum-block-declaration.md) marks.
-- It is not decided what the walk does at a type parameter of the enclosing declaration that is left in the type, such as `T` in `field<T> Page<T>.First`. The main doc does not say it. As this doc stands, the walk ends there, and an entry for a layer of `T` is `NoLayer`.
-- It is not decided which enum an entry refers to if two blocks around its selection introduce its name, or one block introduces it twice. The main doc does not say it. Either the nearest one counts, as for a variable of a nested `fn` ([validation.rs](../../../crates/isograph_compiler/src/validation.rs#L443-L445)), or the second introduction is an error of [enum-block-syntax.md](./enum-block-syntax.md).
-- It is not decided which form counts in a block that has the same enum starred and with a name, such as `Option* Option(*x)`. Rule 2 does not say it. As this doc stands, the star removes every `Option`, and `*x` is always `NoLayer`. The other option is an error at the block.
-- It is not decided whether a starred enum that has no layer in the tree of its block gets a diagnostic. The main doc gives it a quick fix and no diagnostic. A diagnostic for it needs the types, so it belongs in this PR or in a later one.
+1. It is not decided whether this PR reports a `match` on a layer that an entry removes. The main doc makes it an error. This doc builds the option that does not report it, so the PR can be built: nothing is removed before [enum-block-transformation.md](./enum-block-transformation.md), so a `match` has to be on exactly that layer, and PR 3 of that doc reports it. If this PR reports it, a demo can have an entry only before a field without a `match` on that layer.
+2. It is not decided whether an enum other than `Async`, `Result` and `Option`, such as `Access`, gets an entry before a field. The main doc leaves it open. This doc builds its rule as it stands, so the PR can be built: `type_layers` returns such a layer, and an entry at it is `OtherEnum`, because no such enum can stand in front of a selection set before [enum-block-declaration.md](./enum-block-declaration.md).
+3. It is not decided what an enum with more than one type argument is for the entries. The main doc defines a layer with one type argument, and says that the walk goes into each type argument. This doc builds the first, so the PR can be built: the walk ends at such an enum. With the second, the layers have no single order.
+4. It is not decided what the walk does at a type parameter of the enclosing declaration that is left in the type, such as `T` in `field<T> Page<T>.First`. This doc builds the option that the walk ends there, so the PR can be built. An entry for a layer of `T` is then `NoLayer`.

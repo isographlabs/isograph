@@ -2,6 +2,8 @@
 
 These seven PRs put `=>` in front of the selection set of a field declaration, give each field that loads data a declared type with `Async` and each field that can fail a declared type with `Result`, and rewrite both demos so that a selection set handles these enums with `match` and a component reads them by `kind`. They use the `match`, the `when` and the field functions that exist today. The list of the PRs says which of them are built.
 
+[enum-block-prs.md](./enum-block-prs.md) lists the PRs that follow these.
+
 ## The code today
 
 - The function of a field with `to` returns a `ConstructedField` ([executionPlan.ts](../../../libs/isograph-runtime/src/executionPlan.ts#L179-L187)). It decides when `constructRecord` runs and in which structure the reader gets the results. TypeScript computes the reader's type from `readerSelectionSet` ([param_type.rs](../../../crates/typescript_artifacts/src/param_type.rs#L248-L256)). The compiler knows only the type after `to`.
@@ -15,9 +17,8 @@ A field with the type `Async<Result<X>>` has one record at a time, which is an e
 
 ```ts
 {
-  mergedSelectionSet: <C>(
-    constructRecord: (record: R) => ItemCleanupPair<C>,
-  ) => ItemCleanupPair<ReadonlyCell<C>>;
+  mergedSelectionSet: <C>(constructRecord: (record: R) => ItemCleanupPair<C>) =>
+    ItemCleanupPair<ReadonlyCell<C>>;
   readerSelectionSet: <C, T>(
     constructed: ReadonlyCell<C>,
     read: (constructedRecord: C) => T,

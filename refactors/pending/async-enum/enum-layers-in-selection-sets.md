@@ -1,6 +1,6 @@
 # Enum layers in selection sets
 
-This doc states how a field declares that its value can be pending, failed, missing or a list, and how the name of `Async`, `Result` or `Option` in front of a selection set removes these layers from what the reader gets at the fields. Nothing in this doc is built.
+This doc states how a field declares that its value can be pending, failed, missing or a list, and how the name of `Async`, `Result` or `Option` in front of a selection set removes these layers from what the reader gets at the fields. Nothing in this doc is built. [enum-block-prs.md](./enum-block-prs.md) lists the PRs that build it.
 
 ## The fields of the examples
 
@@ -49,7 +49,7 @@ The built-in enums for layers are `Async<T>`, `Result<T>` and `Option<T>`. `Resu
 
 ```iso
 enum Async<T> @readonly @description(
-  "A value that can be pending. It is `Pending`, or `Ready` with a value of type `T`."
+  "A value that can still be loading. It is `Ready` with a value of type `T`, or `Pending`."
 ) {
   Pending
   Ready(T)
@@ -77,11 +77,11 @@ type Option<T> =
 - `Array<T>` is a built-in entity, and it is a layer.
 - Every enum with a type argument, and `Array`, can be gone through to its type argument. Nothing is declared for this. It also holds for an enum that a project or a plugin declares, such as `Access<T>`.
 - `match` and `when` work on every enum.
-- A field can declare its value opaque. Nothing in this doc acts on an opaque value or goes into it, and the reader gets the value as the function returned it. A field whose function returns a structure of its own, or a cell that a component writes to, declares its value opaque.
+- A field writes `_` for the part of its value that is opaque ([opaque-type-underscore.md](./opaque-type-underscore.md)). Nothing in this doc acts on a `_` or goes into it, and the reader gets the value as the function returned it. A field whose function returns a structure of its own, or a cell that a component writes to, writes `_` for it.
 
 ## Fields
 
-Every field declares its type with its layers. A linked client field writes the type after `to`. A scalar client field declares its layers too. A plugin declares the same facts through its API, and no rule in this doc distinguishes a field of a plugin from a field of the project.
+Every field declares its type with its layers. A field writes the type after `to`, and a field without `to` has the type `_`. A plugin declares the same facts through its API, and no rule in this doc distinguishes a field of a plugin from a field of the project.
 
 ```ts
 export const settings = iso(`
@@ -273,7 +273,7 @@ Async<Result<Option<Array<Option<Pet>>>>>     Option<Array<Option<{ … }>>>
 A starred enum does not remove a layer from three places.
 
 - A nested `fn`. A name of an enclosing block before a field in a nested `fn` is an error.
-- An opaque value.
+- A `_`.
 - A block inside its block that has the same enum. The section `Which block removes a layer` states the rule.
 
 ```ts
@@ -627,7 +627,7 @@ Array
 ```
 
 - The walk continues through an enum and through `Array`, into each type argument.
-- The walk ends at a struct, at an opaque entity and at the named type.
+- The walk ends at a struct, at an opaque entity, at a `_` and at the named type.
 - The walk never reads the variants of an enum.
 
 The compiler then puts the object of the braces in place of the named type, and does the same walk for each selection in those braces. The entries before a field are matched against the applications that are left after these walks, from the outside in, without `Array`. A name drops the application that it is matched with, and `*_` drops none.
@@ -753,9 +753,7 @@ An enum of a block removes nothing in three cases, and the quick fix deletes it.
 
 ## Not decided
 
-- No syntax declares a value opaque yet.
-- No syntax declares the layers of a scalar client field yet.
-- It is not decided whether the enums of a block can stand on a `fn`, and whether a call of a `fn` returns a cell.
-- It is not decided whether an enum that a project or a plugin declares can stand in front of a selection set, and what its declaration has to state for that.
-- It is not decided whether a `*_` furthest from the field is an error. The layer that it is for stays without it.
-- It is not decided whether an enum other than `Async`, `Result` and `Option`, such as `Access`, gets an entry before a field. As the rule stands, it does, and it needs `*_` when a name is for a layer inside it.
+- It is not decided whether the enums of a block can stand on a `fn`. Item 1 of "Not decided" in [enum-block-syntax.md](./enum-block-syntax.md#not-decided) has the options.
+- It is not decided how an enum that a project or a plugin declares says that it can stand in front of a selection set. [enum-block-declaration.md](./enum-block-declaration.md#not-decided) has the options.
+- It is not decided whether a `*_` furthest from the field is an error. Item 1 of "Not decided" in [starred-enum-and-stays-entry.md](./starred-enum-and-stays-entry.md#not-decided) has the options.
+- It is not decided whether an enum other than `Async`, `Result` and `Option`, such as `Access`, gets an entry before a field. Item 2 of "Not decided" in [enum-name-usage-validation.md](./enum-name-usage-validation.md#not-decided) says what is built.
