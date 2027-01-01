@@ -112,7 +112,7 @@ In each of the three enums, one variant goes on to the payload, and the other va
 
 ### Other enums
 
-A project or a plugin declares other enums, such as `Stay` and `Access<T>`. `match` and `when` work on every enum. Only the three built-in enums have a header word.
+A project or a plugin declares other enums, such as `Stay` and `Access<T>`. `match` and `when` work on every enum. Only the three built-in enums have a header keyword.
 
 ### Opaque values
 
@@ -227,7 +227,7 @@ For a selection, the reader gets a value of the field's declared type, with the 
 
 Three things act on a selection, in this order:
 
-1. The names in the row before the field, and the starred words of the enclosing blocks.
+1. The names in the row before the field, and the starred keywords of the enclosing blocks.
 2. A `match` before the field.
 3. The selections in the braces of the field.
 
@@ -359,7 +359,7 @@ data: ReadonlyCell<
 >;
 ```
 
-In all three, the starred words `async*` and `try*` take the `Async` and the `Result` of `pets` before the written names act.
+In all three, the starred keywords `async*` and `try*` take the `Async` and the `Result` of `pets` before the written names act.
 
 ### `match`
 
@@ -569,15 +569,15 @@ A field that is declared on a layered type, such as `field Option<User>.Profile`
 
 ## Blocks
 
-A block is a header in front of a selection set. The header has one or more words. The words are `async`, `try` and `required`.
+A block is a header in front of a selection set. The header has one or more keywords. The keywords are `async`, `try` and `required`.
 
 - `async` gives an `Async` around the object of the block.
 - `try` gives a `Result` around the object of the block.
 - `required` gives an `Option` around the object of the block.
 
-### The two forms of a word
+### The two forms of a keyword
 
-A word either introduces a name or has a star.
+A keyword either introduces a name or has a star.
 
 ```text
 async(*name) =>        async*
@@ -585,10 +585,10 @@ try(*name) =>          try*
 required(*name) =>     required*
 ```
 
-- A named word is followed by `=>`. It takes a layer only from a selection that has its name in the row.
-- A starred word takes a layer from every selection in the block. The section about the star has the rule.
+- A named keyword is followed by `=>`. It takes a layer only from a selection that has its name in the row.
+- A starred keyword takes a layer from every selection in the block. The section about the star has the rule.
 
-A header can have several words. The layers of the block nest in the written order, with the first word outside.
+A header can have several keywords. The layers of the block nest in the written order, with the first keyword outside.
 
 ```text
 async(*await) => { … }                          // Async<{ … }>
@@ -599,7 +599,7 @@ async* try* required* { … }                     // Async<Result<Option<{ … }
 async* try* required(*nonNull) => { … }         // Async<Result<Option<{ … }>>>
 ```
 
-A header can mix starred and named words. The starred words act on every selection, and a written name then acts on the outer layer that they left.
+A header can mix starred and named keywords. The starred keywords act on every selection, and a written name then acts on the outer layer that they left.
 
 ### The two places of a block
 
@@ -637,13 +637,13 @@ data: ReadonlyCell<Async<Result<{ … }>>>;
 
 ### The value of a block
 
-Each word of a header is one layer of the block. The value of that layer follows from the layers that were moved to it.
+Each keyword of a header is one layer of the block. The value of that layer follows from the layers that were moved to it.
 
-- If every moved layer has the variant that goes on, the layer of the block has that variant too. Its payload is what the later words of the header and the selection set give.
+- If every moved layer has the variant that goes on, the layer of the block has that variant too. Its payload is what the later keywords of the header and the selection set give.
 - If one moved layer has the variant that stops, the layer of the block has that variant.
 - A layer that is inside a value that stopped does not exist, and it does not count. For `name: Async<Result<String>>`, there is no `Result` while the `Async` is `Pending`.
 
-The same rule holds for all three words. No enum has a rule of its own.
+The same rule holds for all three keywords. No enum has a rule of its own.
 
 - An `async` block is `Pending` while one `Async` that was moved to it is `Pending`. Otherwise it is `Ready`.
 - A `try` block is `Err` if one `Result` that was moved to it is `Err`. Otherwise it is `Ok`.
@@ -719,7 +719,7 @@ data: ReadonlyCell<{
 }
 ```
 
-With the words in the other order, the block makes no statement about the `Result` while the part is pending:
+With the keywords in the other order, the block makes no statement about the `Result` while the part is pending:
 
 ```text
 both: async(*await) => try(*catch) => {
@@ -782,9 +782,9 @@ later: Async<Result<{ tagline: Option<string> }>>;
 
 ## The star
 
-A starred word acts on every selection in its block, at any depth. It also acts on the selections inside other blocks that are written in its block.
+A starred keyword acts on every selection in its block, at any depth. It also acts on the selections inside other blocks that are written in its block.
 
-For each selection, the starred words act in the order of the header. Each word acts at most once, on the outer layer that is left. A word that does not fit that layer is skipped.
+For each selection, the starred keywords act in the order of the header. Each keyword acts at most once, on the outer layer that is left. A keyword that does not fit that layer is skipped.
 
 Under `async* try*`, the rule gives these results:
 
@@ -795,7 +795,7 @@ Under `async* try*`, the rule gives these results:
 
 Under `try* async*`, the same rule gives the mirrored results: `Result<Async<T>>` becomes `T`, and `Async<Result<T>>` becomes `Result<T>`.
 
-A starred word is the same as its name written before every selection where it fits. The following two fields are the same. The first one has stars:
+A starred keyword is the same as its name written before every selection where it fits. The following two fields are the same. The first one has stars:
 
 ```ts
 export const Paperwork = iso(`
@@ -850,7 +850,7 @@ data: ReadonlyCell<
 
 ### A star and other blocks
 
-A star acts on the selections inside another block that is written in its block. A nearer block with a word of the same kind takes over for the selections inside it. The words of an enclosing header act before the words of a header inside it.
+A star acts on the selections inside another block that is written in its block. A nearer block with a keyword of the same kind takes over for the selections inside it. The keywords of an enclosing header act before the keywords of a header inside it.
 
 ```ts
 export const PetCard = iso(`
@@ -880,7 +880,7 @@ data: ReadonlyCell<
 
 The header of the field takes the `Async` and the `Result` of `owner` and of `phone`. `withOwner` then takes the `Option` of `owner`. `tagline` is outside `withOwner`, so its `Option` stays.
 
-In `later: async* { tagline }` above, `later` has a word of the same kind as the header of the field. It takes the `Async` of `tagline`, and the `async*` of the field does not.
+In `later: async* { tagline }` above, `later` has a keyword of the same kind as the header of the field. It takes the `Async` of `tagline`, and the `async*` of the field does not.
 
 ### A star and `match`
 
@@ -1173,7 +1173,7 @@ data: ReadonlyCell<
 
 ### GraphQL fields and REST fields in one selection set
 
-The same header works for fields with other layers. A word that does not fit a field is skipped for that field.
+The same header works for fields with other layers. A keyword that does not fit a field is skipped for that field.
 
 ```tsx
 export const HomePage = iso(`
@@ -1326,7 +1326,7 @@ data: ReadonlyCell<
 - `*` becomes a token of the iso parser.
 - A selection can have a row of names before the field.
 - A selection set can have a header, after an alias and in a field declaration.
-- `async`, `try` and `required` are words of a header.
+- `async`, `try` and `required` are keywords of a header.
 - No field returns a `PromiseWrapper`. A field that loads data has a type with `Async`, and one that can fail has a type with `Result`.
 - The framework subscribes to a cell that the function of a field returns.
 - The object in `data` can change without a second call of a function.
@@ -1338,6 +1338,6 @@ data: ReadonlyCell<
 - No syntax declares a value opaque yet.
 - No syntax declares the layers of a scalar client field yet.
 - It is not decided whether a nested `fn` can have a header of its own, and whether a call of a `fn` returns a cell.
-- It is not decided whether a starred word takes a layer that is inside a list of the field's own type.
+- It is not decided whether a starred keyword takes a layer that is inside a list of the field's own type.
 - It is not decided which error a `try` block has when two of the values that were moved to it failed.
-- An enum that a project or a plugin declares has no header word yet.
+- An enum that a project or a plugin declares has no header keyword yet.
