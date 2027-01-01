@@ -8,7 +8,9 @@ The type that a field declares after `to` says what the function of the field re
 - `_` stands where a named type can stand. The compiler knows nothing about what is there. TypeScript alone knows its type, from the function of the field. Nothing acts on a `_`, and nothing goes into it.
 - A field without `to` has the type `_`.
 
-The executor subscribes to exactly the cells that are written as `Cell`. It never looks at a returned value to find out whether it is a cell. A cell that is part of a `_` is not written, so the executor passes it on, and the reader gets the cell.
+The executor subscribes to exactly the cells that are written as `Cell`. It never looks at a returned value to find out whether it is a cell. A cell that is part of a `_` is not written, so the executor passes it on, and the reader gets the cell. `Cell<Cell<T>>` is valid: the executor subscribes to the outer cell, and then to the cell that it holds.
+
+`Cell` and `_` can be written only in the type after `to` of a field. The type of a parameter, of a member of a struct and of the payload of a variant has neither. The formatter prints a written `to _` as it is, and adds none to a field without `to`.
 
 ## What the function returns and what the reader gets
 
@@ -88,7 +90,9 @@ field Block.occupants to Array<Cell<Option<Pet>>>
 
 ## The selection set does not know `Cell`
 
-A `match`, a selection set, an enum in front of a block and a `*name` entry before a field act on a type as if no `Cell` were written in it. `match favoritePet` above is on the `Option`. A `Cell` gets no entry before a field, and a starred enum removes its layers on both sides of a `Cell`. Only two things read a `Cell`: the type of the function, and the executor.
+The type after `to` says two things. It says what the type of the value is, and it says at which positions the function returns a cell. The type of the value is the type after `to` without its `Cell` layers. A selection set, a `match`, an enum in front of a block and a `*name` entry before a field act on the type of the value. `match favoritePet` above is on the `Option`. A `Cell` gets no entry before a field, and a starred enum removes its layers on both sides of a `Cell`. Only two things read a `Cell`: the type of the function, and the executor.
+
+A `_` is part of the type of the value, because it is where a selection set ends.
 
 ## The fields of the GraphQL plugin
 
@@ -111,8 +115,7 @@ Today it declares these types without `Cell`, and `to Pet` for `Person.pets` ([l
 
 ## Not decided
 
-- Is `Cell` the name, and is it declared in `built_ins.iso` as `entity Cell<T> @provided`, like `Array<T>`?
+- How does the compiler hold the type after `to`?
+  - `Cell` is declared in `built_ins.iso` as `entity Cell<T> @provided`, like `Array<T>`, and the type after `to` is an `IsoType`. A check rejects a `Cell` in every other type.
+  - The type after `to` is a type of its own in the compiler, and only it can hold a `Cell`. A function gives the type of the value from it. No check is needed, because no other type can hold a `Cell`.
 - How does the plan say at which positions of a field's type a `Cell` is written? The executor needs it for each field, and the plan grows with it.
-- Is `Cell<Cell<T>>` an error?
-- Can `Cell` and `_` stand in the type of a parameter, of a member of a struct and of the payload of a variant?
-- What does the formatter do with a written `to _`?
