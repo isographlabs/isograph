@@ -1,6 +1,6 @@
 # What other developer tools suggest for the GitHub demo
 
-This comparison connects workflows developers report using to interactions in the [GitHub demo proposal](./github-demo.md). First-person reports establish what someone used or tried. Product documentation establishes what an interaction does. Neither supplies a measure of adoption across teams or of review quality.
+This comparison links developer reports to specific interactions in other tools. The [GitHub usability research](./github-research.md) groups the reports by task.
 
 ## Linear keeps the next item within reach
 
