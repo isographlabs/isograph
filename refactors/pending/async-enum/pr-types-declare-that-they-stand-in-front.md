@@ -217,7 +217,7 @@ data: Access<
 7. `admin` is `Granted`, and `favoritePet` is `Pending`. The walk records the `Pending` for the entry `'Async.Ready'`, and `data` is `{ kind: 'Access.Granted', value: { kind: 'Async.Pending', value: null } }`.
 8. `favoritePet` is `Ready` with Mimi. Nothing is recorded, and `data` is `{ kind: 'Access.Granted', value: { kind: 'Async.Ready', value: { admin: { favoritePet: { name: 'Mimi' } } } } }`.
 
-`removeLayers` of [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md) takes the `kind` of each entry as a string, so no file of `libs` changes.
+`removeLayers` of [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md) takes the `kind` of each entry as a string, so no file of `libs` changes.
 
 ## Why
 
@@ -312,7 +312,7 @@ Of these PRs, only [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explici
 - [pr-enum-in-front-validation.md](../../past/async-enum/pr-enum-in-front-validation.md), for `InFrontOfSelectionSet`, the field of `EntityDefinition`, the constant, the memo `in_front_of_selection_set` and `check_types_in_front`.
 - [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), for the memo `staying_value_variant`, the field and the constant that it reads, and `plan_block` and `block_type`.
 - [pr-cell-is-a-built-in-type.md](../../past/async-enum/pr-cell-is-a-built-in-type.md), for `OpaqueBuiltIn::Cell`.
-- [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md), [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) and [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md), for the block `hunger: SillyMood* { mood { wants } }` of the demo and for the example.
+- [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md), [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md), [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) and [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md), for the block `hunger: SillyMood* { mood { wants } }` of the demo and for the example.
 
 It does not depend on [pr-stays-entry.md](./pr-stays-entry.md), and the two can land in either order.
 
@@ -334,7 +334,7 @@ The owner approves it, after a subagent that did not write the PR has reviewed i
    - A second directive on the declaration states only the first fact, as in `entity Cell<T> @readonly @provided @name`. Changes 1, 2 and 9 then get that directive, `definition_of_literal` reads it, and `Entity` of the API for plugins gets a field for it. The owner then also decides which declarations accept it, and what it means on an `entity` of a project, for which `removeLayers` has no code.
    - With the second form of question 2, the same directive without an argument states the first fact alone, as in `entity Cell<T> @stays` next to `enum Async<T> @stays("Ready")`. The same two questions follow.
 4. Which removed layer gives a block its layer if two removed layers have different variants without `@stays`, or the same such variant with different payloads? The built-in enums have one other variant without a payload, so they do not raise the question.
-   - The value that the walk of `valueOfBlock` records first counts, in the order of the aliases, as [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md#decisions-needed-before-the-build) builds it. This file is written with this option.
+   - The value that the walk of `valueOfBlock` records first counts, in the order of the aliases, as [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md#decisions-needed-before-the-build) builds it. This file is written with this option.
    - An enum accepts `@stays` only if it has exactly one other variant, and that variant has no payload. This condition replaces the fourth one in "The conditions", in change 5, in change 7 and in the tests, and it rejects `Denied(String)`.
 5. Which enum of a demo gets the declaration? `demos/presidents` and the test plugin have no enum with a type parameter today.
    - `SillyMood<T>` of the test plugin gets `staying_value`, and `MountRushmorePage` gets one block, as written above. No enum that a project declares itself has the directive in a demo. The built-in enums have it, and the fixtures and the tests have `Access<T>`. An app would select the one field `mood` with `when Hungry`, as the page does today, so the block is there to show the ability.

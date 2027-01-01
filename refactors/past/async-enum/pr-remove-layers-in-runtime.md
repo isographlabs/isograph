@@ -2,9 +2,9 @@
 
 behavior-preserving addition
 
-This PR is not built. It starts from `i2` at commit 03d9d70091, which has PR 2524: the value at a field whose type starts with `Cell` is a `ReadonlyCell`, also when the field has braces. The algorithm of this file has run outside of the repository, against the `cell.ts` of `i2`, on 40000 random blocks and on the example. That code has `any` where this file has `TLayer` and `unknown`, so no type of this file is checked.
+This PR is built, as PR 2531.
 
-This PR adds the function `removeLayers` to `@isograph/runtime`, for the compiler. From [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) on, the compiler writes one call of it into the generated plan for each block. No author calls it, and nothing changes for an author with this PR.
+This PR adds the function `removeLayers` to `@isograph/runtime`, for the compiler. From [pr-blocks-in-types-and-plans.md](../../pending/async-enum/pr-blocks-in-types-and-plans.md) on, the compiler writes one call of it into the generated plan for each block. No author calls it, and nothing changes for an author with this PR.
 
 ```ts
 export function removeLayers<TOutput>(
@@ -72,9 +72,13 @@ type Enum = { readonly kind: string; readonly value: unknown };
 type LayerFunctions<TLayer> = {
   readonly of: (value: unknown) => TLayer;
   readonly flatMap: (layer: TLayer, f: (value: unknown) => TLayer) => TLayer;
-  readonly collect: (layers: ReadonlyArray<TLayer>) => TLayer;
+  readonly collect: (
+    layers: ReadonlyArray<TLayer>,
+    f: (values: ReadonlyArray<unknown>) => unknown,
+  ) => TLayer;
 };
 declare const cellFunctions: LayerFunctions<ReadonlyCell<unknown>>;
+declare const noLayer: LayerFunctions<unknown>;
 function enumFunctions(kind: VariantKind): LayerFunctions<Enum>;
 
 function valueOfBlock(block: Block, object: unknown): unknown;
@@ -84,8 +88,6 @@ function removeType<TLayer>(
   layer: LayerFunctions<TLayer>,
   object: unknown,
 ): TLayer;
-function objectWithBlocks(selections: Selections, object: unknown): unknown;
-function withBlocks(layers: Layers, value: unknown): unknown;
 
 // libs/isograph-runtime/src/cell.ts
 export function flatMapCell<T, U>(
@@ -116,7 +118,7 @@ In the object that `valueOfBlock` gets, every layer of the type of each field is
 
 ```ts
 // The pass of the type at `index`. `next` is the pass of the type after it, and
-// `(object) => objectWithBlocks(block.selections, object)` after the last type.
+// `(object) => removeType(block, index, noLayer, object)` after the last type.
 const pass = (object: unknown) =>
   layer.flatMap(removeType(block, index, layer, object), (inside) =>
     layer.of(next(inside)),
@@ -127,7 +129,7 @@ const pass = (object: unknown) =>
 
 - `of(value)` makes a layer around a value. That is `createCell(value)` for `Cell`, and `{ kind, value }` for an enum.
 - `flatMap(layer, f)` applies `f`, which returns a layer, to what is inside `layer`. That is `flatMapCell` for `Cell`. For an enum it is `f(layer.value)` if `layer` has the `kind` of the type, and `layer` itself otherwise, so nothing inside another variant is read.
-- `collect(layers)` turns an array of layers into one layer around an array. That is `collectCells` for `Cell`. For an enum it is the first layer with another `kind`, and `{ kind, value }` around the array of the values if there is none.
+- `collect(layers, f)` turns an array of layers into one layer around `f` of the array of their values. That is `mapCell(collectCells(layers), f)` for `Cell`. For an enum it is the first layer with another `kind`, and `{ kind, value: f(values) }` if there is none.
 
 `removeType` visits `object` with its `layers` once, in the same way for `Cell` and for an enum. It counts the `Block` nodes that it is inside, so it knows for each `Removed` whether its `block` is the block of the pass.
 
@@ -138,9 +140,9 @@ const pass = (object: unknown) =>
 - At a `Removed` of an earlier type of the block of the pass, or of a block around it, an earlier pass has taken the layer out. The result is the result of `payload` for the value.
 - At a `Removed` of a later type, or of a block inside, the layer is still there. A cell is `of(value)`, and an enum is visited as a `Variants` with one arm for the `kind` of its item.
 
-`removeLayers` checks nothing. Validation reports a literal in which a type in front removes a layer inside a `Cell` that no `Cell` before that type removes ([pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md#what-is-enforced)), so no pass has to read a cell that a later pass removes.
+`removeLayers` checks nothing. Validation reports a literal in which a type in front removes a layer inside a `Cell` that no `Cell` before that type removes ([pr-entry-validation.md](./pr-entry-validation.md#what-is-enforced)), so no pass has to read a cell that a later pass removes.
 
-`objectWithBlocks` returns a new object in which the object at each `Block` is `valueOfBlock` of that block, and `withBlocks` does the same for one value. The passes of the block around have taken out every layer that this block or a block around it removes, also inside the `Block`, so the call for the block inside gets nothing of the block around.
+The last pass has `noLayer`, whose functions put nothing around a value. It returns a new object in which the object at each `Block` is `valueOfBlock` of that block. The passes of the block around have taken out every layer that this block or a block around it removes, also inside the `Block`, so the call for the block inside gets nothing of the block around.
 
 ### The two functions for cells
 
@@ -226,7 +228,7 @@ Each test of `removeLayers` calls `removeLayers(block, returnData)`.
 - `flatMapCell` ends the subscription to the previous inner cell when the outer cell holds a new value.
 - `collectCells` returns the same array from `getUnsafe` twice, and a new one after a `set`.
 
-No demo changes, because no generated plan calls the function before [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md).
+No demo changes, because no generated plan calls the function before [pr-blocks-in-types-and-plans.md](../../pending/async-enum/pr-blocks-in-types-and-plans.md).
 
 ## Checks
 
@@ -244,8 +246,8 @@ No question of this PR needs the owner before the build.
 
 ### Built as written
 
-- This PR is reviewed on its own and lands together with [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), whose generated plan is the first caller of `removeLayers`. `AGENTS.md` asks for a production reader of each new function.
+- This PR is reviewed on its own and lands together with [pr-blocks-in-types-and-plans.md](../../pending/async-enum/pr-blocks-in-types-and-plans.md), whose generated plan is the first caller of `removeLayers`. `AGENTS.md` asks for a production reader of each new function.
 - `Layers` has no node for an `Array`, so `removeLayers` passes an `Array` on as it is and removes no layer of an item. The owner has put the rules for lists aside.
-- Each time a removed cell holds a new value, every pass after the pass of the first `Cell` and `objectWithBlocks` run again on the whole object of the block, and each of them builds that object again. A reader therefore gets a new object for every part of `data` at each change, so a component that gets an unchanged part as a prop renders again.
+- Each time a removed cell holds a new value, every pass after the pass of the first `Cell` runs again on the whole object of the block, and each of them builds that object again. A reader therefore gets a new object for every part of `data` at each change, so a component that gets an unchanged part as a prop renders again.
 - A response that sets k cells of one block computes its value k times.
 - The pass of `Cell` makes a cell for each value that it visits, also for one without a removed cell, and `collectCells` subscribes to each of them. `getUnsafe` of the cell of a block reads each of these cells at each call, and `useCell` calls `getUnsafe` at each render.

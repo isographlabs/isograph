@@ -2,7 +2,7 @@
 
 not behavior-preserving
 
-This PR is not built, and nothing in this file has run. It starts from `i2` at commit 1c352cc77d, which has [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) (PR 2520), [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md) (PR 2521), [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md) (PR 2524) and the `readMatch` of [pr-read-match-takes-the-arm-of-the-kind.md](./pr-read-match-takes-the-arm-of-the-kind.md).
+This PR is not built, and nothing in this file has run. It starts from `i2` at commit 1c352cc77d, which has [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) (PR 2520), [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md) (PR 2521), [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md) (PR 2524) and the `readMatch` of [pr-read-match-takes-the-arm-of-the-kind.md](../../past/async-enum/pr-read-match-takes-the-arm-of-the-kind.md).
 
 ```text
 // Root.pet(id: String): Cell<Async<Result<Option<Pet>>>>
@@ -270,7 +270,7 @@ pnpm run format-prettier
 
 - [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md), for `EnclosingType`, `entry_layers` and `enclosing_types_of_item`.
 - [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md) and [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md), after which a field declares its `Cell` and the plan has `constructOnCellValue` for it.
-- [pr-read-match-takes-the-arm-of-the-kind.md](./pr-read-match-takes-the-arm-of-the-kind.md), without which `readMatch` throws for a record of a variant with a `WholePayload` arm.
+- [pr-read-match-takes-the-arm-of-the-kind.md](../../past/async-enum/pr-read-match-takes-the-arm-of-the-kind.md), without which `readMatch` throws for a record of a variant with a `WholePayload` arm.
 
 The `Cell` and the enum layers are one change. A PR for `Cell` alone has a function that takes off only cells, and the PR for the enums replaces it.
 

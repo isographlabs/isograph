@@ -2,7 +2,7 @@
 
 not behavior-preserving
 
-This PR is not built, and nothing in this file has run. It starts from `i2` at commit 3a1c9a05b4.
+This PR is built, as PR 2530.
 
 ```ts
 const readOption = readMatch([
@@ -37,7 +37,7 @@ The reader that `readMatch` returns gets `{ values, record }`. It finds the arm 
 
 ## Why
 
-In [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md), the arm of `Async.Pending` reads the payload of the variant, which is `null`. The reader of today finds no arm for that record.
+In [pr-braces-are-on-the-type-without-removed-layers.md](../../pending/async-enum/pr-braces-are-on-the-type-without-removed-layers.md), the arm of `Async.Pending` reads the payload of the variant, which is `null`. The reader of today finds no arm for that record.
 
 ## Changes
 

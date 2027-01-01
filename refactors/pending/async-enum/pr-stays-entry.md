@@ -21,7 +21,7 @@ Each PR of the minimum already does its part for a `*_`, and this change touches
 - The parser stores it as `LayerEntry::Stays` ([pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md)).
 - `entry_layers` gives its layer `removed_by: None`. A `*_` without a layer gets the error ``No layer is left at `name` for `*_`.``, and a `*_` gets no other error ([pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md)).
 - `layered_type` writes a layer without a `removed_by` into the type of the field. `plan_block` writes a `Variants` for such a layer if a removed layer is inside it ([pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md)).
-- `removeLayers` reads only the `layers` of the plan ([pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md)).
+- `removeLayers` reads only the `layers` of the plan ([pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md)).
 
 ### An example from start to end
 
@@ -113,7 +113,7 @@ pnpm run format-prettier
 ## Depends on
 
 - [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md), for the layer of each entry in `entry_layers`. It says that a `*_` is never for a layer whose type is starred, which step 3 of the example follows. It is on `i2`.
-- [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md) and [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), for the type and the plan of a block and for the guide `blocks.md`. Through the second one, this change depends on every other PR of the minimum in [enum-block-prs.md](./enum-block-prs.md).
+- [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md) and [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), for the type and the plan of a block and for the guide `blocks.md`. Through the second one, this change depends on every other PR of the minimum in [enum-block-prs.md](./enum-block-prs.md).
 
 ## Approval
 

@@ -2,7 +2,7 @@
 
 not behavior-preserving
 
-This PR is not built, and nothing in this file has run. It starts from [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), which follows [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md), [pr-member-braces-select-from-the-value-in-a-cell.md](./pr-member-braces-select-from-the-value-in-a-cell.md) and [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md). The literals and components are those of `demos/pets` and `demos/presidents` on `origin/i2`, which has PR 2524, with what these PRs change in them.
+This PR is not built, and nothing in this file has run. It starts from [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), which follows [pr-braces-are-on-the-type-without-removed-layers.md](./pr-braces-are-on-the-type-without-removed-layers.md), [pr-member-braces-select-from-the-value-in-a-cell.md](./pr-member-braces-select-from-the-value-in-a-cell.md) and [pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md). The literals and components are those of `demos/pets` and `demos/presidents` on `origin/i2`, which has PR 2524, with what these PRs change in them.
 
 After [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), a type in front of a selection set removes its layers, and the components of both demos still read a cell at each field, so neither demo type checks. This PR changes 13 literals, 15 components and two tests and adds one component field. Each reader then removes every layer that a type in front can remove, and its component gets plain values. `PetPage` of `demos/pets` is one of them.
 

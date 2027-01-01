@@ -45,7 +45,7 @@ export type President__ZoomControls__param = {
 
 ## What follows
 
-- The executor builds no cell, and the runtime has no function for a cell that never changes. The PR of [pr-remove-layers-in-runtime.md](../../pending/async-enum/pr-remove-layers-in-runtime.md) adds `createConstantCell` with its caller.
+- The executor builds no cell, and the runtime has no function for a cell that never changes. The PR of [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md) adds `createConstantCell` with its caller.
 - A generated plan passes `returnData` as the `field` of a step whose value is its `data`, such as the step of an aliased selection set.
 - `param_type.rs` writes the type of the selection set as the type of `data` ([param_type.rs](../../../crates/typescript_artifacts/src/param_type.rs#L53-L56)).
 - A function that is not a component reads a selected value directly. `President.tabTitle` of `demos/presidents` sets the title from `data.name` once, because `name` is a plain string ([tabTitle.ts](../../../demos/presidents/src/application/tabTitle.ts#L18-L32)).

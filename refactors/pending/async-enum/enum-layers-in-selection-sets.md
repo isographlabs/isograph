@@ -493,7 +493,7 @@ export const AdminPage = iso(`
 
 ### The value of a block at run time
 
-The executor builds the object of a selection set once, from the values of its steps, and passes it on. It reads no cell and builds none. For a block, the generated plan calls `removeLayers` ([pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md)), which computes the value of the block from that object. The cell of a block subscribes to the removed cells only while a caller is subscribed to it, and each `set` of one of them gives the block a new value. The value of a `fn` is the value of its selection, so it is a cell if the outermost layer of that value is a `Cell`, from a block or from the type of a field.
+The executor builds the object of a selection set once, from the values of its steps, and passes it on. It reads no cell and builds none. For a block, the generated plan calls `removeLayers` ([pr-remove-layers-in-runtime.md](../../past/async-enum/pr-remove-layers-in-runtime.md)), which computes the value of the block from that object. The cell of a block subscribes to the removed cells only while a caller is subscribed to it, and each `set` of one of them gives the block a new value. The value of a `fn` is the value of its selection, so it is a cell if the outermost layer of that value is a `Cell`, from a block or from the type of a field.
 
 This is `PetDetails` of the section "Entries" on the record of Makayla.
 
