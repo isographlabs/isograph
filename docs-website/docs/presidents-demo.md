@@ -10,7 +10,7 @@ The demo has five views.
 - Lineage lists the selected president and his predecessors back to Washington.
 - Mount Rushmore shows the four presidents carved on the mountain. Selecting a face opens that president in the Gallery.
 - Favorites lists the presidents you marked in the Gallery. Each president has a card for each of his terms, and a card opens its term. Grover Cleveland has two cards, whichever term you chose Favorite in.
-- Timeline lists all 37 terms in order, ten per request, with the card on the left and the birthplace and a fun fact on the right. Scrolling near the end loads the next ten. One in ten requests after the first fails and shows its error and Retry below the terms that already loaded. Cleveland appears twice, as the 22nd and the 24th president.
+- Timeline lists all 37 terms in order, ten per request, with the card on the left and the birthplace and a fun fact on the right. Scrolling near the end loads the next ten. One in ten requests after the first fails and shows a message and Retry below the terms that already loaded. Cleveland appears twice, as the 22nd and the 24th president.
 
 The log beside the page records navigation, requests, field construction and cleanup.
 

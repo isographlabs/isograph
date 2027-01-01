@@ -39,14 +39,14 @@ struct PageInfo {
 ```ts title="src/data/petsConnection.ts"
 import { iso } from '../__isograph/iso';
 import type { Connection, Pet } from '../__isograph/types';
-import { promisedRecord } from './promisedRecord';
+import { latestRecord, loaded } from './latestRecord';
 import { request } from './request';
 
 export const petsConnection = iso(`
   field Root.petsConnection(
     first: Number
     after: Option<Cursor>
-  ) to Connection<Pet> @disposable
+  ) to Async<Result<Connection<Pet>>> @disposable
 `)(({ parameters: { first, after } }) => {
   const query = new URLSearchParams({ first: String(first) });
   if (after.value != null) {
@@ -55,54 +55,147 @@ export const petsConnection = iso(`
   const [wrapper, cancel] = request<Connection<Pet>>(
     `/api/pets/connection?${query}`,
   );
-  return [promisedRecord(wrapper), cancel];
+  return [latestRecord(loaded(wrapper)), cancel];
 });
 ```
+
+The type after `to` says that a page can still be loading and that its request can fail. `Async` and `Result` are [built-in enums](./fields.md). [Fetching data](./external-data-sources.md) contains `request`.
+
+The value of this field is a cell, which holds `Async.Pending` until the request has succeeded or failed. Two functions create it. They are not part of the Isograph packages, so copy them:
+
+```ts title="src/data/latestRecord.ts"
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import {
+  brand,
+  type PromiseWrapper,
+  type ReadonlyCell,
+} from '@isograph/runtime';
+import type { Async, Result } from '../__isograph/types';
+import { createCell } from './createCell';
+
+export function loaded<R>(
+  wrapper: PromiseWrapper<R>,
+): ReadonlyCell<Async<Result<R>>> {
+  const cell = createCell(asyncResult(wrapper));
+  if (wrapper.result == null) {
+    const update = () => cell.set(asyncResult(wrapper));
+    wrapper.promise.then(update, update);
+  }
+  return cell;
+}
+
+function asyncResult<R>({ result }: PromiseWrapper<R>): Async<Result<R>> {
+  if (result == null) {
+    return brand<Async<Result<R>>>({ kind: 'Async.Pending', value: null });
+  }
+  return brand<Async<Result<R>>>({
+    kind: 'Async.Ready',
+    value: brand<Result<R>>(
+      result.kind === 'Ok'
+        ? { kind: 'Result.Ok', value: result.value }
+        : { kind: 'Result.Err', value: null },
+    ),
+  });
+}
+
+export function latestRecord<R>(cell: ReadonlyCell<R>) {
+  return {
+    mergedSelectionSet<C>(
+      construct: (record: R) => ItemCleanupPair<C>,
+    ): ItemCleanupPair<ReadonlyCell<C>> {
+      const [record, unsubscribe] = cell.subscribe((next) => {
+        const disposePrevious = dispose;
+        [value, dispose] = construct(next);
+        constructed.set(value);
+        disposePrevious();
+      });
+      let [value, dispose] = construct(record);
+      const constructed = createCell(value);
+      return [
+        constructed,
+        () => {
+          unsubscribe();
+          dispose();
+        },
+      ];
+    },
+    readerSelectionSet<C, T>(
+      constructed: ReadonlyCell<C>,
+      read: (record: C) => T,
+    ): ReadonlyCell<T> {
+      const [record] = constructed.subscribe((next) => result.set(read(next)));
+      const result = createCell(read(record));
+      return result;
+    },
+  };
+}
+```
+
+- `loaded` turns a `PromiseWrapper` into a cell of an `Async<Result<R>>`.
+- `latestRecord` constructs the selected fields on the value of a cell, and again on each later value. The component receives a cell of what it selected.
+
+[Local updates](./local-updates.md) contains `createCell`.
 
 ### The component
 
 ```tsx title="src/pets/PetFeed.tsx"
-import { useCell, useConnectionSpecPagination } from '@isograph/react';
-import { getPromiseState, readPromise } from '@isograph/runtime';
-import { Suspense } from 'react';
+import {
+  useCell,
+  useConnectionSpecPagination,
+  type UsePaginationReturnValue,
+} from '@isograph/react';
+import type { JSX } from 'react';
 import { iso } from '../__isograph/iso';
+import type { Cursor, Option } from '../__isograph/types';
 
 export const PetFeed = iso(`
   field Root.PetFeed {
-    firstPage: petsConnection(10, Option.None) {
-      edges {
-        node {
-          name
-          Avatar
+    firstPage: match petsConnection(10, Option.None) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          edges {
+            node {
+              name
+              Avatar
+            }
+          }
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
         }
       }
-      pageInfo {
-        hasNextPage
-        endCursor
-      }
     }
-    loadMore: fn(first: Number, after: Option<Cursor>) => petsConnection(
+    loadMore: fn(first: Number, after: Option<Cursor>) => match petsConnection(
       first
       after
     ) {
-      edges {
-        node {
-          name
-          Avatar
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          edges {
+            node {
+              name
+              Avatar
+            }
+          }
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
         }
-      }
-      pageInfo {
-        hasNextPage
-        endCursor
       }
     }
   }
 `)(({ data }) => {
-  function Pets() {
-    const { firstPage, loadMore } = useCell(data);
+  function Pets({ firstPage }: PetsProps) {
+    const { loadMore } = useCell(data);
     const { results, latest } = useConnectionSpecPagination(
       loadMore,
-      readPromise(firstPage),
+      firstPage,
     );
     return (
       <>
@@ -116,107 +209,120 @@ export const PetFeed = iso(`
     );
   }
 
-  function NextPage({
-    latest,
-  }: Pick<ReturnType<typeof useConnectionSpecPagination>, 'latest'>) {
-    const state = getPromiseState(latest);
-    switch (state.kind) {
-      case 'Pending':
-        return <p>Loading…</p>;
-      case 'Err':
-        return (
-          <button type="button" onClick={state.error.retry}>
-            The page did not load. Try again.
-          </button>
-        );
-      case 'Ok': {
-        const { fetchMore } = state.value;
-        return fetchMore == null ? (
-          <p>These are all pets.</p>
-        ) : (
-          <button type="button" onClick={() => fetchMore(10)}>
-            Show more
-          </button>
-        );
-      }
-    }
-  }
-
   return function PetFeedComponent() {
-    return (
-      <Suspense fallback="Loading…">
-        <Pets />
-      </Suspense>
-    );
+    const firstPage = useCell(useCell(data).firstPage);
+    if (firstPage.kind === 'Async.Pending') {
+      return <p>Loading…</p>;
+    }
+    if (firstPage.value.kind === 'Result.Err') {
+      return <p>The pets did not load.</p>;
+    }
+    return <Pets firstPage={firstPage.value.value} />;
   };
 });
+
+type PetsProps = {
+  readonly firstPage: {
+    readonly edges: ReadonlyArray<{
+      readonly node: {
+        readonly name: string;
+        readonly Avatar: () => JSX.Element;
+      };
+    }>;
+    readonly pageInfo: {
+      readonly hasNextPage: boolean;
+      readonly endCursor: Option<Cursor>;
+    };
+  };
+};
+
+function NextPage({
+  latest,
+}: Pick<UsePaginationReturnValue<unknown>, 'latest'>) {
+  if (latest.kind === 'Async.Pending') {
+    return <p>Loading…</p>;
+  }
+  if (latest.value.kind === 'Result.Err') {
+    return (
+      <button type="button" onClick={latest.value.value.retry}>
+        The page did not load. Try again.
+      </button>
+    );
+  }
+  const { fetchMore } = latest.value.value;
+  return fetchMore == null ? (
+    <p>These are all pets.</p>
+  ) : (
+    <button type="button" onClick={() => fetchMore(10)}>
+      Show more
+    </button>
+  );
+}
 ```
 
-The hook takes the function that loads a page and the value of the first page. The function takes the number of items and the cursor, in this order. The component reads the first page with `readPromise`, so `Pets` is inside a `Suspense` boundary.
+The hook takes the function that loads a page and the value of the first page. The function takes the number of items and the cursor, in this order. It returns a cell of an `Async<Result<…>>` value, and the hook renders the component again when this value changes. `PetFeedComponent` renders `Pets` only after the first page has loaded, because the hook needs its value.
 
-Both selections of `petsConnection` have the same braces, so the items of all pages have the same type.
+Both selections of `petsConnection` have the same arms, so the items of all pages have the same type.
 
 ### What the hook returns
 
 - `results` holds the edges of all pages that have loaded, in order.
-- `latest` is a `PromiseWrapper` for the latest request. Its value has `fetchMore`, a function that takes the number of items. `fetchMore` is `null` after the last page, which is the page whose `hasNextPage` is `false`. The hook takes the next cursor from `endCursor`.
-- If the latest request failed, the error of `latest` has two properties: `error`, which is the error, and `retry`, a function that sends the same request again. The items that are already loaded stay in `results`.
-- `requestId` is the number of requests so far, including the ones that `retry` sent. It is a suitable `key` for an error boundary around `latest`, because a new key removes the error of the request before.
+- `latest` is the state of the latest request. Its `kind` is `Async.Pending` while the request is running, and `Async.Ready` afterwards. Its `value` is then a `Result.Ok` or a `Result.Err`. Before the first request, it is a `Result.Ok`.
+- The value of `Result.Ok` has `fetchMore`, a function that takes the number of items. `fetchMore` is `null` after the last page, which is the page whose `hasNextPage` is `false`. The hook takes the next cursor from `endCursor`.
+- The value of `Result.Err` has `retry`, a function that sends the same request again. The items that are already loaded stay in `results`.
+- `requestId` is the number of requests so far, including the ones that `retry` sent.
 
 The hook keeps the loaded pages when it receives another first page. If the list has a filter, give the component a React `key` that contains the filter, such as `<Pets key={kind} />`, so that another filter starts a new list.
 
-There is one request at a time. While a request is running, `latest` has no value, so the component has no `fetchMore` to call. When React removes the component, the hook runs the cleanup of every page, which cancels a request that is still running.
+There is one request at a time. While a request is running, `latest` is `Async.Pending`, so the component has no `fetchMore` to call. When React removes the component, the hook runs the cleanup of every page, which cancels a request that is still running.
 
-`getPromiseState` returns the state of a wrapper without throwing. You can also call `readPromise(latest)` inside a `Suspense` boundary and an error boundary. The [timeline of the demo](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/pages/TimelinePage.tsx) does that and loads the next page when the user scrolls near the end.
+The [timeline of the demo](https://github.com/isographlabs/isograph/blob/i2/demos/presidents/src/application/pages/TimelinePage.tsx) loads the next page when the user scrolls near the end.
 
 ## With skip and limit
 
-The function that loads a page takes the number of items to skip and the number of items to return, in this order. The field leads to a list:
+The function that loads a page takes the number of items to skip and the number of items to return, in this order. The field leads to an `Async<Result<Array<Pet>>>`:
 
 ```ts title="src/data/petsAfter.ts"
 import { iso } from '../__isograph/iso';
 import type { Pet } from '../__isograph/types';
-import { promisedRecords } from './promisedRecord';
+import { latestRecord, loaded } from './latestRecord';
 import { request } from './request';
 
 export const petsAfter = iso(`
-  field Root.petsAfter(skip: Number, limit: Number) to Pet @disposable
+  field Root.petsAfter(
+    skip: Number
+    limit: Number
+  ) to Async<Result<Array<Pet>>> @disposable
 `)(({ parameters: { skip, limit } }) => {
   const [wrapper, cancel] = request<ReadonlyArray<Pet>>(
     `/api/pets?skip=${skip}&limit=${limit}`,
   );
-  return [promisedRecords(wrapper), cancel];
+  return [latestRecord(loaded(wrapper)), cancel];
 });
 ```
 
 ```tsx title="src/pets/PetTable.tsx"
 import { useCell, useSkipLimitPagination } from '@isograph/react';
-import { getPromiseState, readPromise } from '@isograph/runtime';
-import { Suspense } from 'react';
 import { iso } from '../__isograph/iso';
+import type { Pet } from '../__isograph/types';
 
 export const PetTable = iso(`
   field Root.PetTable {
-    firstPage: petsAfter(0, 20) {
-      name
-    }
-    loadMore: fn(skip: Number, limit: Number) => petsAfter(skip, limit) {
-      name
-    }
+    firstPage: petsAfter(0, 20)
+    loadMore: fn(skip: Number, limit: Number) => petsAfter(skip, limit)
   }
 `)(({ data }) => {
-  function Rows() {
-    const { firstPage, loadMore } = useCell(data);
-    const { results, latest } = useSkipLimitPagination(
-      loadMore,
-      readPromise(firstPage),
-    );
-    const state = getPromiseState(latest);
-    const fetchMore = state.kind === 'Ok' ? state.value.fetchMore : null;
+  function Rows({ firstPage }: { readonly firstPage: ReadonlyArray<Pet> }) {
+    const { loadMore } = useCell(data);
+    const { results, latest } = useSkipLimitPagination(loadMore, firstPage);
+    const fetchMore =
+      latest.kind === 'Async.Ready' && latest.value.kind === 'Result.Ok'
+        ? latest.value.value.fetchMore
+        : null;
     return (
       <>
-        {results.map(({ name }) => (
-          <p key={name}>{name}</p>
+        {results.map(({ id, name }) => (
+          <p key={id}>{name}</p>
         ))}
         <button
           type="button"
@@ -230,13 +336,18 @@ export const PetTable = iso(`
   }
 
   return function PetTableComponent() {
-    return (
-      <Suspense fallback="Loading…">
-        <Rows />
-      </Suspense>
-    );
+    const firstPage = useCell(useCell(data).firstPage);
+    if (firstPage.kind === 'Async.Pending') {
+      return <p>Loading…</p>;
+    }
+    if (firstPage.value.kind === 'Result.Err') {
+      return <p>The pets did not load.</p>;
+    }
+    return <Rows firstPage={firstPage.value.value} />;
   };
 });
 ```
+
+A selection set cannot select from the items of a list that is inside an enum. `petsAfter` therefore has no selection set, and each item is a whole `Pet`.
 
 The first page has to start at the first item of the list. The hook returns the same properties as the other one. It does not know the length of the list, so `fetchMore` becomes `null` only after a page without items.

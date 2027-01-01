@@ -18,7 +18,6 @@ import { log, logLifetime } from '../log';
 import { favorite } from '../favorites';
 import { createCell } from './createCell';
 import { latestRecord, loaded } from './latestRecord';
-import { promisedRecord } from './promisedRecord';
 
 export const isFavorite = iso(`
   field President.isFavorite @description(
@@ -226,7 +225,7 @@ export const presidentsConnection = iso(`
     first: Number
     after: Option<Cursor>
     cache: ResponseCache @global
-  ) to Connection<Term> @disposable @description(
+  ) to Async<Result<Connection<Term>>> @disposable @description(
     "The terms after the cursor. None starts with Washington."
   )
 `)(({ parameters: { first, after, cache } }) =>
@@ -236,7 +235,7 @@ export const presidentsConnection = iso(`
       first: String(first),
     });
     const [wrapper, cancel] = cache.fetch<Connection<Term>>(`/terms?${query}`);
-    return [promisedRecord(wrapper), cancel];
+    return [latestRecord(loaded(wrapper)), cancel];
   }),
 );
 

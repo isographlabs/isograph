@@ -1,6 +1,7 @@
 import type { ReadonlyCell } from '@isograph/runtime';
 import { useCallback, useSyncExternalStore } from 'react';
 
+export type { AsyncResult } from './asyncResult';
 export { type Requests, useOneRequestInFlight } from './useOneRequestInFlight';
 export {
   useConnectionSpecPagination,

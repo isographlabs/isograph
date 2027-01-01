@@ -1,7 +1,7 @@
 // An edit of this file mounts the page again. Fast Refresh would otherwise run
 // the cleanup of the page and keep showing it.
 // @refresh reset
-import { Suspense, useEffect } from 'react';
+import { useEffect } from 'react';
 import { useCell } from '@isograph/react';
 import { brand } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
@@ -200,13 +200,9 @@ export function App() {
             ))}
           </nav>
           <div className="view">
-            {/* A page never suspends: what it reads suspends inside
-                boundaries of the page's own. */}
-            <Suspense fallback={null}>
-              <Page
-                onSelect={(termId) => navigate({ kind: 'Gallery', termId })}
-              />
-            </Suspense>
+            <Page
+              onSelect={(termId) => navigate({ kind: 'Gallery', termId })}
+            />
           </div>
         </div>
       </div>

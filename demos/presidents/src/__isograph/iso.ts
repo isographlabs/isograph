@@ -153,7 +153,7 @@ export function iso<$T>(
 ): <
   F extends (
     input: Root__presidentsConnection__param,
-  ) => ItemCleanupPair<ConstructedField<Connection<Term>>>,
+  ) => ItemCleanupPair<ConstructedField<Async<Result<Connection<Term>>>>>,
 >(field: F) => F;
 export function iso<$T>(
   literal: $T & MatchesWhitespaceAndString<'field Root.presidents', $T>,

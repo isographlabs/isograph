@@ -354,7 +354,7 @@ export const refetchedRecord = <R>(
 });
 ```
 
-A list needs the same function over an array, as `promisedRecords` is to [`promisedRecord`](../../../demos/presidents/src/data-layer/promisedRecord.ts) in the demo.
+A list needs the same function over an array, as `promisedRecords` is to [`promisedRecord`](https://github.com/isographlabs/isograph/blob/55f1802affb2838b62e3a8e80dac2b8d0c41d5c7/demos/presidents/src/data-layer/promisedRecord.ts) in the demo.
 
 The new fields are constructed before the old ones are disposed, so that a request that both use is not canceled in between. That order breaks [`tabTitle`](../../../demos/presidents/src/application/tabTitle.ts) today: the new one sets the title, and then the cleanup of the old one resets it. Its cleanup would have to reset the title only if the title is still its own.
 

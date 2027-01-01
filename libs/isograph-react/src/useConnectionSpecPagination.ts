@@ -1,6 +1,7 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { mapPromiseWrapper, type PromiseWrapper } from '@isograph/runtime';
+import type { ReadonlyCell } from '@isograph/runtime';
 import { useMemo } from 'react';
+import { type AsyncResult, mapAsyncResult } from './asyncResult';
 import { useOneRequestInFlight } from './useOneRequestInFlight';
 
 type PageInfo<TCursor> = {
@@ -16,18 +17,15 @@ type Connection<TEdge, TCursor> = {
 export type UsePaginationReturnValue<TEdge> = {
   /** The items of every page, in order. */
   readonly results: ReadonlyArray<TEdge>;
-  /**
-   * The number of requests so far, including retries. As the `key` of the
-   * error boundary around `latest`, it removes the error of an earlier request.
-   */
+  /** The number of requests so far, including retries. */
   readonly requestId: number;
   /** The state of the latest request. */
-  readonly latest: PromiseWrapper<
+  readonly latest: AsyncResult<
     {
       /** `null` when there are no more records. */
       readonly fetchMore: ((count: number) => void) | null;
     },
-    { readonly error: unknown; readonly retry: () => void }
+    { readonly retry: () => void }
   >;
 };
 
@@ -47,7 +45,7 @@ export function useConnectionSpecPagination<TEdge, TCursor>(
   load: (
     first: number,
     after: TCursor,
-  ) => ItemCleanupPair<PromiseWrapper<Connection<TEdge, TCursor>>>,
+  ) => ItemCleanupPair<ReadonlyCell<AsyncResult<Connection<TEdge, TCursor>>>>,
   firstPage: Connection<TEdge, TCursor>,
 ): UsePaginationReturnValue<TEdge> {
   const requests = useOneRequestInFlight(load);
@@ -62,16 +60,20 @@ export function useConnectionSpecPagination<TEdge, TCursor>(
     return {
       results,
       requestId,
-      latest: mapPromiseWrapper(latest, ({ value, fetchMore }) => {
-        const { hasNextPage, endCursor }: PageInfo<TCursor> = (
-          value ?? firstPage
-        ).pageInfo;
-        return {
-          fetchMore: hasNextPage
-            ? (count) => fetchMore(count, endCursor)
-            : null,
-        };
-      }),
+      latest: mapAsyncResult(
+        latest,
+        ({ value, fetchMore }) => {
+          const { hasNextPage, endCursor }: PageInfo<TCursor> = (
+            value ?? firstPage
+          ).pageInfo;
+          return {
+            fetchMore: hasNextPage
+              ? (count) => fetchMore(count, endCursor)
+              : null,
+          };
+        },
+        (error) => error,
+      ),
     };
   }, [requests, firstPage]);
 }

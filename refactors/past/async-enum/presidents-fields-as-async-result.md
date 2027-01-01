@@ -107,5 +107,5 @@ export const Card = iso(`
 - Each component that calls `readPromise` or renders `ReadPromiseWrapper` for one of these fields reads the `kind` after `useCell`: `Card.tsx`, `Nameplate.tsx`, `Lineage.tsx`, `Stepper.tsx`, `TimelineRow.tsx`, `GalleryPage.tsx`, `LineagePage.tsx`, `MountRushmorePage.tsx` and `FavoritesPage.tsx`. Where a hook cannot be called, such as in a loop, the component `ReadCell` calls `useCell` and passes the value to its children.
 - A selection `when Some { … }` below `term`, `neighbor` or `predecessor` becomes a `match` through `Async`, `Result` and `Option`.
 - The `Suspense` elements and error boundaries around these reads have nothing to catch, and the PR removes them.
-- `promisedRecords` goes away. `promisedRecord` and `ReadPromiseWrapper.tsx` stay until [pagination-hooks-on-async-result.md](../../pending/async-enum/pagination-hooks-on-async-result.md) changes `Root.presidentsConnection` and the timeline page, which still use them.
+- `promisedRecords` goes away. `promisedRecord` and `ReadPromiseWrapper.tsx` stay until [pagination-hooks-on-async-result.md](./pagination-hooks-on-async-result.md) changes `Root.presidentsConnection` and the timeline page, which still use them.
 - The test plugin logs `PresidentRef.fetch` without the ID of the president, because the record of the field is an enum value.

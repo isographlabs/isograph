@@ -1,57 +1,81 @@
-import { useCell, useConnectionSpecPagination } from '@isograph/react';
-import { getPromiseState, readPromise } from '@isograph/runtime';
-import { Suspense, useCallback, useEffect, useRef } from 'react';
+import {
+  useCell,
+  useConnectionSpecPagination,
+  type UsePaginationReturnValue,
+} from '@isograph/react';
+import { type JSX, useCallback, useEffect, useRef } from 'react';
 import { iso } from '../../__isograph/iso';
-import type { Cursor, Option } from '../../__isograph/types';
+import type { Cursor, Option, TermId } from '../../__isograph/types';
 import { log } from '../../log';
 import type { SelectProps } from '../component';
-import { ErrorBoundary } from '../components/ErrorBoundary';
-import { ReadPromiseWrapper } from '../ReadPromiseWrapper';
 
 export const TimelinePage = iso(`
   field Root.TimelinePage(pageSize: Number) @description(
     "Cleveland appears twice, as the 22nd and the 24th president."
   ) {
-    firstPage: presidentsConnection(pageSize, Option.None) {
-      edges {
-        node {
-          id
-          TimelineRow
+    firstPage: match presidentsConnection(pageSize, Option.None) {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          edges {
+            node {
+              id
+              TimelineRow
+            }
+          }
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
         }
       }
-      pageInfo {
-        hasNextPage
-        endCursor
-      }
     }
-    loadMoreTerms: fn(after: Option<Cursor>) => presidentsConnection(
+    loadMoreTerms: fn(after: Option<Cursor>) => match presidentsConnection(
       pageSize
       after
     ) {
-      edges {
-        node {
-          id
-          TimelineRow
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => {
+          edges {
+            node {
+              id
+              TimelineRow
+            }
+          }
+          pageInfo {
+            hasNextPage
+            endCursor
+          }
         }
-      }
-      pageInfo {
-        hasNextPage
-        endCursor
       }
     }
   }
 `)(({ data, parameters: { pageSize } }) => {
   log('constructing', `Root.TimelinePage(${pageSize})`);
 
-  function TermList({ onSelect }: SelectProps) {
-    const { loadMoreTerms, firstPage } = useCell(data);
+  function FirstPage({ onSelect }: SelectProps) {
+    const firstPage = useCell(useCell(data).firstPage);
+    if (firstPage.kind === 'Async.Pending') {
+      return <p className="next-page">Loading…</p>;
+    }
+    if (firstPage.value.kind === 'Result.Err') {
+      return <p className="next-page">The page did not load.</p>;
+    }
+    return <TermList firstPage={firstPage.value.value} onSelect={onSelect} />;
+  }
+
+  function TermList({ firstPage, onSelect }: TermListProps) {
+    const { loadMoreTerms } = useCell(data);
     const loadPage = useCallback(
       (_first: number, after: Option<Cursor>) => loadMoreTerms(after),
       [loadMoreTerms],
     );
-    const { results, requestId, latest } = useConnectionSpecPagination(
+    const { results, latest } = useConnectionSpecPagination(
       loadPage,
-      readPromise(firstPage),
+      firstPage,
     );
     return (
       <>
@@ -62,40 +86,7 @@ export const TimelinePage = iso(`
             </li>
           ))}
         </ol>
-        {/* This part shows only the latest request, which can be pending or
-            have failed. The key mounts new boundaries for each request, so
-            the error of an earlier one goes away. */}
-        <ErrorBoundary
-          key={requestId}
-          fallback={() => {
-            const state = getPromiseState(latest);
-            return (
-              state.kind === 'Err' && (
-                <div className="next-page">
-                  <p>The page did not load.</p>
-                  <p>{String(state.error.error)}</p>
-                  <button
-                    type="button"
-                    className="step"
-                    onClick={state.error.retry}
-                  >
-                    Retry
-                  </button>
-                </div>
-              )
-            );
-          }}
-        >
-          <Suspense fallback={<p className="next-page">Loading…</p>}>
-            <ReadPromiseWrapper wrapper={latest}>
-              {({ fetchMore }) =>
-                fetchMore != null && (
-                  <NearEnd fetchMore={fetchMore} pageSize={pageSize} />
-                )
-              }
-            </ReadPromiseWrapper>
-          </Suspense>
-        </ErrorBoundary>
+        <NextPage latest={latest} pageSize={pageSize} />
       </>
     );
   }
@@ -104,13 +95,56 @@ export const TimelinePage = iso(`
     return (
       <main>
         <h2 className="headline">Timeline</h2>
-        <Suspense fallback={<p className="next-page">Loading…</p>}>
-          <TermList onSelect={onSelect} />
-        </Suspense>
+        <FirstPage onSelect={onSelect} />
       </main>
     );
   };
 });
+
+type TermListProps = SelectProps & {
+  readonly firstPage: {
+    readonly edges: ReadonlyArray<{
+      readonly node: {
+        readonly id: TermId;
+        readonly TimelineRow: (props: SelectProps) => JSX.Element;
+      };
+    }>;
+    readonly pageInfo: {
+      readonly hasNextPage: boolean;
+      readonly endCursor: Option<Cursor>;
+    };
+  };
+};
+
+function NextPage({
+  latest,
+  pageSize,
+}: {
+  readonly latest: UsePaginationReturnValue<unknown>['latest'];
+  readonly pageSize: number;
+}) {
+  if (latest.kind === 'Async.Pending') {
+    return <p className="next-page">Loading…</p>;
+  }
+  if (latest.value.kind === 'Result.Err') {
+    return (
+      <div className="next-page">
+        <p>The page did not load.</p>
+        <button
+          type="button"
+          className="step"
+          onClick={latest.value.value.retry}
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+  const { fetchMore } = latest.value.value;
+  return (
+    fetchMore != null && <NearEnd fetchMore={fetchMore} pageSize={pageSize} />
+  );
+}
 
 function NearEnd({
   fetchMore,

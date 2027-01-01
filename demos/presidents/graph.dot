@@ -197,23 +197,31 @@ digraph {
   }
   subgraph "cluster Root.TimelinePage" {
     graph [label=<field <B>Root.TimelinePage</B>> labeljust=l margin=14 style="filled,rounded" penwidth=1.4 color="#9db4ec" fillcolor="#f3f6fe"]
-    "Root.TimelinePage$0" [label=<<B>Root.presidentsConnection</B> to <B>Connection&lt;Term&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$0$0" [label=<<B>Connection&lt;T&gt;.edges</B> to <B>Array&lt;Edge&lt;T&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$0$0$0" [label=<<B>Edge&lt;T&gt;.node</B> to <B>T</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$0$0$0$0" [label=<<B>Term.TimelineRow</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.TimelinePage$0$0$0$1" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$0$1" [label=<<B>Connection&lt;T&gt;.pageInfo</B> to <B>PageInfo</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$0$1$0" [label=<<B>PageInfo.endCursor</B> to <B>Option&lt;Cursor&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$0$1$1" [label=<<B>PageInfo.hasNextPage</B> to <B>Boolean</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$0" [label=<<B>Root.presidentsConnection</B> to <B>Async&lt;Result&lt;Connection&lt;Term&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$0$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "Root.TimelinePage$0$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "Root.TimelinePage$0$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "Root.TimelinePage$0$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "Root.TimelinePage$0$1$1$0" [label=<<B>Connection&lt;T&gt;.edges</B> to <B>Array&lt;Edge&lt;T&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$0$1$1$0$0" [label=<<B>Edge&lt;T&gt;.node</B> to <B>T</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$0$1$1$0$0$0" [label=<<B>Term.TimelineRow</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.TimelinePage$0$1$1$0$0$1" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$0$1$1$1" [label=<<B>Connection&lt;T&gt;.pageInfo</B> to <B>PageInfo</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$0$1$1$1$0" [label=<<B>PageInfo.endCursor</B> to <B>Option&lt;Cursor&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$0$1$1$1$1" [label=<<B>PageInfo.hasNextPage</B> to <B>Boolean</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     "Root.TimelinePage$1" [label=<fn loadMoreTerms> color="#c9b3ec" fillcolor="#f1eafc"]
-    "Root.TimelinePage$1$0" [label=<<B>Root.presidentsConnection</B> to <B>Connection&lt;Term&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$1$0$0" [label=<<B>Connection&lt;T&gt;.edges</B> to <B>Array&lt;Edge&lt;T&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$1$0$0$0" [label=<<B>Edge&lt;T&gt;.node</B> to <B>T</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$1$0$0$0$0" [label=<<B>Term.TimelineRow</B>> color="#9db4ec" fillcolor="#d5e0fb"]
-    "Root.TimelinePage$1$0$0$0$1" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$1$0$1" [label=<<B>Connection&lt;T&gt;.pageInfo</B> to <B>PageInfo</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$1$0$1$0" [label=<<B>PageInfo.endCursor</B> to <B>Option&lt;Cursor&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
-    "Root.TimelinePage$1$0$1$1" [label=<<B>PageInfo.hasNextPage</B> to <B>Boolean</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$1$0" [label=<<B>Root.presidentsConnection</B> to <B>Async&lt;Result&lt;Connection&lt;Term&gt;&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$1$0$0" [label=<when <B>Pending</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "Root.TimelinePage$1$0$1" [label=<when <B>Ready</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "Root.TimelinePage$1$0$1$0" [label=<when <B>Err</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "Root.TimelinePage$1$0$1$1" [label=<when <B>Ok</B>> color="#f0cf8e" fillcolor="#fff7e6"]
+    "Root.TimelinePage$1$0$1$1$0" [label=<<B>Connection&lt;T&gt;.edges</B> to <B>Array&lt;Edge&lt;T&gt;&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$1$0$1$1$0$0" [label=<<B>Edge&lt;T&gt;.node</B> to <B>T</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$1$0$1$1$0$0$0" [label=<<B>Term.TimelineRow</B>> color="#9db4ec" fillcolor="#d5e0fb"]
+    "Root.TimelinePage$1$0$1$1$0$0$1" [label=<<B>Term.id</B> to <B>TermId</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$1$0$1$1$1" [label=<<B>Connection&lt;T&gt;.pageInfo</B> to <B>PageInfo</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$1$0$1$1$1$0" [label=<<B>PageInfo.endCursor</B> to <B>Option&lt;Cursor&gt;</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
+    "Root.TimelinePage$1$0$1$1$1$1" [label=<<B>PageInfo.hasNextPage</B> to <B>Boolean</B>> color="#a3d3bd" fillcolor="#e6f4ee"]
     {rank=same; "Root.TimelinePage$0"; "Root.TimelinePage$1"}
   }
   subgraph "cluster Term.Card" {
@@ -421,20 +429,28 @@ digraph {
   "Root.Stepper$1$1$1" -> "Root.Stepper$1$1$1$1"
   "Root.Stepper$1$1$1$1" -> "Root.Stepper$1$1$1$1$0"
   "Root.TimelinePage$0" -> "Root.TimelinePage$0$0"
-  "Root.TimelinePage$0$0" -> "Root.TimelinePage$0$0$0"
-  "Root.TimelinePage$0$0$0" -> "Root.TimelinePage$0$0$0$0"
-  "Root.TimelinePage$0$0$0" -> "Root.TimelinePage$0$0$0$1"
   "Root.TimelinePage$0" -> "Root.TimelinePage$0$1"
   "Root.TimelinePage$0$1" -> "Root.TimelinePage$0$1$0"
   "Root.TimelinePage$0$1" -> "Root.TimelinePage$0$1$1"
+  "Root.TimelinePage$0$1$1" -> "Root.TimelinePage$0$1$1$0"
+  "Root.TimelinePage$0$1$1$0" -> "Root.TimelinePage$0$1$1$0$0"
+  "Root.TimelinePage$0$1$1$0$0" -> "Root.TimelinePage$0$1$1$0$0$0"
+  "Root.TimelinePage$0$1$1$0$0" -> "Root.TimelinePage$0$1$1$0$0$1"
+  "Root.TimelinePage$0$1$1" -> "Root.TimelinePage$0$1$1$1"
+  "Root.TimelinePage$0$1$1$1" -> "Root.TimelinePage$0$1$1$1$0"
+  "Root.TimelinePage$0$1$1$1" -> "Root.TimelinePage$0$1$1$1$1"
   "Root.TimelinePage$1" -> "Root.TimelinePage$1$0"
   "Root.TimelinePage$1$0" -> "Root.TimelinePage$1$0$0"
-  "Root.TimelinePage$1$0$0" -> "Root.TimelinePage$1$0$0$0"
-  "Root.TimelinePage$1$0$0$0" -> "Root.TimelinePage$1$0$0$0$0"
-  "Root.TimelinePage$1$0$0$0" -> "Root.TimelinePage$1$0$0$0$1"
   "Root.TimelinePage$1$0" -> "Root.TimelinePage$1$0$1"
   "Root.TimelinePage$1$0$1" -> "Root.TimelinePage$1$0$1$0"
   "Root.TimelinePage$1$0$1" -> "Root.TimelinePage$1$0$1$1"
+  "Root.TimelinePage$1$0$1$1" -> "Root.TimelinePage$1$0$1$1$0"
+  "Root.TimelinePage$1$0$1$1$0" -> "Root.TimelinePage$1$0$1$1$0$0"
+  "Root.TimelinePage$1$0$1$1$0$0" -> "Root.TimelinePage$1$0$1$1$0$0$0"
+  "Root.TimelinePage$1$0$1$1$0$0" -> "Root.TimelinePage$1$0$1$1$0$0$1"
+  "Root.TimelinePage$1$0$1$1" -> "Root.TimelinePage$1$0$1$1$1"
+  "Root.TimelinePage$1$0$1$1$1" -> "Root.TimelinePage$1$0$1$1$1$0"
+  "Root.TimelinePage$1$0$1$1$1" -> "Root.TimelinePage$1$0$1$1$1$1"
   "Term.Card$1" -> "Term.Card$1$0"
   "Term.Card$1$0" -> "Term.Card$1$0$0"
   "Term.Card$1$0" -> "Term.Card$1$0$1"
@@ -508,8 +524,8 @@ digraph {
   "Root.MountRushmorePage$3$1$1$1$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.MountRushmorePage$4$1$1$1$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Root.MountRushmorePage$5$1$1$1$0" -> "Term.Card$0" [lhead="cluster Term.Card" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.TimelinePage$0$0$0$0" -> "Term.TimelineRow$0" [lhead="cluster Term.TimelineRow" color="#4f6fc4" penwidth=1.8 minlen=3]
-  "Root.TimelinePage$1$0$0$0$0" -> "Term.TimelineRow$0" [lhead="cluster Term.TimelineRow" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.TimelinePage$0$1$1$0$0$0" -> "Term.TimelineRow$0" [lhead="cluster Term.TimelineRow" color="#4f6fc4" penwidth=1.8 minlen=3]
+  "Root.TimelinePage$1$0$1$1$0$0$0" -> "Term.TimelineRow$0" [lhead="cluster Term.TimelineRow" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.Card$1$0$1$1$0" -> "President.Portrait$0" [lhead="cluster President.Portrait" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.Card$1$0" -> "PresidentRef.fetch$0" [lhead="cluster PresidentRef.fetch" color="#4f6fc4" penwidth=1.8 minlen=3]
   "Term.Card$2" -> "Term.yearsInOffice$0" [lhead="cluster Term.yearsInOffice" color="#4f6fc4" penwidth=1.8 minlen=3]

@@ -219,7 +219,7 @@ A store caches an error like any other value and knows nothing about results.
 ## What goes away
 
 - In the GraphQL plugin, `constructLatest` moves into the runtime, and the halves `mergedSelectionSet` and `readerSelectionSet` of `read` go away, which are `readLink` and `readLinks` today. The function of every field maps the cell of the store, as `readScalar` does today. PR 1 removes the private `createCell` and `mapCell` of `store.ts`.
-- In the presidents demo, `latestRecord` goes away, and `promisedRecords` if it still exists ([promisedRecord.ts](../../../demos/presidents/src/data-layer/promisedRecord.ts#L17-L30)). No function calls `applyDirectly`, so `Term.yearsInOffice` returns `years`. PR 1 removes `createCell.ts`.
+- In the presidents demo, `latestRecord` goes away, and `promisedRecords` if it still exists ([promisedRecord.ts](https://github.com/isographlabs/isograph/blob/55f1802affb2838b62e3a8e80dac2b8d0c41d5c7/demos/presidents/src/data-layer/promisedRecord.ts#L17-L30)). No function calls `applyDirectly`, so `Term.yearsInOffice` returns `years`. PR 1 removes `createCell.ts`.
 - In both demos, no component calls a second `useCell` for a field with `to`, such as `useCell(president.fetch)`.
 - The runtime no longer has `ConstructedField`, `applyDirectly`, `CheckedConstructedField` and `ConstructedOnRecord`.
 - The test plugin no longer calls `applyDirectly` ([lib.rs](../../../crates/isograph_test_plugin/src/lib.rs#L407-L418)).
@@ -233,7 +233,7 @@ A store caches an error like any other value and knows nothing about results.
 
 ## The PRs
 
-No PR changes a core library. `useCell` stays as it is, and the pagination hooks keep the signatures of [pagination-hooks-on-async-result.md](./pagination-hooks-on-async-result.md) if a call of a `fn` returns a cell.
+No PR changes a core library. `useCell` stays as it is, and the pagination hooks keep the signatures of [pagination-hooks-on-async-result.md](../../past/async-enum/pagination-hooks-on-async-result.md) if a call of a `fn` returns a cell.
 
 1. `createCell` and `mapCell` are in `@isograph/runtime`. This PR is a behavior-preserving refactor. It depends on the decision about the export and on no other PR. It changes `libs/isograph-runtime/src/cell.ts` and `index.ts`, `crates/graphql_plugin/src/store.ts`, `demos/presidents/src/data-layer/createCell.ts` and the files that import it, and `local-updates.md`, `external-data-sources.md` and `refetching.md` in `docs-website/docs`.
 2. The stores cache an error as a value. This PR depends on PR 4 of [async-enum-prs.md](./async-enum-prs.md) and on the decision about the first value of a cell. It changes `crates/graphql_plugin/src/store.ts` and `fetch.ts`, `demos/pets/test/graphqlStore.test.ts` and `graphqlRequest.test.ts`, and `docs-website/docs/plugins/graphql-reference.md`. It changes `demos/presidents/src/data-layer/fetchCache.ts` if the response cache is such a store.
@@ -270,7 +270,7 @@ No PR changes a core library. `useCell` stays as it is, and the pagination hooks
   - Nothing is kept, as in `constructLatest` today. A list that gets one more pet constructs every pet again. Each `PetCard` is then a new function, so React mounts it again, and a cell such as the one of `zoom` is created again with its first value.
   - The runtime compares the old record and the new one. An enum with the same `kind` keeps its arm and compares the payload, and a list keeps its items. This needs a rule for when two records or two items are the same, by `Object.is`, by the `@id` key or by position, and the plan has to say it.
 - What does a call of a `fn` return, top-level or nested?
-  - It returns `ItemCleanupPair<ReadonlyCell<T>>`. The type of every `fn` changes, and a component that shows the result of a nested `fn` calls `useCell` on it. The pagination hooks of [pagination-hooks-on-async-result.md](./pagination-hooks-on-async-result.md) take this type.
+  - It returns `ItemCleanupPair<ReadonlyCell<T>>`. The type of every `fn` changes, and a component that shows the result of a nested `fn` calls `useCell` on it. The pagination hooks of [pagination-hooks-on-async-result.md](../../past/async-enum/pagination-hooks-on-async-result.md) take this type.
   - It returns `ItemCleanupPair<T>` with the value at the call. A later value does not reach the caller, so `loadFacts: fn() => { name, funFact, birthplace }` has to select a component, whose `data` is a cell, and the pagination hooks get no later value.
 - Can several calls of `set` give one object?
   - They cannot. The section above says what follows.

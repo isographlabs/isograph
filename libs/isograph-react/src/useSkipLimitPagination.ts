@@ -1,6 +1,7 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { mapPromiseWrapper, type PromiseWrapper } from '@isograph/runtime';
+import type { ReadonlyCell } from '@isograph/runtime';
 import { useCallback, useMemo } from 'react';
+import { type AsyncResult, mapAsyncResult } from './asyncResult';
 import {
   useConnectionSpecPagination,
   type UsePaginationReturnValue,
@@ -23,16 +24,28 @@ export function useSkipLimitPagination<TItem>(
   load: (
     skip: number,
     limit: number,
-  ) => ItemCleanupPair<PromiseWrapper<ReadonlyArray<TItem>>>,
+  ) => ItemCleanupPair<ReadonlyCell<AsyncResult<ReadonlyArray<TItem>>>>,
   firstPage: ReadonlyArray<TItem>,
 ): UsePaginationReturnValue<TItem> {
   const loadConnection = useCallback(
     (limit: number, skip: number) => {
-      const [wrapper, cleanup] = load(skip, limit);
-      const connection = mapPromiseWrapper(wrapper, (items) =>
-        toConnection(skip, items),
-      );
-      return [connection, cleanup] as const;
+      const [cell, cleanup] = load(skip, limit);
+      const connection = (page: AsyncResult<ReadonlyArray<TItem>>) =>
+        mapAsyncResult(
+          page,
+          (items) => toConnection(skip, items),
+          (error) => error,
+        );
+      const connectionCell: ReadonlyCell<ReturnType<typeof connection>> = {
+        getUnsafe: () => connection(cell.getUnsafe()),
+        subscribe(onChange) {
+          const [page, unsubscribe] = cell.subscribe((next) =>
+            onChange(connection(next)),
+          );
+          return [connection(page), unsubscribe];
+        },
+      };
+      return [connectionCell, cleanup] as const;
     },
     [load],
   );

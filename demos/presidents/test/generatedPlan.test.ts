@@ -1,5 +1,5 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { expect, test, vi } from 'vitest';
+import { assert, expect, test, vi } from 'vitest';
 import type { Root__TimelinePage__param } from '../src/__isograph/entities/Root/fields/TimelinePage/param_type';
 import { iso } from '../src/__isograph/iso';
 import { noCache } from '../src/data-layer/fetchCache';
@@ -24,8 +24,10 @@ test('the generated plan of the timeline loads two pages of the same size', asyn
     vi.restoreAllMocks();
   });
   const load = async (connection: TimelineData['firstPage']) => {
-    vi.runAllTimers();
-    const { edges, pageInfo } = await connection.promise;
+    await vi.runAllTimersAsync();
+    const page = connection.getUnsafe();
+    assert(page.kind === 'Async.Ready' && page.value.kind === 'Result.Ok');
+    const { edges, pageInfo } = page.value.value;
     return { ids: edges.map(({ node }) => node.id), pageInfo };
   };
 

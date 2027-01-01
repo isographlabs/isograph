@@ -112,7 +112,7 @@ The [demo](../../../demos/presidents/src/data-layer/fields.ts#L240-L257) already
     }
 ```
 
-The proposed type check rejects `president(.neighbor(1, Neighbor.Successor).number)`. The [neighbor reader](../../../demos/presidents/src/data-layer/promisedRecord.ts#L8-L16) would give the path type `PromiseWrapper<number | null>`. The lookup can fail or find no successor. `president` needs a number. Even if we waited and extracted the number, the second call would fetch the same president again.
+The proposed type check rejects `president(.neighbor(1, Neighbor.Successor).number)`. The [neighbor reader](https://github.com/isographlabs/isograph/blob/55f1802affb2838b62e3a8e80dac2b8d0c41d5c7/demos/presidents/src/data-layer/promisedRecord.ts#L8-L16) would give the path type `PromiseWrapper<number | null>`. The lookup can fail or find no successor. `president` needs a number. Even if we waited and extracted the number, the second call would fetch the same president again.
 
 If a second operation genuinely depends on that number, a field on `President` can select `number` and start the operation when the record arrives. [The predecessor field](../../../demos/presidents/src/data-layer/fields.ts#L259-L272) already works this way. When there is no record the nested field never runs. If the consumer needs to observe absence or failure itself, its parameter must accept the whole result.
 
