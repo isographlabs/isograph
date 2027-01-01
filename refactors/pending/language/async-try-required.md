@@ -1536,6 +1536,75 @@ admin {
 admin: Access<{ settings: { theme: string } }>;
 ```
 
+## Hover
+
+The editor shows what a keyword does on hover.
+
+Hover on a keyword of a block shows the type of the block twice: without this keyword, and as the block is written. Both types have the other keywords of the block applied, so the difference between them is what this keyword removes and the layer that it puts around the block.
+
+```ts
+export const PetPage = iso(`
+  field Root.PetPage(id: String) async* try* required* {
+    pet(id) {
+      name
+      tags
+    }
+  }
+`)(({ data }) => …);
+```
+
+Hover on `required*` shows:
+
+```ts
+// without required*
+Async<
+  Result<{
+    pet: Option<{ name: string; tags: ReadonlyArray<Option<string>> }>;
+  }>
+>;
+
+// with required*
+Async<Result<Option<{ pet: { name: string; tags: ReadonlyArray<string> } }>>>;
+```
+
+Hover on `async*` in the same field shows:
+
+```ts
+// without async*
+Result<
+  Option<{
+    pet: Async<{ name: Async<string>; tags: Async<ReadonlyArray<string>> }>;
+  }>
+>;
+
+// with async*
+Async<Result<Option<{ pet: { name: string; tags: ReadonlyArray<string> } }>>>;
+```
+
+A keyword that introduces a name has the same hover. The type with the keyword depends on the selections that have its name.
+
+Hover on a name before a field shows the type that the reader gets at that field twice: without this name, and with it.
+
+```ts
+export const PetNames = iso(`
+  field Owner.PetNames async* try* required(*nonNull) => {
+    *nonNull pets {
+      name
+    }
+  }
+`)(({ data }) => …);
+```
+
+Hover on `*nonNull` before `pets` shows:
+
+```ts
+// without *nonNull
+pets: Option<ReadonlyArray<Option<{ name: string }>>>;
+
+// with *nonNull
+pets: ReadonlyArray<Option<{ name: string }>>;
+```
+
 ## What changes in the language and the run time
 
 - `Result<T, E>` becomes `Result<T>`.
@@ -1549,6 +1618,7 @@ admin: Access<{ settings: { theme: string } }>;
 - The object in `data` can change without a second call of a function.
 - The braces after a field with a layer are on the named type. `owner { when Some { phone } }` becomes `owner { phone }` or a `match`.
 - A field that is declared on a layered type cannot be selected through a field of that type.
+- Hover on a keyword shows the type of its block without the keyword and with it. Hover on a name shows the same for its field.
 
 ## Not decided
 
