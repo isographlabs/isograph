@@ -16,7 +16,7 @@ iso(
 
 The function of `birthplace` returned a cell before this PR, and no type said so. The same change applies to eleven other fields of `demos/presidents` and to every field of the GraphQL plugin except a list of objects, such as `Root.pet`, whose type was `Async<Result<Option<Pet>>>` and is `Cell<Async<Result<Option<Pet>>>>`. Each function returns what it returned before, and TypeScript does not check yet that it returns a cell. That change to TypeScript is the next PR, [pr-field-functions-return-a-cell.md](../../pending/async-enum/pr-field-functions-return-a-cell.md), so this PR is the first of two steps.
 
-The PR is built as PR 2521 (commit 1f8415054d), and it is not on `i2` yet.
+The PR is built and on `i2` (PR 2521, commit c736db078e).
 
 ## What
 

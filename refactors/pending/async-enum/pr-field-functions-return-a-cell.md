@@ -2,7 +2,7 @@
 
 not behavior-preserving
 
-This PR is not built, and nothing in this file has run. It starts from the commit "The fields of the GraphQL plugin and of the presidents demo declare `Cell`" ([pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md), PR 2521).
+This PR is not built, and nothing in this file has run. It starts from `i2`, which has [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md) (PR 2521).
 
 It changes generated TypeScript and adds one function to `@isograph/runtime`. The compiler resolves every selection as before, the plan has the same steps, and every reader gets what it got before.
 

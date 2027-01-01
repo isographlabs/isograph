@@ -2,7 +2,7 @@
 
 not behavior-preserving
 
-This PR is not built, and nothing in this file has run. It starts from the commit of [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md) (PR 2521), on top of `i2`, which has [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) (PR 2520).
+This PR is not built, and nothing in this file has run. It starts from `i2`, which has [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md) (PR 2521) and [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md) (PR 2520).
 
 ```text
 // Root.pet(id: String): Cell<Async<Result<Option<Pet>>>>
@@ -122,7 +122,7 @@ The owner decided that no layer is hidden from the author of a selection set. Af
 - A second test asserts no error and the message for the two literals of rule 2.
 - A third test asserts the message for `=> Cell* { load: fn() => match pet(id) { Pending => {} Ready => {} } }` and for `=> Cell(*live) { *live motto { text } }`.
 
-Each other reader of both demos with a `match` on such a field has `Cell*` in front on `i2`. `loadMoreTerms` of `TimelinePage` has none on `i2` and after PR 2521, and this PR adds it. A project with the error writes no generated file, so a demo cannot show the error.
+Each other reader of both demos with a `match` on such a field has `Cell*` in front on `i2`. `loadMoreTerms` of `TimelinePage` has none on `i2`, and this PR adds it. A project with the error writes no generated file, so a demo cannot show the error.
 
 ## Checks
 
