@@ -657,13 +657,59 @@ data: ReadonlyCell<
 
 ## Which block removes a layer
 
-Several blocks can be around one selection, and more than one of them can have a keyword of the same kind. Every layer is removed at most once, and it goes to exactly one block. Three rules decide which block that is.
+Several blocks can be around one selection, and more than one of them can have a keyword of the same kind. Every layer is removed at most once, and it goes to exactly one block. Four rules decide which block that is.
 
 1. A name acts first. It removes its one layer, and the layer goes to the keyword that introduced the name, also when a nearer block has a keyword of the same kind.
 2. For every other layer, only the nearest block around the selection that has a keyword of that kind counts. If that keyword is starred, it removes the layer. If that keyword introduces a name, the layer stays at its field, and a starred keyword of a block further out does not remove it.
 3. Keywords of different kinds never compete, because each removes only the layers of its own enum.
+4. The layer that a keyword puts around its block stays at that block. No keyword of a block further out removes it.
 
-In this field, both the field and `contact` have `required`:
+In this field, the field and `withOwner` both have `required*`:
+
+```ts
+export const PetContact = iso(`
+  field Pet.PetContact async* try* required* {
+    tagline
+    withOwner: required* {
+      owner {
+        phone
+      }
+    }
+  }
+`)(({ data }) => …);
+```
+
+```ts
+data: ReadonlyCell<
+  Async<
+    Result<
+      Option<{
+        tagline: string;
+        withOwner: Option<{ owner: { phone: string } }>;
+      }>
+    >
+  >
+>;
+```
+
+- `tagline` is outside `withOwner`, so its `Option` goes to the field.
+- `owner` is inside `withOwner`, so its `Option` goes to `withOwner`. The `required*` of the field removes nothing from inside `withOwner`.
+- The `Option` around `withOwner` is the layer of that block. It stays at `withOwner`, and the `required*` of the field does not remove it.
+
+```ts
+// tagline is None
+{ kind: 'Option.None', value: null }
+
+// tagline is Some, owner is None
+{
+  kind: 'Option.Some',
+  value: { tagline: 'Naps first.', withOwner: { kind: 'Option.None', value: null } },
+}
+```
+
+These two values are the `Option` inside the `Async` and the `Result` of `data`. A pet without an owner makes `withOwner` `None`, and the field stays `Some`.
+
+In this field, both the field and `contact` have `required`, and `contact` introduces a name:
 
 ```ts
 export const PetContact = iso(`
