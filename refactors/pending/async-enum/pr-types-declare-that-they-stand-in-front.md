@@ -47,13 +47,13 @@ enum Access<T> @unwrappable { Denied, Granted(String) }
 enum Access<T> @unwrappable { Denied(Option<T>), Granted(T) }
 ```
 
-- A rule is checked only if the enum keeps the rules before it, and only on text that parsed.
+- A rule is checked only if the enum keeps the rules before it and its declaration has no other error, and only on text that parsed.
 - The other variant can have any other payload, also an opaque entity, as in `Pending(Promise)`.
 - An enum of a plugin gets the same errors at the plugin in the config, as in ``The plugin `test` gives the entity `Access` the variant `Denied`. Expected a type without `T`, found `Option<T>`.``
 
 ### A type in front without the directive
 
-`=> Stay* { name }` gives ``Expected `Cell` or an enum with `@unwrappable`, found `Stay`.`` `Cell` stays in the code of the compiler. If a directive in the declaration of the enum did not parse, the type in front gets no error of its own.
+`=> Stay* { name }` gives ``Expected `Cell` or an enum with `@unwrappable`, found `Stay`.`` `Cell` stays in the code of the compiler. If the enum has no `@unwrappable` and one of its directives did not parse, the type in front gets no error, and its entries are not checked.
 
 ### The types and the signatures
 
@@ -74,6 +74,10 @@ Directive::Unwrappable // new
 pub(crate) fn enum_directive_set(declaration: &EntityDeclaration) -> DiagnosticResult<EnumDirectiveSet>; // new
 
 // crates/isograph_compiler/src/entity_definition.rs
+pub(crate) struct EntityDefinition { // was private, and its fields stay private
+    in_front_of_selection_set: Result<InFrontOfSelectionSet, ()>, // was InFrontOfSelectionSet
+    // The four other fields stay.
+}
 impl EntityDefinition {
     /// The first rule of `@unwrappable` that the enum breaks. Without a
     /// variant, the error is about the directive.
@@ -82,9 +86,12 @@ impl EntityDefinition {
 #[memo]
 pub(crate) fn in_front_of_selection_set<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, name: EntityName) -> Option<Result<InFrontOfSelectionSet, ()>>; // returned Option<InFrontOfSelectionSet>
 // deleted: const ALLOWED_IN_FRONT_OF_SELECTION_SET
+
+// crates/isograph_compiler/src/declaration.rs
+pub(crate) fn unwrappable_error(declaration: &EntityDeclaration) -> Option<Diagnostic<LiteralSpan>>; // new
 ```
 
-`definition_of_literal` and `definition_of_plugin_entity` put the `EnumDirectiveSet` into the `EntityDefinition` of an enum. `declaration_errors` asks for the `unwrappable_error` of a literal, and `plugin_entity_type_errors` for that of a plugin.
+`definition_of_literal` and `definition_of_plugin_entity` derive `in_front_of_selection_set` of an enum from its `EnumDirectiveSet`. `item_validation_errors` asks for the `unwrappable_error` of a literal, and `plugin_entity_type_errors` for that of a plugin.
 
 ### From the declaration to the value
 
