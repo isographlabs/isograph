@@ -2,7 +2,7 @@
 
 A plugin provides entities and fields, and a project can use several plugins at once. This plugin reads a GraphQL schema. For the name of a type or of a field, it returns the entity or the field as a Rust value. It also returns the TypeScript file with the functions of the fields.
 
-This doc says which types and fields the plugin defines. [graphql-store.md](graphql-store.md) has the functions of the fields, the requests and the store.
+This doc says which types and fields the plugin defines. [graphql-store.md](../past/graphql-store.md) has the functions of the fields, the requests and the store.
 
 ## 1. The model
 
@@ -141,7 +141,7 @@ export const HomePage = iso(`
 });
 ```
 
-- The value of each field is a cell of an `Async<Result<…>>`, for a link and for a scalar, because each waits for its value in the store and can get another one later (see [graphql-store.md](graphql-store.md)).
+- The value of each field is a cell of an `Async<Result<…>>`, for a link and for a scalar, because each waits for its value in the store and can get another one later (see [graphql-store.md](../past/graphql-store.md)).
 - `pets` is a list of objects, so its selection set is on each pet, and the component handles its `Async` and `Result`.
 - The function of an author's field receives the ID as `self`. It selects what it needs, as `PetCard` does.
 
@@ -178,4 +178,4 @@ The PRs build the recommendation.
 
 ## Requests
 
-[graphql-store.md](graphql-store.md) has the design of the requests and the store.
+[graphql-store.md](../past/graphql-store.md) has the design of the requests and the store.

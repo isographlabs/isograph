@@ -2,7 +2,7 @@
 
 This doc is a list of plugins that might be useful. Nothing in it is approved, and nothing is built from it. The order is an estimate that is based on two things: how many apps have the problem, and how much of the solution needs facts that only the compiler has.
 
-Two plugins are described elsewhere. [graphql-plugin.md](graphql-plugin.md) and [graphql-store.md](graphql-store.md) have the plugin `graphql`. [#2363](https://github.com/isographlabs/isograph/pull/2363) has the plugin `json`, which defines `field<T> T.json` with the result of `JSON.stringify`. That PR is closed and was written for an older plugin API. Today's API has everything that this plugin needs.
+Two plugins are described elsewhere. [graphql-plugin.md](graphql-plugin.md) and [graphql-store.md](../past/graphql-store.md) have the plugin `graphql`. [#2363](https://github.com/isographlabs/isograph/pull/2363) has the plugin `json`, which defines `field<T> T.json` with the result of `JSON.stringify`. That PR is closed and was written for an older plugin API. Today's API has everything that this plugin needs.
 
 The statements about the API are checked against [`plugin.rs`](../../crates/isograph_compiler/src/plugin.rs).
 

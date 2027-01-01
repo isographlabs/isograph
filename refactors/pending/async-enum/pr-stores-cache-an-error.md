@@ -48,7 +48,7 @@ A store caches an error like any other value and knows nothing about results. To
 6. [graphqlPages.test.ts](../../../demos/pets/test/graphqlPages.test.ts#L370-L381): the two expectations in lines 375 and 376 are `failed`, and the title says that both pages keep the error until the response. In the test at [lines 515 to 523](../../../demos/pets/test/graphqlPages.test.ts#L515-L523), the expectation in line 522 is `failed`, and the title says that the page keeps its error.
 7. Generated files and fixtures. `cargo build --bin isograph`, then `pnpm --filter pets-demo iso compile` writes `store.ts` and `fetch.ts` in `demos/pets/src/__isograph/plugins/graphql` again. `pnpm --filter pets-demo test --update` writes [run.expected](../../../crates/isograph_cli/tests/fixtures/compile/graphql-error-of-one-field/run.expected#L42-L45) again: the page before the response of the second call has `Result.Err` in `count` and `pet`. `scripts/regenerate-lsp-fixtures.sh` changes nothing, because a `generated-files.expected` lists the generated files without their text.
 8. [graphql-reference.md](../../../docs-website/docs/plugins/graphql-reference.md#L185-L189): the type in lines 185 to 189 becomes the type above. In line 278, the last sentence says that a field with an error keeps it until a response writes the field. In line 383, delete the last sentence, about a second call that removes an error and is cleaned up.
-9. [graphql-store.md](../graphql-store.md#L56-L62): the type in lines 56 to 62 becomes the type above. Line 137 says that the step writes `Result.Err` with `write`. Replace lines 139 and 140 with one bullet: a field with an error keeps it until a response writes the field.
+9. [graphql-store.md](../../past/graphql-store.md#L56-L62): the type in lines 56 to 62 becomes the type above. Line 137 says that the step writes `Result.Err` with `write`. Replace lines 139 and 140 with one bullet: a field with an error keeps it until a response writes the field.
 10. `~/code/pico/plan-iso/i2/known-bugs.md`, line 101: the entry has three gaps. Delete gap (1), "A page shows an error, a second call clears it, and the second call is cleaned up before its response: the first page waits forever." The entry then says "two gaps", and gaps (2) and (3) become (1) and (2).
 
 ## Tests and demo
@@ -79,13 +79,13 @@ After these commands and the ones of change 7, `git status` shows no file that t
 
 ## Approval
 
-The owner approves it. It is not a core library and it does not grow the plan, the iso syntax or an API for authors, because only generated code calls `StoreCell`. It changes what an app shows after a failed request, and it changes two statements of the design in [graphql-store.md](../graphql-store.md#L139-L140). A subagent that did not write the PR reviews it first.
+The owner approves it. It is not a core library and it does not grow the plan, the iso syntax or an API for authors, because only generated code calls `StoreCell`. It changes what an app shows after a failed request, and it changes two statements of the design in [graphql-store.md](../../past/graphql-store.md#L139-L140). A subagent that did not write the PR reviews it first.
 
 ## Decisions needed before the build
 
 The owner decides:
 
-- What does a call of a `fn` do with a field that has an error, before its response arrives? [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md#run-time) does not say it, and [graphql-store.md](../graphql-store.md#L139) says the second option. This question blocks the PR.
+- What does a call of a `fn` do with a field that has an error, before its response arrives? [enum-layers-in-selection-sets.md](./enum-layers-in-selection-sets.md#run-time) does not say it, and [graphql-store.md](../../past/graphql-store.md#L139) says the second option. This question blocks the PR.
   - The call does nothing with the field. This file is written with this option, with `write` and no other function.
   - The call makes the field pending again, as `clearError` does today. Then `write` takes the whole value of the cell, `Async<Result<unknown>>`, and `fetch.ts` builds `Async.Ready` too. Line 125 of `fetch.ts` writes `Async.Pending` through `visitCellsWithoutValue`. Changes 3, 6, 9 (lines 139 and 140), 10 and the `run.expected` of change 7 are not made, and change 5 only replaces `cell.writeError()` in line 79. The sentences in lines 278 and 383 of `graphql-reference.md` stay, and the label of the PR is `behavior-preserving refactor`.
 

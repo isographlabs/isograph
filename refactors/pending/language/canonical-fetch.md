@@ -36,7 +36,7 @@ The last line of `refetched` says which field of `Root` is the canonical one and
 - A list with some of the data and a page that needs the rest: the author writes a field. The function of `President.biography` fetches by `self`. If the list returns less than a `President`, its rows need a type of their own, because a `struct` has all of its keys. `field PresidentSummary.full to Option<President>` then leads to the rest.
 - A refetch of one president that is shown in several places: the author writes `refetched`, and that updates one place. The other places keep their copies. Updating them needs a map outside the fields, as [mutations-without-store.md](../runtime/mutations-without-store.md) describes.
 - A mutation that changed one president: the same. The response of the `POST` can contain the new president, and then no fetch is needed at all. The copies still have to be found.
-- A GraphQL plugin: a nested `fn() => bio` on a `User` works today if `User` implements `Node`. The first step of the nested `fn` requests `bio` with `node(id)` ([graphql-store.md](../graphql-store.md#a-nested-fn-on-an-object)).
+- A GraphQL plugin: a nested `fn() => bio` on a `User` works today if `User` implements `Node`. The first step of the nested `fn` requests `bio` with `node(id)` ([graphql-store.md](../../past/graphql-store.md#a-nested-fn-on-an-object)).
 - A record that crosses from a server to a browser: a `struct` of plain values can be sent as JSON and used as a record on the other side. An `entity` can hold functions or cells, so only its id can be sent, and the browser starts at `Root.president(id)`. The author writes that today. Generated code cannot do it, and running a plan on a server is not designed.
 
 ## What is the smallest thing that says how to fetch a president?
@@ -91,7 +91,7 @@ refetchedRecords(response, (president) => president.id);
 
 ## GraphQL
 
-This section was written when the plugin doc proposed `field Root.query to Query @disposable`, with one request for each selection of `query`. Today the fields of the query type are fields on `Root` ([graphql-plugin.md](../graphql-plugin.md#structs-and-fields)), and a step that the plugin adds to the plan of a `fn` sends the request ([graphql-store.md](../graphql-store.md)). For a nested `fn` on an object that implements `Node`, this request is `node(id: $id)`.
+This section was written when the plugin doc proposed `field Root.query to Query @disposable`, with one request for each selection of `query`. Today the fields of the query type are fields on `Root` ([graphql-plugin.md](../graphql-plugin.md#structs-and-fields)), and a step that the plugin adds to the plan of a `fn` sends the request ([graphql-store.md](../../past/graphql-store.md)). For a nested `fn` on an object that implements `Node`, this request is `node(id: $id)`.
 
 Upstream [refetches from the root](https://github.com/isographlabs/isograph/blob/262ee53df/crates/isograph_schema/src/process_client_field_declaration.rs#L215-L247) if the type is itself the query, mutation or subscription type. Otherwise it uses `node(id: $id)` if the type [has a field `id`](https://github.com/isographlabs/isograph/blob/262ee53df/crates/graphql_network_protocol/src/nested_server_schema/parse_nested_server_schema.rs#L200-L207). It does not check that the type implements `Node` or that the query type has `node`. A type without `id` has no refetch.
 

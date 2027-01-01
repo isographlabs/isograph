@@ -42,7 +42,7 @@ field User.Page(self: User) => {
 
 Like [`match`](../../past/language/exhaustive-match.md#which-matches-compile), `on` has special meaning only before another identifier in the same selection. A field named `on` still works. The alias occupies the normal result namespace. Without an alias the result key is `User`, so the two `on` selections above would collide. The shorter `$User(self)` would compete with `$root` and `$super` for names.
 
-The planner knows where to place `owner` because `$self` identifies a record in this declaration. For `guest`, an arbitrary parameter supplies a value without a path back to a record plan. The type alone cannot justify sharing a construction or merging a [GraphQL read](../graphql-store.md). Supporting arbitrary values would require settling who constructs and releases their fields. The namespace proposal leaves that runtime decision open.
+The planner knows where to place `owner` because `$self` identifies a record in this declaration. For `guest`, an arbitrary parameter supplies a value without a path back to a record plan. The type alone cannot justify sharing a construction or merging a [GraphQL read](../../past/graphql-store.md). Supporting arbitrary values would require settling who constructs and releases their fields. The namespace proposal leaves that runtime decision open.
 
 ## Which names can collide?
 
