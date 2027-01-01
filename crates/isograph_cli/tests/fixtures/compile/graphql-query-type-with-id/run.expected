@@ -27,11 +27,21 @@ Response: {
 }
 
 Store: {
-  'Query query.query': 'query',
-  'Query query.version': 1,
-  'Query.id': 'query',
-  'Query.query': 'query',
-  'Query.version': 1
+  data: {
+    Query: {
+      __ROOT: {
+        id: 'query',
+        query: { __link: 'query', __typename: 'Query' },
+        version: 1
+      },
+      query: {
+        id: 'query',
+        version: 1,
+        query: { __link: 'query', __typename: 'Query' }
+      }
+    }
+  },
+  subscriptions: []
 }
 
 Page: {

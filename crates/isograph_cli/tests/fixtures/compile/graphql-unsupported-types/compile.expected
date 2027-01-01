@@ -108,62 +108,30 @@ src/page.ts:18:5: `Root.statsOrNull` has the type `Stats`, which the GraphQL plu
     statsOrNull
     ^^^^^^^^^^^
     statsList
-    petsOrNull
+    unknown
 
 src/page.ts:19:5: `Root.statsList` has the type `[Stats!]!`, which the GraphQL plugin does not support yet.
     stats
     statsOrNull
     statsList
     ^^^^^^^^^
-    petsOrNull
-    petOrNullList
-
-src/page.ts:20:5: `Root.petsOrNull` has the type `[Pet!]`, which the GraphQL plugin does not support yet.
-    statsOrNull
-    statsList
-    petsOrNull
-    ^^^^^^^^^^
-    petOrNullList
-    petOrNullListOrNull
-
-src/page.ts:21:5: `Root.petOrNullList` has the type `[Pet]!`, which the GraphQL plugin does not support yet.
-    statsList
-    petsOrNull
-    petOrNullList
-    ^^^^^^^^^^^^^
-    petOrNullListOrNull
-    petLists
-
-src/page.ts:22:5: `Root.petOrNullListOrNull` has the type `[Pet]`, which the GraphQL plugin does not support yet.
-    petsOrNull
-    petOrNullList
-    petOrNullListOrNull
-    ^^^^^^^^^^^^^^^^^^^
-    petLists
-    unknown
-
-src/page.ts:23:5: `Root.petLists` has the type `[[Pet!]!]!`, which the GraphQL plugin does not support yet.
-    petOrNullList
-    petOrNullListOrNull
-    petLists
-    ^^^^^^^^
     unknown
     query
 
-src/page.ts:24:5: `Root.unknown` has the type `Unknown!`, which the GraphQL plugin does not support yet.
-    petOrNullListOrNull
-    petLists
+src/page.ts:20:5: `Root.unknown` has the type `Unknown!`, which the GraphQL plugin does not support yet.
+    statsOrNull
+    statsList
     unknown
     ^^^^^^^
     query
   }
 
-src/page.ts:25:5: `Root.query` has the type `Query!`, which the GraphQL plugin does not support yet.
-    petLists
+src/page.ts:21:5: `Root.query` has the type `Query!`, which the GraphQL plugin does not support yet.
+    statsList
     unknown
     query
     ^^^^^
   }
 `)(({ data }) => data);
 
-21 errors
+17 errors

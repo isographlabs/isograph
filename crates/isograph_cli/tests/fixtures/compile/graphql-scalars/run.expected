@@ -44,21 +44,28 @@ Response: {
 }
 
 Store: {
-  'Query.anId': '1',
-  'Query.boolean': true,
-  'Query.float': 4.5,
-  'Query.int': 11,
-  'Query.noBoolean': null,
-  'Query.noFloat': null,
-  'Query.noId': null,
-  'Query.noInt': null,
-  'Query.noString': null,
-  'Query.someBoolean': false,
-  'Query.someFloat': -0.5,
-  'Query.someId': '0',
-  'Query.someInt': 0,
-  'Query.someString': '',
-  'Query.string': 'Makayla'
+  data: {
+    Query: {
+      __ROOT: {
+        anId: '1',
+        boolean: true,
+        float: 4.5,
+        int: 11,
+        noBoolean: null,
+        noFloat: null,
+        noId: null,
+        noInt: null,
+        noString: null,
+        someBoolean: false,
+        someFloat: -0.5,
+        someId: '0',
+        someInt: 0,
+        someString: '',
+        string: 'Makayla'
+      }
+    }
+  },
+  subscriptions: []
 }
 
 Page: {

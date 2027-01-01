@@ -1,0 +1,9 @@
+type Query {
+  petsById(ids: [ID!]!): [Pet]
+}
+
+type Pet {
+  id: ID!
+  name: String!
+  friends: [Pet!]
+}

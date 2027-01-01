@@ -11,7 +11,10 @@ Request 1:
 Variables: {}
 Response: { data: { count: 2 } }
 
-Store: { 'Root.count': 2 }
+Store: {
+  data: { Root: { __ROOT: { count: 2 } } },
+  subscriptions: []
+}
 
 Page: { count: 2 }
 

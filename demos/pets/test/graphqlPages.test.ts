@@ -1,12 +1,12 @@
-import type { ReadonlyCell } from '@isograph/runtime';
-import { describe, expect, test, vi } from 'vitest';
+import type { ItemCleanupPair } from '@isograph/disposable-types';
+import { describe, expect, test } from 'vitest';
 import type { GraphQLFetch } from '../src/__isograph/plugins/graphql/fetch';
 import {
   createServer,
   createStore,
   loadFn,
   show,
-  throws,
+  unhandledRejections,
   waits,
 } from './fixture';
 
@@ -66,9 +66,12 @@ async function createApp() {
           resolve(body);
           return written();
         },
-        fail: (error) => {
-          reject(error);
-          return written();
+        fail: async (error) => {
+          const failed = () => {
+            reject(error);
+            return written();
+          };
+          expect(await unhandledRejections(failed)).toEqual([error]);
         },
       });
     });
@@ -86,7 +89,7 @@ function loadAgeOf(page: unknown) {
   const { pet } = show(page) as {
     readonly pet: {
       readonly Some: {
-        readonly loadAge: () => readonly [unknown, () => void];
+        readonly loadAge: () => ItemCleanupPair<unknown>;
       };
     };
   };
@@ -142,7 +145,7 @@ describe('the store before the page opens', () => {
     ['with another object', [makayla, henry]],
     ['with another name', [makayla, { ...mimi, name: 'Kiki' }]],
   ])(
-    'a list that is %s in the next response changes on both pages',
+    'a list that is %s in the next response changes only for the next page',
     async (_, pets) => {
       const { open } = await createApp();
       const first = await open(HOME_PAGE);
@@ -151,18 +154,22 @@ describe('the store before the page opens', () => {
       expect(show(second.page)).toEqual(names(makayla, mimi));
 
       await second.request.answer({ pets });
-      expect(show(first.page)).toEqual(names(...pets));
-      expect(show(second.page)).toEqual(names(...pets));
+      expect(show(first.page)).toEqual(names(makayla, mimi));
+      expect(show(second.page)).toEqual(names(makayla, mimi));
+      const third = await open(HOME_PAGE);
+      expect(show(third.page)).toEqual(names(...pets));
     },
   );
 
-  test('a list that is empty at first has the objects of the next response', async () => {
+  test('a list that is empty at first has the objects of the next response on the next page', async () => {
     const { open } = await createApp();
     const first = await open(HOME_PAGE);
     await first.request.answer({ pets: [] });
     const second = await open(HOME_PAGE);
     await second.request.answer({ pets: [makayla] });
-    expect(show(first.page)).toEqual(names(makayla));
+    expect(show(first.page)).toEqual(names());
+    const third = await open(HOME_PAGE);
+    expect(show(third.page)).toEqual(names(makayla));
   });
 
   test.each([
@@ -170,38 +177,38 @@ describe('the store before the page opens', () => {
     ['no object', mimi, undefined],
     ['an object for the first time', undefined, mimi],
   ])(
-    'a link that has %s in the next response changes on both pages',
+    'a link that has %s in the next response changes only for the next page',
     async (_, before, after) => {
       const { open } = await createApp();
       const first = await open(PET_PAGE, '1');
       await first.request.answer({ pet: { ...makayla, friend: before } });
       const second = await open(PET_PAGE, '1');
+      await second.request.answer({ pet: { ...makayla, friend: after } });
+      expect(show(first.page)).toEqual(petPage({ ...makayla, friend: before }));
       expect(show(second.page)).toEqual(
         petPage({ ...makayla, friend: before }),
       );
-
-      await second.request.answer({ pet: { ...makayla, friend: after } });
-      expect(show(first.page)).toEqual(petPage({ ...makayla, friend: after }));
-      expect(show(second.page)).toEqual(petPage({ ...makayla, friend: after }));
+      const third = await open(PET_PAGE, '1');
+      expect(show(third.page)).toEqual(petPage({ ...makayla, friend: after }));
     },
   );
 
-  test('a page waits for the fields of an object that the response of another page adds to its list', async () => {
+  test('a page waits for the fields of an object that the response of another page added to its list', async () => {
     const { open } = await createApp();
     const home = await open(HOME_PAGE);
     await home.request.answer({ pets: [makayla] });
     const other = await open(AGE_PAGE);
     await other.request.answer({ pets: [henry, makayla] });
-    expect(show(home.page)).toEqual({
+    const again = await open(HOME_PAGE);
+    expect(show(again.page)).toEqual({
       pets: [
         { id: '3', PetCard: { name: waits } },
         { id: '1', PetCard: { name: 'Makayla' } },
       ],
     });
 
-    const again = await open(HOME_PAGE);
     await again.request.answer({ pets: [henry, makayla] });
-    expect(show(home.page)).toEqual(names(henry, makayla));
+    expect(show(again.page)).toEqual(names(henry, makayla));
   });
 
   test('an object that comes back to a list has the values from before', async () => {
@@ -212,93 +219,50 @@ describe('the store before the page opens', () => {
     await second.request.answer({ pets: [makayla] });
     const third = await open(AGE_PAGE);
     await third.request.answer({ pets: [mimi, makayla] });
-    expect(show(home.page)).toEqual(names(mimi, makayla));
-  });
-});
-
-describe('changes of a page', () => {
-  const petsOf = (page: unknown) =>
-    (page as ReadonlyCell<{ readonly pets: ReadonlyCell<unknown> }>).getUnsafe()
-      .pets;
-
-  test('a component learns about a new value of its field and not about an equal one', async () => {
-    const { open } = await createApp();
-    const { page, request } = await open(HOME_PAGE);
-    await request.answer({ pets: [makayla] });
-    const onChange = vi.fn();
-    petsOf(page).subscribe(onChange);
-
-    const second = await open(HOME_PAGE);
-    await second.request.answer({ pets: [makayla] });
-    expect(onChange).not.toHaveBeenCalled();
-    const third = await open(HOME_PAGE);
-    await third.request.answer({ pets: [mimi] });
-    expect(onChange).toHaveBeenCalledOnce();
+    const again = await open(HOME_PAGE);
+    expect(show(again.page)).toEqual(names(mimi, makayla));
   });
 
-  test('a component that learns about a new list finds the fields of its objects', async () => {
-    const { open } = await createApp();
-    const { page, request } = await open(HOME_PAGE);
-    await request.answer({ pets: [makayla] });
-    const shown: Array<unknown> = [];
-    petsOf(page).subscribe(() => shown.push(show(page)));
-    const second = await open(HOME_PAGE);
-    await second.request.answer({ pets: [mimi, henry] });
-    expect(shown).toEqual([names(mimi, henry)]);
-  });
-
-  test('a page does not follow the store after its cleanup', async () => {
-    const { open } = await createApp();
-    const { page, dispose, request } = await open(HOME_PAGE);
-    await request.answer({ pets: [makayla] });
-    dispose();
-    const second = await open(HOME_PAGE);
-    await second.request.answer({ pets: [mimi] });
-    expect(show(page)).toEqual(names(makayla));
-  });
-
-  test('the nested fn of an object that a link no longer leads to throws, and the one of the new object works', async () => {
+  test('the nested fn of an object works after a response in which the link leads to another object', async () => {
     const { open, requests } = await createApp();
     const { page, request } = await open(PET_PAGE, 'the best one');
     await request.answer({ pet: makayla });
-    const loadAge = loadAgeOf(page);
     const second = await open(PET_PAGE, 'the best one');
     await second.request.answer({ pet: mimi });
-    expect(show(page)).toEqual(petPage(mimi));
-    expect(loadAge).toThrow(
-      'A `fn` in a selection set was called after the values of that selection set were cleaned up.',
-    );
 
     const [age] = loadAgeOf(page)();
-    await requests.at(-1)!.answer({ node: { __typename: 'Pet', ...mimi } });
-    expect(show(age)).toEqual(some(7));
+    await requests.at(-1)!.answer({ node: { __typename: 'Pet', ...makayla } });
+    expect(show(age)).toEqual(some(11));
   });
 });
 
 describe('the response', () => {
   test.each([
-    ['only errors', { errors: ['No.'] }, 'Error: The GraphQL request failed.'],
+    ['has only errors', { errors: ['No.'] }, /^Error: Network response had/],
     [
-      'errors and data that is null',
+      'has errors and data that is null',
       { data: null, errors: ['No.'] },
-      'Error: The GraphQL request failed.',
+      /^Error: Network response had errors$/,
     ],
     [
-      'errors and data',
+      'has errors and data',
       { data: { pets: [makayla] }, errors: ['No.'] },
-      'Error: The GraphQL request failed.',
+      /^Error: Network response had errors$/,
     ],
-  ])('a page throws if the body has %s', async (_, body, error) => {
+    ['is null', null, /^TypeError: /],
+  ])('a page waits if the body %s', async (_, body, error) => {
     const { open } = await createApp();
     const { page, request } = await open(HOME_PAGE);
-    await request.answerWith(body);
-    expect(show(page)).toEqual({ pets: throws(error) });
+    const rejections = await unhandledRejections(() =>
+      request.answerWith(body),
+    );
+    expect(rejections.map(String)).toEqual([expect.stringMatching(error)]);
+    expect(show(page)).toEqual({ pets: waits });
   });
 
   test.each([
     ['is empty', {}],
     ['has data that is null and no errors', { data: null }],
-    ['is null', null],
     ['is not an object', 'Bad gateway'],
   ])('a page throws if the body %s', async (_, body) => {
     const { open } = await createApp();
@@ -316,13 +280,6 @@ describe('the response', () => {
     expect(show(page)).toEqual({
       pets: [{ id: '1', age: { kind: 'Option.None', value: null } }],
     });
-  });
-
-  test('a page throws the error of graphqlFetch', async () => {
-    const { open } = await createApp();
-    const { page, request } = await open(HOME_PAGE);
-    await request.fail(new Error('No network.'));
-    expect(show(page)).toEqual({ pets: throws('Error: No network.') });
   });
 
   test('an error that graphqlFetch throws before it returns reaches the caller of the top-level fn', async () => {
@@ -344,64 +301,48 @@ describe('the response', () => {
     expect(show(second.page)).toEqual(names(makayla));
   });
 
-  test('only the fields without a value have the error of a request', async () => {
+  test('only the fields without a value wait after a failure', async () => {
     const { open } = await createApp();
     const home = await open(HOME_PAGE);
     await home.request.answer({ pets: [makayla] });
     const { page, request } = await open(AGE_PAGE);
     await request.fail(new Error('No network.'));
     expect(show(page)).toEqual({
-      pets: [{ id: '1', age: throws('Error: No network.') }],
+      pets: [{ id: '1', age: waits }],
     });
     expect(show(home.page)).toEqual(names(makayla));
   });
 
-  test('a call after a failure waits again, and its response reaches both pages', async () => {
+  test('a page whose request fails waits, and shows the response of a later call', async () => {
     const { open } = await createApp();
     const first = await open(HOME_PAGE);
     await first.request.fail(new Error('No network.'));
-    const second = await open(HOME_PAGE);
     expect(show(first.page)).toEqual({ pets: waits });
-    expect(show(second.page)).toEqual({ pets: waits });
 
+    const second = await open(HOME_PAGE);
     await second.request.answer({ pets: [makayla] });
     expect(show(first.page)).toEqual(names(makayla));
     expect(show(second.page)).toEqual(names(makayla));
   });
 
-  test('a second failure replaces the error of the first one', async () => {
+  test('the next page shows that an object no longer exists', async () => {
     const { open } = await createApp();
-    const first = await open(HOME_PAGE);
-    await first.request.fail(new Error('No network.'));
-    const second = await open(HOME_PAGE);
-    await second.request.fail(new Error('Still no network.'));
-    const error = { pets: throws('Error: Still no network.') };
-    expect(show(first.page)).toEqual(error);
-    expect(show(second.page)).toEqual(error);
-  });
-
-  test('a page shows that an object no longer exists', async () => {
-    const { open } = await createApp();
-    const home = await open(HOME_PAGE);
-    await home.request.answer({ pets: [makayla] });
     const first = await open(PET_PAGE, '1');
     await first.request.answer({ pet: makayla });
     const second = await open(PET_PAGE, '1');
     await second.request.answer({ pet: null });
-    expect(show(first.page)).toEqual({ pet: { Some: null } });
-    expect(show(second.page)).toEqual({ pet: { Some: null } });
-    expect(show(home.page)).toEqual(names(makayla));
+    expect(show(first.page)).toEqual(petPage(makayla));
+    const third = await open(PET_PAGE, '1');
+    expect(show(third.page)).toEqual({ pet: { Some: null } });
   });
 
-  test('a nested fn on an object that no longer exists has an error, and the page keeps its values', async () => {
+  test('the field of a nested fn on an object that no longer exists waits, and the page keeps its values', async () => {
     const { open, requests } = await createApp();
     const { page, request } = await open(PET_PAGE, '1');
     await request.answer({ pet: makayla });
     const [age] = loadAgeOf(page)();
     await requests[1]!.answer({ node: null });
-    expect(show(age)).toEqual(
-      throws('Error: The server has no Pet with the ID 1.'),
-    );
+    expect(show(age)).toEqual(waits);
     expect(show(page)).toEqual(petPage(makayla));
   });
 });
@@ -417,15 +358,6 @@ describe('time', () => {
 
     await second.request.answer({ pets: [mimi] });
     expect(show(second.page)).toEqual(names(mimi));
-  });
-
-  test('a failure that arrives after the cleanup does not reach another page', async () => {
-    const { open } = await createApp();
-    const first = await open(HOME_PAGE);
-    const second = await open(HOME_PAGE);
-    first.dispose();
-    await first.request.fail(new Error('No network.'));
-    expect(show(second.page)).toEqual({ pets: waits });
   });
 
   test('the response of another page can be the first one', async () => {
@@ -454,15 +386,16 @@ describe('time', () => {
     expect(show(second.page)).toEqual(petPage(mimi));
   });
 
-  test('two calls of a top-level fn both show the response that arrives last', async () => {
+  test('two calls of a top-level fn both show the response that arrives first, and the next page shows the last one', async () => {
     const { open } = await createApp();
     const first = await open(HOME_PAGE);
     const second = await open(HOME_PAGE);
     await second.request.answer({ pets: [mimi] });
-    expect(show(first.page)).toEqual(names(mimi));
     await first.request.answer({ pets: [makayla] });
-    expect(show(first.page)).toEqual(names(makayla));
-    expect(show(second.page)).toEqual(names(makayla));
+    expect(show(first.page)).toEqual(names(mimi));
+    expect(show(second.page)).toEqual(names(mimi));
+    const third = await open(HOME_PAGE);
+    expect(show(third.page)).toEqual(names(makayla));
   });
 
   test('two responses that arrive at the same moment are both in the store', async () => {
@@ -473,25 +406,10 @@ describe('time', () => {
       home.request.answer({ pets: [makayla] }),
       other.request.answer({ pets: [makayla, mimi] }),
     ]);
-    expect(show(other.page)).toEqual(ages(makayla, mimi));
-    expect(show(home.page)).toEqual({
-      pets: [
-        { id: '1', PetCard: { name: 'Makayla' } },
-        { id: '2', PetCard: { name: waits } },
-      ],
-    });
-  });
-
-  test('two responses with different lists at the same moment both reach the page', async () => {
-    const { open } = await createApp();
-    const first = await open(HOME_PAGE);
-    const second = await open(HOME_PAGE);
-    await Promise.all([
-      first.request.answer({ pets: [makayla] }),
-      second.request.answer({ pets: [mimi, henry] }),
-    ]);
-    expect(show(first.page)).toEqual(names(mimi, henry));
-    expect(show(second.page)).toEqual(names(mimi, henry));
+    expect(show(home.page)).toEqual(names(makayla));
+    expect(show(other.page)).toEqual(ages(makayla));
+    const third = await open(AGE_PAGE);
+    expect(show(third.page)).toEqual(ages(makayla, mimi));
   });
 
   test('the cleanup of one of two calls leaves the other one', async () => {
@@ -501,27 +419,6 @@ describe('time', () => {
     first.dispose();
     await second.request.answer({ pets: [makayla] });
     expect(show(second.page)).toEqual(names(makayla));
-  });
-
-  test('a page throws the error of one request until the response of the other one arrives', async () => {
-    const { open } = await createApp();
-    const first = await open(HOME_PAGE);
-    const second = await open(HOME_PAGE);
-    await second.request.fail(new Error('No network.'));
-    expect(show(first.page)).toEqual({ pets: throws('Error: No network.') });
-    await first.request.answer({ pets: [makayla] });
-    expect(show(first.page)).toEqual(names(makayla));
-    expect(show(second.page)).toEqual(names(makayla));
-  });
-
-  test('a page with an error waits after a second call that is cleaned up before its response', async () => {
-    const { open } = await createApp();
-    const first = await open(HOME_PAGE);
-    await first.request.fail(new Error('No network.'));
-    const second = await open(HOME_PAGE);
-    second.dispose();
-    await second.request.answer({ pets: [makayla] });
-    expect(show(first.page)).toEqual({ pets: waits });
   });
 
   test('two calls of a nested fn send two requests, and the cleanup of one leaves the other', async () => {

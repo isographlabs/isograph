@@ -16,9 +16,9 @@ import {
   Pet$friend as Pet__friend__resolver,
   Pet$name as Pet__name__resolver,
 } from '../../plugins/graphql/Pet$fields';
-import { Query$pet as Root__pet__resolver } from '../../plugins/graphql/Query$fields';
-import { request as $request } from '../../plugins/graphql/requests/Pet_d41e9625ed52362e';
-import { request } from '../../plugins/graphql/requests/Query_9dfe6fea79c602ed';
+import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/Root$fields';
+import { request as $request } from '../../plugins/graphql/requests/Pet_1da7bbbbdbaeb259';
+import { request } from '../../plugins/graphql/requests/Query_ceadf677d009b4eb';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

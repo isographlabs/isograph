@@ -4,20 +4,20 @@ import { execute, readFields } from '@isograph/runtime';
 import { Page as Root__Page__resolver } from '../../../src/page.ts';
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
 import {
-  Query$booleans as Root__booleans__resolver,
-  Query$floats as Root__floats__resolver,
-  Query$ids as Root__ids__resolver,
-  Query$itemsOrNull as Root__itemsOrNull__resolver,
-  Query$listsOrNull as Root__listsOrNull__resolver,
-  Query$lists as Root__lists__resolver,
-  Query$names as Root__names__resolver,
-  Query$noListOfItemsOrNull as Root__noListOfItemsOrNull__resolver,
-  Query$noList as Root__noList__resolver,
-  Query$noNames as Root__noNames__resolver,
-  Query$someListOfItemsOrNull as Root__someListOfItemsOrNull__resolver,
-  Query$someList as Root__someList__resolver,
-} from '../../plugins/graphql/Query$fields';
-import { request } from '../../plugins/graphql/requests/Query_18d23d333afb3451';
+  Root$booleans as Root__booleans__resolver,
+  Root$floats as Root__floats__resolver,
+  Root$ids as Root__ids__resolver,
+  Root$itemsOrNull as Root__itemsOrNull__resolver,
+  Root$listsOrNull as Root__listsOrNull__resolver,
+  Root$lists as Root__lists__resolver,
+  Root$names as Root__names__resolver,
+  Root$noListOfItemsOrNull as Root__noListOfItemsOrNull__resolver,
+  Root$noList as Root__noList__resolver,
+  Root$noNames as Root__noNames__resolver,
+  Root$someListOfItemsOrNull as Root__someListOfItemsOrNull__resolver,
+  Root$someList as Root__someList__resolver,
+} from '../../plugins/graphql/Root$fields';
+import { request } from '../../plugins/graphql/requests/Query_5e66cebf00798101';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

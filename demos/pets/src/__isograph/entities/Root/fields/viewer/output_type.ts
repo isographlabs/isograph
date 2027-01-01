@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { Query$viewer as resolver } from '../../../../plugins/graphql/Query$fields';
+import type { Root$viewer as resolver } from '../../../../plugins/graphql/Root$fields';
 
 export declare function Root__viewer__constructed_field(
   constructedField: ReturnType<typeof resolver>,

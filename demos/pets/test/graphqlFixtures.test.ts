@@ -12,6 +12,7 @@ import {
   loadServer,
   type Server,
   show,
+  unhandledRejections,
 } from './fixture';
 
 const cases = readdirSync(fixtures).filter(
@@ -26,9 +27,14 @@ test.each(cases)('%s', async (fixture) => {
   const fns = Object.keys(server.args).filter((fn) => fn.startsWith('fn'));
   const folders = readdirSync(`${fixtures}${fixture}/__isograph/loadables`);
   expect(fns.map(loadableFolder).sort()).toEqual(folders.sort());
-  const runs = [];
-  for (const fn of fns) {
-    runs.push(await run(fixture, server, fn));
+  const runs: Array<string> = [];
+  const errors = await unhandledRejections(async () => {
+    for (const fn of fns) {
+      runs.push(await run(fixture, server, fn));
+    }
+  });
+  if (errors.length > 0) {
+    runs.push(`# Errors that nothing handles\n\n${text(errors.map(String))}\n`);
   }
   await expect(runs.join('\n\n')).toMatchFileSnapshot(
     `${fixtures}${fixture}/run.expected`,

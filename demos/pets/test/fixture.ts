@@ -66,26 +66,29 @@ export function createServer(fixture: string, rootValue: unknown) {
 export async function createStore(fixture: string) {
   const store: { readonly createGraphQLStore: () => GraphQLStore } =
     await import(`${fixtures}${fixture}/__isograph/plugins/graphql/store`);
-  const { cell: cellOf } = store.createGraphQLStore();
-  const cells = new Map<string, ReadonlyCell<unknown>>();
-  const graphqlStore: GraphQLStore = {
-    cell: (type, id, field, args) => {
-      const cell = cellOf(type, id, field, args);
-      const object = id == null ? type : `${type} ${id}`;
-      const values = Object.entries(args).map(
-        ([name, value]) =>
-          `${name}: ${inspect(value, { depth: Infinity, breakLength: Infinity })}`,
-      );
-      const suffix = values.length === 0 ? '' : `(${values.join(', ')})`;
-      cells.set(`${object}.${field}${suffix}`, cell);
-      return cell;
-    },
-  };
-  const contents = () =>
-    Object.fromEntries(
-      [...cells.keys()].sort().map((name) => [name, show(cells.get(name))]),
-    );
+  const graphqlStore = store.createGraphQLStore();
+  const contents = () => ({
+    data: readJson(graphqlStore.data),
+    subscriptions: [...graphqlStore.subscriptions].map(({ link }) => link),
+  });
   return { graphqlStore, contents };
+}
+
+export async function unhandledRejections(
+  run: () => Promise<unknown>,
+): Promise<ReadonlyArray<unknown>> {
+  const event = 'unhandledRejection';
+  const reasons: Array<unknown> = [];
+  const listeners = process.listeners(event);
+  process.removeAllListeners(event);
+  process.on(event, (reason) => reasons.push(reason));
+  try {
+    await run();
+  } finally {
+    process.removeAllListeners(event);
+    listeners.forEach((listener) => process.on(event, listener));
+  }
+  return reasons;
 }
 
 class Word {

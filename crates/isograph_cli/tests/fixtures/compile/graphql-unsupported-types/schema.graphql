@@ -27,10 +27,6 @@ type Query {
   stats: Stats!
   statsOrNull: Stats
   statsList: [Stats!]!
-  petsOrNull: [Pet!]
-  petOrNullList: [Pet]!
-  petOrNullListOrNull: [Pet]
-  petLists: [[Pet!]!]!
   unknown: Unknown!
   query: Query!
 }

@@ -13,7 +13,13 @@ Request 1:
 Variables: {}
 Response: { data: { pet: { id: '1' } } }
 
-Store: { 'Pet 1.age': waits, 'Query.pet': '1' }
+Store: {
+  data: {
+    Query: { __ROOT: { pet: { __link: '1', __typename: 'Pet' } } },
+    Pet: { '1': { id: '1' } }
+  },
+  subscriptions: [ { __link: '1', __typename: 'Pet' } ]
+}
 
 Page: { pet: { load: { requests: [], value: waits } } }
 
@@ -23,6 +29,15 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  data: {
+    Query: { __ROOT: { pet: { __link: '1', __typename: 'Pet' } } },
+    Pet: { '1': { id: '1' } }
+  },
+  subscriptions: [
+    { __link: '1', __typename: 'Pet' },
+    { __link: '1', __typename: 'Pet' }
+  ]
+}
 
 Page: as after the first call

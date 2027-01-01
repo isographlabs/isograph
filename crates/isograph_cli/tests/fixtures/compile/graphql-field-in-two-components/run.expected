@@ -7,49 +7,54 @@ Arguments: []
 Request 1:
 query ($v0: Int, $v1: Int!, $v2: Boolean!, $v3: Boolean!, $v4: Int, $v5: Int!) {
   pet {
-    id
-    checkIns__v0__v1: checkIns(limit: $v0, skip: $v1) {
-      id
+    checkIns____limit___v_v0____skip___v_v1: checkIns(limit: $v0, skip: $v1) {
       day
-      location
-    }
-    checkIns__v4__v5: checkIns(limit: $v4, skip: $v5) {
       id
       location
     }
+    checkIns____limit___v_v4____skip___v_v5: checkIns(limit: $v4, skip: $v5) {
+      id
+      location
+    }
+    id
     name
-    nickname__v2: nickname(short: $v2)
-    nickname__v3: nickname(short: $v3)
+    nickname____short___v_v2: nickname(short: $v2)
+    nickname____short___v_v3: nickname(short: $v3)
   }
 }
-Variables: { v0: 1, v1: 0, v2: true, v3: false, v4: null, v5: 1 }
+Variables: { v0: 1, v1: 0, v2: true, v3: false, v5: 1 }
 Response: {
   data: {
     pet: {
+      checkIns____limit___v_v0____skip___v_v1: [ { day: 3, id: '1', location: 'Couch' } ],
+      checkIns____limit___v_v4____skip___v_v5: [ { id: '2', location: 'Dreamland' } ],
       id: '1',
-      checkIns__v0__v1: [ { id: '1', day: 3, location: 'Couch' } ],
-      checkIns__v4__v5: [
-        { id: '2', location: 'Dreamland' },
-        { id: '3', location: 'Roof' }
-      ],
       name: 'Makayla',
-      nickname__v2: 'Kay',
-      nickname__v3: 'Princess'
+      nickname____short___v_v2: 'Kay',
+      nickname____short___v_v3: 'Princess'
     }
   }
 }
 
 Store: {
-  'CheckIn 1.day': 3,
-  'CheckIn 1.location': 'Couch',
-  'CheckIn 2.location': 'Dreamland',
-  'CheckIn 3.location': 'Roof',
-  "Pet 1.checkIns(limit: { kind: 'Option.None', value: null }, skip: 1)": [ '2', '3' ],
-  "Pet 1.checkIns(limit: { kind: 'Option.Some', value: 1 }, skip: 0)": [ '1' ],
-  'Pet 1.name': 'Makayla',
-  'Pet 1.nickname(short: false)': 'Princess',
-  'Pet 1.nickname(short: true)': 'Kay',
-  'Query.pet': '1'
+  data: {
+    Query: { __ROOT: { pet: { __link: '1', __typename: 'Pet' } } },
+    Pet: {
+      '1': {
+        checkIns____limit___1____skip___0: [ { __link: '1', __typename: 'CheckIn' } ],
+        checkIns____limit___null____skip___1: [ { __link: '2', __typename: 'CheckIn' } ],
+        id: '1',
+        name: 'Makayla',
+        nickname____short___true: 'Kay',
+        nickname____short___false: 'Princess'
+      }
+    },
+    CheckIn: {
+      '1': { day: 3, id: '1', location: 'Couch' },
+      '2': { id: '2', location: 'Dreamland' }
+    }
+  },
+  subscriptions: []
 }
 
 Page: {
@@ -63,7 +68,7 @@ Page: {
       latest: [ { day: 3 } ],
       name: 'Makayla',
       nickname: 'Princess',
-      others: [ { location: 'Dreamland' }, { location: 'Roof' } ]
+      others: [ { location: 'Dreamland' } ]
     }
   }
 }

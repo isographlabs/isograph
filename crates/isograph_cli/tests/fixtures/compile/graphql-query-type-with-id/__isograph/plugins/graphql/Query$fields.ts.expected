@@ -1,5 +1,5 @@
-import * as store from './store';
+import * as read from './read';
+import type { FieldName, TypeName } from './store';
 
-export const Query$id = /* @__PURE__ */ store.readScalar('Query', 'id', store.value<string>);
-export const Query$query = /* @__PURE__ */ store.readLink('Query', 'query', store.record<import('../../types').Query>);
-export const Query$version = /* @__PURE__ */ store.readScalar('Query', 'version', store.value<number>);
+export const Query$query = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.object('Query' as TypeName), 'query' as FieldName, [], read.record<import('../../types').Query>, read.item);
+export const Query$version = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.object('Query' as TypeName), 'version' as FieldName, [], read.value<number>);

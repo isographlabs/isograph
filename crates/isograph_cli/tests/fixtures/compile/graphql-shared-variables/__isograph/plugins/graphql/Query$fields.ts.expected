@@ -1,6 +1,0 @@
-import * as store from './store';
-
-export const Query$byId = /* @__PURE__ */ store.readScalar('Query', 'byId', store.value<string>);
-export const Query$byName = /* @__PURE__ */ store.readScalar('Query', 'byName', store.value<string>);
-export const Query$byOtherId = /* @__PURE__ */ store.readScalar('Query', 'byOtherId', store.value<string>);
-export const Query$range = /* @__PURE__ */ store.readScalar('Query', 'range', /* @__PURE__ */ store.list(store.value<number>));

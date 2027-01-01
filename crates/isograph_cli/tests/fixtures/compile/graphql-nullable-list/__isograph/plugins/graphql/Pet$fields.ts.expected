@@ -1,0 +1,5 @@
+import * as read from './read';
+import type { FieldName, TypeName } from './store';
+
+export const Pet$friends = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.object('Pet' as TypeName), 'friends' as FieldName, [], read.record<import('../../types').Pet>, /* @__PURE__ */ read.optionOf(/* @__PURE__ */ read.listOf(read.item)));
+export const Pet$name = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.object('Pet' as TypeName), 'name' as FieldName, [], read.value<string>);

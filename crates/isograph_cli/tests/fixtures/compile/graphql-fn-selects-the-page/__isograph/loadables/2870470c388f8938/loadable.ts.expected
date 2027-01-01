@@ -2,8 +2,8 @@ import type { ItemCleanupPair } from '@isograph/disposable-types';
 import type { NestedPlan, SelectionName, ValueIndex } from '@isograph/runtime';
 import { execute, readFields } from '@isograph/runtime';
 import type { Root__count__output_type } from '../../entities/Root/fields/count/output_type';
-import { Query$count as Root__count__resolver } from '../../plugins/graphql/Query$fields';
-import { request } from '../../plugins/graphql/requests/Query_f4f557e2fa7fe188';
+import { Root$count as Root__count__resolver } from '../../plugins/graphql/Root$fields';
+import { request } from '../../plugins/graphql/requests/Query_dae7cd9baa38dfa1';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

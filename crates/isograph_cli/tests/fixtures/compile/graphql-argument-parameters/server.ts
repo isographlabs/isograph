@@ -1,4 +1,5 @@
-const echo = ({ value }: { value: unknown }) => JSON.stringify(value);
+const echo = ({ value }: { value: unknown }) =>
+  value === undefined ? 'left out' : JSON.stringify(value);
 
 export const rootValue = {
   string: echo,

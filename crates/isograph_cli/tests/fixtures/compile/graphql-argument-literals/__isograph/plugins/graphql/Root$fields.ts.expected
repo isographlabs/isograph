@@ -1,0 +1,22 @@
+import * as input from './input';
+import * as read from './read';
+import type { ArgumentName, FieldName, TypeName } from './store';
+
+export const Root$anId = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'anId' as FieldName, [['value' as ArgumentName, input.value]], read.value<string>);
+export const Root$boolean = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'boolean' as FieldName, [['value' as ArgumentName, input.value]], read.value<string>);
+export const Root$booleanOrNull = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'booleanOrNull' as FieldName, [['value' as ArgumentName, /* @__PURE__ */ input.option(input.value)]], read.value<string>);
+export const Root$booleans = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'booleans' as FieldName, [['value' as ArgumentName, /* @__PURE__ */ input.list(input.value)]], read.value<string>);
+export const Root$float = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'float' as FieldName, [['value' as ArgumentName, input.value]], read.value<string>);
+export const Root$floatOrNull = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'floatOrNull' as FieldName, [['value' as ArgumentName, /* @__PURE__ */ input.option(input.value)]], read.value<string>);
+export const Root$floats = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'floats' as FieldName, [['value' as ArgumentName, /* @__PURE__ */ input.list(input.value)]], read.value<string>);
+export const Root$idOrNull = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'idOrNull' as FieldName, [['value' as ArgumentName, /* @__PURE__ */ input.option(input.value)]], read.value<string>);
+export const Root$ids = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'ids' as FieldName, [['value' as ArgumentName, /* @__PURE__ */ input.list(input.value)]], read.value<string>);
+export const Root$int = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'int' as FieldName, [['value' as ArgumentName, input.value]], read.value<string>);
+export const Root$intOrNull = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'intOrNull' as FieldName, [['value' as ArgumentName, /* @__PURE__ */ input.option(input.value)]], read.value<string>);
+export const Root$intsOrNull = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'intsOrNull' as FieldName, [['value' as ArgumentName, /* @__PURE__ */ input.list(/* @__PURE__ */ input.option(input.value))]], read.value<string>);
+export const Root$listOfIntsOrNull = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'listOfIntsOrNull' as FieldName, [['value' as ArgumentName, /* @__PURE__ */ input.option(/* @__PURE__ */ input.list(/* @__PURE__ */ input.option(input.value)))]], read.value<string>);
+export const Root$listOrNull = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'listOrNull' as FieldName, [['value' as ArgumentName, /* @__PURE__ */ input.option(/* @__PURE__ */ input.list(input.value))]], read.value<string>);
+export const Root$lists = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'lists' as FieldName, [['value' as ArgumentName, /* @__PURE__ */ input.list(/* @__PURE__ */ input.list(input.value))]], read.value<string>);
+export const Root$string = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'string' as FieldName, [['value' as ArgumentName, input.value]], read.value<string>);
+export const Root$stringOrNull = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'stringOrNull' as FieldName, [['value' as ArgumentName, /* @__PURE__ */ input.option(input.value)]], read.value<string>);
+export const Root$strings = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'strings' as FieldName, [['value' as ArgumentName, /* @__PURE__ */ input.list(input.value)]], read.value<string>);

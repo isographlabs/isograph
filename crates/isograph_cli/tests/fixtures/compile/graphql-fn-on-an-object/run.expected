@@ -6,29 +6,29 @@ Arguments: [ '1' ]
 
 Request 1:
 query ($v0: ID!) {
-  pet__v0: pet(id: $v0) {
+  pet____id___v_v0: pet(id: $v0) {
     id
     name
   }
 }
 Variables: { v0: '1' }
-Response: { data: { pet__v0: { id: '1', name: 'Makayla' } } }
+Response: { data: { pet____id___v_v0: { id: '1', name: 'Makayla' } } }
 
 Request 2:
 query ($id: ID!) {
-  node(id: $id) {
+  node____id___v_id: node(id: $id) {
     ... on Pet {
-      id
       age
+      id
     }
   }
 }
 Variables: { id: '1' }
-Response: { data: { node: { id: '1', age: 11 } } }
+Response: { data: { node____id___v_id: { age: 11, id: '1' } } }
 
 Request 3:
 query ($id: ID!) {
-  node(id: $id) {
+  node____id___v_id: node(id: $id) {
     ... on Pet {
       id
       name
@@ -36,9 +36,20 @@ query ($id: ID!) {
   }
 }
 Variables: { id: '1' }
-Response: { data: { node: { id: '1', name: 'Makayla' } } }
+Response: { data: { node____id___v_id: { id: '1', name: 'Makayla' } } }
 
-Store: { 'Pet 1.age': 11, 'Pet 1.name': 'Makayla', "Query.pet(id: '1')": '1' }
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        'pet____id___"1"': { __link: '1', __typename: 'Pet' },
+        'node____id___"1"': { __link: '1', __typename: 'Pet' }
+      }
+    },
+    Pet: { '1': { id: '1', name: 'Makayla', age: 11 } }
+  },
+  subscriptions: []
+}
 
 Page: {
   pet: {

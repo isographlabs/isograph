@@ -6,32 +6,39 @@ Arguments: [ 'Makayla', 1, 2 ]
 
 Request 1:
 query ($v0: ID!, $v1: String!, $v2: Int!, $v3: Int!, $v4: Int!) {
-  byId__v0: byId(id: $v0)
-  byName__v1: byName(name: $v1)
-  byOtherId__v0: byOtherId(otherId: $v0)
-  range__v2__v2: range(from: $v2, to: $v2)
-  range__v3__v4: range(from: $v3, to: $v4)
-  range__v4__v3: range(from: $v4, to: $v3)
+  byId____id___v_v0: byId(id: $v0)
+  byName____name___v_v1: byName(name: $v1)
+  byOtherId____otherId___v_v0: byOtherId(otherId: $v0)
+  range____from___v_v2____to___v_v2: range(from: $v2, to: $v2)
+  range____from___v_v3____to___v_v4: range(from: $v3, to: $v4)
+  range____from___v_v4____to___v_v3: range(from: $v4, to: $v3)
 }
 Variables: { v0: 'Makayla', v1: 'Makayla', v2: 1, v3: 1, v4: 2 }
 Response: {
   data: {
-    byId__v0: 'the ID Makayla',
-    byName__v1: 'the name Makayla',
-    byOtherId__v0: 'the other ID Makayla',
-    range__v2__v2: [ 1, 1 ],
-    range__v3__v4: [ 1, 2 ],
-    range__v4__v3: [ 2, 1 ]
+    byId____id___v_v0: 'the ID Makayla',
+    byName____name___v_v1: 'the name Makayla',
+    byOtherId____otherId___v_v0: 'the other ID Makayla',
+    range____from___v_v2____to___v_v2: [ 1, 1 ],
+    range____from___v_v3____to___v_v4: [ 1, 2 ],
+    range____from___v_v4____to___v_v3: [ 2, 1 ]
   }
 }
 
 Store: {
-  "Query.byId(id: 'Makayla')": 'the ID Makayla',
-  "Query.byName(name: 'Makayla')": 'the name Makayla',
-  "Query.byOtherId(otherId: 'Makayla')": 'the other ID Makayla',
-  'Query.range(from: 1, to: 1)': [ 1, 1 ],
-  'Query.range(from: 1, to: 2)': [ 1, 2 ],
-  'Query.range(from: 2, to: 1)': [ 2, 1 ]
+  data: {
+    Query: {
+      __ROOT: {
+        'byId____id___"Makayla"': 'the ID Makayla',
+        'byName____name___"Makayla"': 'the name Makayla',
+        'byOtherId____otherId___"Makayla"': 'the other ID Makayla',
+        range____from___1____to___1: [ 1, 1 ],
+        range____from___1____to___2: [ 1, 2 ],
+        range____from___2____to___1: [ 2, 1 ]
+      }
+    }
+  },
+  subscriptions: []
 }
 
 Page: {

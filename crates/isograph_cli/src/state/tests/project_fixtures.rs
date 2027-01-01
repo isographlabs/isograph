@@ -105,9 +105,15 @@ fn shows_a_plan(path: &str) -> bool {
     ["/loadables/", "/plugins/"]
         .iter()
         .any(|folder| path.contains(folder))
-        && !["/plugins/graphql/store.ts", "/plugins/graphql/fetch.ts"]
-            .iter()
-            .any(|file| path.ends_with(file))
+        && ![
+            "/plugins/graphql/store.ts",
+            "/plugins/graphql/read.ts",
+            "/plugins/graphql/input.ts",
+            "/plugins/graphql/fetch.ts",
+            "/plugins/graphql/normalize.ts",
+        ]
+        .iter()
+        .any(|file| path.ends_with(file))
 }
 
 /// A copy of the project of a case in a temporary folder.

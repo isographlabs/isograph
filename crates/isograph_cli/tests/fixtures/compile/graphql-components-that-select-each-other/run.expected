@@ -30,13 +30,28 @@ Response: {
 }
 
 Store: {
-  'Person 1.pets': [ '2' ],
-  'Person 1.phone': '555 0100',
-  'Pet 1.name': 'Makayla',
-  'Pet 1.owner': '1',
-  'Pet 2.name': waits,
-  'Pet 2.owner': waits,
-  'Query.pet': '1'
+  data: {
+    Query: { __ROOT: { pet: { __link: '1', __typename: 'Pet' } } },
+    Pet: {
+      '1': {
+        id: '1',
+        name: 'Makayla',
+        owner: { __link: '1', __typename: 'Person' }
+      },
+      '2': { id: '2' }
+    },
+    Person: {
+      '1': {
+        id: '1',
+        pets: [ { __link: '2', __typename: 'Pet' } ],
+        phone: '555 0100'
+      }
+    }
+  },
+  subscriptions: [
+    { __link: '2', __typename: 'Pet' },
+    { __link: '2', __typename: 'Pet' }
+  ]
 }
 
 Page: {
@@ -59,6 +74,31 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  data: {
+    Query: { __ROOT: { pet: { __link: '1', __typename: 'Pet' } } },
+    Pet: {
+      '1': {
+        id: '1',
+        name: 'Makayla',
+        owner: { __link: '1', __typename: 'Person' }
+      },
+      '2': { id: '2' }
+    },
+    Person: {
+      '1': {
+        id: '1',
+        pets: [ { __link: '2', __typename: 'Pet' } ],
+        phone: '555 0100'
+      }
+    }
+  },
+  subscriptions: [
+    { __link: '2', __typename: 'Pet' },
+    { __link: '2', __typename: 'Pet' },
+    { __link: '2', __typename: 'Pet' },
+    { __link: '2', __typename: 'Pet' }
+  ]
+}
 
 Page: as after the first call

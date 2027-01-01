@@ -6,14 +6,22 @@ Arguments: [ '1' ]
 
 Request 1:
 query ($v0: ID!) {
-  pet__v0: pet(id: $v0) {
+  pet____id___v_v0: pet(id: $v0) {
     id
   }
 }
 Variables: { v0: '1' }
-Response: { data: { pet__v0: { id: '1' } } }
+Response: { data: { pet____id___v_v0: { id: '1' } } }
 
-Store: { 'Pet 1.age': waits, "Query.pet(id: '1')": '1' }
+Store: {
+  data: {
+    Query: {
+      __ROOT: { 'pet____id___"1"': { __link: '1', __typename: 'Pet' } }
+    },
+    Pet: { '1': { id: '1' } }
+  },
+  subscriptions: [ { __link: '1', __typename: 'Pet' } ]
+}
 
 Page: {
   pet: { load: { requests: [], value: { age: waits } } }
@@ -25,6 +33,17 @@ Requests: as in the first call
 
 Page before the response: as after the first call
 
-Store: as after the first call
+Store: {
+  data: {
+    Query: {
+      __ROOT: { 'pet____id___"1"': { __link: '1', __typename: 'Pet' } }
+    },
+    Pet: { '1': { id: '1' } }
+  },
+  subscriptions: [
+    { __link: '1', __typename: 'Pet' },
+    { __link: '1', __typename: 'Pet' }
+  ]
+}
 
 Page: as after the first call

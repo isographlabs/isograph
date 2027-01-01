@@ -7,10 +7,10 @@ import {
   Pet$age as Pet__age__resolver,
   Pet$name as Pet__name__resolver,
 } from '../../plugins/graphql/Pet$fields';
-import { Query$pets as Root__pets__resolver } from '../../plugins/graphql/Query$fields';
-import { request as $2$request } from '../../plugins/graphql/requests/Pet_9fe8598c001d509d';
-import { request as $request } from '../../plugins/graphql/requests/Pet_e18ed13be8c8f27d';
-import { request } from '../../plugins/graphql/requests/Query_7f0c91a5be26622e';
+import { Root$pets as Root__pets__resolver } from '../../plugins/graphql/Root$fields';
+import { request as $request } from '../../plugins/graphql/requests/Pet_0ad10ed91c6ff9a2';
+import { request as $2$request } from '../../plugins/graphql/requests/Pet_9c6503dec3822d83';
+import { request } from '../../plugins/graphql/requests/Query_352b22176bbcc41b';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

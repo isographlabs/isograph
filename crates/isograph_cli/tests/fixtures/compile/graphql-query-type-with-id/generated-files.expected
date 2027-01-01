@@ -8,8 +8,12 @@ __isograph/entities/Root/fields/version/output_type.ts
 __isograph/iso.ts
 __isograph/loadables/7dcb5122cc1a4012/loadable.ts
 __isograph/plugins/graphql/Query$fields.ts
+__isograph/plugins/graphql/Root$fields.ts
 __isograph/plugins/graphql/fetch.ts
-__isograph/plugins/graphql/requests/Query_e12ce8055788c627.ts
+__isograph/plugins/graphql/input.ts
+__isograph/plugins/graphql/normalize.ts
+__isograph/plugins/graphql/read.ts
+__isograph/plugins/graphql/requests/Query_a67cab968f471709.ts
 __isograph/plugins/graphql/store.ts
 __isograph/sources/built_ins.iso
 __isograph/tsconfig.json

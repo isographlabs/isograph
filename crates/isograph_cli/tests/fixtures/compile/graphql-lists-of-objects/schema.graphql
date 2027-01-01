@@ -1,0 +1,22 @@
+type Query {
+  pets: [Pet!]!
+  petsOrNull: [Pet!]
+  somePets: [Pet]!
+  somePetsOrNull: [Pet]
+  grid: [[Pet!]!]!
+  gridOrNull: [[Pet!]!]
+  someRows: [[Pet!]]!
+  someRowsOrNull: [[Pet!]]
+  somePetsInRows: [[Pet]!]!
+  somePetsInRowsOrNull: [[Pet]!]
+  somePetsInSomeRows: [[Pet]]!
+  somePetsInSomeRowsOrNull: [[Pet]]
+  noPets: [Pet!]
+  noGrid: [[Pet]]
+  cube: [[[Pet!]!]!]!
+}
+
+type Pet {
+  id: ID!
+  name: String!
+}

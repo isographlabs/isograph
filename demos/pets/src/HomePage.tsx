@@ -13,8 +13,8 @@ export const HomePage = iso(`
   }
 `)(({ data }) => {
   return function HomePageComponent() {
-    const viewer = readPromise(useCell(useCell(data).viewer));
-    const pets = readPromise(useCell(viewer.pets));
+    const viewer = readPromise(useCell(data).viewer);
+    const pets = readPromise(viewer.pets);
     return (
       <>
         <h1>My pets</h1>

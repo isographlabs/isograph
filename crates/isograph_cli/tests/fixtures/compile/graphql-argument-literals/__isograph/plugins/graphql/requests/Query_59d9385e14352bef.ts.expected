@@ -1,0 +1,34 @@
+import { sendRequest } from '../fetch';
+import * as input from '../input';
+import type { VariableName } from '../normalize';
+import type { ArgumentName, FieldName, TypeName } from '../store';
+
+export const request = sendRequest("query ($v0: ID!, $v1: Boolean!, $v2: Boolean, $v3: [Boolean!]!, $v4: String!, $v5: String!, $v6: Float!, $v7: Float, $v8: [Float!]!, $v9: ID, $v10: [ID!]!, $v11: Int!, $v12: Int, $v13: [Int]!, $v14: [Int], $v15: [String!], $v16: [[Int!]!]!, $v17: Boolean, $v18: Float, $v19: ID, $v20: Int, $v21: [String!], $v22: String, $v23: [String!]!, $v24: String!, $v25: String, $v26: [String!]!) { anId____value___v_v0: anId(value: $v0) boolean____value___v_v1: boolean(value: $v1) booleanOrNull____value___v_v2: booleanOrNull(value: $v2) booleanOrNull____value___v_v17: booleanOrNull(value: $v17) booleans____value___v_v3: booleans(value: $v3) float____value___v_v6: float(value: $v6) floatOrNull____value___v_v7: floatOrNull(value: $v7) floatOrNull____value___v_v18: floatOrNull(value: $v18) floats____value___v_v8: floats(value: $v8) idOrNull____value___v_v9: idOrNull(value: $v9) idOrNull____value___v_v19: idOrNull(value: $v19) ids____value___v_v10: ids(value: $v10) int____value___v_v11: int(value: $v11) intOrNull____value___v_v12: intOrNull(value: $v12) intOrNull____value___v_v20: intOrNull(value: $v20) intsOrNull____value___v_v13: intsOrNull(value: $v13) listOfIntsOrNull____value___v_v14: listOfIntsOrNull(value: $v14) listOrNull____value___v_v15: listOrNull(value: $v15) listOrNull____value___v_v21: listOrNull(value: $v21) lists____value___v_v16: lists(value: $v16) string____value___v_v4: string(value: $v4) string____value___v_v5: string(value: $v5) string____value___v_v24: string(value: $v24) stringOrNull____value___v_v22: stringOrNull(value: $v22) stringOrNull____value___v_v25: stringOrNull(value: $v25) strings____value___v_v23: strings(value: $v23) strings____value___v_v26: strings(value: $v26) }", 'Query' as TypeName, [
+  { kind: 'Scalar', fieldName: 'anId' as FieldName, arguments: [['value' as ArgumentName, 'v0' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'boolean' as FieldName, arguments: [['value' as ArgumentName, 'v1' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'booleanOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v2' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'booleanOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v17' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'booleans' as FieldName, arguments: [['value' as ArgumentName, 'v3' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'float' as FieldName, arguments: [['value' as ArgumentName, 'v6' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'floatOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v7' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'floatOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v18' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'floats' as FieldName, arguments: [['value' as ArgumentName, 'v8' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'idOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v9' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'idOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v19' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'ids' as FieldName, arguments: [['value' as ArgumentName, 'v10' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'int' as FieldName, arguments: [['value' as ArgumentName, 'v11' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'intOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v12' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'intOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v20' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'intsOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v13' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'listOfIntsOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v14' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'listOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v15' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'listOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v21' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'lists' as FieldName, arguments: [['value' as ArgumentName, 'v16' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'string' as FieldName, arguments: [['value' as ArgumentName, 'v4' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'string' as FieldName, arguments: [['value' as ArgumentName, 'v5' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'string' as FieldName, arguments: [['value' as ArgumentName, 'v24' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'stringOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v22' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'stringOrNull' as FieldName, arguments: [['value' as ArgumentName, 'v25' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'strings' as FieldName, arguments: [['value' as ArgumentName, 'v23' as VariableName]] },
+  { kind: 'Scalar', fieldName: 'strings' as FieldName, arguments: [['value' as ArgumentName, 'v26' as VariableName]] },
+], [input.value, input.value, /* @__PURE__ */ input.option(input.value), /* @__PURE__ */ input.list(input.value), input.value, input.value, input.value, /* @__PURE__ */ input.option(input.value), /* @__PURE__ */ input.list(input.value), /* @__PURE__ */ input.option(input.value), /* @__PURE__ */ input.list(input.value), input.value, /* @__PURE__ */ input.option(input.value), /* @__PURE__ */ input.list(/* @__PURE__ */ input.option(input.value)), /* @__PURE__ */ input.option(/* @__PURE__ */ input.list(/* @__PURE__ */ input.option(input.value))), /* @__PURE__ */ input.option(/* @__PURE__ */ input.list(input.value)), /* @__PURE__ */ input.list(/* @__PURE__ */ input.list(input.value)), /* @__PURE__ */ input.option(input.value), /* @__PURE__ */ input.option(input.value), /* @__PURE__ */ input.option(input.value), /* @__PURE__ */ input.option(input.value), /* @__PURE__ */ input.option(/* @__PURE__ */ input.list(input.value)), /* @__PURE__ */ input.option(input.value), /* @__PURE__ */ input.list(input.value), input.value, /* @__PURE__ */ input.option(input.value), /* @__PURE__ */ input.list(input.value)], null);

@@ -10,11 +10,11 @@ import {
   Pet$owner as Pet__owner__resolver,
 } from '../../plugins/graphql/Pet$fields';
 import {
-  Query$pet as Root__pet__resolver,
-  Query$version as Root__version__resolver,
-} from '../../plugins/graphql/Query$fields';
-import { request as $request } from '../../plugins/graphql/requests/Pet_9fe8598c001d509d';
-import { request } from '../../plugins/graphql/requests/Query_90581b327ef85f2b';
+  Root$pet as Root__pet__resolver,
+  Root$version as Root__version__resolver,
+} from '../../plugins/graphql/Root$fields';
+import { request as $request } from '../../plugins/graphql/requests/Pet_9c6503dec3822d83';
+import { request } from '../../plugins/graphql/requests/Query_43badbf377e33f3c';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

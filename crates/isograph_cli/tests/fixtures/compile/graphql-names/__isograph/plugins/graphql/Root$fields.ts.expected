@@ -1,0 +1,17 @@
+import * as input from './input';
+import * as read from './read';
+import type { ArgumentName, FieldName, TypeName } from './store';
+
+export const Root$class = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'class' as FieldName, [], read.value<number>);
+export const Root$constructor = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'constructor' as FieldName, [], read.value<number>);
+export const Root$default = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'default' as FieldName, [], read.value<number>);
+export const Root$field = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'field' as FieldName, [], read.value<number>);
+export const Root$fn = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'fn' as FieldName, [], read.value<number>);
+export const Root$kind = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'kind' as FieldName, [], read.value<number>);
+export const Root$match = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'match' as FieldName, [], read.value<number>);
+export const Root$pet = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.root('Query' as TypeName), 'pet' as FieldName, [], read.record<import('../../types').Pet>, read.item);
+export const Root$result = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'result' as FieldName, [], read.value<number>);
+export const Root$self = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'self' as FieldName, [], read.value<number>);
+export const Root$value = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'value' as FieldName, [], read.value<number>);
+export const Root$variables = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'variables' as FieldName, [['self' as ArgumentName, input.value], ['constructor' as ArgumentName, input.value]], read.value<number>);
+export const Root$when = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'when' as FieldName, [], read.value<number>);

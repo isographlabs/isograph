@@ -1,0 +1,11 @@
+import { sendRequest } from '../fetch';
+import type { FieldName, TypeName } from '../store';
+
+export const request = sendRequest("query { count pet { id name quote } }", 'Query' as TypeName, [
+  { kind: 'Scalar', fieldName: 'count' as FieldName, arguments: [] },
+  { kind: 'Linked', fieldName: 'pet' as FieldName, arguments: [], listDepth: 0, concreteType: 'Pet' as TypeName, selections: [
+    { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'name' as FieldName, arguments: [] },
+    { kind: 'Scalar', fieldName: 'quote' as FieldName, arguments: [] },
+  ] },
+], [], null);

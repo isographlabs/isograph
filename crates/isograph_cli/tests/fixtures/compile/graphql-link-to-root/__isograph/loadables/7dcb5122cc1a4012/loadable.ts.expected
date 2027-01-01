@@ -11,11 +11,11 @@ import {
   Pet$name as Pet__name__resolver,
 } from '../../plugins/graphql/Pet$fields';
 import {
-  Query$count as Root__count__resolver,
-  Query$pet as Root__pet__resolver,
-  Query$pets as Root__pets__resolver,
-} from '../../plugins/graphql/Query$fields';
-import { request } from '../../plugins/graphql/requests/Query_b54ef0144aecb71d';
+  Root$count as Root__count__resolver,
+  Root$pet as Root__pet__resolver,
+  Root$pets as Root__pets__resolver,
+} from '../../plugins/graphql/Root$fields';
+import { request } from '../../plugins/graphql/requests/Query_baa345d051e1aec4';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

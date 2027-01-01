@@ -1,0 +1,15 @@
+import * as read from './read';
+import type { FieldName, TypeName } from './store';
+
+export const Root$booleans = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'booleans' as FieldName, [], /* @__PURE__ */ read.list(read.value<boolean>));
+export const Root$floats = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'floats' as FieldName, [], /* @__PURE__ */ read.list(read.value<number>));
+export const Root$ids = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'ids' as FieldName, [], /* @__PURE__ */ read.list(read.value<string>));
+export const Root$itemsOrNull = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'itemsOrNull' as FieldName, [], /* @__PURE__ */ read.list(/* @__PURE__ */ read.option(read.value<string>)));
+export const Root$lists = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'lists' as FieldName, [], /* @__PURE__ */ read.list(/* @__PURE__ */ read.list(read.value<number>)));
+export const Root$listsOrNull = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'listsOrNull' as FieldName, [], /* @__PURE__ */ read.option(/* @__PURE__ */ read.list(/* @__PURE__ */ read.option(/* @__PURE__ */ read.list(/* @__PURE__ */ read.option(read.value<number>))))));
+export const Root$names = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'names' as FieldName, [], /* @__PURE__ */ read.list(read.value<string>));
+export const Root$noList = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'noList' as FieldName, [], /* @__PURE__ */ read.option(/* @__PURE__ */ read.list(read.value<string>)));
+export const Root$noListOfItemsOrNull = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'noListOfItemsOrNull' as FieldName, [], /* @__PURE__ */ read.option(/* @__PURE__ */ read.list(/* @__PURE__ */ read.option(read.value<string>))));
+export const Root$noNames = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'noNames' as FieldName, [], /* @__PURE__ */ read.list(read.value<string>));
+export const Root$someList = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'someList' as FieldName, [], /* @__PURE__ */ read.option(/* @__PURE__ */ read.list(read.value<string>)));
+export const Root$someListOfItemsOrNull = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.root('Query' as TypeName), 'someListOfItemsOrNull' as FieldName, [], /* @__PURE__ */ read.option(/* @__PURE__ */ read.list(/* @__PURE__ */ read.option(read.value<string>))));

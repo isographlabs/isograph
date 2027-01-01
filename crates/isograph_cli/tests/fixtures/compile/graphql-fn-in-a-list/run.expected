@@ -17,7 +17,7 @@ Response: {
 
 Request 2:
 query ($id: ID!) {
-  node(id: $id) {
+  node____id___v_id: node(id: $id) {
     ... on Pet {
       id
       name
@@ -25,11 +25,11 @@ query ($id: ID!) {
   }
 }
 Variables: { id: '1' }
-Response: { data: { node: { id: '1', name: 'Makayla' } } }
+Response: { data: { node____id___v_id: { id: '1', name: 'Makayla' } } }
 
 Request 3:
 query ($id: ID!) {
-  node(id: $id) {
+  node____id___v_id: node(id: $id) {
     ... on Pet {
       id
       name
@@ -37,12 +37,26 @@ query ($id: ID!) {
   }
 }
 Variables: { id: '2' }
-Response: { data: { node: { id: '2', name: 'Mimi' } } }
+Response: { data: { node____id___v_id: { id: '2', name: 'Mimi' } } }
 
 Store: {
-  'Pet 1.name': 'Makayla',
-  'Pet 2.name': 'Mimi',
-  'Query.pets': [ '1', '2' ]
+  data: {
+    Query: {
+      __ROOT: {
+        pets: [
+          { __link: '1', __typename: 'Pet' },
+          { __link: '2', __typename: 'Pet' }
+        ],
+        'node____id___"1"': { __link: '1', __typename: 'Pet' },
+        'node____id___"2"': { __link: '2', __typename: 'Pet' }
+      }
+    },
+    Pet: {
+      '1': { id: '1', name: 'Makayla' },
+      '2': { id: '2', name: 'Mimi' }
+    }
+  },
+  subscriptions: []
 }
 
 Page: {

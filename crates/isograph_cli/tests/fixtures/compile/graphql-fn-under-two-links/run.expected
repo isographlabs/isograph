@@ -7,25 +7,25 @@ Arguments: []
 Request 1:
 {
   pet {
-    id
     friend {
-      id
       friend {
         id
       }
+      id
     }
+    id
   }
 }
 Variables: {}
 Response: {
   data: {
-    pet: { id: '1', friend: { id: '2', friend: { id: '3' } } }
+    pet: { friend: { friend: { id: '3' }, id: '2' }, id: '1' }
   }
 }
 
 Request 2:
 query ($id: ID!) {
-  node(id: $id) {
+  node____id___v_id: node(id: $id) {
     ... on Pet {
       id
       name
@@ -33,13 +33,23 @@ query ($id: ID!) {
   }
 }
 Variables: { id: '3' }
-Response: { data: { node: { id: '3', name: 'Kiki' } } }
+Response: { data: { node____id___v_id: { id: '3', name: 'Kiki' } } }
 
 Store: {
-  'Pet 1.friend': '2',
-  'Pet 2.friend': '3',
-  'Pet 3.name': 'Kiki',
-  'Query.pet': '1'
+  data: {
+    Query: {
+      __ROOT: {
+        pet: { __link: '1', __typename: 'Pet' },
+        'node____id___"3"': { __link: '3', __typename: 'Pet' }
+      }
+    },
+    Pet: {
+      '1': { friend: { __link: '2', __typename: 'Pet' }, id: '1' },
+      '2': { friend: { __link: '3', __typename: 'Pet' }, id: '2' },
+      '3': { id: '3', name: 'Kiki' }
+    }
+  },
+  subscriptions: []
 }
 
 Page: {

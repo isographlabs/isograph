@@ -8,13 +8,13 @@ Request 1:
 {
   count
   pets {
-    id
     age
     friend {
-      id
       age
+      id
       name
     }
+    id
     name
   }
 }
@@ -24,25 +24,38 @@ Response: {
     count: 2,
     pets: [
       {
-        id: '1',
         age: 11,
-        friend: { id: '3', age: 2, name: 'Kiki' },
+        friend: { age: 2, id: '3', name: 'Kiki' },
+        id: '1',
         name: 'Makayla'
       },
-      { id: '3', age: 2, friend: null, name: 'Kiki' }
+      { age: 2, friend: null, id: '3', name: 'Kiki' }
     ]
   }
 }
 
 Store: {
-  'Pet 1.age': 11,
-  'Pet 1.friend': '3',
-  'Pet 1.name': 'Makayla',
-  'Pet 3.age': 2,
-  'Pet 3.friend': null,
-  'Pet 3.name': 'Kiki',
-  'Query.count': 2,
-  'Query.pets': [ '1', '3' ]
+  data: {
+    Query: {
+      __ROOT: {
+        count: 2,
+        pets: [
+          { __link: '1', __typename: 'Pet' },
+          { __link: '3', __typename: 'Pet' }
+        ]
+      }
+    },
+    Pet: {
+      '1': {
+        age: 11,
+        friend: { __link: '3', __typename: 'Pet' },
+        id: '1',
+        name: 'Makayla'
+      },
+      '3': { age: 2, id: '3', name: 'Kiki', friend: null }
+    }
+  },
+  subscriptions: []
 }
 
 Page: {

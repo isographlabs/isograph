@@ -1,3 +1,4 @@
-import * as store from './store';
+import * as read from './read';
+import type { FieldName, TypeName } from './store';
 
-export const Person$phone = /* @__PURE__ */ store.readScalar('Person', 'phone', store.value<string>);
+export const Person$phone = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.object('Person' as TypeName), 'phone' as FieldName, [], read.value<string>);

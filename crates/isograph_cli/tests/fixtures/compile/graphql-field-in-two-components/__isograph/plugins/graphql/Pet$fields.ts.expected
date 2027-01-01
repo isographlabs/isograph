@@ -1,5 +1,7 @@
-import * as store from './store';
+import * as input from './input';
+import * as read from './read';
+import type { ArgumentName, FieldName, TypeName } from './store';
 
-export const Pet$checkIns = /* @__PURE__ */ store.readLinks('Pet', 'checkIns', store.record<import('../../types').CheckIn>);
-export const Pet$name = /* @__PURE__ */ store.readScalar('Pet', 'name', store.value<string>);
-export const Pet$nickname = /* @__PURE__ */ store.readScalar('Pet', 'nickname', store.value<string>);
+export const Pet$checkIns = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.object('Pet' as TypeName), 'checkIns' as FieldName, [['limit' as ArgumentName, /* @__PURE__ */ input.option(input.value)], ['skip' as ArgumentName, input.value]], read.record<import('../../types').CheckIn>, /* @__PURE__ */ read.listOf(read.item));
+export const Pet$name = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.object('Pet' as TypeName), 'name' as FieldName, [], read.value<string>);
+export const Pet$nickname = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.object('Pet' as TypeName), 'nickname' as FieldName, [['short' as ArgumentName, input.value]], read.value<string>);

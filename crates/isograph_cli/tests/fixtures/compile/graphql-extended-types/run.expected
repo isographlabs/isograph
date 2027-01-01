@@ -26,23 +26,36 @@ Response: {
 
 Request 2:
 query ($id: ID!) {
-  node(id: $id) {
+  node____id___v_id: node(id: $id) {
     ... on Pet {
-      id
       age
+      id
     }
   }
 }
 Variables: { id: '1' }
-Response: { data: { node: { id: '1', age: 11 } } }
+Response: { data: { node____id___v_id: { age: 11, id: '1' } } }
 
 Store: {
-  'Person 1.phone': '555 0100',
-  'Pet 1.age': 11,
-  'Pet 1.name': 'Makayla',
-  'Pet 1.owner': '1',
-  'Query.pet': '1',
-  'Query.version': 2
+  data: {
+    Query: {
+      __ROOT: {
+        pet: { __link: '1', __typename: 'Pet' },
+        version: 2,
+        'node____id___"1"': { __link: '1', __typename: 'Pet' }
+      }
+    },
+    Pet: {
+      '1': {
+        id: '1',
+        name: 'Makayla',
+        owner: { __link: '1', __typename: 'Person' },
+        age: 11
+      }
+    },
+    Person: { '1': { id: '1', phone: '555 0100' } }
+  },
+  subscriptions: []
 }
 
 Page: {

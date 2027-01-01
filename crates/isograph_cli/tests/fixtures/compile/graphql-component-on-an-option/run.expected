@@ -6,22 +6,34 @@ Arguments: []
 
 Request 1:
 query ($v0: ID!, $v1: ID!) {
-  pet__v0: pet(id: $v0) {
+  pet____id___v_v0: pet(id: $v0) {
     id
     name
   }
-  pet__v1: pet(id: $v1) {
+  pet____id___v_v1: pet(id: $v1) {
     id
     name
   }
 }
 Variables: { v0: '9', v1: '1' }
-Response: { data: { pet__v0: null, pet__v1: { id: '1', name: 'Makayla' } } }
+Response: {
+  data: {
+    pet____id___v_v0: null,
+    pet____id___v_v1: { id: '1', name: 'Makayla' }
+  }
+}
 
 Store: {
-  'Pet 1.name': 'Makayla',
-  "Query.pet(id: '1')": '1',
-  "Query.pet(id: '9')": null
+  data: {
+    Query: {
+      __ROOT: {
+        'pet____id___"9"': null,
+        'pet____id___"1"': { __link: '1', __typename: 'Pet' }
+      }
+    },
+    Pet: { '1': { id: '1', name: 'Makayla' } }
+  },
+  subscriptions: []
 }
 
 Page: {

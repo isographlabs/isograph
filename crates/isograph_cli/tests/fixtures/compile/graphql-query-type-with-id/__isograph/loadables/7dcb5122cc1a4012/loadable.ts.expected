@@ -11,11 +11,13 @@ import type { Root__Page__output_type } from '../../entities/Root/fields/Page/ou
 import {
   Query$query as Query__query__resolver,
   Query$version as Query__version__resolver,
-  Query$id as Root__id__resolver,
-  Query$query as Root__query__resolver,
-  Query$version as Root__version__resolver,
 } from '../../plugins/graphql/Query$fields';
-import { request } from '../../plugins/graphql/requests/Query_e12ce8055788c627';
+import {
+  Root$id as Root__id__resolver,
+  Root$query as Root__query__resolver,
+  Root$version as Root__version__resolver,
+} from '../../plugins/graphql/Root$fields';
+import { request } from '../../plugins/graphql/requests/Query_a67cab968f471709';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

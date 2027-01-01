@@ -8,12 +8,12 @@ import {
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
 import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/Pet$fields';
 import {
-  Query$count as Root__count__resolver,
-  Query$pets as Root__pets__resolver,
-} from '../../plugins/graphql/Query$fields';
-import { request as $2$request } from '../../plugins/graphql/requests/Pet_9fe8598c001d509d';
-import { request } from '../../plugins/graphql/requests/Query_7f0c91a5be26622e';
-import { request as $request } from '../../plugins/graphql/requests/Query_f4f557e2fa7fe188';
+  Root$count as Root__count__resolver,
+  Root$pets as Root__pets__resolver,
+} from '../../plugins/graphql/Root$fields';
+import { request as $2$request } from '../../plugins/graphql/requests/Pet_9c6503dec3822d83';
+import { request } from '../../plugins/graphql/requests/Query_352b22176bbcc41b';
+import { request as $request } from '../../plugins/graphql/requests/Query_dae7cd9baa38dfa1';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

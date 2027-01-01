@@ -1,5 +1,6 @@
-import * as store from './store';
+import * as read from './read';
+import type { FieldName, TypeName } from './store';
 
-export const Pet$age = /* @__PURE__ */ store.readScalar('Pet', 'age', /* @__PURE__ */ store.option(store.value<number>));
-export const Pet$name = /* @__PURE__ */ store.readScalar('Pet', 'name', store.value<string>);
-export const Pet$owner = /* @__PURE__ */ store.readLink('Pet', 'owner', store.record<import('../../types').Person>);
+export const Pet$age = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.object('Pet' as TypeName), 'age' as FieldName, [], /* @__PURE__ */ read.option(read.value<number>));
+export const Pet$name = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.object('Pet' as TypeName), 'name' as FieldName, [], read.value<string>);
+export const Pet$owner = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ read.object('Pet' as TypeName), 'owner' as FieldName, [], read.record<import('../../types').Person>, read.item);

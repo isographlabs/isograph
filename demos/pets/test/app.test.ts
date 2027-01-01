@@ -11,8 +11,6 @@ import { createGraphQLStore } from '../src/__isograph/plugins/graphql/store';
 
 type PetPageData = ReturnType<Root__PetPage__param['data']['getUnsafe']>;
 
-// The generated plan imports this module. The page is its data here, and not a
-// component.
 vi.mock('../src/PetPage', () => ({
   PetPage: ({ data }: Root__PetPage__param) => data.getUnsafe(),
 }));
@@ -30,7 +28,6 @@ test('the home page shows the pets of the viewer', async ({
 }) => {
   const [HomePage, dispose] = iso(`fn() => HomePage`)(createGlobals());
   onTestFinished(dispose);
-  // The render throws while the page waits for the response.
   const html = await vi.waitFor(() =>
     renderToStaticMarkup(createElement(HomePage)),
   );
@@ -39,6 +36,20 @@ test('the home page shows the pets of the viewer', async ({
     '<strong>Makayla',
     '<strong>Mimi',
   ]);
+});
+
+test('a second call of the same fn has its values at once and sends its request again', async ({
+  onTestFinished,
+}) => {
+  const globals = createGlobals();
+  const load = () => {
+    const [HomePage, dispose] = iso(`fn() => HomePage`)(globals);
+    onTestFinished(dispose);
+    return () => renderToStaticMarkup(createElement(HomePage));
+  };
+  const html = await vi.waitFor(load());
+  expect(load()()).toBe(html);
+  expect(globals.graphqlFetch).toHaveBeenCalledTimes(2);
 });
 
 test('a call of loadDetails requests the details of the pet', async ({
@@ -51,14 +62,14 @@ test('a call of loadDetails requests the details of the pet', async ({
     'pet-1',
   ) as unknown as ItemCleanupPair<PetPageData>;
   onTestFinished(disposePage);
-  const { Some: pet } = await page.pet.getUnsafe().promise;
+  const { Some: pet } = await page.pet.promise;
   globals.graphqlFetch.mockClear();
 
   const [PetDetails, dispose] = pet!.loadDetails();
   onTestFinished(dispose);
   expect(globals.graphqlFetch.mock.calls).toEqual([
     [
-      'query ($id: ID!) { node(id: $id) { ... on Pet { id favoritePhrase nicknames potentialBestFriends { id age name tagline } } } }',
+      'query ($id: ID!) { node____id___v_id: node(id: $id) { ... on Pet { favoritePhrase id nicknames potentialBestFriends { age id name tagline } vetVisits { id reason } } } }',
       { id: 'pet-1' },
     ],
   ]);

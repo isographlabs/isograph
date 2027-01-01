@@ -17,9 +17,21 @@ Response: {
 }
 
 Store: {
-  'Pet 1.name': 'Makayla',
-  'Pet 2.name': 'Mimi',
-  'Query.pets': [ '1', '2' ]
+  data: {
+    Query: {
+      __ROOT: {
+        pets: [
+          { __link: '1', __typename: 'Pet' },
+          { __link: '2', __typename: 'Pet' }
+        ]
+      }
+    },
+    Pet: {
+      '1': { id: '1', name: 'Makayla' },
+      '2': { id: '2', name: 'Mimi' }
+    }
+  },
+  subscriptions: []
 }
 
 Page: {
@@ -49,16 +61,29 @@ Arguments: []
 Request 1:
 {
   pets {
-    id
     age
+    id
   }
 }
 Variables: {}
 Response: {
-  data: { pets: [ { id: '1', age: 11 }, { id: '2', age: 7 } ] }
+  data: { pets: [ { age: 11, id: '1' }, { age: 7, id: '2' } ] }
 }
 
-Store: { 'Pet 1.age': 11, 'Pet 2.age': 7, 'Query.pets': [ '1', '2' ] }
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        pets: [
+          { __link: '1', __typename: 'Pet' },
+          { __link: '2', __typename: 'Pet' }
+        ]
+      }
+    },
+    Pet: { '1': { age: 11, id: '1' }, '2': { age: 7, id: '2' } }
+  },
+  subscriptions: []
+}
 
 Page: {
   pets: [
@@ -86,40 +111,53 @@ Arguments: [ '1' ]
 
 Request 1:
 query ($v0: ID!) {
-  pet__v0: pet(id: $v0) {
-    id
+  pet____id___v_v0: pet(id: $v0) {
     friend {
       id
       name
     }
+    id
     name
   }
 }
 Variables: { v0: '1' }
 Response: {
   data: {
-    pet__v0: { id: '1', friend: { id: '2', name: 'Mimi' }, name: 'Makayla' }
+    pet____id___v_v0: { friend: { id: '2', name: 'Mimi' }, id: '1', name: 'Makayla' }
   }
 }
 
 Request 2:
 query ($id: ID!) {
-  node(id: $id) {
+  node____id___v_id: node(id: $id) {
     ... on Pet {
-      id
       age
+      id
     }
   }
 }
 Variables: { id: '1' }
-Response: { data: { node: { id: '1', age: 11 } } }
+Response: { data: { node____id___v_id: { age: 11, id: '1' } } }
 
 Store: {
-  'Pet 1.age': 11,
-  'Pet 1.friend': '2',
-  'Pet 1.name': 'Makayla',
-  'Pet 2.name': 'Mimi',
-  "Query.pet(id: '1')": '1'
+  data: {
+    Query: {
+      __ROOT: {
+        'pet____id___"1"': { __link: '1', __typename: 'Pet' },
+        'node____id___"1"': { __link: '1', __typename: 'Pet' }
+      }
+    },
+    Pet: {
+      '1': {
+        friend: { __link: '2', __typename: 'Pet' },
+        id: '1',
+        name: 'Makayla',
+        age: 11
+      },
+      '2': { id: '2', name: 'Mimi' }
+    }
+  },
+  subscriptions: []
 }
 
 Page: {
