@@ -125,7 +125,7 @@ impl<'a> SelectingDeclaration<'_, 'a> {
         }
     }
 
-    fn variable_definitions(self) -> Option<&'a WithSpan<VariableDeclarationList>> {
+    pub(crate) fn variable_definitions(self) -> Option<&'a WithSpan<VariableDeclarationList>> {
         match self {
             Self::Selectable(field) => field.variable_definitions.as_ref(),
             Self::Loadable(loadable) => loadable.inner.variable_definitions.as_ref().ok(),
@@ -327,7 +327,7 @@ pub(crate) fn parsed_variables(
         .flat_map(|list| items_that_parsed(list.item.0.reference()))
 }
 
-fn declarations_around_item<'p, 'a>(
+pub(crate) fn declarations_around_item<'p, 'a>(
     parent: &'p SelectionItemParent<'a>,
 ) -> impl Iterator<Item = SelectingDeclaration<'p, 'a>> {
     declarations_from(declaration_around_item(parent).wrap_some())

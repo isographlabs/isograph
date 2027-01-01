@@ -174,7 +174,7 @@ pub fn selection_body_context_with<TProfile: CompilationProfile>(
 pub struct LiteralRecords(HashMap<*const SelectionSet, DiagnosticResult<TargetAtSelection>>);
 
 impl LiteralRecords {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self(HashMap::new())
     }
 
@@ -219,20 +219,25 @@ pub fn for_each_path_with_records(
     parsed.for_each_path(|path| visit(path, &mut records));
 }
 
-fn item_record<TProfile: CompilationProfile>(
+pub(crate) fn item_record<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     parent: &SelectionItemParent<'_>,
     records: &mut LiteralRecords,
     visit: &mut impl FnMut(RecordStep<'_>),
 ) -> DiagnosticResult<TargetAtSelection> {
-    match parent.enclosing_item() {
+    let record = match parent.enclosing_item() {
         Ok(selection) => {
             let set = selection.parent.parent.reference();
-            selection_set_record(db, client, set, records, visit)
+            selection_set_record(db, client, set, records, visit)?
         }
-        Err(_) => TargetAtSelection::new(FieldType::from(root_type()), Vec::new()).wrap_ok(),
+        Err(_) => TargetAtSelection::new(FieldType::from(root_type()), Vec::new()),
+    };
+    match parent {
+        SelectionItemParent::AliasedSelection(_) => record,
+        SelectionItemParent::Loadable(_) => record.inside_selection_set(),
     }
+    .wrap_ok()
 }
 
 fn selection_set_record<TProfile: CompilationProfile>(
@@ -271,7 +276,8 @@ fn new_selection_set_record<TProfile: CompilationProfile>(
         }
         SelectionSetParent::Item(parent) => return item_record(db, client, parent, records, visit),
         SelectionSetParent::UnwrappedSelectionSet(unwrapped) => {
-            return item_record(db, client, unwrapped.parent.reference(), records, visit);
+            return item_record(db, client, unwrapped.parent.reference(), records, visit)
+                .map(TargetAtSelection::inside_selection_set);
         }
         SelectionSetParent::Selection(body) => {
             return body_record(db, client, body, records, visit);

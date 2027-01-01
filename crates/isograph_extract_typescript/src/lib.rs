@@ -9,7 +9,7 @@ use iso_calls::ISO;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, EntityNameAndSelectableName, ExtractedIsoLiterals,
     FileSpan, HostLanguage, IncludeFile, IsoLiteral, IsoLiteralExtraction, IsoLiteralStartIndex,
-    IsoType, IsographDb, LiteralSpan, PluginName,
+    IsoType, IsographDb, LiteralSpan, PlanLayers, PluginName, ReaderSelectionItem, SelectableKey,
 };
 use isograph_parser::{
     IsoLiteralItem, IsoLiteralParse, IsographResolutionNode as Node, ParsedIsoLiteral,
@@ -71,6 +71,16 @@ impl HostLanguage for TypeScriptHostLanguage {
         of_steps: &BTreeSet<(VariableName, IsoType, PluginName)>,
     ) -> DiagnosticResult<String> {
         typescript_artifacts::loadable_function_type_text(db, client, text, of_steps)
+    }
+
+    fn reader_item_type<TProfile: CompilationProfile<HostLanguage = Self>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        field: Option<SelectableKey>,
+        item: &ReaderSelectionItem<VariableName>,
+        layers: Option<&PlanLayers>,
+    ) -> DiagnosticResult<String> {
+        typescript_artifacts::reader_item_type_text(db, client, field, item, layers)
     }
 
     fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath> {

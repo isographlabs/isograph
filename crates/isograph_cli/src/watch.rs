@@ -853,6 +853,16 @@ mod tests {
             String::new().wrap_ok()
         }
 
+        fn reader_item_type<TProfile: CompilationProfile<HostLanguage = Self>>(
+            _db: &isograph_compiler::IsographDb<TProfile>,
+            _client: isograph_compiler::ClientId,
+            _field: Option<isograph_compiler::SelectableKey>,
+            _item: &isograph_compiler::ReaderSelectionItem<VariableName>,
+            _layers: Option<&isograph_compiler::PlanLayers>,
+        ) -> common_lang_types::DiagnosticResult<String> {
+            String::new().wrap_ok()
+        }
+
         fn loadable_path(
             _text: common_lang_types::LoadableText,
         ) -> common_lang_types::DiagnosticResult<isograph_compiler::ArtifactPath> {

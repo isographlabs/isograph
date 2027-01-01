@@ -24,8 +24,9 @@ use crate::host_language::{
 use crate::{
     Addition, ArtifactPath, ClientId, ConfigFile, ConfigText, Entity, EntityBody, Enum,
     EnumDirectiveSet, Field, FieldOwner, FieldParameter, FileSpan, IsoLiteralStartIndex,
-    IsographDb, LiteralSpan, LoadablePlanKey, Member, ParameterSource, Plugin, PluginFile,
-    PluginName, SelectableDeclarationDirectiveSet, Struct, Variant, WithFiles,
+    IsographDb, LiteralSpan, LoadablePlanKey, Member, ParameterSource, PlanLayers, Plugin,
+    PluginFile, PluginName, ReaderSelectionItem, SelectableDeclarationDirectiveSet, Struct,
+    Variant, WithFiles,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -88,6 +89,16 @@ impl HostLanguage for TestHostLanguage {
         _client: ClientId,
         _text: LoadableText,
         _of_steps: &BTreeSet<(VariableName, IsoType, PluginName)>,
+    ) -> DiagnosticResult<String> {
+        String::new().wrap_ok()
+    }
+
+    fn reader_item_type<TProfile: CompilationProfile<HostLanguage = Self>>(
+        _db: &IsographDb<TProfile>,
+        _client: ClientId,
+        _field: Option<SelectableKey>,
+        _item: &ReaderSelectionItem<VariableName>,
+        _layers: Option<&PlanLayers>,
     ) -> DiagnosticResult<String> {
         String::new().wrap_ok()
     }

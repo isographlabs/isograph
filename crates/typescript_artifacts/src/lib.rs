@@ -32,6 +32,7 @@ use prelude::{ErrClone, Postfix};
 use crate::generated_names::{GeneratedFile, GeneratedModule, PluginModule};
 pub use crate::loadable::{loadable_function_type_text, loadable_path};
 use crate::module::TypeScriptModule;
+pub use crate::param_type::reader_item_type_text;
 
 const TSCONFIG_JSON: &str = "{\n    \"compilerOptions\": {\n        \"noUnusedLocals\": false,\n        \"noUnusedParameters\": false,\n        \"jsx\": \"preserve\",\n        \"esModuleInterop\": true,\n        \"allowImportingTsExtensions\": true,\n        \"noEmit\": true\n    }\n}\n";
 

@@ -7,6 +7,7 @@ use prelude::Postfix;
 use span::WithSpan;
 
 use crate::enclosing_types::{EnclosingType, enclosing_types_of_item};
+use crate::field_declaration::layers_inside_selection_set;
 use crate::selectable_definition::{SelectableFunction, field_cells_at_outside, field_function};
 use crate::selection_set_layers::UnwrapPosition;
 use crate::type_layers::type_layers;
@@ -181,6 +182,13 @@ impl TargetAtSelection {
             removed_layers: layers,
             enum_layers,
             cells_that_stay: 0,
+        }
+    }
+
+    pub(crate) fn inside_selection_set(self) -> Self {
+        Self {
+            enum_layers: layers_inside_selection_set(self.enum_layers.as_slice()),
+            ..self
         }
     }
 

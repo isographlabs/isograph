@@ -180,7 +180,7 @@ trait CompilationProfile: 'static {
 }
 ```
 
-The trait `HostLanguage` (`crates/isograph_compiler/src/host_language.rs`) decides which files can contain iso literals, how the literals are extracted, and what the generated files contain.
+The trait `HostLanguage` (`crates/isograph_compiler/src/host_language.rs`) decides which files can contain iso literals, how the literals are extracted, what the generated files contain, and how the type of a selection is written in hover.
 
 A second associated type, `RuntimeFramework`, is intended and not implemented. It encodes the runtime that the generated files target, for example that this is a React application.
 

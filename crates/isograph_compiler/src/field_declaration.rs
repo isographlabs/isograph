@@ -535,7 +535,7 @@ fn reader_selection_set<TProfile: CompilationProfile>(
 /// The `SelectionSetLayers` are not in the returned reader. A `fn` captures
 /// the value of a field only if their readers are equal, and a `Cell` that an
 /// unwrap further out removes can be around a layer of the selection set.
-fn reader_selection_set_with_unwraps<'a, TProfile: CompilationProfile>(
+pub(crate) fn reader_selection_set_with_unwraps<'a, TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,
@@ -579,7 +579,7 @@ fn reader_selection_set_with_unwraps<'a, TProfile: CompilationProfile>(
     (reader, selection_set_layers).wrap_ok()
 }
 
-fn layers_inside_selection_set(layers: &[LayerAtSelection]) -> Vec<LayerAtSelection> {
+pub(crate) fn layers_inside_selection_set(layers: &[LayerAtSelection]) -> Vec<LayerAtSelection> {
     layers
         .iter()
         .map(|layer| LayerAtSelection {
@@ -959,7 +959,7 @@ fn variables_in_value(
     }
 }
 
-fn reader_selection<TProfile: CompilationProfile>(
+pub(crate) fn reader_selection<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     scope: Scope<'_>,

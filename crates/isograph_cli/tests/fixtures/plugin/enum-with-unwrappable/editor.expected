@@ -8,6 +8,19 @@ src/page.ts:01:52 Access
   enum **Access**
   
   `Access*` unwraps the `Access` of the fields in this selection set, and puts one `Access` around the selection set.
+  
+  ```ts
+  // without Access*
+  {
+    readonly chart: Access<string>;
+    readonly name: string;
+  }
+  // with Access*
+  Access<{
+    readonly chart: string;
+    readonly name: string;
+  }>
+  ```
   defined at <project>/a.ts:1:11
 src/page.ts:01:62 chart
   field **Pet.chart**: **Access<String>**

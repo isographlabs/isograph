@@ -36,6 +36,7 @@ mod self_selection;
 mod test_profile;
 mod type_layers;
 mod type_parameter_for_path;
+mod types_without_and_with;
 mod validation;
 mod written_field_name;
 
@@ -144,6 +145,9 @@ pub use selection_set_layers::{
 pub use type_parameter_for_path::{
     field_of_target_type, parameter_uses, type_parameter_for_path, type_parameters_for_name,
     variable_for_path,
+};
+pub use types_without_and_with::{
+    TypesWithoutAndWith, types_without_and_with_entry, types_without_and_with_unwrap,
 };
 pub use validation::{
     directives_to_add, entities_ignoring_case, fields_ignoring_case, iso_literal_validation_errors,

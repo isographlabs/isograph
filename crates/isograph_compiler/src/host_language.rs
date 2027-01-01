@@ -9,7 +9,7 @@ use prelude::Postfix;
 
 use crate::{
     ArtifactPath, ClientId, EntityNameAndSelectableName, FileSpan, IsoLiteralStartIndex,
-    IsographDb, LiteralSpan, PluginName,
+    IsographDb, LiteralSpan, PlanLayers, PluginName, ReaderSelectionItem, SelectableKey,
 };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -108,6 +108,17 @@ pub trait HostLanguage: Clone + Debug + Eq + Send + Sync + Sized + 'static {
         client: ClientId,
         text: LoadableText,
         of_steps: &BTreeSet<(VariableName, IsoType, PluginName)>,
+    ) -> DiagnosticResult<String>;
+
+    /// `field` is the declaration that `item` is in, and `None` in a top-level
+    /// `fn`. `layers` are those that an unwrap further out removes from the
+    /// value.
+    fn reader_item_type<TProfile: CompilationProfile<HostLanguage = Self>>(
+        db: &IsographDb<TProfile>,
+        client: ClientId,
+        field: Option<SelectableKey>,
+        item: &ReaderSelectionItem<VariableName>,
+        layers: Option<&PlanLayers>,
     ) -> DiagnosticResult<String>;
 
     fn loadable_path(text: LoadableText) -> DiagnosticResult<ArtifactPath>;

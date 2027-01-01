@@ -4,7 +4,7 @@ use common_lang_types::{Diagnostic, DiagnosticResult, SelectionName, VariableNam
 use intern::Lookup;
 use iso_types::{FieldType, IsoType};
 use isograph_compiler::{
-    ArtifactPath, ClientId, CompilationProfile, FieldSelf, HostLanguage, IsographDb,
+    ArtifactPath, CELL, ClientId, CompilationProfile, FieldSelf, HostLanguage, IsographDb,
     NestedSelectionSet, PlanLayers, ReaderArm, ReaderBody, ReaderSelection, ReaderSelectionItem,
     ReaderSelectionSet, SelectableFunction, SelectableKey, SelectedTarget, field_cells_at_outside,
     field_description, field_function, field_has_parameters, field_self, record_id_type,
@@ -21,7 +21,7 @@ use crate::module::{
     Member, MemberKey, TypeAlias, TypeParam, TypeScriptItem, TypeScriptKeyword, TypeScriptModule,
     TypeScriptType,
 };
-use crate::{TypeScriptArtifact, TypeScriptLiteralContext, printed};
+use crate::{TypeScriptArtifact, TypeScriptLiteralContext, printed, swc};
 
 #[memo(raw)]
 pub(crate) fn param_type_artifact<TProfile: CompilationProfile>(
@@ -130,9 +130,12 @@ fn object_type<TProfile: CompilationProfile>(
     };
     let names = unwraps
         .iter()
-        .map(|type_| match type_.variant {
-            None => imports.runtime_type_identifier(RuntimeTypeName::ReadonlyCell),
-            Some(_) => imports.iso_type_alias(type_.entity),
+        .map(|type_| {
+            if type_.entity == *CELL {
+                imports.runtime_type_identifier(RuntimeTypeName::ReadonlyCell)
+            } else {
+                imports.iso_type_alias(type_.entity)
+            }
         })
         .collect::<Result<Vec<_>, _>>()?;
     let selections = selection_set.selections.reference();
@@ -175,6 +178,25 @@ fn selections_type<TProfile: CompilationProfile>(
             .collect::<DiagnosticResult<BTreeMap<_, _>>>()?,
     )
     .wrap_ok()
+}
+
+pub fn reader_item_type_text<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    field: Option<SelectableKey>,
+    item: &ReaderSelectionItem<VariableName>,
+    layers: Option<&PlanLayers>,
+) -> DiagnosticResult<String> {
+    let owner = field.map_or(TypeOwner::Loadable, TypeOwner::Field);
+    let type_ = item_type(
+        db,
+        client,
+        owner,
+        item,
+        layers,
+        &mut ModuleImports::default(),
+    )?;
+    swc::type_text(type_.reference())
 }
 
 pub(crate) fn item_type<TProfile: CompilationProfile>(
@@ -336,6 +358,11 @@ fn type_without_layers(
     match (layers, inner) {
         (Some(PlanLayers::Removed(removed)), Some(inner)) => {
             type_without_layers(owner, inner, removed.payload.as_deref(), imports)
+        }
+        (Some(PlanLayers::Cell(inside)), Some(inner)) => {
+            let cell = imports.runtime_type_identifier(RuntimeTypeName::ReadonlyCell)?;
+            let inner = type_without_layers(owner, inner, inside.as_ref().wrap_some(), imports)?;
+            TypeScriptType::generic(cell, inner.wrap_vec()).wrap_ok()
         }
         (Some(PlanLayers::Variants(variants)), Some(inner)) => {
             let name = imports.iso_type_alias(variants.entity)?;

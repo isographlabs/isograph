@@ -9,26 +9,28 @@ use isograph_compiler::{
     ArtifactPath, BOOLEAN, ClientId, CompilationProfile, Directive, DocumentLanguage,
     EntityKeyword, FieldType, FileOffset, FileSpan, HostLanguage, IsographDb, KeySignature,
     LiteralId, LiteralSpan, NUMBER, ParameterSignature, ParameterSource, ParentKeyKind, STRING,
-    WrittenFieldName, alias_at_unwrap, anonymous_field, document_language, entity_description,
-    entity_for_match_arms_path, entity_for_selection_set_path, entity_keyword, field_description,
-    field_header, field_of_target_type, field_parameter_signature, field_parameter_signatures,
-    field_parent, field_type, field_type_parameters, globals_of_steps, introducing_unwrap,
-    item_context, key_signature, key_signature_of_declaration, keyword_of_declaration,
-    layer_at_entry, literal_context, loadable_has_errors, loadable_literals, loadable_text,
-    parameter_for_argument, parameter_signature, parameter_signatures, parent_type_parameters,
-    reachable_globals, selectable_kind, selection_hover, source_file_paths,
-    target_detail_of_declaration, type_of_variant_value, variable_for_path, variant_signature,
-    variant_signature_of_declaration, written_description, written_field_name, written_name,
+    TypesWithoutAndWith, WrittenFieldName, alias_at_unwrap, anonymous_field, document_language,
+    entity_description, entity_for_match_arms_path, entity_for_selection_set_path, entity_keyword,
+    field_description, field_header, field_of_target_type, field_parameter_signature,
+    field_parameter_signatures, field_parent, field_type, field_type_parameters, globals_of_steps,
+    introducing_unwrap, item_context, key_signature, key_signature_of_declaration,
+    keyword_of_declaration, layer_at_entry, literal_context, loadable_has_errors,
+    loadable_literals, loadable_text, parameter_for_argument, parameter_signature,
+    parameter_signatures, parent_type_parameters, reachable_globals, selectable_kind,
+    selection_hover, source_file_paths, target_detail_of_declaration, type_of_variant_value,
+    types_without_and_with_entry, types_without_and_with_unwrap, variable_for_path,
+    variant_signature, variant_signature_of_declaration, written_description, written_field_name,
+    written_name,
 };
 use isograph_config::ISOGRAPH_FOLDER;
 use isograph_parser::{
     DeclarationKeyword, EntityNameWrapperParent, EntityNameWrapperPath, IntroducedNamesPath,
     IsographResolutionNode, LayerEntry, LayerNameWrapperParent, LoadableDeclaration,
     LoadableDeclarationParent, NonConstantValueParent, ParsedIsoLiteral, SelectableNameWrapperPath,
-    SelectionItem, SelectionNameWrapperParent, SelectionPath, TypeAnnotationParent, Unwrap,
-    UnwrapForm, ValueKeyNameWrapperParent, VariableNameWrapperParent, VariantNameWrapperParent,
-    canonical_header, canonical_type_parameters, every_item, items_that_parsed, resolve_offset,
-    selected_field_path,
+    SelectionItem, SelectionItemParent, SelectionNameWrapperParent, SelectionPath,
+    TypeAnnotationParent, UnwrapForm, UnwrapPath, ValueKeyNameWrapperParent,
+    VariableNameWrapperParent, VariantNameWrapperParent, canonical_header,
+    canonical_type_parameters, every_item, items_that_parsed, resolve_offset, selected_field_path,
 };
 use prelude::Postfix;
 
@@ -115,7 +117,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
                 .wrap_some();
             }
             if let EntityNameWrapperParent::Unwrap(unwrap) = name.parent.reference() {
-                return unwrap_hover_markdown(db, client, unwrap.inner);
+                return unwrap_hover_markdown(db, client, unwrap);
             }
             let entity = name.inner.0;
             let hover = entity_hover_markdown(
@@ -130,7 +132,7 @@ fn hover_markdown<TProfile: CompilationProfile>(
             .wrap_some()
         }
         IsographResolutionNode::Starred(starred) => {
-            unwrap_hover_markdown(db, client, starred.parent.inner)
+            unwrap_hover_markdown(db, client, starred.parent.reference())
         }
         IsographResolutionNode::OpaqueTypeName(name) => {
             let field = field_of_target_type(name.parent.reference()).inner;
@@ -192,7 +194,8 @@ fn hover_markdown<TProfile: CompilationProfile>(
         }
         IsographResolutionNode::LayerNameWrapper(name) => match name.parent.reference() {
             LayerNameWrapperParent::IntroducedNameSlot(slot) => {
-                introduced_name_hover_markdown(name.inner.0, slot.parent.reference()).wrap_some()
+                introduced_name_hover_markdown(db, client, name.inner.0, slot.parent.reference())
+                    .wrap_some()
             }
             LayerNameWrapperParent::Selection(selection) => {
                 entry_hover_markdown(db, literal_id, selection, cursor)
@@ -626,40 +629,75 @@ fn entity_hover_markdown(
 fn unwrap_hover_markdown<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
-    unwrap: &Unwrap,
+    unwrap: &UnwrapPath<'_>,
 ) -> Option<String> {
-    let entity = unwrap.name.item.0;
+    let entity = unwrap.inner.name.item.0;
     let hover = entity_hover_markdown(
         entity,
         entity_keyword(db, client, entity).dereference()?,
         entity_description(db, client, entity).dereference(),
     );
-    let unwraps = match unwrap.form.item.reference() {
-        UnwrapForm::Starred(_) => {
-            format!("`{entity}*` unwraps the `{entity}` of the fields in this selection set")
-        }
+    let (written, unwraps) = match unwrap.inner.form.item.reference() {
+        UnwrapForm::Starred(_) => (
+            format!("{entity}*"),
+            format!("the `{entity}` of the fields in this selection set"),
+        ),
         UnwrapForm::Names(names) => {
             let names = every_item(names.0.reference());
             let Some([name]) = names.as_deref() else {
                 return hover.wrap_some();
             };
             let name = name.item.0;
-            format!(
-                "`{entity}(*{name})` unwraps the `{entity}` of each field with `*{name}` in front"
+            (
+                format!("{entity}(*{name})"),
+                format!("the `{entity}` of each field with `*{name}` in front"),
             )
         }
     };
-    format!("{hover}\n\n{unwraps}, and puts one `{entity}` around the selection set.").wrap_some()
+    let types = types_of_unwrap_markdown(db, client, unwrap, written.as_str());
+    format!(
+        "{hover}\n\n`{written}` unwraps {unwraps}, and puts one `{entity}` around the selection set.{types}"
+    )
+    .wrap_some()
 }
 
-fn introduced_name_hover_markdown(name: LayerName, names: &IntroducedNamesPath<'_>) -> String {
+fn types_of_unwrap_markdown<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    unwrap: &UnwrapPath<'_>,
+    written: &str,
+) -> String {
+    types_without_and_with_unwrap(db, client, unwrap).map_or_else(String::new, |types| {
+        two_types_markdown::<TProfile>(written, "", types.reference())
+    })
+}
+
+fn two_types_markdown<TProfile: CompilationProfile>(
+    written: &str,
+    before_type: &str,
+    TypesWithoutAndWith { without, with }: &TypesWithoutAndWith,
+) -> String {
+    let language = TProfile::HostLanguage::MARKDOWN_LANGUAGE;
+    format!(
+        "\n\n```{language}\n// without {written}\n{before_type}{without}\n// with {written}\n{before_type}{with}\n```"
+    )
+}
+
+fn introduced_name_hover_markdown<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: LayerName,
+    names: &IntroducedNamesPath<'_>,
+) -> String {
     let type_name = names.parent.inner.name.item.0;
     let hover = format!("name `*{name}` of `{type_name}`");
     if name == "_" || every_item(names.inner.0.reference()).is_none_or(|names| names.len() != 1) {
         return hover;
     }
+    let written = format!("{type_name}(*{name})");
+    let types = types_of_unwrap_markdown(db, client, names.parent.reference(), written.as_str());
     format!(
-        "{hover}\n\nAn entry `*{name}` before a field in this selection set is for one `{type_name}` layer of that field."
+        "{hover}\n\nAn entry `*{name}` before a field in this selection set is for one `{type_name}` layer of that field.{types}"
     )
 }
 
@@ -697,9 +735,25 @@ fn entry_hover_markdown<TProfile: CompilationProfile>(
         LayerEntry::Name(name) => name.0,
     };
     let (layer, removed_by) = layer().unzip();
-    let unwrap = removed_by
-        .flatten()
-        .or_else(|| introducing_unwrap(selection, name))?;
+    let removed_by = removed_by.flatten();
+    let types = removed_by
+        .as_ref()
+        .and_then(|unwrap| {
+            let SelectionItemParent::AliasedSelection(selected) = selection.parent.reference()
+            else {
+                return None;
+            };
+            let alias = selected.inner.response_name()?.item.0;
+            let types = types_without_and_with_entry(db, client, selection, entry, unwrap)?;
+            two_types_markdown::<TProfile>(
+                format!("*{name}").as_str(),
+                format!("{alias}: ").as_str(),
+                types.reference(),
+            )
+            .wrap_some()
+        })
+        .unwrap_or_default();
+    let unwrap = removed_by.or_else(|| introducing_unwrap(selection, name))?;
     let type_name = unwrap.type_name;
     let place = match alias_at_unwrap(selection, unwrap.reference()) {
         Some(alias) => format!("at `{alias}`"),
@@ -710,7 +764,7 @@ fn entry_hover_markdown<TProfile: CompilationProfile>(
     };
     let layer = layer.map_or_else(String::new, |layer| format!("\n\nHere it {layer}"));
     format!(
-        "name `*{name}` of `{type_name}`, introduced in front of the selection set {place}{layer}"
+        "name `*{name}` of `{type_name}`, introduced in front of the selection set {place}{layer}{types}"
     )
     .wrap_some()
 }

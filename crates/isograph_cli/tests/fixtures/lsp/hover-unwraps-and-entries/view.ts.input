@@ -12,6 +12,7 @@ export const NoType = iso(`field Pet.NoType => { *await name }`)(f);
 export const NoLayer = iso(`field Pet.NoLayer => Async(*await) Result* { *await *await name }`)(f);
 export const load = iso(`fn() => Async(*await) { pet { *await name } }`);
 export const Outer = iso(`field Pet.Outer => Async(*x) { later: Result(*x) { *x name } }`)(f);
+export const Twice = iso(`field Pet.Twice => { later: Async* { microchip }, later: Cell* Result* { name } }`)(f);
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":4,"character":26}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":4,"character":33}}}
@@ -25,3 +26,4 @@ export const Outer = iso(`field Pet.Outer => Async(*x) { later: Result(*x) { *x 
 {"jsonrpc":"2.0","id":10,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":11,"character":74}}}
 {"jsonrpc":"2.0","id":11,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":12,"character":56}}}
 {"jsonrpc":"2.0","id":12,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":13,"character":78}}}
+{"jsonrpc":"2.0","id":13,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/view.ts"},"position":{"line":14,"character":89}}}

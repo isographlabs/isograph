@@ -44,3 +44,13 @@ export const Outer = iso(`
     }
   }
 `)(f);
+export const Twice = iso(`
+  field Pet.Twice => {
+    later: Async* {
+      microchip
+    }
+    later: Cell* Result* {
+      name
+    }
+  }
+`)(f);
