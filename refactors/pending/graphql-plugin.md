@@ -1,181 +1,123 @@
 # The GraphQL plugin
 
-A plugin provides entities and fields, and a project can use several plugins at once. This plugin reads a GraphQL schema. For the name of a type or of a field, it returns the entity or the field as a Rust value. It also returns the TypeScript file with the functions of the fields.
-
-This doc says which types and fields the plugin defines. [graphql-store.md](../past/graphql-store.md) has the functions of the fields, the requests and the store.
+The GraphQL plugin gives Isograph the types and fields of a GraphQL schema and generates queries from the fields that components select. The [GraphQL reference](../../docs-website/docs/plugins/graphql-reference.md) describes the supported operations. The [plugin plan](./graphql-plugin-plan.md) covers the remaining work, including mutations.
 
 ## 1. The model
 
+This part of the [Pets schema](../../demos/pets/schema.graphql) supplies the fields for one card.
+
 ```graphql
-# demos/pets/schema.graphql, shortened
-interface Node { id: ID! }
 type Query {
-  viewer: Person!  pet(id: ID!): Pet  pets(filter: PetFilter): [Pet!]!
-  search(text: String!, limit: Int = 10): [SearchResult!]!
+  pet(id: ID!): Pet
 }
-type Person implements Node { id: ID!  pets: [Pet!]! }
+
+interface Node { id: ID! }
+
 type Pet implements Node {
-  id: ID!  name: String!  nicknames: [String!]!  species: Species!
-  stats: PetStats  weightHistory: [Float]
+  id: ID!
+  name: String!
+  age: Int!
+  tagline: String!
 }
-type PetStats { cuteness: Int! }
-type Clinic implements Node { id: ID!  name: String! }
-enum Species { CAT DOG }
-union SearchResult = Pet | Clinic
-input PetFilter { species: [Species!]  minimumAge: Int! = 0 }
-```
-
-The plugin defines these types and fields. They are written as iso here only for the reader. [The reference of the plugin](../../docs-website/docs/plugins/graphql-reference.md#what-does-not-work-yet) says which of them the plugin does not define yet. The comment has the function of the plugin that the field uses.
-
-```iso
-struct Query {}
-struct Person { id: String @id }
-struct Pet { id: String @id }
-struct PetStats {}
-struct Clinic { id: String @id }
-enum Species { CAT, DOG }
-enum SearchResult { Pet(Pet), Clinic(Clinic) }
-struct PetFilter { species: Option<Array<Species>>, minimumAge: Number }
-field Root.viewer to Async<Result<Person>>                               // readField
-field Root.pet(id: String) to Async<Result<Option<Pet>>>                 // readField
-field Root.pets(filter: Option<PetFilter>) to Pet                        // readLinks
-field Root.search(text: String, limit: Option<Number>) to SearchResult   // readLinks
-field Person.pets to Pet                                                 // readLinks
-field Pet.name to Async<Result<String>>                                  // readField
-field Pet.nicknames to Async<Result<Array<String>>>                      // readField
-field Pet.species to Async<Result<Species>>                              // readField
-field Pet.stats to Async<Result<Option<PetStats>>>                       // readField
-field Pet.weightHistory to Async<Result<Option<Array<Option<Number>>>>>  // readField
-field PetStats.cuteness to Async<Result<Number>>                         // readField
-field Clinic.name to Async<Result<String>>                               // readField
 ```
 
 ### Structs and fields
 
-- A struct says that each of its members is there. A GraphQL response has only what the request selected. The struct of a GraphQL type therefore has only `id`, and each other field of the type is a `field`, also a scalar and an enum.
-- `id: String @id` is a member if the type has the field `id: ID!`. The ID has to be unique among the objects of the type, because the store has the type and the ID as the key. The struct of any other type is empty, and its `id` is a `field` like the others.
-- An input object is a struct with all its members, because the author writes the whole value.
-- Each field of the query type is a `field` on `Root`, so the author writes no field for the request. The query type is also a struct with the same fields and the same functions, because a field of another type can have the query type as its type.
-- An author's field on `Root` cannot have the name of a field of the query type. Core reports "Field `Root.viewer` is defined more than once." at the declaration that is later in its order of the files. For a name that differs only in case, such as a page `Root.Viewer`, it reports "The names of the fields `Root.Viewer` and `Root.viewer` differ only in case." The author renames their field.
+The plugin provides the supported fields of the query type on `Root`. In Pets, a component on `Root` can select `pet` even though `Query` has no ID. The plugin currently defines an object type as a separate iso entity only when the object has `id: ID!`. Pets therefore has a [generated type for `Pet`](../../demos/pets/src/__isograph/types.ts) and none for `Query`.
+
+The struct for `Pet` has only the member `id: String @id`. The response contains the other properties only when the query selects them, so the plugin defines each as a field. The function of a client field on `Pet` gets the ID as `self`. Two pets with the same ID would share their fields in the store.
 
 ### Types
 
-- `T!` is `T`, and `T` is `Option<T>`. `Int` and `Float` are `Number`, and `ID` is `String`.
-- The type after `to` leaves out the list, because a selection set applies to each item. `field Root.terms to Term` in the Presidents demo follows the same rule. The value of a scalar or an enum is the whole value with its lists, and each part that can be null is an `Option`: `[String!]!` is `ReadonlyArray<string>`, and `[String]` is `Option<ReadonlyArray<Option<string>>>`.
-- An argument and a member of an input object write each list: `[Species!]` is `Option<Array<Species>>`.
-- A selection passes every argument, because iso has no default values. The plugin does not use the default of the schema: `limit: Int = 10` is `limit: Option<Number>`, and the author writes `Option.Some(10)`.
-- A GraphQL enum is an enum without payloads. A union is an enum with one variant for each type.
-- An interface is an enum too, with one variant for each object type that names it after `implements`. GraphQL requires that an object type names each of its interfaces itself, also those that another interface implements. `interface Actor { login: String! }` with the types `User` and `Bot` is `enum Actor { Bot(Bot), User(User) }`. An interface is never a variant. An interface that no type implements is an enum without variants.
-- A field of an interface is a `field` on the enum, such as `field Actor.login`. A selection can use it beside a variant: `actor { login, when User { name } }`. The function of such a field, and the function of an author's field on an interface, receive the value of the enum as `self`, such as `{ kind: 'Actor.User', value: … }`, and not an ID. This also holds for `Node`, whose `id` is a `field`.
-- The author declares the type of a custom scalar: ``export const DateTime = iso(`entity DateTime`)<string>();``. Without the declaration, each field with this type has the error "Entity `DateTime` is not defined.", also if nothing selects the field (open question 1).
-- `Mutation` and `Subscription` are structs with fields like every other object type. At first, `Root` has no field for them, so a page cannot select them.
+The plugin maps `ID!` and `String!` to `String`, `Int!` and `Float!` to `Number`, and `Boolean!` to `Boolean`. Each nullable position adds an `Option` and each list adds an `Array`. For example, `[Float]` becomes `Option<Array<Option<Number>>>`.
+
+A selection supplies every argument in schema order, including arguments with defaults. The `id` parameter of `Root.pet` has type `String`. The plugin takes the variable type `ID!` from the schema because the iso type also represents GraphQL strings.
+
+A field that reads a scalar or a single object from the store returns a cell. The cell holds the request state and the result. These are the declared targets for the card.
+
+```text
+Root.pet     Cell<Async<Result<Option<Pet>>>>
+Pet.name     Cell<Async<Result<String>>>
+Pet.age      Cell<Async<Result<Number>>>
+Pet.tagline  Cell<Async<Result<String>>>
+```
+
+The [list proposal](./async-enum/pr-graphql-list-fields-declare-their-list.md) applies the same rule to lists of objects. For `Pet.potentialBestFriends: [Pet!]!` the proposed target is `Cell<Async<Result<Array<Pet>>>>`. The [current reader can return one object instead of an array](./graphql-plugin-status.md#what-gives-a-wrong-or-surprising-value).
+
+The [proposed mappings](./graphql-plugin-plan.md) use a struct with all members for an input object and an enum without payloads for a GraphQL enum. Unions and interfaces have one variant per concrete object type, with that object as its payload. An interface also exposes its shared fields.
 
 ### Names
 
-The plugin gives each name of the schema a name that is valid in iso, and it turns that name back into the name of the schema when it talks to the server. No name causes an error, and nothing is left out because of its name.
+The plugin currently keeps schema identifiers unchanged. A type such as `Result` [conflicts with the built-in type](../../crates/isograph_cli/tests/fixtures/compile/graphql-type-with-the-name-of-a-built-in/compile.expected). A custom scalar called `Number` would also conflict with a built-in type. The plan leaves type namespaces for later.
 
-- A name that is valid in iso and free does not change. This includes names of fields and members that start with `_`, such as `_service`, `_meta` and `_and`.
-- A type and an enum value need an uppercase first letter. `query_root` is `Query_root`, `created_asc` is `Created_asc`, and `ASC` stays as it is. A name that starts with `_` gets the prefix `V`: `_text` is `V_text`, and `_1536X1536` is `V_1536X1536`.
-- An argument cannot be called `true` or `false` in iso. `true` is `true_`.
-- A name that is taken gets `_` at its end, repeated until it is free. `scalar date` beside `scalar Date` is `Date_`.
-- Core refuses two entities, or two fields or members of one type, whose names differ only in case. Such a name is therefore taken too: the field `a` beside `A` is `a_`. Two enum values or two arguments can differ only in case, such as `CREATED_ASC` and `Created_asc`.
-- A name that is valid in the schema keeps its form, and the renamed one gives way. Several renamed names get their names in alphabetical order, so the order of the declarations in the schema changes nothing. If two valid names differ only in case, such as `URL` and `Url`, only one can keep its form. It is the first in alphabetical order, so `Url` is `Url_`.
-- The names of the types depend on all types of the schema, also on those that do not parse. A syntax error in one type therefore does not rename another.
-- The names of the built-in entities are taken, in any case. `type Root` is `Root_`, `type option` is `Option_`, and `scalar Number` and `scalar string` are `Number_` and `String_`, which the author declares. The standard scalars `Int`, `Float`, `String`, `Boolean` and `ID` stay the built-in types.
-
-```rust
-// from crates/graphql_plugin/src/names.rs
-/// The name in iso for each of `names`, which are all names of one group in the schema: its types, or the fields, the enum values or the members of one type, or the arguments of one field.
-/// `taken` are the names of the built-in entities for the types, and empty for every other group.
-pub(crate) fn iso_names<TName: Copy + Ord + Lookup, TIsoName: Copy + From<StringKey> + Lookup>(names: impl IntoIterator<Item = TName>, kind: NameKind, taken: &BTreeSet<TIsoName>) -> BTreeMap<TName, TIsoName>;
-pub(crate) enum NameKind { Entity, Selectable, Variant, Argument }
-```
-
-The way back uses the same map, read from its values to its keys. It depends only on the schema and the names of the built-in entities, and no two names of a group have the same name in iso, so each name in the map leads back to exactly one. The standard scalars have no way back: `Int` and `Float` are both `Number`, and `ID` and `String` are both `String`. The type of a variable in a request therefore comes from the argument in the schema, and not from the iso type. The text of a request also needs the names of fields, arguments and types in the schema, for example in `... on query_root`. The keys of an input object go back in the variables. Two kinds of names are values at runtime: an enum value goes back in the variables and gets its iso name in a response, and `__typename` in a response is a type of the schema, which gives the variant of a union or of an interface. A field gets its iso name when the library reads a response.
+An iso enum variant must start with an uppercase letter. One proposal for `created_asc` is to expose `Created_asc` in iso. Any such mapping must distinguish values that would otherwise collide and preserve the original GraphQL value in requests and responses. [Q124](./graphql-plugin-status.md#questions-for-the-owner) is open.
 
 ### Errors of the schema
 
-- A schema without a query type has the error "The schema has no query type." at the start of the file.
-- A type, a field, an argument, a member or an enum value that is defined twice, and a type that is not defined, are errors at their place. GraphQL does not allow such a schema.
-- An extension of a type that does not exist or that is of another kind is an error at the name of the type, because the declarations lack what the extension adds.
-- A definition that does not parse is one error, and the plugin does not define its type.
-- The plugin reports no other mistake in a schema, because the declarations do not depend on it. For example, an interface as the type of an argument is `Option<Node>`, as for every other type.
+The [schema parser](../../crates/graphql_plugin/src/graphql_schema.rs) reports syntax errors. The plugin does not validate the schema as a whole. A selection of a field with an unsupported argument or result type gets an [error at the selection](../../docs-website/docs/plugins/graphql-reference.md#in-an-iso-literal).
 
 ### What the author writes
 
+[PetCard](../../demos/pets/src/PetCard.tsx) groups the fields under one `Cell* Async* Result*` selection set.
+
 ```tsx
+import { useCell } from '@isograph/react';
+import { iso } from './__isograph/iso';
+
 export const PetCard = iso(`
-  field Pet.PetCard => { name, nicknames, species, weightHistory }
-`)(({ data }) => () => { /* … */ });
-export const HomePage = iso(`
-  field Root.HomePage(id: String) => {
-    match pet(id) {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => match {
-          None => {}
-          Some => { PetCard }
-        }
-      }
+  field Pet.PetCard => Cell* Async* Result* {
+    id
+    name
+    age
+    tagline
+  }
+`)(({ data }) => {
+  return function PetCardComponent() {
+    const card = useCell(data);
+    if (card.kind === 'Async.Pending') {
+      return <p>Loading…</p>;
     }
-    pets(Option.None) { id, PetCard }
-  }
-`)(({ data }) => () => {
-  const root = useCell(data);
-  const pet = useCell(root.pet);
-  const pets = useCell(root.pets);
-  if (pet.kind === 'Async.Pending' || pets.kind === 'Async.Pending') {
-    return <p>Loading…</p>;
-  }
-  if (pet.value.kind === 'Result.Err' || pets.value.kind === 'Result.Err') {
-    return <p>The request failed.</p>;
-  }
-  const found = pet.value.value;
-  return (
-    <main>
-      {found.kind === 'Option.Some' && <found.value.PetCard />}
-      {pets.value.value.map(({ id, PetCard }) => <PetCard key={id} />)}
-    </main>
-  );
+    if (card.value.kind === 'Result.Err') {
+      return <p>The request failed.</p>;
+    }
+    const { id, name, age, tagline } = card.value.value;
+    return (
+      <a className="card" href={`#/pets/${id}`}>
+        <strong>{name}</strong>
+        <span>{tagline}</span>
+        <small>Age: {age}</small>
+      </a>
+    );
+  };
 });
 ```
 
-- The value of each field is a cell of an `Async<Result<…>>`, for a link and for a scalar, because each waits for its value in the store and can get another one later (see [graphql-store.md](../past/graphql-store.md)).
-- `pets` is a list of objects, so its selection set is on each pet, and the component handles its `Async` and `Result`.
-- The function of an author's field receives the ID as `self`. It selects what it needs, as `PetCard` does.
+The [generated parameter type](../../demos/pets/src/__isograph/entities/Pet/fields/PetCard/param_type.ts) gives the component one `ReadonlyCell`. After `Async.Ready` and `Result.Ok`, the card reads `age` as a number and `id`, `name` and `tagline` as strings.
 
 ## 2. The architecture
 
-- Core is the crates `isograph_compiler`, `isograph_lsp` and `isograph_cli`. It knows entities, fields, selections and the plan. It knows a plugin as a name and a few functions that take and return data. It does not know GraphQL or TypeScript.
-- The plugin is the crate `graphql_plugin`. It implements the trait `Plugin` of `isograph_compiler` for TypeScript. It knows the GraphQL schema, the types and the names of iso, and the plan of a `fn`, from which it makes the request.
-- The generator of the host language is `typescript_artifacts`. It knows the plan and TypeScript. It imports the function of a field from the file of the plugin.
-- A binary passes its plugins to `isograph_cli::run`. The binary `isograph`, from the crate `ts_graphql_react_isograph_cli`, passes the plugin `graphql`. Its `main.rs` names the plugin, the generator and the package together.
-- A function of the plugin receives the database, the config of the plugin and one name, and returns what belongs to that name.
-- The TypeScript files in `crates/graphql_plugin/src`, such as `store.ts`, `fetch.ts` and `readField.ts`, are part of the plugin. The compiler copies them to `__isograph/plugins/graphql`, beside one file for each selected field, such as `entities/Pet/fields/name.ts`, and one for each request. The runtime `@isograph/runtime` does not know plugins.
+The [plugin](../../crates/graphql_plugin/src/lib.rs) implements [`Plugin`](../../docs-website/docs/plugins/plugin-api.md). The compiler asks for one entity or field by name. The plugin supplies the definition and the files it needs, including a separate TypeScript file for each field. The compiler checks selections on these definitions the same way it checks selections on definitions from iso literals.
 
-```text
-schema.graphql --> graphql_plugin --types, fields, steps--> core
-src/*.tsx --iso literals--------------------------------> core
-core --plan, types--> typescript_artifacts --> src/__isograph
-graphql_plugin --functions of fields and requests-----> src/__isograph/plugins/graphql
+The [request generator](../../crates/graphql_plugin/src/request.rs) reads the execution plan and supplies the query text, variable conversions and the instructions for writing the response to the store. The plugin adds a step to the plan that sends the request. The core and runtime have no GraphQL operations.
+
+### Requests
+
+[PetsApp](../../demos/pets/src/PetsApp.tsx) passes `graphqlStore` and `graphqlFetch` to the top-level `fn` for [PetPage](../../demos/pets/src/PetPage.tsx). The [generated query](../../demos/pets/src/__isograph/plugins/graphql/requests/Query_b8740c3be78424a3.ts) includes the fields selected by the card.
+
+```graphql
+query ($v0: ID!) {
+  pet__v0: pet(id: $v0) { id age name tagline }
+}
 ```
+
+For Makayla, `$v0` is `"pet-1"`. The [request step](../../crates/graphql_plugin/src/fetch.ts) writes her name to the [store](../../crates/graphql_plugin/src/store.ts) under `["Pet", "pet-1", "name", {}]`. The [generated reader for `Pet.name`](../../demos/pets/src/__isograph/plugins/graphql/entities/Pet/fields/name.ts) uses the same key on the home page and the pet page.
+
+[Show more](../../demos/pets/src/ShowMore.tsx) calls the nested `fn` for [PetDetails](../../demos/pets/src/PetDetails.tsx). Its [query](../../demos/pets/src/__isograph/plugins/graphql/requests/Pet_6cab4ba4fbdda96c.ts) asks for `favoritePhrase` and `nicknames` through `node(id: $id)`. This lookup requires the object to implement `Node` and the query type to provide [a compatible `node` field](../../docs-website/docs/plugins/graphql-reference.md#nested-fn).
 
 ## 3. Pull requests
 
-1. The plugin defines object types without an ID, enums, unions, input objects and interfaces, in one PR each.
-2. The plugin changes the names that are not valid or not free in iso, and reports the errors of the schema that are not syntax errors.
-3. `demos/pets` has its pages. CI compiles them with the binary `isograph`, compares the generated files with the checked-in ones, and checks the types.
-4. The VS Code extension sends the unsaved text of a schema.
+The [plugin plan](./graphql-plugin-plan.md) gives the dependencies between changes to the compiler, the plugin and Pets. The [status report](./graphql-plugin-status.md) reviews the existing PRs.
 
 ## Open questions
 
-The PRs build the recommendation.
-
-1. Does a project have to declare a custom scalar that it does not use? The GitHub schema has 12 custom scalars, in about 1,200 places. Only mutations use one of them.
-   - Yes. Core has no special case, and each type in `types.ts` is defined. This is the recommendation.
-   - No. Core reports only the errors of the fields that the project uses. `types.ts` then needs the same filter, and a mistake of the plugin stays hidden.
-
-## Requests
-
-[graphql-store.md](../past/graphql-store.md) has the design of the requests and the store.
+The [questions for the owner](./graphql-plugin-status.md#questions-for-the-owner) cover custom scalar declarations, requests for objects that the plugin cannot fetch by ID and enum values that are invalid in iso.
