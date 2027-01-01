@@ -1,0 +1,7 @@
+import * as read from './read';
+import type { FieldName, TypeName } from './store';
+
+export const Actor$login = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ read.oneOf([
+  ['Actor.Bot', /* @__PURE__ */ read.idOf(/* @__PURE__ */ read.object('Bot' as TypeName))],
+  ['Actor.User', /* @__PURE__ */ read.idOf(/* @__PURE__ */ read.object('User' as TypeName))],
+]), 'login' as FieldName, [], read.value<string>);

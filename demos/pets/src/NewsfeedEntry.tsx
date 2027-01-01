@@ -1,6 +1,7 @@
 import { useCell } from '@isograph/react';
 import { readPromise } from '@isograph/runtime';
 import { iso } from './__isograph/iso';
+import { ShowMore } from './ShowMore';
 import { Text } from './Text';
 
 export const NewsfeedEntry = iso(`
@@ -15,6 +16,7 @@ export const NewsfeedEntry = iso(`
       when Advertisement {
         message
       }
+      loadDetails: fn() => NewsfeedDetails
     }
   }
 `)(({ data }) => {
@@ -28,7 +30,8 @@ export const NewsfeedEntry = iso(`
         {post != null && 'Post: '}
         {post != null && <Text promise={post.title} />}
         {ad != null && 'Advertisement: '}
-        {ad != null && <Text promise={ad.message} />}
+        {ad != null && <Text promise={ad.message} />}{' '}
+        <ShowMore load={node.loadDetails} />
       </li>
     );
   };

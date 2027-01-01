@@ -8,14 +8,24 @@ import {
   wholeRecord,
 } from '@isograph/runtime';
 import { HomePage as Root__HomePage__resolver } from '../../../HomePage.tsx';
+import { NewsfeedDetails as NewsfeedItem__NewsfeedDetails__resolver } from '../../../NewsfeedDetails.tsx';
 import { NewsfeedEntry as NewsfeedEdge__NewsfeedEntry__resolver } from '../../../NewsfeedEntry.tsx';
 import { PetCard as Pet__PetCard__resolver } from '../../../PetCard.tsx';
 import { PetOfEdge as PetEdge__PetOfEdge__resolver } from '../../../PetOfEdge.tsx';
 import { favoritePet as Root__favoritePet__resolver } from '../../../favoritePet.ts';
 import type { Root__HomePage__output_type } from '../../entities/Root/fields/HomePage/output_type';
-import { Advertisement$message as Advertisement__message__resolver } from '../../plugins/graphql/Advertisement$fields';
-import { BlogPost$title as BlogPost__title__resolver } from '../../plugins/graphql/BlogPost$fields';
-import { CheckIn$location as CheckIn__location__resolver } from '../../plugins/graphql/CheckIn$fields';
+import {
+  Advertisement$advertiser as Advertisement__advertiser__resolver,
+  Advertisement$message as Advertisement__message__resolver,
+} from '../../plugins/graphql/Advertisement$fields';
+import {
+  BlogPost$content as BlogPost__content__resolver,
+  BlogPost$title as BlogPost__title__resolver,
+} from '../../plugins/graphql/BlogPost$fields';
+import {
+  CheckIn$location as CheckIn__location__resolver,
+  CheckIn$time as CheckIn__time__resolver,
+} from '../../plugins/graphql/CheckIn$fields';
 import { NewsfeedConnection$edges as NewsfeedConnection__edges__resolver } from '../../plugins/graphql/NewsfeedConnection$fields';
 import { NewsfeedEdge$node as NewsfeedEdge__node__resolver } from '../../plugins/graphql/NewsfeedEdge$fields';
 import { Person$pets as Person__pets__resolver } from '../../plugins/graphql/Person$fields';
@@ -32,6 +42,7 @@ import {
   Root$pets as Root__pets__resolver,
   Root$viewer as Root__viewer__resolver,
 } from '../../plugins/graphql/Root$fields';
+import { request as $2$request } from '../../plugins/graphql/requests/NewsfeedItem_0a2574fccac9f6d3';
 import { request as $request } from '../../plugins/graphql/requests/Pet_161364088a29c6b1';
 import { request } from '../../plugins/graphql/requests/Query_55b5192cf35f51ae';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
@@ -917,6 +928,12 @@ const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
       data: null,
       nested: getRecordPlan12,
     },
+    {
+      kind: 'Loadable',
+      plan: getRecordPlan13,
+      capturedVariables: [],
+      capturedValues: [],
+    },
   ],
   selectionSets: [
     readFields([
@@ -931,6 +948,10 @@ const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
       {
         alias: 'CheckIn' as SelectionName,
         valueIndex: 2 as ValueIndex,
+      },
+      {
+        alias: 'loadDetails' as SelectionName,
+        valueIndex: 3 as ValueIndex,
       },
     ]),
   ],
@@ -1123,6 +1144,176 @@ const getRecordPlan12 = (): NestedPlan => (recordPlan12 ??= {
     readFields([
       {
         alias: 'location' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan13: NestedPlan | null = null;
+const getRecordPlan13 = (): NestedPlan => (recordPlan13 ??= {
+  steps: [
+    {
+      kind: 'ConstructDisposableOpaqueField',
+      field: $2$request,
+      selfKey: null,
+      args: [
+        [
+          'variables',
+          {
+            kind: 'List',
+            value: [],
+          },
+        ],
+        [
+          'graphqlFetch',
+          {
+            kind: 'Global',
+            name: 'graphqlFetch',
+          },
+        ],
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('NewsfeedItem.Advertisement'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan14,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('NewsfeedItem.BlogPost'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan15,
+    },
+    {
+      kind: 'ConstructField',
+      field: selectVariant('NewsfeedItem.CheckIn'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: getRecordPlan16,
+    },
+    {
+      kind: 'ConstructOpaqueField',
+      field: NewsfeedItem__NewsfeedDetails__resolver,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'Advertisement' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+        {
+          alias: 'BlogPost' as SelectionName,
+          valueIndex: 2 as ValueIndex,
+        },
+        {
+          alias: 'CheckIn' as SelectionName,
+          valueIndex: 3 as ValueIndex,
+        },
+      ],
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'value' as SelectionName,
+        valueIndex: 4 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan14: NestedPlan | null = null;
+const getRecordPlan14 = (): NestedPlan => (recordPlan14 ??= {
+  steps: [
+    {
+      kind: 'ConstructOpaqueField',
+      field: Advertisement__advertiser__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'advertiser' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan15: NestedPlan | null = null;
+const getRecordPlan15 = (): NestedPlan => (recordPlan15 ??= {
+  steps: [
+    {
+      kind: 'ConstructOpaqueField',
+      field: BlogPost__content__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'content' as SelectionName,
+        valueIndex: 0 as ValueIndex,
+      },
+    ]),
+  ],
+});
+let recordPlan16: NestedPlan | null = null;
+const getRecordPlan16 = (): NestedPlan => (recordPlan16 ??= {
+  steps: [
+    {
+      kind: 'ConstructOpaqueField',
+      field: CheckIn__time__resolver,
+      selfKey: 'id',
+      args: [
+        [
+          'graphqlStore',
+          {
+            kind: 'Global',
+            name: 'graphqlStore',
+          },
+        ],
+      ],
+      data: null,
+    },
+  ],
+  selectionSets: [
+    readFields([
+      {
+        alias: 'time' as SelectionName,
         valueIndex: 0 as ValueIndex,
       },
     ]),

@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Display;
 use std::iter;
 use std::path::PathBuf;
@@ -571,15 +571,9 @@ fn record_to_link<TProfile: CompilationProfile>(
     object: EntityName,
 ) -> String {
     if let Some(types) = possible_types(db, client, config, object) {
-        let variants = types
-            .iter()
-            .map(|type_| {
-                let to_link = record_to_link(db, client, config, *type_, *type_);
-                format!("  ['{entity}.{type_}', {to_link}],\n")
-            })
-            .collect::<Vec<_>>()
-            .concat();
-        return format!("read.oneOf([\n{variants}])");
+        return one_of(entity, types, |type_| {
+            record_to_link(db, client, config, type_, type_)
+        });
     }
     let object = branded(object, "TypeName");
     if entity == *ROOT {
@@ -589,6 +583,19 @@ fn record_to_link<TProfile: CompilationProfile>(
     } else {
         format!("{PURE} read.object({object})")
     }
+}
+
+fn one_of(
+    entity: EntityName,
+    types: &BTreeSet<EntityName>,
+    to_link: impl Fn(EntityName) -> String,
+) -> String {
+    let variants = types
+        .iter()
+        .map(|type_| format!("  ['{entity}.{type_}', {}],\n", to_link(*type_)))
+        .collect::<Vec<_>>()
+        .concat();
+    format!("read.oneOf([\n{variants}])")
 }
 
 fn linked_object<TProfile: CompilationProfile>(

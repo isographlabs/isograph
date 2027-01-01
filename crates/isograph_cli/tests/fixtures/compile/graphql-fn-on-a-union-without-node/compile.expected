@@ -1,0 +1,5 @@
+isograph.config.json:1:55: A nested `fn` is on `SearchResult`, but no query can ask for `name` there, because `node(id: ID!): Node` cannot find a `Advertisement`.
+{ "source_files": ["src/**"], "plugins": { "graphql": { "schema": "schema.graphql" } } }
+                                                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+1 error

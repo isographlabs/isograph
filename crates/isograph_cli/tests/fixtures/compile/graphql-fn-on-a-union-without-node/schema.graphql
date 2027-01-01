@@ -1,0 +1,19 @@
+interface Node {
+  id: ID!
+}
+
+union SearchResult = Pet | Advertisement
+
+type Query {
+  node(id: ID!): Node
+  search: SearchResult!
+}
+
+type Pet implements Node {
+  id: ID!
+  name: String!
+}
+
+type Advertisement {
+  text: String!
+}

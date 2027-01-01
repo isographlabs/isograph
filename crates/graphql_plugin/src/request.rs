@@ -17,7 +17,7 @@ use typescript_artifacts::TypeScriptArtifact;
 use crate::schema::{GraphQLType, ObjectField, is_node, object_field, possible_types, query_type};
 use crate::{
     GraphQLConfig, branded, conversions_text, defined_field, input_conversion, linked_object,
-    location_in_file, record_to_link, scalar_type,
+    location_in_file, one_of, record_to_link, scalar_type,
 };
 
 #[derive(Debug)]
@@ -98,7 +98,17 @@ impl Request {
                 record: RecordType { options, entity },
                 query_without_node,
             }) => {
-                let to_link = record_to_link(db, client, config, *entity, *entity);
+                let to_link = |type_| record_to_link(db, client, config, type_, type_);
+                let to_link = match possible_types(db, client, config, *entity) {
+                    None => to_link(*entity),
+                    Some(types) => one_of(*entity, types, |type_| {
+                        if type_ == *query_type {
+                            "() => null".to_owned()
+                        } else {
+                            to_link(type_)
+                        }
+                    }),
+                };
                 let to_link =
                     (0..*options).fold(to_link, |to_link, _| format!("read.some({to_link})"));
                 let query_without_node = query_without_node.as_ref().map_or_default(
@@ -210,6 +220,13 @@ impl Selections {
     fn insert(&mut self, name: SelectableName) {
         let arguments = Vec::new();
         self.fields.insert(SelectedField { name, arguments }, None);
+    }
+
+    fn first_field(&self) -> Option<&SelectedField> {
+        self.fields.keys().next().or_else(|| {
+            let mut fragments = self.fragments();
+            fragments.find_map(|(_, selections)| selections.first_field())
+        })
     }
 
     fn fragments(&self) -> impl Iterator<Item = (EntityName, &Selections)> {
@@ -448,12 +465,28 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
         let entity = record.entity;
         let query_type = self.request.query_type;
         let query_variable_count = self.request.variables.len();
-        let mut selections = Selections::default();
+        let possible_types = possible_types(db, client, config, entity).as_ref();
+        let mut selections = Selections {
+            fields: BTreeMap::new(),
+            fragments: possible_types.map(|types| {
+                let fragments = types.iter();
+                fragments
+                    .map(|type_| (*type_, Selections::default()))
+                    .collect()
+            }),
+        };
         self.select(plan, &|object| object != query_type, &mut selections)?;
-        let Some((selected, _)) = selections.fields.first_key_value() else {
+        let Some(selected) = selections.first_field() else {
             return ().wrap_ok();
         };
-        if !*is_node(db, client, config, entity) {
+        let is_missing = |type_: &EntityName| {
+            *type_ != query_type && !is_node(db, client, config, *type_).dereference()
+        };
+        let missing = match possible_types {
+            Some(types) => types.iter().copied().find(is_missing),
+            None => entity.wrap_some().filter(is_missing),
+        };
+        if let Some(missing) = missing {
             let start = match field {
                 Some(field) => {
                     let field = written_field_name(db, client, field);
@@ -465,7 +498,7 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
             return Diagnostic::new(
                 format!(
                     "{start}, but no query can ask for `{selected}` there, \
-                     because `node(id: ID!): Node` cannot find a `{entity}`."
+                     because `node(id: ID!): Node` cannot find a `{missing}`."
                 ),
                 field.and_then(|field| field_location(db, client, field)),
             )
@@ -482,7 +515,9 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
             selections,
         };
         let request = &mut self.request;
-        let query_without_node = (record.options > 0 && !request.selections.fields.is_empty())
+        let can_be_without_id =
+            record.options > 0 || possible_types.is_some_and(|types| types.contains(&query_type));
+        let query_without_node = (can_be_without_id && !request.selections.fields.is_empty())
             .to_option()
             .map(|()| QueryWithoutNode {
                 variable_count: query_variable_count,

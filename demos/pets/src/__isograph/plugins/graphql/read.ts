@@ -44,10 +44,12 @@ export const some =
     self.kind === 'Option.None' ? null : toLink(self.value);
 
 export const oneOf =
-  (
-    variants: ReadonlyArray<readonly [kind: string, toLink: ToLink<never>]>,
-  ): ToLink<Variant<unknown>> =>
-  ({ kind, value }) => {
+  <Link extends StoreLink | null>(
+    variants: ReadonlyArray<
+      readonly [kind: string, toLink: (self: never) => Link]
+    >,
+  ) =>
+  ({ kind, value }: Variant<unknown>): Link => {
     const [, toLink] = variants.find(([variant]) => variant === kind)!;
     return toLink(value as never);
   };

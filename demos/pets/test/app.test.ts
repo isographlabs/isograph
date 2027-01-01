@@ -33,7 +33,7 @@ test('the home page shows the pets of the viewer, the youngest cats, the news an
   );
   expect(html).toContain('My pets');
   expect(html).toContain('Dog, age: 16');
-  expect(html).toContain('<li>Check-in: Dreamland</li>');
+  expect(html).toContain('<li>Check-in: Dreamland');
   expect(html.match(/<strong>\w+/g)).toEqual([
     '<strong>Makayla',
     '<strong>Mimi',
