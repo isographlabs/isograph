@@ -404,7 +404,7 @@ mod tests {
     #[test]
     fn a_request_has_a_field_once_for_each_set_of_arguments() {
         let source = r#"
-export const Page = iso(`field Root.Page => {
+export const Page = iso(`field Root.Page => Cell* {
   a: match pet("1") { Pending => {}, Ready => match { Err => {}, Ok => { name } } }
   b: match pet("1") {
     Pending => {}
@@ -425,11 +425,13 @@ iso(`fn() => Page`);
     #[test]
     fn a_nested_fn_has_a_request_of_its_own() {
         let source = r#"
-export const Page = iso(`field Root.Page => {
+export const Page = iso(`field Root.Page => Cell* {
   match pet("1") { Pending => {}, Ready => match { Err => {}, Ok => { name } } }
-  load: fn(id: String) => match pet(id) {
-    Pending => {}
-    Ready => match { Err => {}, Ok => { friend } }
+  load: fn(id: String) => Cell* {
+    match pet(id) {
+      Pending => {}
+      Ready => match { Err => {}, Ok => { friend } }
+    }
   }
 }`)(() => null);
 iso(`fn() => Page`);
@@ -447,7 +449,7 @@ iso(`fn() => Page`);
     fn a_nested_fn_that_captures_all_its_fields_has_no_request() {
         let source = r#"
 export const Card = iso(`field Pet.Card => { name, load: fn() => name }`)(() => null);
-export const Page = iso(`field Root.Page => {
+export const Page = iso(`field Root.Page => Cell* {
   match pet("1") { Pending => {}, Ready => match { Err => {}, Ok => { Card } } }
 }`)(() => null);
 iso(`fn() => Page`);

@@ -1,4 +1,4 @@
-# fn(id: String) => { match pet(id) { Pending => {}, Ready => match { Err => {}, Ok => match { None => {}, Some => { age, PetCard } } } }, count }
+# fn(id: String) => Cell* { match pet(id) { Pending => {}, Ready => match { Err => {}, Ok => match { None => {}, Some => { age, PetCard } } } }, count }
 
 Arguments: [ '1' ]
 

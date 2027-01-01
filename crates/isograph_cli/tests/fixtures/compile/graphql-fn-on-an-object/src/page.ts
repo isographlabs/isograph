@@ -9,7 +9,7 @@ export const PetCard = iso(`
 `)(({ data }) => data);
 
 export const Page = iso(`
-  field Root.Page(id: String) => {
+  field Root.Page(id: String) => Cell* {
     match pet(id) {
       Pending => {}
       Ready => match {

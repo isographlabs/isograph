@@ -11,6 +11,7 @@ import {
   execute,
   readFields,
   readMatch,
+  returnData,
   selectVariant,
   wholeRecord,
 } from '@isograph/runtime';
@@ -185,12 +186,24 @@ const getRecordPlan1 = (): NestedPlan => (recordPlan1 ??= {
       data: null,
       nested: getRecordPlan3,
     },
+    {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'pet' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+      ],
+    },
   ],
   selectionSets: [
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 1 as ValueIndex,
+        valueIndex: 2 as ValueIndex,
       },
     ]),
   ],

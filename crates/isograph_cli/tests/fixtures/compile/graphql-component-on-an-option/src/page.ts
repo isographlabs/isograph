@@ -9,7 +9,7 @@ export const PetOrNothing = iso(`
 `)(({ data }) => data);
 
 export const Page = iso(`
-  field Root.Page => {
+  field Root.Page => Cell* {
     match pet("1") {
       Pending => {}
       Ready => match {

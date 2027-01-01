@@ -39,9 +39,7 @@ test('the generated plan of the timeline loads two pages of the same size', asyn
   const first = await load(page.firstPage);
   expect(first.ids).toEqual([1, 2]);
 
-  const [connection, disposeConnection] = page.loadMoreTerms(
-    first.pageInfo.endCursor,
-  );
-  onTestFinished(disposeConnection);
-  expect((await load(connection)).ids).toEqual([3, 4]);
+  const [next, disposeNext] = page.loadMoreTerms(first.pageInfo.endCursor);
+  onTestFinished(disposeNext);
+  expect((await load(next.presidentsConnection)).ids).toEqual([3, 4]);
 });

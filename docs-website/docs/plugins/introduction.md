@@ -43,7 +43,7 @@ The home page selects a `PetCard` for each pet. This is its literal, shortened t
 
 ```tsx title="demos/pets/src/HomePage.tsx"
 export const HomePage = iso(`
-  field Root.HomePage => {
+  field Root.HomePage => Cell* {
     makayla: match pet("pet-1") {
       Pending => {}
       Ready => match {

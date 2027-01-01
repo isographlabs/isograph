@@ -6,6 +6,7 @@ use isograph_parser::{
 use prelude::Postfix;
 use span::WithSpan;
 
+#[derive(Clone)]
 pub(crate) struct EnclosingType {
     pub type_name: EntityName,
     /// `None` for a starred type.
@@ -25,8 +26,7 @@ enum Around<'p, 'a> {
     Field(&'p SelectionPath<'a>),
 }
 
-/// The nearest selection set is first. A type whose parentheses do not hold
-/// exactly one name is left out.
+/// The nearest selection set is first.
 pub(crate) fn enclosing_types_of_item(parent: &SelectionItemParent<'_>) -> Vec<EnclosingType> {
     around_item(parent)
         .filter_map(|around| match around {
@@ -35,30 +35,48 @@ pub(crate) fn enclosing_types_of_item(parent: &SelectionItemParent<'_>) -> Vec<E
         })
         .enumerate()
         .flat_map(|(block, types)| {
-            types
-                .into_iter()
-                .enumerate()
-                .filter_map(move |(index, type_in_front)| {
-                    let introduced = match type_in_front.item.form.item.reference() {
-                        TypeInFrontForm::Starred(_) => None,
-                        TypeInFrontForm::Names(names) => {
-                            let names = every_item(names.0.reference())?;
-                            let [name] = names.as_slice() else {
-                                return None;
-                            };
-                            name.map(|name| name.0).wrap_some()
-                        }
-                    };
-                    EnclosingType {
-                        type_name: type_in_front.item.name.item.0,
-                        introduced,
-                        block,
-                        index,
-                    }
-                    .wrap_some()
-                })
+            types_of_block(types.into_iter()).map(move |type_| EnclosingType { block, ..type_ })
         })
         .collect()
+}
+
+/// The types in front of one selection set, with the `block` 0. A type whose
+/// parentheses do not hold exactly one name is left out.
+pub(crate) fn types_of_block<'a>(
+    types_in_front: impl Iterator<Item = &'a WithSpan<TypeInFront>>,
+) -> impl Iterator<Item = EnclosingType> {
+    types_in_front
+        .enumerate()
+        .filter_map(|(index, type_in_front)| {
+            let introduced = match type_in_front.item.form.item.reference() {
+                TypeInFrontForm::Starred(_) => None,
+                TypeInFrontForm::Names(names) => {
+                    let names = every_item(names.0.reference())?;
+                    let [name] = names.as_slice() else {
+                        return None;
+                    };
+                    name.map(|name| name.0).wrap_some()
+                }
+            };
+            EnclosingType {
+                type_name: type_in_front.item.name.item.0,
+                introduced,
+                block: 0,
+                index,
+            }
+            .wrap_some()
+        })
+}
+
+pub(crate) fn types_inside_block<'a>(
+    types_in_front: impl Iterator<Item = &'a WithSpan<TypeInFront>>,
+    around: &[EnclosingType],
+) -> Vec<EnclosingType> {
+    let around = around.iter().map(|type_| EnclosingType {
+        block: type_.block + 1,
+        ..type_.clone()
+    });
+    types_of_block(types_in_front).chain(around).collect()
 }
 
 pub(crate) fn introducing_type(

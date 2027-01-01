@@ -691,9 +691,10 @@ pub fn field_cells_at_outside<TProfile: CompilationProfile>(
         .wrap_ok()
 }
 
-/// The record that a selection set on `field` reads. `None` when the type of
-/// the field is `_`. `Some(Err(_))` when the type has an error, and when no
-/// definition has this key. For a member of the type `Array<X>` this is `X`.
+/// The record that a selection set on `field` reads if no type in front removes
+/// a layer. `None` when the type of the field is `_`. `Some(Err(_))` when the
+/// type has an error, and when no definition has this key. For a member of the
+/// type `Array<X>` this is `X`.
 #[memo]
 pub fn field_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
@@ -709,10 +710,11 @@ pub fn field_target<TProfile: CompilationProfile>(
         Ok(SelectableFunction::SelectListMember) => {
             only_type_argument(target).ok_or_else(invalid_type)
         }
-        Ok(SelectableFunction::SelectMember) => target.wrap_ok(),
-        Ok(SelectableFunction::Attached | SelectableFunction::Plugin(_)) => {
-            target.inside_cells().wrap_ok()
-        }
+        Ok(
+            SelectableFunction::SelectMember
+            | SelectableFunction::Attached
+            | SelectableFunction::Plugin(_),
+        ) => target.wrap_ok(),
         Err(error) => error.clone().wrap_err(),
     };
     record.cloned().wrap_some()

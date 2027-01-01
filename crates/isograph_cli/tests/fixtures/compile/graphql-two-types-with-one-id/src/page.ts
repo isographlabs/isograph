@@ -1,6 +1,6 @@
 // The pet and the clinic have the same ID. The store keeps their names apart.
 export const Page = iso(`
-  field Root.Page => {
+  field Root.Page => Cell* {
     match pet {
       Pending => {}
       Ready => match {

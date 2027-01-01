@@ -5,9 +5,10 @@ use intern::Lookup;
 use iso_types::IsoType;
 use isograph_compiler::{
     ArtifactPath, ClientId, CompilationProfile, FieldSelf, HostLanguage, IsographDb,
-    NestedSelectionSet, ReaderBody, ReaderSelection, ReaderSelectionItem, ReaderSelectionSet,
-    SelectableFunction, SelectableKey, SelectedTarget, field_description, field_function,
-    field_has_parameters, field_self, record_id_type, selectable_reader_selection_set,
+    NestedSelectionSet, ReaderArm, ReaderBody, ReaderSelection, ReaderSelectionItem,
+    ReaderSelectionSet, SelectableFunction, SelectableKey, SelectedTarget, field_cells_at_outside,
+    field_description, field_function, field_has_parameters, field_self, record_id_type,
+    selectable_reader_selection_set,
 };
 use pico_macros::memo;
 use prelude::{ErrClone, Postfix};
@@ -155,7 +156,7 @@ pub(crate) fn item_type<TProfile: CompilationProfile>(
             TypeScriptType::Function(function.boxed()).wrap_ok()
         }
         ReaderSelectionItem::Variant(variant) => TypeScriptType::Union(vec![
-            object_type(
+            nested_type(
                 db,
                 client,
                 owner,
@@ -192,11 +193,16 @@ fn nested_type<TProfile: CompilationProfile>(
 ) -> DiagnosticResult<TypeScriptType> {
     match nested {
         ReaderBody::Fields(fields) => object_type(db, client, owner, fields, imports),
-        ReaderBody::Match(matched) => crate::iso_type_alias::tagged_union(
-            matched.entity,
-            matched.arms.reference(),
-            |payload| nested_type(db, client, owner, payload, imports),
-        ),
+        ReaderBody::Match(matched) => {
+            crate::iso_type_alias::tagged_union(matched.entity, matched.arms.reference(), |arm| {
+                match arm {
+                    ReaderArm::WholePayload(payload) => {
+                        imports.iso_type(owner, payload).map_err(Diagnostic::from)
+                    }
+                    ReaderArm::Body(body) => nested_type(db, client, owner, body, imports),
+                }
+            })
+        }
     }
 }
 
@@ -216,6 +222,13 @@ fn selected_type<TProfile: CompilationProfile>(
                 .map_err(Diagnostic::from)
         }
         SelectedTarget::WholeRecord(record) => {
+            let cells = match field_function(db, client, selection.name).clone_err()? {
+                SelectableFunction::SelectMember | SelectableFunction::SelectListMember => 0,
+                SelectableFunction::Attached | SelectableFunction::Plugin(_) => {
+                    *field_cells_at_outside(db, client, selection.name).clone_err()?
+                }
+            };
+            let record = record.inside_layers(cells).unwrap_or(record);
             let on_record = |imports: &mut ModuleImports| {
                 imports.iso_type(owner, record).map_err(Diagnostic::from)
             };

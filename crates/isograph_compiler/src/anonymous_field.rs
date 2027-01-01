@@ -26,11 +26,13 @@ pub fn anonymous_field<TProfile: CompilationProfile>(
         type_parameters: Slice::new(),
         variables: &[],
         enclosing_sets: EnclosingSets::EachIsClosed,
+        enclosing_types: &[],
     };
     let root = FieldType::from(root_type());
     let parent = ParentType {
         type_: root.reference(),
         type_source: None,
+        enum_layers: &[],
     };
     reader_loadable(db, client, scope, parent, loadable)
 }

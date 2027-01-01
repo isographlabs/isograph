@@ -1,7 +1,7 @@
 // `OwnerCard` selects `PetCard` and `PetCard` selects `OwnerCard`, so no query
 // can contain all the fields that they need.
 export const PetCard = iso(`
-  field Pet.PetCard => {
+  field Pet.PetCard => Cell* {
     name
     match owner {
       Pending => {}
@@ -25,7 +25,7 @@ export const OwnerCard = iso(`
 `)(({ data }): unknown => data);
 
 export const Page = iso(`
-  field Root.Page => {
+  field Root.Page => Cell* {
     match pet {
       Pending => {}
       Ready => match {

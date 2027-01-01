@@ -114,7 +114,7 @@ import { iso } from '../__isograph/iso';
 import type { Cursor, Option } from '../__isograph/types';
 
 export const PetFeed = iso(`
-  field Root.PetFeed => {
+  field Root.PetFeed => Cell* {
     firstPage: match petsConnection(10, Option.None) {
       Pending => {}
       Ready => match {
@@ -133,32 +133,36 @@ export const PetFeed = iso(`
         }
       }
     }
-    loadMore: fn(first: Number, after: Option<Cursor>) => match petsConnection(
-      first
-      after
-    ) {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => {
-          edges {
-            node {
-              name
-              Avatar
+    loadMore: fn(first: Number, after: Option<Cursor>) => Cell* {
+      match petsConnection(first, after) {
+        Pending => {}
+        Ready => match {
+          Err => {}
+          Ok => {
+            edges {
+              node {
+                name
+                Avatar
+              }
             }
-          }
-          pageInfo {
-            hasNextPage
-            endCursor
+            pageInfo {
+              hasNextPage
+              endCursor
+            }
           }
         }
       }
     }
   }
 `)(({ data }) => {
+  const loadPage = (first: number, after: Option<Cursor>) => {
+    const [page, cleanup] = data.loadMore(first, after);
+    return [page.petsConnection, cleanup] as const;
+  };
+
   function Pets({ firstPage }: PetsProps) {
     const { results, latest } = useConnectionSpecPagination(
-      data.loadMore,
+      loadPage,
       firstPage,
     );
     return (
@@ -224,7 +228,7 @@ function NextPage({
 }
 ```
 
-The hook takes the function that loads a page and the value of the first page. The function takes the number of items and the cursor, in this order. It returns a cell of an `Async<Result<…>>` value, and the hook renders the component again when this value changes. `PetFeedComponent` renders `Pets` only after the first page has loaded, because the hook needs its value.
+The hook takes the function that loads a page and the value of the first page. The function takes the number of items and the cursor, in this order. It returns a cell of an `Async<Result<…>>` value, and the hook renders the component again when this value changes. `loadMore` returns an object with the field `petsConnection`, so `loadPage` takes the cell out of it. `PetFeedComponent` renders `Pets` only after the first page has loaded, because the hook needs its value.
 
 Both selections of `petsConnection` have the same arms, so the items of all pages have the same type.
 

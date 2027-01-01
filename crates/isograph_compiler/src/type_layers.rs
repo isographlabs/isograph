@@ -1,12 +1,18 @@
 use common_lang_types::EntityName;
-use iso_types::{ARRAY, FieldType, OpaqueBuiltIn};
+use iso_types::{ARRAY, FieldType, IsoType, OpaqueBuiltIn};
+use iso_value_check::ConstructorShape;
+use isograph_parser::MissingBody;
+use pico_macros::memo;
 use prelude::Postfix;
 
-use crate::schema::EntityKeyword;
-use crate::{ClientId, CompilationProfile, IsographDb, entity_keyword};
+use crate::entity_definition::{declared_variant_payload, entity_body};
+use crate::selectable_definition::type_parameters_in;
+use crate::{ClientId, CompilationProfile, IsographDb};
 
 /// Each `Cell` and each enum with one type argument, from the outside in, up
-/// to the first type that is neither. Lists are passed over.
+/// to the first type that is neither. Lists are passed over. An enum with a
+/// variant such as `Done(Option<T>)` is not a layer, because its payload is
+/// not the type argument.
 pub(crate) fn type_layers<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -32,11 +38,32 @@ fn outermost_layer<'a, TProfile: CompilationProfile>(
         return None;
     };
     let name = entity.name();
+    is_layer(db, client, name)
+        .dereference()
+        .to_option()
+        .map(|()| (name, inner))
+}
+
+#[memo]
+fn is_layer<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> bool {
     match OpaqueBuiltIn::of_entity(name) {
-        Some(OpaqueBuiltIn::Array | OpaqueBuiltIn::Cell) => (name, inner).wrap_some(),
-        _ => match entity_keyword(db, client, name).as_ref()? {
-            EntityKeyword::Enum => (name, inner).wrap_some(),
-            EntityKeyword::Entity | EntityKeyword::Struct => None,
+        Some(OpaqueBuiltIn::Array | OpaqueBuiltIn::Cell) => true,
+        _ => match entity_body(db, client, name) {
+            Some(Ok(ConstructorShape::Enum(variants))) => variants.parsed().keys().all(|variant| {
+                match declared_variant_payload(db, client, name, variant.dereference()) {
+                    Ok(IsoType::Entity(payload)) => {
+                        let payload = FieldType::Entity(payload.clone().to());
+                        type_parameters_in(payload.reference()).is_empty()
+                    }
+                    Ok(IsoType::Parameter(_)) | Err(()) => true,
+                }
+            }),
+            Some(Err(MissingBody::Enum)) => true,
+            _ => false,
         },
     }
 }

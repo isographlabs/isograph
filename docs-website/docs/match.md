@@ -55,6 +55,8 @@ export const StayNote = iso(`
 
 A `match` can have an alias, as in `now: match stay { ... }`, and the selection after `match` can have arguments.
 
+A `match` is on the type of the field without the layers at the outside that a type in front of a selection set removes, up to the first layer that stays, and braces after a field are too. With `field Root.pet(id: String) to Cell<Async<Result<Pet>>>`, the `match` in `=> Cell* { match pet(id) { ... } }` is on `Async<Result<Pet>>`, and the one in `=> Cell* Async* { match pet(id) { ... } }` is on `Result<Pet>`. Without `Cell*` it is on the `Cell`, which has no variants, so it is an error.
+
 ### A `match` in an arm
 
 If the payload is an enum too, an arm can contain another `match`. The inner `match` stands directly after `=>` and names no field, because it is on the payload. `Option<Stay>` has a payload in `Some`, and that payload is a `Stay`:

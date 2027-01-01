@@ -17,8 +17,10 @@ use crate::declaration::{
 };
 use crate::declaration_index::{definitions_of_name, owners_defining};
 use crate::entity_definition::{
-    declared_variant, entity_body, entity_keyword, every_key_parsed, variant_payload,
+    declared_variant, declared_variant_payload, entity_body, entity_keyword, every_key_parsed,
+    variant_payload,
 };
+use crate::entry_layers::TargetAtSelection;
 use crate::field_declaration::{selected_target, selected_type};
 use crate::plugin::{check_plugin_field, plugin_config_has_error};
 use crate::schema::{SelectableKind, selectable_name_locations};
@@ -109,7 +111,7 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
     parent: ParentType<'_>,
     variant: VariantName,
     report: &mut impl FnMut(String),
-) -> Option<(EntityName, FieldType)> {
+) -> Option<(EntityName, TargetAtSelection)> {
     let selection = EnumSelection::Variant(variant);
     let record = enum_type(db, client, parent, selection, report)?;
     if declared_variant(db, client, record.name(), variant)
@@ -121,7 +123,24 @@ pub(crate) fn resolve_variant<TProfile: CompilationProfile>(
         return None;
     }
     let payload = variant_payload(db, client, record, variant).ok()?;
-    (record.name(), payload).wrap_some()
+    let enum_layers = match parent.enum_layers {
+        [_, inside @ ..] if payload_is_type_parameter(db, client, record.name(), variant) => {
+            inside.to_vec()
+        }
+        _ => Vec::new(),
+    };
+    let target = TargetAtSelection::new(payload, enum_layers);
+    (record.name(), target).wrap_some()
+}
+
+pub(crate) fn payload_is_type_parameter<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    entity: EntityName,
+    variant: VariantName,
+) -> bool {
+    let payload = declared_variant_payload(db, client, entity, variant);
+    matches!(payload, Ok(IsoType::Parameter(_)))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -664,6 +683,7 @@ mod tests {
         let root = ParentType {
             type_: root.reference(),
             type_source: None,
+            enum_layers: &[],
         };
         unmatched(db, client, root, name)
     }

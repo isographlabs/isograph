@@ -6,7 +6,7 @@ export const PetCard = iso(`
 `)(({ data }) => data);
 
 export const Page = iso(`
-  field Root.Page => {
+  field Root.Page => Cell* {
     total: count
     one: pet("1") {
       ready: when Ready {

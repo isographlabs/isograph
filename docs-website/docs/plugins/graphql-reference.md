@@ -82,11 +82,13 @@ type Option<T> =
 - `T!`, as in `viewer: Person!`. The type in iso is `Cell<Async<Result<Person>>>`, and [`match`](../match.md) selects the fields of the object:
 
   ```text
-  match viewer {
-    Pending => {}
-    Ready => match {
-      Err => {}
-      Ok => { PersonCard }
+  => Cell* {
+    match viewer {
+      Pending => {}
+      Ready => match {
+        Err => {}
+        Ok => { PersonCard }
+      }
     }
   }
   ```
@@ -244,7 +246,7 @@ The plugin can write this query only if both of these conditions are true. Other
 - The query type has a field `node` for which the query `node(id: $id)` is valid, such as `node(id: ID!): Node`. Its type is `Node` or `Node!`, the type of `id` is `ID!` or `ID`, and each other argument can be `null` or has a default value.
 - The type of the object has `Node` in its own `implements`, in the schema or in an extension.
 
-A nested `fn` on `Root`, such as `loadPet: fn(id: String) => pet(id) { … }`, does not need `node`. It sends a query like the one of an entrypoint. If a nested `fn` on an object also reaches fields of `Root`, a call sends two queries.
+A nested `fn` on `Root`, such as `loadPet: fn(id: String) => Cell* { pet(id) { … } }`, does not need `node`. It sends a query like the one of an entrypoint. If a nested `fn` on an object also reaches fields of `Root`, a call sends two queries.
 
 If the page has a field already and the nested `fn` selects this field itself, the query does not contain it. `PetCard` on the page of a pet selects `name`, so `fn() => { name, PetDetails }` gives the component the name and sends the same query as `fn() => PetDetails`. There are two limits:
 

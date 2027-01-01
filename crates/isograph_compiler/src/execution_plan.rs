@@ -14,9 +14,10 @@ use crate::SelectableKey;
 use crate::anonymous_field::anonymous_field;
 use crate::field_declaration::{
     ArgumentValue, CapturedVariable, FieldSelf, LocalOrGlobal, ObjectArgumentValue,
-    ParameterSource, PlanVariable, ReaderBody, ReaderLoadable, ReaderMatch, ReaderSelection,
-    ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, SelectedTarget, VariantArgumentValue,
-    WrapperArgumentValue, field_self, loaded_alias, selectable_reader_selection_set,
+    ParameterSource, PlanVariable, ReaderArm, ReaderBody, ReaderLoadable, ReaderMatch,
+    ReaderSelection, ReaderSelectionItem, ReaderSelectionSet, ReaderVariant, SelectedTarget,
+    VariantArgumentValue, WrapperArgumentValue, field_self, loaded_alias,
+    selectable_reader_selection_set,
 };
 use crate::globals::{declared_globals, field_globals};
 use crate::loadable_step::{LoadablePlanKey, LoadableStep};
@@ -85,13 +86,23 @@ impl ReaderVariant<LocalOrGlobal, (), ()> {
     }
 }
 
+impl ReaderArm<LocalOrGlobal, (), ()> {
+    fn reader(&self) -> Option<Reader<'_>> {
+        match self {
+            Self::WholePayload(()) => None,
+            Self::Body(body) => body.as_ref().wrap_some(),
+        }
+    }
+}
+
 /// Variants depend on no other step, so they precede every field that could
 /// read them.
 #[derive(Default)]
 struct StepOrder<'db> {
     /// The values that the plan receives, which no step constructs.
     captured: Vec<FieldValue<'db>>,
-    variants: BTreeMap<VariantKey, BTreeSet<Reader<'db>>>,
+    /// `None` is the reader of the whole payload.
+    variants: BTreeMap<VariantKey, BTreeSet<Option<Reader<'db>>>>,
     /// Each step once, after those that it reads.
     order: Vec<StepId>,
     opaque: IndexMap<FieldKey<'db>, StepField<'db>>,
@@ -281,7 +292,7 @@ fn compose_item<V: Copy + Ord, A, R>(
         ReaderSelectionItem::Variant(variant) => ReaderSelectionItem::Variant(ReaderVariant {
             entity: variant.entity,
             variant: variant.variant,
-            selection_set: compose_selection_set(received, variant.selection_set.reference())?,
+            selection_set: compose_nested(received, variant.selection_set.reference())?,
         })
         .wrap_some(),
         ReaderSelectionItem::SelectionSet(set) => {
@@ -306,8 +317,12 @@ fn compose_nested<V: Copy + Ord, A, R>(
             arms: matched
                 .arms
                 .iter()
-                .map(|(variant, body)| {
-                    (variant.dereference(), compose_nested(received, body)?).wrap_some()
+                .map(|(variant, arm)| {
+                    let arm = match arm {
+                        ReaderArm::WholePayload(_) => ReaderArm::WholePayload(()),
+                        ReaderArm::Body(body) => ReaderArm::Body(compose_nested(received, body)?),
+                    };
+                    (variant.dereference(), arm).wrap_some()
                 })
                 .collect::<Option<_>>()?,
         })
@@ -529,7 +544,7 @@ fn insert_selection_set<'db, TProfile: CompilationProfile>(
                 .variants
                 .entry(variant.key())
                 .or_default()
-                .insert(ReaderBody::Fields(variant.selection_set.reference()));
+                .insert(variant.selection_set.as_ref().wrap_some());
             ().wrap_ok()
         }
         ReaderSelectionItem::SelectionSet(set) => insert_selection_set(db, client, step_order, set),
@@ -698,15 +713,16 @@ fn steps<'db, TProfile: CompilationProfile>(
         .into_iter()
         .for_each(|value| positions.push(ReaderItem::Field(value)));
     let mut steps = Vec::with_capacity(step_order.variants.len() + step_order.order.len());
-    steps.extend(step_order.variants.into_iter().map(|(key, sets)| {
-        sets.iter()
+    steps.extend(step_order.variants.into_iter().map(|(key, readers)| {
+        readers
+            .iter()
             .copied()
             .for_each(|reader| positions.push(ReaderItem::Variant((key, reader))));
         let (entity, variant) = key;
         PlanStep::Variant(VariantStep {
             entity,
             variant,
-            nested: RecordPlanKey::new(db, sets.into_iter().map(Some).collect()),
+            nested: RecordPlanKey::new(db, readers),
         })
     }));
     let (opaque, to, loadables) = (step_order.opaque, step_order.to, step_order.loadables);
@@ -907,12 +923,12 @@ pub fn nested_record_plan<TProfile: CompilationProfile>(
         .try_for_each(|&reader| match reader {
             ReaderBody::Fields(fields) => insert_selection_set(db, client, &mut step_order, fields),
             ReaderBody::Match(matched) => {
-                matched.arms.iter().for_each(|(variant, body)| {
+                matched.arms.iter().for_each(|(variant, arm)| {
                     step_order
                         .variants
                         .entry((matched.entity, variant.dereference()))
                         .or_default()
-                        .insert(body.as_ref());
+                        .insert(arm.reader());
                 });
                 ().wrap_ok()
             }
@@ -970,7 +986,7 @@ impl<'db> StepField<'db> {
 enum ReaderItem<'db> {
     Field(FieldValue<'db>),
     Loadable(&'db ReaderLoadable<LocalOrGlobal, (), ()>),
-    Variant((VariantKey, Reader<'db>)),
+    Variant((VariantKey, Option<Reader<'db>>)),
     SelectionSet(&'db ReaderSelectionSet<LocalOrGlobal, (), ()>),
 }
 
@@ -1000,9 +1016,9 @@ impl<'db> ValuePositions<'db> {
         let arms = matched
             .arms
             .iter()
-            .map(|(name, body)| {
+            .map(|(name, arm)| {
                 let key = (matched.entity, name.dereference());
-                let item = ReaderItem::Variant((key, body.as_ref()));
+                let item = ReaderItem::Variant((key, arm.reader()));
                 (name.dereference(), self.position(item.reference()))
             })
             .collect();
@@ -1032,10 +1048,9 @@ impl<'db> ValuePositions<'db> {
         let positions = selection_set.0.iter().map(|(alias, item)| {
             let item = match item {
                 ReaderSelectionItem::Field(field) => ReaderItem::Field(field.value()),
-                ReaderSelectionItem::Variant(variant) => ReaderItem::Variant((
-                    variant.key(),
-                    ReaderBody::Fields(variant.selection_set.reference()),
-                )),
+                ReaderSelectionItem::Variant(variant) => {
+                    ReaderItem::Variant((variant.key(), variant.selection_set.as_ref().wrap_some()))
+                }
                 ReaderSelectionItem::SelectionSet(set) => ReaderItem::SelectionSet(set),
                 ReaderSelectionItem::Loadable(loadable) => ReaderItem::Loadable(loadable),
             };
@@ -1060,7 +1075,8 @@ mod tests {
     };
     use crate::SelectableKey;
     use crate::field_declaration::{
-        ArgumentValue, LocalOrGlobal, PlanVariable, ReaderBody, ReaderMatch, ReaderSelectionSet,
+        ArgumentValue, LocalOrGlobal, PlanVariable, ReaderArm, ReaderBody, ReaderMatch,
+        ReaderSelectionSet,
     };
     use crate::loadable_step::LoadableStep;
     use crate::record_plan_key::RecordPlanKey;
@@ -1229,7 +1245,7 @@ mod tests {
         let fields = declaration_selection_set_of(db.reference(), key("Choice", "page"));
         let entity = "Choice".intern().to();
         let variant = "Item".intern().to();
-        let payload = ReaderBody::Fields(ReaderSelectionSet(Default::default()));
+        let payload = ReaderArm::Body(ReaderBody::Fields(ReaderSelectionSet(Default::default())));
         let matched = ReaderMatch {
             entity,
             arms: [(variant, payload)].into_iter().collect(),

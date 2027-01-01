@@ -76,11 +76,19 @@ export const starInsideACell = iso(`field Pet.starInsideACell => Async* { funFac
 export const cellInsideACell = iso(`field Pet.cellInsideACell => Cell(*live) { *live *_ counter }`)(() => null);
                                                                                ^^^^^
 export const insideTheCellOfTheFieldAround = iso(`field Pet.insideTheCellOfTheFieldAround => Async(*await) { friend { *await nickname } }`)(() => null);
+export const cellOfTheFieldAroundAfterTheType = iso(`field Pet.cellOfTheFieldAroundAfterTheType => Async(*await) Cell* { friend { *await nickname } }`)(() => null);
 
-src/page.ts:29:119: `*await` does not fit `Cell<Pet>`.
+src/page.ts:29:126: Field `Cell<Pet>.nickname` is not defined.
 export const starInsideACell = iso(`field Pet.starInsideACell => Async* { funFact }`)(() => null);
 export const cellInsideACell = iso(`field Pet.cellInsideACell => Cell(*live) { *live *_ counter }`)(() => null);
 export const insideTheCellOfTheFieldAround = iso(`field Pet.insideTheCellOfTheFieldAround => Async(*await) { friend { *await nickname } }`)(() => null);
-                                                                                                                      ^^^^^^
+                                                                                                                             ^^^^^^^^
+export const cellOfTheFieldAroundAfterTheType = iso(`field Pet.cellOfTheFieldAroundAfterTheType => Async(*await) Cell* { friend { *await nickname } }`)(() => null);
 
-11 errors
+src/page.ts:30:131: `*await` does not fit `Cell<Pet>`.
+export const cellInsideACell = iso(`field Pet.cellInsideACell => Cell(*live) { *live *_ counter }`)(() => null);
+export const insideTheCellOfTheFieldAround = iso(`field Pet.insideTheCellOfTheFieldAround => Async(*await) { friend { *await nickname } }`)(() => null);
+export const cellOfTheFieldAroundAfterTheType = iso(`field Pet.cellOfTheFieldAroundAfterTheType => Async(*await) Cell* { friend { *await nickname } }`)(() => null);
+                                                                                                                                  ^^^^^^
+
+12 errors

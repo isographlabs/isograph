@@ -1,7 +1,7 @@
 // Each call of `loadCard` loads the card of one more friend, until a pet has no
 // friend.
 export const PetCard = iso(`
-  field Pet.PetCard => {
+  field Pet.PetCard => Cell* {
     name
     match friend {
       Pending => {}
@@ -20,7 +20,7 @@ export const PetCard = iso(`
 `)(({ data }): unknown => data);
 
 export const Page = iso(`
-  field Root.Page => {
+  field Root.Page => Cell* {
     match pet {
       Pending => {}
       Ready => match {

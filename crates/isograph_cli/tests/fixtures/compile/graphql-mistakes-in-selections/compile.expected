@@ -1,13 +1,13 @@
 src/page.ts:4:5: Field `Root.pett` is not defined.
 export const Page = iso(`
-  field Root.Page => {
+  field Root.Page => Cell* {
     pett
     ^^^^
     __typename
     adopt
 
 src/page.ts:5:5: Field `Root.__typename` is not defined.
-  field Root.Page => {
+  field Root.Page => Cell* {
     pett
     __typename
     ^^^^^^^^^^

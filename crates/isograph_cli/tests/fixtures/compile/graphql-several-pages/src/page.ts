@@ -26,7 +26,7 @@ export const AgePage = iso(`
 `)(({ data }) => data);
 
 export const PetPage = iso(`
-  field Root.PetPage(id: String) => {
+  field Root.PetPage(id: String) => Cell* {
     match pet(id) {
       Pending => {}
       Ready => match {

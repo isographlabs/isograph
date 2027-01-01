@@ -97,7 +97,7 @@ The literal also adds a field called `PetCard` to the type `Pet`. It exists only
 
 ```tsx title="demos/pets/src/HomePage.tsx"
 export const HomePage = iso(`
-  field Root.HomePage => {
+  field Root.HomePage => Cell* {
     makayla: match pet("pet-1") {
       Pending => {}
       Ready => match {
@@ -165,7 +165,7 @@ The page for a single pet uses the field `pet(id: ID!): Pet` of the schema:
 
 ```tsx title="demos/pets/src/PetPage.tsx"
 export const PetPage = iso(`
-  field Root.PetPage(id: String) => {
+  field Root.PetPage(id: String) => Cell* {
     match pet(id) {
       Pending => {}
       Ready => match {

@@ -2,7 +2,7 @@
 // `first` and `second` are two fields of the query, because the compiler does
 // not know that their arguments are equal, but one value in the store.
 export const Page = iso(`
-  field Root.Page(a: String, b: String) => {
+  field Root.Page(a: String, b: String) => Cell* {
     one: match pet("1") {
       Pending => {}
       Ready => match {

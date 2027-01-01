@@ -7,7 +7,7 @@ export const PetName = iso(`
 `)(({ data }) => data);
 
 export const PetCard = iso(`
-  field Pet.PetCard => {
+  field Pet.PetCard => Cell* {
     PetName
     age
     match friend {
@@ -26,7 +26,7 @@ export const PetCard = iso(`
 `)(({ data }) => data);
 
 export const PetList = iso(`
-  field Root.PetList => {
+  field Root.PetList => Cell* {
     pets {
       PetCard
       match friend {

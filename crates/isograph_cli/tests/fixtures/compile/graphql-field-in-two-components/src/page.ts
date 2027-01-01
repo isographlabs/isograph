@@ -25,7 +25,7 @@ export const PetRow = iso(`
 `)(({ data }) => data);
 
 export const Page = iso(`
-  field Root.Page => {
+  field Root.Page => Cell* {
     match pet {
       Pending => {}
       Ready => match {

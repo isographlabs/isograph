@@ -146,3 +146,109 @@ fn a_cell_inside_the_enum_of_a_field_around_the_selection_is_not_around_it() {
         assert_eq!(fixture_errors(db.reference()), [], "{selections}");
     }
 }
+
+fn errors_of_page(selections: &str) -> Vec<(String, String)> {
+    let literal = format!("iso(`field Root.Page(id: String) => {selections}`)");
+    let db = db_with(&[
+        (
+            "src/types.ts",
+            "iso(`struct Pet { owner: Cell<Pet> }`) \
+             iso(`field Root.pet(id: String) to Cell<Async<Result<Option<Pet>>>>`) \
+             iso(`field Root.favoritePet to Cell<Pet>`) \
+             iso(`field Pet.name to Cell<Async<Result<String>>>`) \
+             iso(`enum Fetched<T> { Failed, Done(Option<T>) }`) \
+             iso(`field Root.fetched to Cell<Fetched<Result<Pet>>>`)",
+        ),
+        (FIXTURE, literal.as_str()),
+    ]);
+    fixture_errors(db.reference())
+}
+
+const MATCH_ON_A_CELL: &str = "`pet` has type `Cell<Async<Result<Option<Pet>>>>`, and `Cell<Async<Result<Option<Pet>>>>` is an opaque entity, so it has no variants to match.";
+
+#[test]
+fn braces_and_a_match_are_on_the_type_without_the_layers_that_a_type_in_front_removes() {
+    for (selections, errors) in [
+        ("Cell* Async* Result* Option* { pet(id) { name } }", vec![]),
+        (
+            "Cell* Async* { match pet(id) { Err => {}, Ok => {} } }",
+            vec![],
+        ),
+        (
+            "Cell* Async* { match pet(id) { Pending => {}, Ready => {} } }",
+            vec![
+                error(
+                    "Pending",
+                    "`Result<Option<Pet>>` declares no variant `Pending`.",
+                ),
+                error(
+                    "Ready",
+                    "`Result<Option<Pet>>` declares no variant `Ready`.",
+                ),
+                error(
+                    "{ Pending => {}, Ready => {} }",
+                    "This match needs an arm for `Err`.",
+                ),
+                error(
+                    "{ Pending => {}, Ready => {} }",
+                    "This match needs an arm for `Ok`.",
+                ),
+            ],
+        ),
+        (
+            "Cell* { match pet(id) { Pending => {}, Ready => {} } }",
+            vec![],
+        ),
+        (
+            "{ match pet(id) { Pending => {}, Ready => {} } }",
+            vec![error("pet", MATCH_ON_A_CELL)],
+        ),
+        (
+            "Cell* { pet(id) { name } }",
+            vec![error(
+                "name",
+                "Field `Async<Result<Option<Pet>>>.name` is not defined.",
+            )],
+        ),
+    ] {
+        assert_eq!(errors_of_page(selections), errors, "{selections}");
+    }
+}
+
+#[test]
+fn braces_are_on_a_cell_that_no_type_in_front_removes() {
+    for (selections, errors) in [
+        ("Cell* { favoritePet { name } }", vec![]),
+        (
+            "{ favoritePet { name } }",
+            vec![error("name", "Field `Cell<Pet>.name` is not defined.")],
+        ),
+        (
+            "Cell* { favoritePet { owner { name } } }",
+            vec![error("name", "Field `Cell<Pet>.name` is not defined.")],
+        ),
+        ("{ pet: Cell* { favoritePet { name } } }", vec![]),
+    ] {
+        assert_eq!(errors_of_page(selections), errors, "{selections}");
+    }
+}
+
+#[test]
+fn a_type_in_front_removes_no_layer_inside_an_enum_that_wraps_its_type_parameter() {
+    assert_eq!(
+        errors_of_page(
+            "Cell* Result* { \
+               match fetched { Failed => {}, Done => match { None => {}, Some => { name } } } \
+             }"
+        ),
+        [error("name", "Field `Result<Pet>.name` is not defined.")]
+    );
+}
+
+#[test]
+fn a_type_in_front_around_a_nested_fn_removes_no_layer_inside_it() {
+    assert_eq!(
+        errors_of_page("Cell* { load: fn() => match pet(id) { Pending => {}, Ready => {} } }"),
+        [error("pet", MATCH_ON_A_CELL)]
+    );
+}

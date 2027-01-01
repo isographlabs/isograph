@@ -38,20 +38,22 @@ Page: {
   more: {
     requests: [ 2 ],
     value: {
-      kind: 'Async.Ready',
-      value: {
-        kind: 'Result.Ok',
+      pet: {
+        kind: 'Async.Ready',
         value: {
-          age: {
-            kind: 'Async.Ready',
-            value: {
-              kind: 'Result.Ok',
-              value: { kind: 'Option.Some', value: 11 }
+          kind: 'Result.Ok',
+          value: {
+            age: {
+              kind: 'Async.Ready',
+              value: {
+                kind: 'Result.Ok',
+                value: { kind: 'Option.Some', value: 11 }
+              }
+            },
+            name: {
+              kind: 'Async.Ready',
+              value: { kind: 'Result.Ok', value: 'Makayla' }
             }
-          },
-          name: {
-            kind: 'Async.Ready',
-            value: { kind: 'Result.Ok', value: 'Makayla' }
           }
         }
       }

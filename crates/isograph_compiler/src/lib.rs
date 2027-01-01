@@ -71,7 +71,7 @@ pub use expected_type::{entities_for_value, expected_type, variables_for_value};
 pub use field_declaration::{
     ArgumentDefinition, ArgumentValue, CapturedVariable, FieldSelf, LocalOrGlobal,
     NestedSelectionSet, ObjectArgumentValue, ParameterSignature, ParameterSource, PlanVariable,
-    ReaderBody, ReaderLoadable, ReaderMatch, ReaderSelection, ReaderSelectionItem,
+    ReaderArm, ReaderBody, ReaderLoadable, ReaderMatch, ReaderSelection, ReaderSelectionItem,
     ReaderSelectionSet, ReaderVariant, RecordId, SelectedTarget, VariantArgumentValue,
     WrapperArgumentValue, field_declaration_diagnostic, field_literal_context, field_parent,
     field_self, parameter_signature, parameter_signatures, record_id_type,

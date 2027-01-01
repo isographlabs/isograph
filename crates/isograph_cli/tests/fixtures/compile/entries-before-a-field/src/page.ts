@@ -27,3 +27,4 @@ export const cellAfterTheType = iso(`field Pet.cellAfterTheType => Async(*await)
 export const starInsideACell = iso(`field Pet.starInsideACell => Async* { funFact }`)(() => null);
 export const cellInsideACell = iso(`field Pet.cellInsideACell => Cell(*live) { *live *_ counter }`)(() => null);
 export const insideTheCellOfTheFieldAround = iso(`field Pet.insideTheCellOfTheFieldAround => Async(*await) { friend { *await nickname } }`)(() => null);
+export const cellOfTheFieldAroundAfterTheType = iso(`field Pet.cellOfTheFieldAroundAfterTheType => Async(*await) Cell* { friend { *await nickname } }`)(() => null);

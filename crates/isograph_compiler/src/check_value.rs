@@ -1,6 +1,7 @@
 use crate::declaration::{
     resolve_entity_type_with, scoped_type_parameter, undefined_entity_message,
 };
+use crate::enclosing_types::EnclosingType;
 use crate::entity_definition::{
     declared_type, declared_variant, entity_body, entity_is_defined, entity_keyword,
     record_key_type, variant_payload, wrapper_payload,
@@ -25,6 +26,9 @@ pub(crate) struct Scope<'a> {
     pub(crate) type_parameters: &'a Slice<TypeParameterName>,
     pub(crate) variables: &'a [ArgumentDefinition],
     pub(crate) enclosing_sets: EnclosingSets,
+    /// The types in front that are in scope, those of the nearest selection
+    /// set first. Empty at the start of a `fn`.
+    pub(crate) enclosing_types: &'a [EnclosingType],
 }
 
 impl Scope<'_> {

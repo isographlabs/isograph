@@ -29,10 +29,12 @@ use crate::declaration::{
     check_type_parameter, invalid_type, resolve_target_type_with, resolve_type_with,
 };
 use crate::directive_set::{is_global, written_description};
-use crate::entity_definition::{id_member, record_key_type};
+use crate::enclosing_types::{types_inside_block, types_of_block};
+use crate::entity_definition::{entity_body, id_member, record_key_type, variant_payload};
+use crate::entry_layers::target_at_selection;
 use crate::resolve_selection::{
-    SelectedField, definition_with_key, enum_variants, record_type, resolve_selection,
-    resolve_variant,
+    SelectedField, definition_with_key, enum_variants, payload_is_type_parameter, record_type,
+    resolve_selection, resolve_variant,
 };
 use crate::schema::{FieldLiteral, LiteralContextOf, literal_context, literal_item};
 use crate::selectable_definition::{
@@ -144,7 +146,7 @@ pub struct CapturedVariable<TVariable> {
 pub struct ReaderVariant<TVariable, TTypeArguments = Vec<FieldType>, TRecord = FieldType> {
     pub entity: EntityName,
     pub variant: common_lang_types::VariantName,
-    pub selection_set: ReaderSelectionSet<TVariable, TTypeArguments, TRecord>,
+    pub selection_set: NestedSelectionSet<TVariable, TTypeArguments, TRecord>,
 }
 
 /// The derived `Ord` decides the order of the selection sets in the generated
@@ -185,7 +187,14 @@ pub type NestedSelectionSet<V, A = Vec<FieldType>, R = FieldType> =
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ReaderMatch<V, A = Vec<FieldType>, R = FieldType> {
     pub entity: EntityName,
-    pub arms: BTreeMap<VariantName, NestedSelectionSet<V, A, R>>,
+    pub arms: BTreeMap<VariantName, ReaderArm<V, A, R>>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ReaderArm<V, A = Vec<FieldType>, R = FieldType> {
+    /// The reader gets the payload of the variant as it is.
+    WholePayload(R),
+    Body(NestedSelectionSet<V, A, R>),
 }
 
 /// A position in the arguments of the loadable whose plan holds the
@@ -416,16 +425,19 @@ pub fn selectable_reader_selection_set<TProfile: CompilationProfile>(
     let own = field_type_parameters(db, client, field).clone_err()?;
     let type_parameters = of_parent.iter().chain(own.iter()).copied();
     let type_parameters = type_parameters.collect::<IndexSet<_>>();
+    let enclosing_types = types_of_block(item.types_in_front.iter()).collect::<Vec<_>>();
     let scope = Scope {
         owner: SelectionOwner::Field(item),
         type_parameters: type_parameters.as_slice(),
         variables: field_argument_definitions(db, client, field).clone_err()?,
         enclosing_sets: EnclosingSets::EachIsClosed,
+        enclosing_types: enclosing_types.as_slice(),
     };
     let record = FieldType::from(parent.clone());
     let parent = ParentType {
         type_: record.reference(),
         type_source: None,
+        enum_layers: &[],
     };
     reader_selection_set(db, client, scope, parent, selection_set.item.reference()).map(Some)
 }
@@ -512,12 +524,12 @@ fn reader_item<TProfile: CompilationProfile>(
                 db,
                 client,
                 scope,
-                ParentType {
-                    type_: payload.reference(),
-                    type_source: TypeSource::Payload(name).wrap_some(),
-                },
+                payload.parent(TypeSource::Payload(name).wrap_some()),
                 nested.item.reference(),
             )?;
+            let removed_layers = payload.removed_layers.as_slice();
+            let body = ReaderBody::Fields(selection_set);
+            let selection_set = inside_removed_layers(db, client, removed_layers, body)?;
             ReaderSelectionItem::Variant(ReaderVariant {
                 entity,
                 variant: name,
@@ -532,6 +544,12 @@ fn reader_item<TProfile: CompilationProfile>(
                 .selection_set
                 .as_ref()
                 .map_err(|()| unparsed_selection(scope.owner))?;
+            let types_in_front = block.types_in_front.iter();
+            let enclosing_types = types_inside_block(types_in_front, scope.enclosing_types);
+            let scope = Scope {
+                enclosing_types: enclosing_types.as_slice(),
+                ..scope
+            };
             reader_selection_set(db, client, scope, parent, set.item.reference())
                 .map(ReaderSelectionItem::SelectionSet)
         }
@@ -603,15 +621,46 @@ fn reader_body<TProfile: CompilationProfile>(
             let nested = arm.item.body.as_ref().map_err(|()| invalid())?;
             let (_, payload) =
                 resolve_variant(db, client, target, name, &mut |_| {}).ok_or_else(invalid)?;
-            let payload = ParentType {
-                type_: payload.reference(),
-                type_source: TypeSource::Payload(name).wrap_some(),
-            };
-            reader_body(db, client, scope, payload, nested.item.reference())
-                .map(|nested| (name, nested))
+            let parent = payload.parent(TypeSource::Payload(name).wrap_some());
+            let body = reader_body(db, client, scope, parent, nested.item.reference())?;
+            let removed_layers = payload.removed_layers.as_slice();
+            let body = inside_removed_layers(db, client, removed_layers, body)?;
+            (name, ReaderArm::Body(body)).wrap_ok()
         })
         .collect::<DiagnosticResult<_>>()?;
     ReaderBody::Match(ReaderMatch { entity, arms }).wrap_ok()
+}
+
+fn inside_removed_layers<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    removed_layers: &[EntityType<FieldType>],
+    body: NestedSelectionSet<VariableName>,
+) -> DiagnosticResult<NestedSelectionSet<VariableName>> {
+    removed_layers.iter().rev().try_fold(body, |body, layer| {
+        let entity = layer.name();
+        let Some(Ok(iso_value_check::ConstructorShape::Enum(variants))) =
+            entity_body(db, client, entity)
+        else {
+            return invalid_type().wrap_err();
+        };
+        let arms = variants
+            .parsed()
+            .keys()
+            .copied()
+            .map(|name| {
+                let arm = if payload_is_type_parameter(db, client, entity, name) {
+                    ReaderArm::Body(body.clone())
+                } else {
+                    ReaderArm::WholePayload(
+                        variant_payload(db, client, layer, name).map_err(|()| invalid_type())?,
+                    )
+                };
+                (name, arm).wrap_ok()
+            })
+            .collect::<DiagnosticResult<_>>()?;
+        ReaderBody::Match(ReaderMatch { entity, arms }).wrap_ok()
+    })
 }
 
 pub(crate) fn loaded_alias() -> SelectionName {
@@ -641,6 +690,7 @@ pub(crate) fn reader_loadable<TProfile: CompilationProfile>(
         .collect::<IndexSet<_>>();
     let scope = Scope {
         type_parameters: type_parameters.as_slice(),
+        enclosing_types: &[],
         ..scope
     };
     let declarations = loadable
@@ -693,10 +743,12 @@ fn variables_in_item(
     item: &ReaderSelectionItem<VariableName>,
 ) -> Box<dyn Iterator<Item = VariableName> + '_> {
     match item {
-        ReaderSelectionItem::SelectionSet(set)
-        | ReaderSelectionItem::Variant(ReaderVariant {
-            selection_set: set, ..
-        }) => set.0.values().flat_map(variables_in_item).boxed(),
+        ReaderSelectionItem::SelectionSet(set) => {
+            set.0.values().flat_map(variables_in_item).boxed()
+        }
+        ReaderSelectionItem::Variant(variant) => {
+            variables_in_body(variant.selection_set.reference())
+        }
         ReaderSelectionItem::Loadable(loadable) => loadable
             .captured
             .iter()
@@ -724,7 +776,14 @@ fn variables_in_body(
 ) -> Box<dyn Iterator<Item = VariableName> + '_> {
     match body {
         ReaderBody::Fields(fields) => fields.0.values().flat_map(variables_in_item).boxed(),
-        ReaderBody::Match(matched) => matched.arms.values().flat_map(variables_in_body).boxed(),
+        ReaderBody::Match(matched) => matched
+            .arms
+            .values()
+            .flat_map(|arm| match arm {
+                ReaderArm::WholePayload(_) => std::iter::empty().boxed(),
+                ReaderArm::Body(body) => variables_in_body(body),
+            })
+            .boxed(),
     }
 }
 
@@ -792,17 +851,18 @@ fn reader_selection<TProfile: CompilationProfile>(
         (Some(record), None) => SelectedTarget::WholeRecord(record),
         (Some(record), Some(nested)) => {
             let nested = nested.as_ref().map_err(|()| unchecked())?;
-            let target = ParentType {
-                type_: record.reference(),
-                type_source: TypeSource::Field(selection.name.item.0).wrap_some(),
-            };
-            SelectedTarget::Body(reader_body(
+            let target = target_at_selection(
                 db,
                 client,
-                scope,
-                target,
-                nested.item.reference(),
-            )?)
+                field,
+                record.reference(),
+                scope.enclosing_types,
+                selection.entries.as_slice(),
+            );
+            let parent = target.parent(TypeSource::Field(selection.name.item.0).wrap_some());
+            let body = reader_body(db, client, scope, parent, nested.item.reference())?;
+            let removed_layers = target.removed_layers.as_slice();
+            SelectedTarget::Body(inside_removed_layers(db, client, removed_layers, body)?)
         }
     };
     ReaderSelection {

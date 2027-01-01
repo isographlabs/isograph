@@ -3,7 +3,7 @@
 export const Page = iso(`
   field Root.Page => {
     count
-    loadPet: fn(id: String) => {
+    loadPet: fn(id: String) => Cell* {
       count
       match pet(id) {
         Pending => {}

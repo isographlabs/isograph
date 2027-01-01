@@ -241,6 +241,18 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
       nested: getRecordPlan5,
     },
     {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'presidentsConnection' as SelectionName,
+          valueIndex: 1 as ValueIndex,
+        },
+      ],
+    },
+    {
       kind: 'ConstructDisposableOpaqueField',
       field: log,
       selfKey: null,
@@ -260,7 +272,7 @@ const getRecordPlan2 = (): NestedPlan => (recordPlan2 ??= {
     readFields([
       {
         alias: 'value' as SelectionName,
-        valueIndex: 1 as ValueIndex,
+        valueIndex: 2 as ValueIndex,
       },
     ]),
   ],

@@ -41,11 +41,12 @@ export type Root__TimelinePage__param = {
     readonly firstPage: ReturnType<
       typeof Root__presidentsConnection__read<Type1 | Type2__Term>
     >;
-    readonly loadMoreTerms: (
-      after: Option<Cursor>,
-    ) => ItemCleanupPair<
-      ReturnType<typeof Root__presidentsConnection__read<Type1 | Type2__Term>>
-    >;
+    readonly loadMoreTerms: (after: Option<Cursor>) => ItemCleanupPair<{
+      /** The terms after the cursor. None starts with Washington. */
+      readonly presidentsConnection: ReturnType<
+        typeof Root__presidentsConnection__read<Type1 | Type2__Term>
+      >;
+    }>;
   };
   readonly parameters: Root__TimelinePage__parameters;
   readonly self: null;

@@ -2,7 +2,7 @@
 // types, and a type that only `pets.graphql` has. `Pet` implements `Node` in an
 // extension, so the call of `load` sends a query.
 export const Page = iso(`
-  field Root.Page => {
+  field Root.Page => Cell* {
     version
     match pet {
       Pending => {}

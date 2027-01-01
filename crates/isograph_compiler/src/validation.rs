@@ -52,9 +52,11 @@ use crate::declaration_index::{
     definitions_of_entity, entity_names_ignoring_case, field_names_ignoring_case,
 };
 use crate::directive_set::provided_directive_of;
+use crate::enclosing_types::{types_inside_block, types_of_block};
 use crate::entity_definition::{
     EntityDefinitionId, InFrontOfSelectionSet, declared_type, in_front_of_selection_set,
 };
+use crate::entry_layers::{TargetAtSelection, target_at_selection};
 use crate::field_declaration::{
     argument_definitions, field_header_check, field_literal, span_of_parameter,
 };
@@ -302,10 +304,12 @@ fn loadable_errors<TProfile: CompilationProfile>(
             type_parameters: Slice::new(),
             variables: &[],
             enclosing_sets: EnclosingSets::EachIsClosed,
+            enclosing_types: &[],
         },
         ParentType {
             type_: FieldType::from(root_type()).reference(),
             type_source: None,
+            enum_layers: &[],
         },
         declaration,
         Surroundings {
@@ -421,6 +425,7 @@ fn validate_loadable<TProfile: CompilationProfile>(
     });
     let scope = Scope {
         type_parameters: type_parameters.as_slice(),
+        enclosing_types: &[],
         ..scope
     };
     let list = loadable.variable_definitions.as_ref().ok();
@@ -860,11 +865,13 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             parameters.as_slice(),
             parsed_variables(variables),
         );
+        let enclosing_types = types_of_block(declaration.types_in_front.iter()).collect::<Vec<_>>();
         let scope = Scope {
             owner,
             variables: variables.as_slice(),
             type_parameters: parameters.as_slice(),
             enclosing_sets: EnclosingSets::EachIsClosed,
+            enclosing_types: enclosing_types.as_slice(),
         };
         check_names_in_set(db, literal, selection_set.item.reference(), &mut |error| {
             problems.push(error);
@@ -876,6 +883,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
             ParentType {
                 type_: record.reference(),
                 type_source: None,
+                enum_layers: &[],
             },
             text,
             selection_set.item.reference(),
@@ -1118,6 +1126,12 @@ fn validate_item<TProfile: CompilationProfile>(
         }
         SelectionItem::Block(block) => {
             if let Ok(set) = block.selection_set.as_ref() {
+                let types_in_front = block.types_in_front.iter();
+                let enclosing_types = types_inside_block(types_in_front, scope.enclosing_types);
+                let scope = Scope {
+                    enclosing_types: enclosing_types.as_slice(),
+                    ..scope
+                };
                 let set = set.item.reference();
                 validate_selection_set(db, literal, scope, parent, text, set, report);
             }
@@ -1141,10 +1155,7 @@ fn validate_item<TProfile: CompilationProfile>(
                 db,
                 literal,
                 scope,
-                ParentType {
-                    type_: payload.reference(),
-                    type_source: TypeSource::Payload(name.item.0).wrap_some(),
-                },
+                payload.parent(TypeSource::Payload(name.item.0).wrap_some()),
                 text,
                 nested.item.reference(),
                 report,
@@ -1220,14 +1231,21 @@ fn validate_selection<TProfile: CompilationProfile>(
                 ..Diagnostic::new(SELECTION_ON_OPAQUE_TYPE, LiteralSpan(nested.location))
             }),
             Some(target) => {
+                let target = target_at_selection(
+                    db,
+                    client,
+                    field,
+                    target.reference(),
+                    scope.enclosing_types,
+                    selection.entries.as_slice(),
+                );
                 validate_body(
                     db,
                     literal,
                     scope,
-                    selection.name.map(|name| ParentType {
-                        type_: target.reference(),
-                        type_source: TypeSource::Field(name.0).wrap_some(),
-                    }),
+                    selection
+                        .name
+                        .map(|name| target.parent(TypeSource::Field(name.0).wrap_some())),
                     surroundings.text,
                     nested,
                     report,
@@ -1267,7 +1285,9 @@ fn validate_body<TProfile: CompilationProfile>(
     items_that_parsed(arms.0.reference()).for_each(|arm| {
         let pattern = arm.item.pattern.reference();
         let (payload, type_source) = match pattern.item.reference() {
-            ArmPattern::Wildcard(_) => (wildcard_payload(), None),
+            ArmPattern::Wildcard(_) => {
+                (TargetAtSelection::new(wildcard_payload(), Vec::new()), None)
+            }
             ArmPattern::Variant(name) => {
                 let Some((_, payload)) =
                     resolve_variant(db, literal.client, parent.item, name.0, &mut |message| {
@@ -1286,11 +1306,7 @@ fn validate_body<TProfile: CompilationProfile>(
             db,
             literal,
             scope,
-            ParentType {
-                type_: payload.reference(),
-                type_source,
-            }
-            .with_span(pattern.location),
+            payload.parent(type_source).with_span(pattern.location),
             text,
             nested,
             report,

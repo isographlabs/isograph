@@ -31,23 +31,22 @@ export const TimelinePage = iso(`
         }
       }
     }
-    loadMoreTerms: fn(after: Option<Cursor>) => match presidentsConnection(
-      pageSize
-      after
-    ) {
-      Pending => {}
-      Ready => match {
-        Err => {}
-        Ok => {
-          edges {
-            node {
-              id
-              TimelineRow
+    loadMoreTerms: fn(after: Option<Cursor>) => Cell* {
+      match presidentsConnection(pageSize, after) {
+        Pending => {}
+        Ready => match {
+          Err => {}
+          Ok => {
+            edges {
+              node {
+                id
+                TimelineRow
+              }
             }
-          }
-          pageInfo {
-            hasNextPage
-            endCursor
+            pageInfo {
+              hasNextPage
+              endCursor
+            }
           }
         }
       }
@@ -70,7 +69,10 @@ export const TimelinePage = iso(`
   function TermList({ firstPage, onSelect }: TermListProps) {
     const { loadMoreTerms } = data;
     const loadPage = useCallback(
-      (_first: number, after: Option<Cursor>) => loadMoreTerms(after),
+      (_first: number, after: Option<Cursor>) => {
+        const [page, cleanup] = loadMoreTerms(after);
+        return [page.presidentsConnection, cleanup] as const;
+      },
       [loadMoreTerms],
     );
     const { results, latest } = useConnectionSpecPagination(

@@ -2,7 +2,7 @@
 // same friends. The queries of the other two have the `name` again, because
 // they select other fields or other friends.
 export const Page = iso(`
-  field Root.Page => {
+  field Root.Page => Cell* {
     match pet("1") {
       Pending => {}
       Ready => match {

@@ -627,7 +627,7 @@ fn a_cell_at_the_outside_of_a_target_is_in_the_constructed_field() {
             export const name = iso(`field Pet.name`)(() => null);
             export const favoritePet = iso(`field Root.favoritePet to Cell<Pet>`)(() => null);
             export const weight = iso(`field Kennel.weight to Option<Cell<Number>>`)(() => null);
-            export const HomePage = iso(`field Root.HomePage => { favoritePet { name } }`)(() => null);
+            export const HomePage = iso(`field Root.HomePage => Cell* { favoritePet { name } }`)(() => null);
             export const page = iso(`fn() => HomePage`);
         ",
     )]);
@@ -1057,6 +1057,148 @@ fn a_unit_variant_dispatches_by_qualified_tag_and_has_a_nullable_empty_reader() 
     ));
     assert!(
         params.contains("readonlyhidden:Record<PropertyKey,never>|null"),
+        "{params}"
+    );
+}
+
+#[test]
+fn braces_inside_removed_layers_are_in_a_match_on_each_layer() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+        export const Pet = iso(`entity Pet`)<null>();
+        export const name = iso(`field Pet.name to Cell<Async<Result<String>>>`)(get);
+        export const pet = iso(`field Root.pet(id: String) to Cell<Async<Result<Option<Pet>>>>`)(get);
+        export const page = iso(`field Root.page(id: String) => Cell* Async* Result* Option* { pet(id) { name } }`)(read);
+        iso(`fn(id: String) => page(id)`);
+        ",
+    )]);
+    let params = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "entities/Root/fields/page/param_type.ts",
+    ));
+    let type_of_pet = without_whitespace(
+        "readonly pet: ReturnType<
+            typeof Root__pet__read<
+                {
+                    readonly kind: 'Async.Pending';
+                    readonly value: null;
+                } | {
+                    readonly kind: 'Async.Ready';
+                    readonly value: {
+                        readonly kind: 'Result.Err';
+                        readonly value: null;
+                    } | {
+                        readonly kind: 'Result.Ok';
+                        readonly value: {
+                            readonly kind: 'Option.None';
+                            readonly value: null;
+                        } | {
+                            readonly kind: 'Option.Some';
+                            readonly value: {
+                                readonly name: ReturnType<typeof Pet__name__read<Async<Result<string>>>>;
+                            };
+                        };
+                    };
+                }
+            >
+        >;",
+    );
+    assert!(params.contains(type_of_pet.as_str()), "{params}");
+    let plan = plan_of_loadable(artifacts.as_slice(), "fn(id: String) => page(id)");
+    let pending =
+        "field:selectVariant('Async.Pending'),selfKey:null,args:[],data:null,nested:wholeRecord";
+    assert!(without_whitespace(plan).contains(pending), "{plan}");
+}
+
+#[test]
+fn the_body_of_a_when_is_inside_the_layers_that_a_type_in_front_removes() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+        iso(`struct Chart { weight: Number }`);
+        export const chart = iso(`field Root.chart to Cell<Async<Result<Chart>>>`)(get);
+        export const page = iso(`field Root.page => Cell* Result* { chart { when Ready { weight } } }`)(read);
+        ",
+    )]);
+    let params = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "entities/Root/fields/page/param_type.ts",
+    ));
+    let type_of_chart = without_whitespace(
+        "readonly chart: ReturnType<
+            typeof Root__chart__read<{
+                readonly Ready: {
+                    readonly kind: 'Result.Err';
+                    readonly value: null;
+                } | {
+                    readonly kind: 'Result.Ok';
+                    readonly value: {
+                        readonly weight: number;
+                    };
+                } | null;
+            }>
+        >;",
+    );
+    assert!(params.contains(type_of_chart.as_str()), "{params}");
+}
+
+#[test]
+fn a_field_in_braces_on_a_layer_that_stays_is_on_the_type_of_the_value() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+        iso(`struct Chart { weight: Number }`);
+        export const chart = iso(`field Root.chart to Cell<Async<Result<Chart>>>`)(get);
+        export const unwrap = iso(`field<T> Async<T>.unwrap to T`)(get);
+        export const look = iso(`field<T> T.look to T`)(get);
+        export const page = iso(`field Root.page => Cell* Result* { chart {
+          whole: unwrap
+          unwrap { weight }
+          look
+          ready: look { when Ready { weight } }
+        } }`)(read);
+        ",
+    )]);
+    let params = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "entities/Root/fields/page/param_type.ts",
+    ));
+    let types = without_whitespace(
+        "type Type0__Chart = Async<Result<Chart>>;
+        type Type1 = { readonly kind: 'Result.Err'; readonly value: null; };
+        type Type2 = { readonly kind: 'Result.Ok'; readonly value: { readonly weight: number; }; };
+        export type Root__page__param = {
+            readonly data: {
+                readonly chart: ReturnType<typeof Root__chart__read<{
+                    readonly look: ReturnType<typeof every_type__look__read<Type0__Chart, Type0__Chart>>;
+                    readonly ready: ReturnType<typeof every_type__look__read<Type0__Chart, { readonly Ready: Type1 | Type2 | null; }>>;
+                    readonly unwrap: ReturnType<typeof Async__unwrap__read<Result<Chart>, Type1 | Type2>>;
+                    readonly whole: ReturnType<typeof Async__unwrap__read<Result<Chart>, Result<Chart>>>;
+                }>>;
+            };",
+    );
+    assert!(params.contains(types.as_str()), "{params}");
+}
+
+#[test]
+fn a_cell_in_a_type_argument_is_in_the_type_of_a_selection_without_braces() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+        iso(`struct Chart { weight: Number }`);
+        iso(`struct Box<T> { item: T }`);
+        export const first = iso(`field<T> Box<T>.first to T`)(get);
+        export const box = iso(`field Root.box to Box<Cell<Chart>>`)(get);
+        export const page = iso(`field Root.page => { box { first } }`)(read);
+        ",
+    )]);
+    let params = without_whitespace(text_at(
+        artifacts.as_slice(),
+        "entities/Root/fields/page/param_type.ts",
+    ));
+    assert!(
+        params.contains("Box__first__read<ReadonlyCell<Chart>,ReadonlyCell<Chart>>"),
         "{params}"
     );
 }

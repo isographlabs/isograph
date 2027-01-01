@@ -235,15 +235,16 @@ impl FieldType {
         }
     }
 
-    /// The type inside the `Cell` layers at the outside, such as
-    /// `Option<Cell<Pet>>` for `Cell<Cell<Option<Cell<Pet>>>>`.
-    pub fn inside_cells(&self) -> &Self {
-        match self {
-            Self::Entity(entity) if entity.name == *CELL => {
-                entity.arguments.first().map_or(self, Self::inside_cells)
-            }
-            Self::Entity(_) | Self::Parameter(_) | Self::Opaque(_) => self,
-        }
+    /// The type inside `count` layers, such as `Result<Pet>` for 2 and
+    /// `Cell<Async<Result<Pet>>>`.
+    pub fn inside_layers(&self, count: usize) -> Option<&Self> {
+        (0..count).try_fold(self, |type_, _| match type_ {
+            Self::Entity(entity) => match entity.arguments() {
+                [inner] => inner.wrap_some(),
+                _ => None,
+            },
+            Self::Parameter(_) | Self::Opaque(_) => None,
+        })
     }
 
     /// The number of `Cell` layers at the outside, which is 2 for

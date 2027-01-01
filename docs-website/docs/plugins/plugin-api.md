@@ -2312,9 +2312,10 @@ pub fn field_type<TProfile: CompilationProfile>(
     field: SelectableKey,
 ) -> DiagnosticResult<FieldType>
 
-/// The record that a selection set on `field` reads. `None` when the type of the
-/// field is `_`. `Some(Err(_))` when the type has an error, and when no definition
-/// has this key. For a member of the type `Array<X>` this is `X`.
+/// The record that a selection set on `field` reads if no type in front removes
+/// a layer. `None` when the type of the field is `_`. `Some(Err(_))` when the
+/// type has an error, and when no definition has this key. For a member of the
+/// type `Array<X>` this is `X`.
 #[memo]
 pub fn field_target<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
