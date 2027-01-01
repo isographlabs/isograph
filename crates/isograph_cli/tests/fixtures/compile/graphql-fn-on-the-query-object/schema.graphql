@@ -1,0 +1,14 @@
+interface Node {
+  id: ID!
+}
+
+type Query implements Node {
+  id: ID!
+  node(id: ID!): Node
+  version: String!
+}
+
+type User implements Node {
+  id: ID!
+  name: String!
+}

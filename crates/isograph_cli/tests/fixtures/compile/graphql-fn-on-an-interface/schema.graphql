@@ -1,0 +1,24 @@
+interface Node {
+  id: ID!
+}
+
+interface Actor {
+  login: String!
+}
+
+type Query implements Node {
+  id: ID!
+  node(id: ID!): Node
+  viewer: Actor!
+}
+
+type User implements Node & Actor {
+  id: ID!
+  login: String!
+  name: String
+}
+
+type Bot implements Node & Actor {
+  id: ID!
+  login: String!
+}

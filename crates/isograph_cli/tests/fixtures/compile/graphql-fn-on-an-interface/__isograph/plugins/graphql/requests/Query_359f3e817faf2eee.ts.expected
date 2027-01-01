@@ -1,0 +1,14 @@
+import { sendRequest } from '../fetch';
+import type { FieldName, TypeName } from '../store';
+
+export const request = sendRequest({ text: "query { viewer { __typename ... on Bot { Bot__id: id } ... on User { User__id: id } } }", normalizationAst: [
+  { kind: 'Linked', fieldName: 'viewer' as FieldName, arguments: [], listDepth: 0, concreteType: null, abstractType: { name: 'Actor' as TypeName, possibleTypes: ['Bot' as TypeName, 'User' as TypeName] }, selections: [
+    { kind: 'Scalar', fieldName: '__typename' as FieldName, arguments: [] },
+    { kind: 'InlineFragment', type: 'Bot' as TypeName, selections: [
+      { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    ] },
+    { kind: 'InlineFragment', type: 'User' as TypeName, selections: [
+      { kind: 'Scalar', fieldName: 'id' as FieldName, arguments: [] },
+    ] },
+  ] },
+], conversions: [] }, 'Query' as TypeName, null);

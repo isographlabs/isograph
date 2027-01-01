@@ -1,0 +1,145 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+{
+  viewer {
+    __typename
+    ... on Bot {
+      Bot__id: id
+    }
+    ... on User {
+      User__id: id
+    }
+  }
+}
+Variables: {}
+Response: { data: { viewer: { __typename: 'User', User__id: '1' } } }
+
+Request 2:
+query ($id: ID!) {
+  node____id___v_id: node(id: $id) {
+    ... on Actor {
+      __typename
+      login
+      ... on Bot {
+        Bot__id: id
+      }
+      ... on User {
+        User__id: id
+        User__name: name
+      }
+    }
+  }
+}
+Variables: { id: '1' }
+Response: {
+  data: {
+    node____id___v_id: { __typename: 'User', login: 'a', User__id: '1', User__name: null }
+  }
+}
+
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        viewer: { __link: '1', __typename: 'User' },
+        'node____id___"1"': { __link: '1', __typename: 'User' }
+      }
+    },
+    User: { '1': { __typename: 'User', id: '1', login: 'a', name: null } }
+  },
+  subscriptions: []
+}
+
+Page: {
+  viewer: {
+    load: {
+      requests: [ 2 ],
+      value: {
+        User: { name: { kind: 'Option.None', value: null } },
+        login: 'a'
+      }
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call
+
+
+# fn() => NodePage
+
+Arguments: []
+
+## The first call
+
+Request 1:
+query ($v0: ID!) {
+  node____id___v_v0: node(id: $v0) {
+    __typename
+    id
+  }
+}
+Variables: { v0: '1' }
+Response: { data: { node____id___v_v0: { __typename: 'User', id: '1' } } }
+
+Request 2:
+query ($id: ID!) {
+  node____id___v_id: node(id: $id) {
+    ... on Node {
+      __typename
+      id
+      ... on User {
+        User__name: name
+      }
+    }
+  }
+}
+Variables: { id: '1' }
+Response: {
+  data: {
+    node____id___v_id: { __typename: 'User', id: '1', User__name: null }
+  }
+}
+
+Store: {
+  data: {
+    Query: {
+      __ROOT: { 'node____id___"1"': { __link: '1', __typename: 'User' } }
+    },
+    User: { '1': { __typename: 'User', id: '1', name: null } }
+  },
+  subscriptions: []
+}
+
+Page: {
+  node: {
+    Some: {
+      load: {
+        requests: [ 2 ],
+        value: { User: { name: { kind: 'Option.None', value: null } } }
+      }
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

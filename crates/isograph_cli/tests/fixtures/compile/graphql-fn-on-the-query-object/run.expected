@@ -1,0 +1,101 @@
+# fn() => Page
+
+Arguments: []
+
+## The first call
+
+Request 1:
+query ($v0: ID!, $v1: ID!) {
+  node____id___v_v0: node(id: $v0) {
+    __typename
+    id
+  }
+  node____id___v_v1: node(id: $v1) {
+    __typename
+    id
+  }
+}
+Variables: { v0: '2', v1: '1' }
+Response: {
+  data: {
+    node____id___v_v0: { __typename: 'Query', id: '2' },
+    node____id___v_v1: { __typename: 'User', id: '1' }
+  }
+}
+
+Request 2:
+{
+  version
+}
+Variables: {}
+Response: { data: { version: '1.0' } }
+
+Request 3:
+query ($id: ID!) {
+  node____id___v_id: node(id: $id) {
+    ... on Node {
+      __typename
+      id
+      ... on User {
+        User__name: name
+      }
+    }
+  }
+  version
+}
+Variables: { id: '1' }
+Response: {
+  data: {
+    node____id___v_id: { __typename: 'User', id: '1', User__name: 'A. B.' },
+    version: '1.0'
+  }
+}
+
+Store: {
+  data: {
+    Query: {
+      __ROOT: {
+        __typename: 'Query',
+        id: '2',
+        'node____id___"2"': { __link: '__ROOT', __typename: 'Query' },
+        'node____id___"1"': { __link: '1', __typename: 'User' },
+        version: '1.0'
+      }
+    },
+    User: { '1': { __typename: 'User', id: '1', name: 'A. B.' } }
+  },
+  subscriptions: []
+}
+
+Page: {
+  query: {
+    Some: {
+      Loader: {
+        load: {
+          requests: [ 2 ],
+          value: { Query: { version: '1.0' }, User: null }
+        }
+      }
+    }
+  },
+  user: {
+    Some: {
+      Loader: {
+        load: {
+          requests: [ 3 ],
+          value: { Query: null, User: { name: 'A. B.' } }
+        }
+      }
+    }
+  }
+}
+
+## The second call
+
+Requests: as in the first call
+
+Page before the response: as after the first call
+
+Store: as after the first call
+
+Page: as after the first call

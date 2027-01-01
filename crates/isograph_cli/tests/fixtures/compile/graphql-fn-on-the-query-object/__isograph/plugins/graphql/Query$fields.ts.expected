@@ -1,0 +1,10 @@
+import * as input from './input';
+import * as read from './read';
+import type { ArgumentName, FieldName, TypeName } from './store';
+
+export const Query$id = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ /* @__PURE__ */ read.object('Query' as TypeName), 'id' as FieldName, [], read.value<string>);
+export const Query$node = /* @__PURE__ */ read.readLinks(/* @__PURE__ */ /* @__PURE__ */ read.object('Query' as TypeName), 'node' as FieldName, [['id' as ArgumentName, input.value]], /* @__PURE__ */ read.option(/* @__PURE__ */ read.variant<import('../../types').Node>([
+  ['Query' as TypeName, 'Node.Query', read.dataId],
+  ['User' as TypeName, 'Node.User', read.record<import('../../types').User>],
+])), read.item);
+export const Query$version = /* @__PURE__ */ read.readScalar(/* @__PURE__ */ /* @__PURE__ */ read.object('Query' as TypeName), 'version' as FieldName, [], read.value<string>);
