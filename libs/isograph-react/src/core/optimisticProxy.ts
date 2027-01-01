@@ -437,10 +437,7 @@ export function revertOptimisticStoreLayerAndMaybeReplace(
       mergeDataLayer(oldMergedData, childNode.data);
       childNode = childNode.childStoreLayer;
     }
-    mergeDataLayer(
-      newMergedData,
-      structuredClone(networkResponseStoreLayer.data),
-    );
+    mergeDataLayer(newMergedData, networkResponseStoreLayer.data);
     setChildOfNode(environment, networkResponseStoreLayer, childNode);
     optimisticNode.childStoreLayer = networkResponseStoreLayer;
   }

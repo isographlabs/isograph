@@ -12,6 +12,7 @@ import {
 } from '../core/IsographEnvironment';
 import {
   addNetworkResponseStoreLayer as addNetworkResponseStoreLayerInner,
+  addOptimisticNetworkResponseStoreLayer,
   addOptimisticUpdaterStoreLayer as addOptimisticStoreLayerInner,
   addStartUpdateStoreLayer as addStartUpdateStoreLayerInner,
   getOrInsertRecord,
@@ -113,6 +114,30 @@ describe('optimisticLayer', () => {
 
   describe('replaceOptimisticStoreLayerWithNetworkResponseStoreLayer', () => {
     describe('subscriptions', () => {
+      test.each([
+        { kind: 'function', value: () => 3 },
+        { kind: 'object', value: { count: 3 } },
+      ])('preserves an unchanged opaque $kind', ({ value }) => {
+        const overlay = addOptimisticNetworkResponseStoreLayer(
+          environment.store,
+        );
+        environment.store = overlay;
+        getOrInsertRecord(overlay.data, ROOT)[COUNTER] = value;
+
+        revertOptimisticStoreLayerAndMaybeReplace(
+          environment,
+          overlay,
+          (layer) => {
+            getOrInsertRecord(layer.data, ROOT)[COUNTER] = value;
+          },
+        );
+
+        expect(getStoreRecordProxy(environment.store, ROOT)?.[COUNTER]).toBe(
+          value,
+        );
+        expect(callSubscriptions).toHaveBeenCalledWith(environment, NO_CHANGES);
+      });
+
       test('calls if network response differs', () => {
         const revert = addOptimisticStoreLayer(environment, () => 1);
 
