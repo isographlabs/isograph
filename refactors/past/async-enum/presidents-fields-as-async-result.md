@@ -1,6 +1,6 @@
 # The presidents and terms of the presidents demo are `Async<Result<…>>`
 
-This PR gives the fields of the presidents demo that load a president or a term a type with `Async<Result<…>>`, and it rewrites the components that read them. [async-enum-prs.md](../../pending/async-enum/async-enum-prs.md) says how a field whose record changes gives its reader a cell.
+This PR gives the fields of the presidents demo that load a president or a term a type with `Async<Result<…>>`, and it rewrites the components that read them. [async-enum-prs.md](./async-enum-prs.md) says how a field whose record changes gives its reader a cell.
 
 ## The fields
 

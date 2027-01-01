@@ -1,6 +1,6 @@
 # Each GraphQL field is `Async<Result<…>>`
 
-This PR makes the GraphQL plugin declare the type `Async<Result<T>>` for every field of a schema that is not a list of objects, and it rewrites the pets demo so that each selection set handles these enums with `match`. [async-enum-prs.md](../../pending/async-enum/async-enum-prs.md) says how a field whose record changes gives its reader a cell.
+This PR makes the GraphQL plugin declare the type `Async<Result<T>>` for every field of a schema that is not a list of objects, and it rewrites the pets demo so that each selection set handles these enums with `match`. [async-enum-prs.md](./async-enum-prs.md) says how a field whose record changes gives its reader a cell.
 
 ## The declared types
 

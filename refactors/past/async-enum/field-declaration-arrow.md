@@ -1,6 +1,6 @@
 # A field declaration has `=>` before its selection set
 
-This PR puts `=>` between the head of a field declaration and its selection set, on every field that has a selection set. It is the first PR in [async-enum-prs.md](../../pending/async-enum/async-enum-prs.md). It changes the iso syntax.
+This PR puts `=>` between the head of a field declaration and its selection set, on every field that has a selection set. It is the first PR in [async-enum-prs.md](./async-enum-prs.md). It changes the iso syntax.
 
 ## The syntax
 

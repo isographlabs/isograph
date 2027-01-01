@@ -74,7 +74,7 @@ After these commands and the ones of change 7, `git status` shows no file that t
 
 ## Depends on
 
-- PR 4 of [async-enum-prs.md](./async-enum-prs.md), "Each GraphQL field is an `Async<Result<…>>`". It is on `i2` as commit 11962750b3, and `store.ts` has `Async<Result<unknown>>` since then.
+- PR 4 of [async-enum-prs.md](../../past/async-enum/async-enum-prs.md), "Each GraphQL field is an `Async<Result<…>>`". It is on `i2` as commit 11962750b3, and `store.ts` has `Async<Result<unknown>>` since then.
 - No PR of the minimum in [enum-block-prs.md](./enum-block-prs.md) needs this PR. Only `fetch.ts` calls `write`, `writeError` and `clearError` (lines 86, 96, 125 and 153). `readField.ts` and `readLinks.ts` call `getUnsafe` and `subscribe` of the cell and nothing else.
 
 ## Approval
