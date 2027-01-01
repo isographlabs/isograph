@@ -21,9 +21,9 @@ import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/entities/Pe
 import { Pet$friends as Pet__friends__resolver } from '../../plugins/graphql/entities/Pet/fields/friends';
 import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
-import { request as $2$request } from '../../plugins/graphql/requests/Pet_8c63384eedda1ce0';
-import { request as $request } from '../../plugins/graphql/requests/Pet_b8b15c80526ca410';
-import { request } from '../../plugins/graphql/requests/Query_60db849cf7237a54';
+import { request as $2$request } from '../../plugins/graphql/requests/Pet_042eb91d80edfbb1';
+import { request as $request } from '../../plugins/graphql/requests/Pet_b158e62c516f8f6f';
+import { request } from '../../plugins/graphql/requests/Query_c4e4a537e048f195';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;

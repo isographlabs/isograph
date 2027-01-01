@@ -54,6 +54,14 @@ pub(crate) enum NonNullType {
     List(Box<GraphQLType>),
 }
 
+pub(crate) fn list_depth(type_: &GraphQLType) -> usize {
+    let (GraphQLType::Nullable(inner) | GraphQLType::NonNull(inner)) = type_;
+    match inner {
+        NonNullType::Named(_) => 0,
+        NonNullType::List(item) => 1 + list_depth(item),
+    }
+}
+
 impl From<&TypeAnnotation> for GraphQLType {
     fn from(type_: &TypeAnnotation) -> Self {
         match type_ {

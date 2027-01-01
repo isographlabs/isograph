@@ -24,10 +24,13 @@ type Selection = {
   readonly field: string;
   /** Each argument with the position of its value in the variables. */
   readonly args: ReadonlyArray<readonly [string, number]>;
-  readonly link: {
-    readonly type: string;
-    readonly selections: ReadonlyArray<Selection>;
-  } | null;
+  readonly link: Link | null;
+};
+
+type Link = {
+  readonly type: string;
+  readonly listDepth: number;
+  readonly selections: ReadonlyArray<Selection>;
 };
 
 type Input = {
@@ -40,9 +43,28 @@ type Input = {
   };
 };
 
-/** The items of a list, the one object of a link, or nothing for `null`. */
-const itemsOf = (value: unknown): ReadonlyArray<unknown> =>
-  [value].flat().filter((item) => item != null);
+function mapLinks(
+  value: unknown,
+  listDepth: number,
+  writeObject: (object: ResponseObject) => string,
+): unknown {
+  if (value == null) return null;
+  if (listDepth === 0) return writeObject(value as ResponseObject);
+  return (value as ReadonlyArray<unknown>).map((item) =>
+    mapLinks(item, listDepth - 1, writeObject),
+  );
+}
+
+function* itemsOf(value: unknown, listDepth: number): Iterable<string> {
+  if (value == null) return;
+  if (listDepth === 0) {
+    yield value as string;
+    return;
+  }
+  for (const item of value as ReadonlyArray<unknown>) {
+    yield* itemsOf(item, listDepth - 1);
+  }
+}
 
 /**
  * The function of the step that sends a request. It writes the response into
@@ -86,14 +108,12 @@ export const sendRequest =
           cell.write(value);
           continue;
         }
-        const objects = itemsOf(value) as ReadonlyArray<
-          ResponseObject & { readonly id: string }
-        >;
-        for (const object of objects) {
-          write(link.type, object.id, link.selections, object);
-        }
-        const ids = objects.map(({ id }) => id);
-        cell.write(Array.isArray(value) ? ids : (ids[0] ?? null));
+        const ids = mapLinks(value, link.listDepth, (object) => {
+          const id = object.id as string;
+          write(link.type, id, link.selections, object);
+          return id;
+        });
+        cell.write(ids);
       }
     }
 
@@ -110,13 +130,8 @@ export const sendRequest =
         if (result?.kind !== 'Result.Ok') {
           visit(cell);
         } else if (link != null) {
-          for (const id of itemsOf(result.value)) {
-            visitCellsWithoutValue(
-              link.type,
-              id as string,
-              link.selections,
-              visit,
-            );
+          for (const id of itemsOf(result.value, link.listDepth)) {
+            visitCellsWithoutValue(link.type, id, link.selections, visit);
           }
         }
       }

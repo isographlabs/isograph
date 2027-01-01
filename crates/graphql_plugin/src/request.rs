@@ -16,7 +16,7 @@ use serde::Serialize;
 use serde_json::json;
 use typescript_artifacts::TypeScriptArtifact;
 
-use crate::graphql_schema::{GraphQLType, is_node, query_type};
+use crate::graphql_schema::{GraphQLType, is_node, list_depth, query_type};
 use crate::{GraphQLConfig, defined_field, imports, input_conversion, linked_object};
 
 #[derive(Debug)]
@@ -58,6 +58,7 @@ struct SelectedField {
 #[derive(Debug)]
 struct LinkedSelections {
     object: EntityName,
+    list_depth: usize,
     selections: Selections,
 }
 
@@ -156,7 +157,11 @@ impl Selections {
                     "field": field.name,
                     "args": field.arguments,
                     "link": link.as_ref().map(|link| {
-                        json!({ "type": link.object, "selections": link.selections.written() })
+                        json!({
+                            "type": link.object,
+                            "listDepth": link.list_depth,
+                            "selections": link.selections.written(),
+                        })
                     }),
                 })
             })
@@ -340,6 +345,7 @@ impl<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>
             .or_insert_with(|| {
                 link.map(|object| LinkedSelections {
                     object,
+                    list_depth: list_depth(field.type_.reference()),
                     selections: Selections::default(),
                 })
             });
