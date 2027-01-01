@@ -35,13 +35,14 @@ A running daemon reloads its own config. A change to a config whose daemon faile
 
 ## PR order
 
-The first five PRs change the same proxy in sequence.
+The first six PRs change the same proxy in sequence.
 
 1. [Each connection keeps its own pending requests and diagnostics.](./multiple-configs/pr-server-connection.md)
 2. [A worker thread starts and connects to the daemon.](./multiple-configs/pr-connect-in-background.md)
-3. [The proxy warns when a replacement daemon advertises different capabilities.](./multiple-configs/pr-compare-capabilities.md)
-4. [The proxy gives each request to the editor a unique ID.](./multiple-configs/pr-proxy-refresh.md)
-5. [The proxy routes each document to its project.](./multiple-configs/pr-route-documents.md) The [decision about diagnostics for a shared file](./multiple-configs/pr-route-documents.md#decision-for-the-owner) is open.
+3. [The proxy reports a failed initialization before it sends any queued requests.](./multiple-configs/pr-failed-initialize.md)
+4. [The proxy warns when a replacement daemon advertises different capabilities.](./multiple-configs/pr-compare-capabilities.md)
+5. [The proxy gives each daemon request to the editor a unique ID.](./multiple-configs/pr-proxy-refresh.md)
+6. [The proxy routes each document to its project.](./multiple-configs/pr-route-documents.md) The [decision about diagnostics for a shared file](./multiple-configs/pr-route-documents.md#decision-for-the-owner) is open.
 
 After routing, these changes can land independently.
 
