@@ -48,7 +48,9 @@ fn editor_event(
 ) -> ProxyEvent;
 ```
 
-On `workspace/didChangeWatchedFiles`, the reader calls `config_for_document(uri, flag)` once for each open URI, with the same `--config` as on open. The reader posts the results as one event before it reads the next editor message. A hover sent immediately after the notification therefore goes to the new project. No server receives the notification.
+On `workspace/didChangeWatchedFiles`, the reader calls `config_for_document(uri, flag)` for each open URI and each reported config URI, with the same `--config` as on open. The reader posts the results as one event before it reads the next editor message. A hover sent immediately after the notification therefore goes to the new project. No server receives the notification.
+
+For each reported config, `folders` maps the config file's parent folder to the config that now applies there. The reader canonicalizes the folder itself because the file may have disappeared. If the folder is gone, the reader uses its absolute path. A failed lookup or a lookup without a config gives `None` in this map. The editor can report a deletion even when every file of that project is closed.
 
 In [lsp_proxy.rs](../../../crates/isograph_cli/src/lsp_proxy.rs), `handle` passes the event to `config_paths`.
 
@@ -63,15 +65,17 @@ pub(crate) enum ProxyEvent {
     ReconnectFailed(ReconnectFailedEvent),
 }
 
-pub(crate) struct ConfigPathsEvent(
-    pub BTreeMap<Uri, Result<Option<ConfigPath>, DiscoverError>>,
-);
+pub(crate) struct ConfigPathsEvent {
+    pub documents: BTreeMap<Uri, Result<Option<ConfigPath>, DiscoverError>>,
+    pub folders: BTreeMap<AbsolutePath, Option<ConfigPath>>,
+}
 
 fn config_paths(state: &mut ProxyState, event: ConfigPathsEvent) -> Vec<ProxyEffect>;
 ```
 
 - `config_paths` compares the result for each URI with `OpenDocument.config`. Two failed lookups keep the same fallback. A connected daemon whose canonical path stays the same reloads its own config.
-- For each change, `config_paths` saves the current `TextDocumentItem`, calls `close_document` for the old server and calls `open_document` with the saved item and the new result. These functions handle pending requests and diagnostics as on an editor close and open. After `shutdown` no document moves.
+- For each change, `config_paths` saves the current `TextDocumentItem` and calls `close_document` for the old server. After all closes, it checks the daemons whose own config folder is in `folders`. If the folder now selects a different config or none and no document still selects that daemon, the proxy calls [`disconnect`](./pr-route-documents.md#diagnostics). The proxy drops the old publications even for closed files, restores any diagnostics from the remaining projects and ignores late events from the old connection. A new nested config leaves the outer daemon connected.
+- The proxy calls `open_document` with each saved item and its new result. These functions handle pending requests and diagnostics as on an editor close and open. After `shutdown` no document moves.
 - Each server [arms its diagnostics timer on close and open](../../../crates/isograph_cli/src/adapter.rs#L326-L365). [When the timer fires](../../../crates/isograph_cli/src/state.rs#L322-L329), the server [requests fresh semantic tokens](../../../crates/isograph_cli/src/adapter.rs#L57-L80) if the editor supports the request. The proxy forwards these requests and generates no additional refresh.
 
 The [event model](../../../docs-website/docs/design-docs/event-model.md#outer) describes the registration and the reader's new event. The [editor guide](../../../docs-website/docs/workflow.md#editors) says when the editor picks up config changes and when a file needs to be reopened.
@@ -86,7 +90,7 @@ struct UserId(String)
 
 The editor asks for the definition of `String` and gets `null`. The test writes `isograph.config.json` beside the file with `{"source_files":["model.iso"]}` and sends a creation notification followed immediately by the same definition request. The answer points into `__isograph/sources/built_ins.iso`. The test removes the config and sends a deletion notification. The same request returns `null` again. The test restores the config so that `Daemon::drop` can stop the daemon.
 
-The test waits for each response by ID, answering any interleaved refresh requests by their own IDs. A refresh can come from either server. Tests of `handle` check that a client without dynamic registration gets no registration request and that a move sends no refresh from the proxy. The demo configs stay in place. The CLI test exercises the changes that need a new or deleted config.
+The test waits for each response by ID, answering any interleaved refresh requests by their own IDs. A refresh can come from either server. Tests of `handle` check that a client without dynamic registration gets no registration request and that a move sends no refresh from the proxy. With no document open in a nested project, deleting its config restores the outer project's cached diagnostic for a closed file. A late publication from the old connection has no effect. The demo configs stay in place.
 
 ## Checks
 
