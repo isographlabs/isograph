@@ -94,13 +94,19 @@ export function flatMapCell<T, U>(
 ): ReadonlyCell<U>;
 
 // libs/isograph-runtime/src/executionPlan.ts
-type Values = { readonly [index: ValueIndex]: ReadonlyCell<unknown> };
+type ConstructedRecord = {
+  readonly values: Values;
+  /** The entries of `values` that are cells. */
+  readonly cells: ReadonlySet<ValueIndex>;
+  readonly record: unknown;
+};
 
 type Reader = (constructedRecord: ConstructedRecord) => ReadonlyCell<unknown>;
 
 function selectionData(
   selectionSet: SelectionSet,
   values: Values,
+  cells: ReadonlySet<ValueIndex>,
 ): ReadonlyCell<SelectionData>;
 
 function constructLatest(
@@ -109,13 +115,13 @@ function constructLatest(
 ): ItemCleanupPair<ReadonlyCell<ConstructedRecord>>;
 ```
 
-1. Every entry of `values` is a cell.
-2. `selectionData` returns a cell and no longer an object. `getUnsafe` builds `{ alias: values[valueIndex].getUnsafe() }` and returns the same object until one of these values has changed. `subscribe` subscribes to each `values[valueIndex]` in the list and calls `onChange` with a new object when one of them changes. It is derived in the way of `mapCell` of the GraphQL plugin today ([store.ts](../../../crates/graphql_plugin/src/store.ts#L159-L177)): it holds no subscription until a caller subscribes.
-3. The `data` of a step is `selectionData(step.data, values)`. The constant cell around it goes away.
-4. A `ConstructOpaqueField` step appends a constant cell around what the function returned.
+1. An entry of `values` is a cell if a `ConstructField` step appended it, and a plain value if a `ConstructOpaqueField` step appended it. `runPlan` knows the kind of each step, and it adds the index of each cell to `cells`. A value that cannot change, such as a component, is never put into a cell.
+2. `selectionData` returns a cell and no longer an object. `getUnsafe` builds the object from `values[valueIndex].getUnsafe()` for an index in `cells` and from `values[valueIndex]` for any other, and returns the same object until one of the cells has changed. `subscribe` subscribes to the cells in the list and calls `onChange` with a new object when one of them changes. For a list without a cell, it returns a constant cell. It is derived in the way of `mapCell` of the GraphQL plugin today ([store.ts](../../../crates/graphql_plugin/src/store.ts#L159-L177)): it holds no subscription until a caller subscribes.
+3. The `data` of a step is `selectionData(step.data, values, cells)`. The constant cell around it goes away.
+4. A `ConstructOpaqueField` step appends what the function returned, as today.
 5. A `ConstructField` step calls the function and gets a cell of the field's record. It calls `constructLatest` with that cell and with `(record) => runPlan(nested.steps, …, record)`. For each `read` in `nested.selectionSets`, it appends `flatMapCell(constructed, read)`.
 6. `constructLatest` runs `constructRecord` on the current record and holds the result in a cell. It subscribes to `records` at once. For a later record, it runs `constructRecord` on the new record, sets its cell, and then runs the cleanup of the previous record. Its cleanup ends the subscription and cleans up the current record. This is `constructLatest` of the GraphQL plugin today, without `PromiseWrapper` ([store.ts](../../../crates/graphql_plugin/src/store.ts#L186-L207)).
-7. `readFields(selectionSet)` is `({ values }) => selectionData(selectionSet, values)`, and `readRecord` is `({ record }) => createConstantCell(record)`. Both return the same cell for the same constructed record.
+7. `readFields(selectionSet)` is `({ values, cells }) => selectionData(selectionSet, values, cells)`, and `readRecord` is `({ record }) => createConstantCell(record)`. Both return the same cell for the same constructed record.
 8. `flatMapCell(cell, f)` holds what the cell `f(cell.getUnsafe())` holds. It changes when that inner cell changes, and when `cell` changes.
 
 ## The example, step by step
@@ -125,7 +131,7 @@ function constructLatest(
 1. Step 0 calls the function of `Root.favoritePet` and gets the cell F, which holds the record of Makayla. `constructLatest` runs `petPlan` on that record:
    1. Step 0 calls the function of `Pet.name` and gets the cell N. Value 0 of this run holds what N holds.
    2. Step 1 does the same for `Pet.age` with the cell A. Value 1 holds what A holds.
-   3. Step 2 gets `data = selectionData([name: 0, age: 1], values)`. This is the `data` of `PetCard`, a cell of `{ name, age }`. The function returns the component, and value 2 is a constant cell around it.
+   3. Step 2 gets `data = selectionData([name: 0, age: 1], values)`. This is the `data` of `PetCard`, a cell of `{ name, age }`. The function returns the component, and value 2 is that component.
 2. The entry of `selectionSets` gives `selectionData([name: 0, PetCard: 2], values)` on this run, a cell P of `{ name, PetCard }`. Value 0 of the first plan is `flatMapCell(constructed, read)`, which holds what P holds.
 3. Step 1 gets `data = selectionData([favoritePet: 0], values)`. This is the `data` of `HomePage`, a cell of `{ favoritePet: { name, PetCard } }`.
 
@@ -181,7 +187,7 @@ These three block PR 3:
   - It tests the value for `subscribe`. An opaque entity whose host type is a cell, as for `President.zoom`, is then taken for a cell of the record.
   - A directive says it, as `@disposable` says that the function returns a pair.
   - Every function returns a cell, and a field that never changes returns a constant cell.
-- What does a call of a `fn` return? `execute` returns the last value of the plan, which is a cell after step 1. `ItemCleanupPair<ReadonlyCell<T>>` changes the type of every `fn`. `ItemCleanupPair<T>` gives the caller no later value.
+- What does a call of a `fn` return? `execute` returns the last value of the plan, which is a cell if a `ConstructField` step appended it. `ItemCleanupPair<ReadonlyCell<T>>` changes the type of every `fn`. `ItemCleanupPair<T>` gives the caller no later value.
 
 These do not block it:
 
