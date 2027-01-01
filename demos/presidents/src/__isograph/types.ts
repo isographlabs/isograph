@@ -8,12 +8,23 @@ export type Assassination = {
 } & {
   readonly [nominal]: readonly ['Assassination'];
 };
-export type Connection<T> = {
+export type Async<T> =
+  & ({
+    readonly kind: 'Async.Pending';
+    readonly value: null;
+  } | {
+    readonly kind: 'Async.Ready';
+    readonly value: T;
+  })
+  & {
+    readonly [nominal]: readonly ['Async', (value: T) => T];
+  };
+export type Connection<$T> = {
   /** The edges stay in the order of the list. */
-  readonly edges: ReadonlyArray<Edge<T>>;
+  readonly edges: ReadonlyArray<Edge<$T>>;
   readonly pageInfo: PageInfo;
 } & {
-  readonly [nominal]: readonly ['Connection', (value: T) => T];
+  readonly [nominal]: readonly ['Connection', (value: $T) => $T];
 };
 export type Cursor = string & {
   readonly [nominal]: readonly ['Cursor'];
@@ -35,11 +46,11 @@ export type DeathReason = {
   readonly kind: 'DeathReason.Medical';
   readonly value: Medical;
 };
-export type Edge<$T> = {
+export type Edge<$2$T> = {
   readonly cursor: Cursor;
-  readonly node: $T;
+  readonly node: $2$T;
 } & {
-  readonly [nominal]: readonly ['Edge', (value: $T) => $T];
+  readonly [nominal]: readonly ['Edge', (value: $2$T) => $2$T];
 };
 export type Medical = {
   /** Harding’s cause of death appears as “Likely a heart attack”. */
@@ -61,16 +72,16 @@ export type Never = {
   readonly kind: 'Never';
   readonly value: never;
 };
-export type Option<$2$T> =
+export type Option<$3$T> =
   & ({
     readonly kind: 'Option.None';
     readonly value: null;
   } | {
     readonly kind: 'Option.Some';
-    readonly value: $2$T;
+    readonly value: $3$T;
   })
   & {
-    readonly [nominal]: readonly ['Option', (value: $2$T) => $2$T];
+    readonly [nominal]: readonly ['Option', (value: $3$T) => $3$T];
   };
 export type PageInfo = {
   /** The next page starts after this cursor. An empty page has none. */
@@ -114,18 +125,18 @@ export type Resignation = {
   readonly [nominal]: readonly ['Resignation'];
 };
 export type ResponseCache = typeof ResponseCache__entity;
-export type Result<$3$T, E> =
+export type Result<$4$T, E> =
   & ({
     readonly kind: 'Result.Err';
     readonly value: E;
   } | {
     readonly kind: 'Result.Ok';
-    readonly value: $3$T;
+    readonly value: $4$T;
   })
   & {
     readonly [nominal]: readonly [
       'Result',
-      (value: $3$T) => $3$T,
+      (value: $4$T) => $4$T,
       (value: E) => E,
     ];
   };
@@ -145,13 +156,13 @@ export type SillyMood = {
 export type SillyName = string & {
   readonly [nominal]: readonly ['SillyName'];
 };
-export type SillyPair<$4$T> = {
+export type SillyPair<$5$T> = {
   /** One of them. */
-  readonly first: $4$T;
+  readonly first: $5$T;
   /** The other one. */
-  readonly second: $4$T;
+  readonly second: $5$T;
 } & {
-  readonly [nominal]: readonly ['SillyPair', (value: $4$T) => $4$T];
+  readonly [nominal]: readonly ['SillyPair', (value: $5$T) => $5$T];
 };
 export type SillyPet = {
   /** How the pet feels. */

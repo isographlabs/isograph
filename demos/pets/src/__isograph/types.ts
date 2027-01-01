@@ -7,6 +7,17 @@ export type Advertisement = {
 } & {
   readonly [nominal]: readonly ['Advertisement'];
 };
+export type Async<T> =
+  & ({
+    readonly kind: 'Async.Pending';
+    readonly value: null;
+  } | {
+    readonly kind: 'Async.Ready';
+    readonly value: T;
+  })
+  & {
+    readonly [nominal]: readonly ['Async', (value: T) => T];
+  };
 export type BlogPost = {
   readonly id: string;
 } & {
@@ -33,16 +44,16 @@ export type Never = {
   readonly kind: 'Never';
   readonly value: never;
 };
-export type Option<T> =
+export type Option<$T> =
   & ({
     readonly kind: 'Option.None';
     readonly value: null;
   } | {
     readonly kind: 'Option.Some';
-    readonly value: T;
+    readonly value: $T;
   })
   & {
-    readonly [nominal]: readonly ['Option', (value: T) => T];
+    readonly [nominal]: readonly ['Option', (value: $T) => $T];
   };
 export type Person = {
   readonly id: string;
@@ -54,16 +65,20 @@ export type Pet = {
 } & {
   readonly [nominal]: readonly ['Pet'];
 };
-export type Result<$T, E> =
+export type Result<$2$T, E> =
   & ({
     readonly kind: 'Result.Err';
     readonly value: E;
   } | {
     readonly kind: 'Result.Ok';
-    readonly value: $T;
+    readonly value: $2$T;
   })
   & {
-    readonly [nominal]: readonly ['Result', (value: $T) => $T, (value: E) => E];
+    readonly [nominal]: readonly [
+      'Result',
+      (value: $2$T) => $2$T,
+      (value: E) => E,
+    ];
   };
 export type SourcePosition = {
   readonly column: number;

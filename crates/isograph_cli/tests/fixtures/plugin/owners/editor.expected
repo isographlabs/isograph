@@ -8,7 +8,7 @@ src/page.ts:03:25 String
   entity **String**
   
   A piece of text.
-  defined at <project>/__isograph/sources/built_ins.iso:44:8
+  defined at <project>/__isograph/sources/built_ins.iso:51:8
 src/page.ts:03:33 id
   Only record keys accept `@id`. It takes no arguments. The key is the ID of the record. The function of a field on the struct receives the ID as `self`. A struct has at most one key with `@id`.
 src/page.ts:03:37 name
@@ -18,7 +18,7 @@ src/page.ts:03:43 String
   entity **String**
   
   A piece of text.
-  defined at <project>/__isograph/sources/built_ins.iso:44:8
+  defined at <project>/__isograph/sources/built_ins.iso:51:8
 src/page.ts:04:11 Plan
   enum **Plan**
   defined at <project>/src/page.ts:4:11
@@ -32,7 +32,7 @@ src/page.ts:04:29 Number
   entity **Number**
   
   A 64-bit floating-point number.
-  defined at <project>/__isograph/sources/built_ins.iso:15:8
+  defined at <project>/__isograph/sources/built_ins.iso:22:8
 src/page.ts:05:13 Edge
   struct **Edge**
   defined at <project>/src/page.ts:5:13
@@ -52,12 +52,12 @@ src/page.ts:06:21 String
   entity **String**
   
   A piece of text.
-  defined at <project>/__isograph/sources/built_ins.iso:44:8
+  defined at <project>/__isograph/sources/built_ins.iso:51:8
 src/page.ts:07:33 Root
   entity **Root**
   
   The start of an application. A `fn` literal selects a field of `Root`.
-  defined at <project>/__isograph/sources/built_ins.iso:33:8
+  defined at <project>/__isograph/sources/built_ins.iso:40:8
 src/page.ts:07:38 owner
   field **Root.owner**: **Owner**
   defined at <project>/src/page.ts:7:38
@@ -68,7 +68,7 @@ src/page.ts:08:32 Root
   entity **Root**
   
   The start of an application. A `fn` literal selects a field of `Root`.
-  defined at <project>/__isograph/sources/built_ins.iso:33:8
+  defined at <project>/__isograph/sources/built_ins.iso:40:8
 src/page.ts:08:37 plan
   `field Root.plan(id: OwnerId) to Plan`
   defined at <project>/src/page.ts:8:37
@@ -85,7 +85,7 @@ src/page.ts:09:32 Root
   entity **Root**
   
   The start of an application. A `fn` literal selects a field of `Root`.
-  defined at <project>/__isograph/sources/built_ins.iso:33:8
+  defined at <project>/__isograph/sources/built_ins.iso:40:8
 src/page.ts:09:37 edge
   field **Root.edge**: **Edge<Pet>**
   defined at <project>/src/page.ts:9:37
@@ -132,7 +132,7 @@ src/page.ts:13:36 Option
   enum **Option**
   
   A value that can be missing. It is `Some` with a value of type `T`, or `None`.
-  defined at <project>/__isograph/sources/built_ins.iso:19:6
+  defined at <project>/__isograph/sources/built_ins.iso:26:6
 src/page.ts:13:43 Pet
   struct **Pet**
   defined at <project>/a.ts:1:13
@@ -143,7 +143,7 @@ src/page.ts:15:09 Root
   entity **Root**
   
   The start of an application. A `fn` literal selects a field of `Root`.
-  defined at <project>/__isograph/sources/built_ins.iso:33:8
+  defined at <project>/__isograph/sources/built_ins.iso:40:8
 src/page.ts:15:14 Page
   field **Root.Page**
   defined at <project>/src/page.ts:15:14

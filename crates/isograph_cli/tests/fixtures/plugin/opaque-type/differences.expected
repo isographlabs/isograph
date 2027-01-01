@@ -1,10 +1,10 @@
 __isograph/types.ts
   - import type { Box as Box__entity, Voice as Voice__entity } from a
-  - export type Box<T> = ReturnType<typeof Box__entity<T>>;
+  - export type Box<$T> = ReturnType<typeof Box__entity<$T>>;
   - export type Voice = typeof Voice__entity;
   + import type {
   +   Box as Box__entity,
   +   Voice as Voice__entity,
   + } from a
-  + export type Box<T> = Box__entity<T>;
+  + export type Box<$T> = Box__entity<$T>;
   + export type Voice = Voice__entity;

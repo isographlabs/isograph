@@ -850,6 +850,8 @@ mod tests {
 
     fn values(names: &[&str]) -> Option<Vec<String>> {
         let constants = [
+            "Async.Pending",
+            "Async.Ready",
             "Option.None",
             "Option.Some",
             "Result.Err",
@@ -1122,10 +1124,13 @@ mod tests {
             r#"iso(`field Pet.card(id: Number, all: Array<Pet> @description("In order.")) { later: fn(id: String) => set(|) }`)"#,
         )
         .expect("the caret is in a literal");
-        let [id, all, false_, ..] = items.as_slice() else {
+        let [id, all, constant, ..] = items.as_slice() else {
             panic!("a value has more than two candidates");
         };
-        assert_eq!(false_.label, "false", "the inner `id` hides the outer one");
+        assert_eq!(
+            constant.label, "Async.Pending",
+            "the inner `id` hides the outer one"
+        );
         assert_eq!(id.kind, lsp_types::CompletionItemKind::VARIABLE.wrap_some());
         assert_eq!(id.label, "id");
         assert_eq!(id.detail, "String".to_owned().wrap_some());
@@ -1221,6 +1226,7 @@ mod tests {
     fn types(names: &[&str]) -> Option<Vec<String>> {
         let built_in = [
             "Array",
+            "Async",
             "Boolean",
             "Never",
             "Number",

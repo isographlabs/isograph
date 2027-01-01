@@ -2,7 +2,7 @@ src/page.ts:02:09 Root
   entity **Root**
   
   The start of an application. A `fn` literal selects a field of `Root`.
-  defined at <project>/__isograph/sources/built_ins.iso:33:8
+  defined at <project>/__isograph/sources/built_ins.iso:40:8
 src/page.ts:02:14 Page
   `field Root.Page(voice: Voice)`
   defined at <project>/src/page.ts:2:14

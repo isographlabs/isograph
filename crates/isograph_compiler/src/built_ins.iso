@@ -2,6 +2,13 @@ entity Array<T> @readonly @provided @description(
   "A list. Every item has the type `T`."
 )
 
+enum Async<T> @readonly @description(
+  "A value that can still be loading. It is `Ready` with a value of type `T`, or `Pending`."
+) {
+  Pending
+  Ready(T)
+}
+
 entity Boolean @readonly @provided @description("`true` or `false`.")
 
 enum Never @readonly @description(
