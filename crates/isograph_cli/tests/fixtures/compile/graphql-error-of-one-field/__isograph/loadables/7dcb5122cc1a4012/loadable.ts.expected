@@ -8,14 +8,10 @@ import type {
 import { execute, readFields } from '@isograph/runtime';
 import { Page as Root__Page__resolver } from '../../../src/page.ts';
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
-import {
-  Pet$name as Pet__name__resolver,
-  Pet$quote as Pet__quote__resolver,
-} from '../../plugins/graphql/Pet$fields';
-import {
-  Query$count as Root__count__resolver,
-  Query$pet as Root__pet__resolver,
-} from '../../plugins/graphql/Query$fields';
+import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
+import { Pet$quote as Pet__quote__resolver } from '../../plugins/graphql/entities/Pet/fields/quote';
+import { Root$count as Root__count__resolver } from '../../plugins/graphql/entities/Root/fields/count';
+import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
 import { request } from '../../plugins/graphql/requests/Query_62e9a796a7ed92a1';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 

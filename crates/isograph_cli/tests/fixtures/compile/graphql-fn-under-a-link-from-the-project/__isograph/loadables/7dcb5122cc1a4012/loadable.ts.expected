@@ -17,10 +17,8 @@ import {
   favoritePet as Root__favoritePet__resolver,
 } from '../../../src/page.ts';
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
-import {
-  Pet$age as Pet__age__resolver,
-  Pet$name as Pet__name__resolver,
-} from '../../plugins/graphql/Pet$fields';
+import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/entities/Pet/fields/age';
+import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
 import { request } from '../../plugins/graphql/requests/Pet_2638e92b13f27d8d';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 

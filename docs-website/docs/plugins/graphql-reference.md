@@ -262,7 +262,7 @@ The compiler writes these files into `__isograph/plugins/graphql`:
 
 - `store.ts` exports `createGraphQLStore` and the type `GraphQLStore`.
 - `fetch.ts` exports the type `GraphQLFetch`.
-- `Pet$fields.ts` has the functions of the fields of `Pet`. There is one such file for each type with a field that a literal selects. The file for `Root` has the name of the query type, such as `Query$fields.ts`.
+- `entities/Pet/fields/name.ts` has the function of the field `Pet.name`. There is one such file for each field of the schema that a literal selects. The folder is the type that the author writes in iso, such as `Root` for the fields of the query type on `Root`.
 - `requests/Query_<hash>.ts` and `requests/Pet_<hash>.ts` each contain one query. The first part of the name is the query type or the type of the object of a nested `fn`. The hash is computed from the content, so a change of the query changes the name.
 
 An app imports only `createGraphQLStore` and the two types. To see which query a page sends, look for the import from `requests` in the file of the entrypoint in `__isograph/loadables`. [Generated files](../how-isograph-works/generated-artifacts.md) describes the rest of the folder.

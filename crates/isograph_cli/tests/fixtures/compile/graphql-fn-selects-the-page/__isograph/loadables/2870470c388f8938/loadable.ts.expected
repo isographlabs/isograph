@@ -7,7 +7,7 @@ import type {
 } from '@isograph/runtime';
 import { execute, readFields } from '@isograph/runtime';
 import type { Root__count__output_type } from '../../entities/Root/fields/count/output_type';
-import { Query$count as Root__count__resolver } from '../../plugins/graphql/Query$fields';
+import { Root$count as Root__count__resolver } from '../../plugins/graphql/entities/Root/fields/count';
 import { request } from '../../plugins/graphql/requests/Query_f4f557e2fa7fe188';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 

@@ -8,16 +8,12 @@ import type {
 import { execute, readFields } from '@isograph/runtime';
 import { Page as Root__Page__resolver } from '../../../src/page.ts';
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
-import { Person$phone as Person__phone__resolver } from '../../plugins/graphql/Person$fields';
-import {
-  Pet$age as Pet__age__resolver,
-  Pet$name as Pet__name__resolver,
-  Pet$owner as Pet__owner__resolver,
-} from '../../plugins/graphql/Pet$fields';
-import {
-  Query$pet as Root__pet__resolver,
-  Query$version as Root__version__resolver,
-} from '../../plugins/graphql/Query$fields';
+import { Person$phone as Person__phone__resolver } from '../../plugins/graphql/entities/Person/fields/phone';
+import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/entities/Pet/fields/age';
+import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
+import { Pet$owner as Pet__owner__resolver } from '../../plugins/graphql/entities/Pet/fields/owner';
+import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
+import { Root$version as Root__version__resolver } from '../../plugins/graphql/entities/Root/fields/version';
 import { request as $request } from '../../plugins/graphql/requests/Pet_9fe8598c001d509d';
 import { request } from '../../plugins/graphql/requests/Query_90581b327ef85f2b';
 import type { GraphQLFetch, GraphQLStore } from '../../types';

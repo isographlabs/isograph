@@ -1,0 +1,3 @@
+import * as store from '../../../store';
+
+export const Pet$constructor = store.readScalar('Pet', 'constructor', store.value<number>);

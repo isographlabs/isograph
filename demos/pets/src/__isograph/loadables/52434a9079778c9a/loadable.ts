@@ -14,13 +14,11 @@ import {
 import { HomePage as Root__HomePage__resolver } from '../../../HomePage.tsx';
 import { PetCard as Pet__PetCard__resolver } from '../../../PetCard.tsx';
 import type { Root__HomePage__output_type } from '../../entities/Root/fields/HomePage/output_type';
-import { Person$pets as Person__pets__resolver } from '../../plugins/graphql/Person$fields';
-import {
-  Pet$age as Pet__age__resolver,
-  Pet$name as Pet__name__resolver,
-  Pet$tagline as Pet__tagline__resolver,
-} from '../../plugins/graphql/Pet$fields';
-import { Query$viewer as Root__viewer__resolver } from '../../plugins/graphql/Query$fields';
+import { Person$pets as Person__pets__resolver } from '../../plugins/graphql/entities/Person/fields/pets';
+import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/entities/Pet/fields/age';
+import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
+import { Pet$tagline as Pet__tagline__resolver } from '../../plugins/graphql/entities/Pet/fields/tagline';
+import { Root$viewer as Root__viewer__resolver } from '../../plugins/graphql/entities/Root/fields/viewer';
 import { request } from '../../plugins/graphql/requests/Query_19b591f11be7ca56';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 

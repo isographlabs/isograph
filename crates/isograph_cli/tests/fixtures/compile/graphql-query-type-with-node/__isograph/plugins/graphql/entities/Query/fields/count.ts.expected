@@ -1,0 +1,3 @@
+import * as store from '../../../store';
+
+export const Query$count = store.readScalar('Query', 'count', store.value<number>);

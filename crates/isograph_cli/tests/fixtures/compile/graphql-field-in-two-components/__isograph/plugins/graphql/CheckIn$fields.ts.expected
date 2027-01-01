@@ -1,4 +1,0 @@
-import * as store from './store';
-
-export const CheckIn$day = store.readScalar('CheckIn', 'day', store.value<number>);
-export const CheckIn$location = store.readScalar('CheckIn', 'location', store.value<string>);

@@ -94,7 +94,7 @@ The selection set that contains such a field waits for it, because its data come
 - Plan: one step reads all fields of a selection set from the record, as upstream's `readData` does. Today there is one step for each field.
 - Plugin API: a plugin receives a selection set of its fields, and not only one field. It also says whether the selection on a linked client field needs another request, because only the plugin knows that.
 - Generated types: the fields of a selection set are plain, and the cells are as above.
-- GraphQL plugin: `Pet$fields.ts`, with one function for each field, is not needed.
+- GraphQL plugin: `entities/Pet/fields/name.ts`, with the function of one field, is not needed.
 
 The iso syntax does not change.
 

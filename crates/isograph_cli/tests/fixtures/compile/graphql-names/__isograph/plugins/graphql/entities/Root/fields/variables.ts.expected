@@ -1,0 +1,3 @@
+import * as store from '../../../store';
+
+export const Root$variables = store.readScalar('Query', 'variables', store.value<number>);

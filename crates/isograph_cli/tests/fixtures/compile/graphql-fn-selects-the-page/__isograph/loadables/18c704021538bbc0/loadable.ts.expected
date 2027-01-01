@@ -17,14 +17,10 @@ import type { Pet__PetCard__output_type } from '../../entities/Pet/fields/PetCar
 import type { Pet__age__output_type } from '../../entities/Pet/fields/age/output_type';
 import type { Root__count__output_type } from '../../entities/Root/fields/count/output_type';
 import type { Root__pet__read } from '../../entities/Root/fields/pet/output_type';
-import {
-  Pet$age as Pet__age__resolver,
-  Pet$name as Pet__name__resolver,
-} from '../../plugins/graphql/Pet$fields';
-import {
-  Query$count as Root__count__resolver,
-  Query$pet as Root__pet__resolver,
-} from '../../plugins/graphql/Query$fields';
+import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/entities/Pet/fields/age';
+import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
+import { Root$count as Root__count__resolver } from '../../plugins/graphql/entities/Root/fields/count';
+import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
 import { request } from '../../plugins/graphql/requests/Query_0071843f3b93519c';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 

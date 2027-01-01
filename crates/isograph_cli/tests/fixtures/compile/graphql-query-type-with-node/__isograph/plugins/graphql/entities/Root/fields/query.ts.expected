@@ -1,0 +1,3 @@
+import * as store from '../../../store';
+
+export const Root$query = store.readLink('Query', 'query', store.record<import('../../../../../types').Query>);

@@ -1,4 +1,0 @@
-import * as store from './store';
-
-export const Pet$friend = store.readLink('Pet', 'friend', store.option(store.record<import('../../types').Pet>));
-export const Pet$name = store.readScalar('Pet', 'name', store.value<string>);

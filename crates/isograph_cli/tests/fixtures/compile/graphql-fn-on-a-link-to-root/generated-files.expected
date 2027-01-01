@@ -6,7 +6,8 @@ __isograph/entities/Root/fields/count/output_type.ts
 __isograph/entities/Root/fields/pets/output_type.ts
 __isograph/iso.ts
 __isograph/loadables/7dcb5122cc1a4012/loadable.ts
-__isograph/plugins/graphql/Query$fields.ts
+__isograph/plugins/graphql/entities/Root/fields/count.ts
+__isograph/plugins/graphql/entities/Root/fields/pets.ts
 __isograph/plugins/graphql/fetch.ts
 __isograph/plugins/graphql/requests/Query_7f0c91a5be26622e.ts
 __isograph/plugins/graphql/requests/Query_f4f557e2fa7fe188.ts

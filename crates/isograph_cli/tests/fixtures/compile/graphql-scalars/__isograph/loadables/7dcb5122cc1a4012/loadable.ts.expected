@@ -8,23 +8,21 @@ import type {
 import { execute, readFields } from '@isograph/runtime';
 import { Page as Root__Page__resolver } from '../../../src/page.ts';
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
-import {
-  Query$anId as Root__anId__resolver,
-  Query$boolean as Root__boolean__resolver,
-  Query$float as Root__float__resolver,
-  Query$int as Root__int__resolver,
-  Query$noBoolean as Root__noBoolean__resolver,
-  Query$noFloat as Root__noFloat__resolver,
-  Query$noId as Root__noId__resolver,
-  Query$noInt as Root__noInt__resolver,
-  Query$noString as Root__noString__resolver,
-  Query$someBoolean as Root__someBoolean__resolver,
-  Query$someFloat as Root__someFloat__resolver,
-  Query$someId as Root__someId__resolver,
-  Query$someInt as Root__someInt__resolver,
-  Query$someString as Root__someString__resolver,
-  Query$string as Root__string__resolver,
-} from '../../plugins/graphql/Query$fields';
+import { Root$anId as Root__anId__resolver } from '../../plugins/graphql/entities/Root/fields/anId';
+import { Root$boolean as Root__boolean__resolver } from '../../plugins/graphql/entities/Root/fields/boolean';
+import { Root$float as Root__float__resolver } from '../../plugins/graphql/entities/Root/fields/float';
+import { Root$int as Root__int__resolver } from '../../plugins/graphql/entities/Root/fields/int';
+import { Root$noBoolean as Root__noBoolean__resolver } from '../../plugins/graphql/entities/Root/fields/noBoolean';
+import { Root$noFloat as Root__noFloat__resolver } from '../../plugins/graphql/entities/Root/fields/noFloat';
+import { Root$noId as Root__noId__resolver } from '../../plugins/graphql/entities/Root/fields/noId';
+import { Root$noInt as Root__noInt__resolver } from '../../plugins/graphql/entities/Root/fields/noInt';
+import { Root$noString as Root__noString__resolver } from '../../plugins/graphql/entities/Root/fields/noString';
+import { Root$someBoolean as Root__someBoolean__resolver } from '../../plugins/graphql/entities/Root/fields/someBoolean';
+import { Root$someFloat as Root__someFloat__resolver } from '../../plugins/graphql/entities/Root/fields/someFloat';
+import { Root$someId as Root__someId__resolver } from '../../plugins/graphql/entities/Root/fields/someId';
+import { Root$someInt as Root__someInt__resolver } from '../../plugins/graphql/entities/Root/fields/someInt';
+import { Root$someString as Root__someString__resolver } from '../../plugins/graphql/entities/Root/fields/someString';
+import { Root$string as Root__string__resolver } from '../../plugins/graphql/entities/Root/fields/string';
 import { request } from '../../plugins/graphql/requests/Query_157f7a18d5c1d425';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 

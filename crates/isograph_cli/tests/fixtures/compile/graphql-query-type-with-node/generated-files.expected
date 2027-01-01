@@ -4,7 +4,8 @@ __isograph/entities/Root/fields/Page/param_type.ts
 __isograph/entities/Root/fields/query/output_type.ts
 __isograph/iso.ts
 __isograph/loadables/7dcb5122cc1a4012/loadable.ts
-__isograph/plugins/graphql/Query$fields.ts
+__isograph/plugins/graphql/entities/Query/fields/count.ts
+__isograph/plugins/graphql/entities/Root/fields/query.ts
 __isograph/plugins/graphql/fetch.ts
 __isograph/plugins/graphql/requests/Query_4ed8217c86f53d32.ts
 __isograph/plugins/graphql/requests/Query_9665b03963c36fa0.ts

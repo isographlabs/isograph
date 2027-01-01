@@ -8,20 +8,18 @@ import type {
 import { execute, readFields } from '@isograph/runtime';
 import { Page as Root__Page__resolver } from '../../../src/page.ts';
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
-import {
-  Query$booleans as Root__booleans__resolver,
-  Query$floats as Root__floats__resolver,
-  Query$ids as Root__ids__resolver,
-  Query$itemsOrNull as Root__itemsOrNull__resolver,
-  Query$listsOrNull as Root__listsOrNull__resolver,
-  Query$lists as Root__lists__resolver,
-  Query$names as Root__names__resolver,
-  Query$noListOfItemsOrNull as Root__noListOfItemsOrNull__resolver,
-  Query$noList as Root__noList__resolver,
-  Query$noNames as Root__noNames__resolver,
-  Query$someListOfItemsOrNull as Root__someListOfItemsOrNull__resolver,
-  Query$someList as Root__someList__resolver,
-} from '../../plugins/graphql/Query$fields';
+import { Root$booleans as Root__booleans__resolver } from '../../plugins/graphql/entities/Root/fields/booleans';
+import { Root$floats as Root__floats__resolver } from '../../plugins/graphql/entities/Root/fields/floats';
+import { Root$ids as Root__ids__resolver } from '../../plugins/graphql/entities/Root/fields/ids';
+import { Root$itemsOrNull as Root__itemsOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/itemsOrNull';
+import { Root$lists as Root__lists__resolver } from '../../plugins/graphql/entities/Root/fields/lists';
+import { Root$listsOrNull as Root__listsOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/listsOrNull';
+import { Root$names as Root__names__resolver } from '../../plugins/graphql/entities/Root/fields/names';
+import { Root$noList as Root__noList__resolver } from '../../plugins/graphql/entities/Root/fields/noList';
+import { Root$noListOfItemsOrNull as Root__noListOfItemsOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/noListOfItemsOrNull';
+import { Root$noNames as Root__noNames__resolver } from '../../plugins/graphql/entities/Root/fields/noNames';
+import { Root$someList as Root__someList__resolver } from '../../plugins/graphql/entities/Root/fields/someList';
+import { Root$someListOfItemsOrNull as Root__someListOfItemsOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/someListOfItemsOrNull';
 import { request } from '../../plugins/graphql/requests/Query_18d23d333afb3451';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 

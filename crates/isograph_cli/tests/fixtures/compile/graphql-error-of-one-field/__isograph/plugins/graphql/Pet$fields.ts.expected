@@ -1,4 +1,0 @@
-import * as store from './store';
-
-export const Pet$name = store.readScalar('Pet', 'name', store.value<string>);
-export const Pet$quote = store.readScalar('Pet', 'quote', store.option(store.value<number>));

@@ -7,8 +7,10 @@ __isograph/entities/Root/fields/pet/output_type.ts
 __isograph/iso.ts
 __isograph/loadables/18c704021538bbc0/loadable.ts
 __isograph/loadables/2870470c388f8938/loadable.ts
-__isograph/plugins/graphql/Pet$fields.ts
-__isograph/plugins/graphql/Query$fields.ts
+__isograph/plugins/graphql/entities/Pet/fields/age.ts
+__isograph/plugins/graphql/entities/Pet/fields/name.ts
+__isograph/plugins/graphql/entities/Root/fields/count.ts
+__isograph/plugins/graphql/entities/Root/fields/pet.ts
 __isograph/plugins/graphql/fetch.ts
 __isograph/plugins/graphql/requests/Query_0071843f3b93519c.ts
 __isograph/plugins/graphql/requests/Query_f4f557e2fa7fe188.ts

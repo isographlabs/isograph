@@ -1,3 +1,0 @@
-import * as store from './store';
-
-export const Root$count = store.readScalar('Root', 'count', store.value<number>);

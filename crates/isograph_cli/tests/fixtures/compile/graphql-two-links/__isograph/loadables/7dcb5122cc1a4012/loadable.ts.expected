@@ -13,16 +13,12 @@ import {
 } from '@isograph/runtime';
 import { Page as Root__Page__resolver } from '../../../src/page.ts';
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
-import {
-  Person$pets as Person__pets__resolver,
-  Person$phone as Person__phone__resolver,
-} from '../../plugins/graphql/Person$fields';
-import {
-  Pet$age as Pet__age__resolver,
-  Pet$name as Pet__name__resolver,
-  Pet$owner as Pet__owner__resolver,
-} from '../../plugins/graphql/Pet$fields';
-import { Query$pet as Root__pet__resolver } from '../../plugins/graphql/Query$fields';
+import { Person$pets as Person__pets__resolver } from '../../plugins/graphql/entities/Person/fields/pets';
+import { Person$phone as Person__phone__resolver } from '../../plugins/graphql/entities/Person/fields/phone';
+import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/entities/Pet/fields/age';
+import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
+import { Pet$owner as Pet__owner__resolver } from '../../plugins/graphql/entities/Pet/fields/owner';
+import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
 import { request } from '../../plugins/graphql/requests/Query_a87034d1e5cb8b67';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 

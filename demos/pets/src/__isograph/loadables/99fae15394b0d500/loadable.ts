@@ -17,15 +17,13 @@ import { PetCard as Pet__PetCard__resolver } from '../../../PetCard.tsx';
 import { PetDetails as Pet__PetDetails__resolver } from '../../../PetDetails.tsx';
 import { PetPage as Root__PetPage__resolver } from '../../../PetPage.tsx';
 import type { Root__PetPage__output_type } from '../../entities/Root/fields/PetPage/output_type';
-import {
-  Pet$age as Pet__age__resolver,
-  Pet$favoritePhrase as Pet__favoritePhrase__resolver,
-  Pet$name as Pet__name__resolver,
-  Pet$nicknames as Pet__nicknames__resolver,
-  Pet$potentialBestFriends as Pet__potentialBestFriends__resolver,
-  Pet$tagline as Pet__tagline__resolver,
-} from '../../plugins/graphql/Pet$fields';
-import { Query$pet as Root__pet__resolver } from '../../plugins/graphql/Query$fields';
+import { Pet$age as Pet__age__resolver } from '../../plugins/graphql/entities/Pet/fields/age';
+import { Pet$favoritePhrase as Pet__favoritePhrase__resolver } from '../../plugins/graphql/entities/Pet/fields/favoritePhrase';
+import { Pet$name as Pet__name__resolver } from '../../plugins/graphql/entities/Pet/fields/name';
+import { Pet$nicknames as Pet__nicknames__resolver } from '../../plugins/graphql/entities/Pet/fields/nicknames';
+import { Pet$potentialBestFriends as Pet__potentialBestFriends__resolver } from '../../plugins/graphql/entities/Pet/fields/potentialBestFriends';
+import { Pet$tagline as Pet__tagline__resolver } from '../../plugins/graphql/entities/Pet/fields/tagline';
+import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
 import { request as $request } from '../../plugins/graphql/requests/Pet_3af769be02488550';
 import { request } from '../../plugins/graphql/requests/Query_65fb0c9a413eaa2c';
 import type { GraphQLFetch, GraphQLStore } from '../../types';

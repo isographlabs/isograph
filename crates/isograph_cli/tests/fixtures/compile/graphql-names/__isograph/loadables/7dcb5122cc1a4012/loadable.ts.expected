@@ -8,25 +8,21 @@ import type {
 import { execute, readFields } from '@isograph/runtime';
 import { Page as Root__Page__resolver } from '../../../src/page.ts';
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
-import {
-  Pet$constructor as Pet__constructor__resolver,
-  Pet$value as Pet__value__resolver,
-} from '../../plugins/graphql/Pet$fields';
-import {
-  Query$class as Root__class__resolver,
-  Query$constructor as Root__constructor__resolver,
-  Query$default as Root__default__resolver,
-  Query$field as Root__field__resolver,
-  Query$fn as Root__fn__resolver,
-  Query$kind as Root__kind__resolver,
-  Query$match as Root__match__resolver,
-  Query$pet as Root__pet__resolver,
-  Query$result as Root__result__resolver,
-  Query$self as Root__self__resolver,
-  Query$value as Root__value__resolver,
-  Query$variables as Root__variables__resolver,
-  Query$when as Root__when__resolver,
-} from '../../plugins/graphql/Query$fields';
+import { Pet$constructor as Pet__constructor__resolver } from '../../plugins/graphql/entities/Pet/fields/constructor';
+import { Pet$value as Pet__value__resolver } from '../../plugins/graphql/entities/Pet/fields/value';
+import { Root$class as Root__class__resolver } from '../../plugins/graphql/entities/Root/fields/class';
+import { Root$constructor as Root__constructor__resolver } from '../../plugins/graphql/entities/Root/fields/constructor';
+import { Root$default as Root__default__resolver } from '../../plugins/graphql/entities/Root/fields/default';
+import { Root$field as Root__field__resolver } from '../../plugins/graphql/entities/Root/fields/field';
+import { Root$fn as Root__fn__resolver } from '../../plugins/graphql/entities/Root/fields/fn';
+import { Root$kind as Root__kind__resolver } from '../../plugins/graphql/entities/Root/fields/kind';
+import { Root$match as Root__match__resolver } from '../../plugins/graphql/entities/Root/fields/match';
+import { Root$pet as Root__pet__resolver } from '../../plugins/graphql/entities/Root/fields/pet';
+import { Root$result as Root__result__resolver } from '../../plugins/graphql/entities/Root/fields/result';
+import { Root$self as Root__self__resolver } from '../../plugins/graphql/entities/Root/fields/self';
+import { Root$value as Root__value__resolver } from '../../plugins/graphql/entities/Root/fields/value';
+import { Root$variables as Root__variables__resolver } from '../../plugins/graphql/entities/Root/fields/variables';
+import { Root$when as Root__when__resolver } from '../../plugins/graphql/entities/Root/fields/when';
 import { request } from '../../plugins/graphql/requests/Query_784d4b4a58d2bb62';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 

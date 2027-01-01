@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use common_lang_types::{
     DefinitionLocation, Diagnostic, DiagnosticResult, EntityName, FileSpan,
@@ -17,7 +16,6 @@ use isograph_compiler::{
     PluginStep, SelectableDeclarationDirectiveSet, StepIndex, Struct, WithFiles, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
-use pico_macros::memo;
 use prelude::Postfix;
 use serde::Deserialize;
 use typescript_artifacts::TypeScriptArtifact;
@@ -172,9 +170,25 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             source: ParameterSource::Global,
             description: None,
         };
+        let type_ = field.type_.reference();
+        let (read, value) = match (target.as_ref(), type_) {
+            (None, _) => ("readScalar", type_),
+            (Some(_), GraphQLType::NonNull(NonNullType::List(item))) => {
+                ("readLinks", item.as_ref())
+            }
+            (Some(_), GraphQLType::NonNull(_) | GraphQLType::Nullable(_)) => ("readLink", type_),
+        };
+        let convert = conversion(value);
+        let export = format!("{entity}${name}");
+        let text = format!(
+            "import * as store from '../../../store';
+
+export const {export} = store.{read}('{object}', '{name}', {convert});
+"
+        );
         let file = PluginFile::named(
-            format!("{object}$fields").as_str(),
-            TypeScriptArtifact(fields_text(db, client, config, object).clone()),
+            format!("entities/{entity}/fields/{name}").as_str(),
+            TypeScriptArtifact(text.to()),
         );
         let field = Field {
             description: descriptions.and_then(|descriptions| descriptions.field),
@@ -183,7 +197,7 @@ impl Plugin<TypeScriptHostLanguage> for GraphQLPlugin {
             parameters: parameters.chain(std::iter::once(store)).collect(),
             target,
             directive_set: SelectableDeclarationDirectiveSet::None(EmptyDirectiveSet {}),
-            function: file.export(format!("{object}${name}").as_str()),
+            function: file.export(export.as_str()),
         };
         WithFiles {
             value: field,
@@ -309,43 +323,6 @@ fn store_file() -> PluginFile<TypeScriptHostLanguage> {
 fn fetch_file() -> PluginFile<TypeScriptHostLanguage> {
     let text = include_str!("fetch.ts");
     PluginFile::named("fetch", TypeScriptArtifact(text.to()))
-}
-
-/// The text of the file with the functions of all fields that the plugin
-/// defines from `object`.
-#[memo]
-fn fields_text<TProfile: CompilationProfile>(
-    db: &IsographDb<TProfile>,
-    client: ClientId,
-    config: &GraphQLConfig,
-    object: EntityName,
-) -> Arc<str> {
-    let is_query_type = object == query_type(db, client, config).dereference();
-    let exports = object_fields(db, client, config, object)
-        .iter()
-        // Only `Root` has a field `id`.
-        .filter(|(name, _)| is_query_type || **name != "id")
-        .filter_map(|(name, field)| {
-            let (_, target) = signature(db, client, config, field).ok()?;
-            let type_ = field.type_.reference();
-            let (function, value) = match (target, type_) {
-                (None, _) => ("readScalar", type_),
-                (Some(_), GraphQLType::NonNull(NonNullType::List(item))) => {
-                    ("readLinks", item.as_ref())
-                }
-                (Some(_), GraphQLType::NonNull(_) | GraphQLType::Nullable(_)) => {
-                    ("readLink", type_)
-                }
-            };
-            let convert = conversion(value);
-            format!(
-                "export const {object}${name} = store.{function}('{object}', '{name}', {convert});\n"
-            )
-            .wrap_some()
-        })
-        .collect::<Vec<_>>()
-        .concat();
-    format!("import * as store from './store';\n\n{exports}").to()
 }
 
 fn defined_field<'a, TProfile: CompilationProfile>(
@@ -506,7 +483,7 @@ fn non_null_conversion(type_: &NonNullType) -> String {
     match type_ {
         NonNullType::Named(name) => match scalar(name.dereference()) {
             Some(scalar) => format!("store.value<{}>", scalar.to_lowercase()),
-            None => format!("store.record<import('../../types').{name}>"),
+            None => format!("store.record<import('../../../../../types').{name}>"),
         },
         NonNullType::List(item) => format!("store.list({})", conversion(item)),
     }
@@ -650,9 +627,9 @@ mod tests {
                 .expect("the schema has the field");
         assert_eq!(
             field.files[0].content().0.as_ref(),
-            "import * as store from './store';
+            "import * as store from '../../../store';
 
-export const Query$version = store.readScalar('Query', 'version', store.value<string>);
+export const Root$version = store.readScalar('Query', 'version', store.value<string>);
 "
         );
     }
@@ -851,9 +828,9 @@ export const Query$version = store.readScalar('Query', 'version', store.value<st
         );
         assert_eq!(
             field.files[0].content().0.as_ref(),
-            "import * as store from './store';
+            "import * as store from '../../../store';
 
-export const Query$tags = store.readScalar('Query', 'tags', store.option(store.list(store.value<string>)));
+export const Root$tags = store.readScalar('Query', 'tags', store.option(store.list(store.value<string>)));
 "
         );
     }

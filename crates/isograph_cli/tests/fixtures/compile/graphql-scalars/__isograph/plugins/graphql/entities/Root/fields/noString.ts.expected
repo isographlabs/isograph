@@ -1,0 +1,3 @@
+import * as store from '../../../store';
+
+export const Root$noString = store.readScalar('Query', 'noString', store.option(store.value<string>));

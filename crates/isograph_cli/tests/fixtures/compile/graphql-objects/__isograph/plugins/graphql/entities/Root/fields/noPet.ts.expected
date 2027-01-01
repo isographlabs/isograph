@@ -1,0 +1,3 @@
+import * as store from '../../../store';
+
+export const Root$noPet = store.readLink('Query', 'noPet', store.option(store.record<import('../../../../../types').Pet>));

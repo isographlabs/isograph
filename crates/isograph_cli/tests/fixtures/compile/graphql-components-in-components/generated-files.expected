@@ -13,8 +13,11 @@ __isograph/entities/Root/fields/count/output_type.ts
 __isograph/entities/Root/fields/pets/output_type.ts
 __isograph/iso.ts
 __isograph/loadables/7dcb5122cc1a4012/loadable.ts
-__isograph/plugins/graphql/Pet$fields.ts
-__isograph/plugins/graphql/Query$fields.ts
+__isograph/plugins/graphql/entities/Pet/fields/age.ts
+__isograph/plugins/graphql/entities/Pet/fields/friend.ts
+__isograph/plugins/graphql/entities/Pet/fields/name.ts
+__isograph/plugins/graphql/entities/Root/fields/count.ts
+__isograph/plugins/graphql/entities/Root/fields/pets.ts
 __isograph/plugins/graphql/fetch.ts
 __isograph/plugins/graphql/requests/Query_e0ede3c52e6a9615.ts
 __isograph/plugins/graphql/store.ts

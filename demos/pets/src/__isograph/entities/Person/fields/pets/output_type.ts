@@ -2,7 +2,7 @@ import type {
   CheckedConstructedField,
   ConstructedOnRecord,
 } from '@isograph/runtime';
-import type { Person$pets as resolver } from '../../../../plugins/graphql/Person$fields';
+import type { Person$pets as resolver } from '../../../../plugins/graphql/entities/Person/fields/pets';
 
 export declare function Person__pets__constructed_field(
   constructedField: ReturnType<typeof resolver>,

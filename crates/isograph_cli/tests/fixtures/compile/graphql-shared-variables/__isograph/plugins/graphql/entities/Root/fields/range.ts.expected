@@ -1,0 +1,3 @@
+import * as store from '../../../store';
+
+export const Root$range = store.readScalar('Query', 'range', store.list(store.value<number>));

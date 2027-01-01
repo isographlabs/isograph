@@ -1,0 +1,3 @@
+import * as store from '../../../store';
+
+export const Root$noBoolean = store.readScalar('Query', 'noBoolean', store.option(store.value<boolean>));

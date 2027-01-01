@@ -8,26 +8,24 @@ import type {
 import { execute, readFields } from '@isograph/runtime';
 import { Page as Root__Page__resolver } from '../../../src/page.ts';
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
-import {
-  Query$anId as Root__anId__resolver,
-  Query$booleanOrNull as Root__booleanOrNull__resolver,
-  Query$boolean as Root__boolean__resolver,
-  Query$booleans as Root__booleans__resolver,
-  Query$floatOrNull as Root__floatOrNull__resolver,
-  Query$float as Root__float__resolver,
-  Query$floats as Root__floats__resolver,
-  Query$idOrNull as Root__idOrNull__resolver,
-  Query$ids as Root__ids__resolver,
-  Query$intOrNull as Root__intOrNull__resolver,
-  Query$int as Root__int__resolver,
-  Query$intsOrNull as Root__intsOrNull__resolver,
-  Query$listOfIntsOrNull as Root__listOfIntsOrNull__resolver,
-  Query$listOrNull as Root__listOrNull__resolver,
-  Query$lists as Root__lists__resolver,
-  Query$stringOrNull as Root__stringOrNull__resolver,
-  Query$string as Root__string__resolver,
-  Query$strings as Root__strings__resolver,
-} from '../../plugins/graphql/Query$fields';
+import { Root$anId as Root__anId__resolver } from '../../plugins/graphql/entities/Root/fields/anId';
+import { Root$boolean as Root__boolean__resolver } from '../../plugins/graphql/entities/Root/fields/boolean';
+import { Root$booleanOrNull as Root__booleanOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/booleanOrNull';
+import { Root$booleans as Root__booleans__resolver } from '../../plugins/graphql/entities/Root/fields/booleans';
+import { Root$float as Root__float__resolver } from '../../plugins/graphql/entities/Root/fields/float';
+import { Root$floatOrNull as Root__floatOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/floatOrNull';
+import { Root$floats as Root__floats__resolver } from '../../plugins/graphql/entities/Root/fields/floats';
+import { Root$idOrNull as Root__idOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/idOrNull';
+import { Root$ids as Root__ids__resolver } from '../../plugins/graphql/entities/Root/fields/ids';
+import { Root$int as Root__int__resolver } from '../../plugins/graphql/entities/Root/fields/int';
+import { Root$intOrNull as Root__intOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/intOrNull';
+import { Root$intsOrNull as Root__intsOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/intsOrNull';
+import { Root$listOfIntsOrNull as Root__listOfIntsOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/listOfIntsOrNull';
+import { Root$listOrNull as Root__listOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/listOrNull';
+import { Root$lists as Root__lists__resolver } from '../../plugins/graphql/entities/Root/fields/lists';
+import { Root$string as Root__string__resolver } from '../../plugins/graphql/entities/Root/fields/string';
+import { Root$stringOrNull as Root__stringOrNull__resolver } from '../../plugins/graphql/entities/Root/fields/stringOrNull';
+import { Root$strings as Root__strings__resolver } from '../../plugins/graphql/entities/Root/fields/strings';
 import { request } from '../../plugins/graphql/requests/Query_6f60b54e171771cf';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 

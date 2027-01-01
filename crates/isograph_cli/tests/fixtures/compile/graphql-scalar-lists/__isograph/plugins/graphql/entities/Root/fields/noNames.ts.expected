@@ -1,0 +1,3 @@
+import * as store from '../../../store';
+
+export const Root$noNames = store.readScalar('Query', 'noNames', store.list(store.value<string>));

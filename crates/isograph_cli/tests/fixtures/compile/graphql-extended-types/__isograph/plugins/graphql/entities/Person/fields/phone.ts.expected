@@ -1,0 +1,3 @@
+import * as store from '../../../store';
+
+export const Person$phone = store.readScalar('Person', 'phone', store.value<string>);

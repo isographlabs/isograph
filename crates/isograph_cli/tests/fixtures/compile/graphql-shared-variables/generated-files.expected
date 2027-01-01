@@ -7,7 +7,10 @@ __isograph/entities/Root/fields/byOtherId/output_type.ts
 __isograph/entities/Root/fields/range/output_type.ts
 __isograph/iso.ts
 __isograph/loadables/d23e37116222e2f6/loadable.ts
-__isograph/plugins/graphql/Query$fields.ts
+__isograph/plugins/graphql/entities/Root/fields/byId.ts
+__isograph/plugins/graphql/entities/Root/fields/byName.ts
+__isograph/plugins/graphql/entities/Root/fields/byOtherId.ts
+__isograph/plugins/graphql/entities/Root/fields/range.ts
 __isograph/plugins/graphql/fetch.ts
 __isograph/plugins/graphql/requests/Query_c540732917750956.ts
 __isograph/plugins/graphql/store.ts

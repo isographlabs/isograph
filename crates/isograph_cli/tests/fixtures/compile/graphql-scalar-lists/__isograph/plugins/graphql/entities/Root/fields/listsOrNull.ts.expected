@@ -1,0 +1,3 @@
+import * as store from '../../../store';
+
+export const Root$listsOrNull = store.readScalar('Query', 'listsOrNull', store.option(store.list(store.option(store.list(store.option(store.value<number>))))));

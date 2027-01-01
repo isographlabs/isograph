@@ -1,0 +1,3 @@
+import * as store from '../../../store';
+
+export const Root$booleans = store.readScalar('Query', 'booleans', store.value<string>);

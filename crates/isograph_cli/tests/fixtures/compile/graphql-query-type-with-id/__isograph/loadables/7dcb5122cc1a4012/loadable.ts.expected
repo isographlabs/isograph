@@ -13,13 +13,11 @@ import {
 } from '@isograph/runtime';
 import { Page as Root__Page__resolver } from '../../../src/page.ts';
 import type { Root__Page__output_type } from '../../entities/Root/fields/Page/output_type';
-import {
-  Query$query as Query__query__resolver,
-  Query$version as Query__version__resolver,
-  Query$id as Root__id__resolver,
-  Query$query as Root__query__resolver,
-  Query$version as Root__version__resolver,
-} from '../../plugins/graphql/Query$fields';
+import { Query$query as Query__query__resolver } from '../../plugins/graphql/entities/Query/fields/query';
+import { Query$version as Query__version__resolver } from '../../plugins/graphql/entities/Query/fields/version';
+import { Root$id as Root__id__resolver } from '../../plugins/graphql/entities/Root/fields/id';
+import { Root$query as Root__query__resolver } from '../../plugins/graphql/entities/Root/fields/query';
+import { Root$version as Root__version__resolver } from '../../plugins/graphql/entities/Root/fields/version';
 import { request } from '../../plugins/graphql/requests/Query_e12ce8055788c627';
 import type { GraphQLFetch, GraphQLStore } from '../../types';
 
