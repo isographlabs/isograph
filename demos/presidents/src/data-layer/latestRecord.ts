@@ -1,11 +1,11 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
 import {
   brand,
+  createCell,
   type PromiseWrapper,
   type ReadonlyCell,
 } from '@isograph/runtime';
 import type { Async, Result } from '../__isograph/types';
-import { createCell } from './createCell';
 
 export function loaded<R>(
   wrapper: PromiseWrapper<R>,

@@ -1,5 +1,5 @@
 import type { ItemCleanupPair } from '@isograph/disposable-types';
-import { createCell } from './data-layer/createCell';
+import { createCell } from '@isograph/runtime';
 
 export type LogKind =
   | 'navigating'

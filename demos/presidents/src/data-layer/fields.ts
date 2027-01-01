@@ -1,6 +1,7 @@
 import {
   applyDirectly,
   brand,
+  createCell,
   mapPromiseWrapper,
   wrapPromise,
   wrapResolvedValue,
@@ -16,7 +17,6 @@ import type {
 } from '../__isograph/types';
 import { log, logLifetime } from '../log';
 import { favorite } from '../favorites';
-import { createCell } from './createCell';
 import { latestRecord, loaded } from './latestRecord';
 
 export const isFavorite = iso(`

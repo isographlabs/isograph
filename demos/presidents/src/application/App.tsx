@@ -3,11 +3,10 @@
 // @refresh reset
 import { useEffect } from 'react';
 import { useCell } from '@isograph/react';
-import { brand } from '@isograph/runtime';
+import { brand, createCell } from '@isograph/runtime';
 import { iso } from '../__isograph/iso';
 import { voice } from '../__isograph/plugins/test/voice';
 import type { TermId } from '../__isograph/types';
-import { createCell } from '../data-layer/createCell';
 import { noCache, type ResponseCache } from '../data-layer/fetchCache';
 import { log } from '../log';
 import { favoriteIds } from '../favorites';
