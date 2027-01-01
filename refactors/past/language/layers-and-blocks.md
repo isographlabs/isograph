@@ -1,6 +1,6 @@
 # Layers, blocks and the star in selection sets
 
-This doc is outdated. [async-try-required.md](../../pending/language/async-try-required.md) replaces it.
+This doc is outdated. [enum-layers-in-selection-sets.md](../../pending/async-enum/enum-layers-in-selection-sets.md) replaces it.
 
 This doc states how a field declares that its value can be pending, failed, missing or a list, and how a selection set handles each of these: at the field with `match`, in a block with a name, or in a whole selection set with a star. Nothing in this doc is built.
 
