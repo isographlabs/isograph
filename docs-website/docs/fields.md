@@ -41,7 +41,7 @@ struct Kennel {
 - `enum Stay { ... }` is a list of variants. A variant can have one type in parentheses, its payload.
 - `@description` gives a declaration, a member, a variant or a parameter a description. The editor shows it on hover.
 - `@id` marks the member that identifies a record. A struct has at most one. [What the function receives](#what-the-function-receives) explains its effect.
-- `@unwrappable`, as in `enum Access<T> @unwrappable { Denied(String), Granted(T) }`, lets an enum stand in front of a selection set, as in `=> Access* { chart }`. The enum has one type parameter and two variants. The payload of one variant is the type parameter, and the payload of the other one does not contain it.
+- `@unwrappable` makes an unwrap of an enum possible. [Your own enums](./unwrapping.md#your-own-enums) has an example.
 
 Items are separated by a comma or a line break. In a `.iso` file, `// text` and `/* text */` are comments. They can stand before, between and after the declarations, but not inside one.
 
@@ -141,7 +141,7 @@ What `self` is depends on the type of the record:
 
 ### Fields with `to`
 
-`to String` states the type that the field leads to. A selection of the field can then select from that type, as in `pickupTime { weekday }`. Without braces, the selection reads the whole value. `Cell<T>` in this type says that the value is a cell. In a field with `to Cell<Pet>`, the braces select from the pet in the cell, and the function returns `applyDirectly(cell)`.
+`to String` states the type that the field leads to. A selection of the field can then select from that type, as in `pickupTime { weekday }`. Without braces, the selection reads the whole value. `Cell<T>` in this type says that the value is a cell. The function of `field Root.favoritePet to Cell<Pet>` returns `applyDirectly(cell)`. A selection from the pet in the cell needs an unwrap of `Cell`, as in `=> Cell* { favoritePet { name } }`. [Unwrapping fields](./unwrapping.md) explains unwraps.
 
 The function of a field with `to`, except for `to _`, returns two functions, which tell Isograph how to construct what is selected under it. For a value that you already have, `applyDirectly(value)` returns both. [Fetching data](./external-data-sources.md) shows a field whose value arrives later, and a field that leads to a list.
 

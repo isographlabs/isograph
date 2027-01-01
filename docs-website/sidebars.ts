@@ -20,6 +20,7 @@ const sidebars: SidebarsConfig = {
     'parameters',
     'external-data-sources',
     'match',
+    'unwrapping',
     'loadable-fields',
     'refetching',
     'local-updates',

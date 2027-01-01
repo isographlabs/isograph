@@ -146,7 +146,9 @@ export const Banner = iso(`
 
 [Enums and `match`](./match.md) has an example of each.
 
-### `*` in a selection set
+### Unwraps
+
+[Unwrapping fields](./unwrapping.md) is the guide with examples.
 
 - `Async* { ... }` is a starred type in front of a selection set.
 - `Async(*await) { ... }` is a type in front of a selection set that introduces the name `await`.

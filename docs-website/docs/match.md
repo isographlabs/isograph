@@ -55,7 +55,7 @@ export const StayNote = iso(`
 
 A `match` can have an alias, as in `now: match stay { ... }`, and the selection after `match` can have arguments.
 
-A `match` is on the type of the field without the layers at the outside that a type in front of a selection set removes, up to the first layer that stays, and braces after a field are too. With `field Root.pet(id: String) to Cell<Async<Result<Pet>>>`, the `match` in `=> Cell* { match pet(id) { ... } }` is on `Async<Result<Pet>>`, and the one in `=> Cell* Async* { match pet(id) { ... } }` is on `Result<Pet>`. Without `Cell*` it is on the `Cell`, which has no variants, so it is an error.
+If the value of a field is a cell, the `match` needs an unwrap of `Cell`, as in `=> Cell* { match nextVisit { ... } }`. [Unwrapping fields](./unwrapping.md#match-and-when) shows a `match` together with unwraps.
 
 ### A `match` in an arm
 
