@@ -4,6 +4,7 @@ use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, ValueKeyName, VariantName,
 };
 use indexmap::{IndexSet, set::Slice};
+use intern::Lookup;
 use iso_types::{EntityHead, EntityType, FieldType, IsoType, TypeParameterName, unit_type};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
@@ -45,6 +46,14 @@ impl EntityDefinitionId {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum InFrontOfSelectionSet {
+    Allowed,
+    NotAllowed,
+}
+
+const ALLOWED_IN_FRONT_OF_SELECTION_SET: [&str; 4] = ["Async", "Result", "Option", "Cell"];
+
 /// It has no positions, and nobody has checked that the entities in its types
 /// exist.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -53,6 +62,7 @@ struct EntityDefinition {
     type_parameters: TypeParameterNames,
     every_type_parameter_parsed: bool,
     body: Result<EntityDefinitionBody, MissingBody>,
+    in_front_of_selection_set: InFrontOfSelectionSet,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,11 +146,18 @@ fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDefinition {
         }
         .wrap_ok(),
     };
+    let name = declaration.name.item.0.lookup();
+    let in_front_of_selection_set = if ALLOWED_IN_FRONT_OF_SELECTION_SET.contains(&name) {
+        InFrontOfSelectionSet::Allowed
+    } else {
+        InFrontOfSelectionSet::NotAllowed
+    };
     EntityDefinition {
         description: written_description(declaration.directive_set.as_ref()),
         type_parameters,
         every_type_parameter_parsed: every_parameter_parsed(list),
         body,
+        in_front_of_selection_set,
     }
 }
 
@@ -187,6 +204,7 @@ fn definition_of_plugin_entity(plugin: PluginName, entity: &Entity) -> EntityDef
             .wrap_ok(),
         every_type_parameter_parsed: true,
         body: body.wrap_ok(),
+        in_front_of_selection_set: InFrontOfSelectionSet::NotAllowed,
     }
 }
 
@@ -381,6 +399,16 @@ pub(crate) fn id_member<TProfile: CompilationProfile>(
     id.map_err(|()| Diagnostic::new(format!("A key of `{entity}` did not parse."), None))?
         .map(|key| member_key(db, client, entity, key.unchecked_conversion()))
         .wrap_ok()
+}
+
+#[memo]
+pub(crate) fn in_front_of_selection_set<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    name: EntityName,
+) -> Option<InFrontOfSelectionSet> {
+    let definition = entity_definition(db, client, name).as_ref()?;
+    definition.in_front_of_selection_set.wrap_some()
 }
 
 #[memo]

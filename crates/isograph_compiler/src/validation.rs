@@ -32,8 +32,9 @@ use iso_value_check::MemberNames;
 use isograph_parser::{
     AliasedSelection, ArmPattern, Boolean, EntityDeclaration, EntityNameWrapper, IsoLiteralItem,
     IsographResolutionNode as Node, LoadableDeclaration, MatchArms, ParsedIsoLiteral,
-    SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet,
-    UnparsedChunkItems, VariableDeclarationList, complete, items_that_parsed,
+    SelectableDeclaration, Selection, SelectionBody, SelectionItem, SelectionSet, TypeInFront,
+    TypeInFrontForm, TypeInFrontParent, UnparsedChunkItems, VariableDeclarationList, complete,
+    every_item, items_that_parsed,
 };
 use pico_macros::memo;
 use prelude::Postfix;
@@ -42,12 +43,16 @@ use span::{Span, WithSpan, WithSpanPostfix};
 use crate::check_value::{
     Callee, EnclosingSets, FieldCallee, Scope, SelectionOwner, check_arguments,
 };
-use crate::declaration::{check_type_parameter, declaration_errors, resolve_type_with};
+use crate::declaration::{
+    check_type_parameter, declaration_errors, resolve_type_with, undefined_entity_message,
+};
 use crate::declaration_index::{
     definitions_of_entity, entity_names_ignoring_case, field_names_ignoring_case,
 };
 use crate::directive_set::provided_directive_of;
-use crate::entity_definition::{EntityDefinitionId, declared_type};
+use crate::entity_definition::{
+    EntityDefinitionId, InFrontOfSelectionSet, declared_type, in_front_of_selection_set,
+};
 use crate::field_declaration::{
     argument_definitions, field_header_check, field_literal, span_of_parameter,
 };
@@ -279,6 +284,9 @@ fn loadable_errors<TProfile: CompilationProfile>(
     undeclared_variable_errors(SelectionOwner::Loadable, parsed, &mut |error| {
         problems.push(error);
     });
+    check_types_in_front(db, literal.client, parsed, &mut |error| {
+        problems.push(error);
+    });
     if let Ok(selection) = declaration.selection.as_ref() {
         check_names_in_item(db, literal, selection.item.reference(), &mut |error| {
             problems.push(error);
@@ -470,6 +478,70 @@ fn undeclared_variable_errors(
                 LiteralSpan(path.location),
             ));
         }
+    });
+}
+
+fn check_types_in_front<TProfile: CompilationProfile>(
+    db: &IsographDb<TProfile>,
+    client: ClientId,
+    parsed: &ParsedIsoLiteral,
+    report: &mut impl FnMut(Diagnostic<LiteralSpan>),
+) {
+    let mut introduced_names = Vec::new();
+    parsed.for_each_path(|path| {
+        let Node::TypeInFront(type_in_front) = path.item else {
+            return;
+        };
+        let TypeInFront { name, form } = type_in_front.inner;
+        let location = LiteralSpan(name.location);
+        let name = name.item.0;
+        match in_front_of_selection_set(db, client, name) {
+            Some(InFrontOfSelectionSet::Allowed) => {}
+            Some(InFrontOfSelectionSet::NotAllowed) => report(Diagnostic::new(
+                format!(
+                    "`{name}` cannot stand in front of a selection set. Only `Async`, `Result`, `Option` and `Cell` can."
+                ),
+                location,
+            )),
+            None => {
+                if let Some(message) = undefined_entity_message(db, client, name) {
+                    report(Diagnostic::new(message, location));
+                }
+            }
+        }
+        let TypeInFrontForm::Names(names) = form.item.reference() else {
+            return;
+        };
+        let Some(names) = every_item(names.0.reference()) else {
+            return;
+        };
+        let [introduced] = names.as_slice() else {
+            report(Diagnostic::new(
+                "The parentheses after a type in front of a selection set hold exactly one name, as in `(*await)`.",
+                location,
+            ));
+            return;
+        };
+        let end_of_scope = match type_in_front.parent.reference() {
+            TypeInFrontParent::Block(block) => match block.inner.selection_set.as_ref() {
+                Ok(selection_set) => selection_set.location.end,
+                Err(()) => block.inner.types_in_front.last().location.end,
+            },
+            TypeInFrontParent::SelectableDeclaration(_) => u32::MAX,
+        };
+        let first = introduced_names.iter().find(|(other, _, end)| {
+            *other == introduced.item.0 && *end > introduced.location.start
+        });
+        if let Some((_, type_name, _)) = first {
+            report(Diagnostic::new(
+                format!(
+                    "`{type_name}` already introduces the name `*{}`.",
+                    introduced.item.0
+                ),
+                LiteralSpan(introduced.location),
+            ));
+        }
+        introduced_names.push((introduced.item.0, name, end_of_scope));
     });
 }
 
@@ -731,6 +803,7 @@ fn selectable_declaration_errors<TProfile: CompilationProfile>(
     }
     let owner = SelectionOwner::Field(declaration);
     let variables = declaration.variable_definitions.as_ref();
+    check_types_in_front(db, client, parsed, &mut |error| problems.push(error));
     let Some(selection_set) = declaration.selection_set.as_ref() else {
         return problems.into_iter();
     };

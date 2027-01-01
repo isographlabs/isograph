@@ -761,6 +761,15 @@ fn an_error_that_a_plugin_returns_is_at_the_plugin_in_the_config_once() {
 }
 
 #[test]
+fn a_type_in_front_of_a_selection_set_with_an_error_of_a_plugin_is_not_undefined() {
+    let db = plugin_db(
+        r#"{ "a": [["Stay", "error: No."], ["Root", "loud"]] }"#,
+        &["field Root.Page => Stay* { loud }"],
+    );
+    assert_eq!(fixture_errors(db.reference()), []);
+}
+
+#[test]
 fn an_error_of_additions_is_reported_unless_the_fn_reaches_another_error() {
     for (page, expected) in [
         ("field Root.Page => { x: fn() => Page }", ["No."].as_slice()),

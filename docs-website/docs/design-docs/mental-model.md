@@ -385,7 +385,7 @@ A list of the parse holds a slot per item, and a slot that did not parse is an e
 
 If `target_type` is `None`, the declaration creates an anonymous entity and a selectable whose target is that entity. If it is `Some(Ok(type))`, the declaration creates a selectable whose target is that type, and one anonymous entity for each `_` in it. It is `Some(Err(()))` if the text after `to` did not parse.
 
-The selection set, when present, selects selectables of the parent. It is what the declaration reads. It does not declare selectables of the target. `types_in_front` holds the types in front of the selection set, such as the `Async*` in `field Pet.PetCard => Async* { name }`, and nothing reads them yet.
+The selection set, when present, selects selectables of the parent. It is what the declaration reads. It does not declare selectables of the target. `types_in_front` holds the types in front of the selection set, such as the `Async*` in `field Pet.PetCard => Async* { name }`. The validation, references and rename read them.
 
 An iso selectable declaration with no `to`:
 
