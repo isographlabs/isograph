@@ -1,5 +1,11 @@
 entity User @readonly @provided @source("schema.graphql", Option.None)
+
+enum Access<T> @unwrappable {
+  Denied(String)
+  Granted(T)
+}
 --- requests
 {"jsonrpc":"2.0","id":1,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":0,"character":13}}}
 {"jsonrpc":"2.0","id":2,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":0,"character":23}}}
 {"jsonrpc":"2.0","id":3,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":0,"character":33}}}
+{"jsonrpc":"2.0","id":4,"method":"textDocument/hover","params":{"textDocument":{"uri":"file:///tmp/proj/src/model.iso"},"position":{"line":2,"character":16}}}

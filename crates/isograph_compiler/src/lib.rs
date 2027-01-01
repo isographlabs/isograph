@@ -54,8 +54,8 @@ pub use declaration::{
     entity_host_shape, entity_name_error, type_parameter_name_error, variant_name_error,
 };
 pub use directive_set::{
-    Directive, SelectableDeclarationDirectiveSet, SourceDirective, SourcePosition,
-    read_only_declaration, written_description, written_source,
+    Directive, EnumDirectiveSet, SelectableDeclarationDirectiveSet, SourceDirective,
+    SourcePosition, read_only_declaration, written_description, written_source,
 };
 pub use enclosing_types::introducing_type_and_name_location;
 pub use entity_definition::{
@@ -100,9 +100,9 @@ pub use plan_block::{
     LayerType, PlanBlock, PlanLayers, PlanVariants, RemovedLayer, TypeInFrontPosition,
 };
 pub use plugin::{
-    AddedStep, Addition, AnyPlugin, Entity, EntityBody, ExportOfPlugin, Field, FieldParameter,
-    Member, Plugin, PluginExport, PluginFile, PluginName, PluginStep, Plugins, Struct, Variant,
-    WithFiles, addition_files, additions, globals_of_steps, plugin_file,
+    AddedStep, Addition, AnyPlugin, Entity, EntityBody, Enum, ExportOfPlugin, Field,
+    FieldParameter, Member, Plugin, PluginExport, PluginFile, PluginName, PluginStep, Plugins,
+    Struct, Variant, WithFiles, addition_files, additions, globals_of_steps, plugin_file,
 };
 pub use project_config::{
     ConfigFile, ConfigResult, ConfigText, artifact_folder, config_errors, config_globs,

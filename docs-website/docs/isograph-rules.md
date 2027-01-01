@@ -36,6 +36,7 @@ struct Pet {
 - `struct PetId(String)` is a string with its own type. In TypeScript, `brand<PetId>('p1')` creates one. An object literal for a struct or for an enum with type parameters also needs `brand`, such as `brand<Option<Owner>>({ kind: 'Option.None', value: null })`.
 - A value of an enum is `{ kind: 'Stay.Boarding', value }` in TypeScript. A variant without a payload has `value: null`.
 - `@id` marks the member that identifies a record. A struct has at most one.
+- `@unwrappable` on an `enum` lets the enum stand in front of a selection set. The enum has one type parameter `T` and two variants, as in `enum Access<T> @unwrappable { Denied(String), Granted(T) }`. The payload of one variant is `T`. The other variant has no payload, or a payload whose type does not contain `T`.
 - A description is the directive `@description("...")`. It goes at the end of a member, a variant or a parameter. In a declaration, it goes at the end too, but before the `=>` of a `field` and before the opening brace of a `struct` or an `enum`.
 - `//` and `/* */` are comments. In a `.iso` file they can stand before, between and after the declarations. In an `iso` literal they can stand only in front of a top-level `fn`.
 
@@ -149,7 +150,7 @@ export const Banner = iso(`
 
 - `Async* { ... }` is a starred type in front of a selection set.
 - `Async(*await) { ... }` is a type in front of a selection set that introduces the name `await`.
-- Only `Async`, `Result`, `Option` and `Cell` can stand in front of a selection set.
+- Only `Cell` and an enum with `@unwrappable` can stand in front of a selection set. `Async`, `Result` and `Option` are enums with `@unwrappable`.
 - The parentheses after a type in front of a selection set hold exactly one name. `Async(*await, *now)` is an error.
 - A type in front of a selection set cannot introduce the name `_`. `Async(*_)` is an error.
 - A name that a type in front of a selection set introduces cannot be introduced again in front of the same selection set or of one inside it, also not in a nested `fn`.

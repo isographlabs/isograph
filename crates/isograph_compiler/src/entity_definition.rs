@@ -4,8 +4,9 @@ use common_lang_types::{
     DescriptionValue, Diagnostic, DiagnosticResult, EntityName, ValueKeyName, VariantName,
 };
 use indexmap::{IndexSet, set::Slice};
-use intern::Lookup;
-use iso_types::{EntityHead, EntityType, FieldType, IsoType, TypeParameterName, unit_type};
+use iso_types::{
+    EntityHead, EntityType, FieldType, IsoType, OpaqueBuiltIn, TypeParameterName, unit_type,
+};
 use iso_value_check::{ConstructorShape, MemberNames};
 use isograph_parser::{
     EntityBody, EntityDeclaration, MissingBody, RecordDeclaration, Slot, TypeAnnotation,
@@ -20,13 +21,19 @@ use crate::declaration::{
     type_parameter_list, type_parameter_names, unchecked_type,
 };
 use crate::declaration_index::definitions_of_entity;
-use crate::directive_set::{RecordKeyDirectiveSet, record_key_directive_set, written_description};
-use crate::plugin::{self, Entity, ExportOfPlugin, PluginFile, PluginName, Struct, plugin_entity};
+use crate::directive_set::{
+    EnumDirectiveSet, RecordKeyDirectiveSet, enum_directive_set, record_key_directive_set,
+    written_description,
+};
+use crate::plugin::{
+    self, Entity, Enum, ExportOfPlugin, PluginFile, PluginName, Struct, plugin_entity,
+};
 use crate::resolve_selection::payload_is_type_parameter;
 use crate::schema::{
-    CompletionCandidate, EntityKeyword, EntityLiteral, VariantCandidate, literal_item, member_key,
-    unknown_entity_diagnostic,
+    CompletionCandidate, EntityKeyword, EntityLiteral, VariantCandidate, keyword_of_declaration,
+    literal_item, member_key, unknown_entity_diagnostic,
 };
+use crate::selectable_definition::type_parameters_in;
 use crate::{ClientId, CompilationProfile, IsographDb, LiteralId, SelectableKey};
 
 /// The first definition of a name counts, and the order of the variants decides
@@ -53,17 +60,25 @@ pub(crate) enum InFrontOfSelectionSet {
     NotAllowed,
 }
 
-const ALLOWED_IN_FRONT_OF_SELECTION_SET: [&str; 4] = ["Async", "Result", "Option", "Cell"];
+impl From<EnumDirectiveSet> for InFrontOfSelectionSet {
+    fn from(directive_set: EnumDirectiveSet) -> Self {
+        match directive_set {
+            EnumDirectiveSet::Unwrappable => Self::Allowed,
+            EnumDirectiveSet::None => Self::NotAllowed,
+        }
+    }
+}
 
 /// It has no positions, and nobody has checked that the entities in its types
 /// exist.
 #[derive(Clone, Debug, PartialEq, Eq)]
-struct EntityDefinition {
+pub(crate) struct EntityDefinition {
     description: Option<DescriptionValue>,
     type_parameters: TypeParameterNames,
     every_type_parameter_parsed: bool,
     body: Result<EntityDefinitionBody, MissingBody>,
-    in_front_of_selection_set: InFrontOfSelectionSet,
+    /// `Err` when a directive that could be `@unwrappable` did not parse.
+    in_front_of_selection_set: Result<InFrontOfSelectionSet, ()>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -108,9 +123,56 @@ impl EntityDefinition {
         };
         variants.wrap_some()
     }
+
+    /// The first rule of `@unwrappable` that the enum breaks. Without a
+    /// variant, the error is about the directive.
+    pub(crate) fn unwrappable_error(&self) -> Option<(Option<VariantName>, String)> {
+        let Ok(InFrontOfSelectionSet::Allowed) = self.in_front_of_selection_set else {
+            return None;
+        };
+        let variants = self.variants()?;
+        let of_directive = |message| (None, message).wrap_some();
+        let type_parameters = self.type_parameters.as_ref().ok()?;
+        if type_parameters.len() != 1 {
+            let count = type_parameters.len();
+            return of_directive(format!("Expected one type parameter, found {count}."));
+        }
+        let type_parameter = type_parameters[0];
+        let MemberNames::Complete(variants) = variants else {
+            return None;
+        };
+        if variants.len() != 2 {
+            let count = variants.len();
+            return of_directive(format!("Expected two variants, found {count}."));
+        }
+        let (unwrapped, other) = variants
+            .iter()
+            .filter_map(|(name, variant)| (name, variant.payload.as_ref()?).wrap_some())
+            .map(|(name, payload)| (name, payload.as_ref().ok()?).wrap_some())
+            .collect::<Option<Vec<_>>>()?
+            .into_iter()
+            .partition::<Vec<_>, _>(|(_, payload)| {
+                payload.dereference() == IsoType::Parameter(type_parameter).reference()
+            });
+        if unwrapped.len() != 1 {
+            let count = unwrapped.len();
+            return of_directive(format!(
+                "Expected one variant with the payload `{type_parameter}`, found {count}."
+            ));
+        }
+        let (name, payload) = other.first()?;
+        type_parameters_in(FieldType::from((*payload).clone()).reference())
+            .contains(type_parameter.reference())
+            .to_option()
+            .map(|()| {
+                let message =
+                    format!("Expected a type without `{type_parameter}`, found `{payload}`.");
+                (name.dereference().dereference().wrap_some(), message)
+            })
+    }
 }
 
-fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDefinition {
+pub(crate) fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDefinition {
     let list = type_parameter_list(declaration.type_parameters.as_ref());
     let type_parameters = type_parameter_names(list);
     let scope = names_that_parsed(type_parameters.reference());
@@ -147,11 +209,17 @@ fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDefinition {
         }
         .wrap_ok(),
     };
-    let name = declaration.name.item.0.lookup();
-    let in_front_of_selection_set = if ALLOWED_IN_FRONT_OF_SELECTION_SET.contains(&name) {
-        InFrontOfSelectionSet::Allowed
-    } else {
-        InFrontOfSelectionSet::NotAllowed
+    let built_in = OpaqueBuiltIn::of_entity(declaration.name.item.0);
+    let in_front_of_selection_set = match (keyword_of_declaration(declaration), built_in) {
+        (EntityKeyword::Enum, _) => enum_directive_set(declaration)
+            .map(InFrontOfSelectionSet::from)
+            .map_err(|_| ()),
+        (EntityKeyword::Entity, Some(OpaqueBuiltIn::Cell)) => {
+            InFrontOfSelectionSet::Allowed.wrap_ok()
+        }
+        (EntityKeyword::Entity | EntityKeyword::Struct, _) => {
+            InFrontOfSelectionSet::NotAllowed.wrap_ok()
+        }
     };
     EntityDefinition {
         description: written_description(declaration.directive_set.as_ref()),
@@ -162,7 +230,13 @@ fn definition_of_literal(declaration: &EntityDeclaration) -> EntityDefinition {
     }
 }
 
-fn definition_of_plugin_entity(plugin: PluginName, entity: &Entity) -> EntityDefinition {
+pub(crate) fn definition_of_plugin_entity(plugin: PluginName, entity: &Entity) -> EntityDefinition {
+    let in_front_of_selection_set = match entity.body.reference() {
+        plugin::EntityBody::Enum(Enum { directive_set, .. }) => directive_set.dereference().to(),
+        plugin::EntityBody::Opaque(_)
+        | plugin::EntityBody::Wrapper(_)
+        | plugin::EntityBody::Struct(_) => InFrontOfSelectionSet::NotAllowed,
+    };
     let body = match entity.body.reference() {
         plugin::EntityBody::Opaque(export) => {
             let export = export.dereference();
@@ -185,7 +259,7 @@ fn definition_of_plugin_entity(plugin: PluginName, entity: &Entity) -> EntityDef
                 id: id.map(|(name, _)| name.dereference()).wrap_ok(),
             })
         }
-        plugin::EntityBody::Enum(variants) => {
+        plugin::EntityBody::Enum(Enum { variants, .. }) => {
             let variants = variants.iter().map(|(name, variant)| {
                 let variant = Variant {
                     payload: variant.payload.clone().map(Ok),
@@ -205,7 +279,7 @@ fn definition_of_plugin_entity(plugin: PluginName, entity: &Entity) -> EntityDef
             .wrap_ok(),
         every_type_parameter_parsed: true,
         body: body.wrap_ok(),
-        in_front_of_selection_set: InFrontOfSelectionSet::NotAllowed,
+        in_front_of_selection_set: in_front_of_selection_set.wrap_ok(),
     }
 }
 
@@ -407,7 +481,7 @@ pub(crate) fn in_front_of_selection_set<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
     name: EntityName,
-) -> Option<InFrontOfSelectionSet> {
+) -> Option<Result<InFrontOfSelectionSet, ()>> {
     let definition = entity_definition(db, client, name).as_ref()?;
     definition.in_front_of_selection_set.wrap_some()
 }

@@ -20,8 +20,9 @@ use span::{Span, WithSpan, WithSpanPostfix};
 
 use crate::directive_set::{Directive, directive_named, readonly_directive_of};
 use crate::entity_definition::{
-    declared_key_type, declared_variant_payload, declared_wrapper_payload, entity_body,
-    entity_is_defined, every_type_parameter_parsed, named_type_head, named_type_parameters,
+    declared_key_type, declared_variant_payload, declared_wrapper_payload, definition_of_literal,
+    entity_body, entity_is_defined, every_type_parameter_parsed, named_type_head,
+    named_type_parameters,
 };
 use crate::plugin::{check_plugin_entity, plugin_config_has_error};
 use crate::resolve_selection::TypeArguments;
@@ -330,6 +331,29 @@ pub(crate) fn declaration_errors<TProfile: CompilationProfile>(
         }
     }
     errors
+}
+
+pub(crate) fn unwrappable_error(
+    declaration: &EntityDeclaration,
+) -> Option<Diagnostic<LiteralSpan>> {
+    let (variant, message) = definition_of_literal(declaration).unwrappable_error()?;
+    let location = match variant {
+        None => {
+            let list = declaration.directive_set.as_ref()?;
+            directive_named(list.item.reference(), Directive::Unwrappable.name())?.location
+        }
+        Some(variant) => {
+            let body = declaration.body.as_ref()?.as_ref().ok()?;
+            let EntityBody::Enum(variants) = body.item.reference() else {
+                return None;
+            };
+            items_that_parsed(variants.0.reference())
+                .map(|declared| declared.item.name)
+                .find(|name| name.item.0 == variant)?
+                .location
+        }
+    };
+    Diagnostic::new(message, LiteralSpan(location)).wrap_some()
 }
 
 fn check_wrapper(

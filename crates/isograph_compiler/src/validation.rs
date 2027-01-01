@@ -47,6 +47,7 @@ use crate::check_value::{
 };
 use crate::declaration::{
     check_type_parameter, declaration_errors, resolve_type_with, undefined_entity_message,
+    unwrappable_error,
 };
 use crate::declaration_index::{
     definitions_of_entity, entity_names_ignoring_case, field_names_ignoring_case,
@@ -214,6 +215,9 @@ fn item_validation_errors<'a, TProfile: CompilationProfile>(
                 });
             }
             errors.extend(provided_error(db, literal, declaration));
+            if errors.is_empty() {
+                errors.extend(unwrappable_error(declaration));
+            }
             errors.into_iter().boxed()
         }
         IsoLiteralItem::Selectable(declaration) => {
@@ -501,8 +505,9 @@ fn types_in_front_and_entry_errors<TProfile: CompilationProfile>(
     }
 }
 
-/// `None` if it reports an error or if text in the parentheses did not parse.
-/// An entry can refer to such a type, so the entries cannot be checked then.
+/// `None` if it reports an error, if text in the parentheses did not parse or if
+/// a directive of a type did not. An entry can refer to such a type, so the
+/// entries cannot be checked then.
 fn check_types_in_front<TProfile: CompilationProfile>(
     db: &IsographDb<TProfile>,
     client: ClientId,
@@ -521,16 +526,20 @@ fn check_types_in_front<TProfile: CompilationProfile>(
         {
             every_type_is_valid = None;
         }
+        let location = LiteralSpan(name.location);
+        let name = name.item.0;
+        let in_front = in_front_of_selection_set(db, client, name).dereference();
+        if let Some(Err(())) = in_front {
+            every_type_is_valid = None;
+        }
         let mut report = |error| {
             every_type_is_valid = None;
             report(error);
         };
-        let location = LiteralSpan(name.location);
-        let name = name.item.0;
-        match in_front_of_selection_set(db, client, name) {
-            Some(InFrontOfSelectionSet::Allowed) => {}
-            Some(InFrontOfSelectionSet::NotAllowed) => report(Diagnostic::new(
-                format!("Expected `Async`, `Result`, `Option` or `Cell`, found `{name}`."),
+        match in_front {
+            Some(Ok(InFrontOfSelectionSet::Allowed) | Err(())) => {}
+            Some(Ok(InFrontOfSelectionSet::NotAllowed)) => report(Diagnostic::new(
+                format!("Expected `Cell` or an enum with `@unwrappable`, found `{name}`."),
                 location,
             )),
             None => {

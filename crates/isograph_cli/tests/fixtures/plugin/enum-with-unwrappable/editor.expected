@@ -1,0 +1,37 @@
+src/page.ts:01:36 Pet
+  struct **Pet**
+  defined at <project>/a.ts:2:13
+src/page.ts:01:40 PetChart
+  field **Pet.PetChart**
+  defined at <project>/src/page.ts:1:40
+src/page.ts:01:52 Access
+  enum **Access**
+  defined at <project>/a.ts:1:11
+src/page.ts:01:62 chart
+  field **Pet.chart**: **Access<String>**
+  defined at <project>/a.ts:2:33
+src/page.ts:01:69 name
+  field **Pet.name**: **String**
+  defined at <project>/a.ts:2:19
+src/page.ts:02:06 fn
+  ```iso
+  fn()
+  ```
+  
+  ```ts
+  (globals: {
+  }) => ItemCleanupPair<ReturnType<typeof Root__pet__read<{
+    readonly PetChart: Pet__PetChart__output_type;
+  }>>>
+  ```
+  
+  Each call constructs its own values. The caller runs the cleanup.
+  
+  Generated file: [__isograph/loadables/e84c44e61f7c6ea9/loadable.ts](file://<project>/__isograph/loadables/e84c44e61f7c6ea9/loadable.ts)
+  The compiler writes it when the project has no errors.
+src/page.ts:02:14 pet
+  field **Root.pet**: **Pet**
+  defined at <project>/a.ts:3:36
+src/page.ts:02:20 PetChart
+  field **Pet.PetChart**
+  defined at <project>/src/page.ts:1:40

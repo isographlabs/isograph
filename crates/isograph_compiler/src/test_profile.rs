@@ -22,10 +22,10 @@ use crate::host_language::{
     IsoLiteralExtraction,
 };
 use crate::{
-    Addition, ArtifactPath, ClientId, ConfigFile, ConfigText, Entity, EntityBody, Field,
-    FieldOwner, FieldParameter, FileSpan, IsoLiteralStartIndex, IsographDb, LiteralSpan,
-    LoadablePlanKey, Member, ParameterSource, Plugin, PluginFile, PluginName,
-    SelectableDeclarationDirectiveSet, Struct, Variant, WithFiles,
+    Addition, ArtifactPath, ClientId, ConfigFile, ConfigText, Entity, EntityBody, Enum,
+    EnumDirectiveSet, Field, FieldOwner, FieldParameter, FileSpan, IsoLiteralStartIndex,
+    IsographDb, LiteralSpan, LoadablePlanKey, Member, ParameterSource, Plugin, PluginFile,
+    PluginName, SelectableDeclarationDirectiveSet, Struct, Variant, WithFiles,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -232,7 +232,11 @@ fn test_entity_body(text: &str) -> Option<EntityBody> {
             };
             (name.intern().to(), variant)
         });
-        return EntityBody::Enum(variants.collect()).wrap_some();
+        let body = Enum {
+            directive_set: EnumDirectiveSet::None,
+            variants: variants.collect(),
+        };
+        return EntityBody::Enum(body).wrap_some();
     }
     let (id, members) = text.strip_prefix("struct")?.split_once(' ')?;
     let id = id.strip_prefix('(').and_then(|id| id.strip_suffix(')'));

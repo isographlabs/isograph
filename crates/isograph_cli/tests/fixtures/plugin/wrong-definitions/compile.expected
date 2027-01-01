@@ -18,6 +18,18 @@ isograph.config.json:1:43: The plugin `a` gives the entity `Mood` the variant `W
 {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
                                           ^^^^^^^^
 
+isograph.config.json:1:43: The plugin `a` gives the entity `Visit` the directive `@unwrappable`. Expected two variants, found 3.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the entity `Walk` the variant `Denied`. Expected a type without `T`, found `Option<T>`.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
+isograph.config.json:1:43: The plugin `a` gives the entity `Trip` the variant `Granted(U)`. Entity `U` is not defined.
+{"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
+                                          ^^^^^^^^
+
 isograph.config.json:1:43: The plugin `a` gives the entity `Edge` the key `next: Edge`. Wrong number of type arguments: `Edge` takes 1, and this type passes 0.
 {"source_files":["src/**"],"plugins":{"a":["a.ts"]}}
                                           ^^^^^^^^
@@ -90,4 +102,4 @@ export const Page = iso(`
     list { node }
     find("p1") { name }
 
-22 errors
+25 errors

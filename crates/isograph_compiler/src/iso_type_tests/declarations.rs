@@ -53,6 +53,56 @@ fn a_mistake_in_a_declaration_is_reported_only_where_it_is_written() {
 }
 
 #[test]
+fn each_rule_of_unwrappable_has_an_error() {
+    for (declaration, span, message) in [
+        (
+            "enum Access<T, E> @unwrappable { Denied(String), Granted(T) }",
+            "@unwrappable",
+            "Expected one type parameter, found 2.",
+        ),
+        (
+            "enum Access<T> @unwrappable { Denied, Expired, Granted(T) }",
+            "@unwrappable",
+            "Expected two variants, found 3.",
+        ),
+        (
+            "enum Access<T> @unwrappable { Denied, Granted(String) }",
+            "@unwrappable",
+            "Expected one variant with the payload `T`, found 0.",
+        ),
+        (
+            "enum Access<T> @unwrappable { Denied(T), Granted(T) }",
+            "@unwrappable",
+            "Expected one variant with the payload `T`, found 2.",
+        ),
+        (
+            "enum Access<T> @unwrappable { Denied(Option<T>), Granted(T) }",
+            "Denied",
+            "Expected a type without `T`, found `Option<T>`.",
+        ),
+    ] {
+        let db = db_with_fixture(format!("iso(`{declaration}`)").as_str());
+        assert_eq!(fixture_errors(db.reference()), [error(span, message)]);
+    }
+}
+
+#[test]
+fn a_declaration_with_another_error_has_no_error_of_unwrappable() {
+    assert_eq!(
+        mistakes("iso(`enum Access<T> @unwrappable { Denied, Granted(U) }`)"),
+        ["U"]
+    );
+}
+
+#[test]
+fn the_rules_of_unwrappable_do_not_count_a_variant_that_did_not_parse() {
+    assert_eq!(
+        mistakes("iso(`enum Access<T> @unwrappable { 5, Granted(T) }`)"),
+        ["5"]
+    );
+}
+
+#[test]
 fn a_key_after_an_unclosed_bracket_is_not_reported_as_undeclared() {
     assert_eq!(
         mistakes(

@@ -6,7 +6,7 @@ entity Array<T> @readonly @provided @description(
   "A list. Every item has the type `T`."
 )
 
-enum Async<T> @readonly @description(
+enum Async<T> @readonly @unwrappable @description(
   "A value that can still be loading. It is `Ready` with a value of type `T`, or `Pending`."
 ) {
   Pending
@@ -27,14 +27,14 @@ entity Number @readonly @provided @description(
   "A 64-bit floating-point number."
 )
 
-enum Option<T> @readonly @description(
+enum Option<T> @readonly @unwrappable @description(
   "A value that can be missing. It is `Some` with a value of type `T`, or `None`."
 ) {
   None
   Some(T)
 }
 
-enum Result<T> @readonly @description(
+enum Result<T> @readonly @unwrappable @description(
   "The result of an operation that can fail. It is `Ok` with a value of type `T`, or `Err`."
 ) {
   Err

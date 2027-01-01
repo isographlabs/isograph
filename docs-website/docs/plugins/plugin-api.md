@@ -1201,6 +1201,15 @@ The compiler checks the types and fields in the lists. It reports these errors a
   The plugin `probe` gives the entity `One` the type parameter `T`. The type parameter `T` is declared more than once.
   ```
 
+- An enum with the [`EnumDirectiveSet`](#enumdirectiveset) `Unwrappable` breaks one of these rules: it has one type parameter `T`, it has two variants, exactly one of them has the payload `T`, and the payload of the other one does not contain `T`. The compiler reports only the first rule that the enum breaks, and only if the entity has no other error.
+
+  ```text
+  The plugin `probe` gives the entity `Access` the directive `@unwrappable`. Expected one type parameter, found 2.
+  The plugin `probe` gives the entity `Access` the directive `@unwrappable`. Expected two variants, found 3.
+  The plugin `probe` gives the entity `Access` the directive `@unwrappable`. Expected one variant with the payload `T`, found 0.
+  The plugin `probe` gives the entity `Access` the variant `Denied`. Expected a type without `T`, found `Option<T>`.
+  ```
+
 If a plugin and a literal define the same name, the definition of the plugin is used and the error is at the literal: ``Field `Root.banner` is defined more than once. The earlier definition is in the plugin `probe`.`` If a plugin defines a built-in type such as `String`, this error is in the generated file `built_ins.iso`.
 
 ## Names and types
@@ -1333,7 +1342,7 @@ pub enum EntityBody {
     Struct(Struct),
     /// One of several variants, such as `enum Mood { Happy, Hungry(Food) }`.
     /// The compiler writes the TypeScript type.
-    Enum(BTreeMap<VariantName, Variant>),
+    Enum(Enum),
 }
 ```
 
@@ -1355,10 +1364,13 @@ let hungry = Variant {
 Entity {
     description: description("How a pet feels."),
     type_parameters: Vec::new(),
-    body: EntityBody::Enum(BTreeMap::from([
-        ("Happy".intern().to(), happy),
-        ("Hungry".intern().to(), hungry),
-    ])),
+    body: EntityBody::Enum(Enum {
+        directive_set: EnumDirectiveSet::None,
+        variants: BTreeMap::from([
+            ("Happy".intern().to(), happy),
+            ("Hungry".intern().to(), hungry),
+        ]),
+    }),
 }
 ```
 
@@ -1401,6 +1413,66 @@ pub struct Struct {
 ```
 
 The value of a struct is an object with these members. If a function of the plugin constructs a record, for example in a field with this type as its target, it has to return all of them. [`@id`](../fields.md#what-the-function-receives) is described with the fields.
+
+### `Enum`
+
+```rust
+/// The variants of an enum, such as `enum Mood { Happy, Hungry(Food) }`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Enum {
+    /// `Unwrappable` is `@unwrappable` in an `enum` literal, such as
+    /// `enum Access<T> @unwrappable { Denied(String), Granted(T) }`. An author
+    /// can then write `Access* { chart }` for a field `chart` of the type
+    /// `Access<String>`. In the object of this selection set, `chart` is a
+    /// `String`, and `data` is an `Access<{ … }>` around the object. If `chart`
+    /// is a `Denied`, this `Denied` is the value of `data`.
+    ///
+    /// Such an enum has one type parameter and two variants. The payload of one
+    /// variant is the type parameter, and the payload of the other one does not
+    /// contain it.
+    pub directive_set: EnumDirectiveSet,
+    /// The variants by name.
+    pub variants: BTreeMap<VariantName, Variant>,
+}
+```
+
+### `EnumDirectiveSet`
+
+```rust
+/// The directives of an `enum` that change what an author can write.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum EnumDirectiveSet {
+    /// `@unwrappable`. The enum can stand in front of a selection set.
+    Unwrappable,
+    /// No `@unwrappable`. The enum cannot stand in front of a selection set.
+    None,
+}
+```
+
+This is `enum Access<T> @unwrappable { Denied, Granted(T) }`:
+
+```rust
+let type_parameter = "T".intern().to();
+let denied = Variant {
+    payload: None,
+    description: None,
+};
+let granted = Variant {
+    payload: IsoType::Parameter(type_parameter).wrap_some(),
+    description: None,
+};
+Entity {
+    description: None,
+    type_parameters: type_parameter.wrap_vec(),
+    body: EntityBody::Enum(Enum {
+        directive_set: EnumDirectiveSet::Unwrappable,
+        variants: BTreeMap::from([
+            ("Denied".intern().to(), denied),
+            ("Granted".intern().to(), granted),
+        ]),
+    }),
+}
+```
 
 ### `Member` and `Variant`
 
@@ -2073,7 +2145,7 @@ pub struct PlanBlock {
     pub selections: BTreeMap<SelectionName, Option<PlanLayers>>,
 }
 
-/// `Cell`, or an enum with one type parameter.
+/// `Cell`, or an enum with `@unwrappable`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct LayerType {
     pub entity: EntityName,

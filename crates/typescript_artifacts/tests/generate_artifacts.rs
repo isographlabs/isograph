@@ -2373,6 +2373,42 @@ fn types_in_front_put_the_layers_of_the_fields_around_data() {
 }
 
 #[test]
+fn an_enum_with_unwrappable_puts_its_layer_around_data() {
+    let artifacts = generated(&[(
+        HOME_PAGE,
+        "
+            export const Promise = iso(`entity Promise`)<PromiseLike<void>>();
+            iso(`enum Access<T> @unwrappable { Pending(Promise), Granted(T) }`);
+            iso(`struct Pet { chart: Access<String>, name: String }`);
+            export const pet = iso(`field Root.pet to Pet`)(get);
+            export const PetChart = iso(`field Pet.PetChart => Access* { chart, name }`)(read);
+            iso(`fn() => pet { PetChart }`);
+        ",
+    )]);
+    let type_ = param_type(artifacts.as_slice(), "PetChart");
+    assert!(
+        type_.contains("readonlydata:Access<{readonlychart:string;readonlyname:string;}>;"),
+        "{type_}"
+    );
+    let plan = without_whitespace(plan_of_loadable(
+        artifacts.as_slice(),
+        "fn() => pet { PetChart }",
+    ));
+    assert!(
+        plan.contains(
+            "field:removeLayers({\
+                typesInFront:['Access.Granted',],\
+                selections:[\
+                    {alias:'chart'asSelectionName,\
+                        layers:{kind:'Removed',block:0,index:0,payload:null,},},\
+                    {alias:'name'asSelectionName,layers:null,},\
+                ],},Pet__PetChart__resolver)"
+        ),
+        "{plan}"
+    );
+}
+
+#[test]
 fn types_in_front_of_the_braces_of_a_fn_put_the_layers_around_the_value_of_a_call() {
     let artifacts = generated(&[(
         HOME_PAGE,

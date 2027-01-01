@@ -10,10 +10,11 @@ use intern::Lookup;
 use intern::string_key::Intern;
 use iso_types::{EntityType, FieldType};
 use isograph_compiler::{
-    ClientId, CompilationProfile, Entity, EntityBody, Field, FieldOwner, FieldParameter, FileSpan,
-    HostLanguage, IsoLiteralExtraction, IsoType, IsographDb, LiteralSpan, Member, ParameterSource,
-    Plugin, PluginExport, PluginFile, SelectableDeclarationDirectiveSet, SourcePosition, Struct,
-    Variant, WithFiles, file_contents, plugin_file, written_description, written_source,
+    ClientId, CompilationProfile, Entity, EntityBody, Enum, EnumDirectiveSet, Field, FieldOwner,
+    FieldParameter, FileSpan, HostLanguage, IsoLiteralExtraction, IsoType, IsographDb, LiteralSpan,
+    Member, ParameterSource, Plugin, PluginExport, PluginFile, SelectableDeclarationDirectiveSet,
+    SourcePosition, Struct, Variant, WithFiles, file_contents, plugin_file, written_description,
+    written_source,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use isograph_parser::{
@@ -323,7 +324,14 @@ fn entity_of_literal(declaration: &Declaration, entity: &EntityDeclaration) -> E
                     };
                     (variant.name.item.0, definition)
                 });
-                EntityBody::Enum(variants.collect())
+                let directives = entity.directive_set.as_ref();
+                EntityBody::Enum(Enum {
+                    directive_set: match has_directive(directives, "unwrappable") {
+                        Some(()) => EnumDirectiveSet::Unwrappable,
+                        None => EnumDirectiveSet::None,
+                    },
+                    variants: variants.collect(),
+                })
             }
         },
     };

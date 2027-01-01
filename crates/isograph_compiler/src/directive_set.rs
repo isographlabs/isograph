@@ -30,6 +30,7 @@ pub enum Directive {
     Provided,
     Readonly,
     Source,
+    Unwrappable,
 }
 
 impl Directive {
@@ -60,6 +61,9 @@ impl Directive {
             Self::Source => {
                 "Says where this declaration comes from. The first argument is the path of a file, relative to the folder of the config. The second one is the position in the file, if it is known. Go to definition on the name in the declaration opens this place."
             }
+            Self::Unwrappable => {
+                "Only `enum` declarations accept `@unwrappable`. It takes no arguments. The enum can then stand in front of a selection set, as in `Access* { chart }`. The enum has one type parameter and two variants. The payload of one variant is the type parameter, and the payload of the other one does not contain it."
+            }
         }
     }
 
@@ -83,9 +87,12 @@ impl Directive {
                     source: ParameterSource::Caller.wrap_ok(),
                 },
             ],
-            Self::Disposable | Self::Global | Self::Id | Self::Provided | Self::Readonly => {
-                vec![]
-            }
+            Self::Disposable
+            | Self::Global
+            | Self::Id
+            | Self::Provided
+            | Self::Readonly
+            | Self::Unwrappable => vec![],
         }
     }
 }
@@ -93,6 +100,15 @@ impl Directive {
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
 pub enum SelectableDeclarationDirectiveSet {
     Disposable,
+    None,
+}
+
+/// The directives of an `enum` that change what an author can write.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum EnumDirectiveSet {
+    /// `@unwrappable`. The enum can stand in front of a selection set.
+    Unwrappable,
+    /// No `@unwrappable`. The enum cannot stand in front of a selection set.
     None,
 }
 
@@ -130,6 +146,19 @@ pub(crate) fn record_key_directive_set(
     match find_directive(list.item.reference(), Directive::Id.name())? {
         Some(_) => RecordKeyDirectiveSet::Id,
         None => RecordKeyDirectiveSet::None,
+    }
+    .wrap_ok()
+}
+
+pub(crate) fn enum_directive_set(
+    declaration: &EntityDeclaration,
+) -> DiagnosticResult<EnumDirectiveSet> {
+    let Some(list) = declaration.directive_set.as_ref() else {
+        return EnumDirectiveSet::None.wrap_ok();
+    };
+    match find_directive(list.item.reference(), Directive::Unwrappable.name())? {
+        Some(_) => EnumDirectiveSet::Unwrappable,
+        None => EnumDirectiveSet::None,
     }
     .wrap_ok()
 }

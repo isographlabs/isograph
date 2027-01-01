@@ -5,7 +5,7 @@ isograph.config.json:1:55: The plugin `graphql` gives the field `Root.count` the
 __isograph/sources/built_ins.iso:37:6: Entity `Result` is defined more than once. The earlier definition is in the plugin `graphql`.
 }
 
-enum Result<T> @readonly @description(
+enum Result<T> @readonly @unwrappable @description(
      ^^^^^^
   "The result of an operation that can fail. It is `Ok` with a value of type `T`, or `Err`."
 ) {

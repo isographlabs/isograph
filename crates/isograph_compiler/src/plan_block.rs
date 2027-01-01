@@ -17,7 +17,7 @@ pub struct PlanBlock {
     pub selections: BTreeMap<SelectionName, Option<PlanLayers>>,
 }
 
-/// `Cell`, or an enum with one type parameter.
+/// `Cell`, or an enum with `@unwrappable`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct LayerType {
     pub entity: EntityName,

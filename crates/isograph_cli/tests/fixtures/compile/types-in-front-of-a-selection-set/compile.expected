@@ -14,7 +14,7 @@ export const undefinedTypeWithName = iso(`field Root.undefinedTypeWithName => Fo
 export const enumOfTheProject = iso(`field Root.enumOfTheProject => Stay* { pet { name } }`)(() => null);
 export const structOfTheProject = iso(`field Root.structOfTheProject => Pet* { pet { name } }`)(() => null);
 
-src/page.ts:8:69: Expected `Async`, `Result`, `Option` or `Cell`, found `Stay`.
+src/page.ts:8:69: Expected `Cell` or an enum with `@unwrappable`, found `Stay`.
 export const undefinedType = iso(`field Root.undefinedType => Foo* { pet { name } }`)(() => null);
 export const undefinedTypeWithName = iso(`field Root.undefinedTypeWithName => Foo(*foo) { pet { name } }`)(() => null);
 export const enumOfTheProject = iso(`field Root.enumOfTheProject => Stay* { pet { name } }`)(() => null);
@@ -22,7 +22,7 @@ export const enumOfTheProject = iso(`field Root.enumOfTheProject => Stay* { pet 
 export const structOfTheProject = iso(`field Root.structOfTheProject => Pet* { pet { name } }`)(() => null);
 export const otherBuiltInType = iso(`field Root.otherBuiltInType => Array* { pet { name } }`)(() => null);
 
-src/page.ts:9:73: Expected `Async`, `Result`, `Option` or `Cell`, found `Pet`.
+src/page.ts:9:73: Expected `Cell` or an enum with `@unwrappable`, found `Pet`.
 export const undefinedTypeWithName = iso(`field Root.undefinedTypeWithName => Foo(*foo) { pet { name } }`)(() => null);
 export const enumOfTheProject = iso(`field Root.enumOfTheProject => Stay* { pet { name } }`)(() => null);
 export const structOfTheProject = iso(`field Root.structOfTheProject => Pet* { pet { name } }`)(() => null);
@@ -30,7 +30,7 @@ export const structOfTheProject = iso(`field Root.structOfTheProject => Pet* { p
 export const otherBuiltInType = iso(`field Root.otherBuiltInType => Array* { pet { name } }`)(() => null);
 export const afterAnAlias = iso(`field Root.afterAnAlias => { details: Foo* { pet { name } } }`)(() => null);
 
-src/page.ts:10:69: Expected `Async`, `Result`, `Option` or `Cell`, found `Array`.
+src/page.ts:10:69: Expected `Cell` or an enum with `@unwrappable`, found `Array`.
 export const enumOfTheProject = iso(`field Root.enumOfTheProject => Stay* { pet { name } }`)(() => null);
 export const structOfTheProject = iso(`field Root.structOfTheProject => Pet* { pet { name } }`)(() => null);
 export const otherBuiltInType = iso(`field Root.otherBuiltInType => Array* { pet { name } }`)(() => null);
@@ -46,7 +46,7 @@ export const afterAnAlias = iso(`field Root.afterAnAlias => { details: Foo* { pe
 export const afterANestedFn = iso(`field Root.afterANestedFn => { load: fn() => Stay* { pet { name } } }`)(() => null);
 export const twoNames = iso(`field Root.twoNames => Async(*await, *now) { pet { name } }`)(() => null);
 
-src/page.ts:12:81: Expected `Async`, `Result`, `Option` or `Cell`, found `Stay`.
+src/page.ts:12:81: Expected `Cell` or an enum with `@unwrappable`, found `Stay`.
 export const otherBuiltInType = iso(`field Root.otherBuiltInType => Array* { pet { name } }`)(() => null);
 export const afterAnAlias = iso(`field Root.afterAnAlias => { details: Foo* { pet { name } } }`)(() => null);
 export const afterANestedFn = iso(`field Root.afterANestedFn => { load: fn() => Stay* { pet { name } } }`)(() => null);

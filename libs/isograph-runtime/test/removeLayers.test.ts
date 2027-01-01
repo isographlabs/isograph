@@ -109,6 +109,19 @@ test('the first type in front is decided first', () => {
   ).toEqual(err);
 });
 
+test('a removed layer of the other variant is the block, with its payload', () => {
+  const denied = { kind: 'Access.Denied', value: 'Ask the vet.' };
+  expect(
+    valueOf(
+      {
+        typesInFront: ['Access.Granted'],
+        selections: [select('chart', removed(0, 0)), select('name', null)],
+      },
+      { chart: denied, name: 'Makayla' },
+    ),
+  ).toEqual(denied);
+});
+
 test('a type in front that removes nothing gives its layer', () => {
   expect(
     valueOf(

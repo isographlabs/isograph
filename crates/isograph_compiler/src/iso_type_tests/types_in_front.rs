@@ -25,13 +25,41 @@ fn a_type_in_front_of_a_selection_set_is_defined() {
 }
 
 #[test]
-fn an_enum_of_the_project_cannot_stand_in_front_of_a_selection_set() {
+fn an_enum_without_unwrappable_cannot_stand_in_front_of_a_selection_set() {
     assert_eq!(
         literal_errors("field Pet.PetCard => Stay* { name }"),
         [error(
             "Stay",
-            "Expected `Async`, `Result`, `Option` or `Cell`, found `Stay`."
+            "Expected `Cell` or an enum with `@unwrappable`, found `Stay`."
         )]
+    );
+}
+
+fn errors_with_stay_in_front(stay: &str) -> Vec<(String, String)> {
+    let types = format!("iso(`struct Pet {{ name: String }}`) iso(`{stay}`)");
+    let db = db_with(&[
+        ("src/types.ts", types.as_str()),
+        (FIXTURE, "iso(`field Pet.PetCard => Stay* { name }`)"),
+    ]);
+    fixture_errors(db.reference())
+}
+
+#[test]
+fn an_enum_without_a_body_cannot_stand_in_front_of_a_selection_set() {
+    assert_eq!(
+        errors_with_stay_in_front("enum Stay<T>"),
+        [error(
+            "Stay",
+            "Expected `Cell` or an enum with `@unwrappable`, found `Stay`."
+        )]
+    );
+}
+
+#[test]
+fn an_enum_with_a_directive_that_did_not_parse_has_no_error_in_front_of_a_selection_set() {
+    assert_eq!(
+        errors_with_stay_in_front("enum Stay<T> @ { Away, AtHome(T) }"),
+        []
     );
 }
 

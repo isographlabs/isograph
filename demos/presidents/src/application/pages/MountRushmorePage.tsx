@@ -36,8 +36,8 @@ export const MountRushmorePage = iso(`
       birthday
       bring<String>("a ball")
       greeting
-      mood {
-        when Hungry {
+      hunger: SillyMood* {
+        mood {
           wants
         }
       }
@@ -90,9 +90,12 @@ export const MountRushmorePage = iso(`
         <p>{silly.uppercase}</p>
         <p>
           {sillyPet.greeting} {sillyPet.shout} {sillyPet.name} wants{' '}
-          {sillyPet.mood.Hungry?.wants}, brings {sillyPet.bring} and hides{' '}
-          {sillyPet.toys.first} and {sillyPet.toys.second}. {sillyPet.name} was
-          born in {sillyPet.birthday.value?.getFullYear()}.
+          {sillyPet.hunger.kind === 'SillyMood.Hungry'
+            ? sillyPet.hunger.value.mood.wants
+            : null}
+          , brings {sillyPet.bring} and hides {sillyPet.toys.first} and{' '}
+          {sillyPet.toys.second}. {sillyPet.name} was born in{' '}
+          {sillyPet.birthday.value?.getFullYear()}.
         </p>
       </main>
     );

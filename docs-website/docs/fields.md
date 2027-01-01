@@ -41,6 +41,7 @@ struct Kennel {
 - `enum Stay { ... }` is a list of variants. A variant can have one type in parentheses, its payload.
 - `@description` gives a declaration, a member, a variant or a parameter a description. The editor shows it on hover.
 - `@id` marks the member that identifies a record. A struct has at most one. [What the function receives](#what-the-function-receives) explains its effect.
+- `@unwrappable`, as in `enum Access<T> @unwrappable { Denied(String), Granted(T) }`, lets an enum stand in front of a selection set, as in `=> Access* { chart }`. The enum has one type parameter and two variants. The payload of one variant is the type parameter, and the payload of the other one does not contain it.
 
 Items are separated by a comma or a line break. In a `.iso` file, `// text` and `/* text */` are comments. They can stand before, between and after the declarations, but not inside one.
 

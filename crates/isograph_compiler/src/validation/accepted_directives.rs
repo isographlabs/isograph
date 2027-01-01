@@ -28,10 +28,16 @@ impl DirectiveTarget {
                 Directive::Readonly,
                 Directive::Source,
             ],
-            Self::Entity(EntityKeyword::Struct | EntityKeyword::Enum) => &[
+            Self::Entity(EntityKeyword::Struct) => &[
                 Directive::Description,
                 Directive::Readonly,
                 Directive::Source,
+            ],
+            Self::Entity(EntityKeyword::Enum) => &[
+                Directive::Description,
+                Directive::Readonly,
+                Directive::Source,
+                Directive::Unwrappable,
             ],
             Self::Variant => &[Directive::Description, Directive::Source],
             Self::Parameter => &[Directive::Description, Directive::Global],

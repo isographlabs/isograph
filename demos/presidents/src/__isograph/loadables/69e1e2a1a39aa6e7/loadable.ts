@@ -28,6 +28,7 @@ import {
   fetchPresident as PresidentRef__fetch__resolver,
   isFavorite as President__isFavorite__resolver,
   term as Root__term__resolver,
+  mood as SillyPet__mood__resolver,
   uppercase as String__uppercase__resolver,
   yearsInOffice as Term__yearsInOffice__resolver,
   luckyNumber as every_type__luckyNumber__resolver,
@@ -43,7 +44,7 @@ import { shout as SillyPet__shout__resolver } from '../../plugins/test/functions
 import {
   sillyPet as Root__sillyPet__resolver,
   silly as Root__silly__resolver,
-} from '../../plugins/test/functions/silly_18f1ba95bbac95d3';
+} from '../../plugins/test/functions/silly_1fe143b57979d854';
 import type { ResponseCache, Voice } from '../../types';
 
 let recordPlan0: NestedPlan | null = null;
@@ -370,7 +371,57 @@ const getRecordPlan0 = (): NestedPlan => (recordPlan0 ??= {
           },
           {
             alias: 'sillyPet' as SelectionName,
-            layers: null,
+            layers: {
+              kind: 'Object',
+              selections: [
+                {
+                  alias: 'birthday' as SelectionName,
+                  layers: null,
+                },
+                {
+                  alias: 'bring' as SelectionName,
+                  layers: null,
+                },
+                {
+                  alias: 'greeting' as SelectionName,
+                  layers: null,
+                },
+                {
+                  alias: 'hunger' as SelectionName,
+                  layers: {
+                    kind: 'Block',
+                    block: {
+                      typesInFront: [
+                        'SillyMood.Hungry',
+                      ],
+                      selections: [
+                        {
+                          alias: 'mood' as SelectionName,
+                          layers: {
+                            kind: 'Removed',
+                            block: 0,
+                            index: 0,
+                            payload: null,
+                          },
+                        },
+                      ],
+                    },
+                  },
+                },
+                {
+                  alias: 'name' as SelectionName,
+                  layers: null,
+                },
+                {
+                  alias: 'shout' as SelectionName,
+                  layers: null,
+                },
+                {
+                  alias: 'toys' as SelectionName,
+                  layers: null,
+                },
+              ],
+            },
           },
           {
             alias: 'washington' as SelectionName,
@@ -627,7 +678,7 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
     },
     {
       kind: 'ConstructField',
-      field: selectMember('mood'),
+      field: SillyPet__mood__resolver,
       selfKey: null,
       args: [],
       data: null,
@@ -664,6 +715,18 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
       data: null,
       nested: getRecordPlan9,
     },
+    {
+      kind: 'ConstructOpaqueField',
+      field: returnData,
+      selfKey: null,
+      args: [],
+      data: [
+        {
+          alias: 'mood' as SelectionName,
+          valueIndex: 3 as ValueIndex,
+        },
+      ],
+    },
   ],
   selectionSets: [
     readFields([
@@ -680,8 +743,8 @@ const getRecordPlan5 = (): NestedPlan => (recordPlan5 ??= {
         valueIndex: 2 as ValueIndex,
       },
       {
-        alias: 'mood' as SelectionName,
-        valueIndex: 3 as ValueIndex,
+        alias: 'hunger' as SelectionName,
+        valueIndex: 7 as ValueIndex,
       },
       {
         alias: 'name' as SelectionName,
@@ -769,6 +832,14 @@ const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
   steps: [
     {
       kind: 'ConstructField',
+      field: selectVariant('SillyMood.Happy'),
+      selfKey: null,
+      args: [],
+      data: null,
+      nested: wholeRecord,
+    },
+    {
+      kind: 'ConstructField',
       field: selectVariant('SillyMood.Hungry'),
       selfKey: null,
       args: [],
@@ -777,10 +848,14 @@ const getRecordPlan8 = (): NestedPlan => (recordPlan8 ??= {
     },
   ],
   selectionSets: [
-    readFields([
+    readMatch([
       {
-        alias: 'Hungry' as SelectionName,
+        kind: 'SillyMood.Happy',
         valueIndex: 0 as ValueIndex,
+      },
+      {
+        kind: 'SillyMood.Hungry',
+        valueIndex: 1 as ValueIndex,
       },
     ]),
   ],

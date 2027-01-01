@@ -9,10 +9,11 @@ use common_lang_types::{
 use intern::Lookup;
 use intern::string_key::Intern;
 use isograph_compiler::{
-    Addition, ClientId, CompilationProfile, ConfigFile, ConfigText, Entity, EntityBody, Field,
-    FieldOwner, FieldParameter, FieldType, IsographDb, LoadablePlanKey, Member, ParameterSource,
-    PlanIndex, Plugin, PluginFile, PluginStep, SelectableDeclarationDirectiveSet, StepIndex,
-    Struct, Variant, WithFiles, root_type, string_type,
+    Addition, ClientId, CompilationProfile, ConfigFile, ConfigText, Entity, EntityBody, Enum,
+    EnumDirectiveSet, Field, FieldOwner, FieldParameter, FieldType, IsographDb, LoadablePlanKey,
+    Member, ParameterSource, PlanIndex, Plugin, PluginFile, PluginStep,
+    SelectableDeclarationDirectiveSet, StepIndex, Struct, Variant, WithFiles, root_type,
+    string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use pico::Database;
@@ -145,7 +146,10 @@ impl Plugin<TypeScriptHostLanguage> for SillyPlugin {
                 Entity {
                     description: None,
                     type_parameters: Vec::new(),
-                    body: EntityBody::Enum(BTreeMap::from([("Hungry".intern().to(), hungry)])),
+                    body: EntityBody::Enum(Enum {
+                        directive_set: EnumDirectiveSet::None,
+                        variants: BTreeMap::from([("Hungry".intern().to(), hungry)]),
+                    }),
                 }
             }
             "SillyError" => return Diagnostic::new("No.", None).wrap_err(),

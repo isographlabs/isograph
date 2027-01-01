@@ -8,16 +8,16 @@ src/page.ts:04:14 Page
   defined at <project>/src/page.ts:4:14
 src/page.ts:05:05 pet
   field **Root.pet**: **Pet**
-  defined at <project>/a.ts:8:36
+  defined at <project>/a.ts:11:36
 src/page.ts:05:11 name
   field **Pet.name**: **String**
   defined at <project>/a.ts:1:19
 src/page.ts:06:05 list
   field **Root.list**: **Edge**
-  defined at <project>/a.ts:10:37
+  defined at <project>/a.ts:13:37
 src/page.ts:07:05 find
   `field Root.find(id: PetId) to Pet`
-  defined at <project>/a.ts:9:37
+  defined at <project>/a.ts:12:37
 src/page.ts:07:11 p1
   `String`
   

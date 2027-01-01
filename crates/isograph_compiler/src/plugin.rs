@@ -19,7 +19,9 @@ use sha2::{Digest, Sha256};
 
 use crate::declaration::{check_type, check_type_parameter_name};
 use crate::declaration_index::{definitions_of_entity, lowercase, names_by_key, possible_owners};
-use crate::entity_definition::{EntityDefinitionId, declared_key, entity_body};
+use crate::entity_definition::{
+    EntityDefinitionId, declared_key, definition_of_plugin_entity, entity_body,
+};
 use crate::isograph_database::DiskFile;
 use crate::project_config::{compiler_config, config_directory};
 use crate::resolve_selection::definitions_on;
@@ -29,9 +31,9 @@ use crate::selectable_definition::{
     type_parameters_in,
 };
 use crate::{
-    ClientId, CompilationProfile, FieldOwner, HostLanguage, IsographDb, LoadablePlanKey,
-    LocalOrGlobal, ParameterSource, PlanIndex, SelectableDeclarationDirectiveSet, StepIndex,
-    entity_names, loadable_has_errors, plans_of_fns,
+    ClientId, CompilationProfile, Directive, EnumDirectiveSet, FieldOwner, HostLanguage,
+    IsographDb, LoadablePlanKey, LocalOrGlobal, ParameterSource, PlanIndex,
+    SelectableDeclarationDirectiveSet, StepIndex, entity_names, loadable_has_errors, plans_of_fns,
 };
 
 /// A plugin gives a project types and fields that no `iso` literal declares.
@@ -393,7 +395,7 @@ pub enum EntityBody {
     Struct(Struct),
     /// One of several variants, such as `enum Mood { Happy, Hungry(Food) }`.
     /// The compiler writes the TypeScript type.
-    Enum(BTreeMap<VariantName, Variant>),
+    Enum(Enum),
 }
 
 /// The members of a struct. A selection can read each of them, so a plugin does
@@ -419,6 +421,24 @@ pub struct Member {
     /// The text that the editor shows when somebody hovers over the member. It
     /// is Markdown, and also the comment of the member in the TypeScript type.
     pub description: Option<DescriptionValue>,
+}
+
+/// The variants of an enum, such as `enum Mood { Happy, Hungry(Food) }`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Enum {
+    /// `Unwrappable` is `@unwrappable` in an `enum` literal, such as
+    /// `enum Access<T> @unwrappable { Denied(String), Granted(T) }`. An author
+    /// can then write `Access* { chart }` for a field `chart` of the type
+    /// `Access<String>`. In the object of this selection set, `chart` is a
+    /// `String`, and `data` is an `Access<{ … }>` around the object. If `chart`
+    /// is a `Denied`, this `Denied` is the value of `data`.
+    ///
+    /// Such an enum has one type parameter and two variants. The payload of one
+    /// variant is the type parameter, and the payload of the other one does not
+    /// contain it.
+    pub directive_set: EnumDirectiveSet,
+    /// The variants by name.
+    pub variants: BTreeMap<VariantName, Variant>,
 }
 
 /// One variant of an enum, such as `Happy` or `Hungry(Food)`.
@@ -1501,7 +1521,7 @@ pub(crate) fn plugin_entity_type_errors<TProfile: CompilationProfile>(
                     .chain(id.as_ref().map(|(key, member)| (key, member)))
                     .map(|(key, Member { type_, .. })| (format!("key `{key}: {type_}`"), type_))
                     .collect(),
-                EntityBody::Enum(variants) => variants
+                EntityBody::Enum(Enum { variants, .. }) => variants
                     .iter()
                     .filter_map(|(name, variant)| {
                         let type_ = variant.payload.as_ref()?;
@@ -1513,7 +1533,20 @@ pub(crate) fn plugin_entity_type_errors<TProfile: CompilationProfile>(
             let types = types
                 .into_iter()
                 .map(|(part, type_)| (part, type_.clone().to()));
-            part_errors(db, client, IndexSet::new(), type_parameters, types)
+            let of_unwrappable = definition_of_plugin_entity(plugin, entity.reference())
+                .unwrappable_error()
+                .map(|(variant, error)| {
+                    let part = match variant {
+                        Some(variant) => format!("variant `{variant}`"),
+                        None => format!("directive `@{}`", Directive::Unwrappable.name()),
+                    };
+                    (part, error)
+                });
+            let mut errors = part_errors(db, client, IndexSet::new(), type_parameters, types);
+            if errors.is_empty() {
+                errors.extend(of_unwrappable);
+            }
+            errors
                 .into_iter()
                 .map(|(part, error)| {
                     let message = format!(

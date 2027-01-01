@@ -1,1 +1,6 @@
 entity User @readonly @provided @source("schema.graphql", Option.None)
+
+enum Access<T> @unwrappable {
+  Denied(String)
+  Granted(T)
+}

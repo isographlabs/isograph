@@ -12,8 +12,8 @@ use isograph_compiler::{
     Addition, ArgumentValue, ClientId, CompilationProfile, Entity, EntityBody, Field, FieldOwner,
     FieldParameter, FieldType, FileSpan, IsoType, IsographDb, LoadablePlanKey, Member,
     ParameterSource, PlanIndex, PlanStep, Plugin, PluginFile, PluginStep,
-    SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct, Variant, WithFiles,
-    file_contents, plugin_file, reached_plans, string_type,
+    SelectableDeclarationDirectiveSet, SelectableKey, StepIndex, Struct, WithFiles, file_contents,
+    plugin_file, reached_plans, string_type,
 };
 use isograph_extract_typescript::TypeScriptHostLanguage;
 use prelude::{ErrClone, Postfix};
@@ -197,34 +197,10 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
                 let toys = EntityType::new("SillyPair".intern().to(), string_type().wrap_vec());
                 let body = struct_body([
                     ("name", entity_type("SillyName"), "What the pet is called."),
-                    ("mood", entity_type("SillyMood"), "How the pet feels."),
                     ("toys", IsoType::Entity(toys), "What the pet hides."),
                 ]);
                 let text = "A pet that no literal declares.";
                 (text, Vec::new(), body, Vec::new())
-            }
-            "SillyMood" => {
-                let variants = [
-                    ("Happy", None, "The pet needs nothing."),
-                    (
-                        "Hungry",
-                        entity_type("SillyFood").wrap_some(),
-                        "The pet wants something.",
-                    ),
-                ];
-                let variants = variants.map(|(name, payload, text)| {
-                    let variant = Variant {
-                        payload,
-                        description: description(text),
-                    };
-                    (name.intern().to(), variant)
-                });
-                let body = EntityBody::Enum(BTreeMap::from(variants));
-                ("How a pet feels.", Vec::new(), body, Vec::new())
-            }
-            "SillyFood" => {
-                let body = struct_body([("wants", string_type(), "What the pet wants.")]);
-                ("What a hungry pet wants.", Vec::new(), body, Vec::new())
             }
             _ => return None.wrap_ok(),
         };
@@ -246,17 +222,10 @@ impl Plugin<TypeScriptHostLanguage> for TestPlugin {
         _: ClientId,
         _: &TestConfig,
     ) -> DiagnosticResult<Vec<EntityName>> {
-        [
-            "SillyPet",
-            "SillyMood",
-            "SillyFood",
-            "SillyName",
-            "SillyPair",
-            "Voice",
-        ]
-        .map(|name| name.intern().to())
-        .to_vec()
-        .wrap_ok()
+        ["SillyPet", "SillyName", "SillyPair", "Voice"]
+            .map(|name| name.intern().to())
+            .to_vec()
+            .wrap_ok()
     }
 
     fn field_location<TProfile: CompilationProfile<HostLanguage = TypeScriptHostLanguage>>(
@@ -416,7 +385,6 @@ export const silly = () => applyDirectly(text);
 export const sillyPet = () =>
   applyDirectly({
     name: 'Henry',
-    mood: { kind: 'SillyMood.Hungry', value: { wants: 'a bone' } },
     toys: { first: 'a sock', second: 'a shoe' },
   });
 ";
