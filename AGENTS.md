@@ -34,7 +34,6 @@ This is about the design. What gets built is still only what the owner asked for
 - Choose the cleanest design. i2 has no users, so a small diff and compatibility do not count.
 - The execution plan, the iso syntax and the APIs for authors do not grow without the owner's approval.
 - When the owner describes an API, send the resulting types and one example, at most 20 lines, before the build. Then start the build in the same turn, and do not wait for another OK.
-- Before you send the owner a plan, and again when a plan has changed substantially, get a critique from the session in the tmux pane `i2:gg2`. The same holds for other big questions, such as the architecture of plugins. Skip it only if there is not enough Fable usage left, and say so.
 
 ## Memos
 
