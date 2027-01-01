@@ -1,6 +1,6 @@
 # Screen layouts for the GitHub demo
 
-These layouts give a reviewer one route through the [GitHub demo](./github-demo.md). Open a pull request from a saved view across repositories, review a changed line on a phone, find a reply in order and check what can merge. The wireframes use illustrative data and describe the proposed behavior.
+These layouts extend the [GitHub demo](./github-demo.md) with code review. Open a pull request from a saved view across repositories, review a changed line on a phone, find a reply in order and check what can merge. The wireframes use illustrative data and describe the proposed behavior.
 
 ## A saved view across repositories
 
@@ -14,7 +14,7 @@ My team's open work                [Last activity v] [Newest first v]
 [2 updates available] [Apply updates]
 ----------------------------------------------------------------------
 isographlabs/isograph #42   Pull request        14 Dec 10:42
-Keep frames queued during restart              Review requested from you
+Keep drafts when switching files               Review requested from you
 isographlabs/pico #18       Issue               14 Dec 09:08
 Expose the canceled request                    Assigned to Morgan
 
@@ -27,8 +27,7 @@ Work across repositories
 --------------------------------
 isographlabs/isograph #42
 Pull request
-Keep frames queued during
-restart
+Keep drafts when switching files
 Review requested from you
 14 Dec 10:42
 --------------------------------
@@ -51,29 +50,28 @@ The persistent PR header has a title and repository identity, a row of route lin
 
 ```text
 Desktop
-isographlabs/isograph #42      Keep frames queued during restart
+isographlabs/isograph #42      Keep drafts when switching files
 [Summary] [Conversation] [Commits] [Files] [Checks]  [Review 2 comments] [Review merge]
 Merge status • 1 required check failed              Head b56e7f8 into main
 -----------------------------------------------------------------------------------
-Files           lsp_proxy.rs · Hunk 2 of 4                            [Unified v] [Wrap on]
-lsp_frame.rs    Old  New  Code                                        Thread · New 121
-lsp_proxy.rs    118    -  - enqueue(message);                          Sam · Dec 14, 10:42
-lsp_tests.rs      -  121  + enqueue(frame.with_extension_fields());     Does this preserve extension fields?
-                119  122    flush();                                   [Reply] [Close thread]
+Files           Review.tsx · Hunk 2 of 4                              [Unified v] [Wrap on]
+Drafts.ts       Old  New  Code                                        Thread · New 121
+Review.tsx      118    -  - clearDraft();                             Sam · Dec 14, 10:42
+Review.test.ts    -  121  + saveDraft(file, text);                    What if two files have the same name?
+                119  122    openFile(next);                           [Reply] [Close thread]
                 [Previous hunk] [Next hunk]                            [Comment on lines]
 
 360px phone
 isographlabs/isograph #42
-Keep frames queued during restart
+Keep drafts when switching files
 [Summary] [Conversation] [Files v]
-Files · lsp_proxy.rs · Hunk 2 of 4
+Files · Review.tsx · Hunk 2 of 4
 [File list] [Next hunk] [Diff options]
 [Comment on lines]
 --------------------------------
--118  enqueue(message);
-+121  enqueue(frame.with_extension
-      _fields());
- 122  flush();
+-118  clearDraft();
++121  saveDraft(file, text);
+ 122  openFile(next);
 --------------------------------
 [Review 2 comments] [Review merge]
 ```
@@ -88,7 +86,7 @@ Desktop uses separate original and new line numbers. At 360 CSS pixels, two 12-p
 
 On desktop the reviewer can focus a line marker and press `Enter` to open its thread or start a comment. In the panel, `Comment on lines` also opens a range picker. On the phone the same button opens the picker directly. It has `Side` (`Original` or `New`), `From line`, `Through line`, a quoted preview and `Start comment`. The number inputs accept touch or keyboard. `Tab` and `Shift+Tab` move within the open dialog. `Escape` and `Cancel` close it and restore the opener. A phone user can also tap a visible `Thread on new line 121` button to open a thread. The thread opens below the selected code in a sheet and keeps the selected excerpt above the editor if the keyboard obscures the code. Closing the sheet restores the focused button and the visible line.
 
-For `lsp_proxy.rs`, choosing `Original`, `118` through `118` quotes the deletion from `a12c3d4`. Choosing `New`, `121` through `121` quotes the added statement from `b56e7f8`, even when the statement wraps. An unchanged line can be quoted on either side using the number on that side. The composer displays the path, commit, side and range and preserves all four when a reviewer switches between unified and split views. The picker explains unavailable lines and leaves the draft on the old revision after a new push. A draft can target the new revision once the reviewer selects and previews a new range. If the old excerpt cannot load, the draft text and recorded location stay visible with `Retry original lines`.
+For `Review.tsx`, choosing `Original`, `118` through `118` quotes the deletion from `a12c3d4`. Choosing `New`, `121` through `121` quotes the added statement from `b56e7f8`, even when the statement wraps. An unchanged line can be quoted on either side using the number on that side. The composer displays the path, commit, side and range and preserves all four when a reviewer switches between unified and split views. The picker explains unavailable lines and leaves the draft on the old revision after a new push. A draft can target the new revision once the reviewer selects and previews a new range. If the old excerpt cannot load, the draft text and recorded location stay visible with `Retry original lines`.
 
 ## A conversation in chronological order
 
@@ -99,7 +97,7 @@ Desktop
 Conversation                         [Humans and bots v] [Oldest first v]
 Occurred · UTC                       [1 new reply] [Show new reply]
 14 Dec 10:02   Morgan requested changes
-14 Dec 10:42   Sam replied on lsp_proxy.rs · New 121    [Open thread]
+14 Dec 10:42   Sam replied on Review.tsx · New 121      [Open thread]
 
 360px phone
 Conversation · UTC
@@ -109,7 +107,7 @@ Occurred · [Oldest first v]
 14 Dec 10:02
 Morgan requested changes
 14 Dec 10:42
-Sam replied on lsp_proxy.rs
+Sam replied on Review.tsx
 [Open thread · New 121]
 ```
 
@@ -126,9 +124,9 @@ Desktop
 Files · 28 files · 1,214 changed lines       9 of 28 files viewed
 [Find file] [Unreviewed] [Review order v]      [Resume review]
 -------------------------------------------------------------------
-lsp_proxy.rs       +48 -19  Open             Hunk 2 of 7 · b56e7f8
-lsp_frame.rs       +12  -5  Viewed           [Find in this file]
-lsp_restart.rs    +193 -21                   [Show 63 unchanged lines]
+Review.tsx         +48 -19  Open             Hunk 2 of 7 · b56e7f8
+Drafts.ts          +12  -5  Viewed           [Find in this file]
+Drafts.test.ts    +193 -21                   [Show 63 unchanged lines]
 [Next unreviewed]                            [Previous hunk] [Next hunk]
 
 360px phone
@@ -136,7 +134,7 @@ Files · 28 files
 1,214 changed lines · 9 viewed
 [File list] [Next unreviewed]
 [Resume review]
-lsp_proxy.rs · Hunk 2 of 7
+Review.tsx · Hunk 2 of 7
 [Find in this file]
 [Show 63 unchanged lines]
 ```
@@ -185,7 +183,7 @@ After sign-in or an account switch, the app checks the original destination and 
 
 The account menu shows the active GitHub login and `Switch GitHub account`. Selecting an authorized account changes the identity only after confirmation and rechecks the current destination. Pending comments remain private to the identity that wrote them. The sign-in screen offers `Recover GitHub account`, which takes the user to GitHub's recovery process. Recovery can use a recovery code or another eligible recovery method GitHub offers for the account. If the account has no available recovery method, the viewer can continue with another account using that account's own access grants. GitHub controls account recovery and access grants. [GitHub's 2FA recovery guide](https://docs.github.com/en/authentication/securing-your-account-with-two-factor-authentication-2fa/recovering-your-account-if-you-lose-your-2fa-credentials), [GitHub's account recovery policy](https://docs.github.com/en/site-policy/other-site-policies/github-account-recovery-policy)
 
-The organization section distinguishes `Teams and repository access` from `Billing access`. Someone may see `Repository access: Read` alongside `Billing access: Unavailable`. The billing row links to GitHub's role guidance and directs the user to an organization or enterprise administrator for the applicable billing role. If the demo cannot establish a role, the row says `Billing access could not be verified`. A user with billing access still needs a repository grant to read a private file. The [demo's access design](./github-demo.md#access-and-identity) covers the app and account grants behind each action. [GitHub's billing roles](https://docs.github.com/en/billing/reference/billing-roles), [GitHub's organization billing manager permissions](https://docs.github.com/en/organizations/managing-peoples-access-to-your-organization-with-roles/adding-a-billing-manager-to-your-organization)
+The organization section distinguishes `Teams and repository access` from `Billing access`. Someone may see `Repository access: Read` alongside `Billing access: Unavailable`. The billing row links to GitHub's role guidance and directs the user to an organization or enterprise administrator for the applicable billing role. If the demo cannot establish a role, the row says `Billing access could not be verified`. A user with billing access still needs a repository grant to read a private file. [GitHub's billing roles](https://docs.github.com/en/billing/reference/billing-roles), [GitHub's organization billing manager permissions](https://docs.github.com/en/organizations/managing-peoples-access-to-your-organization-with-roles/adding-a-billing-manager-to-your-organization)
 
 ## The explanation uses the same screens
 

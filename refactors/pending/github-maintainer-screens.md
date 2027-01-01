@@ -4,7 +4,7 @@ These proposed screens extend [the GitHub demo](./github-demo.md) from issue tri
 
 The [upstream demo](https://github.com/isographlabs/isograph/blob/262ee53df47bc62db93dcb785ac6747ddc5eb284/demos/github-demo/src/isograph-components/GithubDemo.tsx#L8-L42) holds its current route in React state. A maintainer needs to share the exact failing run, source line or release comparison with another person. Each screen gets a URL for its public navigation state. Back restores the previous selection, scroll position and keyboard focus. Private notes, unsent comments and credentials stay out of URLs.
 
-The questions beside each feature use the [Show how Isograph works switch](./github-demo.md#the-small-explanations-beside-the-feature). The source links below show existing examples of the mechanisms.
+The questions beside each feature use the [Show how Isograph works switch](./github-demo.md#how-it-works). The source links below show existing examples of the mechanisms.
 
 ## Which report should I investigate next?
 
@@ -66,7 +66,7 @@ When [the comparison provides a previous filename](https://docs.github.com/en/re
 
 A developer [could open logs for one run but could not expand the steps for another](https://stackoverflow.com/questions/78234263/github-actions-worklfow-logs-are-not-expandable-anymore). GitHub’s [workflow log search](https://docs.github.com/en/actions/how-tos/monitor-workflows/use-workflow-run-logs) covers expanded steps. Searching a whole job requires access to [the job log](https://docs.github.com/en/rest/actions/workflow-jobs#download-job-logs-for-a-workflow-run).
 
-From [the checks screen](./github-demo.md#the-checks-screen-opens-at-the-failure), `Compare jobs` opens the failing job at the selected attempt. A compact list on the left shows each job’s duration and outcome, along with its operating system and runtime version when the workflow reports them. The main pane shows the failed step with line numbers and context around the failed assertion. `Compare with passing job` puts the same step from the selected job alongside it. The maintainer can see that only the Windows run returned results from the previous filter. When the step titles differ, the maintainer chooses the two steps explicitly.
+From [the checks screen](./github-review-rounds.md#4-the-failure-opens-beside-the-code), `Compare jobs` opens the failing job at the selected attempt. A compact list on the left shows each job’s duration and outcome, along with its operating system and runtime version when the workflow reports them. The main pane shows the failed step with line numbers and context around the failed assertion. `Compare with passing job` puts the same step from the selected job alongside it. The maintainer can see that only the Windows run returned results from the previous filter. When the step titles differ, the maintainer chooses the two steps explicitly.
 
 `Search entire job` uses the full job log, fetching it on demand if needed. The app reports how much it has searched and lets the reader jump between matches with Enter and Shift+Enter. It renders a limited range around each match, with controls to expand in either direction. Missing logs, missing access and a complete search with zero matches have different messages. A link to the original job stays available when a run has no steps or logs.
 
