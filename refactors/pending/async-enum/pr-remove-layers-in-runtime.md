@@ -208,13 +208,12 @@ pnpm run lint --deny-warnings && pnpm run format-prettier
 
 ### The owner decides
 
-- Does this PR land on its own, or together with the PR that calls `removeLayers`? `AGENTS.md` asks for a production reader of each new function, and the first reader of `removeLayers` is the generated plan of [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md).
-  - It lands on its own, with tests as its only callers. `i2` then has `removeLayers` and the three cell functions without a production reader until that PR lands, and the review of this PR reads only the runtime function. This file is written with this option.
-  - Its changes are changes of that PR. Every function then lands with its reader, one review reads the compiler, the runtime function and the demos together, and the content of this file moves into that file.
-- What does `removeLayers` do inside an `Array`? The owner has put lists aside, so this file is written without a node for an `Array`, and the other option is a node `List` whose `item` is for each item, with which a type in front removes a layer of each item and the function visits each item at each change.
+No question of this PR needs the owner before the build.
 
 ### Built as written
 
+- This PR is reviewed on its own and lands together with [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), whose generated plan is the first caller of `removeLayers`. `AGENTS.md` asks for a production reader of each new function.
+- `removeLayers` passes an `Array` on as it is and removes no layer of an item. The owner has put the rules for lists aside.
 - The value of a block with `Cell` in front is computed again as a whole each time one of its removed cells holds a new value. A reader therefore gets a new object for every part of `data` at each change, so a component that gets an unchanged part as a prop renders again.
 - Each `set` of a removed cell computes the value once, so a response that sets k cells of one block computes its value k times.
 - When a removed cell whose value holds other removed cells gets a new value, `flatMapCell` ends the subscription to each cell inside the previous value and subscribes to each cell inside the new one.
