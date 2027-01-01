@@ -64,8 +64,10 @@ use crate::{
 /// The compiler panics if a function asks for something that depends on its own
 /// answer, directly or through another function that it calls.
 ///
-/// - `entity` and `Self::entity_names` can read files. They must not ask for a
-///   type or a field.
+/// - `entity` and `Self::entity_names` can read files. They can ask
+///   `entity_is_defined` of this crate for another type, if that answer does
+///   not depend on their own. They must not ask for anything else about a type,
+///   or for a field.
 /// - `field` and `field_names` can read files and call the functions
 ///   `entity_names`, `entity_is_defined`, `entity_body`, `declared_key_type`
 ///   and `named_type_parameters` of this crate. They must not ask for a field.

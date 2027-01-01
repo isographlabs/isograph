@@ -1,0 +1,23 @@
+interface Node {
+  id: ID!
+}
+
+input AgeRange {
+  from: Int!
+  to: Int!
+}
+
+input PetFilter {
+  name: String!
+  age: AgeRange
+}
+
+type Query {
+  node(id: ID!): Node
+}
+
+type Pet implements Node {
+  id: ID!
+  name: String!
+  age: Int!
+}

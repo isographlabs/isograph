@@ -3,6 +3,7 @@ Boolean __isograph/sources/built_ins.iso:9:8
 Never __isograph/sources/built_ins.iso:11:6
 Number __isograph/sources/built_ins.iso:15:8
 Option __isograph/sources/built_ins.iso:19:6
+PetFilter schema.graphql:8:7
 Query schema.graphql:12:6
 Result __isograph/sources/built_ins.iso:26:6
 Root __isograph/sources/built_ins.iso:33:8
