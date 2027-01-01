@@ -2,7 +2,7 @@
 
 not behavior-preserving
 
-This PR is not built, and nothing in this file has run. It starts from `i2`, which has [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md) (PR 2521).
+This PR is not built, and nothing in this file has run. It starts from `i2`, which has [pr-field-types-start-with-cell.md](./pr-field-types-start-with-cell.md) (PR 2521).
 
 It changes generated TypeScript and adds one function to `@isograph/runtime`. The compiler resolves every selection as before, the plan has the same steps, and every reader gets what it got before.
 
@@ -145,7 +145,7 @@ impl FieldType {
 
 ## Why
 
-The owner decided that the function of a field that declares `Cell` returns a `Cell`, and that TypeScript asserts it. After [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md), the type says `Cell`, and the function returns a `ConstructedField` that hides the cell, which TypeScript cannot check.
+The owner decided that the function of a field that declares `Cell` returns a `Cell`, and that TypeScript asserts it. After [pr-field-types-start-with-cell.md](./pr-field-types-start-with-cell.md), the type says `Cell`, and the function returns a `ConstructedField` that hides the cell, which TypeScript cannot check.
 
 ## Tests
 
@@ -174,7 +174,7 @@ pnpm run lint --deny-warnings && pnpm run format-prettier
 
 ## Depends on
 
-[pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md), after which each field that returns a cell declares it.
+[pr-field-types-start-with-cell.md](./pr-field-types-start-with-cell.md), after which each field that returns a cell declares it.
 
 ## Approval
 

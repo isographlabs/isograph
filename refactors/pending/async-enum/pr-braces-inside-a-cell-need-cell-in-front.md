@@ -143,7 +143,7 @@ pnpm run format-prettier
 - [pr-field-types-start-with-cell.md](../../past/async-enum/pr-field-types-start-with-cell.md), after which a field declares its `Cell`.
 - [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md), for `entry_layers`, `layers_of_field` and `types_in_front_and_entry_errors`.
 
-It needs no code of [pr-field-functions-return-a-cell.md](./pr-field-functions-return-a-cell.md), and the two land in either order.
+It needs no code of [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md), and the two land in either order.
 
 ## Approval
 

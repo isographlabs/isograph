@@ -39,7 +39,7 @@ struct Kennel {
 ```
 
 - A `Cell` stands around the part of a value that arrives later or changes. The user can choose another favorite pet, so the type of `Root.favoritePet` has a `Cell` at its outside. A kennel has a scale or it has none, and only the weight on the scale changes, so the `Cell` of `Kennel.weight` is inside its `Option`.
-- The function of a field returns a value of its declared type, and TypeScript checks it. The function of a field with `to Cell<Pet>` returns a cell of a pet ([pr-field-functions-return-a-cell.md](./pr-field-functions-return-a-cell.md)).
+- The function of a field returns a value of its declared type, and TypeScript checks it. The function of a field with `to Cell<Pet>` returns a cell of a pet ([pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md)).
 - The reader of a field gets a `ReadonlyCell` exactly where the type has a `Cell`. The executor never inspects a value to find out whether it is a cell, and it subscribes to no cell. The function of a field runs once for each construction of the field, and a later value reaches the readers through a cell.
 - Every field of the GraphQL plugin, except a field with a list of objects, is one cell of the store around `Async<Result<…>>`. `Pet.name: String!` has the type `Cell<Async<Result<String>>>`, and the nullable `Pet.tagline: String` has the type `Cell<Async<Result<Option<String>>>>`.
 - A field that calls a REST API declares what holds for it. A field `Root.settings to Cell<Async<Settings>>` cannot fail in the model of its author, so it has no `Result`.
@@ -522,7 +522,7 @@ The language server offers two quick fixes.
 ## Not decided
 
 1. Can a field give its reader a cell with `set` through a declared `Cell`? With `to Cell<_>`, a cell with `set` reaches the reader as a `ReadonlyCell`, without `set`. A field whose reader calls `set` therefore declares no `to`, as `President.isFavorite` and `President.zoom` of `demos/presidents` do.
-2. When are two values of a cell the same, so that the selections below a field are not constructed again? [pr-field-functions-return-a-cell.md](./pr-field-functions-return-a-cell.md#decisions-needed-before-the-build) is written with a comparison by `Object.is` and has the other option.
+2. When are two values of a cell the same, so that the selections below a field are not constructed again? [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md#decisions-needed-before-the-build) is written with a comparison by `Object.is` and has the other option.
 3. The syntax with which an enum of a project or of a plugin declares that it can stand in front of a selection set is not decided. [pr-types-declare-that-they-stand-in-front.md](./pr-types-declare-that-they-stand-in-front.md#decisions-needed-before-the-build) has the options.
 4. The rules of the section "Lists" are not decided. Until the owner comes back to them, a field of the GraphQL plugin with a list of objects, such as `Root.pets`, keeps the type `Pet` of one item, and the braces on a member with an `Array` stay on the item. It is also not decided what is kept when a cell holds a later list. `constructLatest` of the plugin keeps nothing today, so every item is constructed again.
 5. It is not decided whether an enum other than `Async`, `Result` and `Option`, such as `Access`, gets an entry before a field. [pr-entry-validation.md](../../past/async-enum/pr-entry-validation.md#decisions-needed-before-the-build) says what is built.

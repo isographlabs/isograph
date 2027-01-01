@@ -2,7 +2,7 @@
 
 behavior-preserving addition
 
-This PR is not built. It starts from the commit of [pr-field-functions-return-a-cell.md](./pr-field-functions-return-a-cell.md), which is not built either. From that commit on, the value at a field whose type starts with `Cell` is a `ReadonlyCell`, also when the field has braces, and each value of that cell holds what the plan of the braces built. The code of this PR imports only what is on `i2` at commit 627b1602d1, and the line numbers are those of that commit. Nothing in this file has run.
+This PR is not built. It starts from the commit of [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md), which is not built either. From that commit on, the value at a field whose type starts with `Cell` is a `ReadonlyCell`, also when the field has braces, and each value of that cell holds what the plan of the braces built. The code of this PR imports only what is on `i2` at commit 627b1602d1, and the line numbers are those of that commit. Nothing in this file has run.
 
 This PR adds the function `removeLayers` to `@isograph/runtime`, for the compiler. From [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) on, the compiler writes one call of it into the generated plan for each block. No author calls it, and nothing changes for an author with this PR.
 

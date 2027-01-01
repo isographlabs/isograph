@@ -2,7 +2,7 @@
 
 not behavior-preserving
 
-This PR is not built, and nothing in this file has run. It starts from the commits of [pr-field-functions-return-a-cell.md](./pr-field-functions-return-a-cell.md) and [pr-braces-inside-a-cell-need-cell-in-front.md](./pr-braces-inside-a-cell-need-cell-in-front.md), which are not built either.
+This PR is not built, and nothing in this file has run. It starts from the commits of [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md) and [pr-braces-inside-a-cell-need-cell-in-front.md](./pr-braces-inside-a-cell-need-cell-in-front.md), which are not built either.
 
 ```text
 // struct Kennel { favorite: Cell<Pet> }
@@ -43,7 +43,7 @@ A member whose outermost type is `Array<X>` keeps what it has today, and so does
 
 - `field_target` ([selectable_definition.rs](../../../crates/isograph_compiler/src/selectable_definition.rs)) returns `inside_cells()` of the declared type for `SelectableFunction::SelectMember` too, in the arm that PR 2521 added for a field with a function. `selected_target` does not change.
 - `selections_inside_cell_errors` of [pr-braces-inside-a-cell-need-cell-in-front.md](./pr-braces-inside-a-cell-need-cell-in-front.md) goes on for `SelectableFunction::SelectMember` too.
-- `function_expression` ([generated_plan.rs](../../../crates/typescript_artifacts/src/generated_plan.rs)) writes `constructOnCellValue(…)` of [pr-field-functions-return-a-cell.md](./pr-field-functions-return-a-cell.md) around `selectMember('mood')`, once for each `Cell` layer at the outside of the type of the member.
+- `function_expression` ([generated_plan.rs](../../../crates/typescript_artifacts/src/generated_plan.rs)) writes `constructOnCellValue(…)` of [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md) around `selectMember('mood')`, once for each `Cell` layer at the outside of the type of the member.
 
   ```ts
   // before
@@ -96,7 +96,7 @@ pnpm run lint --deny-warnings && pnpm run format-prettier
 
 ## Depends on
 
-- [pr-field-functions-return-a-cell.md](./pr-field-functions-return-a-cell.md), for `constructOnCellValue`.
+- [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md), for `constructOnCellValue`.
 - [pr-braces-inside-a-cell-need-cell-in-front.md](./pr-braces-inside-a-cell-need-cell-in-front.md), for the check.
 
 ## Approval

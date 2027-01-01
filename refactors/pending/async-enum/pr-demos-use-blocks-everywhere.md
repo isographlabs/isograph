@@ -2,7 +2,7 @@
 
 not behavior-preserving
 
-This PR is not built. It starts from [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), which follows [pr-field-functions-return-a-cell.md](./pr-field-functions-return-a-cell.md) and [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md). None of them is built, and nothing in this file has run.
+This PR is not built. It starts from [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), which follows [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md) and [pr-remove-layers-in-runtime.md](./pr-remove-layers-in-runtime.md). None of them is built, and nothing in this file has run.
 
 After [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), the types in front of the selection sets of `demos/pets` and `demos/presidents` act, and the components still read a cell at each field, so neither demo type checks. This PR changes 15 components, one literal and two tests, so that each component reads `data` as its literal gives it. `PetCard` of `demos/pets` is one of them. Its literal does not change.
 
@@ -357,7 +357,7 @@ Every command passes if `loadFavorites` compiles, except `pnpm --filter presiden
 ## Depends on
 
 - [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md), after which the types in front of a selection set act.
-- [pr-field-functions-return-a-cell.md](./pr-field-functions-return-a-cell.md) and the PR that gives `SillyPet.mood` the type `Cell<SillyMood>`, for the state of `fields.ts` and of `MountRushmorePage.tsx` that the lists assume.
+- [pr-field-functions-return-a-cell.md](../../past/async-enum/pr-field-functions-return-a-cell.md) and the PR that gives `SillyPet.mood` the type `Cell<SillyMood>`, for the state of `fields.ts` and of `MountRushmorePage.tsx` that the lists assume.
 
 ## Approval
 
