@@ -1,66 +1,57 @@
-# Remaining work on the GraphQL plugin
+# GraphQL plugin implementation plan
 
-The GraphQL plugin needs to return the right value for lists, read the rest of the [Pets schema](../../demos/pets/schema.graphql) and let an app submit a change and see its result. The [async enum review](./async-enum/async-enum-review.md) identifies a regression in five fixtures. Repairing the lists comes first.
+The next three GraphQL plugin PRs can land independently.
 
-The [plugin overview](./graphql-plugin.md) describes how a selection becomes a request. The [audit of the open PRs](./graphql-plugin-status.md) explains why the old stack cannot serve as the implementation order. The proposed PRs below start from the store on `i2`. A field that can change keeps its Cell. A request can be pending or fail. Neither property depends on whether the value inside is a list.
+- [The request generator emits `listDepth` for each object link](./graphql-plugin/pr-graphql-list-depth.md). [The response writer](../../crates/graphql_plugin/src/fetch.ts) uses the schema’s count of list levels to normalize objects and follow cached links on failure and retry. In [the objects fixture](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/schema.graphql), `pet` gets depth 0 and `pets` gets depth 1.
+- [The request omits absent arguments](./graphql-plugin/pr-graphql-argument-omission.md) so server defaults apply. In [Pets](../../demos/pets/schema.graphql), `checkIns(Option.None, 0)` sends `skip: 0` without a limit. Inside a list, `Option.None` sends `null` at the same index.
+- [Combined requests](./graphql-plugin/pr-graphql-combined-requests.md) put root fields and `node(id)` in one query when the call already has the ID. In [the two-pet fixture](../../crates/isograph_cli/tests/fixtures/compile/graphql-fn-with-two-requests/src/page.ts), the page and two calls for `age` and `count` send three requests in total.
 
-## 1. Make lists of objects work again
+The [list work in progress](./async-enum/pr-graphql-list-fields-declare-their-list.md) supplies selections and unwraps on list items and the declaration of `[T!]!`.
 
-The [objects fixture](../../crates/isograph_cli/tests/fixtures/compile/graphql-objects/run.expected#L32-L77) has the right IDs in the store. The page gets the same object with undefined fields for zero pets and two pets. Three existing PR designs address different parts of that failure, in order.
+## Types and fields
 
-1. [Braces select fields on each item](./async-enum/pr-braces-are-on-each-item-of-a-list.md). This determines the receiver of `name`.
-2. [Unwraps reach fields inside lists](./async-enum/pr-unwraps-go-through-lists.md). The generated reader and its TypeScript type must agree on where the array remains.
-3. [The GraphQL field declares its list](./async-enum/pr-graphql-list-fields-declare-their-list.md). The declaration for `[Pet!]!` becomes `Cell<Async<Result<Array<Pet>>>>`. The plan can now visit the items instead of reading `name` on the container.
+- [Nullable and nested object lists](./graphql-plugin/pr-graphql-object-lists.md) need `listDepth` and the list work above. The plugin generates an `Array` for each list and an `Option` at each nullable position. For `[[Pet]]`, the store preserves `[null, [], [null, 'pet-1']]`.
+- [Objects without IDs](./graphql-plugin/pr-graphql-object-identity.md) need `listDepth`. The plugin exposes their fields and derives a key from the parent, field, arguments and every list index. Makayla’s `stats { cuteness }` returns 50 without requesting `stats.id`. The owner decides what `self` contains, how to identify nested query objects, how to handle a query type called `Root` and whether an `id` with optional arguments supplies identity.
+- [Enums](./graphql-plugin/pr-graphql-enums.md) need converters in both directions. `Species.DOG` sends `"DOG"` and Makayla’s card reads `Species.DOG`. The owner decides how to handle values such as `created_asc` and whether an unknown value fails the request. The proposed check uses `listDepth` to validate selected values before any store write. Whichever PR adds enums or unions first supplies that traversal.
+- [Custom scalars](./graphql-plugin/pr-graphql-scalars.md) can proceed independently once the owner decides which scalars require declarations and whether structs qualify. Arguments and results use the app’s type. `CheckIn.time` returns the timestamp as `DateTime`.
+- [Input objects](./graphql-plugin/pr-graphql-input-objects.md) build on omission and enums. The plugin generates an iso struct and a recursive converter that omits absent members. Store keys use declared members in name order so equivalent `PetFilter` arguments share a cell. Custom scalar members also need the scalar mapping.
 
-All five [affected fixtures](./async-enum/async-enum-review.md#graphql-loses-both-empty-and-populated-lists) must preserve the selected data. In particular, the page must receive Henry followed by Makayla for `pets` and an empty array for `noPets`. The Pets detail page exercises the same path through `potentialBestFriends`.
+## Filtered pages in Pets
 
-## 2. Start the independent changes alongside the list repair
+With input objects and objects without IDs, [HomePage](../../demos/pets/src/HomePage.tsx) replaces six `pet(id)` selections with `pets(filter, orderBy, first, after)`. The page reads `edges { node { id PetCard } }`, `pageInfo { endCursor hasNextPage }` and `totalCount`. Filtering for dogs aged eight or older returns Makayla and Rezor.
 
-- [The compiler supplies the list depth of each link](./graphql-plugin/pr-graphql-list-depth.md). Both normalization and the traversal after a failed request need the same shape. This change can land with the current reader.
-- [A missing optional argument stays out of the variables](./graphql-plugin/pr-graphql-argument-omission.md). A missing item in a list stays in its position. This leaves explicit null at an argument or object member as a separate question.
-- [Enums](./graphql-plugin/pr-graphql-enums.md) and [custom scalars](./graphql-plugin/pr-graphql-scalars.md) can proceed independently once their respective author decisions are settled. Both apply to arguments and results. The proposed check for unknown values uses generated link depth. Whichever PR adds enums or unions first can supply the traversal that checks selected values before the first write to the store.
-- [Overlapping reads and cleanup](./graphql-plugin/graphql-read-consistency.md) already affect two pages that request the same pet. They need a decision about which response can replace a cached value. A later mutation needs that answer too.
-- [Schema diagnostics and editing](./graphql-plugin/graphql-schema-and-editor.md) can proceed separately from request execution. A schema definition and a selection in a dirty editor buffer must refer to the same version of that definition.
+A nested `fn` requests the next page with the same filter and order and the previous `endCursor`. With one pet per page in name order, a failed second request leaves Makayla visible. Switching filters keeps their rows separate.
 
-## 3. Read a filtered page in Pets
+## Unions and interfaces
 
-- [Objects without IDs](./graphql-plugin/pr-graphql-object-identity.md) need the path to the object, including the arguments and positions in lists. This uses generated list depth. A single `Pet.stats` is sufficient to exercise the change before lists work.
-- [Nullable and nested object lists](./graphql-plugin/pr-graphql-object-lists.md) need the three list changes and generated depth. `petsById` must keep the positions of missing IDs. A nullable list, an empty list and a list containing a null item have distinct values.
-- [Input objects](./graphql-plugin/pr-graphql-input-objects.md) combine the existing argument conversions. `PetFilter` needs enum values and omission. An input member of a custom scalar type also needs the scalar mapping.
+- [Unions](./graphql-plugin/pr-graphql-unions.md) use object identity and list conversion. The plugin generates a variant per member. The writer follows the fragment for `__typename` and stores the type with the object key. One search for `"a"` displays Makayla’s name and the clinic’s city, Testville.
+- [Interfaces](./graphql-plugin/pr-graphql-interfaces.md) add shared fields to those fragments. Interface and concrete readers share a cell even when the concrete field narrows the result type. The owner decides whether to store the type on every link and how to handle undeclared ancestor interfaces. With `DateTime`, Pets shows `Activity.time` beside each check-in location or visit reason.
 
-The first PR that supplies the last missing dependency for [`Query.pets`](../../demos/pets/schema.graphql#L13-L20) can replace the six individual lookups on the [home page](../../demos/pets/src/HomePage.tsx). It needs the ordinary non-null object list, objects without IDs, input objects and enums. It need not wait for unions, interfaces or mutations.
+## Where queries start
 
-The page selects `edges { node { id PetCard } }`, `pageInfo { endCursor hasNextPage }` and `totalCount`. A nested `fn` requests the next page with the same filter and order and the previous end cursor. With a page size of two, going back to the first filter must show only its own rows. A failed second request must leave the first page visible. This also checks that the store distinguishes arguments of two calls to the same field.
+- [The plugin starts a lookup on a concrete record](./graphql-plugin/pr-graphql-linked-requests.md) returned by a linked client field or reached through variants by a nested `fn`. Opening `favoritePet { PetCard }` fetches Tiberius once through `node(id)`. When no lookup exists, the owner decides whether compilation fails or the reader waits for another query.
+- [Lookups on unions and interfaces](./graphql-plugin/pr-graphql-abstract-requests.md) reuse the corresponding fragments and the concrete lookup. A nested `fn` on `SearchResult` that needs only a pet’s age sends nothing for a clinic. If unreachable fields become compile errors, the owner decides which possible types must be fetchable.
 
-## 4. Cover every place a query can start
+## Shared store
 
-- [A linked client field can supply the object for a query](./graphql-plugin/pr-graphql-linked-requests.md). The same issue occurs under a selected enum variant. A nested `fn` on a concrete object needs a way to obtain the fields it selects. Q122 covers objects the server cannot look up.
-- [A query can include both root fields and a node lookup](./graphql-plugin/pr-graphql-combined-requests.md). One invocation with both selections should issue one request when the ID is available at dispatch.
-- [Unions](./graphql-plugin/pr-graphql-unions.md) use concrete object identity and selection by runtime type. Pets searches for both pets and clinics. [Interfaces](./graphql-plugin/pr-graphql-interfaces.md) add shared fields and inherited interfaces. Selecting `Activity.time` also needs the scalar mapping.
-- [A request can start on an interface or a union](./graphql-plugin/pr-graphql-abstract-requests.md) once both the abstract value and the request root are available. Q123 concerns a type that cannot be looked up and may have no selected fields in that request.
+The [proposed read policies](./graphql-plugin/graphql-read-consistency.md) need owner approval. The first two PRs are independent.
 
-## 5. Submit a change and reconcile the views
+- Each cell keeps the value from the last request started among those that succeeded. A late first response can supply a missing name without replacing the second call’s list.
+- The store tracks which requests can fill each missing cell. A failure leaves the cell pending while another request can succeed. Disposing the last retry restores the error.
+- With both rules, the plugin repeats an affected query when a changed link exposes missing fields. When another page adds Henry, the home page gets his name without reopening. The design must bound repeats and prevent a replacement at the same position from inheriting the previous object’s fields.
 
-[The mutation plan](./graphql-plugin/graphql-mutation-planning.md) separates the operation the app invokes, the result of that invocation and the fields other readers observe. The author API and ownership of a running write need agreement before implementation.
+## Mutations
 
-1. A Pets form submits `setTagline` once on demand. This needs input objects and an ID-less payload. Rendering or remounting the form sends no mutation. The caller can distinguish a confirmed save, a rejection and a lost reply.
-2. Both the detail page and an open card show the confirmed tagline. An older read cannot reverse it. The first save’s result stays available after a second save. This depends on [read ordering](./graphql-plugin/graphql-read-consistency.md).
-3. Changing a best friend can remove a pet from a filtered list. A check-in can move the boundary between two pages. The app needs fresh membership and the fields of any new rows. A failed refresh after a confirmed write can retry the read without repeating the mutation.
+The [mutation proposal](./graphql-plugin/graphql-mutation-planning.md) needs an owner decision on the author API, result delivery and who owns a running submission after navigation.
 
-The first write can be developed as soon as its dependencies and design are ready. The [GitHub readiness assessment](./github-demo-readiness.md) assumes all the plugin work above has landed. The GitHub client then has separate work on credentials, diffs and recovering the status of a submitted review.
+- With input objects and objects without IDs, the plugin resolves the mutation root and generates a typed `setTagline` operation. The form sends one request per submit and none on render. Each call distinguishes a returned payload, a proven rejection and an unconfirmed write after a lost reply.
+- With read ordering, confirmed fields update the card and detail page. An older query cannot undo the save. A second save leaves the first call’s result intact.
+- After confirmed writes, pagination and missing-field recovery, the plugin refreshes affected reads. `setBestFriend` moves Tiberius between filters and `checkIn` changes newsfeed page boundaries. Retrying a failed refresh sends only the read.
 
-## Decisions that affect the next PRs
+## Schema and editors
 
-The [open questions](./graphql-plugin-status.md#questions-for-the-owner) give the alternatives for the old stack. Each decision below affects only the work that uses it.
+These PRs can proceed independently of request generation.
 
-- Q124 affects the first enum whose wire value cannot serve as an iso variant. Q120 and Q121 affect which custom scalars the project declares and what those declarations can express.
-- Objects without IDs need a representation for `self`. A schema can also call its query type `Root`, which is already the entrypoint type. The [identity proposal](./graphql-plugin/pr-graphql-object-identity.md) must preserve that query and distinguish an actual ID from a position within a response. Another decision is whether `id` with optional arguments can supply identity. An ID that requires arguments cannot be fetched as a bare `id`.
-- A concrete field can narrow an interface field. The [interface proposal](./graphql-plugin/pr-graphql-interfaces.md) explains the cost of making the two readers share a stored link. It proposes storing the concrete type beside every object ID, even if the reader knows the type. That changes the representation and cost of existing links and needs agreement.
-- Q122 affects a selection that no request can fill. Only a decision to report an error there requires Q123. A different failure occurs when another response adds a row without all the fields a mounted reader needs. The [consistency proposal](./graphql-plugin/graphql-read-consistency.md) treats that case separately. For objects identified by position, a field from the old occupant can look like a cached value for the new one. The consistency decision needs to cover replacement as well as insertion.
-- Q119 concerns [#2474](https://github.com/isographlabs/isograph/pull/2474). None of the operations above needs a plugin to receive all entrypoints at once.
-
-## Separate work
-
-The [request examples](./graphql-plugin-status.md#requests-that-could-be-avoided) distinguish batching several IDs, avoiding a repeated root query across rows and reusing fields already loaded by an enclosing selection. Each can be verified by counting requests and checking their selections. A single request for root fields and one object does not solve batching across different invocations.
-
-The plugin can support subscriptions, automatic eviction of unused data and optimistic writes independently of confirmed writes. The [audit](./graphql-plugin-status.md#what-else-is-missing) also lists operation naming, compact aliases, constant arguments, namespaces, unknown server types and a project-wide query file. None supplies the missing list traversal or a mutation result.
+- [Schema diagnostics](./graphql-plugin/graphql-schema-and-editor.md#schema-diagnostics) check the query root, undefined types, extension targets and duplicate declarations in separate PRs. The compiler reports `Pte` in `[Pte!]!` at that token. The owner decides whether extensions may replace fields.
+- [Identifier conflicts](./graphql-plugin/graphql-schema-and-editor.md#conflicting-identifiers) need reproductions for `graphqlStore` as an argument, `GraphQLStore` or `GraphQLFetch` as a schema type and types differing only in case. The compiler reports duplicate types. The owner decides whether the plugin maps a conflicting argument to a distinct iso parameter.
+- [VS Code and Zed](./graphql-plugin/graphql-schema-and-editor.md#unsaved-schema-text) each need a PR to synchronize open GraphQL files. An unsaved edit to the description of `Pet.name` changes hover in [PetCard](../../demos/pets/src/PetCard.tsx) only in the editing client. Discarding the edit restores the saved description.
