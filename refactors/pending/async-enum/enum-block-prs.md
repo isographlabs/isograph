@@ -8,7 +8,7 @@ The PRs land in this order. Each line says what its PR depends on, and each file
 
 1. The parser accepts `Type*` and `Type(*name)` in front of a selection set, `*name` and `*_` before a field, and a block after the `=>` of a `fn`, and nothing reads them yet. The doc is [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md). It is built.
 2. `Cell<T>` is a built-in type with a TypeScript type. The doc is [pr-cell-is-a-built-in-type.md](./pr-cell-is-a-built-in-type.md). It depends on no PR of this list, and 1 and 2 do not depend on each other. The owner approves it.
-3. Validation accepts in front of a selection set only a type that can stand there. The doc is [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md). It depends on 1 and 2. The owner approves it.
+3. Validation accepts in front of a selection set only a type that can stand there. The doc is [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md). It depends on 1 and 2. A PR on top of it makes the introduced name `_` an error: [pr-no-type-introduces-underscore.md](./pr-no-type-introduces-underscore.md). The owner approves it.
 4. Validation checks each entry before a field against the layers of the field. The doc is [pr-entry-validation.md](./pr-entry-validation.md). It depends on 1, 2 and 3. The owner approves it.
 5. The fields of the GraphQL plugin and of the presidents demo declare `Cell`, and their readers get `Cell*`. The doc is [pr-fields-declare-cell.md](./pr-fields-declare-cell.md). It depends on 1 to 4. The owner approves it.
 6. `_` is the opaque type in the type after `to`, and a field without `to` has it. The doc is [opaque-type-underscore.md](../../past/async-enum/opaque-type-underscore.md), and [declared-type-of-a-field.md](./declared-type-of-a-field.md) has the rules. It is built.
@@ -28,7 +28,7 @@ After PR 12, `Cell*` and the other types in front of a selection set are used ev
 The owner decided that nothing of this list is built before the milestone works.
 
 1. A warning for an introduced name that no entry uses: [pr-unused-introduced-name-warning.md](./pr-unused-introduced-name-warning.md). The owner has postponed it.
-2. What the entry `*_` means: [pr-stays-entry.md](./pr-stays-entry.md). The parser accepts `*_` from PR 1 of the minimum on.
+2. Tests and a section of the guide for `*_` before a field: [pr-stays-entry.md](./pr-stays-entry.md). The parser accepts `*_` from PR 1 of the minimum on, and `PetDetails` of `demos/pets` has one.
 3. Hover on a type in front of a selection set, on an introduced name and on an entry, in two PRs: [pr-hover-explains-types-in-front-and-entries.md](./pr-hover-explains-types-in-front-and-entries.md), and then [pr-hover-shows-type-without-and-with.md](./pr-hover-shows-type-without-and-with.md).
 4. The declaration with which an enum of a project or of a plugin can stand in front of a selection set: [pr-types-declare-that-they-stand-in-front.md](./pr-types-declare-that-they-stand-in-front.md).
 5. A pattern of a `match` that writes the layer, as in `Cell => { … }` and `Ready(Ok) => { … }`. It has no doc yet, and [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md#after-the-minimum) has two lines about it.

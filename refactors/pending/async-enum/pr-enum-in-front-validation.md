@@ -90,7 +90,7 @@ The memo `in_front_of_selection_set` returns the field for one entity. Its argum
 - For rule 4, it keeps a local list with one item for each name that it has visited: the name, the type that introduces it, and the end of the selection set that the type stands in front of. A name is an error if an earlier item of the list has the same name and its selection set ends after the name, because the name is then in front of that selection set or inside it. It reports at the name, and the message has the type of the first such item. If three types introduce `*x`, the second and the third get the error, and both messages have the first type.
 - For rule 4, a type introduces a name only if its parentheses hold exactly one name. A type that breaks rule 3 introduces none, so its names get no message of rule 4, and no later type gets one because of them.
 - `Async(*x, *x)` therefore gets only the message of rule 3.
-- `_` is a name like every other one here, so the second `*_` of `Async(*_) Result(*_)` gets the message of rule 4.
+- `_` is a name like every other one in this PR. [pr-no-type-introduces-underscore.md](./pr-no-type-introduces-underscore.md) makes it an error of its own and takes it out of rule 4.
 
 - A selection set ends where it ends in the text, also if a nested `fn` is between. A name that a type outside a nested `fn` introduces therefore cannot be introduced again inside that `fn`, although no entry inside the `fn` can use the name from outside, which is rule 2 of [pr-entry-validation.md](./pr-entry-validation.md).
 
@@ -188,6 +188,6 @@ No question of this PR needs the owner before the build.
 - The message of rule 2 writes the four names as text. The other option builds that part of the text from the constant.
 - Rule 4 holds across a nested `fn`. The other option ends the names that count at the `fn`, so that a name of a type outside can be introduced again inside.
 - Rule 4 reads the types of one literal in written order and adds no function for the types around a type. [pr-entry-validation.md](./pr-entry-validation.md) adds `enclosing_types.rs` for its own rules.
-- A type can introduce the name `_`, which no entry can use, and rule 4 has no case of its own for it. The PR for `*_` in [pr-stays-entry.md](./pr-stays-entry.md) makes the name an error.
+- A type can introduce the name `_` in this PR, and rule 4 has no case of its own for it. [pr-no-type-introduces-underscore.md](./pr-no-type-introduces-underscore.md) makes the name an error.
 - Go to definition, references and rename treat a type in front of a selection set as a use of its entity from this PR on, and not from the syntax PR on.
 - The names of the enum, the field, the constant and the memo and the texts of the messages are proposals.

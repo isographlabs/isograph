@@ -70,7 +70,7 @@ This PR does not check a type in front of a selection set by itself, which [pr-e
    ```tsx
    // Pet.name: Async<Result<String>>
    export const PetCard = iso(`field Pet.PetCard => Result(*catch) { *catch *_ name }`)(({ data }) => …);
-   // Error at `*catch`: `*catch` is introduced by `Result`, and the layer at its position is `Async`. The entry nearest to `name` is for its outermost layer.
+   // Error at `*catch`: `*catch` is introduced by `Result`, and the layer at its position is `Async`.
    export const PetCard = iso(`field Pet.PetCard => Result(*catch) { *catch name }`)(({ data }) => …);
    ```
 
@@ -79,7 +79,7 @@ This PR does not check a type in front of a selection set by itself, which [pr-e
    ```tsx
    // Pet.name: Cell<Async<Result<String>>>
    export const PetCard = iso(`field Pet.PetCard => Cell* Async(*await) { *await name }`)(({ data }) => …);
-   // Error at `*await`: `*await` cannot remove a layer of `name`, because the `Cell` of `name` is around it, and no `Cell` before `Async` removes that cell. Write `Cell*` before `Async` in front of the selection set.
+   // Error at `*await`: `*await` cannot remove a layer of `name`, because the `Cell` of `name` is around it and stays.
    export const PetCard = iso(`field Pet.PetCard => Async(*await) { *await name }`)(({ data }) => …);
    ```
 
@@ -90,7 +90,7 @@ This PR does not check a type in front of a selection set by itself, which [pr-e
    ```tsx
    // Pet.name: Cell<Async<Result<String>>>
    export const PetCard = iso(`field Pet.PetCard => Cell* Async* { name }`)(({ data }) => …);
-   // Error at `name`: `Async*` cannot remove a layer of `name`, because the `Cell` of `name` is around it, and no `Cell` before `Async` removes that cell. Write `Cell*` before `Async` in front of the selection set.
+   // Error at `name`: `Async*` cannot remove a layer of `name`, because the `Cell` of `name` is around it and stays.
    export const PetCard = iso(`field Pet.PetCard => Async* { name }`)(({ data }) => …);
    ```
 
@@ -136,14 +136,14 @@ pub(crate) enum EntryError {
 // each struct below has #[derive(Clone, Debug, PartialEq, Eq)], and the first two also derive_more::Display
 #[display("No layer is left at `{field}` for `{entry}`.")]
 pub(crate) struct NoLayerError { pub entry: LayerEntry, pub field: SelectionName }
-#[display("`*{entry}` is introduced by `{introducing}`, and the layer at its position is `{found}`. The entry nearest to `{field}` is for its outermost layer.")]
-pub(crate) struct OtherEnumError { pub entry: LayerName, pub introducing: EntityName, pub found: EntityName, pub field: SelectionName }
+#[display("`*{entry}` is introduced by `{introducing}`, and the layer at its position is `{found}`.")]
+pub(crate) struct OtherEnumError { pub entry: LayerName, pub introducing: EntityName, pub found: EntityName }
 // `entry` is `None` if a starred type removes the layer
 pub(crate) struct LeavesCellError { pub entry: Option<LayerName>, pub type_name: EntityName, pub field: SelectionName, pub cell_field: SelectionName }
 pub(crate) fn entry_errors<TProfile: CompilationProfile>(db: &IsographDb<TProfile>, client: ClientId, parsed: &ParsedIsoLiteral, report: &mut impl FnMut(Diagnostic<LiteralSpan>));
 ```
 
-Each variant of `EntryError` has one payload, and a message with several parts is the `Display` of a struct, as `ParseError::Expected(ExpectedFound)` has it ([parse_error.rs](../../../crates/isograph_parser/src/parse_error.rs)). `field` is the name of the field as the selection writes it. The `Display` of `LeavesCellError` is written by hand, as the one of `Expectation` is, because its message starts with the entry or with the starred type. In the message of rule 6, `*await` is `entry`, the first `name` is `field`, the second `name` is `cell_field`, and `Async` is `type_name`.
+Each variant of `EntryError` has one payload, and a message with several parts is the `Display` of a struct, as `ParseError::Expected(ExpectedFound)` has it ([parse_error.rs](../../../crates/isograph_parser/src/parse_error.rs)). `field` is the name of the field as the selection writes it. The `Display` of `LeavesCellError` is written by hand, as the one of `Expectation` is, because its message starts with the entry or with the starred type. In the message of rule 6, `*await` is `entry`, the first `name` is `field`, and the second `name` is `cell_field`. The message of rule 7 starts with `type_name` and a star.
 
 #### `enclosing_types_of_item` returns the types around one item of a selection set
 
@@ -184,10 +184,12 @@ An item of `enclosing` is for a layer if its `type_name` is the entity of the la
 - It is part of `iso_literal_validation_errors`, which returns the errors of one literal. It asks `field_type` for the declared type of one field and `entity_keyword` for the keyword of one entity, and it uses all of each answer.
 - An error is at its entry. The error of rule 7 is at the name of the field.
 - Rule 1 is the error of a name that no item of `enclosing_types_of_item` introduces, and rule 2 is the error of a name whose item has `NestedFn`. These two errors need no type, so `entry_errors` reports them also when the field has an error. An entry with one of them gets no second error, and `entry_layers` treats it as a name of no type.
-- A name that several items introduce breaks rule 4 of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md). An entry with such a name gets no error of this PR.
+- If `check_types_in_front` of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) reports an error in a literal, `entry_errors` reports nothing for that literal. Otherwise `=> Async(*await, *now) { *await name }` gets the message that no block introduces `*await`, which is false.
 - Rule 4 is the error of an entry that is left when the walk of `entry_layers` has reached the last layer, also of a `*_`. A `*_` gets no other error. [pr-stays-entry.md](./pr-stays-entry.md) has everything else about `*_`.
 - Rule 5 is the error `OtherEnum` of a name whose layer has `removed_by: None`. `introducing` is the `type_name` of the item that introduces the name, and `found` is the `entity` of the layer. If the layer is a `Cell`, the error is `LeavesCell` instead, as in the literal that breaks rule 6.
 - For rules 6 and 7, it looks at each layer `X` with a `removed_by`, and at each `Cell` layer `C` that is around `X` and inside the selection set of that `removed_by`. These are the `Cell` layers before `X` in the result of `entry_layers`, and the `Cell` layers of each field whose braces the selection is inside, up to that selection set. `X` has the error if `C` has `removed_by: None`, if a selection set with a smaller `block` removes `C`, or if the same selection set removes `C` and the `index` of `C` is greater than the one of `X`.
+- A starred type gets one error of rule 7 for one field, also if it removes two layers of that field that are inside a `Cell`.
+- If several `Cell` layers that stay are around the layer, the message has the field of the first one. The `Cell` layers of the field itself come first, from the outside in, and then those of the fields around it, the nearest field first.
 - For a field around the selection, it calls `entry_layers` with the type, the enclosing types and the entries of that selection. A `block` counts from its own selection, so `entry_errors` adds the number of selection sets with types in front of them between the two selections before it compares.
 - The GraphQL plugin declares the object itself as the type of a field with a list of objects ([lib.rs](../../../crates/graphql_plugin/src/lib.rs#L383-L391)), so `Root.pets` has no layer, and an entry before it breaks rule 4.
 
@@ -206,7 +208,7 @@ export const PetFacts = iso(`
 1. `iso_literal_validation_errors(db, literal)` calls `selectable_declaration_errors`, which calls `entry_errors(db, client, parsed, report)`. It visits the two selections.
 2. For both, `enclosing_types_of_item` returns the starred `Cell` with `index` 0, `Async` with `await` and `index` 1, and `Result` with `catch` and `index` 2, all with `block` 0 and `NoFn`. Each entry has a name that one of them introduces. For the selection of `name`, `LiteralRecords::selected_field` returns the field `Pet.name`, and `selected_type` returns `Cell<Async<Result<String>>>`.
 3. `entry_layers` gets `Cell`, `Enum(Async)` and `Enum(Result)` from `type_layers`. The entry nearest to the field is `*catch`. The `Cell` layer has a star, and `*catch` is no name of `Cell`, so the layer has the `removed_by` of block 0 and index 0 and no entry. The `Async` layer has no star, so it gets `*catch`. The item of `catch` is for `Result`, so the `removed_by` of the layer is `None`. The same holds for `*await` and the layer `Result`.
-4. The author gets the error of rule 5 at both entries. At `*catch` the message is `` `*catch` is introduced by `Result`, and the layer at its position is `Async`. The entry nearest to `name` is for its outermost layer. ``
+4. The author gets the error of rule 5 at both entries. At `*catch` the message is `` `*catch` is introduced by `Result`, and the layer at its position is `Async`. ``
 5. For `age`, `*await` gets the `Async` layer and the second `*catch` gets the `Result` layer. The first `*catch` is left after the last layer, and the author gets the error of rule 4 there: ``No layer is left at `age` for `*catch`.``
 
 With `*catch *await name`, the field has no error.
@@ -223,7 +225,7 @@ The line numbers are those of commit 5d038e111a on `i2`, before the PRs that thi
 2. The PR adds `crates/isograph_compiler/src/validation/entries_before_field.rs`, with its `mod` in [validation.rs](../../../crates/isograph_compiler/src/validation.rs#L1-L5). `entry_errors` visits each path with `for_each_path_with_records` ([selectable_for_path.rs](../../../crates/isograph_compiler/src/selectable_for_path.rs#L205-L212)). For each `Selection` it calls `enclosing_types_of_item` once, with the parent of the selection, and reports `Unknown` and `OutsideFn` at `LiteralSpan(entry.location)`. `loadable_errors` (line 280) and `selectable_declaration_errors` (line 738) call it after `undeclared_variable_errors`.
 3. The PR adds `crates/isograph_compiler/src/type_layers.rs`, with `mod type_layers;` in [lib.rs](../../../crates/isograph_compiler/src/lib.rs#L34-L35), before `mod type_parameter_for_path;`. `type_layers` knows `Array` and `Cell` with `OpaqueBuiltIn::of_entity`, as `native_type` does ([native_type.rs](../../../crates/typescript_artifacts/src/native_type.rs#L16-L24)).
 4. The PR adds `crates/isograph_compiler/src/entry_layers.rs`, with `mod entry_layers;` in [lib.rs](../../../crates/isograph_compiler/src/lib.rs#L8-L9), after `mod entity_definition;`.
-5. `entry_errors` goes on for a `Selection` that has an entry or an item of `enclosing_types_of_item` with `NoFn`. It gets the field with `LiteralRecords::selected_field` ([selectable_for_path.rs](../../../crates/isograph_compiler/src/selectable_for_path.rs#L191-L202)) and its type with `selected_type` ([field_declaration.rs](../../../crates/isograph_compiler/src/field_declaration.rs#L275-L282)). It reports nothing more if the field or its type has an error, because that error is reported where it is written. `selected_type` returns `None` for a field without `to`, and each entry before such a field is `NoLayer`. Otherwise it calls `entry_layers` and reports `NoLayer`, `OtherEnum` and `LeavesCell`. `LayerEntry` in `selections.rs` gets `derive_more::Display`, which prints `*await` and `*_`.
+5. `entry_errors` goes on for a `Selection` that has an entry or an item of `enclosing_types_of_item` with `NoFn`. It gets the field with `LiteralRecords::selected_field` ([selectable_for_path.rs](../../../crates/isograph_compiler/src/selectable_for_path.rs#L191-L202)) and its type with `selected_type` ([field_declaration.rs](../../../crates/isograph_compiler/src/field_declaration.rs#L275-L282)). It binds the written type arguments of the selection with `bind_written_arguments` before it reads the layers. It reports nothing more if the field or its type has an error, because that error is reported where it is written. `selected_type` returns `None` for a field without `to`, and each entry before such a field is `NoLayer`. Otherwise it calls `entry_layers` and reports `NoLayer`, `OtherEnum` and `LeavesCell`. `LayerEntry` in `selections.rs` gets `derive_more::Display`, which prints `*await` and `*_`.
 6. The section that [pr-explicit-enum-syntax.md](../../past/async-enum/pr-explicit-enum-syntax.md) adds to [isograph-rules.md](../../../docs-website/docs/isograph-rules.md) gets the four terms and the seven rules. `scripts/regenerate-lsp-fixtures.sh` writes the new errors into `responses.expected` of the two fixtures of that PR, for each literal there that has one. No file of a demo and no generated file changes, and the PR adds and deletes no line of `~/code/pico/plan-iso/i2/known-bugs.md`. The language server shows the new errors without a change of its own.
 
 ## Tests and demo
@@ -291,7 +293,9 @@ No question of this PR needs the owner before the build.
 - A `*_` is for a layer with a star, and the layer stays at its field. This follows from the owner's rule that an entry wins over a star, and the owner has not stated it for `*_`. The other option passes over a layer with a star, so that no entry can keep such a layer at one field.
 - The sentence about a `Cell` inside a `Cell` in rule 6 can be overruled. Item 2 of "Not decided" in [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) has the other option.
 - The owner can overrule the place of the error of rule 7. [cell-in-front-of-a-selection-set.md](./cell-in-front-of-a-selection-set.md) gives the place of the error only for an entry.
-- A type that breaks rule 2 of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md), such as an enum `Stay` of the project, removes the layers of its entity in this check as every other type does. It has the error of that PR, and its entries get no second error.
+- A literal with an error of [pr-enum-in-front-validation.md](./pr-enum-in-front-validation.md) gets no error of this PR. The other option checks the entries of such a literal and reports errors that follow from the first one.
+- The message of rules 6 and 7 gives no advice to write `Cell*`, because in `=> Cell* Async(*await) { *await *_ name }` the `Cell*` is there and the `*_` keeps the cell.
+- The message of rule 5 does not say that the entry nearest to the field is for its outermost layer, because after a star that is false.
 - A `match` on a layer that a type in front of a selection set removes is not reported. [pr-blocks-in-types-and-plans.md](./pr-blocks-in-types-and-plans.md) reports it, because nothing is removed before it.
 - A layer of another enum than `Async`, `Result` and `Option`, such as `Access`, is a `Layer::Enum`, and an entry with a name at it breaks rule 5.
 - The walk of `type_layers` ends at an enum with more than one type argument, and at a type parameter that is left in the type, such as `T` in `field<T> Page<T>.First`.
